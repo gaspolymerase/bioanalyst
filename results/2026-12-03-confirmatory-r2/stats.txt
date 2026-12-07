@@ -1,0 +1,6 @@
+scrna BA vs SB: 0.678 vs 0.541, diff +0.137 [+0.034, +0.236], better in 8/10, Wilcoxon p 0.0098, Holm 0.0098
+scrna BA vs BI: 0.678 vs 0.494, diff +0.185 [+0.065, +0.333], better in 9/10, Wilcoxon p 0.0029, Holm 0.0059
+seaad BA vs SB: 0.215 vs 1.295, diff -1.080 [-1.377, -0.770], better in 12/12, Wilcoxon p 0.0002, Holm 0.0010
+seaad BA vs BI: 0.215 vs 0.841, diff -0.626 [-0.891, -0.377], better in 12/12, Wilcoxon p 0.0002, Holm 0.0010
+scrna BA vs CC: 0.678 vs 0.746, diff -0.067 [-0.143, +0.013]
+seaad BA vs CC: 0.215 vs 0.388, diff -0.173 [-0.322, -0.039], non-inferior: True

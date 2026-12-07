@@ -1,0 +1,595 @@
+# BenchAnalyst: what it does, what can be adjusted, what it does not do yet (2026-11-23)
+
+Goal: a wet-lab scientist gives BenchAnalyst a project folder; a local model, through tested tools, analyzes each
+experiment, stops for the scientist's decisions, and produces numbers that trace to stored results, a methods
+section, and publication-level figures, without the data leaving the lab.
+
+## 1. Models and the web interface
+
+BenchAnalyst talks to any OpenAI-compatible server (vLLM, SGLang, Ollama) on this machine or the lab's private
+network; public addresses are refused (the data never leaves), and so is port 30000 (course A4). The model needs
+tool calling, about 64k tokens of context (`BENCHANALYST_CONTEXT_TOKENS`, default 65,536) and up to 16k tokens of
+output per turn.
+
+**In the web interface (Settings):** the endpoint URL and model name are set and checked ("Check endpoint" asks the
+model to say OK and lists what the server serves); a new analysis can also name its own endpoint. Every analysis
+setting in section 3 is set in the browser at three levels: the lab's defaults (Settings), one experiment (its
+Settings tab), or one run.
+
+| model on one 32 GB GPU (RTX PRO 4500 / RTX 5090) | how to serve it | measured (v1.2 development check, ca5090, 3 runs each) |
+| --- | --- | --- |
+| Qwen3.6-35B-A3B NVFP4 (recommended) | vLLM 0.31, `deploy/ca5090/serve.sh` flags | HSCT F1 0.96-0.98, ~70 s per flow analysis; scRNA ARI 0.89-0.90; SEA-AD outputs 3/3 |
+| Ornith-1.5-35B-A3B NVFP4 | same flags | HSCT F1 0.96-0.98, ~150 s; scRNA ARI 0.80-0.89; one run quantified a swapped-standards ELISA plate |
+| Qwen3.8-27B NVFP4 (dense) | `--max-model-len 98304 --max-num-seqs 64 --language-model-only`, MTP draft | HSCT F1 0.64-0.96 (two weak runs), 12-23 min per flow analysis; SEA-AD outputs 2/3 |
+
+- NVFP4 checkpoints need a Blackwell GPU (RTX PRO 4500, RTX 5090). An **RTX 4500 Ada (24 GB)** cannot run NVFP4; it
+  needs an AWQ/GPTQ 4-bit checkpoint, which leaves little room for the KV cache with a 35B model (not tested).
+- All three run with thinking on (Qwen reasoning parser, qwen3_coder tool parser).
+- The course cluster's GPU may not be used for the project (one GPU at a time, held by Assignment 5).
+
+## 2. Experiments supported
+
+| assay | input | what is analyzed | checks that flag or refuse | output |
+| --- | --- | --- | --- | --- |
+| Flow cytometry | FCS 2.0/3.x (FlowIO) | panel from the sheet, spillover compensation from the files' $SPILLOVER/SPILL/$COMP, transforms (arcsinh/log), threshold gates per sample ("auto" density valleys or numbers), 2-D gates (polygon, rectangle, ellipse; per sample if needed), unions/differences, GMM clusters, frequencies, per-event labels | duplicate files, dead or saturated channels, unusual files, stain names that disagree with the sheet (gate by detector), linear-scale data, cuts in dense regions, gates on dead channels, missing files the sheet names, gating uncompensated data that carry a matrix, matrices that differ between files, overlapping dyes without a matrix | populations, metrics, per-event predictions |
+| ELISA | 96-well grid or long table, plate map, standards (CSV or Excel) | blank subtraction, 4PL (1/y²), quantifiable range from recovery and precision, dilution | out-of-range samples reported as <LLOQ/>ULOQ (never extrapolated), replicate CV, saturation, high blank, swapped/ non-monotonic standards (refused) | concentrations with status |
+| Plate reader | reader saturation value, dose units, dose-response plateaus, IC50 definition, fixed Hill/top/bottom, shared parameters, outlier screen, standard-curve model and weighting, LLOQ rule, protein units, lysate dilution, kinetic scale and window; confirm with me |
+| qPCR | method (auto/Livak/Pfaffl/qbase), reference genes, replicate SD limit, melt peak limit and Tm tolerance, geNorm V cutoff, LOQ precision; confirm with me |
+| Western blot | lanes per blot, lane width, background method, rolling-ball radius, border width and sides, imaging (film/digital), saturation limit; confirm with me |
+| IHC (brightfield) | RGB TIFF/PNG/JPG | H-DAB deconvolution, nuclei on hematoxylin (watershed; Cellpose/StarDist if installed), positive cells, stained area, densities per mm², per-sample/group summaries | focus, tissue coverage, saturation, segmentation failures, 'od' segmentation cross-checked against hematoxylin, nucleus size differences | counts, % positive, densities |
+| Immunofluorescence | multichannel TIFF/OME, one file per channel, 12/16-bit | flat-field correction (estimated from the batch; applied only when it helps), nuclei on DAPI/Hoechst, per-cell intensities, marker calls and combinations, nuclear/cytoplasmic translocation ratio, Z'/SSMD for screening plates, Pearson/Manders with Costes thresholds | saturation, low signal, uneven illumination, bleed-through from single-stained controls, channel names vs sheet | % positive, combinations, translocation, colocalization |
+| IHC/IF objects and channels (2-D) | the images above | `ihc_count_objects`: objects in any channel or stain plane, spots/puncta by Laplacian-of-Gaussian at a given diameter or blobs (plaques, cells, colonies) by threshold + watershed + size filter, in the field, the tissue or per segmented cell (objects per cell: mean, median, % with >= 1); `ihc_measure_objects`: per nucleus/cell/counted object area, perimeter, circularity, solidity, eccentricity, axes, Feret, and per channel mean, integrated intensity and CTCF (brightfield in OD); `ihc_split_channels`: channels / H, E, DAB OD planes to files with 8-bit previews | objects at the size limits (merged/fragmented), spots packed within 1.5 diameters (LoG undercounts), weak threshold split, no pixel size for densities, saturated objects | counts, densities, objects per cell, per-object tables, sample summaries |
+| DNA gels (genotyping, colony PCR, digests) | gel images: TIFF 8/16-bit (LZW too), PNG, JPG; either polarity | lanes (grid or the sheet's count and labels), bands with doublets split, ladder named in the sheet matched to the vendor's sizes, local fit (PCHIP, Southern or piecewise log-linear) with leave-one-out residuals and a log-linear check, two-ladder smile correction, sizes with uncertainties, genotype calls (WT / het / KO / no amplification / unexpected) with controls, digest checks (section 2f) | ladder not recognised or a poor fit, ladder lanes that do not line up, smile/tilt, tilted lanes, saturated bands, a band in the no-template control (block), a wrong positive control (block), unexpected bands, faint lanes, primer dimers excluded, lane count vs the sheet, alleles too close, 8-bit/JPEG | sizes in bp (>max/<min never extrapolated), calls per lane and sample, digest verdicts |
+| IHC/IF 3-D (z-stacks) | OME-TIFF / ImageJ hyperstacks (ZYX, ZCYX, ZYXC), or one TIFF per plane | per-plane QC and depth attenuation, max/mean/sum/EDF projections into the 2-D tools, 3-D nuclei (anisotropic smoothing, distance transform in µm, h-maxima, 3-D watershed, local half-maximum boundaries), volume/surface/sphericity/CTCF, positive calls, 3-D spots per nucleus (section 2b) | axes not stored and time series (refused), no voxel size or z step, anisotropy > 4, < 5 planes, duplicates, depth attenuation, saturated/out-of-focus planes, objects cut by the stack | counts and densities per mm³, % positive, volumes, spots per nucleus |
+| Calcium imaging | TIFF movies with a time axis (OME/ImageJ TYX, TCYX), ScanImage TIFFs, plain multi-page TIFFs, one file per frame | rigid motion correction (phase correlation), ROIs from the correlation or mean image, a label image / ImageJ ROI set, or a grid; neuropil-corrected ΔF/F (Fura-2 340/380 ratio), events, rise/decay, stimulus responders, synchrony and network bursts, per-sample summaries (section 2d) | no frame rate (no rates or kinetics), blank frames, large/abrupt or residual motion, photobleaching, focus drift, saturated ROIs, low SNR, neuropil contamination, ROIs that are not cells, movie too short for the baseline, duplicates, cells as replicates (refused) | event rates, % active, amplitudes, kinetics, responders, synchrony per movie and sample |
+| scRNA-seq | h5ad, 10x, loom, mtx | per-sample QC, Scrublet doublets, filtering, normalization, HVG, PCA, Leiden, ComBat batch correction, markers (Wilcoxon), annotation (mapping or marker sets), pseudobulk DE (limma-trend, NB GLM, Welch), composition | raw-count check, sample loss, sample-dominated clusters, low-confidence/mixed clusters, labels that contradict canonical markers (block), stale cluster mappings (refused), cells as replicates (refused) | cell labels, proportions, DE tables |
+| Bulk RNA-seq (count tables) | featureCounts, STAR ReadsPerGene, Salmon quant.sf / kallisto abundance (+ tx2gene from GTF/GFF3/table), RSEM, nf-core merged tables, genes x samples matrix | filterByExpr, TMM or median of ratios, QC (library sizes, detected genes, PCA, correlations, outliers), DE through the shared core (limma-voom default; limma-trend; NB GLM), any design from the sheet (groups, contrasts, pairs, covariates), 95% CIs, optional LFC shrinkage, GSEA/ORA on the lab's GMT (section 2g) | values that are not counts (TPM/CPM, log, non-integer), sex vs XIST/chrY, confounded or nearly confounded batch, < 3 replicates (no test), low libraries, duplicated libraries, Excel-mangled names, mixed identifiers, ambiguous STAR strandedness, an outlier that drives the result | DE tables, gene-set tables |
+| Proteomics (search results) | MaxQuant proteinGroups, DIA-NN pg_matrix / report.tsv / report.parquet, FragPipe combined_protein, Spectronaut reports, proteins x samples matrix | contaminant/decoy/site filtering, valid values per group, log2, normalization (none for MaxLFQ, else median), missingness (MNAR vs MAR), explicit imputation (none, down-shift, kNN) with a sensitivity rerun, TMT reference channel / plex centring, limma-trend through the shared core (section 2g) | contaminant/keratin share, a sample with few identifications, missingness confounded with group, hits that depend on imputed values, already log-transformed / normalized twice, one-peptide groups, confounded batch, < 3 replicates | DE tables |
+| Group statistics (all assays) | conditions from the sheet | two groups (Welch t), several (ANOVA + Tukey), paired (paired t), repeated (mixed model), effect sizes, 95% CIs | fewer than 3 replicates per group: no test | stored test results cited in the report and figures |
+| Survival and in vivo tumour growth | CSV/XLSX: measurements per animal and day (caliper L x W or volume, body weight, status, reason) and/or one row per animal (time, event, group, covariates) | Kaplan-Meier (Greenwood CIs, medians with CIs, numbers at risk), log-rank (stratified, pairwise), Cox HRs with the proportional-hazards test; volume L x W²/2, growth curves in two views, TGI, growth rates, mixed model on log volume, time to a volume, body weight, best response (section 2c) | censoring coded backwards, humane-endpoint dropouts, unequal starting volumes, proportional hazards violated, too few animals or events, unequal follow-up, weight loss, duplicate ids, measurements after death, ARRIVE items missing | medians, HRs, TGI, rates; KM, forest, growth and waterfall figures |
+
+For every analysis: each number is stored with an ID and provenance, the report may only cite stored numbers
+(the citation checker rejects others), the verifier's findings must be acknowledged, the outputs the sheet asks for
+must exist with their columns, a reviewer pass reads the report, and `reproduce.py` re-runs everything without the
+model. A knowledge base files every finished analysis; the lab chat answers across experiments from it, citing
+stored results, and conflicts between experiments are listed.
+
+## 2b. 3-D (z-stack) images
+
+`assays/ihc3d.py`, tools `ihc3d_load`, `ihc3d_qc`, `ihc3d_project`, `ihc3d_segment`, `ihc3d_measure`,
+`ihc3d_positive`, `ihc3d_count_spots`, `ihc3d_summarize`, `ihc3d_write_table` (session `ws.assays["ihc3d"]`, artifact
+IDs `ihc3d/<stack>/...`, `ihc3d/sample/<sample>/...`). Folder detection labels a folder of z-stacks "IHC/IF 3-D
+(z-stacks)", and the agent gets a z-stack note in its prompt only for such folders (2-D runs keep their prompt).
+
+- **Reading.** Axes come from OME or ImageJ metadata; a multi-page TIFF that does not say whether its pages are z
+  planes, channels or time points is refused, as are time series (T > 1). One file per plane is stacked by name
+  (`<image>_z01.tif`, `<image>_z01_<channel>.tif`, or a `z_pattern` regex). The voxel size (z, y, x µm) comes from
+  the metadata or `voxel_size_um`; per-plane files carry no z step. Without a voxel size no volume or density is
+  reported.
+- **QC.** Per plane: focus (variance of the Laplacian, and an edge sharpness normalized for the amount of signal),
+  saturation, mean signal, empty end planes; per channel the bright signal against depth with an exponential fit
+  (% lost, decay length). Depth loss > 30% (with a fit r² ≥ 0.5) is a finding.
+- **Segmentation.** Anisotropic Gaussian smoothing (diameter/12 in µm per axis), a half-maximum threshold (Otsu
+  split, then halfway between the two sides' medians; per stack or for all stacks), the 3-D distance transform with
+  the voxel spacing, h-maxima seeds (h = 0.08 × diameter), 3-D watershed, then each object's boundary is moved to
+  its own local half-maximum (bright level inside vs the background around it), so dim nuclei (deep in an
+  attenuated stack) are not undersized. Objects touching the first/last plane are counted separately and left out
+  of volume statistics; densities per mm³ of the imaged volume and with a counting frame (objects on the z=0, y=0,
+  x=0 faces left out). Labels are saved as `labels3d/<stack>.npz`.
+- **Measurements.** Volume, marching-cubes surface area and sphericity (volume and area of the same mesh),
+  equivalent diameter, centroid, extent; per channel mean, integrated and background-corrected integrated
+  intensity (3-D CTCF), % saturated voxels.
+- **Positive calls and spots.** Isodata thresholds shared across stacks by default, Ashman's D; 3-D spots by a
+  scale-normalized anisotropic LoG (axial sigma 3 × lateral), threshold from the clean split of candidate maxima,
+  assigned to objects for spots per nucleus.
+- **Projections.** max / mean / sum / EDF written to `projections/` and loaded into the 2-D session for every `ihc_`
+  tool; the result says that counts on projections undercount objects overlapping in z.
+- **Checked against.** Synthetic stacks with known truth (`synth_ihc3d.py`, `tests/test_ihc3d.py`: counts exact,
+  volumes within 4% for non-touching nuclei, positive % exact, spots per nucleus ≥ 85% exact, sphericity of spheres
+  > 0.95, planted depth attenuation found) and BBBC024 (see `eval/PUBLIC-VALIDATION.md`, section 5).
+- **3-D viewer** (`viewer3d.py`, `web_viewer3d.py`, `desktop/ui/viewer3d.js`). In Raw data's large preview of a
+  z-stack and in the bench's Result pane for 3-D steps: orthogonal slices (XY / XZ / YZ at the voxel aspect, crosshair,
+  plane sliders, full resolution), a maximum-intensity projection along z, y or x, and a volume rendering turned by
+  dragging (WebGL 2 ray marching written here, brightest-voxel or translucent; no library, no remote script). Channels
+  in their Okabe-Ito colours with per-channel contrast. The segmentation as outlines on the slices and as surfaces in
+  3-D (marching cubes on the server, uint16 vertices); clicking an object shows its measurements. The volume is sent as
+  uint8 block means, at most 256 per axis.
+- **Movies** (`movie.py`, the `render_movie` step). A rotating view (orthographic maximum-intensity projection along an
+  angle path: axis, start, end, tilt, easing), a z-sweep, or a time-lapse of a movie file, rendered on the server from
+  the data with the viewer's channels and contrast; a scale bar in µm, the channels' names in their colours, the plane,
+  angle or time, the objects' outlines when asked. Written as an H.264 MP4 (libx264, yuv420p, CRF 18) when an ffmpeg
+  is found (imageio-ffmpeg's if installed, else one on the PATH) and always as a zip of PNG frames at the chosen size and
+  frame rate; with no encoder the app records a WebM (MP4 where the browser can) from those frames with MediaRecorder.
+  "Add to the analysis as a step" makes a new version with the settings recorded; Figures lists the movie with the step
+  that made it.
+- **Segmentation from + / − marks** (`assays/marks.py`, `ihc3d_segment_marked`, `ihc_segment_marked` for 2-D). The
+  scientist paints + on objects and − on background or false objects (strokes or boxes, any plane). An ilastik-style
+  pixel classifier (random forest, 64 trees, random_state 0) on raw, Gaussian, LoG, DoG, gradient-magnitude and
+  structure-tensor features at 3 scales (physical, so anisotropic) gives P(object); the objects come from ihc3d's own
+  object stage (each region's edge at its half-maximum, distance transform, h-maxima seeds, watershed). Live preview on
+  the visible slices, the whole stack without saving, then "Save as a step": a new version where the steps that used
+  the automatic labels (measure, positives, spots, summary, tables) run once more, after it. The marks are stored in
+  the step, so Adjust, `reproduce.py` and workflows give the same labels. It can start from the automatic segmentation
+  and correct it. Where marks would help is suggested from the automatic objects (merged nuclei, objects at the size
+  limits); the model never paints and is never offered these steps. BBBC024: ten strokes on one stack reach the
+  automatic F1 on the other 29 (`eval/PUBLIC-VALIDATION.md`, 5b).
+- **Not done.** Cell bodies/membranes in 3-D, deconvolution, attenuation correction (it is measured and flagged,
+  not corrected), 3-D colocalization, tracking over time, stitching of tiled stacks, Cellpose/StarDist 3-D.
+
+## 2c. Survival and in vivo tumour growth
+
+`assays/survival_stats.py` (the statistics), `assays/survival.py` (the session), tools `survival_load`, `survival_km`,
+`survival_cox`, `tumour_growth`, `tumour_tgi`, `tumour_mixed_model`, `tumour_time_to_threshold`,
+`survival_write_table` and the review `review_survival` (session `ws.assays["survival"]`, artifact IDs
+`survival/<endpoint>/<group>/...`, `survival/<endpoint>/cox/<model>/...`, `tumour/...`). Folder detection labels a
+folder of animal tables "Survival / tumour growth" (groups for the start sheet come from the table's group column),
+and the agent gets a survival note in its prompt only for such folders.
+
+- **Reading.** Columns by name (animal, group, day or date, length, width, volume, weight, status/event or censoring,
+  reason for removal, time, death day, start date) or a `{role: column}` map. Days from dates count from each animal's
+  start date, a given day 0 or the first date. Event coding: 0/1, R's 1/2, words (dead, humane endpoint ... vs alive,
+  end of study ...), a censoring column or the reason alone; `invert_event`, `event_values` / `censor_values` and
+  per-reason `event_reasons` / `censor_reasons` (the endpoint definition: a reason the scientist lists decides over the
+  status column). Volume = L x W² / 2 (setting: π/6 x L x W², π/6 x (L x W)^1.5 or the file's volumes), the longer
+  diameter taken as the length; zeros (no palpable tumour) are half the smallest volume on the log scale.
+- **Survival.** Kaplan-Meier with Greenwood standard errors and log-scale 95% CIs, medians and their CIs by R's rule
+  (where the curve and its confidence limits cross 0.5, the midpoint of a flat stretch at exactly 0.5), numbers at
+  risk, survival at chosen times, reverse-KM median follow-up; log-rank (statsmodels `survdiff`; a generalized test
+  over the groups at risk when a group never is), stratified on request, pairwise with Holm's adjustment for more than
+  two groups; Cox (statsmodels `PHReg`, Efron ties) with Wald CIs, LR/Wald/score tests and concordance, any
+  covariates, strata; a group with no events is reported as not estimable (left out of the model, never an HR of 0);
+  R's `cox.zph` score tests per term and global (KM, identity, log or rank time) with scaled Schoenfeld residuals.
+- **Tumour growth.** Group mean ± SEM per day in two views stored side by side, `available` (the animals measured,
+  with n) and `locf` (each removed animal's last volume carried forward), never one silently; relative volume;
+  per-animal log-linear growth rates and doubling times (compare groups with `compare_groups` on
+  `tumour/animal/{sample}/growth_rate`; animals are recorded as the samples with their group); TGI on a stated day,
+  1 - ΔT/ΔC or 1 - T/C, with T/C, a bootstrap CI and Welch's t on log volume (Holm), reported in the LOCF view when
+  animals were removed before that day; a mixed model on log volume (group x day, random intercept and slope per
+  animal, falling back to an intercept, through `stats.mixed_model`); time to a volume threshold as a survival
+  endpoint; body weight as % of the first weight; best response for a waterfall.
+- **Checks.** Censoring coded backwards (most "events" at the last follow-up time, or reasons that contradict the
+  coding; the finding carries the fix `invert_event`, so the harness asks for the re-load rather than an
+  acknowledgment); humane-endpoint dropouts (animals removed while others of the group go on: both views, and the
+  bias on the last day); unequal starting volumes (test on log volume, ratio of geometric means > 1.3); proportional
+  hazards violated (p < 0.05); fewer than 5 animals or 3 events per group, fewer than 10 events per Cox coefficient;
+  a group followed for less than 0.6x the others' median follow-up; weight loss beyond the limit (default 20%);
+  duplicate animal ids (twice in the survival table, in two groups, two rows on one day); measurements after a
+  recorded death; the ARRIVE 2.0 essential items the sheet does not state (info). The data-file findings must be
+  named in the report.
+- **Review card** (`review_survival`, interactive runs, right after loading): the event column with each value as
+  event or censored, the reasons for removal with how they were coded (flagged where the words disagree), events per
+  group and at the last follow-up time, a Kaplan-Meier preview, the volume formula and the weight-loss limit. Changes
+  re-read the data and re-run every step; the same card is offered by Adjust on a finished analysis (a new version
+  without the model).
+- **Figures** (figure system): Kaplan-Meier step curves with censoring ticks, the CI band and a numbers-at-risk table
+  (inspector: CI band, risk table on/off), a forest plot of the hazard ratios, tumour growth curves (group mean ± SEM
+  with the LOCF mean dashed where animals left; inspector: group means, each animal, or both), a waterfall of best
+  responses. Finding cards: medians with the log-rank test and HRs, and TGI per day. Methods paragraph and references
+  (Kaplan-Meier, Greenwood, Mantel, Cox, Efron, Grambsch-Therneau, ARRIVE 2.0).
+- **Checked against.** R's survival package on its bundled lung, veteran and aml data: 49 of 49 printed values agree
+  (log-rank, Cox, medians with CIs, the Greenwood table, cox.zph, concordance; `eval/PUBLIC-VALIDATION.md`, section 6).
+  Tumour growth and the checks: synthetic studies with known truth and planted problems (`synth_survival.py`,
+  `tests/test_survival.py`).
+- **Not done.** Competing risks (cumulative incidence, Fine-Gray), left truncation and time-varying covariates,
+  restricted mean survival time, interval-censored data; tumour-growth curves other than exponential (Gompertz),
+  regrowth delay and cure fraction, mRECIST response categories; growth models with informative dropout (joint
+  models); reading REDCap or colony-database exports directly; the TGI and growth parts on a public data set with
+  published values.
+## 2d. Calcium imaging (time-lapse movies)
+
+`assays/calcium.py`, tools `calcium_load`, `calcium_motion_correct`, `calcium_detect_rois`, `calcium_traces`,
+`calcium_events`, `calcium_stimulus`, `calcium_synchrony`, `calcium_summarize`, `calcium_write_table`, and the review
+card `review_calcium` (interactive runs). Session `ws.assays["calcium"]`; IDs `calcium/<movie>/...`,
+`calcium/sample/<sample>/...`. A folder of movies is detected as "Calcium imaging (time-lapse)"; the calcium tools and a
+calcium note reach the model only for such folders. Synthetic movies with planted problems: `synth_calcium.py`.
+
+- **Reading.** The time-series path added to `ihc3d.py` (z-stacks are read exactly as before, and the 3-D reader still
+  refuses time series): OME-TIFF and ImageJ hyperstacks with a T axis (TYX, TCYX); ScanImage TIFFs (frame rate from
+  `scanFrameRate` or the frame timestamps, channels interleaved; volumetric ScanImage movies are refused); plain
+  multi-page TIFFs (pages read as frames, with a finding); an ImageJ stack whose frames were saved as slices with
+  `pages_are='frames'`; one file per frame (`<movie>_t0001.tif`, `image00001.tiff`, or a `frame_pattern` regex).
+  Uncompressed files are read memory-mapped, others page by page in chunks; `crop`, `frame_range`, `spatial_bin` and
+  `temporal_bin` reduce a movie on the way in, and a working copy over ~1.5 GB (float32) is binned automatically, with a
+  finding. The frame rate comes from the argument (or the sheet), else the metadata; without one, counts and amplitudes
+  are reported but no rates, rise or decay times. Blank frames (dropped frames, a closed shutter) are found, replaced by
+  the mean image and left out of the time used for rates.
+- **Motion.** Rigid, subpixel phase cross-correlation (`skimage.registration.phase_cross_correlation`, Fourier domain,
+  no phase normalization) of band-passed frames against a reference averaged over the most stable segment; isolated
+  failed registrations are replaced by the running median of the shifts; the border displaced by the shifts is left out
+  of every ROI. Per-frame shifts are stored. Residual motion: frames whose fine structure (sign of a 1-4 px difference
+  of Gaussians) suddenly stops agreeing with the reference's (calcium activity keeps that pattern; z motion and blur do
+  not). Piecewise-rigid correction is not implemented.
+- **ROIs.** `correlation` (default): the local correlation image (Smith & Häusser 2010) minus its local background,
+  seeds above median + 3 robust SD, watershed, each ROI cut at its own half-maximum within 0.75 cell diameters, size
+  filter 0.25-2.5 x a disk of the given diameter (12 µm by default). `mean`: the same on the mean image (dye-loaded or
+  silent cells). `labels`: a label image (TIFF/PNG/NPY) or an ImageJ ROI set (.roi/.zip: polygons, freehand, traced,
+  rectangles, ovals). `grid` and `whole_field` for synchronous cultures. Each ROI is flagged when small, large,
+  elongated (also when its seed sits on an elongated structure cut to soma size), irregular, or without a soma in the
+  mean image; `remove_rois='flagged'`, a list, or the review card removes them.
+- **Traces.** Mean F per ROI minus r x the neuropil ring (2 px outside the ROI to one diameter further, no ROI pixels;
+  r = 0.7, a setting); ratio mode for two channels named 340/380 (background = 5th percentile of the field). F0: a
+  rolling percentile (10th over 30 s by default, on block-averaged traces) or the mean over a stated baseline period;
+  ΔF/F = (F − F0)/F0.
+- **Events.** Noise = 1.4826 x MAD of the high-passed trace; events are peaks of the lightly smoothed ΔF/F at least 3
+  noise SDs above the median and above the preceding trough, at least 0.2 s wide at half prominence (a transient on the
+  decay of another counts as its own event); amplitude, prominence, 10-90% rise, decay half-time and tau (unsmoothed
+  trace); per ROI rate (events/min), SNR; % active ROIs per movie.
+- **Stimuli and synchrony.** Peri-stimulus ΔF/F per ROI; responders by a one-sided Wilcoxon signed-rank test over trials
+  with Benjamini-Hochberg FDR across ROIs (6+ trials) or, with fewer trials, a trial-averaged response > 3 SD of the
+  baseline; the test text is stored. Mean pairwise ΔF/F correlation (all pairs and pairs ≥ 2 diameters apart); network
+  bursts (≥ 50% of ROIs in an event): count, rate, participation, inter-burst interval mean and CV.
+- **Replicates.** ROIs are averaged within each movie and movies within each sample (`sample_map`, or the file name
+  without its `_fov1` suffix); group tests use `calcium/sample/{sample}/<metric>`. Conditions recorded for ROIs/cells
+  are a block finding (cells as replicates); group tests on movies of one sample are a warning.
+- **Figures.** Mean and correlation images with ROI outlines (flagged orange, removed red), ΔF/F of example ROIs with
+  event peaks, a heatmap of all ROIs with the population activity and bursts, peri-stimulus averages (responders vs
+  not, per-ROI heatmap), motion shifts, and event rates per ROI, movie and sample; per-sample values feed the final
+  figures (`calcium/figure_data`).
+- **Review card.** The ROI image (mean or correlation) with clickable outlines to remove or keep ROIs ("remove the
+  flagged ROIs" in one click) and the trace parameters (neuropil r, baseline window and percentile, event threshold,
+  minimum width); the harness re-runs every step after ROI detection with the answer. The same card opens on a finished
+  analysis with Adjust and makes a new version without the model.
+- **Checked against.** Synthetic movies with known truth (`tests/test_calcium.py`): shifts recovered within 0.35 px,
+  ROI recall ≥ 0.85 at IoU 0.3, event counts within 25% (median) of the resolvable true transients, decay tau within
+  40%, responders ≥ 85% agreement, bursts counted exactly, Fura-2 ratio traces following the planted calcium (median
+  r > 0.8), each planted problem found and none where not planted.
+  Neurofinder 00.00 (manual ROI annotations): see `eval/PUBLIC-VALIDATION.md`, section 7. Recall there is low (0.20 at
+  5 px, precision 0.39): the method is simple.
+- **Licences.** suite2p (GPL-3) and CaImAn (GPL-2) are not used, so that BenchAnalyst can be distributed under its own
+  terms; both are better than this module at dense in vivo two-photon data (non-rigid registration, source separation
+  of overlapping cells, deconvolution), and their outputs could be read instead in a later version.
+- **Not done.** Piecewise-rigid/non-rigid registration, spike inference/deconvolution, overlapping-ROI demixing (CNMF),
+  volumetric (multi-plane) movies, vendor time series (`.nd2`/`.czi`), reading suite2p/CaImAn outputs, tracking ROIs
+  across sessions, an automatic neuropil coefficient, a camera dark-level estimate (give `offset`).
+
+## 2e. Multiplex immunoassays (Luminex xMAP / Bio-Plex, MSD, LEGENDplex)
+
+`assays/multiplex.py`, tools `multiplex_load`, `multiplex_analyze`, `multiplex_write_table`, `multiplex_compare_groups`,
+`review_multiplex` (session `ws.assays["multiplex"]`; artifact IDs `mplex/<plate>/<analyte>/...` and
+`mplex/<analyte>/<sample>/conc` or `/status`). Folder detection labels such a folder "Multiplex immunoassay" from the
+file contents (FCS files only when the sheet says LEGENDplex), the start sheet asks multiplex questions, and the agent
+gets a multiplex note in its prompt only for such folders.
+
+- **Reading (by content, not extension).** Luminex xPONENT output CSV (DataType blocks Median, Count, Net MFI, Units,
+  Standard Expected Concentration as a Location/Sample block or an Analyte: table, Dilution Factor, and xPONENT's own
+  Result block kept as the vendor's answer); Bio-Plex Manager exports (.xlsx/.csv: Type B/S#/C#/X#, Well, Description,
+  FI, FI - Bkgd, Exp Conc, Obs Conc, Dilution, a bead count column when present; "IL-6 (19)" becomes IL-6, region 19);
+  MSD Discovery Workbench exports (.txt/.csv: Sample, Assay, Well, Spot, Concentration, Signal, Calc. Concentration;
+  several plates by Plate Name); a long table (well, sample, analyte, MFI, bead count, optional type, expected,
+  dilution, plate); LEGENDplex FCS files, one per well, read with the flow module's FlowIO reader: bead groups A/B by
+  a Gaussian mixture on log FSC/SSC with a debris component, bead IDs by a mixture on log APC (one component per bead
+  ID of the panel, ordered by intensity), reporter (PE) median and event count per bead ID. Standards come from the
+  file or from the sheet (`standards_file`, `standards`, or a serial dilution); the sheet's dilution replaces the file's.
+- **Analysis per analyte.** Mean blank (or zero-standard) MFI subtracted; 4PL and 5PL weighted 1/y² (y the measured
+  MFI); `model='auto'` takes the 5PL only when an extra-sum-of-squares F test favours it (p < 0.05, at least 6 levels)
+  and the rule is stored with the fit (`fit/model` provenance) and written in the methods. Each standard is
+  back-calculated; the quantifiable range is the longest run of standards with 70-130% recovery and a CV of the
+  replicates' back-calculated concentrations ≤ 20% (one failing standard inside a run tolerated, at least 3 needed).
+  Samples are interpolated and multiplied by their dilution only inside the range; otherwise `<LLOQ` / `>ULOQ` text
+  (e.g. `<4.9`), never extrapolated (the verifier blocks a stored number for an out-of-range sample). Tables: long,
+  wide (one row per sample), analytes, standards. `multiplex_compare_groups` runs `compare_groups` per analyte and
+  skips refused analytes and analytes with most samples out of range (a test on the in-range values only is biased).
+- **Checks (findings).** `low_bead_count` (wells under `multiplex.min_beads`, default 50 beads per region; Luminex
+  practice is often 35-50; "most wells" when the region itself failed), `standards_not_monotonic` (refuses that
+  analyte, not the plate), `hook_effect` (the top standards fall more than 10% from the peak: left out, the range ends
+  below), `curve_unusable`, `standards_out_of_spec`, `poor_fit`, `high_blank` (blank at or above the lowest standard, or
+  more than twice the fitted curve's own zero signal), `high_replicate_cv` (> 20%), `most_out_of_range` (≥ 50% of
+  samples), `plate_difference` (curves 2-fold apart at mid-range, or the same sample 1.5-fold apart on two plates),
+  `analyte_name_mismatch` (the sheet's names against the file's, Greek letters and species prefixes normalised), and
+  `no_bead_counts` when a bead export has none.
+- **Review card and figures.** The card shows each analyte's standards (open: outside the rule; cross: hook), fitted
+  curve and shaded range, model and rule, counts per status and flags; the scientist unticks analytes or changes a model
+  and the analysis is redone; "Adjust" rebuilds it on a finished run. Figures: standard curves per analyte with the
+  range shaded, a samples × analytes heatmap (log10 concentration scaled per analyte; `<`/`>` marked, refused analytes
+  hatched), and per-analyte group plots with the stored test.
+- **Checked against.** Synthetic plates with known truth and planted problems (`synth_multiplex.py`,
+  `tests/test_multiplex.py`): the same answer from the xPONENT, Bio-Plex, MSD and long-table writers (within 2%), in-range
+  concentrations within 20% of the truth for ≥ 90% of samples of clean analytes, LEGENDplex reporter medians within 3%
+  (median) of the simulated ones, and each planted problem found (hook on IL-1b, low beads on IL-10, swapped standards on
+  IFN-g refused, high blank on IL-8). Public data (`eval/PUBLIC-VALIDATION.md`, section 8, no model): on 41 real xPONENT
+  exports the reader reproduces xPONENT's net MFI and its Result from its own coefficients exactly (except where the
+  vendor files are inconsistent), and our own fits agree with xPONENT within 20% for 93.6% of 7,377 samples both
+  quantify (Bio-Plex: 502 samples, all within 10%); every sample xPONENT censored is `<LLOQ`/`>ULOQ` here, and our range
+  is narrower than xPONENT's (it reports fewer numbers, never more). LEGENDplex bead classification matches beadplexr's
+  per-bead MFIs within 10% for 97.9%. MSD only on synthetic files (no public export with answers was found).
+- **Samples at several dilutions** are one row per dilution (`S01 (1:40)`): wells are replicates only when they share
+  the label and the dilution. Standards out of order are judged above a noise floor (3 blank SDs or 2% of the top
+  standard), so the lowest standards of a long series wandering at the background do not refuse an analyte.
+- **Not done.** Vendor binary files (xPONENT `.lxb`/LXD, Bio-Plex `.rbx`, MSD `.dat`); per-bead event data from
+  Luminex; a LEGENDplex `.wsp`/gating template import; parallelism and dilution-linearity tests across sample
+  dilutions; a precision profile beyond the replicate CV; outlier wells are flagged, not proposed for removal.
+
+## 2f. DNA gels: band sizing and genotype calls
+
+`assays/gel.py`, tools `gel_load`, `gel_detect_lanes`, `gel_ladder`, `gel_detect_bands`, `gel_genotype`, `gel_digest`,
+`gel_write_table`, `review_gel` (session `ws.assays["gel"]`, artifact IDs `gel/<gel>/lane<k>/band<j>/size_bp`,
+`gel/<gel>/lane<k>/genotype` (text), `gel/<gel>/count/<call>`, `gel/<gel>/ladder/lane<k>/rms_pct`,
+`gel/sample/<label>/genotype`). Folder detection labels a folder "DNA gel" from the sheet (DNA gel words, sizes in bp, a
+DNA ladder named) and file names, before the western-blot rule; the agent gets a gel note and the gel tools only for
+such folders. The image handling (reading, polarity, the lane grid, lane profiles, the display image) is the western
+blot module's.
+
+- **Reading.** TIFF 8/16-bit (LZW/Deflate through Pillow when imagecodecs is absent), PNG, JPG; dark bands on light
+  are inverted. 8-bit and JPEG images are flagged non-quantitative: sizes are unaffected, intensities approximate.
+- **Lanes and bands.** Lanes on a regular grid from the column profile, or the sheet's count and labels (a label such
+  as NTC or water marks a no-template control). Bands: peaks of each lane's rolling-ball-subtracted profile (5x the
+  noise, 5% of the typical lane's strongest band, width close to the ladder bands' at that row); a broad peak is
+  tested as a doublet (two Gaussians); wells are left out; intensity is the background-subtracted area, with each
+  band's share of its lane.
+- **Ladders.** Band lists from the vendors' own manuals or pages, with the source in `assays/gel_ladders.json`:
+  GeneRuler 1 kb, 1 kb Plus, 100 bp, 100 bp Plus and 50 bp (Thermo); 1 Kb Plus and 100 bp (Invitrogen); 1kb and
+  100bp (Promega). NEB's ladders (1 kb, 1 kb Plus, 100 bp, 50 bp, Low Molecular Weight) are known by name but carry
+  no sizes: neb.com refused automated access, so their sizes could not be taken from the vendor, and a run must give
+  `sizes_bp` (custom ladders are accepted the same way). A name without a vendor uses the Thermo product of that kind
+  and says so (`gel.ladder_assumed`).
+- **Matching and fit.** Observed peaks are aligned with the ladder's sizes by an order-preserving matching that
+  tolerates missing bands and extra peaks, penalises ladder bands skipped inside the matched run, extends past the
+  ends along the local curve, and reads several ladder lanes against the best-matched one (a lane that does not line
+  up is dropped: `gel.ladder_lanes_disagree`). The fit of log10(bp) against migration is local (PCHIP by default;
+  Elder-Southern local reciprocal; piecewise log-linear), a global log-linear fit is the check, and leave-one-out
+  errors of the ladder bands are the residuals. With two or more ladder lanes each lane's rows are interpolated
+  between them (smile/tilt correction).
+- **Sizing.** Each band's size with an uncertainty (half the bracketing ladder bands' leave-one-out RMS, at least 1%,
+  with half a pixel of position); bands beyond the ladder are `>max` / `<min`, never extrapolated.
+- **Calls.** Expected band sizes per allele from the sheet; tolerance 10% by default (setting `gel.tolerance_pct`);
+  bands below `primer_dimer_max_bp` (100) never count. A no-template control with a band or a wrong positive control
+  makes every call on the gel unreliable (block). Het lanes report the molar allele ratio. Digests: expected fragments
+  per lane; extra bands the size of two fragments or the uncut plasmid are a partial digest.
+- **Review.** The annotated gel with every lane's call; the scientist accepts or corrects calls and excludes lanes;
+  corrections are recorded (status "corrected in review", the automated call kept) and replayed in new versions
+  (Adjust, regate). Figures: the annotated gel, the ladder fit with its residuals, a genotype table.
+- **Checked against.** Synthetic gels with known truth (`synth_gel.py`, `tests/test_gel.py`: every planted problem
+  found, sizes within 3%, calls exact) and 15 public GelGenie gels (`eval/PUBLIC-VALIDATION.md`, section 9). No public
+  genotyping gel with stated genotypes and an identified ladder was found, so genotype calls are validated on
+  synthetic gels only.
+- **Not done.** Lane boxes are vertical (tilted lanes are flagged, not straightened); no expected sizes from a
+  sequence (give the fragments); no absolute DNA amounts from ladder band masses; NEB ladder sizes; Bio-Rad `.scn`.
+
+## 2g. Bulk RNA-seq and proteomics
+
+`assays/bulkrna.py` and `assays/proteomics.py` share the differential-analysis core `assays/omics_de.py` (scRNA's
+pseudobulk tests were moved there unchanged and are imported back: its numbers are identical). Tools `bulk_load`,
+`bulk_qc`, `bulk_filter`, `bulk_normalize`, `bulk_de`, `bulk_genesets`, `bulk_write_table` (artifacts `bulk/...`) and
+`prot_load`, `prot_filter`, `prot_process`, `prot_qc`, `prot_missingness`, `prot_impute`, `prot_de`, `prot_genesets`,
+`prot_write_table` (`prot/...`); `review_omics` in interactive runs. The tools and a prompt note are offered only for
+folders that hold count tables or protein-search output (other runs keep their prompt).
+
+- **Reading (by content, `assays/omics_detect.py`).** featureCounts (comment line, Chr/Start/End/Strand/Length kept;
+  samples from the BAM names), STAR ReadsPerGene (strand rule: the larger of columns 3/4 holds >= 90% of the reads ->
+  that column; <= 60% -> column 2; between -> column 2 and `bulkrna.strandedness_ambiguous`), Salmon/kallisto estimated
+  counts (NumReads/est_counts, never TPM) summed to genes with a tx2gene from a GTF, a GFF3 or a two-column table
+  (versions stripped when the index and the annotation differ; GENCODE names carry their gene), RSEM expected counts,
+  nf-core merged gene tables (a `gene_tpm` table is refused), generic matrices. Proteomics: MaxQuant (LFQ intensity by
+  default, Intensity, iBAQ, TMT reporter intensities per plex; Reverse/Potential contaminant/site flags; zeros are
+  missing), DIA-NN (precursors at q <= 0.01, PG.MaxLFQ, peptides from stripped sequences), FragPipe (MaxLFQ Intensity,
+  else Intensity), Spectronaut (long or wide PG.Quantity, "Filtered" is missing), generic matrices.
+- **Design and tests.** The design comes from the sample sheet and the recorded conditions: cell-means coding of the
+  main factor, covariates (batch) and a blocking factor (pairs, donors) as fixed effects; contrasts "B - A", lists or
+  all pairs; a control-like group is the reference. A rank-deficient design (batch = condition) is refused, a nearly
+  confounded one is reported with its variance inflation (>= 1.8x), groups with fewer than 3 samples are not tested.
+  Bulk default **limma-voom** (precision weights for the count mean-variance trend and unequal libraries; good FDR
+  control with 3+ replicates; any design; fast); options limma-trend (log-CPM, prior count 3) and the NB GLM (Cox-Reid
+  dispersions shrunk toward a parametric trend as in DESeq2, Wald tests, Cook's distances with a robust dispersion,
+  independent filtering of the adjusted p-values). Proteomics: limma-trend on log2 intensities, per-protein residual df
+  without imputation (>= 2 observed values per compared group). BH FDR, log2 FC with 95% CIs; optional normal-prior
+  LFC shrinkage (DESeq2's pre-1.16 betaPrior variance rule; not apeglm). QC outliers are left out one at a time to see
+  whether they drive the result.
+- **Gene sets.** ORA (hypergeometric against the genes tested) and pre-ranked GSEA (weighted running sum, 1000
+  gene-set permutations, NES, BH) against GMT files in the data folder. No collection is bundled (KEGG's licence does
+  not allow it); MSigDB (CC BY 4.0 for most collections), GO (CC BY 4.0) and Reactome GMTs are downloaded by the lab
+  (see `assays/genesets.py`). A poor identifier match is a finding.
+- **Review card** (`desktop/ui/omics_cards.js`): the samples with group, covariates, library size or identifications,
+  median correlation, outlier flag and the sex check, a PCA, the contrasts with their numbers of hits, covariates and
+  method; ticking a sample excludes it and the test is rerun. "Adjust" on a finished analysis rebuilds the card and
+  makes a new version without the model.
+- **Figures** (`figures_omics.py`): volcano (top hits named; inspector detail "Named hits") and MA per contrast, PCA
+  with % variance, the sample correlation heatmap, a z-scored heatmap of the top genes/proteins, per-gene group plots,
+  the GSEA running-score plot. Results cards: one per contrast, every number cited.
+- **Checked against.** Synthetic data with planted problems (`synth_bulkrna.py`, `synth_proteomics.py`;
+  `tests/test_bulkrna.py`, `tests/test_proteomics.py`, `tests/test_omics_de.py`), and public data
+  (`eval/PUBLIC-VALIDATION.md`, sections 10 and 11): RNAseq123 (GSE63310) reproduces limma 4.0 / edgeR 5.0 exactly
+  (genes kept by filterByExpr, TMM factors, every decideTests count of three contrasts with eBayes and treat); on
+  pasilla the NB GLM calls 1,171 genes at padj < 0.1 where DESeq2 1.54 calls 1,069 (same size factors and fold
+  changes; our dispersions are lower for low-count genes); on three human/yeast/E. coli benchmarks (MaxQuant/MaxDIA
+  SCIEX and timsTOF, DIA-NN Exploris) the median log2 ratios are within 0.04-0.08 of the mixing ratios in the MaxQuant
+  tables (the DIA-NN table itself compresses them), and 1.1-1.2% of the constant human proteins are called with a 0.5
+  log2 fold-change cut-off (6.8-23% on FDR alone, with technical replicates).
+- **Not done.** Alignment/quantification (stays on the server), tximport length offsets (estimated counts are summed),
+  duplicateCorrelation random effects (blocks are fixed effects), edgeR quasi-likelihood, apeglm/ashr shrinkage,
+  peptide-level proteomics models (MSstats, msqrob2), PTM site tables, DIA-NN/MaxQuant evidence-level re-quantification.
+
+## 3. What the scientist can adjust (in the browser)
+
+**During an analysis**
+- Answer the agent's questions when the sheet is unclear.
+- Tell the agent something while it works ("t1 is the control", "exclude s3"): it reads the message before its next
+  step, and the report and the experiment log list it.
+- Gates (flow): drag each sample's cut on its density plot (live % of parent), type values, move all samples
+  together; for 2-D gates drag the polygon's corners on a scatter plot of the parent (add or remove corners, one
+  sample or all), with % of parent estimated live; rename populations; approve or reject with a comment.
+- Cell-type labels (scRNA): rename or merge clusters, with each cluster's top markers shown (and, on a finished
+  analysis, the scRNA working board below).
+- Plate reader: a heat map of each plate (click wells to exclude; proposed outliers marked), each curve with both
+  IC50s, fixed top/bottom/Hill per compound, relative or absolute IC50, the standard-curve model.
+- qPCR: replicate sets with proposed outliers (click wells to exclude), melt curves, the reference-gene stability
+  ranking (choose the genes), the control group, the method and efficiencies; fold changes shown.
+- Cells (IF/IHC): drag each marker's positivity threshold on the per-cell histogram (or set it per sample), example
+  images with outlines, exclude images, flat-field correction on or off.
+- Western blot: drag lane edges and band boxes on the blot image, exclude lanes, change the background.
+- DNA gels: accept or correct each lane's genotype call on the annotated gel, exclude lanes.
+
+**After an analysis**
+- Adjust gates / Adjust: the same review cards on a finished analysis of any assay; a new version is computed
+  without the model, keeping the earlier review decisions.
+- scRNA-seq working board (added 2026-12-02, `scrnaboard.py`, `desktop/ui/scrnaboard.js`): the UMAP coloured by cell
+  type, cluster, sample, a sample field (condition, donor, ...), a QC metric or any gene (search by name); a dot plot of
+  the chosen genes by cell type, cluster or sample; resolution, neighbours, PCs and highly variable genes with a
+  preview of the clusters they give (each with the cell types its cells have now as the proposed label and the
+  reference's suggestion), labels renamed or merged at the current or the new clustering, QC thresholds dragged on
+  the genes / counts / mitochondrial-% histograms with the cells kept per sample and per cell type. "Show the effect"
+  is a dry run of the report's numbers; Apply makes a new version without the model (a renamed type's DE and the
+  report's citations follow the name; after a QC change each new cluster takes the type most of its cells had). The
+  board rebuilds the analysis on its files and refuses when this computer would cluster differently (Leiden with
+  igraph where it ran, Louvain here). Checked on five real-model runs of confirmatory round 2 (CELLxGENE data from
+  published papers, `eval/scrna_board_realruns.py`): 15 new versions (new resolution with labels, stricter QC,
+  rename), all finished; every preview equal to the new version.
+- Public data and paper reproduction (added 2026-12-03; section 4b).
+- Revise: describe a change in words; the agent redoes the analysis with it.
+- Save as workflow: re-apply to new data (guided by the agent, or flow replay without the model), changing any
+  recorded threshold or parameter first.
+- Final figures: palette (colorblind, default, muted, grayscale), error bars (SD, SEM, 95% CI), points on/off, size
+  (single 85 mm, 1.5 columns 114 mm, double 174 mm, or a custom width), font size, significance brackets (significant
+  pairs, all tested pairs, none) with p-values or stars, grouping field, group order (default: the test's order),
+  each panel's title and y-axis label, which panels to include; one lettered figure from the panels.
+- Project figure: choose panels from several analyses of a project, in order, for one lettered figure saved next to
+  the data.
+- Edit the experiment sheet, correct the detected assay, add notes to the experiment log.
+
+**Settings (92; lab, experiment or run level; a pinned value is used whatever the model chooses, and the report says
+so)**
+
+| assay | settings |
+| --- | --- |
+| Flow | arcsinh cofactor; apply the file's spillover matrix; confirm gates with me |
+| scRNA-seq | minimum/maximum genes, maximum mitochondrial %, remove doublets, highly variable genes, principal components, clustering resolution, neighbours, batch column; confirm labels with me |
+| IHC / IF | pixel size, segmentation method, nucleus diameter, positive threshold; channel names, camera bit depth, cell ring width, fluorescence background, colocalization background, marker threshold, colocalization threshold, colocalization per cell; flat-field correction, translocation background; confirm thresholds with me |
+| ELISA | units, sample dilution |
+| Plate reader | reader saturation value, dose units, dose-response plateaus, protein standard-curve model, protein units, lysate dilution |
+| Western blot | lanes per blot, lane width, background method, rolling-ball radius, saturation limit |
+| Calcium imaging | frame rate, cell diameter, neuropil coefficient, baseline window and percentile, event threshold; confirm ROIs with me |
+| qPCR | relative quantification method (auto/Livak/Pfaffl), reference genes |
+| Bulk RNA-seq | DE method (voom, trend, NB GLM), normalization (TMM, median of ratios); confirm the design with me |
+| Proteomics | imputation (none, down-shift, kNN), normalization (auto, median, none), one-peptide groups (flag, filter), minimum valid values per group; confirm the design with me |
+| DNA gels | band size tolerance, primer-dimer cutoff; confirm calls with me |
+| Survival / tumour growth | tumour volume formula, body-weight loss limit; confirm event coding and endpoints with me |
+| Agent | ask me when unclear, step limit, temperature |
+
+## 4. Publication output
+
+- **Final figures** (per analysis):
+  - method panels: gating strategy with final cuts (2-D gates as a density plot with the polygon), ELISA standard curve
+    with the quantifiable range, dose-response curves with stored fits (out-of-range IC50 not drawn as a fit);
+  - scRNA panels: UMAP by cell type, a marker dot plot, composition;
+  - results by group: samples, mean, error bar, and the stored test with brackets for two groups or Tukey pairs.
+    They cover flow metrics, concentrations, densities, % positive, colocalization, fold changes, blot ratios,
+    protein and reporter folds.
+  - Labels are readable by default ("CD4 (% of live)"); panels are drawn at the journal width.
+  - Formats: SVG, PDF and PNG (300 dpi), with text editable in SVG/PDF.
+  - Each panel has a legend written from the stored numbers (n per group, test, p, brackets, exclusions); LEGENDS.md;
+    all as one zip.
+- **Composite figures**: the panels of an analysis, or chosen panels of several analyses in a project, lettered A,
+  B, C… on one page (SVG and PDF vector, PNG 300 dpi). Each panel is redrawn at the column width so text prints at its
+  size, with one combined legend.
+- **Methods**: a paragraph per assay from the recorded steps with every parameter used, the review decisions, the
+  pinned settings, the model, software versions and references (FlowKit, Scanpy, Scrublet, Leiden, ComBat, limma,
+  scikit-image, color deconvolution, Cellpose, StarDist, Livak, Pfaffl, Vandesompele, Manders, Costes).
+- **Experiment log** (LOG.md) and **reproduce.py** for a methods supplement.
+
+## 4b. Public data and reproducing a paper
+
+- **Connectors** (`benchanalyst/connectors/`, the Public data page, `benchanalyst db search|show|fetch`): papers from
+  Europe PMC (with open-access full text cut into sections), PubMed, Crossref, bioRxiv/medRxiv; data from GEO,
+  CELLxGENE Discover, ArrayExpress, the BioImage Archive, ENA, PRIDE, the Single Cell Expression Atlas, the Human Cell
+  Atlas Data Portal, Zenodo, Figshare and IDR; ImmPort studies are shown (their downloads need an ImmPort login);
+  FlowRepository is named but not reached (its HTTPS certificate had expired on 2026-12-03 and its API needs a key).
+  A fetched dataset becomes an experiment in the library (`<home>/public-data/<db>_<accession>/`) with SOURCE.json:
+  the database, accession, paper, licence and every file's URL, size and checksums. Only search words and accession
+  numbers are sent, as GET requests to an allowlist of public hosts; Settings or `BENCHANALYST_OFFLINE=1` switch it off.
+- **Reproducing a paper** (`reproduce.py`, `paper_methods.py`, "Reproduce a paper" on the Public data page,
+  `benchanalyst reproduce DOI --dataset DB:ACC`): from a DOI, PMID or link, BenchAnalyst reads the open-access methods
+  for the scRNA parameters (QC thresholds, highly variable genes, PCs, resolution, neighbours, doublets), each with the
+  sentence and section it came from, preferring the scRNA processing sections over sub-analyses (snATAC, spatial,
+  another species, sub-clustering); lists the methods the paper names and which BenchAnalyst does differently
+  (Harmony, SCTransform, Louvain, scDblFinder, ...); finds the data the paper points to (its data-availability text,
+  Europe PMC's text mining, CELLxGENE collections with its DOI); and, after the scientist checks or edits the values,
+  fetches the data and runs the analysis with them: the paper pipeline (the steps in order, no model) or the agent
+  with the values pinned. The run's Results then compare it with the paper: every parameter (paper vs used), the
+  authors' own cell types (ARI; each published type's share of cells, published vs reproduced, with what its cells
+  were called) and the counts the paper reports (REPRODUCTION.md in the run folder).
+- **Example** (Kuppe et al. 2022, Nature, doi:10.1038/s41586-022-05060-x; the ischemic-zone snRNA dataset of its
+  CELLxGENE collection, 19,722 nuclei, 3 donors): six parameters read from its "snRNA-seq data processing" methods
+  (300 genes, 500 UMIs, 5% mitochondrial, doublets removed, 3,000 variable genes, 30 PCs), all used as stated; Louvain
+  and scDblFinder named as done differently. ARI 0.91 with the authors' labels; myeloid 38.4% vs 38.2%, endothelial
+  20.6 vs 20.6, fibroblast 19.4 vs 20.1, lymphoid 4.2 vs 4.2. But the authors' cardiomyocytes were called adipocyte or
+  smooth muscle cell by BenchAnalyst's marker reference (13.5% vs 9.2%), and their cycling cells were split between
+  other types: a weakness of the reference for heart nuclei that the reproduction shows.
+- **Limits**: parameter reading is rule-based and implemented for scRNA-seq only (other assays: the data and counts
+  are listed, parameters are set by hand); values a paper gives only in a supplement, a figure or code are not read;
+  non-open-access papers give the abstract only; whole-study counts are listed but not compared when the dataset is a
+  subset; the comparison bands (ARI >= 0.7 close, 0.4-0.7 partly) are descriptive, not a test.
+
+## 5. Not supported yet
+
+- Flow: computing a spillover matrix from single-stain controls (the files' own matrix is applied); spreading
+  estimates; an "auto" 2-D gate (the model places polygons from a numeric scatter summary; it does not see the plot);
+  FlowSOM/UMAP for high-dimensional panels; FCS from spectral cytometers with unmixing; reliable rare populations
+  (< 1%: the boundary test found ~0 F1).
+- scRNA-seq: CellTypist/scVI reference annotation; multi-sample integration beyond ComBat; trajectory, velocity;
+  spatial transcriptomics.
+- Plate reader: GR50/GI50 (need a time-zero plate); Bradford and kinetic rates not checked on public data; the review
+  card does not show kinetic plates.
+- Images: reference/dark-frame flat fields (only estimated from the images); an expression filter for translocation;
+  whole-slide images and tiling; time series other than calcium-imaging movies (section 2d; z-stacks: section 2b); membrane/cytoplasm segmentation (cells are
+  expanded nuclei); spectral unmixing; region annotation (cortical layers come from file names).
+- Western blot: tilted lanes (boxes are axis-aligned); stacked multi-page images; linearizing film (it is flagged).
+- qPCR: per-dye curves on multiplexed CFX wells; RDML files with N0 values only; per-sample CIs ignore covariance.
+- Old .xls workbooks need xlrd (.xlsx is read); group tests on reporter folds.
+- Other assays: Seahorse, behaviour, histology scoring by eye (survival and tumour growth: section 2c, with what
+  it does not do yet; bulk RNA-seq and proteomics: section 2g).
+- Figures: journal-specific style files (fonts, exact panel heights), brackets for pairs the scientist picks that
+  were not tested, editing a panel's data range by hand, arranging panels freely (composites are a grid).
+- Interaction: a reply from the agent to a steering message is in its next step, not a chat thread; undo of a review
+  decision within a run (make a new version instead).
+- Projects: remote servers over SSH/SFTP (shares must be mounted), multi-user permissions, notifications.
+- Deployment: no installer for the Python environment; the desktop app needs a built venv.
+
+## 6. Caveats
+
+- **Evaluated vs built.** The held-out evaluation (eval-v1.1) covers flow, ELISA, scRNA, SEA-AD IHC, rare populations,
+  the planted set, ablations, lab chat, sandbox, Biomni and Claude Code. Its result: the tools clearly beat the same
+  model in plain Python on flow and ELISA, but not on scRNA and IHC, and both fail rare populations.
+- **v1.2 fixes** (scRNA label checks, IHC hematoxylin segmentation, swapped-stain handling, output check) were made
+  after seeing held-out results; they are checked on development data only. A fair measurement needs data no system
+  has seen.
+- **Public real data** (run without the model, `eval/PUBLIC-VALIDATION.md`): qPCR matches Livak 2001 and Yuan 2006
+  within 0.7%; plate-reader IC50s on GDSC2 raw plates r = 0.94 (log10, both in range), 73% within 2-fold, 200 of 207
+  "above max dose" calls agree; western blot band signals r = 0.998-0.9997 against the authors' Image Studio values;
+  immunofluorescence (BBBC013 translocation) ranks wells correctly but reaches Z' 0.64 against the published 0.91.
+  Second round (standard methods): absolute IC50 vs GDSC r = 0.975 (85% within 2-fold); dual-luciferase readthrough
+  within 0.05% and a BCA curve within 0.04% of the authors'; geNorm ranking identical to Vandesompele 2002 in 5/5
+  tissues, NormFinder within 5e-8 of NormqPCR, StepOne efficiency 93.910 vs 93.912%; Image Studio's background
+  reproduced exactly and REVERT total-protein normalization within 2.7-5.6%; BBBC013 with the nuclear/cytoplasmic
+  ratio Z' 0.69/0.74/0.61 (published 0.91/0.94/0.90), and flat-field correction was not the cause of the gap;
+  colocalization Pearson within 0.015 of the truth on the CBS benchmark.
+  Bulk RNA-seq and proteomics (2026-12-02, sections 10-11): RNAseq123 identical to limma/edgeR; pasilla NB GLM about
+  10% more calls than DESeq2; mixed-proteome ratios within 0.04-0.08 in the MaxQuant tables. Neither assay has been
+  run with a real model yet (scripted stand-in only).
+- **Four new assays** (qPCR, plate reader, western blot, immunofluorescence), the review cards, revisions, projects,
+  detection, compensation and 2-D gates, steering and final figures are tested on synthetic data with a scripted
+  stand-in for the model (221 tests and a browser walk-through, including every review card). The four new assays were
+  then run with the real model (Qwen3.6 NVFP4) on 2026-11-25: their synthetic development tasks in batch and interactive
+  mode, rounds 1-3 (`eval/results/2026-11-25-newassays-realmodel*`; the interactive runs answered each review card with
+  "approve", so no adjustment by a scientist was made with the real model, and the translocation runs never called
+  `review_cells`), and seven public datasets in batch mode (`eval/PUBLIC-AGENT.md`). Module-only public-data validation
+  is in `eval/PUBLIC-VALIDATION.md`.
+- **Statistics** are as good as the sheet's design: replicates must be animals/donors/wells/blots; the tools refuse
+  cells and lanes as replicates but cannot know a mislabelled sample sheet.
+- **Figures** show stored numbers exactly. Default labels are rewritten from the IDs ("CD4 (% of live)") and should
+  still be read before publishing; the palette is for up to 8 groups (scRNA types beyond that use an extended set).
+  Composite PNGs are raster; use the SVG or PDF for print.
+- **Model differences** matter: on the same tools, results and speed differ by model (section 1); Qwen3.8-27B is 5-10x
+  slower per analysis on one GPU.
+- **Detection** of the assay is advice with a confidence; a grey image without a sheet is a guess.
+
+## 7. Plan to the complete version (deadline: poster Dec 7, blog and PR Dec 8)
+
+The open items, with where to work and when each is done, are in `TODO.md` (2026-12-03).
+
+| when | what | done when |
+| --- | --- | --- |
+| next GPU day | Serve Qwen3.6 (recommended) on a 32 GB Blackwell GPU; run the four new assays and the interactive features with the real model on their synthetic development tasks; fix what breaks | each assay finishes 3/3 runs with correct outputs; review card, regate, revise and final figures work with real runs |
+| +1-2 days | v1.2 on unseen data (prepared 2026-11-23: 4 CELLxGENE sets, 6 SEA-AD donors, `eval/HELDOUT-v1.2.md`), with eval-v1.1 on the same data as a reference arm | numbers reported next to v1.1, never replacing it |
+| +1 day | Real lab-style data for the new assays (public: a published western blot with source data, an ImmPort or GEO qPCR set, a public dose-response plate, an IF image set) | one real run per assay, results compared with the published values |
+| done 2026-11-23 (no GPU) | Figures (UMAP, dot plot, brackets, composites, journal widths, labels); compensation and 2-D gates with the browser editor; Excel input; steering a running agent; tests and browser walk-through | with the real model: a composite Figure 1 for the poster built in the app; a compensated panel gated in 2-D; a steering message that changes a run |
+| Dec 1-6 | Write-up (results with the losses stated), poster, live demo with cached runs as fallback, user guide | poster and demo ready |
+| Dec 7-8 | Blog post, repository PR | submitted |

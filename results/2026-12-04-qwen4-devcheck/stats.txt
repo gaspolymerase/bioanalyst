@@ -1,0 +1,9 @@
+round 1 sets (SB = eval-v1.8-rc1 on Qwen3.6):
+scrna BA vs SB: 0.656 vs 0.656, diff -0.000 [-0.028, +0.028], better in 6/10, Wilcoxon p 0.4609, Holm 0.4609
+scrna BA vs CC: 0.656 vs 0.620, diff +0.036 [-0.017, +0.093]
+round 2 sets (SB = eval-v1.8-rc1 on Qwen3.6):
+scrna BA vs SB: 0.760 vs 0.762, diff -0.001 [-0.018, +0.014], better in 6/10, Wilcoxon p 0.4609, Holm 0.4609
+scrna BA vs CC: 0.760 vs 0.746, diff +0.015 [-0.020, +0.066]
+round 3 sets (SB = eval-v1.8-rc1 on Qwen3.6):
+scrna BA vs SB: 0.489 vs 0.477, diff +0.012 [-0.020, +0.044], better in 7/10, Wilcoxon p 0.1611, Holm 0.1611
+scrna BA vs CC: 0.489 vs 0.631, diff -0.142 [-0.278, -0.014]

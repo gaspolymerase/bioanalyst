@@ -1,0 +1,1 @@
+Qwen4-35B-A3B RadixArk NVFP4 7d83fac3 (serve_qwen4_job.sh, nightly vLLM); cluster job 29811 on gpu-g7-reserved-dy-gpu-g7-reserved-cr-7; tunnel pid 31950 (2026-12-06 02:28:41)

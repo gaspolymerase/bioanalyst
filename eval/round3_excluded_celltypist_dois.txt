@@ -1,0 +1,61 @@
+# Round 3 (eval/CONFIRMATORY-3.md), CellTypist exclusion by DOI: a dataset is excluded when its collection's
+# publication DOI (CELLxGENE curation API, collections endpoint) is one of the DOIs below.
+# The DOIs are every training source with a DOI in benchanalyst/assays/celltypist_models.json
+# (18 models; sha256 621f2923c51a9838cd40732a47f61871d4c88f593709deb7a6954ca1471bbbe4).
+# One DOI per line (lower case; DOIs are compared without case), a tab, then the models trained on that study.
+# Written by `python eval/draw_confirmatory.py --round 3 --write-exclusions`, 2026-12-04.
+10.1016/j.cell.2019.05.054	Immune_All_High, Immune_All_Low
+10.1016/j.cell.2019.06.029	Immune_All_High, Immune_All_Low
+10.1016/j.cell.2019.08.008	Immune_All_High, Immune_All_Low
+10.1016/j.cell.2021.12.018	Healthy_Human_Liver
+10.1016/j.devcel.2020.01.033	Immune_All_High, Immune_All_Low
+10.1016/j.devcel.2020.11.010	Cells_Intestinal_Tract, Pan_Fetal_Human
+10.1016/j.immuni.2019.01.001	Immune_All_High, Immune_All_Low
+10.1038/ncomms14049	Immune_All_High, Immune_All_Low
+10.1038/ni.3368	Immune_All_High, Immune_All_Low
+10.1038/s41467-019-12464-3	Immune_All_High, Immune_All_Low
+10.1038/s41467-020-16239-z	Human_Lung_Atlas
+10.1038/s41556-022-00961-5	Human_Endometrium_Atlas
+10.1038/s41586-018-0694-x	Immune_All_High, Immune_All_Low
+10.1038/s41586-018-0698-6	Adult_Human_Vascular, Immune_All_High, Immune_All_Low
+10.1038/s41586-019-1652-y	Immune_All_High, Immune_All_Low, Pan_Fetal_Human
+10.1038/s41586-020-2797-4	Adult_Human_Vascular, Healthy_Adult_Heart
+10.1038/s41586-020-2922-4	Human_Lung_Atlas
+10.1038/s41586-021-03852-1	Adult_Human_Vascular, Cells_Intestinal_Tract
+10.1038/s41586-021-03929-x	Pan_Fetal_Human
+10.1038/s41586-022-04912-w	Human_AdultAged_Hippocampus
+10.1038/s41586-023-06311-1	Healthy_Adult_Heart
+10.1038/s41588-020-0636-z	Human_Colorectal_Cancer
+10.1038/s41588-021-00972-2	Adult_Human_Vascular, Human_Endometrium_Atlas
+10.1038/s41588-022-01243-4	Adult_Human_Vascular, Cells_Lung_Airway
+10.1038/s41588-022-01254-1	Human_Endometrium_Atlas
+10.1038/s41588-024-01873-w	Human_Endometrium_Atlas
+10.1038/s41590-018-0294-9	Immune_All_High, Immune_All_Low
+10.1038/s41590-020-0602-z	Immune_All_High, Immune_All_Low
+10.1038/s41591-019-0468-5	Human_Lung_Atlas, Immune_All_High, Immune_All_Low
+10.1038/s41591-020-1040-z	Human_Endometrium_Atlas
+10.1038/s41591-024-03376-x	Adult_Human_Vascular
+10.1038/s43587-024-00613-3	Adult_Human_Vascular
+10.1093/cei/uxad029	Human_Endometrium_Atlas
+10.1126/sciadv.aba1972	Human_Lung_Atlas
+10.1126/science.aat5031	Adult_Human_Vascular, Immune_All_High, Immune_All_Low, Pan_Fetal_Human
+10.1126/science.aay3224	Immune_All_High, Immune_All_Low, Pan_Fetal_Human
+10.1126/science.aba6500	Adult_Human_Skin, Pan_Fetal_Human
+10.1126/science.abl4896	Adult_Human_Vascular
+10.1126/science.abl5197	Adult_Human_Vascular, Immune_All_High, Immune_All_Low
+10.1126/science.abo0510	Pan_Fetal_Human
+10.1126/science.abo7257	Adult_Human_PrefrontalCortex
+10.1126/science.adf1226	Developing_Human_Brain
+10.1126/scitranslmed.abe4282	Human_Lung_Atlas
+10.1164/rccm.201712-2410oc	Human_Lung_Atlas
+10.1164/rccm.201911-2199oc	Human_Lung_Atlas
+10.1183/13993003.02441-2018	Human_Lung_Atlas
+10.1186/s13059-019-1906-x	Adult_Human_Vascular, Human_Lung_Atlas, Immune_All_High, Immune_All_Low
+10.1371/journal.pbio.3000365	Fetal_Human_Retina
+10.7150/thno.74053	Human_Endometrium_Atlas
+#
+# For information only (outside the rule; nothing below is excluded):
+# - model source DOI that is not a training source: 10.1016/j.molmet.2022.101595 (Adult_Human_PancreaticIslet). CELLxGENE: 0a77d4c0-d5d0-40f0-aa1a-5e1429bcbd7e | Tritschler et al. (2022) Molecular Metabolism | 10.1016/j.molmet.2022.101595 | A transcriptional cross species map of pancreatic islet cells
+# - model source DOI that is not a training source: 10.1038/s41591-023-02327-2 (Human_Lung_Atlas). CELLxGENE: 6f6d381a-7701-4781-935c-db10d30de293 | Sikkema et al. (2023) Nat Med | 10.1038/s41591-023-02327-2 | The integrated Human Lung Cell Atlas
+# - model source DOI that is not a training source: 10.1101/2021.11.26.470108 (Cells_Lung_Airway). CELLxGENE: no CELLxGENE collection has it
+# - model with no training studies listed: Adult_Human_PancreaticIslet (not researched; source https://doi.org/10.1016/j.molmet.2022.101595)

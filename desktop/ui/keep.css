@@ -1,0 +1,71 @@
+/* "Use this next time?" (keep.js): a small card beside the change, never a modal; the lab styles list (figinspector.js)
+   and the workflow page's figure page. Monochrome like the rest of the chrome: colour only in the data swatches. */
+.keep-card { position: fixed; z-index: 60; width: 336px; max-width: calc(100vw - 24px); background: var(--color-surface);
+  color: var(--color-ink); border-radius: var(--radius-card); box-shadow: var(--shadow-pop); padding: 12px 14px 12px;
+  font-size: 14px; animation: kc-in .16s ease-out; }
+.keep-card.kc-docked { right: 24px; bottom: 112px; }
+@keyframes kc-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .keep-card { animation: none; } }
+.keep-card .kc-head { display: flex; align-items: center; gap: 8px; }
+.keep-card .kc-head b { font-weight: 600; line-height: 1.3; }
+.keep-card .kc-head .grow { flex: 1; min-width: 0; }
+.keep-card .kc-ic { display: inline-flex; width: 26px; height: 26px; border-radius: var(--radius-control); align-items: center; justify-content: center;
+  background: var(--color-fill); flex: none; }
+.keep-card.kc-done .kc-ic { background: var(--ok-bg); color: var(--sig-ok); }
+.keep-card .kc-what { margin: 8px 0 10px; color: var(--color-ink-soft); }
+.keep-card .hint { margin: 6px 0 0; font-size: 12px; }
+.keep-card .kc-opts, .keep-card .kc-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.keep-card .kc-row { margin-top: 10px; }
+.keep-card .btn.small { min-height: 30px; height: auto; padding: 5px 10px; font-size: 12px; line-height: 1.3;
+  white-space: normal; text-align: left; max-width: 100%; }
+.keep-card .kc-form { display: grid; gap: 8px; }
+.keep-card .kc-field { display: grid; gap: 4px; font-size: 12px; color: var(--color-muted); }
+.keep-card .kc-field input, .keep-card .kc-field select { min-height: 32px; border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-control); padding: 0 8px; background: var(--color-surface); color: var(--color-ink); font-size: 13px; }
+.keep-card .kc-timer { margin: 10px -2px -4px; height: 2px; border-radius: 2px; background: var(--color-fill); overflow: hidden; }
+.keep-card .kc-timer span { display: block; height: 100%; width: 100%; background: var(--color-muted); transition-property: width;
+  transition-timing-function: linear; }
+.keep-card.kc-busy { opacity: .7; pointer-events: none; }
+@media (max-width: 719px) {
+  .keep-card, .keep-card.kc-docked { left: 12px !important; right: 12px !important; top: auto !important; bottom: 12px !important;
+    width: auto; }
+}
+
+/* "Keep…" left in a history entry when the card closed on its own */
+.keep-link { background: none; border: 0; padding: 0 2px; margin-left: 6px; color: var(--color-ink); text-decoration: underline;
+  text-underline-offset: 2px; cursor: pointer; font-size: 12px; }
+.btn.keep-link { text-decoration: none; margin-left: 0; padding: 0 9px; border: 1px solid var(--color-hairline); }
+.hs-turn.k-keep .hs-sum { font-weight: 500; }
+
+/* the inspector's lab styles */
+.fi-styles { list-style: none; margin: 6px 0 8px; padding: 0; display: grid; gap: 6px; }
+.fi-style { border: 1px solid var(--color-sand-200); border-radius: var(--radius-control); padding: 7px 8px; display: grid;
+  gap: 6px; }
+.fi-style.on { border-color: var(--color-ink-soft); }
+.fi-style-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fi-style-name { display: grid; min-width: 0; flex: 1; }
+.fi-style-name b { font-weight: 600; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fi-style-name .hint { font-size: 12px; }
+.fi-style .fi-swatches.mini { display: inline-flex; gap: 2px; flex: none; }
+.fi-style .fi-swatches.mini .fi-sw { width: 9px; height: 14px; border-radius: 2px; }
+.fi-style-acts { display: flex; flex-wrap: wrap; gap: 4px; }
+.fi-style-acts .btn.small { min-height: 26px; padding: 0 8px; font-size: 12px; }
+.fi-style-form { display: grid; gap: 6px; margin: 6px 0; padding: 8px; border: 1px solid var(--color-sand-200);
+  border-radius: var(--radius-control); background: var(--color-recess); }
+.fi-style-form input[type=text], .fi-style-form select { min-height: 30px; border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-control); padding: 0 8px; background: var(--color-surface); color: var(--color-ink); font-size: 12px; }
+.fi-style-form .fi-row { margin: 0; }
+.fi-style-form .kc-row { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* the workflow page: its figure page */
+.wf-page { display: flex; gap: 14px; align-items: flex-start; }
+.wf-thumb { flex: none; width: 132px; border: 1px solid var(--color-sand-200); border-radius: var(--radius-control); background: var(--color-surface); }
+.wf-thumb rect.p { fill: var(--color-fill); stroke: var(--color-hairline); stroke-width: .6; }
+.wf-thumb text { fill: var(--color-muted); font: 600 7px var(--font-ui); }
+.wf-page-line { font-weight: 600; margin: 0 0 4px; }
+.wf-page ul { margin: 6px 0 0; padding-left: 18px; color: var(--color-muted); font-size: 12px; }
+.wf-updates { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--color-muted); }
+
+/* Settings › Lab › Kept choices */
+.st-row.kept-undone .st-name { text-decoration: line-through; color: var(--color-muted); }
+@media (max-width: 600px) { .wf-page { flex-direction: column; } }

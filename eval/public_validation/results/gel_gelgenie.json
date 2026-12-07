@@ -1,0 +1,42 @@
+{
+ "gels": 15,
+ "lanes_found": 211,
+ "lanes_recognised": 170,
+ "gels_8bit": 15,
+ "sizing": {
+  "left ladder only": {
+   "bands_sized_with_truth": 2011,
+   "median_abs_error_pct": 2.07,
+   "p90_abs_error_pct": 10.66,
+   "max_abs_error_pct": 154.43,
+   "within_5pct": 0.729,
+   "within_10pct": 0.893,
+   "covered_by_2u": 0.534,
+   "out_of_range_bands": 214,
+   "bands_with_no_ladder_identity": 233,
+   "by_size": {
+    "100-500 bp": 3.69,
+    "500-1500 bp": 1.15,
+    "1500-5000 bp": 1.53,
+    "5000-16000 bp": 3.31
+   }
+  },
+  "two ladders": {
+   "bands_sized_with_truth": 2077,
+   "median_abs_error_pct": 1.29,
+   "p90_abs_error_pct": 9.08,
+   "max_abs_error_pct": 377.67,
+   "within_5pct": 0.822,
+   "within_10pct": 0.909,
+   "covered_by_2u": 0.719,
+   "out_of_range_bands": 219,
+   "bands_with_no_ladder_identity": 214,
+   "by_size": {
+    "100-500 bp": 3.45,
+    "500-1500 bp": 0.93,
+    "1500-5000 bp": 1.05,
+    "5000-16000 bp": 1.32
+   }
+  }
+ }
+}

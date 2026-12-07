@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BenchAnalyst poster</title>
+<!--
+  A0 landscape (1189 x 841 mm; the course asked for landscape). Build the PDF and a preview: uv run --no-project --with playwright python docs/poster/build.py
+  Every number here is copied from a committed result note; the source is named next to it in a comment.
+-->
+<style>
+@font-face { font-family: "Instrument Sans"; src: url("../../desktop/ui/fonts/InstrumentSans-latin.woff2") format("woff2"); font-weight: 400 700; }
+@font-face { font-family: "Instrument Sans"; src: url("../../desktop/ui/fonts/InstrumentSans-latin-ext.woff2") format("woff2"); font-weight: 400 700; unicode-range: U+0100-024F, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Instrument Sans"; src: url("../../desktop/ui/fonts/InstrumentSans-Italic-latin.woff2") format("woff2"); font-weight: 400 700; font-style: italic; }
+@font-face { font-family: "Source Serif 4"; src: url("../../desktop/ui/fonts/SourceSerif4-latin.woff2") format("woff2"); font-weight: 200 900; }
+@font-face { font-family: "Geist Mono"; src: url("../../desktop/ui/fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; }
+
+@page { size: 1189mm 841mm; margin: 0; }
+/* Design tokens. designs.css overrides them per design (body[data-design=...]); these are design 1, "Navy". */
+:root, body {
+  --paper: #ffffff;  --panel: #f2f5f9;  --rule: #d8dee7;
+  --ink: #102A4C;    --ink-2: #4A5D78;            /* text, and the primary fill */
+  --accent: #2a78d6; --on-primary: #ffffff; --on-accent: #ffffff;
+  --ba: #2a78d6;     --sb: #eb6834;  --bi: #1baf7a; /* data colours: the arms, as in the chart */
+  --human: #b7791f;  --human-bg: #fbf1df;  --human-ink: #7a4f12;   /* the scientist, in the diagram */
+  --good-bg: #e4f1e8; --good: #1d6b3a;  --bad-bg: #fbe9e3; --bad: #9a3412; --wait-bg: #fff4d6; --wait: #7a5600;
+  --font-ui: "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-head: var(--font-ui);
+  --font-claim: "Source Serif 4", Georgia, serif;
+  --head-weight: 700; --head-transform: none; --head-spacing: -0.01em;
+  --fs: 1;                                         /* type scale, so a wider font can still fit */
+  --header-bg: transparent; --header-ink: var(--ink); --header-rule: 2.2mm solid var(--ink);
+  --num-bg: var(--ink); --num-ink: var(--on-primary); --num-radius: 50%;
+  --card-bg: var(--panel); --card-border: none; --radius: 5mm;
+  --col-rule: none;
+}
+* { box-sizing: border-box; }
+html { margin: 0; background: var(--page-bg, var(--paper)); }
+body {
+  margin: 0; background: var(--page-bg, var(--paper));
+  width: 1189mm; height: 841mm; overflow: hidden;
+  font-family: var(--font-ui);
+  color: var(--ink); font-size: calc(30pt * var(--fs)); line-height: 1.32;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.poster { width: 100%; height: 100%; display: flex; flex-direction: column; padding: 18mm 22mm 12mm; }
+
+/* header */
+header { display: grid; grid-template-columns: 62mm 1fr auto; gap: 14mm; align-items: center;
+         padding: var(--header-pad, 0 0 8mm); border-radius: var(--header-radius, 0); border-bottom: var(--header-rule); background: var(--header-bg); color: var(--header-ink); }
+header img.logo { width: 62mm; height: 62mm; }
+h1 { font-family: var(--font-head); font-weight: var(--head-weight); font-size: calc(112pt * var(--fs)); line-height: 1; margin: 0 0 4mm; letter-spacing: -0.02em; }
+.claim { font-family: var(--font-claim); font-size: calc(43pt * var(--fs)); line-height: 1.18; margin: 0; max-width: 640mm; }
+.byline { font-size: calc(27pt * var(--fs)); opacity: 0.85; margin-top: 5mm; }
+.hero { display: grid; grid-template-columns: repeat(3, 74mm); gap: 6mm; }
+.hero div { background: var(--hero-bg, var(--card-bg)); border: var(--card-border); border-radius: var(--radius); padding: 6mm 5mm; color: var(--hero-ink, var(--ink)); }
+.hero b { display: block; white-space: nowrap; font-family: var(--font-head); font-size: calc(62pt * var(--fs)); line-height: 1; color: var(--hero-num, var(--accent)); letter-spacing: -0.02em; }
+.hero span { display: block; font-size: calc(21pt * var(--fs)); line-height: 1.2; margin-top: 3mm; }
+
+/* body */
+main { flex: 1; display: grid; grid-template-columns: 1fr 1.12fr 1fr 1fr; grid-template-rows: minmax(0, 1fr); gap: 12mm; padding-top: 9mm; min-height: 0; }
+.col { display: flex; flex-direction: column; justify-content: space-between; gap: var(--sec-gap, 9mm); min-height: 0; }
+.col > section { background: var(--sec-bg, transparent); border: var(--sec-border, none); padding: var(--sec-pad, 0);
+                 border-radius: var(--sec-radius, 0); box-shadow: var(--sec-shadow, none); }
+.col > section.card { background: var(--card-bg); border: var(--card-border); padding: 6mm 7mm; }
+.col + .col { border-left: var(--col-rule); padding-left: var(--col-pad, 0); }
+section h2 { font-family: var(--font-head); font-weight: var(--head-weight); text-transform: var(--head-transform); letter-spacing: var(--head-spacing);
+             font-size: calc(47pt * var(--fs)); margin: 0 0 4mm; line-height: 1.05; display: flex; gap: 5mm; align-items: baseline;
+             background: var(--h2-bg, transparent); color: var(--h2-ink, inherit); padding: var(--h2-pad, 0); border-radius: var(--h2-radius, 0);
+             border-top: var(--h2-top, none); border-bottom: var(--h2-bottom, none); font-variant: var(--h2-variant, normal); }
+section h2 .n { display: inline-grid; place-items: center; width: 18mm; height: 18mm; border-radius: var(--num-radius);
+                background: var(--num-bg); color: var(--num-ink); font-size: calc(30pt * var(--fs)); flex: none; transform: translateY(-1mm); }
+p { margin: 0 0 3mm; }
+ul { margin: 0; padding-left: 8mm; }
+li { margin: 0 0 2.2mm; }
+.small { font-size: calc(22pt * var(--fs)); line-height: 1.3; color: var(--ink-2); }
+.mono { font-family: "Geist Mono", Menlo, monospace; font-size: 0.82em; }
+.card { background: var(--card-bg); border: var(--card-border); border-radius: var(--radius); padding: 6mm 7mm; }
+.q { font-family: var(--font-claim); font-size: calc(33pt * var(--fs)); line-height: 1.25; border-left: 2mm solid var(--accent); padding-left: 6mm; margin-top: 4mm; }
+
+/* the "How it works" diagram: every colour is a token, so each design recolours it */
+svg.flow { width: 96%; height: auto; display: block; margin: 0 auto; }
+svg.flow text { font-family: var(--font-ui); fill: var(--ink); }
+svg.flow text.t2 { fill: var(--ink-2); }
+svg.flow text.on { fill: var(--on-primary); }
+svg.flow text.on2 { fill: var(--on-primary); opacity: 0.8; }
+svg.flow text.oa { fill: var(--on-accent); }
+svg.flow text.oa2 { fill: var(--on-accent); opacity: 0.85; }
+svg.flow text.th { fill: var(--human-ink); }
+svg.flow text.tid { font-family: "Geist Mono", Menlo, monospace; fill: var(--ink-2); }
+svg.flow .bx-panel { fill: var(--panel); stroke: var(--rule); stroke-width: 2; }
+svg.flow .bx-primary { fill: var(--ink); }
+svg.flow .bx-accent { fill: var(--accent); }
+svg.flow .bx-outline { fill: var(--paper); stroke: var(--accent); stroke-width: 3; }
+svg.flow .bx-plain { fill: var(--paper); stroke: var(--ink-2); stroke-width: 2; }
+svg.flow .bx-stage { fill: var(--paper); stroke: var(--human); stroke-width: 2.5; }
+svg.flow .bx-human { fill: var(--human-bg); stroke: var(--human); stroke-width: 2.5; }
+svg.flow .ln { stroke: var(--ink); stroke-width: 3; fill: none; }
+svg.flow .lh { stroke: var(--human); stroke-width: 3; fill: none; stroke-dasharray: 7 6; }
+svg.flow .lj { stroke: var(--human); stroke-width: 2.5; fill: none; }
+svg.flow .mk { fill: var(--ink); }
+svg.flow .mkh { fill: var(--human); }
+
+/* the results chart, inlined by build.py with its colours mapped to the tokens */
+svg.chart-svg { width: 100%; height: auto; display: block; }
+svg.chart-svg text { font-family: var(--font-ui) !important; fill: var(--ink); }   /* text matplotlib left uncoloured */
+
+/* assay chips */
+.chips { display: flex; flex-wrap: wrap; gap: 2.6mm; }
+.chips span { font-size: calc(22pt * var(--fs)); padding: 1.6mm 4mm; border-radius: 20mm; background: var(--panel); border: 0.5mm solid var(--rule); }
+.chips span.ev { background: var(--ink); color: var(--on-primary); border-color: var(--ink); }
+.chips span.pub { background: var(--paper); border: 0.7mm solid var(--accent); color: var(--ink); }
+.chips span.weak { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+p.tier { font-size: calc(19pt * var(--fs)); font-weight: 700; color: var(--ink-2); margin: 3mm 0 2mm; letter-spacing: 0.01em; }
+
+/* tables */
+table { border-collapse: collapse; width: 100%; font-size: calc(24pt * var(--fs)); line-height: 1.25; }
+th, td { text-align: left; padding: 2mm 2.5mm; border-bottom: 0.5mm solid var(--rule); vertical-align: top; }
+th { font-size: calc(20pt * var(--fs)); color: var(--ink-2); font-weight: 600; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill { display: inline-block; font-size: calc(19pt * var(--fs)); font-weight: 700; padding: 0.6mm 3mm; border-radius: 10mm; white-space: nowrap; }
+.pill.good { background: var(--good-bg); color: var(--good); }
+.pill.bad { background: var(--bad-bg); color: var(--bad); }
+.pill.wait { background: var(--wait-bg); color: var(--wait); }
+.key { display: inline-block; width: 5mm; height: 5mm; border-radius: 50%; margin-right: 2mm; transform: translateY(0.3mm); }
+.key.cc { background: var(--paper); border: 0.6mm solid var(--ink-2); }
+
+figure { margin: 0; }
+figure img { width: 100%; display: block; border-radius: 3mm; border: 0.6mm solid var(--rule); }
+figcaption { font-size: calc(21pt * var(--fs)); line-height: 1.28; color: var(--ink-2); margin-top: 2.5mm; }
+
+/* timeline */
+.tl { list-style: none; padding: 0; margin: 0; position: relative; }
+.tl li { position: relative; padding-left: 12mm; margin-bottom: 4mm; }
+.tl li::before { content: ""; position: absolute; left: 2mm; top: 3mm; width: 5mm; height: 5mm; border-radius: 50%; background: var(--ink); }
+.tl li::after { content: ""; position: absolute; left: 4.1mm; top: 9mm; bottom: -5mm; width: 0.8mm; background: var(--rule); }
+.tl li:last-child::after { display: none; }
+.tl b.when { display: block; font-size: calc(21pt * var(--fs)); color: var(--ink-2); font-weight: 600; letter-spacing: 0.02em; }
+
+footer { display: flex; justify-content: space-between; align-items: center; gap: 10mm; margin-top: 6mm; padding-top: 4mm;
+         border-top: 0.8mm solid var(--rule); font-size: calc(22pt * var(--fs)); color: var(--ink-2); }
+footer b { color: var(--ink); }
+.vp { list-style: none; padding: 0; margin: 0 0 5mm; }
+.vp li { position: relative; padding-left: 9mm; margin-bottom: 3mm; font-size: calc(24pt * var(--fs)); line-height: 1.28; }
+.vp li::before { content: ""; position: absolute; left: 0; top: 2.4mm; width: 5mm; height: 5mm; border-radius: 1.2mm; background: var(--accent); }
+figure.figbox { background: #ffffff; border: 0.6mm solid var(--rule); border-radius: var(--radius); padding: 5mm; }
+figure.figbox img { border: none; border-radius: 0; }
+figure.figbox figcaption { margin-top: 3mm; color: #4a5260; }   /* the box stays white in every design, like the figure */
+figure.figbox figcaption b { color: #15191f; }
+/* section 7: how BenchAnalyst differs (marks are shapes, not colour alone: tick disc, half disc, empty ring) */
+table.vs { font-size: calc(22pt * var(--fs)); margin: 1mm 0 2mm; border-collapse: separate; border-spacing: 0; }
+table.vs th, table.vs td { border-bottom: 0.4mm solid var(--rule); padding: 2.1mm 2mm; vertical-align: middle; }
+table.vs th { line-height: 1.12; vertical-align: bottom; padding-bottom: 2.4mm; text-align: center; }
+table.vs th small { display: block; font-weight: 400; font-size: 0.82em; color: var(--ink-2); margin-top: 0.6mm; }
+table.vs td.c { text-align: center; width: 15%; }
+table.vs td:first-child { white-space: nowrap; }
+table.vs .me { background: color-mix(in srgb, var(--ba) 9%, var(--paper)); }
+table.vs th.me { color: var(--ink); font-size: calc(23pt * var(--fs)); font-weight: 700; border-radius: 3mm 3mm 0 0; }
+table.vs tr:last-child td { border-bottom: none; }
+table.vs tr:last-child td.me { border-radius: 0 0 3mm 3mm; }
+.mk { display: inline-block; width: 6.4mm; height: 6.4mm; border-radius: 50%; vertical-align: middle; position: relative; }
+.mk.yes { background: var(--ink); }
+.vs .me .mk.yes { background: var(--ba); }
+.mk.yes::after { content: ""; position: absolute; left: 2.25mm; top: 1.05mm; width: 1.5mm; height: 3.1mm;
+                 border: solid var(--paper); border-width: 0 0.75mm 0.75mm 0; transform: rotate(45deg); }
+.mk.part { border: 0.6mm solid var(--ink-2); background: linear-gradient(90deg, var(--ink-2) 50%, transparent 50%); }
+.mk.no { border: 0.6mm solid color-mix(in srgb, var(--ink-2) 45%, var(--paper)); }
+.vs-key { font-size: calc(18pt * var(--fs)); color: var(--ink-2); margin: 0 0 4mm; }
+.vs-key .mk { width: 4.4mm; height: 4.4mm; margin: 0 1mm 0 2.5mm; }
+.vs-key .mk.yes::after { left: 1.45mm; top: 0.55mm; width: 1.05mm; height: 2.2mm; border-width: 0 0.55mm 0.55mm 0; }
+table.board { font-size: calc(22.5pt * var(--fs)); }
+table.board td, table.board th { padding: 1.5mm 2mm; }
+table.board td i { font-style: normal; font-size: 0.72em; font-weight: 700; color: var(--accent); margin-left: 1mm; }
+table.board td.win { background: var(--good-bg); color: var(--good); font-weight: 700; }
+table.board td.lose { background: var(--bad-bg); color: var(--bad); font-weight: 700; }
+table.board td.na { color: var(--ink-2); }
+table.board td.mk { text-align: center; font-weight: 700; width: 8mm; }
+table.board td.mk.ok { color: var(--good); } table.board td.mk.mid { color: var(--wait); } table.board td.mk.bad { color: var(--bad); }
+.win-key, .lose-key { font-weight: 700; padding: 0.3mm 2mm; border-radius: 2mm; }
+.win-key { background: var(--good-bg); color: var(--good); } .lose-key { background: var(--bad-bg); color: var(--bad); }
+</style>
+<link rel="stylesheet" href="designs.css">
+</head>
+<body>
+<div class="poster">
+
+<header>
+  <img class="logo" src="../../desktop/ui/brand/benchanalyst-icon.svg" alt="">
+  <div>
+    <h1>BenchAnalyst</h1>
+    <p class="claim">A local open-weight model analyses raw wet-lab data on the lab's own machine, and may report only numbers that a tested tool computed and stored.</p>
+    <div class="byline"><b>Haoxuan Tang</b> · Department of Molecular and Cellular Biology, Harvard University · CS 2680 · December 2026</div>
+  </div>
+  <!-- eval/CONFIRMATORY-2-RESULTS.md -->
+  <div class="hero">
+    <div><b>4 / 4</b><span>registered tests vs sandbox and Biomni passed on fresh data</span></div>
+    <div><b>100%</b><span>runs finished with every output the sheet asks for</span></div>
+    <div><b>1 GPU</b><span>a 35B open model, 4-bit, on the lab's own hardware</span></div>
+  </div>
+</header>
+
+<main>
+<!-- ============ column 1: problem, system, how it was tested ============ -->
+<div class="col">
+  <section>
+    <h2><span class="n">1</span>The problem</h2>
+    <ul>
+      <li>Each assay has its own program, often paid (FlowJo, Prism, vendor blot software), worked by hand; the steps are rarely recorded.</li>
+      <li>Unpublished and patient data cannot go to a cloud model, and an LLM writing free-form code can invent a number.</li>
+    </ul>
+    <p class="q">Can a 35B open model on one lab GPU analyse raw data well enough to trust? And is it the tools that make the difference, or the model?</p>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span>How it works</h2>
+    <svg class="flow" viewBox="-30 0 632 700" role="img" aria-label="The model chooses tool calls; the tools store every number with an ID; the verifier checks the data and the report cites only stored numbers. In the app the scientist works through five stages and can say what looks wrong; the model revises the step and a new version is made.">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="mk" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="arh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="mkh" d="M0,0 L10,5 L0,10 z"/></marker>
+      </defs>
+      <!-- inputs -->
+      <rect class="bx-panel" x="0" y="0" width="600" height="62" rx="12"/>
+      <text x="18" y="28" font-size="20" font-weight="700">Raw files + the experiment's sheet</text>
+      <text class="t2" x="18" y="51" font-size="15">FCS, plate exports, images, h5ad, counts, read in place</text>
+      <line class="ln" x1="300" y1="64" x2="300" y2="86" marker-end="url(#ar)"/>
+      <!-- the engine -->
+      <rect class="bx-primary" x="0" y="90" width="236" height="118" rx="12"/>
+      <text class="on" x="18" y="122" font-size="21" font-weight="700">Local model</text>
+      <text class="on2" x="18" y="149" font-size="15.5">Qwen4-35B-A3B, 4-bit</text>
+      <text class="on2" x="18" y="171" font-size="15.5">one 32 GB GPU</text>
+      <text class="on" x="18" y="196" font-size="15.5" font-weight="600">decides what to run</text>
+      <rect class="bx-accent" x="364" y="90" width="236" height="118" rx="12"/>
+      <text class="oa" x="382" y="122" font-size="21" font-weight="700">Assay tools</text>
+      <text class="oa2" x="382" y="149" font-size="15.5">149 tested operations:</text>
+      <text class="oa2" x="382" y="171" font-size="15.5">gates, curve fits, clusters,</text>
+      <text class="oa2" x="382" y="193" font-size="15.5">segmentation, statistics</text>
+      <line class="ln" x1="240" y1="132" x2="358" y2="132" marker-end="url(#ar)"/>
+      <text class="t2" x="300" y="123" font-size="14" text-anchor="middle">calls</text>
+      <line class="ln" x1="360" y1="168" x2="242" y2="168" marker-end="url(#ar)"/>
+      <text class="t2" x="300" y="190" font-size="14" text-anchor="middle">IDs + summaries</text>
+      <line class="ln" x1="482" y1="210" x2="482" y2="232" marker-end="url(#ar)"/>
+      <!-- store, verifier, report -->
+      <rect class="bx-outline" x="0" y="236" width="600" height="64" rx="12"/>
+      <text x="18" y="263" font-size="19" font-weight="700">Artifact store: every number gets an ID</text>
+      <text class="tid" x="18" y="287" font-size="14">flow/metric/pct_t_of_live/m3 · tool · inputs · versions</text>
+      <line class="ln" x1="145" y1="302" x2="145" y2="322" marker-end="url(#ar)"/>
+      <line class="ln" x1="455" y1="302" x2="455" y2="322" marker-end="url(#ar)"/>
+      <rect class="bx-plain" x="0" y="326" width="290" height="84" rx="12"/>
+      <text x="16" y="355" font-size="19" font-weight="700">Verifier</text>
+      <text class="t2" x="16" y="378" font-size="15">flags data problems, can refuse</text>
+      <text class="t2" x="16" y="398" font-size="15">a sample; must be acknowledged</text>
+      <rect class="bx-plain" x="310" y="326" width="290" height="84" rx="12"/>
+      <text x="326" y="355" font-size="19" font-weight="700">Report</text>
+      <text class="t2" x="326" y="378" font-size="15">cites stored numbers only;</text>
+      <text class="t2" x="326" y="398" font-size="15">any other number is rejected</text>
+      <!-- the app: the scientist in the loop -->
+      <text class="th" x="0" y="448" font-size="18" font-weight="700">In the app, the scientist works through five stages</text>
+      <line class="lj" x1="112" y1="485" x2="122" y2="485"/><line class="lj" x1="234" y1="485" x2="244" y2="485"/>
+      <line class="lj" x1="356" y1="485" x2="366" y2="485"/><line class="lj" x1="478" y1="485" x2="488" y2="485"/>
+      <rect class="bx-stage" x="0" y="462" width="112" height="46" rx="23"/>
+      <rect class="bx-stage" x="122" y="462" width="112" height="46" rx="23"/>
+      <rect class="bx-human" x="244" y="462" width="112" height="46" rx="23"/>
+      <rect class="bx-stage" x="366" y="462" width="112" height="46" rx="23"/>
+      <rect class="bx-stage" x="488" y="462" width="112" height="46" rx="23"/>
+      <text x="56" y="491" font-size="16" font-weight="700" text-anchor="middle">Raw data</text>
+      <text x="178" y="491" font-size="16" font-weight="700" text-anchor="middle">Labels</text>
+      <text class="th" x="300" y="491" font-size="16" font-weight="700" text-anchor="middle">Analysis</text>
+      <text x="422" y="491" font-size="16" font-weight="700" text-anchor="middle">Results</text>
+      <text x="544" y="491" font-size="16" font-weight="700" text-anchor="middle">Figures</text>
+      <text class="t2" x="56" y="530" font-size="14.5" text-anchor="middle">found in</text>
+      <text class="t2" x="56" y="547" font-size="14.5" text-anchor="middle">place</text>
+      <text class="t2" x="178" y="530" font-size="14.5" text-anchor="middle">group the</text>
+      <text class="t2" x="178" y="547" font-size="14.5" text-anchor="middle">samples</text>
+      <text class="t2" x="300" y="530" font-size="14.5" text-anchor="middle">drag a cut,</text>
+      <text class="t2" x="300" y="547" font-size="14.5" text-anchor="middle">see its effect</text>
+      <text class="t2" x="422" y="530" font-size="14.5" text-anchor="middle">click a number</text>
+      <text class="t2" x="422" y="547" font-size="14.5" text-anchor="middle">for its source</text>
+      <text class="t2" x="544" y="530" font-size="14.5" text-anchor="middle">journal-size</text>
+      <text class="t2" x="544" y="547" font-size="14.5" text-anchor="middle">panels</text>
+      <!-- the composer: words back to the model -->
+      <rect class="bx-human" x="0" y="568" width="600" height="58" rx="29"/>
+      <text class="th" x="26" y="593" font-size="16.5" font-weight="700">“The events look too many”</text>
+      <text class="t2" x="26" y="614" font-size="14">the model revises that step; Apply makes a new version, none overwritten</text>
+      <path class="lh" d="M-2,597 L-20,597 L-20,150 L-4,150" marker-end="url(#arh)"/>
+      <!-- replay -->
+      <text x="0" y="664" font-size="17" font-weight="700">reproduce.py replays any version without the model,</text>
+      <text class="t2" x="0" y="688" font-size="15">with methods text from the recorded steps and the exact package lock</text>
+    </svg>
+    <p class="small" style="margin-top:3mm">Public model endpoints are refused. Free-form code runs only as a sandboxed custom step that the scientist reviews first; its numbers are marked † "not validated".</p>
+  </section>
+
+
+
+
+  <section>
+    <h2><span class="n">3</span>How it was tested</h2>
+    <table>
+      <tr><th>Arm</th><th>Model (rounds 1–3)</th><th>Tools</th></tr>
+      <tr><td><span class="key" style="background:var(--ba)"></span><b>BenchAnalyst</b></td><td>Qwen3.6-35B-A3B, local</td><td>BenchAnalyst's tools</td></tr>
+      <tr><td><span class="key" style="background:var(--sb)"></span>Plain sandbox</td><td>same local model</td><td>Python, any package</td></tr>
+      <tr><td><span class="key" style="background:var(--bi)"></span>Biomni A1</td><td>same local model</td><td>Biomni's agent and tools</td></tr>
+      <tr><td><span class="key cc"></span>Claude Code</td><td>frontier model, cloud</td><td>Python, any package</td></tr>
+    </table>
+    <p class="small" style="margin-top:3mm"><b>Section 4:</b> is it the tools? <b>Section 5:</b> how close is a frontier model? Three pre-registered rounds: the hypotheses, scorer, statistics and code were tagged before fresh datasets were drawn by a seeded rule; 3 runs per task per arm; one-sided Wilcoxon, hierarchical bootstrap CIs.</p>
+  </section>
+</div>
+
+<!-- ============ column 2: the two registered questions ============ -->
+<div class="col">
+  <section>
+    <h2><span class="n">4</span>Same model, different harness: the tools make the difference</h2>
+    <p style="margin:0 0 2mm">Round 2 (eval-v1.6): <span class="pill good">all four hypotheses supported</span>, Holm-corrected.</p>
+    <!-- eval/CONFIRMATORY-2-RESULTS.md, primary table -->
+    <table>
+      <tr><th>Hypothesis</th><th class="num">BenchAnalyst</th><th class="num">other</th><th class="num">Δ [95% CI]</th><th class="num">Holm p</th></tr>
+      <tr><td>H1 scRNA vs sandbox</td><td class="num"><b>0.678</b></td><td class="num">0.541</td><td class="num">+0.137 [+0.034, +0.236]</td><td class="num">0.010</td></tr>
+      <tr><td>H2 scRNA vs Biomni</td><td class="num"><b>0.678</b></td><td class="num">0.494</td><td class="num">+0.185 [+0.065, +0.333]</td><td class="num">0.006</td></tr>
+      <tr><td style="white-space:nowrap">H3 SEA-AD vs sandbox</td><td class="num"><b>0.215</b></td><td class="num">1.295</td><td class="num">−1.080 [−1.377, −0.770]</td><td class="num">0.001</td></tr>
+      <tr><td>H4 SEA-AD vs Biomni</td><td class="num"><b>0.215</b></td><td class="num">0.841</td><td class="num">−0.626 [−0.891, −0.377]</td><td class="num">0.001</td></tr>
+    </table>
+    <table style="margin-top:3mm">
+      <tr><th></th><th class="num"><span class="key" style="background:var(--ba)"></span>BenchAnalyst</th><th class="num"><span class="key" style="background:var(--sb)"></span>sandbox</th><th class="num"><span class="key" style="background:var(--bi)"></span>Biomni</th></tr>
+      <tr><td>Finished, scRNA / SEA-AD</td><td class="num"><b>100 / 100%</b></td><td class="num">80 / 47%</td><td class="num">87 / 97%</td></tr>
+      <tr><td>Run-to-run SD, SEA-AD</td><td class="num"><b>0.000</b></td><td class="num">0.749</td><td class="num">0.443</td></tr>
+    </table>
+    <p class="small" style="margin-top:3mm">scRNA: ARI against the authors' cell types (higher is better), 10 new CELLxGENE sets. SEA-AD: error (lower is better) in NeuN<sup>+</sup> density per cortical layer against HALO, 12 new donors; BenchAnalyst better on all 12. Part of the sandbox's SEA-AD gap is that it wrote the per-layer table in only 47% of runs, but against Biomni (97% complete) the gap remains. v1.8 has not been run against these two.</p>
+  </section>
+
+  <section>
+    <h2><span class="n">5</span>Against a frontier model: level on imaging, behind on cell types</h2>
+    <ul>
+      <li><b>Imaging (round 2):</b> the local 35B model with tools is <span class="pill good">non-inferior</span> to Claude Code, with lower error on 10 of 12 donors (−0.173 [−0.322, −0.039]).</li>
+      <li><b>Cell types:</b> Claude Code led in all three rounds (right panel). Round 2: <span class="pill bad">not non-inferior</span> at the 0.10 margin (−0.067 [−0.143, +0.013]). Round 3 (eval-v1.8, registered Dec 4): <span class="pill bad">not supported</span>, <b>0.477 vs 0.631</b>, −0.154 [−0.289, −0.030], better on 2 of 10 sets (left panel).</li>
+    </ul>
+    <!-- docs/poster/fig_latest.svg, drawn by make_figures.py from the three rounds' stats/tasks.csv; eval/CONFIRMATORY-3-RESULTS.md -->
+    <img class="chart" src="fig_latest.svg" alt="Round 3: BenchAnalyst v1.8 and Claude Code ARI on each of 10 new datasets, and the mean ARI of both in rounds 1 to 3">
+    <p class="small" style="margin-top:2mm">v1.8 had led on the 20 seen sets (0.709 vs 0.683); the panels added for them did not transfer. Its losses are cell states the curated panels lack: fetal lung tip progenitors, B-cell maturation states, prostate hillock cells. Both finished every run in rounds 2 and 3.</p>
+  </section>
+</div>
+
+<!-- ============ column 3: breadth, limits ============ -->
+<div class="col">
+  <section>
+    <h2><span class="n">6</span>Beyond the registered rounds: every analysis type</h2>
+    <p style="margin:0 0 2mm">Exploratory, on tasks seen during development. BenchAnalyst eval-v2.0, the plain sandbox and Biomni A1 on Qwen4-35B-A3B on one GPU; Claude Code on its frontier model. Each bar is BenchAnalyst's accuracy minus the other's, in points (1 = the published or vendor reference); ○ = a tie within 2 points.</p>
+    <!-- docs/poster/fig_matrix_poster.svg, drawn by make_matrix.py from eval/results/2026-12-06-qwen4-matrix/long.csv; eval/QWEN4-MATRIX.md -->
+    <img class="chart" src="fig_matrix_poster.svg" alt="BenchAnalyst eval-v2.0 against the plain sandbox, Biomni A1 and Claude Code on 18 analysis types: the difference in accuracy points per analysis type">
+    <p class="small" style="margin-top:2mm">3 runs per task and system; a run without the requested table counts 0. Accuracy: ARI, F1, r, recall; errors 1 − e; counts ÷ items; values 1 − |v − ref| / ref. *&nbsp;IF: closeness to the published Z′ (0.94), which came from other software.</p>
+  </section>
+
+  <section class="card">
+    <h2 style="font-size:calc(34pt * var(--fs))">Limits and next</h2>
+    <ul class="small" style="color:var(--ink)">
+      <li>Cell types need knowledge curated panels lack: Claude Code led in all three rounds, and Qwen4 alone does not close the gap (0.489 vs Qwen3.6's 0.477; Claude Code 0.631).</li>
+      <li>The model sees numbers, not images: gates are placed from numeric summaries. Qwen4 can read images but is served text-only so far; <b>next:</b> let it look at the plots it gates.</li>
+      <li>Section 6 uses tasks seen during development; only cell typing and IHC have registered rounds on fresh data.</li>
+      <li><b>Assays with no tool:</b> on Seahorse data the local model wrote the analysis itself in 9 of 9 runs, and a saved workflow made reruns identical, but it also copied its first run's basal definition error (+25%), so custom steps need the scientist's review.</li>
+      <li><b>Next, shared workflows:</b> a workflow already exports as one file (steps, settings, code, package versions; sample names removed). Published with a paper and its raw data, it lets anyone repeat the analysis.</li>
+    </ul>
+  </section>
+</div>
+
+<!-- ============ column 4: what a lab gets, the demo ============ -->
+<div class="col">
+  <section>
+    <h2><span class="n">7</span>What sets it apart</h2>
+    <!-- how BenchAnalyst differs; partly: coding agents keep data local only on a local model (Biomni ran on Qwen4 here),
+         and cover any assay but not as one app; FlowJo and Prism keep their own gates and analyses, not a record per number -->
+    <table class="vs">
+      <tr><th></th><th>Per-assay software<small>FlowJo, Prism</small></th><th>Coding agents<small>Claude Code, Biomni</small></th><th class="me">BenchAnalyst</th></tr>
+      <tr><td>A model picks the steps</td><td class="c"><span class="mk no" role="img" aria-label="no"></span></td><td class="c"><span class="mk yes" role="img" aria-label="yes"></span></td><td class="c me"><span class="mk yes" role="img" aria-label="yes"></span></td></tr>
+      <tr><td>No number can be made up</td><td class="c"><span class="mk yes" role="img" aria-label="yes"></span></td><td class="c"><span class="mk no" role="img" aria-label="no"></span></td><td class="c me"><span class="mk yes" role="img" aria-label="yes"></span></td></tr>
+      <tr><td>Every number traces to its source</td><td class="c"><span class="mk part" role="img" aria-label="partly"></span></td><td class="c"><span class="mk no" role="img" aria-label="no"></span></td><td class="c me"><span class="mk yes" role="img" aria-label="yes"></span></td></tr>
+      <tr><td>Data never leaves the lab</td><td class="c"><span class="mk yes" role="img" aria-label="yes"></span></td><td class="c"><span class="mk part" role="img" aria-label="partly"></span></td><td class="c me"><span class="mk yes" role="img" aria-label="yes"></span></td></tr>
+      <tr><td>15 assays, raw file to figure</td><td class="c"><span class="mk no" role="img" aria-label="no"></span></td><td class="c"><span class="mk part" role="img" aria-label="partly"></span></td><td class="c me"><span class="mk yes" role="img" aria-label="yes"></span></td></tr>
+      <tr><td>Data problems flagged for sign-off</td><td class="c"><span class="mk no" role="img" aria-label="no"></span></td><td class="c"><span class="mk no" role="img" aria-label="no"></span></td><td class="c me"><span class="mk yes" role="img" aria-label="yes"></span></td></tr>
+    </table>
+    <p class="vs-key"><span class="mk yes" role="img" aria-label="yes"></span>yes<span class="mk part" role="img" aria-label="partly"></span>partly<span class="mk no" role="img" aria-label="no"></span>no. Coding agents keep data in the lab only when run on a local model.</p>
+    <ul class="vp">
+      <li><b>Nothing overwritten.</b> Every analysis is a version with its log, methods text and package lock; <code>reproduce.py</code> replays it without the model.</li>
+      <li><b>Lab knowledge kept consistent.</b> Finished analyses go into a lab knowledge base; results that disagree across experiments are flagged; lab chat answers only by citing stored results.</li>
+      <li><b>Interactive.</b> Drag a gate and every number and test updates, before → after; Apply makes a new version without the model.</li>
+    </ul>
+    <figure class="figbox">
+      <img src="pubfig.png" alt="A four-panel publication figure made in the app: a box plot with a P value, dose-response curves with IC50s, Kaplan-Meier survival with numbers at risk, and tumour growth">
+      <figcaption><b>Publication figures, made in the app.</b> Four panels from three analyses (flow, viability plate, survival study) at double-column width, drawn from stored results with the stored tests and IC50s. Synthetic demo data.</figcaption>
+    </figure>
+  </section>
+
+
+
+
+
+
+
+  <section class="card">
+    <h2 style="font-size:calc(34pt * var(--fs))">Try it at the demo</h2>
+    <ul>
+      <li>Drop in a raw flow cytometry folder; watch the model choose each step.</li>
+      <li>See it catch a planted problem: two files that are one acquisition, both excluded.</li>
+      <li>Drag a gate: every number and test updates, before → after.</li>
+      <li>Click any number in the report to see where it came from.</li>
+    </ul>
+  </section>
+</div>
+</main>
+
+<footer>
+  <div><b>Live demo at this poster:</b> an analysis from raw files, a gate dragged and re-run, a number traced to its source, a figure exported.</div>
+  <div>BenchAnalyst eval-v2.0 · Python · FastAPI · Tauri desktop app · vLLM · Qwen4-35B-A3B NVFP4</div>
+</footer>
+
+</div>
+</body>
+</html>

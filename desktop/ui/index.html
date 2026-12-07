@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>BenchAnalyst</title>
+<link rel="icon" href="brand/benchanalyst-mark.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/InstrumentSans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="rawdata.css">
+<link rel="stylesheet" href="viewer3d.css">
+<link rel="modulepreload" href="composer.js">
+<link rel="modulepreload" href="stagestrand.js">
+<link rel="modulepreload" href="rawdata.js">
+<link rel="stylesheet" href="labeling.css">
+<link rel="stylesheet" href="labelboard.css">
+<link rel="stylesheet" href="start.css">
+<link rel="modulepreload" href="labeling.js">
+<link rel="modulepreload" href="labelboard.js">
+<link rel="modulepreload" href="platemap.js">
+<link rel="modulepreload" href="composer.js">
+<link rel="modulepreload" href="start.js">
+<link rel="stylesheet" href="results.css">
+<link rel="stylesheet" href="settings.css">
+<link rel="stylesheet" href="environment.css">
+<link rel="modulepreload" href="environment.js">
+<script type="module" src="results.js"></script>
+<script type="module" src="settings.js"></script>
+<link rel="stylesheet" href="flowboard.css">
+<link rel="stylesheet" href="adjust.css">
+<link rel="stylesheet" href="bench.css">
+<link rel="stylesheet" href="manual.css">
+<link rel="stylesheet" href="scrnaboard.css">
+<link rel="stylesheet" href="public.css">
+<link rel="stylesheet" href="figures.css">
+<link rel="stylesheet" href="keep.css">
+<link rel="stylesheet" href="workflows.css">
+<link rel="stylesheet" href="multiplex.css">
+<link rel="stylesheet" href="gel_card.css">
+<link rel="modulepreload" href="workflows.js">
+<link rel="stylesheet" href="customstep.css">
+<link rel="modulepreload" href="customstep.js">
+<link rel="stylesheet" href="gallery.css">
+<link rel="stylesheet" href="omics_cards.css">
+<link rel="stylesheet" href="ask.css">
+<link rel="modulepreload" href="ask.js">
+<link rel="stylesheet" href="experiment.css">
+<link rel="modulepreload" href="experiment.js">
+<link rel="modulepreload" href="gallery.js">
+<script type="module" src="keep.js"></script>
+<script type="module" src="app.js"></script>
+<script type="module" src="flowboard.js"></script>
+<script type="module" src="adjust.js"></script>
+<script type="module" src="scrnaboard.js"></script>
+</head>
+<body>
+<div class="shell" id="shell">
+  <nav class="sidebar" id="sidebar" aria-label="Projects and analyses">
+    <div class="brand">
+      <span class="brand-mark" id="brand-mark" aria-hidden="true"><img src="brand/benchanalyst-mark.svg" width="28" height="28" alt=""></span>
+      <span class="brand-name" id="brand-name"></span>
+      <button type="button" class="icon-btn side-collapse" id="side-collapse" aria-label="Collapse the sidebar"></button>
+    </div>
+    <div class="side-actions">
+      <a class="btn primary new-btn" href="#/new" id="nav-new"><span class="ic-slot" data-icon="plus"></span><span class="lbl">New analysis</span></a>
+      <button type="button" class="icon-btn" id="side-search-btn" aria-label="Search analyses"><span class="ic-slot" data-icon="search"></span></button>
+    </div>
+    <div class="side-search" id="side-search" hidden><input type="search" id="run-filter" placeholder="Search analyses" aria-label="Search analyses"></div>
+    <div class="side-label"><span class="lbl">Projects</span>
+      <a class="icon-btn small" href="#/projects" id="nav-library" aria-label="Add a project folder" title="Add a project folder"><span class="ic-slot" data-icon="plus"></span></a></div>
+    <div class="tree" id="tree" aria-live="polite"></div>
+    <div class="side-foot">
+      <a href="#/workflows" id="nav-workflows"><span class="ic-slot" data-icon="workflow"></span><span class="lbl">Workflows</span></a>
+      <a href="#/public" id="nav-public"><span class="ic-slot" data-icon="folder-input"></span><span class="lbl">Public data</span></a>
+      <a href="#/chat" id="nav-chat"><span class="ic-slot" data-icon="message-square"></span><span class="lbl">Lab chat</span></a>
+      <a href="#/conflicts" id="nav-conflicts"><span class="ic-slot" data-icon="git-compare-arrows"></span><span class="lbl">Conflicts</span> <span class="count" id="conflict-count" hidden></span></a>
+      <a href="#/settings" id="nav-settings"><span class="ic-slot" data-icon="settings"></span><span class="lbl">Settings</span><span class="dot" id="backend-dot" aria-hidden="true"></span></a>
+    </div>
+  </nav>
+  <main class="main" id="main" tabindex="-1"></main>
+  <aside class="inspector" id="inspector" hidden aria-label="Stored value">
+    <div class="insp-head">
+      <span id="insp-kind">Stored value</span>
+      <button type="button" class="icon-btn" id="insp-close" aria-label="Close">&times;</button>
+    </div>
+    <div class="insp-body" id="insp-body"></div>
+  </aside>
+</div>
+<div class="banner" id="backend-banner" hidden></div>
+<dialog id="lightbox"><img alt="" id="lightbox-img"><p id="lightbox-cap"></p><form method="dialog"><button class="btn">Close</button></form></dialog>
+</body>
+</html>

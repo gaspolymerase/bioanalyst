@@ -1,0 +1,57 @@
+{
+ "reason": "finished",
+ "finished": true,
+ "turns": 43,
+ "tool_calls": 54,
+ "tool_errors": 7,
+ "wall_s": 459.9,
+ "prompt_tokens": 1758376,
+ "completion_tokens": 24117,
+ "model": "cs2680-model",
+ "temperature": 0.7,
+ "top_p": 0.8,
+ "seed": 1003,
+ "ablate": [],
+ "report": {
+  "citations": 35,
+  "hand_written_matched": 7,
+  "from_tool_output": 6,
+  "critic_issues": 0,
+  "unverified_numbers": 0,
+  "missing_citations": [],
+  "open_findings_at_finish": 0,
+  "output_problems_at_finish": [],
+  "data_quality_not_in_report": [],
+  "custom_cited": 25
+ },
+ "outputs": [
+  "mito_params.csv",
+  "flagged_wells.csv",
+  "mito_params.csv",
+  "flagged_wells.csv"
+ ],
+ "data_dir": "$SCRATCH/seahorse-workflow/data/A",
+ "questions": [],
+ "reviews": 0,
+ "checkpoints": false,
+ "steering": [],
+ "interactive": false,
+ "settings": {},
+ "preflight": [],
+ "loop": {
+  "truncated": 0,
+  "no_think_turns": 0,
+  "redundant_calls": 0,
+  "stall_notes": 0,
+  "budget_notes": [],
+  "final_note": false
+ },
+ "environment": {
+  "lock_sha256": "413370588049838b4ce399513750138fdd3a64d17a72f1271e137ce4877df737",
+  "installed_sha256": "f5eda5b9a2fa13c8700956e4a67951c29513b215e6a891b97ff4d4280ce35cb5",
+  "matches_lock": true,
+  "backends": {},
+  "python": "3.13.7",
+  "benchanalyst": "08f0dcf0697a"
+ }
+}

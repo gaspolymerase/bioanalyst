@@ -1,0 +1,28 @@
+.venv/
+*.egg-info/
+.pytest_cache/
+deploy/guard.log
+deploy/hpc.log
+deploy/hpc.job
+deploy/hpc.tunnel.pid
+# input data that runs copy into their folders (task .h5ad, SEA-AD tiles); results stay
+eval/results/**/*.h5ad
+eval/results/**/*.tif
+deploy/ca5090/tunnel.log
+# input copies and sandbox scratch in run folders (re-creatable from the data folder; one CSV is over GitHub's 100 MB)
+eval/results/**/*.fcs
+eval/results/**/*.npy
+eval/results/**/*.pkl
+eval/results/**/*.parquet
+eval/results/2026-11-20-ornith-ca5090/plantedset/sandbox_t6_r3/combined.csv
+eval/results/**/seaad/**/*.png
+# Claude Code baseline transcripts (stream-json, include the images it viewed): kept locally in ~/Code/cs2680-scratch/cc-baseline-2026-11-21
+eval/results/2026-11-21-claude-code/**/trajectory.jsonl.gz
+eval/results/2026-11-21-claude-code/**/pylib/
+
+# release repository
+__pycache__/
+eval/results/
+docs/poster/poster.pdf
+docs/poster/poster-preview.png
+docs/poster/designs/

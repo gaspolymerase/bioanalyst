@@ -1,0 +1,108 @@
+/* Ten designs for the same poster: each sets the tokens defined at the top of poster.html, and some add structure
+   (cards, header bars, ruled columns). build.py fits the type size of each design so its columns fill the page.
+   The data colours (--ba, --sb, --bi) stay a blue / orange / green set that passes the colour-blind check;
+   design 6 uses its own violet for BenchAnalyst, and design 7 lightens all three for the dark ground. */
+
+/* 1. Navy: open columns, the app's navy and blue; Optima headings (as in Forest), Instrument Sans text, a
+   Source Serif claim */
+body[data-design="navy"] {
+  --font-head: "Optima", var(--font-ui); --head-weight: 700;
+}
+
+/* 2. Editorial: warm paper, serif headings under a rule, numbers in the accent, ruled columns */
+body[data-design="editorial"] {
+  --paper: #fbfaf7; --panel: #f2efe7; --rule: #d9d2c2; --ink: #1d2430; --ink-2: #5b6270;
+  --accent: #1f5fbf; --ba: #1f5fbf;
+  --human: #a65a2a; --human-bg: #f6eadf; --human-ink: #6b3412;
+  --font-head: "Source Serif 4", Georgia, serif;
+  --num-bg: transparent; --num-ink: var(--accent); --num-radius: 0;
+  --h2-top: 0.9mm solid var(--ink); --h2-pad: 3mm 0 0;
+  --card-bg: transparent; --card-border: 0.6mm solid var(--rule);
+  --col-rule: 0.5mm solid var(--rule); --col-pad: 6mm;
+}
+
+/* 3. Teal: white cards on a pale teal page; Avenir Next */
+body[data-design="teal"] {
+  --page-bg: #e6f0ef; --paper: #ffffff; --panel: #eef5f4; --rule: #d2e2e0; --ink: #0e3b43; --ink-2: #4a6870;
+  --accent: #0f8b8d; --ba: #2563c9;
+  --human: #c2410c; --human-bg: #fdeee5; --human-ink: #8a2e08;
+  --font-ui: "Avenir Next", "Instrument Sans", sans-serif;
+  --sec-bg: #ffffff; --sec-pad: 6mm 7mm; --sec-radius: 5mm; --sec-gap: 7mm;
+  --hero-bg: #ffffff; --header-rule: 1.4mm solid var(--accent);
+}
+
+/* 4. Swiss: black header band, red bars over the headings, square numbers, upper case; Helvetica Neue */
+body[data-design="swiss"] {
+  --paper: #ffffff; --panel: #f3f3f3; --rule: #d2d2d2; --ink: #111111; --ink-2: #555555;
+  --accent: #d62828; --ba: #1f5fbf;
+  --human: #d62828; --human-bg: #fde9e9; --human-ink: #9b1c1c;
+  --font-ui: "Helvetica Neue", Helvetica, Arial, sans-serif; --font-claim: var(--font-ui);
+  --head-transform: uppercase; --head-spacing: 0.01em;
+  --header-bg: #111111; --header-ink: #ffffff; --header-rule: none; --header-pad: 9mm 12mm;
+  --hero-bg: #222222; --hero-ink: #ffffff; --hero-num: #ff5a5a;
+  --num-bg: var(--accent); --num-ink: #ffffff; --num-radius: 0; --radius: 0;
+  --h2-top: 2.4mm solid var(--accent); --h2-pad: 3.5mm 0 0;
+}
+
+/* 5. Forest: green ink on sand, headings in filled green bars; Optima headings */
+body[data-design="forest"] {
+  --paper: #fbfaf4; --panel: #eff0e5; --rule: #d7d9c6; --ink: #1e3a2b; --ink-2: #55695c;
+  --accent: #2f7d4f; --ba: #2563c9;
+  --human: #b7791f; --human-bg: #f8eed8; --human-ink: #6f4a10;
+  --font-head: "Optima", "Gill Sans", var(--font-ui); --head-weight: 700;
+  --h2-bg: var(--ink); --h2-ink: #ffffff; --h2-pad: 2.5mm 5mm; --h2-radius: 3mm;
+  --num-bg: #ffffff; --num-ink: var(--ink);
+}
+
+/* 6. Plum: soft white cards on lavender, violet accent and series, gold scientist; Futura headings */
+body[data-design="plum"] {
+  --page-bg: #f1edf8; --paper: #ffffff; --panel: #f5f2fa; --rule: #e0d9ec; --ink: #2b1a45; --ink-2: #63577a;
+  --accent: #6b4fbb; --ba: #6b4fbb;
+  --human: #b8860b; --human-bg: #fbf1d6; --human-ink: #6e4e00;
+  --font-head: "Futura", var(--font-ui); --head-spacing: 0;
+  --sec-bg: #ffffff; --sec-pad: 6mm 7mm; --sec-radius: 8mm; --sec-gap: 7mm;
+  --sec-shadow: 0 1.2mm 4mm rgba(43, 26, 69, 0.10); --hero-bg: #ffffff; --header-rule: none;
+}
+
+/* 7. Midnight: dark cards on a dark ground, light ink (striking, but uses much more ink in print) */
+body[data-design="midnight"] {
+  --page-bg: #0b1626; --paper: #0e1a2b; --panel: #1a2b44; --rule: #2b3e5a; --ink: #e9eff8; --ink-2: #a9b9cf;
+  --accent: #5aa2ff; --ba: #5aa2ff; --sb: #f08a5d; --bi: #34c38f;
+  --on-primary: #0e1a2b; --on-accent: #0e1a2b;
+  --human: #f2b84b; --human-bg: #33291a; --human-ink: #f6cf7e;
+  --good-bg: #173826; --good: #84d9a6; --bad-bg: #40201a; --bad: #ff9f8a; --wait-bg: #33291a; --wait: #f6cf7e;
+  --num-bg: var(--accent); --num-ink: #0e1a2b; --header-rule: 1.2mm solid var(--accent);
+  --sec-bg: #12223a; --sec-pad: 6mm 7mm; --sec-radius: 5mm; --sec-gap: 7mm; --hero-bg: #12223a;
+}
+
+/* 8. Mono: technical; Geist Mono headings, every section in a hairline box, no fills */
+body[data-design="mono"] {
+  --paper: #ffffff; --panel: #f6f6f3; --rule: #cfcfca; --ink: #161616; --ink-2: #5c5c58;
+  --accent: #2a78d6; --ba: #2a78d6;
+  --font-head: "Geist Mono", Menlo, monospace; --head-weight: 600; --head-spacing: -0.03em;
+  --num-bg: transparent; --num-ink: var(--accent); --num-radius: 0;
+  --sec-border: 0.5mm solid var(--ink); --sec-pad: 5mm 6mm; --sec-gap: 6mm;
+  --card-bg: transparent; --card-border: 0.5mm solid var(--ink); --radius: 0;
+  --header-rule: 0.8mm solid var(--ink);
+}
+
+/* 9. Gradient: a blue gradient header band, headings underlined in the accent; Avenir Next */
+body[data-design="gradient"] {
+  --ink: #142a4a; --ink-2: #52627a; --panel: #f0f5fc; --rule: #d6e1f0;
+  --human: #d97706; --human-bg: #fdf0dc; --human-ink: #7c4105;
+  --font-ui: "Avenir Next", "Instrument Sans", sans-serif;
+  --header-bg: linear-gradient(115deg, #0f2f66 0%, #1d5bb5 60%, #2a78d6 100%); --header-ink: #ffffff;
+  --header-rule: none; --header-pad: 9mm 12mm; --header-radius: 6mm;
+  --hero-bg: rgba(255, 255, 255, 0.14); --hero-ink: #ffffff; --hero-num: #ffffff;
+  --h2-bottom: 1.2mm solid var(--accent); --h2-pad: 0 0 2.5mm;
+}
+
+/* 10. Classic: cream and terracotta, a double rule under the title, small-caps serif headings */
+body[data-design="classic"] {
+  --paper: #fffdf8; --panel: #f5f0e5; --rule: #e1d8c4; --ink: #2a2622; --ink-2: #6b6359;
+  --accent: #b5542f; --ba: #2f6db5;
+  --human: #2f6f62; --human-bg: #e4f0ec; --human-ink: #1d4a40;
+  --font-head: "Iowan Old Style", "Source Serif 4", Georgia, serif; --font-claim: var(--font-head);
+  --h2-variant: small-caps; --num-bg: var(--accent); --num-ink: #ffffff;
+  --header-rule: 2.4mm double var(--ink);
+}

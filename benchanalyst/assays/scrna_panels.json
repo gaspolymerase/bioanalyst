@@ -1,0 +1,215 @@
+{
+  "version": "2026-12-04",
+  "about": "Curated marker panels for scRNA annotation: (1) lineage panels for the lineage vetoes of scrna_annotate (a name of a lineage needs that lineage's markers), (2) subtype families for subtype refinement (scrna_subtypes and the refinement of accepted suggestions). Built from the literature and marker databases listed under sources, never from evaluation labels. Gene symbols are human; matching is case-insensitive. 'neg' genes count against a subtype.",
+  "sources": {
+    "panglao": "PanglaoDB, Franzen et al. 2019, Database baz046 (CC BY 4.0 data)",
+    "cellmarker2": "CellMarker 2.0, Hu et al. 2023, Nucleic Acids Res 51:D870",
+    "hpa": "Human Protein Atlas single cell type section, Karlsson et al. 2021, Sci Adv 7:eabh2169 (CC BY-SA 3.0)",
+    "tabula_sapiens": "Tabula Sapiens Consortium 2022, Science 376:eabl4896",
+    "kalucka2020": "Kalucka et al. 2020, Cell 180:764 (single-cell atlas of endothelial cells; arterial/capillary/venous/lymphatic markers)",
+    "schupp2021": "Schupp et al. 2021, Circulation 144:286 (integrated human lung endothelial atlas; artery GJA5/DKK2/BMX, vein ACKR1/CPE/HDAC9, capillary aerocyte/general)",
+    "wigle2002": "Wigle et al. 2002, EMBO J 21:1505 (PROX1 lymphatic identity); Johnson et al. 2008 (PROX1, LYVE1, FLT4, PDPN)",
+    "vanlandewijck2018": "Vanlandewijck et al. 2018, Nature 554:475 (vascular and perivascular cells; pericyte vs SMC markers)",
+    "muhl2020": "Muhl et al. 2020, Nat Commun 11:3953 (fibroblasts vs mural cells across organs: PDGFRA/DCN/LUM vs RGS5/KCNJ8/NOTCH3)",
+    "lake2023": "Lake et al. 2023, Nature 619:585 (KPMP human kidney atlas; nephron segment, glomerular and vasa recta markers)",
+    "stewart2019": "Stewart et al. 2019, Science 365:1461 (human kidney immune and epithelial atlas)",
+    "hao2021": "Hao et al. 2021, Cell 184:3573 (Azimuth PBMC reference: T/NK/ILC, CD4/CD8, monocyte and DC subsets)",
+    "villani2017": "Villani et al. 2017, Science 356:eaah4573 (blood dendritic cell and monocyte subsets)",
+    "dominguez2022": "Dominguez Conde et al. 2022, Science 376:eabl5197 (cross-tissue immune cell atlas)",
+    "nowakowski2017": "Nowakowski et al. 2017, Science 358:1318 (developing human cortex: radial glia, intermediate progenitors, newborn neurons)",
+    "polioudakis2019": "Polioudakis et al. 2019, Neuron 103:785 (developing human neocortex)",
+    "meyer2002": "Meyer et al. 2002, J Comp Neurol 449:46 / Meyer 2010 (Cajal-Retzius cells: RELN, TP73, CALB2)",
+    "hodge2019": "Hodge et al. 2019, Nature 573:61 (human cortex: glutamatergic SLC17A7 vs GABAergic GAD1/GAD2)",
+    "montoro2018": "Montoro et al. 2018, Nature 560:319 (airway epithelium: ionocyte FOXI1/CFTR, tuft, club, basal)",
+    "plasschaert2018": "Plasschaert et al. 2018, Nature 560:377 (airway epithelial hierarchy; ionocytes)",
+    "travaglini2020": "Travaglini et al. 2020, Nature 587:619 (human lung cell atlas)",
+    "deprez2020": "Deprez et al. 2020, Am J Respir Crit Care Med 202:1636 (human airway atlas: basal, suprabasal, secretory, goblet, multiciliated, deuterosomal)",
+    "smillie2019": "Smillie et al. 2019, Cell 178:714 (human colon epithelium: stem, TA, colonocyte, goblet, tuft, EEC, BEST4)",
+    "elmentaite2021": "Elmentaite et al. 2021, Nature 597:250 (human gut atlas)",
+    "haber2017": "Haber et al. 2017, Nature 551:333 (intestinal epithelium: stem, TA, enterocyte, goblet, Paneth, tuft, EEC markers)",
+    "reynolds2021": "Reynolds et al. 2021, Science 371:eaba6500 (human skin: basal/suprabasal keratinocytes)",
+    "cheng2018": "Cheng et al. 2018, Cell Rep 25:871 (human epidermis single-cell: basal KRT15/COL17A1 vs spinous and granular KRT1/KRT10/KRTDAP keratinocytes)",
+    "litvinukova2020": "Litvinukova et al. 2020, Nature 588:466 (human heart: cardiomyocyte, endothelial and mural markers)",
+    "decelis2020": "De Micheli et al. 2020, Cell Rep 30:3583 / Rubenstein et al. 2020, Sci Rep 10:229 (human skeletal muscle: myonuclei and satellite cells)",
+    "sun2022": "Sun et al. 2022 / Ochocka & Kaminska 2021 (microglia vs macrophage: P2RY12, TMEM119, CX3CR1 vs CD163, MRC1, LYVE1)"
+  },
+  "lineages": {
+    "immune": {
+      "gate": "PTPRC", "gate_min": 0.2,
+      "markers": ["PTPRC", "CORO1A", "LCP1", "CD53", "LAPTM5", "ARHGDIB", "CD52"],
+      "source": ["panglao", "hpa", "dominguez2022"],
+      "note": "CD45 (PTPRC) is on all nucleated hematopoietic cells; plasma cells lose it and microglia carry it low, so they need their own markers instead of the gate"
+    },
+    "T cell": {"parent": "immune", "markers": ["CD3D", "CD3E", "CD3G", "CD2", "TRAC", "CD247"], "source": ["hao2021", "panglao"]},
+    "NK cell": {"parent": "immune", "markers": ["NKG7", "GNLY", "KLRD1", "KLRF1", "PRF1", "GZMB", "NCAM1"], "source": ["hao2021"]},
+    "ILC": {"parent": "immune", "markers": ["IL7R", "KIT", "RORC", "IL1R1", "PTGDR2", "IL23R", "KLRB1"], "source": ["hao2021", "dominguez2022"]},
+    "B cell": {"parent": "immune", "markers": ["MS4A1", "CD79A", "CD79B", "CD19", "BANK1", "CD22", "PAX5"], "source": ["hao2021", "panglao"]},
+    "plasma cell": {"parent": "immune", "no_gate": true, "markers": ["JCHAIN", "MZB1", "XBP1", "TNFRSF17", "DERL3", "IGKC", "IGHG1", "IGHA1"], "source": ["panglao", "dominguez2022"]},
+    "myeloid": {"parent": "immune", "markers": ["TYROBP", "FCER1G", "LYZ", "CD68", "CSF1R", "AIF1", "CD14", "C1QA", "C1QB", "LST1", "FCGR3A", "CD163"], "source": ["villani2017", "panglao"]},
+    "microglia": {"parent": "immune", "no_gate": true, "markers": ["P2RY12", "CX3CR1", "CSF1R", "C1QA", "TMEM119", "HEXB", "AIF1", "TYROBP"], "source": ["sun2022", "panglao"]},
+    "mast cell": {"parent": "immune", "markers": ["TPSAB1", "TPSB2", "CPA3", "KIT", "MS4A2", "HDC"], "source": ["panglao"]},
+    "neutrophil": {"parent": "immune", "markers": ["CSF3R", "FCGR3B", "CXCR2", "S100A8", "S100A9", "FPR1"], "source": ["panglao"]},
+    "pDC": {"parent": "immune", "markers": ["LILRA4", "CLEC4C", "IL3RA", "IRF7", "PLD4", "GZMB"], "source": ["villani2017"]},
+    "epithelial": {
+      "markers": ["EPCAM", "KRT8", "KRT18", "KRT19", "CDH1", "KRT5", "KRT14", "KRT7", "CLDN4", "CLDN7", "ELF3", "PAX8", "CDH16", "KRT15", "SPINT2", "HNF4A", "HNF1B"],
+      "source": ["panglao", "hpa", "lake2023"],
+      "note": "PAX8/CDH16 for kidney tubule epithelium, which is EPCAM-low in proximal tubule; HNF4A/HNF1B (endodermal and renal epithelial transcription factors) for nuclei, where keratin transcripts are scarce"
+    },
+    "endothelial": {"markers": ["CDH5", "VWF", "CLDN5", "EMCN", "ERG", "FLT1", "KDR", "TIE1", "EGFL7", "PLVAP", "PROX1", "MMRN1"], "source": ["kalucka2020", "panglao"], "note": "PECAM1 (CD31) left out: leukocytes and platelets carry it too"},
+    "mural": {"markers": ["PDGFRB", "RGS5", "ACTA2", "MYH11", "TAGLN", "NOTCH3", "CNN1", "DES", "MCAM", "KCNJ8", "MYL9"], "source": ["vanlandewijck2018", "muhl2020"]},
+    "neuron": {"markers": ["SNAP25", "SYT1", "RBFOX3", "STMN2", "GAP43", "ELAVL4", "DCX", "INA", "TUBB3", "MAP2"], "source": ["hodge2019", "nowakowski2017"]},
+    "glutamatergic": {"parent": "neuron", "markers": ["SLC17A7", "SLC17A6", "NEUROD2", "NEUROD6", "TBR1", "SATB2", "EMX1"], "source": ["hodge2019", "nowakowski2017"]},
+    "GABAergic": {"parent": "neuron", "markers": ["GAD1", "GAD2", "SLC32A1", "DLX1", "DLX2", "DLX5", "DLX6", "DLX6-AS1", "LHX6"], "source": ["hodge2019", "nowakowski2017"]},
+    "fibroblast": {"markers": ["COL1A1", "COL1A2", "COL3A1", "DCN", "LUM", "PDGFRA", "FBLN1"], "no_veto": true, "source": ["muhl2020", "panglao"], "note": "names the lineage a vetoed cluster shows; fibroblast names are not vetoed (mural cells share collagen genes)"}
+  },
+  "lineage_words": [
+    [["plasmacytoid", "pdc"], "pDC"],
+    [["plasma cell", "plasmablast", "plasma b"], "plasma cell"],
+    [["microglia", "microglial"], "microglia"],
+    [["mast cell", "mastocyte"], "mast cell"],
+    [["neutrophil", "granulocyte"], "neutrophil"],
+    [["macrophage", "monocyte", "myeloid", "kupffer", "dendritic", "histiocyte", "langerhans", "mononuclear phagocyte"], "myeloid"],
+    [["nk cell", "natural killer", "nk/t"], "NK cell"],
+    [["innate lymphoid", "ilc"], "ILC"],
+    [["t cell", "t-cell", "t lymphocyte", "cd4", "cd8", "treg", "regulatory t", "thymocyte", "mait", "gamma-delta", "alpha-beta"], "T cell"],
+    [["b cell", "b-cell", "b lymphocyte"], "B cell"],
+    [["leukocyte", "lymphocyte", "immune cell", "hematopoietic"], "immune"],
+    [["glutamatergic", "excitatory", "pyramidal"], "glutamatergic"],
+    [["gabaergic", "inhibitory", "interneuron"], "GABAergic"],
+    [["neuron", "neuronal"], "neuron"],
+    [["endotheli", "vasa recta"], "endothelial"],
+    [["pericyte", "smooth muscle", "mural", "mesangial"], "mural"],
+    [["epitheli", "keratinocyte", "basal cell", "club cell", "goblet", "enterocyte", "colonocyte", "hepatocyte", "pneumocyte", "tuft cell", "enteroendocrine", "paneth", "cholangiocyte", "acinar", "ductal", "tubule", "tubular", "intercalated", "principal cell", "ionocyte", "secretory cell", "urothel", "loop of henle", "transit amplifying", "crypt", "alveolar type", "alveolar epithelial", "brush cell", "deuterosomal", "multiciliated"], "epithelial"]
+  ],
+  "families": {
+    "endothelial": {
+      "lineage": "endothelial",
+      "generic": "endothelial cell",
+      "parents": ["endothelial cell", "blood vessel endothelial cell", "vascular endothelial cell", "microvascular endothelial cell"],
+      "subtypes": {
+        "endothelial cell of artery": {"markers": ["GJA5", "HEY1", "SEMA3G", "FBLN5", "EFNB2", "DLL4", "BMX", "GJA4", "DKK2", "NOTCH4"], "neg": ["ACKR1", "NR2F2"], "source": ["kalucka2020", "schupp2021"]},
+        "vein endothelial cell": {"markers": ["ACKR1", "SELP", "NR2F2", "CCL14", "CPE", "HDAC9", "PTGDS", "SELE", "VCAM1"], "neg": ["GJA5", "HEY1"], "source": ["kalucka2020", "schupp2021"]},
+        "capillary endothelial cell": {"markers": ["CA4", "RGCC", "CD36", "FABP4", "FABP5", "BTNL9", "GPIHBP1", "CD300LG", "RBP7", "SPARC"], "neg": ["ACKR1", "GJA5"], "source": ["kalucka2020", "schupp2021"]},
+        "endothelial cell of lymphatic vessel": {"markers": ["PROX1", "CCL21", "MMRN1", "TFF3", "LYVE1", "PDPN", "FLT4", "RELN"], "neg": [], "source": ["wigle2002", "kalucka2020"]},
+        "glomerular capillary endothelial cell": {"markers": ["EHD3", "SOST", "HECW2", "PLAT", "ITGA8", "EMCN"], "neg": ["ACKR1"], "tissues": ["kidney"], "source": ["lake2023"]},
+        "vasa recta descending limb cell": {"markers": ["SLC14A1", "AQP1", "SERPINE2"], "neg": ["PLVAP"], "tissues": ["kidney"], "source": ["lake2023"]},
+        "vasa recta ascending limb cell": {"markers": ["PLVAP", "DNASE1L3", "CD36", "ACKR1", "IGFBP7"], "neg": ["SLC14A1"], "tissues": ["kidney"], "source": ["lake2023"]}
+      }
+    },
+    "stromal": {
+      "lineage": "mural",
+      "parents": ["pericyte", "smooth muscle cell", "mural cell", "fibroblast", "vascular associated smooth muscle cell", "stromal cell", "myofibroblast cell"],
+      "subtypes": {
+        "pericyte": {"markers": ["RGS5", "KCNJ8", "ABCC9", "HIGD1B", "NDUFA4L2", "COX4I2", "PDGFRB", "NOTCH3"], "neg": ["MYH11", "DCN", "LUM"], "source": ["vanlandewijck2018", "muhl2020"]},
+        "vascular associated smooth muscle cell": {"markers": ["MYH11", "ACTA2", "CNN1", "TAGLN", "LMOD1", "MYOCD", "PLN", "RERGL", "ELN"], "neg": ["DCN", "LUM", "KCNJ8"], "source": ["vanlandewijck2018", "muhl2020"]},
+        "visceral smooth muscle cell": {"markers": ["ACTG2", "DES", "CNN1", "MYH11", "SYNPO2", "LMOD1", "HAND2"], "neg": ["RGS5", "DCN"], "source": ["elmentaite2021", "travaglini2020"]},
+        "fibroblast": {"markers": ["DCN", "LUM", "COL1A1", "COL1A2", "PDGFRA", "FBLN1", "MFAP5", "C7", "SFRP2"], "neg": ["RGS5", "MYH11", "KCNJ8"], "source": ["muhl2020", "tabula_sapiens"]},
+        "mesangial cell": {"markers": ["ITGA8", "PIEZO2", "PDGFRB", "GATA3", "POSTN", "DES"], "neg": ["MYH11", "DCN"], "tissues": ["kidney"], "source": ["lake2023"]}
+      },
+      "require_lineage": false
+    },
+    "lymphoid": {
+      "lineage": "immune",
+      "parents": ["T cell", "lymphocyte", "CD4-positive, alpha-beta T cell", "CD8-positive, alpha-beta T cell", "natural killer cell", "innate lymphoid cell", "mature T cell", "alpha-beta T cell"],
+      "subtypes": {
+        "CD4-positive, alpha-beta T cell": {"markers": ["CD3D", "CD3E", "CD4", "CD40LG", "IL7R", "LTB"], "neg": ["CD8A", "CD8B", "NKG7", "GNLY", "FOXP3"], "source": ["hao2021"]},
+        "CD8-positive, alpha-beta T cell": {"markers": ["CD3D", "CD3E", "CD8A", "CD8B"], "neg": ["CD4", "CD40LG", "FOXP3"], "source": ["hao2021"]},
+        "regulatory T cell": {"markers": ["CD3D", "FOXP3", "IL2RA", "CTLA4", "IKZF2"], "neg": ["CD8A", "CD8B"], "source": ["hao2021"]},
+        "gamma-delta T cell": {"markers": ["CD3D", "TRDC", "TRGC1", "TRGC2", "TRDV2"], "neg": ["CD4", "CD8B"], "source": ["hao2021"]},
+        "natural killer cell": {"markers": ["KLRF1", "NCAM1", "FCGR3A", "GNLY", "NKG7", "PRF1", "KLRD1"], "neg": ["CD3D", "CD3E", "CD3G"], "source": ["hao2021"]},
+        "innate lymphoid cell": {"markers": ["IL7R", "KIT", "RORC", "IL1R1", "PTGDR2", "IL23R"], "neg": ["CD3D", "CD3E", "NKG7", "TPSAB1"], "source": ["hao2021", "dominguez2022"]}
+      }
+    },
+    "myeloid": {
+      "lineage": "immune",
+      "parents": ["macrophage", "classical monocyte", "non-classical monocyte", "monocyte", "myeloid cell", "dendritic cell", "conventional dendritic cell", "mature dendritic cell", "mononuclear phagocyte"],
+      "subtypes": {
+        "classical monocyte": {"markers": ["CD14", "LYZ", "S100A8", "S100A9", "FCN1", "VCAN", "S100A12"], "neg": ["C1QA", "C1QB", "FCGR3A"], "source": ["villani2017", "hao2021"]},
+        "non-classical monocyte": {"markers": ["FCGR3A", "MS4A7", "CDKN1C", "LST1", "LILRB2", "RHOC"], "neg": ["CD14", "C1QA", "NKG7"], "source": ["villani2017", "hao2021"]},
+        "macrophage": {"markers": ["C1QA", "C1QB", "C1QC", "CD68", "CD163", "MRC1", "F13A1", "SELENOP", "APOE", "MS4A4A"], "neg": ["FCN1", "S100A12"], "source": ["dominguez2022", "panglao"]},
+        "conventional dendritic cell": {"markers": ["CD1C", "FCER1A", "CLEC10A", "CLEC9A", "XCR1", "CD1E", "CADM1"], "neg": ["CD14", "C1QA"], "source": ["villani2017"]},
+        "mature dendritic cell": {"markers": ["LAMP3", "CCR7", "FSCN1", "CCL19", "CCL22", "IDO1"], "neg": ["CD14", "C1QA"], "source": ["villani2017", "dominguez2022"]}
+      }
+    },
+    "bcell": {
+      "lineage": "immune",
+      "require_lineage": false,
+      "parents": ["B cell", "plasma cell", "lymphocyte of B lineage"],
+      "subtypes": {
+        "B cell": {"markers": ["MS4A1", "CD79A", "CD79B", "CD19", "BANK1", "CD22", "PAX5"], "neg": ["JCHAIN", "MZB1", "XBP1"], "source": ["hao2021"]},
+        "plasma cell": {"markers": ["JCHAIN", "MZB1", "XBP1", "TNFRSF17", "DERL3", "PRDM1", "SDC1"], "neg": ["MS4A1", "PAX5"], "source": ["dominguez2022", "panglao"]}
+      }
+    },
+    "neural": {
+      "lineage": "neuron",
+      "parents": ["neuron", "glutamatergic neuron", "GABAergic neuron", "astrocyte", "neural cell", "neural progenitor cell", "radial glial cell"],
+      "developing_only": ["radial glial cell", "intermediate progenitor cell", "Cajal-Retzius cell"],
+      "subtypes": {
+        "glutamatergic neuron": {"markers": ["SLC17A7", "SLC17A6", "NEUROD2", "NEUROD6", "TBR1", "SATB2", "BCL11B"], "neg": ["GAD1", "GAD2", "DLX5", "DLX6", "SLC32A1"], "source": ["hodge2019", "nowakowski2017"]},
+        "GABAergic neuron": {"markers": ["GAD1", "GAD2", "SLC32A1", "DLX1", "DLX2", "DLX5", "DLX6", "DLX6-AS1", "LHX6"], "neg": ["SLC17A7", "SLC17A6", "NEUROD6", "TBR1"], "source": ["hodge2019", "nowakowski2017"]},
+        "Cajal-Retzius cell": {"markers": ["RELN", "TP73", "CALB2", "LHX1", "NDNF", "CDH13"], "neg": ["GAD1", "GAD2", "PAX6"], "source": ["meyer2002", "nowakowski2017"]},
+        "radial glial cell": {"markers": ["PAX6", "SOX2", "HES1", "HES5", "FABP7", "VIM", "NES", "HOPX", "SLC1A3"], "neg": ["STMN2", "SNAP25", "AQP4", "GJA1"], "source": ["nowakowski2017", "polioudakis2019"]},
+        "intermediate progenitor cell": {"markers": ["EOMES", "NEUROG2", "NEUROD4", "PPP1R17", "TMEM158", "SSTR2"], "neg": ["AQP4", "GAD1"], "source": ["nowakowski2017", "polioudakis2019"]},
+        "astrocyte": {"markers": ["AQP4", "GJA1", "ALDH1L1", "AGT", "GFAP", "SLC1A2", "ALDOC"], "neg": ["STMN2", "SNAP25", "EOMES"], "source": ["hodge2019", "panglao"]}
+      }
+    },
+    "kidney_epithelium": {
+      "lineage": "epithelial",
+      "tissues": ["kidney"],
+      "parents": ["epithelial cell", "kidney epithelial cell", "kidney tubule cell", "kidney proximal tubule epithelial cell", "kidney loop of Henle epithelial cell", "kidney distal convoluted tubule epithelial cell", "kidney collecting duct principal cell", "kidney collecting duct intercalated cell", "kidney collecting duct cell", "podocyte"],
+      "subtypes": {
+        "kidney proximal tubule epithelial cell": {"markers": ["LRP2", "CUBN", "SLC34A1", "SLC5A12", "SLC13A3", "SLC22A6", "MIOX", "GPX3"], "neg": ["UMOD", "AQP2"], "source": ["lake2023"]},
+        "kidney loop of Henle thin descending limb epithelial cell": {"markers": ["SLC44A5", "AQP1", "CRYAB", "TACSTD2", "SPP1", "LRRC4C"], "neg": ["LRP2", "UMOD", "SLC34A1"], "source": ["lake2023"]},
+        "kidney loop of Henle thick ascending limb epithelial cell": {"markers": ["UMOD", "SLC12A1", "CLDN16", "KCNJ1", "PTGER3", "CASR"], "neg": ["LRP2", "SLC12A3", "AQP2"], "source": ["lake2023"]},
+        "kidney distal convoluted tubule epithelial cell": {"markers": ["SLC12A3", "TRPM6", "PVALB", "CNNM2", "KLHL3"], "neg": ["UMOD", "AQP2", "LRP2"], "source": ["lake2023"]},
+        "kidney connecting tubule epithelial cell": {"markers": ["CALB1", "SLC8A1", "TRPV5", "SCNN1G", "KL"], "neg": ["SLC12A3", "LRP2"], "source": ["lake2023"]},
+        "kidney collecting duct principal cell": {"markers": ["AQP2", "AQP3", "SCNN1B", "SCNN1G", "FXYD4", "GATA3"], "neg": ["ATP6V1G3", "FOXI1", "LRP2"], "source": ["lake2023", "stewart2019"]},
+        "renal alpha-intercalated cell": {"markers": ["SLC4A1", "ATP6V1G3", "ATP6V0D2", "FOXI1", "KIT", "ADGRF5"], "neg": ["SLC26A4", "AQP2"], "source": ["lake2023"]},
+        "renal beta-intercalated cell": {"markers": ["SLC26A4", "SLC4A9", "INSRR", "ATP6V1G3", "FOXI1"], "neg": ["SLC4A1", "AQP2"], "source": ["lake2023"]},
+        "podocyte": {"markers": ["NPHS1", "NPHS2", "PODXL", "PTPRO", "WT1", "CLIC5"], "neg": ["LRP2", "UMOD"], "source": ["lake2023"]},
+        "parietal epithelial cell": {"markers": ["CLDN1", "VCAM1", "CFH", "PAX8", "ALDH1A2"], "neg": ["NPHS2", "LRP2"], "source": ["lake2023"]}
+      }
+    },
+    "airway_epithelium": {
+      "lineage": "epithelial",
+      "tissues": ["lung"],
+      "parents": ["epithelial cell", "basal cell", "club cell", "goblet cell", "ciliated epithelial cell", "secretory cell", "respiratory basal cell", "airway epithelial cell", "ionocyte", "tuft cell", "enteroendocrine cell", "lung neuroendocrine cell", "pulmonary ionocyte"],
+      "subtypes": {
+        "respiratory basal cell": {"markers": ["KRT5", "TP63", "KRT15", "S100A2", "DLK2", "BCAM"], "neg": ["SCGB1A1", "FOXJ1", "MUC5AC"], "source": ["deprez2020", "travaglini2020"]},
+        "respiratory suprabasal cell": {"markers": ["KRT13", "KRT4", "KRT6A", "SPRR3", "SPRR1B", "S100A8"], "neg": ["TP63", "FOXJ1"], "source": ["deprez2020"]},
+        "club cell": {"markers": ["SCGB1A1", "SCGB3A1", "CYP2F1", "MSMB", "BPIFA1", "SCGB3A2"], "neg": ["MUC5AC", "FOXJ1", "TP63"], "source": ["montoro2018", "deprez2020"]},
+        "respiratory goblet cell": {"markers": ["MUC5AC", "MUC5B", "BPIFB1", "TFF1", "SPDEF", "FCGBP"], "neg": ["FOXJ1", "TP63"], "source": ["deprez2020", "travaglini2020"]},
+        "multiciliated columnar cell of tracheobronchial tree": {"markers": ["FOXJ1", "TPPP3", "CAPS", "RSPH1", "DNAH5", "PIFO", "SNTN"], "neg": ["SCGB1A1", "TP63"], "source": ["deprez2020", "travaglini2020"]},
+        "deuterosomal cell": {"markers": ["DEUP1", "FOXN4", "CDC20B", "CCNO", "PLK4"], "neg": [], "source": ["deprez2020"]},
+        "pulmonary ionocyte": {"markers": ["FOXI1", "CFTR", "ASCL3", "BSND", "ATP6V1G3"], "neg": [], "source": ["montoro2018", "plasschaert2018"]},
+        "lung neuroendocrine cell": {"markers": ["CHGA", "ASCL1", "CALCA", "GRP", "SCG5"], "neg": [], "source": ["travaglini2020"]},
+        "brush cell of tracheobronchial tree": {"markers": ["POU2F3", "TRPM5", "AVIL", "LRMP", "SH2D6"], "neg": [], "source": ["montoro2018"]}
+      }
+    },
+    "skin_epidermis": {
+      "lineage": "epithelial",
+      "tissues": ["skin"],
+      "parents": ["keratinocyte", "epithelial cell", "basal cell"],
+      "subtypes": {
+        "basal keratinocyte": {"markers": ["KRT5", "KRT14", "KRT15", "COL17A1", "TP63", "CXCL14", "DST"], "neg": ["KRT1", "KRT10", "KRTDAP"], "source": ["reynolds2021", "cheng2018"]},
+        "suprabasal keratinocyte": {"markers": ["KRT1", "KRT10", "KRTDAP", "DMKN", "SBSN", "KRT2", "LOR", "FLG"], "neg": ["KRT15", "COL17A1", "TP63"], "source": ["reynolds2021", "cheng2018"]}
+      }
+    },
+    "intestinal_epithelium": {
+      "lineage": "epithelial",
+      "tissues": ["intestine"],
+      "parents": ["epithelial cell", "enterocyte", "colonocyte", "goblet cell", "intestinal crypt stem cell", "transit amplifying cell", "intestinal epithelial cell", "BEST4+ enterocyte", "tuft cell", "enteroendocrine cell", "paneth cell", "colon epithelial cell", "epithelial cell of large intestine"],
+      "subtypes": {
+        "intestinal crypt stem cell": {"markers": ["LGR5", "OLFM4", "ASCL2", "SMOC2", "RGMB", "SOX9"], "neg": ["CA1", "MUC2", "FABP2"], "source": ["haber2017", "smillie2019"]},
+        "transit amplifying cell": {"markers": ["MKI67", "TOP2A", "PCNA", "TUBB", "STMN1", "OLFM4"], "neg": ["CA1", "MUC2"], "source": ["haber2017", "smillie2019"]},
+        "colonocyte": {"markers": ["CA1", "CA2", "SLC26A2", "AQP8", "CEACAM7", "GUCA2A", "GUCA2B", "SLC26A3"], "neg": ["MUC2", "LGR5", "FABP2"], "source": ["smillie2019"]},
+        "enterocyte": {"markers": ["FABP2", "APOA4", "RBP2", "ALPI", "SI", "APOB", "FABP6"], "neg": ["MUC2", "LGR5"], "source": ["haber2017", "elmentaite2021"]},
+        "goblet cell": {"markers": ["MUC2", "CLCA1", "ZG16", "SPINK4", "TFF3", "FCGBP", "REG4"], "neg": ["CA1", "LGR5"], "source": ["smillie2019", "haber2017"]},
+        "tuft cell": {"markers": ["POU2F3", "TRPM5", "AVIL", "SH2D6", "LRMP", "BMX"], "neg": [], "source": ["haber2017"]},
+        "enteroendocrine cell": {"markers": ["CHGA", "CHGB", "NEUROD1", "PCSK1N", "SCG3", "SCG5", "INSM1"], "neg": [], "source": ["haber2017", "smillie2019"]},
+        "BEST4+ enterocyte": {"markers": ["BEST4", "OTOP2", "CA7", "SPIB", "MEIS1"], "neg": ["MUC2"], "source": ["smillie2019"]},
+        "paneth cell": {"markers": ["DEFA5", "DEFA6", "REG3A", "ITLN2", "LYZ"], "neg": [], "source": ["haber2017"]}
+      }
+    }
+  }
+}

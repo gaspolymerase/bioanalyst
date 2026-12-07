@@ -1,0 +1,31 @@
+/* DNA gel review card (gel_card.js) */
+.gc-gel { max-width: 100%; height: auto; background: #fff; border-radius: 4px; display: block; margin: 6px 0; }
+.gc-lane-r { fill: #0072B2; fill-opacity: .04; stroke: #0072B2; stroke-opacity: .55; stroke-width: 1; }
+.gc-lane.lad .gc-lane-r { fill: #009E73; stroke: #009E73; }
+.gc-lane.off .gc-lane-r { fill: #c00; fill-opacity: .14; stroke-dasharray: 4 3; }
+.gc-lane-n { font-size: 11px; font-weight: 600; fill: #1f2933; }
+.gc-lane-l { font-size: 9px; fill: #52606d; }
+.gc-band { stroke: #E69F00; stroke-width: 1.2; }
+.gc-band.pd { stroke: #9aa5b1; stroke-dasharray: 3 2; }
+.gc-band.sat { stroke: #c00; stroke-width: 1.8; }
+.gc-size { font-size: 8px; fill: #8a4b00; }
+.gc-size.pd { fill: #7b8794; }
+.gc-lsize { font-size: 8px; fill: #007a5a; }
+.gc-call { font-size: 11px; font-weight: 600; }
+.gc-call.changed { text-decoration: underline; }
+.gc-c0 { fill: #0072B2; color: #0072B2; }
+.gc-c1 { fill: #b35c00; color: #b35c00; }
+.gc-c2 { fill: #007a5a; color: #007a5a; }
+.gc-c3 { fill: #a3457f; color: #a3457f; }
+.gc-c4 { fill: #2b8cbe; color: #2b8cbe; }
+.gc-c5 { fill: #b03a00; color: #b03a00; }
+.gc-cx { fill: #616e7c; color: #616e7c; }
+.gc-unrel { color: #b00020; font-weight: 600; margin: 4px 0; }
+.gc-warn { color: #b00020; }
+.gc-table tr.gc-off td { opacity: .5; text-decoration: line-through; }
+.gc-table select { min-width: 9em; }
+.gc-ex { white-space: nowrap; font-size: 12px; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .gc-unrel, :root:not([data-theme="light"]) .gc-warn { color: #ff8a80; }
+}
+:root[data-theme="dark"] .gc-unrel, :root[data-theme="dark"] .gc-warn { color: #ff8a80; }

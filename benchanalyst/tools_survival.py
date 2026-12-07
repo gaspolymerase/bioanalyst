@@ -1,0 +1,354 @@
+"""Agent tools for survival and in vivo tumour growth (registered with the shared @tool registry).
+
+The session lives in ws.assays["survival"]; every number a tool returns is stored as an artifact (survival/<endpoint>/...,
+tumour/...) that the report cites. Findings of the session (survival.*, tumour.*) are kept in step with the workspace's
+finding log after each call: a re-load that no longer raises one (e.g. after inverting a backwards coding) removes it.
+"""
+
+import json
+
+import pandas as pd
+
+from . import tools as T
+from .assays.survival import SurvivalSession, VOLUME_FORMULAS, find_tables, table_hint
+from .tools import INTERACTIVE_TOOLS, ToolError, tool
+
+PREFIXES = ("survival.", "tumour.")
+
+
+def _sess(ws) -> SurvivalSession:
+    s = ws.assays.get("survival")
+    if s is None:
+        raise ToolError("call survival_load first")
+    return s
+
+
+def _sync(ws, s, before=None):
+    """Make the workspace's survival/tumour findings those of the session; return the new or changed ones."""
+    current = {ws.findings.key(f): f for f in s.findings}
+    for f in [f for f in ws.findings.items if f.code.startswith(PREFIXES) and ws.findings.key(f) not in current]:
+        ws.findings.items.remove(f)
+        if not str(ws.findings.acknowledged.get(ws.findings.key(f), "")).startswith("resolved:"):
+            ws.findings.acknowledged.pop(ws.findings.key(f), None)
+    before = before if before is not None else set()
+    ws.findings.extend(s.findings)
+    return [f for f in s.findings if (f.code, tuple(f.samples), f.message) not in before]
+
+
+def _run(ws, fn, **kw):
+    s = _sess(ws)
+    before = {(f.code, tuple(f.samples), f.message) for f in s.findings}
+    res = fn(**kw)
+    new = _sync(ws, s, before)
+    if isinstance(res, dict):
+        res["findings"] = [f.to_dict() | {"key": ws.findings.key(f)} for f in new]
+    return res
+
+
+def _paths(ws, files):
+    if files:
+        return [ws.data_path(f) for f in files]
+    from .tabular import rows
+    out = []
+    for p in find_tables(ws.data_dir):
+        try:
+            head = next((r for r in rows(p, limit=6) if any(r)), [])
+        except Exception:  # noqa: BLE001 - an unreadable table is not one of ours
+            continue
+        if table_hint(head):
+            out.append(p)
+    if not out:
+        raise ToolError("no table with animals and days (tumour measurements) or times and events (survival) in the "
+                        f"data folder; tables: {[p.name for p in find_tables(ws.data_dir)]}. Name them with files=[...] "
+                        "and columns={role: column}")
+    return out
+
+
+@tool("Load in vivo / survival tables (CSV or Excel; all recognised tables if none are named): measurements with one row "
+      "per animal and day (animal, group, day or date, tumour length and width in mm or a volume, body weight, "
+      "optionally status and reason) and/or a survival table with one row per animal (time, event or censoring, group, "
+      "reason, other covariates). Columns are found by name; give columns={role: column} for unusual names (roles: "
+      "animal, group, day, date, time, event, censor, reason, length, width, volume, weight, death_day, start_date). "
+      "Event coding: 0/1 (1 = event), 1/2 (2 = event, R), words, a censoring column (1 = censored) or the reason alone; "
+      "the result's event_coding says what was used: event_values / censor_values set it, invert_event flips it, "
+      "event_reasons / censor_reasons decide reasons. Volume = L x W^2 / 2 by default (volume_formula). Checks: "
+      "duplicate animal ids, measurements after a recorded death, weight loss beyond the limit, censoring that looks "
+      "coded backwards, too few animals per group, ARRIVE items missing from the sheet.",
+      {"files": {"type": "array", "items": {"type": "string"}},
+       "columns": {"type": "object", "additionalProperties": {"type": "string"},
+                   "description": "{role: column name}, e.g. {\"animal\": \"Mouse #\", \"event\": \"Dead?\"}"},
+       "event_values": {"type": "array", "items": {"type": "string"}, "description": "values that mean an event"},
+       "censor_values": {"type": "array", "items": {"type": "string"}, "description": "values that mean censored"},
+       "invert_event": {"type": "boolean", "description": "the file codes 1 = censored: flip the event indicator"},
+       "event_reasons": {"type": "array", "items": {"type": "string"},
+                         "description": "reasons for removal that count as an event (e.g. humane endpoint)"},
+       "censor_reasons": {"type": "array", "items": {"type": "string"},
+                          "description": "reasons that are censoring (e.g. end of study, accidental death)"},
+       "volume_formula": {"type": "string", "enum": list(VOLUME_FORMULAS)},
+       "day_zero": {"type": "string", "description": "date of day 0 (implantation/randomisation) when days come from "
+                                                     "dates; default the first date"},
+       "weight_loss_limit_pct": {"type": "number", "description": "flag body-weight loss beyond this % (default 20)"}})
+def survival_load(ws, files=None, columns=None, event_values=None, censor_values=None, invert_event=False,
+                  event_reasons=None, censor_reasons=None, volume_formula="lw2_half", day_zero=None,
+                  weight_loss_limit_pct=None):
+    paths = _paths(ws, files)
+    s = SurvivalSession(ws.store)
+    ws.assays["survival"] = s
+    kw = {"files": [str(p.relative_to(ws.data_dir)) for p in paths], "columns": columns,
+          "event_values": event_values, "censor_values": censor_values, "invert_event": bool(invert_event),
+          "event_reasons": event_reasons, "censor_reasons": censor_reasons, "volume_formula": volume_formula,
+          "day_zero": day_zero}
+    if weight_loss_limit_pct is not None:
+        kw["weight_loss_limit_pct"] = float(weight_loss_limit_pct)
+    res = _run(ws, s.load, **{k: v for k, v in kw.items() if v is not None}, _paths=paths, _sheet=ws.sheet_text)
+    # the groups the data state are the conditions (animals are the replicates), unless the sheet's were recorded
+    if not ws.conditions and s.animals is not None:
+        an = s.animals.drop_duplicates("animal")
+        ws.conditions = {str(a): {"group": str(g), "subject": str(a)} for a, g in zip(an["animal"], an["group"])}
+        ws.store.table("study/conditions", pd.DataFrame([{"sample": k, **v} for k, v in ws.conditions.items()]),
+                       "sample conditions (groups from the data table)")
+        res["conditions"] = (f"recorded {len(ws.conditions)} animals with their group from the table (group field "
+                             "'group'); compare_groups can use them")
+    res["next"] = ("check event_coding, then survival_km / survival_cox for survival and tumour_growth / tumour_tgi for "
+                   "tumour volumes" + ("; a scientist is following: call review_survival first"
+                                       if getattr(ws, "interactive", False) and ws.review_handler else ""))
+    return res
+
+
+@tool("Kaplan-Meier survival per group (or group_by another column, or a list of columns): survival curves with "
+      "Greenwood 95% CIs (log scale), median survival with its 95% CI (as R's survfit), numbers at risk, median "
+      "follow-up (reverse KM), survival at chosen times, and the log-rank test across groups (stratified by strata=; "
+      "pairwise with Holm's adjustment for more than two groups). endpoint 'survival' (time to event from the data) or "
+      "one tumour_time_to_threshold made. Findings: too few events per group, follow-up that differs between groups. "
+      "Stored as survival/<endpoint>/<group>/median (median_ci_low/high, n, events), survival/<endpoint>/logrank/p.",
+      {"endpoint": {"type": "string"},
+       "group_by": {"description": "'group' (default), another column, a list of columns, or 'all'"},
+       "times": {"type": "array", "items": {"type": "number"}, "description": "times for survival estimates"},
+       "strata": {"type": "string", "description": "column to stratify the log-rank test by (e.g. cohort, sex)"}})
+def survival_km(ws, endpoint="survival", group_by="group", times=None, strata=None):
+    s = _sess(ws)
+    return _run(ws, s.km, endpoint=endpoint, group_by=group_by, times=times, strata=strata)
+
+
+@tool("Cox proportional-hazards model: hazard ratios with 95% CIs and Wald p for each covariate (default ['group'], "
+      "against the control group; reference={column: level} or a group name), likelihood-ratio/Wald/score tests, "
+      "concordance, Efron ties, optionally stratified (strata=column). Then the proportional-hazards test of R's "
+      "cox.zph: a score test per term and global on Schoenfeld residuals against KM-transformed time (ph_transform "
+      "km/identity/log/rank). Findings: proportional hazards violated, too few events per coefficient; a group with no "
+      "events is reported as not estimable. Stored as survival/<endpoint>/cox/<model>/<term>/hr (hr_ci_low, hr_ci_high, "
+      "p) and .../zph/<term>/p, .../zph/global/p.",
+      {"endpoint": {"type": "string"},
+       "covariates": {"type": "array", "items": {"type": "string"}, "description": "columns, e.g. [\"group\", \"sex\"]"},
+       "reference": {"description": "the control level: a group name, or {column: level}"},
+       "strata": {"type": "string"},
+       "categorical": {"type": "array", "items": {"type": "string"},
+                       "description": "numeric columns to treat as categories"},
+       "ph_transform": {"type": "string", "enum": ["km", "identity", "log", "rank"]},
+       "name": {"type": "string", "description": "model name for the artifact IDs (default: the covariates)"}})
+def survival_cox(ws, endpoint="survival", covariates=None, reference=None, strata=None, categorical=None,
+                 ph_transform="km", name=None):
+    s = _sess(ws)
+    if isinstance(reference, str) and reference.strip().startswith("{"):
+        reference = json.loads(reference)
+    return _run(ws, s.cox, endpoint=endpoint, covariates=covariates, reference=reference, strata=strata,
+                categorical=categorical, ph_transform=ph_transform, name=name)
+
+
+@tool("Tumour growth from the measurements: volume per animal and day (formula from survival_load), volume relative to "
+      "each animal's baseline (first measurement or baseline_day), group mean +- SEM per day in two views: 'available' "
+      "(animals still measured, with n) and 'locf' (each removed animal's last volume carried forward); the randomisation "
+      "check (starting volumes per group, test on log volume); per-animal log-linear growth rates and doubling times; "
+      "best response (lowest % change from baseline after best_from_day) for a waterfall; body-weight change. "
+      "Findings: animals removed early (humane endpoints) that bias the late means of the survivors, unequal starting "
+      "volumes. Stored as tumour/group/<group>/..., tumour/animal/<animal>/growth_rate, tumour/baseline/..., tables "
+      "tumour/growth/summary and tumour/waterfall.",
+      {"baseline_day": {"type": "number"}, "until_day": {"type": "number"}, "best_from_day": {"type": "number"}})
+def tumour_growth(ws, baseline_day=None, until_day=None, best_from_day=None):
+    s = _sess(ws)
+    return _run(ws, s.growth, baseline_day=baseline_day, until_day=until_day, best_from_day=best_from_day)
+
+
+@tool("Tumour growth inhibition on a stated day against the control group: method 'delta' (TGI = 100 x (1 - (mean T_d - "
+      "mean T_0) / (mean C_d - mean C_0)), default) or 'ratio' (100 x (1 - T/C)); T/C %, a 95% bootstrap CI (animals "
+      "resampled within groups) and Welch's t-test on log volume (Holm-adjusted over groups). Animals measured within "
+      "tolerance days of the day count; both views are stored, and when animals were removed before the day the "
+      "reported TGI carries their last volume forward (locf). Stored as tumour/tgi/day<d>/<group>/tgi (tgi_ci_low, "
+      "tgi_ci_high, p, tgi_available, tgi_locf, t_over_c_...).",
+      {"day": {"type": "number"}, "control": {"type": "string"},
+       "method": {"type": "string", "enum": ["delta", "ratio"]}, "tolerance": {"type": "number"}}, ["day"])
+def tumour_tgi(ws, day, control=None, method="delta", tolerance=1.0):
+    s = _sess(ws)
+    return _run(ws, s.tgi, day=day, control=control, method=method, tolerance=tolerance)
+
+
+@tool("Linear mixed model on log tumour volume: group, day and group x day as fixed effects, random intercept and "
+      "slope per animal ('auto' falls back to a random intercept when the slope model does not fit). Uses every "
+      "measurement, so animals removed early still contribute their growth. The group x day terms are the differences in "
+      "log growth rate per day from the control (with 95% CI and p). Stored as tumour/mixed/<group>/rate_diff "
+      "(rate_diff_ci_low/high, p) and tumour/mixed/<group>/log_growth_rate.",
+      {"until_day": {"type": "number"}, "random": {"type": "string", "enum": ["auto", "slope", "intercept"]},
+       "control": {"type": "string"}})
+def tumour_mixed_model(ws, until_day=None, random="auto", control=None):
+    s = _sess(ws)
+    return _run(ws, s.mixed_model, until_day=until_day, random=random, control=control)
+
+
+@tool("Time for each tumour to reach a volume (mm^3) as a survival endpoint: the first measurement at or above it is the "
+      "event, animals that never reach it are censored at their last measurement. Then Kaplan-Meier and the log-rank "
+      "test on it, as survival_km (endpoint threshold_<volume>).",
+      {"threshold_mm3": {"type": "number"}, "group_by": {"description": "default 'group'"}}, ["threshold_mm3"])
+def tumour_time_to_threshold(ws, threshold_mm3, group_by="group"):
+    s = _sess(ws)
+    res = _run(ws, s.threshold, threshold_mm3=threshold_mm3)
+    res["kaplan_meier"] = _run(ws, s.km, endpoint=res["endpoint"], group_by=group_by)
+    return res
+
+
+@tool("Write a survival / tumour table to a CSV: what = animals (one row per animal: group, time, event, reason), "
+      "medians (per endpoint and group, with CI and n), km (curve points), risk (numbers at risk), hazard_ratios, growth "
+      "(both views), growth_available, growth_locf, growth_rates (per animal), tgi, waterfall, body_weight. columns picks "
+      "and renames: {output column: table column} or a list.",
+      {"filename": {"type": "string"},
+       "what": {"type": "string", "enum": ["animals", "medians", "km", "risk", "hazard_ratios", "growth",
+                                           "growth_available", "growth_locf", "growth_rates", "tgi", "waterfall",
+                                           "body_weight"]},
+       "columns": {"type": "object", "additionalProperties": {"type": "string"}}}, ["filename", "what"])
+def survival_write_table(ws, filename, what, columns=None):
+    s = _sess(ws)
+    df = s.table(what)
+    if columns:
+        cmap = {str(c): str(c) for c in columns} if isinstance(columns, list) else \
+            {str(k): str(v) for k, v in columns.items()}
+        unknown = sorted({v for v in cmap.values() if v not in df.columns})
+        if unknown:
+            raise ToolError(f"no column(s) {unknown} in the {what} table; its columns are {list(df.columns)}")
+        df = pd.DataFrame({k: df[v].to_numpy() for k, v in cmap.items()})
+    p = ws.out_path(filename)
+    df.to_csv(p, index=False)
+    ws.outputs.append(p.name)
+    head = df.head(30)
+    return {"wrote": p.name, "rows": len(df), "columns": list(df.columns),
+            "rows_preview": head.astype(object).where(head.notna(), None).to_dict("records")}
+
+
+# ------------------------------------------------------------------ the scientist's review
+@tool("Pause for the scientist to confirm how events and censoring were read, before analysing (only when someone is "
+      "there to answer): the event column and which values count as an event, each reason for removal with how it was "
+      "coded, events and censored animals per group (and at the last follow-up time), the tumour volume formula and the "
+      "data flags. The scientist approves, adjusts (invert the coding, decide each reason as event or censored, another "
+      "volume formula or weight-loss limit) or rejects with a comment. Adjustments re-read the data and re-run every "
+      "step; use the values from here on. Call it right after survival_load.",
+      {"note": {"type": "string", "description": "one or two sentences for the scientist: what to check"}})
+def review_survival(ws, note=None):
+    from .tools_review import NO_REVIEWER, _ask
+    s = _sess(ws)
+    if (ws.settings or {}).get("survival.review") is False:
+        return {"decision": None, "instruction": "The scientist turned this review off in settings; continue."}
+    request = s.review_payload()
+    if note:
+        request["note"] = note
+    request, response = _ask(ws, request)
+    if response is None:
+        return {"decision": None, "instruction": NO_REVIEWER}
+    out = {"decision": response["decision"], "comment": response.get("comment")}
+    if response["decision"] == "adjust":
+        load = next(o for o in s.ops if o["op"] == "load")
+        paths = [ws.data_path(f) for f in load.get("files") or []] or _paths(ws, None)
+        before = {(f.code, tuple(f.samples), f.message) for f in s.findings}
+        try:
+            changes, desc = s.apply_review(response, paths)
+        except ValueError as e:
+            raise ToolError(f"could not apply the review: {e}") from e
+        new = _sync(ws, s, before)
+        # kept as change dicts, so a new version made without the model (Adjust) applies the decision again
+        ws.reviews[-1]["applied"] = review_changes(response) if changes else []
+        (ws.out_dir / "reviews.json").write_text(json.dumps(ws.reviews, indent=1, default=str))
+        out.update({"applied": changes, "data": desc,
+                    "findings": [f.to_dict() | {"key": ws.findings.key(f)} for f in new],
+                    "instruction": ("Applied as the scientist decided: the data were re-read and every step re-run. "
+                                    "Use these values; say in the report what the scientist changed."
+                                    if changes else "Nothing changed (the adjustment matched the current coding).")})
+    elif response["decision"] == "reject":
+        out["instruction"] = "Rejected: read the comment, fix the loading it points to, and call review_survival again."
+    else:
+        out["instruction"] = "Approved: the coding and endpoints are confirmed. Continue with the analysis."
+    return out
+
+
+INTERACTIVE_TOOLS.add("review_survival")
+REVIEW_KEYS = ("invert_event", "event_values", "censor_values", "volume_formula", "weight_loss_limit_pct")
+
+
+def review_changes(response):
+    """A review_survival answer as change dicts for revise.regate (one 'survival_review' change)."""
+    ch = {k: response[k] for k in REVIEW_KEYS if response.get(k) is not None}
+    if response.get("reasons"):
+        ch["reasons"] = {str(k): str(v) for k, v in response["reasons"].items()}
+    return [{"kind": "survival_review", **ch}] if ch else []
+
+
+def survival_change_hook(ws, name, args, changes):
+    """revise.CHANGE_HOOKS entry: put the scientist's coding and endpoint decisions into the recorded survival_load."""
+    if name != "survival_load":
+        return None
+    todo = [c for c in changes if c.get("kind") == "survival_review"]
+    if not todo:
+        return None
+    from .revise import _change_key
+    new = dict(args)
+    for c in todo:
+        for k in REVIEW_KEYS:
+            if k in c:
+                new[k] = c[k]
+        if c.get("reasons"):
+            new["event_reasons"] = sorted(r for r, v in c["reasons"].items() if v == "event")
+            new["censor_reasons"] = sorted(r for r, v in c["reasons"].items() if v == "censored")
+    return new, {_change_key(c) for c in todo}
+
+
+def _change_line(c):
+    parts = []
+    if "invert_event" in c:
+        parts.append("event coding inverted" if c["invert_event"] else "event coding as in the file")
+    if c.get("reasons"):
+        parts.append("reasons: " + ", ".join(f"{r} = {v}" for r, v in c["reasons"].items()))
+    if c.get("volume_formula"):
+        parts.append(f"volume = {VOLUME_FORMULAS.get(c['volume_formula'], (c['volume_formula'],))[0]}")
+    if c.get("weight_loss_limit_pct") is not None:
+        parts.append(f"weight-loss limit {c['weight_loss_limit_pct']}%")
+    for k in ("event_values", "censor_values"):
+        if c.get(k):
+            parts.append(f"{k.replace('_', ' ')}: {', '.join(map(str, c[k]))}")
+    return "survival review: " + ("; ".join(parts) or "no change")
+
+
+def _register_with_revise():
+    """Register the change hook, its text, the review tool and the Adjust card with revise (as tools_platereader)."""
+    import sys
+    rev = sys.modules.get("benchanalyst.revise")
+    if rev is not None and not hasattr(rev, "REVIEW_TOOLS"):   # revise mid-import: it registers us when complete
+        return False
+    from . import revise as rev
+    if survival_change_hook not in rev.CHANGE_HOOKS:
+        rev.CHANGE_HOOKS.append(survival_change_hook)
+    rev.CHANGE_TEXT["survival_review"] = _change_line
+    rev.SKIP_ON_REPLAY.add("review_survival")
+    if not any(n == "review_survival" for n, _ in rev.REVIEW_TOOLS):
+        rev.REVIEW_TOOLS = rev.REVIEW_TOOLS + (("review_survival", lambda ws: "survival" in ws.assays),)
+    return True
+# the review checkpoint an interactive survival analysis must offer before finish (tools.missing_reviews)
+if not any(r[0] == "review_survival" for r in T.REVIEW_FOR):
+    T.REVIEW_FOR = T.REVIEW_FOR + (("review_survival", "survival", "survival.review",
+                                    lambda ws: "survival" in ws.assays),)
+
+
+def _verify_hook(ws):
+    """Keep stale survival/tumour findings out of the log at verify (the session is the source of truth)."""
+    s = ws.assays.get("survival")
+    if s is not None:
+        _sync(ws, s)
+    return []
+
+
+T.verifier.VERIFY_HOOKS.append(_verify_hook)
+_register_with_revise()

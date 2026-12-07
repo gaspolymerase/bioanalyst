@@ -1,0 +1,70 @@
+/* Folders: in the sidebar tree (treefolders.js), and an analysis's files in groups (outputs.js). Tokens only. */
+
+/* a folder: a row like a project's, one step in; its analyses one more step in */
+.tf-folder { margin: 1px 0; border-radius: var(--radius-control); }
+.tf-row { position: relative; display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 6px 0 0;
+  border-radius: var(--radius-control); color: var(--ink); font-size: 13px; }
+.tf-row:hover { background: var(--wash); }
+.tf-row .ic { color: var(--ink-2); flex: none; }
+.tf-row .chev { border: 0; background: none; padding: 0; border-radius: var(--radius-control); cursor: pointer; color: var(--ink-2);
+  min-width: 22px; min-height: 24px; display: inline-flex; align-items: center; justify-content: center; }
+.tf-row .chev:hover { color: var(--ink); }
+.tf-name { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tf-row .pcount { color: var(--ink-2); font-size: 12px; min-width: 14px; text-align: right; }
+.tf-list { padding-left: 14px; }
+.tf-empty { font-size: 12px; padding: 4px 10px 6px; }
+.tf-folder.drop > .tf-row { outline: 1.5px dashed var(--strand); outline-offset: -1px; background: var(--wash); }
+
+/* the buttons that appear on hover or focus: a folder's ⋯, a group's new-folder button, an analysis's ⋯ */
+.tf-menu-btn, .tf-add, .an-menu { opacity: 0; transition: opacity .12s ease; }
+.tf-row:hover .tf-menu-btn, .tf-row:focus-within .tf-menu-btn, .tf-menu-btn[aria-expanded="true"],
+.proj-row:hover .tf-add, .proj-row:focus-within .tf-add,
+li:hover > .an-menu, li:focus-within > .an-menu, .an-menu[aria-expanded="true"] { opacity: 1; }
+.tf-menu-btn, .tf-add { min-width: 24px; min-height: 24px; }
+.an-list > li { position: relative; }
+.an-menu { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); min-width: 26px; min-height: 26px;
+  background: var(--wash); }
+li:hover > .an-row .atime, li:focus-within > .an-row .atime, li:has(> .an-menu[aria-expanded="true"]) > .an-row .atime { visibility: hidden; }
+@media (hover: none) { .tf-menu-btn, .tf-add, .an-menu { opacity: 1; } .an-row .atime { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .tf-menu-btn, .tf-add, .an-menu { transition: none; } }
+.shell.rail .tf-add { display: none; }
+
+/* the popover: menus, the folder-name form, the delete confirm, the move list */
+.tf-pop { position: fixed; z-index: 40; min-width: 230px; max-width: 320px; max-height: min(60vh, 460px); overflow: auto;
+  padding: 4px; background: var(--surface); color: var(--ink); border: 1px solid var(--rule); border-radius: var(--radius-pane);
+  box-shadow: var(--shadow-pop); font-size: 13px; }
+.tf-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 10px; border: 0; background: none;
+  border-radius: var(--radius-control); color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.tf-item .ic { color: var(--ink-2); flex: none; }
+.tf-item:hover, .tf-item:focus-visible { background: var(--wash); outline: none; }
+.tf-item:focus-visible { box-shadow: inset 0 0 0 2px var(--action); }
+.tf-item.danger, .tf-item.danger .ic { color: var(--sig-block); }
+.tf-item.sub { padding-left: 24px; }
+.tf-item.sub2 { padding-left: 40px; }
+.tf-item[disabled] { cursor: default; color: var(--ink-2); }
+.tf-item[disabled]:hover { background: none; }
+.tf-here { margin-left: auto; font-size: 12px; color: var(--ink-2); }
+.tf-head { padding: 8px 10px 2px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.tf-title { padding: 6px 10px 2px; font-weight: 600; }
+.tf-form, .tf-confirm { padding: 8px 10px 10px; display: grid; gap: 10px; }
+.tf-label { display: grid; gap: 6px; font-weight: 600; }
+.tf-label input { font-weight: 400; width: 100%; }
+.tf-confirm p { margin: 0; line-height: 1.45; }
+.tf-btns { display: flex; gap: 6px; justify-content: flex-end; }
+
+/* an analysis's files in four groups (outputs.js) */
+.og-list { display: grid; gap: 6px; margin-top: 8px; }
+.og-group { border: 1px solid var(--rule); border-radius: var(--radius-pane); background: var(--surface); }
+.og-group > summary { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; cursor: pointer; list-style: none;
+  font-weight: 600; font-size: 13px; border-radius: var(--radius-pane); }
+.og-group > summary::-webkit-details-marker { display: none; }
+.og-group > summary:hover { background: var(--wash); }
+.og-group > summary .ic { color: var(--ink-2); flex: none; }
+.og-group > summary .ic:last-child { margin-left: 2px; transition: transform .15s ease; }
+.og-group[open] > summary .ic:last-child { transform: rotate(90deg); }
+.og-title { flex: 1; }
+.og-count { color: var(--ink-2); font-weight: 500; font-size: 12px; font-variant-numeric: tabular-nums; }
+.og-files { margin: 0 0 6px; width: 100%; }
+.og-files td { padding-left: 12px; }
+.og-section { margin-top: 22px; }
+@media (prefers-reduced-motion: reduce) { .og-group > summary .ic:last-child { transition: none; } }

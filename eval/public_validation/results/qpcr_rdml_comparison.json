@@ -1,0 +1,628 @@
+{
+ "genorm_vandesompele2002": {
+  "NB": {
+   "n_samples": 34,
+   "ranking": [
+    "GAPD",
+    "HPRT1",
+    "SDHA",
+    "UBC",
+    "HMBS",
+    "YWHAZ",
+    "TBP",
+    "ACTB",
+    "RPL13A",
+    "B2M"
+   ],
+   "published": [
+    "HPRT1|GAPD",
+    "SDHA",
+    "UBC",
+    "HMBS",
+    "YWHAZ",
+    "TBP",
+    "ACTB",
+    "RPL13A",
+    "B2M"
+   ],
+   "identical": true,
+   "M_all": {
+    "ACTB": 1.1205,
+    "B2M": 1.6863,
+    "GAPD": 0.9175,
+    "HMBS": 0.9793,
+    "HPRT1": 0.9258,
+    "RPL13A": 1.1805,
+    "SDHA": 0.9115,
+    "TBP": 1.1085,
+    "UBC": 0.9458,
+    "YWHAZ": 0.9412
+   },
+   "V": {
+    "2": 0.1997,
+    "3": 0.1603,
+    "4": 0.1383,
+    "5": 0.1139,
+    "6": 0.1124,
+    "7": 0.1063,
+    "8": 0.1055,
+    "9": 0.1576
+   },
+   "recommended_n": 4,
+   "published_n": 4
+  },
+  "FIB": {
+   "n_samples": 20,
+   "ranking": [
+    "GAPD",
+    "HPRT1",
+    "YWHAZ",
+    "UBC",
+    "ACTB",
+    "TBP",
+    "SDHA",
+    "RPL13A",
+    "B2M",
+    "HMBS"
+   ],
+   "published": [
+    "HPRT1|GAPD",
+    "YWHAZ",
+    "UBC",
+    "ACTB",
+    "TBP",
+    "SDHA",
+    "RPL13A",
+    "B2M",
+    "HMBS"
+   ],
+   "identical": true,
+   "M_all": {
+    "ACTB": 0.8638,
+    "B2M": 1.0759,
+    "GAPD": 0.6872,
+    "HMBS": 1.1277,
+    "HPRT1": 0.6513,
+    "RPL13A": 0.8732,
+    "SDHA": 0.7617,
+    "TBP": 0.9273,
+    "UBC": 0.7002,
+    "YWHAZ": 0.6506
+   },
+   "V": {
+    "2": 0.1302,
+    "3": 0.1094,
+    "4": 0.1229,
+    "5": 0.0999,
+    "6": 0.0915,
+    "7": 0.0958,
+    "8": 0.1059,
+    "9": 0.1018
+   },
+   "recommended_n": 3,
+   "published_n": 3
+  },
+  "LEU": {
+   "n_samples": 13,
+   "ranking": [
+    "UBC",
+    "YWHAZ",
+    "B2M",
+    "GAPD",
+    "RPL13A",
+    "TBP",
+    "SDHA",
+    "HPRT1",
+    "HMBS",
+    "ACTB"
+   ],
+   "published": [
+    "UBC|YWHAZ",
+    "B2M",
+    "GAPD",
+    "RPL13A",
+    "TBP",
+    "SDHA",
+    "HPRT1",
+    "HMBS",
+    "ACTB"
+   ],
+   "identical": true,
+   "M_all": {
+    "ACTB": 2.0502,
+    "B2M": 0.9363,
+    "GAPD": 0.9465,
+    "HMBS": 1.9741,
+    "HPRT1": 1.1625,
+    "RPL13A": 1.0089,
+    "SDHA": 1.122,
+    "TBP": 1.0162,
+    "UBC": 0.9504,
+    "YWHAZ": 0.9504
+   },
+   "V": {
+    "2": 0.117,
+    "3": 0.117,
+    "4": 0.1169,
+    "5": 0.1328,
+    "6": 0.1122,
+    "7": 0.1076,
+    "8": 0.1924,
+    "9": 0.1991
+   },
+   "recommended_n": 3,
+   "published_n": 3
+  },
+  "BM": {
+   "n_samples": 9,
+   "ranking": [
+    "RPL13A",
+    "UBC",
+    "YWHAZ",
+    "HPRT1",
+    "GAPD",
+    "SDHA",
+    "TBP",
+    "HMBS",
+    "B2M",
+    "ACTB"
+   ],
+   "published": [
+    "UBC|RPL13A",
+    "YWHAZ",
+    "HPRT1",
+    "GAPD",
+    "SDHA",
+    "TBP",
+    "HMBS",
+    "B2M",
+    "ACTB"
+   ],
+   "identical": true,
+   "M_all": {
+    "ACTB": 0.8499,
+    "B2M": 0.7748,
+    "GAPD": 0.6065,
+    "HMBS": 0.7206,
+    "HPRT1": 0.516,
+    "RPL13A": 0.5336,
+    "SDHA": 0.6201,
+    "TBP": 0.6398,
+    "UBC": 0.5701,
+    "YWHAZ": 0.5315
+   },
+   "V": {
+    "2": 0.1137,
+    "3": 0.0977,
+    "4": 0.0842,
+    "5": 0.0806,
+    "6": 0.0681,
+    "7": 0.0671,
+    "8": 0.0777,
+    "9": 0.0765
+   },
+   "recommended_n": 3,
+   "published_n": 3
+  },
+  "POOL": {
+   "n_samples": 9,
+   "ranking": [
+    "GAPD",
+    "SDHA",
+    "HMBS",
+    "HPRT1",
+    "TBP",
+    "UBC",
+    "RPL13A",
+    "YWHAZ",
+    "ACTB",
+    "B2M"
+   ],
+   "published": [
+    "SDHA|GAPD",
+    "HMBS",
+    "HPRT1",
+    "TBP",
+    "UBC",
+    "RPL13A",
+    "YWHAZ",
+    "ACTB",
+    "B2M"
+   ],
+   "identical": true,
+   "M_all": {
+    "ACTB": 1.269,
+    "B2M": 1.8452,
+    "GAPD": 1.1932,
+    "HMBS": 1.0953,
+    "HPRT1": 1.2026,
+    "RPL13A": 1.1399,
+    "SDHA": 1.2179,
+    "TBP": 1.0573,
+    "UBC": 1.0662,
+    "YWHAZ": 1.2646
+   },
+   "V": {
+    "2": 0.2028,
+    "3": 0.2515,
+    "4": 0.1979,
+    "5": 0.148,
+    "6": 0.1306,
+    "7": 0.1245,
+    "8": 0.1136,
+    "9": 0.1711
+   },
+   "recommended_n": 5,
+   "published_n": 5
+  }
+ },
+ "normfinder_andersen2004": {
+  "Colon": {
+   "n_samples": 40,
+   "groups": [
+    "Dukes A",
+    "Dukes B",
+    "Dukes C",
+    "Normal"
+   ],
+   "stability": {
+    "UBC": 0.1821707,
+    "UBB": 0.2471573,
+    "SUI1": 0.3139404,
+    "NACA": 0.2862397,
+    "FLJ20030": 0.3935173,
+    "CFL1": 0.2870467,
+    "ACTB": 0.3235918,
+    "CLTC": 0.369288,
+    "RPS13": 0.2813039,
+    "RPS23": 0.3784909,
+    "GAPD": 0.2146061,
+    "TPT1": 0.2202956,
+    "TUBA6": 0.2700641
+   },
+   "max_abs_diff_vs_normqpcr": 4.978170570213436e-08,
+   "same_ranking": true,
+   "best_pair": [
+    "CLTC",
+    "RPS23"
+   ],
+   "best_pair_stability": 0.11684444630171295
+  },
+  "Bladder": {
+   "n_samples": 28,
+   "groups": [
+    "T1",
+    "T2-4",
+    "Ta"
+   ],
+   "stability": {
+    "ATP5B": 0.1987227,
+    "HSPCB": 0.1539598,
+    "S100A6": 0.3453435,
+    "FLOT2": 0.2960429,
+    "TEGT": 0.1966556,
+    "UBB": 0.2826051,
+    "TPT1": 0.2691553,
+    "CFL1": 0.2666129,
+    "ACTB": 0.3497295,
+    "RPS13": 0.2147852,
+    "RPS23": 0.2139626,
+    "GAPD": 0.3408742,
+    "UBC": 0.2033477,
+    "FLJ20030": 0.2672918
+   },
+   "max_abs_diff_vs_normqpcr": 4.0441784115996526e-08,
+   "same_ranking": true,
+   "best_pair": [
+    "HSPCB",
+    "RPS13"
+   ],
+   "best_pair_stability": 0.11472422950860643
+  }
+ },
+ "rdml_inventory": [
+  {
+   "file": "BioRad_qPCR_melt.rdml",
+   "format": "rdml 1.1",
+   "runs": 2,
+   "reactions": 60,
+   "targets": 4,
+   "samples": 5,
+   "with_cq": 26,
+   "amplification_curves": 60,
+   "melt_curves": 60,
+   "tasks": {
+    "pos": 36,
+    "unknown": 12,
+    "ntc": 12
+   }
+  },
+  {
+   "file": "absolute.rdml",
+   "format": "rdml 1.4",
+   "runs": 1,
+   "reactions": 96,
+   "targets": 4,
+   "samples": 12,
+   "with_cq": 84,
+   "amplification_curves": 96,
+   "melt_curves": 0,
+   "tasks": {
+    "standard": 60,
+    "unknown": 24,
+    "ntc": 12
+   }
+  },
+  {
+   "file": "lc96_bACTXY.rdml",
+   "format": "rdml 1.1",
+   "runs": 1,
+   "reactions": 384,
+   "targets": 8,
+   "samples": 12,
+   "with_cq": 320,
+   "amplification_curves": 384,
+   "melt_curves": 0,
+   "tasks": {
+    "ntc": 320,
+    "standard": 40,
+    "unknown": 24
+   }
+  },
+  {
+   "file": "linregpcr.rdml",
+   "format": "rdml 1.4",
+   "runs": 1,
+   "reactions": 16,
+   "targets": 2,
+   "samples": 5,
+   "with_cq": 0,
+   "amplification_curves": 16,
+   "melt_curves": 0,
+   "tasks": {
+    "unknown": 12,
+    "nrt": 2,
+    "ntc": 2
+   }
+  },
+  {
+   "file": "meltingcurveanalysis.rdml",
+   "format": "rdml 1.4",
+   "runs": 1,
+   "reactions": 50,
+   "targets": 1,
+   "samples": 5,
+   "with_cq": 0,
+   "amplification_curves": 50,
+   "melt_curves": 50,
+   "tasks": {
+    "unknown": 50
+   }
+  },
+  {
+   "file": "relative.rdml",
+   "format": "rdml 1.4",
+   "runs": 1,
+   "reactions": 210,
+   "targets": 5,
+   "samples": 14,
+   "with_cq": 209,
+   "amplification_curves": 210,
+   "melt_curves": 210,
+   "tasks": {
+    "unknown": 210
+   }
+  },
+  {
+   "file": "sample.rdml",
+   "format": "rdml 1.4",
+   "runs": 1,
+   "reactions": 90,
+   "targets": 5,
+   "samples": 5,
+   "with_cq": 82,
+   "amplification_curves": 90,
+   "melt_curves": 90,
+   "tasks": {
+    "unknown": 80,
+    "ntc": 10
+   }
+  },
+  {
+   "file": "six_plate_correction.rdml",
+   "format": "rdml 1.4",
+   "runs": 6,
+   "reactions": 245,
+   "targets": 4,
+   "samples": 5,
+   "with_cq": 244,
+   "amplification_curves": 0,
+   "melt_curves": 0,
+   "tasks": {
+    "unknown": 245
+   }
+  },
+  {
+   "file": "stepone_std.rdml",
+   "format": "rdml 1.0",
+   "runs": 1,
+   "reactions": 24,
+   "targets": 1,
+   "samples": 8,
+   "with_cq": 21,
+   "amplification_curves": 24,
+   "melt_curves": 0,
+   "tasks": {
+    "standard": 15,
+    "unknown": 6,
+    "ntc": 3
+   }
+  },
+  {
+   "file": "test_mca_1_raw_data.rdml",
+   "format": "rdml 1.3",
+   "runs": 1,
+   "reactions": 50,
+   "targets": 1,
+   "samples": 50,
+   "with_cq": 0,
+   "amplification_curves": 0,
+   "melt_curves": 50,
+   "tasks": {
+    "unknown": 50
+   }
+  },
+  {
+   "file": "test_mca_5_raw_data.rdml",
+   "format": "rdml 1.2",
+   "runs": 6,
+   "reactions": 1955,
+   "targets": 100,
+   "samples": 11,
+   "with_cq": 0,
+   "amplification_curves": 1955,
+   "melt_curves": 1955,
+   "tasks": {
+    "unknown": 1955
+   }
+  },
+  {
+   "file": "two_plate_correction.rdml",
+   "format": "rdml 1.4",
+   "runs": 2,
+   "reactions": 576,
+   "targets": 6,
+   "samples": 34,
+   "with_cq": 554,
+   "amplification_curves": 576,
+   "melt_curves": 0,
+   "tasks": {
+    "unknown": 576
+   }
+  }
+ ],
+ "stepone": {
+  "efficiency_pct": 93.9102,
+  "instrument_efficiency_pct": 93.91181,
+  "slope": -3.477,
+  "r2": 0.9995,
+  "per_well": [
+   {
+    "well": "A4",
+    "sample": "pop1_RNase P",
+    "ct": 28.9629,
+    "quantity": 2484.3098,
+    "ours": 2484.1905
+   },
+   {
+    "well": "A5",
+    "sample": "pop1_RNase P",
+    "ct": 28.8388,
+    "quantity": 2697.0542,
+    "ours": 2696.9219
+   },
+   {
+    "well": "A6",
+    "sample": "pop1_RNase P",
+    "ct": 28.9697,
+    "quantity": 2473.0637,
+    "ours": 2472.9471
+   },
+   {
+    "well": "A7",
+    "sample": "pop2_RNase P",
+    "ct": 27.9762,
+    "quantity": 4774.9272,
+    "ours": 4774.6597
+   },
+   {
+    "well": "A8",
+    "sample": "pop2_RNase P",
+    "ct": 27.9685,
+    "quantity": 4799.5015,
+    "ours": 4799.2338
+   },
+   {
+    "well": "B1",
+    "sample": "pop2_RNase P",
+    "ct": 27.9319,
+    "quantity": 4917.3267,
+    "ours": 4917.051
+   }
+  ],
+  "max_rel_diff_quantity": 5.607140762564633e-05,
+  "lod": 625.0,
+  "loq": 625.0,
+  "findings": []
+ },
+ "melt_rdmltools": {
+  "test_mca_1_raw_data.rdml": {
+   "n": 40,
+   "main_peak_not_at_expected_tm": 9,
+   "median_abs_diff": 0.28999999999999915,
+   "p95_abs_diff": 0.46174999999999417,
+   "max_abs_diff": 0.5549999999999926,
+   "within_0_5": 0.975,
+   "rdmltools_several_products": 0,
+   "ours_second_peak_over_20pct": 20,
+   "agreement_on_several_products": 0.5
+  }
+ },
+ "cfx_zebrafish": {
+  "format": {
+   "zf_male.xlsx": "biorad_cfx"
+  },
+  "wells": 54,
+  "targets": [
+   "ef1a",
+   "vtg1"
+  ],
+  "not_detected": 1,
+  "fold_change_EE2_vs_DMSO": {
+   "n": 3,
+   "mean_dct": -2.982,
+   "fold_change": 7207.5,
+   "ids": {
+    "fold_change": "qpcr/vtg1/group/EE2/fold_change",
+    "fc_ci_low": "qpcr/vtg1/group/EE2/fc_ci_low",
+    "fc_ci_high": "qpcr/vtg1/group/EE2/fc_ci_high",
+    "p": "qpcr/vtg1/group/EE2/p"
+   },
+   "fc_ci_low": 153.677,
+   "fc_ci_high": 338033.182,
+   "p": 0.00058
+  },
+  "findings": [
+   {
+    "code": "qpcr.high_replicate_sd",
+    "severity": "warn",
+    "message": "13.9 / vtg1: technical replicate SD 1.13 Ct (> 0.3 Ct) with no single clear outlier; pipetting or template problems make this mean Ct imprecise."
+   },
+   {
+    "code": "qpcr.high_replicate_sd",
+    "severity": "warn",
+    "message": "5.9 / vtg1: technical replicate SD 2.16 Ct (> 0.3 Ct) with no single clear outlier; pipetting or template problems make this mean Ct imprecise."
+   },
+   {
+    "code": "qpcr.high_replicate_sd",
+    "severity": "warn",
+    "message": "9.9a / vtg1: technical replicate SD 0.52 Ct (> 0.3 Ct) with no single clear outlier; pipetting or template problems make this mean Ct imprecise."
+   },
+   {
+    "code": "qpcr.high_replicate_sd",
+    "severity": "warn",
+    "message": "w.b / ef1a: technical replicate SD 0.49 Ct (> 0.3 Ct) with no single clear outlier; pipetting or template problems make this mean Ct imprecise."
+   },
+   {
+    "code": "qpcr.near_detection_limit",
+    "severity": "warn",
+    "message": "Mean Ct above 35 for ['13.9/vtg1', '5.9/vtg1']: near the detection limit, where Ct is imprecise; fold changes involving them are reported with a caveat."
+   },
+   {
+    "code": "qpcr.not_detected",
+    "severity": "warn",
+    "message": "No replicate well amplified for ['blank/ef1a']; no fold change can be computed for them (report as not detected)."
+   }
+  ]
+ }
+}

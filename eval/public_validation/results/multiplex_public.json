@@ -1,0 +1,366 @@
+{
+ "bioplex": [
+  {
+   "file": "plate 1_IgA-Biot (Standard2).xlsx",
+   "analytes": 5,
+   "quantified": 2,
+   "pairs": 6,
+   "median_ratio": 0.9953,
+   "within_10pct": 1.0,
+   "within_20pct": 1.0,
+   "cross": {
+    "<|<LLOQ": 4,
+    "<|not quantified": 2,
+    ">|not quantified": 1,
+    "extrapolated|not quantified": 4,
+    "mixed|not quantified": 3,
+    "number|<LLOQ": 2,
+    "number|not quantified": 8,
+    "number|ok": 6
+   },
+   "models": [
+    "-",
+    "4pl",
+    "5pl"
+   ]
+  },
+  {
+   "file": "pnLINCO20070302A.xlsx",
+   "analytes": 13,
+   "quantified": 13,
+   "pairs": 496,
+   "median_ratio": 0.9981,
+   "within_10pct": 1.0,
+   "within_20pct": 1.0,
+   "cross": {
+    "number|<LLOQ": 24,
+    "number|ok": 496
+   },
+   "models": [
+    "4pl",
+    "5pl"
+   ]
+  }
+ ],
+ "ncal_qil3": {
+  "runs": 6,
+  "quantified": 1,
+  "standards_recovery_70_130": 0.592,
+  "standards_in_range": "10/60",
+  "bead_count_wells": 120,
+  "findings": [
+   "multiplex.curve_unusable",
+   "multiplex.standards_not_monotonic",
+   "multiplex.standards_out_of_spec"
+  ],
+  "per_run": {
+   "dat.QIL3_LMX001": {
+    "levels": 10,
+    "status": "quantified",
+    "model": "4pl",
+    "lloq": 1.52,
+    "uloq": 123.46,
+    "recovery_pct": [
+     134.6,
+     109.0,
+     153.1,
+     109.2,
+     78.8,
+     126.2,
+     109.4,
+     83.1,
+     95.6,
+     190.0
+    ],
+    "standards_in_range": 4
+   },
+   "dat.QIL3_LMX003": {
+    "levels": 10,
+    "status": "refused",
+    "model": "4pl",
+    "lloq": null,
+    "uloq": null,
+    "recovery_pct": [
+     null,
+     162.9,
+     180.9,
+     108.2,
+     98.2,
+     88.8,
+     137.2,
+     102.0,
+     72.3,
+     201.7
+    ],
+    "standards_in_range": 2
+   },
+   "dat.QIL3_LMX009": {
+    "levels": 10,
+    "status": "refused",
+    "model": "4pl",
+    "lloq": null,
+    "uloq": null,
+    "recovery_pct": [
+     114.2,
+     227.3,
+     88.9,
+     85.0,
+     101.5,
+     130.3,
+     100.9,
+     92.4,
+     86.2,
+     150.3
+    ],
+    "standards_in_range": 1
+   },
+   "dat.QIL3_LMX010": {
+    "levels": 10,
+    "status": "refused",
+    "model": "4pl",
+    "lloq": null,
+    "uloq": null,
+    "recovery_pct": [
+     427.1,
+     208.7,
+     150.3,
+     89.5,
+     144.4,
+     176.2,
+     99.3,
+     66.0,
+     139.3,
+     155.6
+    ],
+    "standards_in_range": 1
+   },
+   "dat.QIL3_LMX011": {
+    "levels": 10,
+    "status": "refused",
+    "model": null,
+    "lloq": null,
+    "uloq": null,
+    "recovery_pct": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    "standards_in_range": 0
+   },
+   "dat.QIL3_LMX012": {
+    "levels": 10,
+    "status": "refused",
+    "model": "4pl",
+    "lloq": null,
+    "uloq": null,
+    "recovery_pct": [
+     439.2,
+     30.1,
+     110.9,
+     85.4,
+     116.7,
+     127.0,
+     101.0,
+     99.3,
+     118.3,
+     105.7
+    ],
+    "standards_in_range": 2
+   }
+  }
+ },
+ "legendplex_beadplexr": {
+  "files": 18,
+  "bead_ids": 13,
+  "pairs_vs_beadplexr": 234,
+  "median_ratio_to_beadplexr": 1.0043,
+  "within_5pct": 0.927,
+  "within_10pct": 0.979,
+  "worst": [
+   0.749,
+   1.106
+  ],
+  "beads_per_id_median": 166.5,
+  "as_given": {
+   "analytes_quantified": 4,
+   "refused": [
+    "Angiopoietin-2",
+    "EGF",
+    "EPO",
+    "G-CSF",
+    "GM-CSF",
+    "M-CSF",
+    "PDGF-AA",
+    "TGF-a",
+    "VEGF"
+   ],
+   "models": [
+    "4pl",
+    "5pl"
+   ],
+   "standards_recovery_70_130": 0.64,
+   "standards_in_range": 30,
+   "standards": 91,
+   "sample_S1_in_range": 0
+  },
+  "log2_back_transformed": {
+   "analytes_quantified": 2,
+   "refused": [
+    "Angiopoietin-2",
+    "EGF",
+    "EPO",
+    "FGF-basic",
+    "G-CSF",
+    "GM-CSF",
+    "M-CSF",
+    "PDGF-AA",
+    "PDGF-BB",
+    "TGF-a",
+    "VEGF"
+   ],
+   "models": [
+    "4pl",
+    "5pl"
+   ],
+   "standards_recovery_70_130": 0.59,
+   "standards_in_range": 25,
+   "standards": 91,
+   "sample_S1_in_range": 0
+  }
+ },
+ "xponent": {
+  "drLumi (PLOS ONE S1)": {
+   "files": 1,
+   "failed": 0,
+   "net_mfi_match": "2880/2880",
+   "vendor_result_recomputed": "2580/2580",
+   "analytes": 30,
+   "analytes_quantified": 30,
+   "auto_pairs": 1471,
+   "auto_within_10pct": 0.665,
+   "auto_within_20pct": 0.883,
+   "auto_median_of_file_median_ratios": 1.0262,
+   "5pl_pairs": 1475,
+   "5pl_within_10pct": 0.632,
+   "5pl_within_20pct": 0.887,
+   "5pl_median_of_file_median_ratios": 1.0265,
+   "status_cross_auto": {
+    "<|<LLOQ": 186,
+    ">|>ULOQ": 23,
+    ">|ok": 1,
+    "number|<LLOQ": 296,
+    "number|>ULOQ": 71,
+    "number|ok": 1467,
+    "number, below the standards|<LLOQ": 82,
+    "number, below the standards|ok": 4
+   },
+   "standards_in_range": "344/480"
+  },
+  "CDC shinyMBA": {
+   "files": 32,
+   "failed": 0,
+   "net_mfi_match": "7290/7296",
+   "vendor_result_recomputed": "6931/7090",
+   "analytes": 77,
+   "analytes_quantified": 75,
+   "auto_pairs": 2499,
+   "auto_within_10pct": 0.865,
+   "auto_within_20pct": 0.945,
+   "auto_median_of_file_median_ratios": 1.0015,
+   "5pl_pairs": 2481,
+   "5pl_within_10pct": 0.863,
+   "5pl_within_20pct": 0.946,
+   "5pl_median_of_file_median_ratios": 1.0042,
+   "status_cross_auto": {
+    "number|<LLOQ": 267,
+    "number|ok": 2492,
+    "number, above the standards|<LLOQ": 1,
+    "number, above the standards|>ULOQ": 38,
+    "number, above the standards|ok": 2,
+    "number, below the standards|<LLOQ": 28,
+    "number, below the standards|ok": 5,
+    "mixed|ok": 1,
+    "<|<LLOQ": 3,
+    "mixed|<LLOQ": 7,
+    ">|>ULOQ": 4,
+    "none|not quantified": 38,
+    ">|not quantified": 2,
+    "number|>ULOQ": 2,
+    "number|not quantified": 36
+   },
+   "standards_in_range": "596/750"
+  },
+  "bewell (MAGPIX)": {
+   "files": 4,
+   "failed": 0,
+   "net_mfi_match": "3734/3734",
+   "vendor_result_recomputed": "3367/3367",
+   "analytes": 39,
+   "analytes_quantified": 38,
+   "auto_pairs": 827,
+   "auto_within_10pct": 0.769,
+   "auto_within_20pct": 0.9,
+   "auto_median_of_file_median_ratios": 0.9911,
+   "5pl_pairs": 818,
+   "5pl_within_10pct": 0.805,
+   "5pl_within_20pct": 0.933,
+   "5pl_median_of_file_median_ratios": 0.997,
+   "status_cross_auto": {
+    "mixed|>ULOQ": 11,
+    "number|<LLOQ": 164,
+    "number|>ULOQ": 6,
+    "number|ok": 822,
+    "number, above the standards|>ULOQ": 211,
+    "number, above the standards|ok": 3,
+    "number, below the standards|<LLOQ": 186,
+    ">|>ULOQ": 60,
+    "mixed|<LLOQ": 34,
+    "<|<LLOQ": 12,
+    "none|<LLOQ": 2,
+    "none|no reading": 1,
+    "none|not quantified": 40,
+    "none|ok": 4,
+    "number, below the standards|ok": 2,
+    "mixed|ok": 2
+   },
+   "standards_in_range": "212/266"
+  },
+  "SQA-Quantist tests": {
+   "files": 4,
+   "failed": 0,
+   "net_mfi_match": "12430/12430",
+   "vendor_result_recomputed": "8592/8592",
+   "analytes": 198,
+   "analytes_quantified": 198,
+   "auto_pairs": 2580,
+   "auto_within_10pct": 0.887,
+   "auto_within_20pct": 0.97,
+   "auto_median_of_file_median_ratios": 0.9933,
+   "5pl_pairs": 2577,
+   "5pl_within_10pct": 0.891,
+   "5pl_within_20pct": 0.97,
+   "5pl_median_of_file_median_ratios": 0.9935,
+   "status_cross_auto": {
+    "<|<LLOQ": 134,
+    "mixed|<LLOQ": 62,
+    "mixed|>ULOQ": 3,
+    "mixed|ok": 189,
+    "none|ok": 4,
+    "number|<LLOQ": 9,
+    "number|ok": 2578,
+    "number, below the standards|<LLOQ": 100,
+    ">|>ULOQ": 1,
+    "number, above the standards|>ULOQ": 6,
+    "number, above the standards|ok": 2
+   },
+   "standards_in_range": "1305/1386"
+  }
+ }
+}

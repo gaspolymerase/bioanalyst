@@ -1,0 +1,2215 @@
+{
+ "images": 96,
+ "cells_total": 18874,
+ "cells_per_image_median": 193.5,
+ "segmentation": [
+  {
+   "image": "01-A-01",
+   "diameter_source": "estimated from the image"
+  },
+  {
+   "image": "02-A-02",
+   "diameter_source": "estimated from the image"
+  },
+  {
+   "image": "03-A-03",
+   "diameter_source": "estimated from the image"
+  }
+ ],
+ "positive_threshold": null,
+ "qc_flags": null,
+ "image_findings": [
+  {
+   "code": "ihc.no_pixel_size",
+   "severity": "warn",
+   "message": "96 image(s) have no pixel size in their metadata (['01-A-01', '02-A-02', '03-A-03', '04-A-04', '05-A-05', '06-A-06', '07-A-07', '08-A-08']...), so tissue areas and densities per mm^2 cannot be computed for them. Give pixel_size_um to ihc_load if the sheet states it."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "01-A-01: draq5 brightness of nuclei varies 51% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "02-A-02: draq5 brightness of nuclei varies 33% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "03-A-03: draq5 brightness of nuclei varies 33% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "info",
+   "message": "04-A-04: draq5 brightness of nuclei varies 21% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "05-A-05: draq5 brightness of nuclei varies 48% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "06-A-06: draq5 brightness of nuclei varies 44% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "07-A-07: draq5 brightness of nuclei varies 43% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "07-A-07: signal covers 19.3% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "08-A-08: draq5 brightness of nuclei varies 32% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "08-A-08: signal covers 15.0% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "09-A-09: draq5 brightness of nuclei varies 43% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "09-A-09: signal covers 12.7% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "10-A-10: draq5 brightness of nuclei varies 63% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "10-A-10: signal covers 11.9% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "11-A-11: draq5 brightness of nuclei varies 55% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "11-A-11: signal covers 13.0% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "12-A-12: draq5 brightness of nuclei varies 54% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "12-A-12: signal covers 12.5% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "13-B-01: draq5 brightness of nuclei varies 43% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "14-B-02: draq5 brightness of nuclei varies 48% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "15-B-03: draq5 brightness of nuclei varies 33% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "16-B-04: draq5 brightness of nuclei varies 40% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "17-B-05: draq5 brightness of nuclei varies 39% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "18-B-06: draq5 brightness of nuclei varies 46% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "19-B-07: draq5 brightness of nuclei varies 36% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "19-B-07: signal covers 18.2% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "20-B-08: draq5 brightness of nuclei varies 51% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "20-B-08: signal covers 10.7% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "21-B-09: draq5 brightness of nuclei varies 50% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "21-B-09: signal covers 11.1% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "22-B-10: draq5 brightness of nuclei varies 47% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "22-B-10: signal covers 10.0% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "23-B-11: draq5 brightness of nuclei varies 49% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "23-B-11: signal covers 11.7% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "24-B-12: draq5 brightness of nuclei varies 79% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "24-B-12: signal covers 9.6% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "25-C-01: draq5 brightness of nuclei varies 45% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "26-C-02: draq5 brightness of nuclei varies 36% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "27-C-03: draq5 brightness of nuclei varies 43% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "28-C-04: draq5 brightness of nuclei varies 48% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "29-C-05: draq5 brightness of nuclei varies 53% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "30-C-06: draq5 brightness of nuclei varies 33% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "31-C-07: draq5 brightness of nuclei varies 57% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "31-C-07: signal covers 11.5% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "32-C-08: draq5 brightness of nuclei varies 53% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "32-C-08: signal covers 14.5% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "33-C-09: draq5 brightness of nuclei varies 50% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "33-C-09: signal covers 7.3% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "34-C-10: draq5 brightness of nuclei varies 47% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "34-C-10: signal covers 12.9% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "35-C-11: draq5 brightness of nuclei varies 60% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "35-C-11: signal covers 7.5% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "36-C-12: draq5 brightness of nuclei varies 47% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "36-C-12: signal covers 11.1% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "37-D-01: draq5 brightness of nuclei varies 31% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "38-D-02: draq5 brightness of nuclei varies 42% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "39-D-03: draq5 brightness of nuclei varies 29% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "40-D-04: draq5 brightness of nuclei varies 39% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "41-D-05: draq5 brightness of nuclei varies 39% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "42-D-06: draq5 brightness of nuclei varies 55% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "43-D-07: draq5 brightness of nuclei varies 40% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "43-D-07: signal covers 13.5% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "44-D-08: draq5 brightness of nuclei varies 43% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "44-D-08: signal covers 9.7% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "45-D-09: draq5 brightness of nuclei varies 33% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "45-D-09: signal covers 10.9% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "46-D-10: draq5 brightness of nuclei varies 38% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "46-D-10: signal covers 10.3% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "47-D-11: draq5 brightness of nuclei varies 58% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "47-D-11: signal covers 9.8% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "48-D-12: draq5 brightness of nuclei varies 65% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "48-D-12: signal covers 15.3% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "49-E-01: draq5 brightness of nuclei varies 29% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "49-E-01: signal covers 16.0% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "50-E-02: draq5 brightness of nuclei varies 39% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "51-E-03: draq5 brightness of nuclei varies 38% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "52-E-04: draq5 brightness of nuclei varies 37% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "53-E-05: draq5 brightness of nuclei varies 41% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "54-E-06: draq5 brightness of nuclei varies 56% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "55-E-07: draq5 brightness of nuclei varies 62% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "55-E-07: signal covers 15.0% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "56-E-08: draq5 brightness of nuclei varies 47% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "56-E-08: signal covers 14.8% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "57-E-09: draq5 brightness of nuclei varies 51% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "57-E-09: signal covers 8.5% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "58-E-10: draq5 brightness of nuclei varies 57% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "58-E-10: signal covers 8.5% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "59-E-11: draq5 brightness of nuclei varies 68% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "59-E-11: signal covers 7.9% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "60-E-12: draq5 brightness of nuclei varies 58% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "61-F-01: draq5 brightness of nuclei varies 27% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "61-F-01: signal covers 17.6% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "62-F-02: draq5 brightness of nuclei varies 56% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "63-F-03: draq5 brightness of nuclei varies 69% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "64-F-04: draq5 brightness of nuclei varies 57% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "65-F-05: draq5 brightness of nuclei varies 41% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "66-F-06: draq5 brightness of nuclei varies 46% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "67-F-07: draq5 brightness of nuclei varies 56% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "67-F-07: signal covers 19.5% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "68-F-08: draq5 brightness of nuclei varies 55% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "68-F-08: signal covers 10.1% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "69-F-09: draq5 brightness of nuclei varies 40% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "69-F-09: signal covers 13.5% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "70-F-10: draq5 brightness of nuclei varies 72% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "70-F-10: signal covers 9.2% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "71-F-11: draq5 brightness of nuclei varies 54% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "71-F-11: signal covers 13.4% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "72-F-12: draq5 brightness of nuclei varies 72% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "73-G-01: draq5 brightness of nuclei varies 44% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "73-G-01: signal covers 18.2% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "74-G-02: draq5 brightness of nuclei varies 48% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "75-G-03: draq5 brightness of nuclei varies 38% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "76-G-04: draq5 brightness of nuclei varies 61% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "77-G-05: draq5 brightness of nuclei varies 51% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "78-G-06: draq5 brightness of nuclei varies 51% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "79-G-07: draq5 brightness of nuclei varies 46% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "79-G-07: signal covers 19.1% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "80-G-08: draq5 brightness of nuclei varies 70% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "80-G-08: signal covers 9.6% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "81-G-09: draq5 brightness of nuclei varies 51% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "81-G-09: signal covers 11.7% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "82-G-10: draq5 brightness of nuclei varies 61% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "82-G-10: signal covers 9.0% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "83-G-11: draq5 brightness of nuclei varies 71% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "83-G-11: signal covers 8.1% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "84-G-12: draq5 brightness of nuclei varies 71% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "85-H-01: draq5 brightness of nuclei varies 46% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "85-H-01: signal covers 15.0% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "86-H-02: draq5 brightness of nuclei varies 47% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "87-H-03: draq5 brightness of nuclei varies 40% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "88-H-04: draq5 brightness of nuclei varies 67% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "89-H-05: draq5 brightness of nuclei varies 49% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "90-H-06: draq5 brightness of nuclei varies 66% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "91-H-07: draq5 brightness of nuclei varies 64% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "92-H-08: draq5 brightness of nuclei varies 66% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "92-H-08: signal covers 12.4% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "93-H-09: draq5 brightness of nuclei varies 51% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "93-H-09: signal covers 15.7% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "94-H-10: draq5 brightness of nuclei varies 77% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "94-H-10: signal covers 9.2% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "95-H-11: draq5 brightness of nuclei varies 65% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.sparse_field",
+   "severity": "info",
+   "message": "95-H-11: signal covers 12.6% of the field (a sparse culture, or the markers are nuclear); counts rest on the cells present."
+  },
+  {
+   "code": "ihc.uneven_illumination",
+   "severity": "warn",
+   "message": "96-H-12: draq5 brightness of nuclei varies 63% across the field (uneven illumination / vignetting): cells at the dim edges fall below intensity thresholds, so positive counts and intensities depend on position. Apply a flat-field correction, use only the central region, or report with a caveat."
+  },
+  {
+   "code": "ihc.out_of_focus",
+   "severity": "warn",
+   "message": "96-H-12: sharpness 2.89 is 35% of the batch median 8.34: the image is out of focus, so touching nuclei merge and faint staining spreads. Exclude it or rescan."
+  },
+  {
+   "code": "ihc.costes_failed",
+   "severity": "info",
+   "message": "the Costes threshold could not be found for fkhr-gfp/draq5 in ['01-A-01', '02-A-02', '03-A-03', '04-A-04', '07-A-07', '08-A-08', '09-A-09', '10-A-10', '11-A-11', '12-A-12', '13-B-01', '14-B-02', '15-B-03', '16-B-04', '18-B-06', '19-B-07', '20-B-08', '21-B-09', '22-B-10', '23-B-11', '24-B-12', '25-C-01', '26-C-02', '27-C-03', '30-C-06', '31-C-07', '32-C-08', '33-C-09', '34-C-10', '35-C-11', '36-C-12', '37-D-01', '38-D-02', '39-D-03', '40-D-04', '41-D-05', '43-D-07', '44-D-08', '45-D-09', '46-D-10', '47-D-11', '48-D-12', '49-E-01', '50-E-02', '51-E-03', '52-E-04', '53-E-05', '54-E-06', '55-E-07', '56-E-08', '57-E-09', '58-E-10', '59-E-11', '60-E-12', '61-F-01', '62-F-02', '63-F-03', '65-F-05', '66-F-06', '67-F-07', '68-F-08', '69-F-09', '70-F-10', '71-F-11', '72-F-12', '73-G-01', '74-G-02', '76-G-04', '77-G-05', '78-G-06', '80-G-08', '81-G-09', '82-G-10', '83-G-11', '84-G-12', '85-H-01', '86-H-02', '87-H-03', '88-H-04', '89-H-05', '90-H-06', '91-H-07', '92-H-08', '93-H-09', '94-H-10', '95-H-11', '96-H-12'] (pixels below the thresholds stayed positively correlated down to the lowest intensities); thresholds of 3 background noise SDs per channel were used for Manders' coefficients there."
+  },
+  {
+   "code": "ihc.threshold_inconsistent",
+   "severity": "warn",
+   "message": "nuclei: per-image thresholds range 0.0385-0.115 (3.0x) across the batch, so images are not classified by the same rule. Use threshold='auto_batch' or one number, or explain why the images differ."
+  },
+  {
+   "code": "ihc.failed_qc_included",
+   "severity": "warn",
+   "message": "1 image(s) that failed QC are still in the results: {'96-H-12': ['ihc.out_of_focus']}. Exclude them (exclude_samples with the image names) or state why their numbers can be trusted."
+  },
+  {
+   "code": "ihc.density_unavailable",
+   "severity": "warn",
+   "message": "positive cells were counted but ['01-A-01', '02-A-02', '03-A-03', '04-A-04', '05-A-05', '06-A-06', '07-A-07', '08-A-08', '09-A-09', '10-A-10', '11-A-11', '12-A-12', '13-B-01', '14-B-02', '15-B-03', '16-B-04', '17-B-05', '18-B-06', '19-B-07', '20-B-08', '21-B-09', '22-B-10', '23-B-11', '24-B-12', '25-C-01', '26-C-02', '27-C-03', '28-C-04', '29-C-05', '30-C-06', '31-C-07', '32-C-08', '33-C-09', '34-C-10', '35-C-11', '36-C-12', '37-D-01', '38-D-02', '39-D-03', '40-D-04', '41-D-05', '42-D-06', '43-D-07', '44-D-08', '45-D-09', '46-D-10', '47-D-11', '48-D-12', '49-E-01', '50-E-02', '51-E-03', '52-E-04', '53-E-05', '54-E-06', '55-E-07', '56-E-08', '57-E-09', '58-E-10', '59-E-11', '60-E-12', '61-F-01', '62-F-02', '63-F-03', '64-F-04', '65-F-05', '66-F-06', '67-F-07', '68-F-08', '69-F-09', '70-F-10', '71-F-11', '72-F-12', '73-G-01', '74-G-02', '75-G-03', '76-G-04', '77-G-05', '78-G-06', '79-G-07', '80-G-08', '81-G-09', '82-G-10', '83-G-11', '84-G-12', '85-H-01', '86-H-02', '87-H-03', '88-H-04', '89-H-05', '90-H-06', '91-H-07', '92-H-08', '93-H-09', '94-H-10', '95-H-11', '96-H-12'] have no pixel size, so no density per mm^2 is reported for them. Give pixel_size_um to ihc_load (from the sheet) or report counts and percentages only."
+  },
+  {
+   "code": "ihc.single_image_sample",
+   "severity": "info",
+   "message": "96 sample(s) rest on a single image (['01-A', '02-A', '03-A', '04-A', '05-A', '06-A', '07-A', '08-A', '09-A', '10-A', '11-A', '12-A', '13-B', '14-B', '15-B', '16-B', '17-B', '18-B', '19-B', '20-B', '21-B', '22-B', '23-B', '24-B', '25-C', '26-C', '27-C', '28-C', '29-C', '30-C', '31-C', '32-C', '33-C', '34-C', '35-C', '36-C', '37-D', '38-D', '39-D', '40-D', '41-D', '42-D', '43-D', '44-D', '45-D', '46-D', '47-D', '48-D', '49-E', '50-E', '51-E', '52-E', '53-E', '54-E', '55-E', '56-E', '57-E', '58-E', '59-E', '60-E', '61-F', '62-F', '63-F', '64-F', '65-F', '66-F', '67-F', '68-F', '69-F', '70-F', '71-F', '72-F', '73-G', '74-G', '75-G', '76-G', '77-G', '78-G', '79-G', '80-G', '81-G', '82-G', '83-G', '84-G', '85-H', '86-H', '87-H', '88-H', '89-H', '90-H', '91-H', '92-H', '93-H', '94-H', '95-H', '96-H']); their values have no within-sample replicate and field-to-field variation is unknown."
+  }
+ ],
+ "plate": {
+  "pct_nuclear_pos/wortmannin": {
+   "qc": {
+    "plate": "wortmannin",
+    "read": "signal",
+    "blank_mean": null,
+    "zprime": -0.5958943778623726,
+    "edge": {
+     "conditions_compared": 10,
+     "median_outer_vs_inner_pct": 8.664094184676541,
+     "same_direction_frac": 0.6
+    },
+    "saturated_wells": [],
+    "high_cv_conditions": [
+     "no drug",
+     "column 2 (no drug, not a control)",
+     "wortmannin_nM@0.98",
+     "wortmannin_nM@3.91",
+     "wortmannin_nM@7.81",
+     "wortmannin_nM@15.63",
+     "wortmannin_nM@62.5",
+     "wortmannin_nM@125",
+     "wortmannin_nM@250"
+    ]
+   },
+   "dose_response": {
+    "compound": "wortmannin_nM",
+    "id": "plate/wortmannin/wortmannin_nM/ec50",
+    "n_doses": 9,
+    "n_wells": 36,
+    "min_dose": 0.98,
+    "max_dose": 250.0,
+    "units": "nM",
+    "status": "ok",
+    "hill": 4.885,
+    "top": 92.73,
+    "bottom": 0.0,
+    "r2": 0.5419,
+    "fit": "4PL, low-dose plateau fixed at 0% (vehicle)",
+    "plateaus_missing": [
+     "low-dose"
+    ],
+    "ec50": 8.271,
+    "ci_low": 5.867,
+    "ci_high": 11.66
+   },
+   "findings": [
+    {
+     "code": "plate.low_zprime",
+     "severity": "block",
+     "message": "wortmannin: Z'-factor -0.60 from vehicle vs positive-control wells (< 0: the control distributions overlap, so the plate cannot separate active from inactive; do not report its results without repeating it)."
+    },
+    {
+     "code": "plate.high_replicate_cv",
+     "severity": "warn",
+     "message": "wortmannin: 9 condition(s) with replicate CV > 15%: no drug (51%), column 2 (no drug, not a control) (28%), wortmannin_nM@0.98 (30%), wortmannin_nM@3.91 (43%), wortmannin_nM@7.81 (36%), wortmannin_nM@15.63 (21%), wortmannin_nM@62.5 (35%), wortmannin_nM@125 (21%), wortmannin_nM@250 (28%). A well may be a pipetting error or an outlier."
+    },
+    {
+     "code": "plate.top_plateau_fixed",
+     "severity": "info",
+     "message": "wortmannin: the low-dose plateau of ['wortmannin_nM'] was not reached within the tested doses (the lowest doses still differ); it was fixed at the vehicle value."
+    },
+    {
+     "code": "plate.poor_curve_fit",
+     "severity": "warn",
+     "message": "wortmannin: 4PL fit R^2 below 0.9: wortmannin_nM (0.54)."
+    }
+   ]
+  },
+  "pct_nuclear_pos/LY294002": {
+   "qc": {
+    "plate": "LY294002",
+    "read": "signal",
+    "blank_mean": null,
+    "zprime": -0.9918072091761325,
+    "edge": {
+     "conditions_compared": 10,
+     "median_outer_vs_inner_pct": -7.086097668508034,
+     "same_direction_frac": 0.5
+    },
+    "saturated_wells": [],
+    "high_cv_conditions": [
+     "no drug",
+     "80 uM LY294002",
+     "column 2 (no drug, not a control)",
+     "LY294002_uM@0.63",
+     "LY294002_uM@1.25",
+     "LY294002_uM@2.5",
+     "LY294002_uM@5",
+     "LY294002_uM@20",
+     "LY294002_uM@40"
+    ]
+   },
+   "dose_response": {
+    "compound": "LY294002_uM",
+    "id": "plate/LY294002/LY294002_uM/ec50",
+    "n_doses": 9,
+    "n_wells": 36,
+    "min_dose": 0.31,
+    "max_dose": 80.0,
+    "units": "uM",
+    "status": "no curve",
+    "hill": 1.381,
+    "top": 100.0,
+    "bottom": 0.0,
+    "r2": 0.4651,
+    "fit": "4PL, low-dose plateau fixed at 0% (vehicle) and high-dose plateau fixed at 100% (positive control)",
+    "plateaus_missing": [
+     "low-dose",
+     "high-dose"
+    ],
+    "ec50": null,
+    "ec50_text": "not determined (4PL R^2 0.47)"
+   },
+   "findings": [
+    {
+     "code": "plate.low_zprime",
+     "severity": "block",
+     "message": "LY294002: Z'-factor -0.99 from vehicle vs positive-control wells (< 0: the control distributions overlap, so the plate cannot separate active from inactive; do not report its results without repeating it)."
+    },
+    {
+     "code": "plate.high_replicate_cv",
+     "severity": "warn",
+     "message": "LY294002: 9 condition(s) with replicate CV > 15%: no drug (31%), 80 uM LY294002 (35%), column 2 (no drug, not a control) (18%), LY294002_uM@0.63 (19%), LY294002_uM@1.25 (27%), LY294002_uM@2.5 (46%), LY294002_uM@5 (15%), LY294002_uM@20 (22%), LY294002_uM@40 (21%). A well may be a pipetting error or an outlier."
+    },
+    {
+     "code": "plate.incomplete_curve",
+     "severity": "warn",
+     "message": "LY294002: dose-response curve(s) that do not reach their high-dose plateau within the tested doses: LY294002_uM (no low-dose or high-dose plateau). Missing plateaus were fixed at the control values (vehicle 100%, positive control 0%); the IC50 is less certain. Extend the dose range to confirm."
+    },
+    {
+     "code": "plate.ic50_not_determined",
+     "severity": "warn",
+     "message": "LY294002: no EC50 point estimate for LY294002_uM (not determined (4PL R^2 0.47)). 'not determined': the 4PL explains under 0.5 of the variance (the response does not follow a curve; often an inactive compound with noisy wells). 'between': the whole 10-90% transition lies between two adjacent doses (a step), so the doses cannot place the midpoint more precisely. Add replicate wells or intermediate doses."
+    }
+   ]
+  },
+  "pct_nuclear_pos/both": {
+   "qc": {
+    "plate": "both",
+    "read": "signal",
+    "blank_mean": null,
+    "zprime": -0.8548233906321956,
+    "edge": {
+     "conditions_compared": 19,
+     "median_outer_vs_inner_pct": 1.5763919540954685,
+     "same_direction_frac": 0.5263157894736842
+    },
+    "saturated_wells": [],
+    "high_cv_conditions": [
+     "no drug",
+     "column 2 (no drug, not a control)",
+     "wortmannin_nM@0.98",
+     "wortmannin_nM@3.91",
+     "wortmannin_nM@7.81",
+     "wortmannin_nM@15.63",
+     "wortmannin_nM@62.5",
+     "wortmannin_nM@125",
+     "wortmannin_nM@250",
+     "80 uM LY294002",
+     "LY294002_uM@0.63",
+     "LY294002_uM@1.25",
+     "LY294002_uM@2.5",
+     "LY294002_uM@5",
+     "LY294002_uM@20",
+     "LY294002_uM@40"
+    ]
+   },
+   "dose_response": null,
+   "findings": [
+    {
+     "code": "plate.low_zprime",
+     "severity": "block",
+     "message": "both: Z'-factor -0.85 from vehicle vs positive-control wells (< 0: the control distributions overlap, so the plate cannot separate active from inactive; do not report its results without repeating it)."
+    },
+    {
+     "code": "plate.high_replicate_cv",
+     "severity": "warn",
+     "message": "both: 16 condition(s) with replicate CV > 15%: no drug (44%), column 2 (no drug, not a control) (28%), wortmannin_nM@0.98 (30%), wortmannin_nM@3.91 (43%), wortmannin_nM@7.81 (36%), wortmannin_nM@15.63 (21%), wortmannin_nM@62.5 (35%), wortmannin_nM@125 (21%), wortmannin_nM@250 (28%), 80 uM LY294002 (35%).... A well may be a pipetting error or an outlier."
+    },
+    {
+     "code": "plate.not_analyzed",
+     "severity": "info",
+     "message": "plate(s) ['both'] were loaded but not analyzed (no dose-response, protein or reporter analysis)."
+    }
+   ]
+  },
+  "nuc_ring_ratio/wortmannin": {
+   "qc": {
+    "plate": "wortmannin",
+    "read": "signal",
+    "blank_mean": null,
+    "zprime": 0.6298366886519295,
+    "edge": {
+     "conditions_compared": 10,
+     "median_outer_vs_inner_pct": -7.146316572457745,
+     "same_direction_frac": 0.6
+    },
+    "saturated_wells": [],
+    "high_cv_conditions": [
+     "wortmannin_nM@3.91",
+     "wortmannin_nM@125"
+    ]
+   },
+   "dose_response": {
+    "compound": "wortmannin_nM",
+    "id": "plate/wortmannin/wortmannin_nM/ec50",
+    "n_doses": 9,
+    "n_wells": 36,
+    "min_dose": 0.98,
+    "max_dose": 250.0,
+    "units": "nM",
+    "status": "ok",
+    "hill": 2.711,
+    "top": 100.0,
+    "bottom": 3.017,
+    "r2": 0.9421,
+    "fit": "4PL, high-dose plateau fixed at 100% (positive control)",
+    "plateaus_missing": [
+     "high-dose"
+    ],
+    "ec50": 12.9,
+    "ci_low": 10.94,
+    "ci_high": 15.22
+   },
+   "findings": [
+    {
+     "code": "plate.high_replicate_cv",
+     "severity": "warn",
+     "message": "wortmannin: 2 condition(s) with replicate CV > 15%: wortmannin_nM@3.91 (27%), wortmannin_nM@125 (19%). A well may be a pipetting error or an outlier."
+    },
+    {
+     "code": "plate.incomplete_curve",
+     "severity": "warn",
+     "message": "wortmannin: dose-response curve(s) that do not reach their high-dose plateau within the tested doses: wortmannin_nM (no high-dose plateau). Missing plateaus were fixed at the control values (vehicle 100%, positive control 0%); the IC50 is less certain. Extend the dose range to confirm."
+    }
+   ]
+  },
+  "nuc_ring_ratio/LY294002": {
+   "qc": {
+    "plate": "LY294002",
+    "read": "signal",
+    "blank_mean": null,
+    "zprime": 0.4265084631275219,
+    "edge": {
+     "conditions_compared": 10,
+     "median_outer_vs_inner_pct": -11.318979804156248,
+     "same_direction_frac": 0.9
+    },
+    "saturated_wells": [],
+    "high_cv_conditions": [
+     "LY294002_uM@1.25",
+     "LY294002_uM@2.5",
+     "LY294002_uM@20"
+    ]
+   },
+   "dose_response": {
+    "compound": "LY294002_uM",
+    "id": "plate/LY294002/LY294002_uM/ec50",
+    "n_doses": 9,
+    "n_wells": 36,
+    "min_dose": 0.31,
+    "max_dose": 80.0,
+    "units": "uM",
+    "status": "ok",
+    "hill": 2.844,
+    "top": 110.3,
+    "bottom": 2.571,
+    "r2": 0.9273,
+    "fit": "4PL, all parameters free",
+    "plateaus_missing": [],
+    "ec50": 5.37,
+    "ci_low": 4.415,
+    "ci_high": 6.532
+   },
+   "findings": [
+    {
+     "code": "plate.low_zprime",
+     "severity": "warn",
+     "message": "LY294002: Z'-factor 0.43 from vehicle vs positive-control wells (< 0.5: marginal assay window; results are less reliable)."
+    },
+    {
+     "code": "plate.high_replicate_cv",
+     "severity": "warn",
+     "message": "LY294002: 3 condition(s) with replicate CV > 15%: LY294002_uM@1.25 (17%), LY294002_uM@2.5 (20%), LY294002_uM@20 (22%). A well may be a pipetting error or an outlier."
+    },
+    {
+     "code": "plate.edge_effect",
+     "severity": "warn",
+     "message": "LY294002: outer-row/column wells read -11% (median) relative to inner wells of the same condition, in 90% of 10 conditions compared. This is an edge effect (evaporation or temperature gradient); results that mix outer and inner wells are biased. Exclude the outer wells (exclude_wells) or caveat."
+    }
+   ]
+  },
+  "nuc_ring_ratio/both": {
+   "qc": {
+    "plate": "both",
+    "read": "signal",
+    "blank_mean": null,
+    "zprime": 0.5468505152219689,
+    "edge": {
+     "conditions_compared": 19,
+     "median_outer_vs_inner_pct": -8.90128107285757,
+     "same_direction_frac": 0.7368421052631579
+    },
+    "saturated_wells": [],
+    "high_cv_conditions": [
+     "wortmannin_nM@3.91",
+     "wortmannin_nM@125",
+     "LY294002_uM@1.25",
+     "LY294002_uM@2.5",
+     "LY294002_uM@20"
+    ]
+   },
+   "dose_response": null,
+   "findings": [
+    {
+     "code": "plate.high_replicate_cv",
+     "severity": "warn",
+     "message": "both: 5 condition(s) with replicate CV > 15%: wortmannin_nM@3.91 (27%), wortmannin_nM@125 (19%), LY294002_uM@1.25 (17%), LY294002_uM@2.5 (20%), LY294002_uM@20 (22%). A well may be a pipetting error or an outlier."
+    },
+    {
+     "code": "plate.not_analyzed",
+     "severity": "info",
+     "message": "plate(s) ['both'] were loaded but not analyzed (no dose-response, protein or reporter analysis)."
+    }
+   ]
+  },
+  "pearson_gfp_draq5/wortmannin": {
+   "qc": {
+    "plate": "wortmannin",
+    "read": "signal",
+    "blank_mean": null,
+    "zprime": 0.8781703203647288,
+    "edge": {
+     "conditions_compared": 10,
+     "median_outer_vs_inner_pct": 2.492709376915214,
+     "same_direction_frac": 0.7
+    },
+    "saturated_wells": [],
+    "high_cv_conditions": [
+     "no drug",
+     "column 2 (no drug, not a control)",
+     "wortmannin_nM@0.98",
+     "wortmannin_nM@1.95",
+     "wortmannin_nM@3.91"
+    ]
+   },
+   "dose_response": {
+    "compound": "wortmannin_nM",
+    "id": "plate/wortmannin/wortmannin_nM/ec50",
+    "n_doses": 9,
+    "n_wells": 36,
+    "min_dose": 0.98,
+    "max_dose": 250.0,
+    "units": "nM",
+    "status": "ok",
+    "hill": 2.72,
+    "top": 99.68,
+    "bottom": 8.686,
+    "r2": 0.9816,
+    "fit": "4PL, all parameters free",
+    "plateaus_missing": [],
+    "ec50": 7.058,
+    "ci_low": 6.394,
+    "ci_high": 7.791
+   },
+   "findings": [
+    {
+     "code": "plate.high_replicate_cv",
+     "severity": "warn",
+     "message": "wortmannin: 5 condition(s) with replicate CV > 15%: no drug (37%), column 2 (no drug, not a control) (16%), wortmannin_nM@0.98 (50%), wortmannin_nM@1.95 (24%), wortmannin_nM@3.91 (21%). A well may be a pipetting error or an outlier."
+    }
+   ]
+  },
+  "pearson_gfp_draq5/LY294002": {
+   "qc": {
+    "plate": "LY294002",
+    "read": "signal",
+    "blank_mean": null,
+    "zprime": 0.7736010772481419,
+    "edge": {
+     "conditions_compared": 10,
+     "median_outer_vs_inner_pct": -1.8332647778190547,
+     "same_direction_frac": 0.6
+    },
+    "saturated_wells": [],
+    "high_cv_conditions": [
+     "no drug",
+     "column 2 (no drug, not a control)",
+     "LY294002_uM@0.31",
+     "LY294002_uM@1.25",
+     "LY294002_uM@2.5"
+    ]
+   },
+   "dose_response": {
+    "compound": "LY294002_uM",
+    "id": "plate/LY294002/LY294002_uM/ec50",
+    "n_doses": 9,
+    "n_wells": 36,
+    "min_dose": 0.31,
+    "max_dose": 80.0,
+    "units": "uM",
+    "status": "ok",
+    "hill": 2.967,
+    "top": 97.61,
+    "bottom": -5.551,
+    "r2": 0.9727,
+    "fit": "4PL, all parameters free",
+    "plateaus_missing": [],
+    "ec50": 2.642,
+    "ci_low": 2.361,
+    "ci_high": 2.956
+   },
+   "findings": [
+    {
+     "code": "plate.high_replicate_cv",
+     "severity": "warn",
+     "message": "LY294002: 5 condition(s) with replicate CV > 15%: no drug (22%), column 2 (no drug, not a control) (43%), LY294002_uM@0.31 (19%), LY294002_uM@1.25 (20%), LY294002_uM@2.5 (29%). A well may be a pipetting error or an outlier."
+    }
+   ]
+  },
+  "pearson_gfp_draq5/both": {
+   "qc": {
+    "plate": "both",
+    "read": "signal",
+    "blank_mean": null,
+    "zprime": 0.6203664905729638,
+    "edge": {
+     "conditions_compared": 19,
+     "median_outer_vs_inner_pct": 0.9708737864077444,
+     "same_direction_frac": 0.5263157894736842
+    },
+    "saturated_wells": [],
+    "high_cv_conditions": [
+     "no drug",
+     "column 2 (no drug, not a control)",
+     "wortmannin_nM@0.98",
+     "wortmannin_nM@1.95",
+     "wortmannin_nM@3.91",
+     "LY294002_uM@0.31",
+     "LY294002_uM@1.25",
+     "LY294002_uM@2.5"
+    ]
+   },
+   "dose_response": null,
+   "findings": [
+    {
+     "code": "plate.high_replicate_cv",
+     "severity": "warn",
+     "message": "both: 8 condition(s) with replicate CV > 15%: no drug (74%), column 2 (no drug, not a control) (43%), wortmannin_nM@0.98 (50%), wortmannin_nM@1.95 (24%), wortmannin_nM@3.91 (21%), LY294002_uM@0.31 (19%), LY294002_uM@1.25 (20%), LY294002_uM@2.5 (29%). A well may be a pipetting error or an outlier."
+    },
+    {
+     "code": "plate.not_analyzed",
+     "severity": "info",
+     "message": "plate(s) ['both'] were loaded but not analyzed (no dose-response, protein or reporter analysis)."
+    }
+   ]
+  },
+  "nuc_ring_ratio_nobg/wortmannin": {
+   "qc": {
+    "plate": "wortmannin",
+    "read": "signal",
+    "blank_mean": null,
+    "zprime": 0.7615717061404723,
+    "edge": {
+     "conditions_compared": 10,
+     "median_outer_vs_inner_pct": -8.684075398063051,
+     "same_direction_frac": 0.8
+    },
+    "saturated_wells": [],
+    "high_cv_conditions": [
+     "wortmannin_nM@3.91"
+    ]
+   },
+   "dose_response": {
+    "compound": "wortmannin_nM",
+    "id": "plate/wortmannin/wortmannin_nM/ec50",
+    "n_doses": 9,
+    "n_wells": 36,
+    "min_dose": 0.98,
+    "max_dose": 250.0,
+    "units": "nM",
+    "status": "ok",
+    "hill": 3.234,
+    "top": 96.73,
+    "bottom": 3.883,
+    "r2": 0.9639,
+    "fit": "4PL, all parameters free",
+    "plateaus_missing": [],
+    "ec50": 11.89,
+    "ci_low": 10.44,
+    "ci_high": 13.54
+   },
+   "findings": [
+    {
+     "code": "plate.high_replicate_cv",
+     "severity": "warn",
+     "message": "wortmannin: 1 condition(s) with replicate CV > 15%: wortmannin_nM@3.91 (19%). A well may be a pipetting error or an outlier."
+    }
+   ]
+  },
+  "nuc_ring_ratio_nobg/LY294002": {
+   "qc": {
+    "plate": "LY294002",
+    "read": "signal",
+    "blank_mean": null,
+    "zprime": 0.5235188015883583,
+    "edge": {
+     "conditions_compared": 10,
+     "median_outer_vs_inner_pct": -9.368104308300607,
+     "same_direction_frac": 0.9
+    },
+    "saturated_wells": [],
+    "high_cv_conditions": [
+     "LY294002_uM@2.5"
+    ]
+   },
+   "dose_response": {
+    "compound": "LY294002_uM",
+    "id": "plate/LY294002/LY294002_uM/ec50",
+    "n_doses": 9,
+    "n_wells": 36,
+    "min_dose": 0.31,
+    "max_dose": 80.0,
+    "units": "uM",
+    "status": "ok",
+    "hill": 2.846,
+    "top": 101.0,
+    "bottom": 1.936,
+    "r2": 0.9818,
+    "fit": "4PL, all parameters free",
+    "plateaus_missing": [],
+    "ec50": 4.962,
+    "ci_low": 4.513,
+    "ci_high": 5.456
+   },
+   "findings": [
+    {
+     "code": "plate.high_replicate_cv",
+     "severity": "warn",
+     "message": "LY294002: 1 condition(s) with replicate CV > 15%: LY294002_uM@2.5 (20%). A well may be a pipetting error or an outlier."
+    }
+   ]
+  },
+  "nuc_ring_ratio_nobg/both": {
+   "qc": {
+    "plate": "both",
+    "read": "signal",
+    "blank_mean": null,
+    "zprime": 0.6397260775286584,
+    "edge": {
+     "conditions_compared": 19,
+     "median_outer_vs_inner_pct": -9.76930545970436,
+     "same_direction_frac": 0.8421052631578947
+    },
+    "saturated_wells": [],
+    "high_cv_conditions": [
+     "wortmannin_nM@3.91",
+     "LY294002_uM@2.5"
+    ]
+   },
+   "dose_response": null,
+   "findings": [
+    {
+     "code": "plate.high_replicate_cv",
+     "severity": "warn",
+     "message": "both: 2 condition(s) with replicate CV > 15%: wortmannin_nM@3.91 (19%), LY294002_uM@2.5 (20%). A well may be a pipetting error or an outlier."
+    },
+    {
+     "code": "plate.not_analyzed",
+     "severity": "info",
+     "message": "plate(s) ['both'] were loaded but not analyzed (no dose-response, protein or reporter analysis)."
+    }
+   ]
+  }
+ },
+ "per_well": [
+  {
+   "image": "01-A-01",
+   "well": "A1",
+   "cells": 314,
+   "pct_nuclear_pos": 7.32484076433121,
+   "nuc_ring_ratio": 1.006238927102185,
+   "pearson_gfp_draq5": 0.0298,
+   "nuc_ring_ratio_nobg": 1.0122779986433157
+  },
+  {
+   "image": "10-A-10",
+   "well": "A10",
+   "cells": 173,
+   "pct_nuclear_pos": 54.335260115606935,
+   "nuc_ring_ratio": 7.598246576696608,
+   "pearson_gfp_draq5": 0.7058,
+   "nuc_ring_ratio_nobg": 6.114896952643673
+  },
+  {
+   "image": "11-A-11",
+   "well": "A11",
+   "cells": 185,
+   "pct_nuclear_pos": 50.810810810810814,
+   "nuc_ring_ratio": 7.32402450501305,
+   "pearson_gfp_draq5": 0.7388,
+   "nuc_ring_ratio_nobg": 6.23461490048974
+  },
+  {
+   "image": "12-A-12",
+   "well": "A12",
+   "cells": 198,
+   "pct_nuclear_pos": 46.464646464646464,
+   "nuc_ring_ratio": 8.4681453037295,
+   "pearson_gfp_draq5": 0.7537,
+   "nuc_ring_ratio_nobg": 6.910051747458339
+  },
+  {
+   "image": "02-A-02",
+   "well": "A2",
+   "cells": 261,
+   "pct_nuclear_pos": 11.877394636015326,
+   "nuc_ring_ratio": 1.1510977378521097,
+   "pearson_gfp_draq5": 0.0391,
+   "nuc_ring_ratio_nobg": 1.139321808557051
+  },
+  {
+   "image": "03-A-03",
+   "well": "A3",
+   "cells": 240,
+   "pct_nuclear_pos": 22.916666666666668,
+   "nuc_ring_ratio": 1.3221840247155054,
+   "pearson_gfp_draq5": 0.1045,
+   "nuc_ring_ratio_nobg": 1.287705385298236
+  },
+  {
+   "image": "04-A-04",
+   "well": "A4",
+   "cells": 205,
+   "pct_nuclear_pos": 31.21951219512195,
+   "nuc_ring_ratio": 1.4668376460591608,
+   "pearson_gfp_draq5": 0.1041,
+   "nuc_ring_ratio_nobg": 1.3919020069989634
+  },
+  {
+   "image": "05-A-05",
+   "well": "A5",
+   "cells": 213,
+   "pct_nuclear_pos": 32.863849765258216,
+   "nuc_ring_ratio": 1.6476909897217764,
+   "pearson_gfp_draq5": 0.199,
+   "nuc_ring_ratio_nobg": 1.5041268746988155
+  },
+  {
+   "image": "06-A-06",
+   "well": "A6",
+   "cells": 230,
+   "pct_nuclear_pos": 17.391304347826086,
+   "nuc_ring_ratio": 2.0842206320704353,
+   "pearson_gfp_draq5": 0.3922,
+   "nuc_ring_ratio_nobg": 1.9807112337243824
+  },
+  {
+   "image": "07-A-07",
+   "well": "A7",
+   "cells": 207,
+   "pct_nuclear_pos": 38.64734299516908,
+   "nuc_ring_ratio": 5.018430635035771,
+   "pearson_gfp_draq5": 0.6968,
+   "nuc_ring_ratio_nobg": 4.432055229731983
+  },
+  {
+   "image": "08-A-08",
+   "well": "A8",
+   "cells": 200,
+   "pct_nuclear_pos": 54.5,
+   "nuc_ring_ratio": 7.6373292329599725,
+   "pearson_gfp_draq5": 0.743,
+   "nuc_ring_ratio_nobg": 5.863768283981406
+  },
+  {
+   "image": "09-A-09",
+   "well": "A9",
+   "cells": 199,
+   "pct_nuclear_pos": 56.28140703517588,
+   "nuc_ring_ratio": 8.055797022098552,
+   "pearson_gfp_draq5": 0.7623,
+   "nuc_ring_ratio_nobg": 6.639908572375453
+  },
+  {
+   "image": "13-B-01",
+   "well": "B1",
+   "cells": 163,
+   "pct_nuclear_pos": 18.404907975460123,
+   "nuc_ring_ratio": 1.1554772473709347,
+   "pearson_gfp_draq5": 0.0186,
+   "nuc_ring_ratio_nobg": 1.1275221323696634
+  },
+  {
+   "image": "22-B-10",
+   "well": "B10",
+   "cells": 197,
+   "pct_nuclear_pos": 34.51776649746193,
+   "nuc_ring_ratio": 10.811311583392058,
+   "pearson_gfp_draq5": 0.7689,
+   "nuc_ring_ratio_nobg": 7.635253020972568
+  },
+  {
+   "image": "23-B-11",
+   "well": "B11",
+   "cells": 185,
+   "pct_nuclear_pos": 57.83783783783784,
+   "nuc_ring_ratio": 7.658846565723799,
+   "pearson_gfp_draq5": 0.7049,
+   "nuc_ring_ratio_nobg": 6.431668838536235
+  },
+  {
+   "image": "24-B-12",
+   "well": "B12",
+   "cells": 177,
+   "pct_nuclear_pos": 51.9774011299435,
+   "nuc_ring_ratio": 9.029798923290054,
+   "pearson_gfp_draq5": 0.7359,
+   "nuc_ring_ratio_nobg": 7.131709298273925
+  },
+  {
+   "image": "14-B-02",
+   "well": "B2",
+   "cells": 206,
+   "pct_nuclear_pos": 24.271844660194176,
+   "nuc_ring_ratio": 1.176288288630162,
+   "pearson_gfp_draq5": 0.0374,
+   "nuc_ring_ratio_nobg": 1.1603406397185314
+  },
+  {
+   "image": "15-B-03",
+   "well": "B3",
+   "cells": 253,
+   "pct_nuclear_pos": 26.877470355731226,
+   "nuc_ring_ratio": 1.1623537364861252,
+   "pearson_gfp_draq5": 0.0253,
+   "nuc_ring_ratio_nobg": 1.1412720729147308
+  },
+  {
+   "image": "16-B-04",
+   "well": "B4",
+   "cells": 213,
+   "pct_nuclear_pos": 28.169014084507044,
+   "nuc_ring_ratio": 1.3753961893363986,
+   "pearson_gfp_draq5": 0.0856,
+   "nuc_ring_ratio_nobg": 1.3016206503129062
+  },
+  {
+   "image": "17-B-05",
+   "well": "B5",
+   "cells": 225,
+   "pct_nuclear_pos": 36.44444444444444,
+   "nuc_ring_ratio": 1.5513204951155473,
+   "pearson_gfp_draq5": 0.2099,
+   "nuc_ring_ratio_nobg": 1.4915322376643128
+  },
+  {
+   "image": "18-B-06",
+   "well": "B6",
+   "cells": 203,
+   "pct_nuclear_pos": 41.37931034482759,
+   "nuc_ring_ratio": 2.711736891624471,
+   "pearson_gfp_draq5": 0.3979,
+   "nuc_ring_ratio_nobg": 2.3422689381831745
+  },
+  {
+   "image": "19-B-07",
+   "well": "B7",
+   "cells": 206,
+   "pct_nuclear_pos": 55.33980582524272,
+   "nuc_ring_ratio": 5.390715388258999,
+   "pearson_gfp_draq5": 0.6437,
+   "nuc_ring_ratio_nobg": 4.725909086808069
+  },
+  {
+   "image": "20-B-08",
+   "well": "B8",
+   "cells": 192,
+   "pct_nuclear_pos": 64.58333333333333,
+   "nuc_ring_ratio": 7.2738344936440384,
+   "pearson_gfp_draq5": 0.7132,
+   "nuc_ring_ratio_nobg": 6.386762042287039
+  },
+  {
+   "image": "21-B-09",
+   "well": "B9",
+   "cells": 165,
+   "pct_nuclear_pos": 61.81818181818182,
+   "nuc_ring_ratio": 7.154111048518611,
+   "pearson_gfp_draq5": 0.766,
+   "nuc_ring_ratio_nobg": 6.323810657392581
+  },
+  {
+   "image": "25-C-01",
+   "well": "C1",
+   "cells": 162,
+   "pct_nuclear_pos": 25.925925925925927,
+   "nuc_ring_ratio": 1.3278101954514387,
+   "pearson_gfp_draq5": 0.0462,
+   "nuc_ring_ratio_nobg": 1.2670016328085227
+  },
+  {
+   "image": "34-C-10",
+   "well": "C10",
+   "cells": 201,
+   "pct_nuclear_pos": 58.70646766169154,
+   "nuc_ring_ratio": 7.505858489245988,
+   "pearson_gfp_draq5": 0.7184,
+   "nuc_ring_ratio_nobg": 6.43778296584176
+  },
+  {
+   "image": "35-C-11",
+   "well": "C11",
+   "cells": 170,
+   "pct_nuclear_pos": 27.647058823529413,
+   "nuc_ring_ratio": 8.75887102475808,
+   "pearson_gfp_draq5": 0.6973,
+   "nuc_ring_ratio_nobg": 6.663724062954086
+  },
+  {
+   "image": "36-C-12",
+   "well": "C12",
+   "cells": 217,
+   "pct_nuclear_pos": 63.133640552995395,
+   "nuc_ring_ratio": 8.134294089653723,
+   "pearson_gfp_draq5": 0.7454,
+   "nuc_ring_ratio_nobg": 7.037032634878521
+  },
+  {
+   "image": "26-C-02",
+   "well": "C2",
+   "cells": 193,
+   "pct_nuclear_pos": 22.27979274611399,
+   "nuc_ring_ratio": 1.2826605571727758,
+   "pearson_gfp_draq5": 0.0298,
+   "nuc_ring_ratio_nobg": 1.2127382946187215
+  },
+  {
+   "image": "27-C-03",
+   "well": "C3",
+   "cells": 214,
+   "pct_nuclear_pos": 25.233644859813083,
+   "nuc_ring_ratio": 1.4098725199814568,
+   "pearson_gfp_draq5": 0.1281,
+   "nuc_ring_ratio_nobg": 1.345034064666175
+  },
+  {
+   "image": "28-C-04",
+   "well": "C4",
+   "cells": 216,
+   "pct_nuclear_pos": 25.0,
+   "nuc_ring_ratio": 1.258389901498148,
+   "pearson_gfp_draq5": 0.0731,
+   "nuc_ring_ratio_nobg": 1.2174194466948005
+  },
+  {
+   "image": "29-C-05",
+   "well": "C5",
+   "cells": 203,
+   "pct_nuclear_pos": 10.344827586206897,
+   "nuc_ring_ratio": 2.5810720109176795,
+   "pearson_gfp_draq5": 0.2951,
+   "nuc_ring_ratio_nobg": 2.1545114698596355
+  },
+  {
+   "image": "30-C-06",
+   "well": "C6",
+   "cells": 196,
+   "pct_nuclear_pos": 31.122448979591837,
+   "nuc_ring_ratio": 2.7436741315207884,
+   "pearson_gfp_draq5": 0.4587,
+   "nuc_ring_ratio_nobg": 2.5663379065163037
+  },
+  {
+   "image": "31-C-07",
+   "well": "C7",
+   "cells": 166,
+   "pct_nuclear_pos": 64.4578313253012,
+   "nuc_ring_ratio": 6.642795418007803,
+   "pearson_gfp_draq5": 0.7133,
+   "nuc_ring_ratio_nobg": 5.921804528724756
+  },
+  {
+   "image": "32-C-08",
+   "well": "C8",
+   "cells": 184,
+   "pct_nuclear_pos": 60.32608695652174,
+   "nuc_ring_ratio": 6.998213516904605,
+   "pearson_gfp_draq5": 0.7034,
+   "nuc_ring_ratio_nobg": 6.126738052675164
+  },
+  {
+   "image": "33-C-09",
+   "well": "C9",
+   "cells": 140,
+   "pct_nuclear_pos": 24.285714285714285,
+   "nuc_ring_ratio": 7.892661469822499,
+   "pearson_gfp_draq5": 0.7635,
+   "nuc_ring_ratio_nobg": 7.892661469822499
+  },
+  {
+   "image": "37-D-01",
+   "well": "D1",
+   "cells": 174,
+   "pct_nuclear_pos": 32.18390804597701,
+   "nuc_ring_ratio": 1.1777539855898516,
+   "pearson_gfp_draq5": 0.0297,
+   "nuc_ring_ratio_nobg": 1.1566535340500732
+  },
+  {
+   "image": "46-D-10",
+   "well": "D10",
+   "cells": 172,
+   "pct_nuclear_pos": 49.41860465116279,
+   "nuc_ring_ratio": 9.92792899462974,
+   "pearson_gfp_draq5": 0.7194,
+   "nuc_ring_ratio_nobg": 7.181901337545872
+  },
+  {
+   "image": "47-D-11",
+   "well": "D11",
+   "cells": 194,
+   "pct_nuclear_pos": 52.06185567010309,
+   "nuc_ring_ratio": 7.206269249579405,
+   "pearson_gfp_draq5": 0.6939,
+   "nuc_ring_ratio_nobg": 6.119720777002135
+  },
+  {
+   "image": "48-D-12",
+   "well": "D12",
+   "cells": 190,
+   "pct_nuclear_pos": 60.526315789473685,
+   "nuc_ring_ratio": 7.263707876568955,
+   "pearson_gfp_draq5": 0.7136,
+   "nuc_ring_ratio_nobg": 6.350955402198089
+  },
+  {
+   "image": "38-D-02",
+   "well": "D2",
+   "cells": 197,
+   "pct_nuclear_pos": 19.289340101522843,
+   "nuc_ring_ratio": 1.2662908740007321,
+   "pearson_gfp_draq5": 0.0447,
+   "nuc_ring_ratio_nobg": 1.2472279712070362
+  },
+  {
+   "image": "39-D-03",
+   "well": "D3",
+   "cells": 203,
+   "pct_nuclear_pos": 12.31527093596059,
+   "nuc_ring_ratio": 1.391040049020217,
+   "pearson_gfp_draq5": 0.1249,
+   "nuc_ring_ratio_nobg": 1.3670522920828432
+  },
+  {
+   "image": "40-D-04",
+   "well": "D4",
+   "cells": 200,
+   "pct_nuclear_pos": 31.5,
+   "nuc_ring_ratio": 1.4129793718867725,
+   "pearson_gfp_draq5": 0.1259,
+   "nuc_ring_ratio_nobg": 1.3757943376171955
+  },
+  {
+   "image": "41-D-05",
+   "well": "D5",
+   "cells": 201,
+   "pct_nuclear_pos": 33.830845771144276,
+   "nuc_ring_ratio": 1.613628956149389,
+   "pearson_gfp_draq5": 0.1915,
+   "nuc_ring_ratio_nobg": 1.5454281225503113
+  },
+  {
+   "image": "42-D-06",
+   "well": "D6",
+   "cells": 192,
+   "pct_nuclear_pos": 43.75,
+   "nuc_ring_ratio": 2.9094325099645975,
+   "pearson_gfp_draq5": 0.4953,
+   "nuc_ring_ratio_nobg": 2.7361734078149182
+  },
+  {
+   "image": "43-D-07",
+   "well": "D7",
+   "cells": 187,
+   "pct_nuclear_pos": 62.5668449197861,
+   "nuc_ring_ratio": 6.107215666235307,
+   "pearson_gfp_draq5": 0.7133,
+   "nuc_ring_ratio_nobg": 5.428374372561439
+  },
+  {
+   "image": "44-D-08",
+   "well": "D8",
+   "cells": 160,
+   "pct_nuclear_pos": 69.375,
+   "nuc_ring_ratio": 8.586600607691395,
+   "pearson_gfp_draq5": 0.7758,
+   "nuc_ring_ratio_nobg": 7.426560664842296
+  },
+  {
+   "image": "45-D-09",
+   "well": "D9",
+   "cells": 160,
+   "pct_nuclear_pos": 59.375,
+   "nuc_ring_ratio": 7.295040144221753,
+   "pearson_gfp_draq5": 0.684,
+   "nuc_ring_ratio_nobg": 6.2405171173156875
+  },
+  {
+   "image": "49-E-01",
+   "well": "E1",
+   "cells": 197,
+   "pct_nuclear_pos": 26.395939086294415,
+   "nuc_ring_ratio": 7.3845507290522,
+   "pearson_gfp_draq5": 0.7577,
+   "nuc_ring_ratio_nobg": 7.3845507290522
+  },
+  {
+   "image": "58-E-10",
+   "well": "E10",
+   "cells": 145,
+   "pct_nuclear_pos": 60.689655172413794,
+   "nuc_ring_ratio": 9.106305950815457,
+   "pearson_gfp_draq5": 0.6807,
+   "nuc_ring_ratio_nobg": 7.437134875445722
+  },
+  {
+   "image": "59-E-11",
+   "well": "E11",
+   "cells": 193,
+   "pct_nuclear_pos": 48.18652849740933,
+   "nuc_ring_ratio": 9.608562999101448,
+   "pearson_gfp_draq5": 0.7128,
+   "nuc_ring_ratio_nobg": 7.471038622239396
+  },
+  {
+   "image": "60-E-12",
+   "well": "E12",
+   "cells": 206,
+   "pct_nuclear_pos": 12.135922330097088,
+   "nuc_ring_ratio": 1.3595124660550042,
+   "pearson_gfp_draq5": 0.1387,
+   "nuc_ring_ratio_nobg": 1.3321772232762472
+  },
+  {
+   "image": "50-E-02",
+   "well": "E2",
+   "cells": 196,
+   "pct_nuclear_pos": 20.408163265306122,
+   "nuc_ring_ratio": 1.5379884831948225,
+   "pearson_gfp_draq5": 0.0441,
+   "nuc_ring_ratio_nobg": 1.3443564379110908
+  },
+  {
+   "image": "51-E-03",
+   "well": "E3",
+   "cells": 220,
+   "pct_nuclear_pos": 28.636363636363637,
+   "nuc_ring_ratio": 1.4403564632018677,
+   "pearson_gfp_draq5": 0.142,
+   "nuc_ring_ratio_nobg": 1.3613461060530063
+  },
+  {
+   "image": "52-E-04",
+   "well": "E4",
+   "cells": 209,
+   "pct_nuclear_pos": 29.1866028708134,
+   "nuc_ring_ratio": 1.3548659666506429,
+   "pearson_gfp_draq5": 0.0949,
+   "nuc_ring_ratio_nobg": 1.2992542108327383
+  },
+  {
+   "image": "53-E-05",
+   "well": "E5",
+   "cells": 186,
+   "pct_nuclear_pos": 34.946236559139784,
+   "nuc_ring_ratio": 2.0478171877520315,
+   "pearson_gfp_draq5": 0.2451,
+   "nuc_ring_ratio_nobg": 1.80497618388143
+  },
+  {
+   "image": "54-E-06",
+   "well": "E6",
+   "cells": 163,
+   "pct_nuclear_pos": 44.785276073619634,
+   "nuc_ring_ratio": 2.7042738675413673,
+   "pearson_gfp_draq5": 0.4861,
+   "nuc_ring_ratio_nobg": 2.5389785233868394
+  },
+  {
+   "image": "55-E-07",
+   "well": "E7",
+   "cells": 179,
+   "pct_nuclear_pos": 39.66480446927374,
+   "nuc_ring_ratio": 5.435511801324147,
+   "pearson_gfp_draq5": 0.6412,
+   "nuc_ring_ratio_nobg": 4.504731827057415
+  },
+  {
+   "image": "56-E-08",
+   "well": "E8",
+   "cells": 175,
+   "pct_nuclear_pos": 66.28571428571429,
+   "nuc_ring_ratio": 6.774649580179529,
+   "pearson_gfp_draq5": 0.7128,
+   "nuc_ring_ratio_nobg": 6.010929532391735
+  },
+  {
+   "image": "57-E-09",
+   "well": "E9",
+   "cells": 183,
+   "pct_nuclear_pos": 43.71584699453552,
+   "nuc_ring_ratio": 12.659921405030218,
+   "pearson_gfp_draq5": 0.711,
+   "nuc_ring_ratio_nobg": 7.7672795393660214
+  },
+  {
+   "image": "61-F-01",
+   "well": "F1",
+   "cells": 206,
+   "pct_nuclear_pos": 66.01941747572816,
+   "nuc_ring_ratio": 6.81802453225804,
+   "pearson_gfp_draq5": 0.7407,
+   "nuc_ring_ratio_nobg": 6.049237627322938
+  },
+  {
+   "image": "70-F-10",
+   "well": "F10",
+   "cells": 168,
+   "pct_nuclear_pos": 44.642857142857146,
+   "nuc_ring_ratio": 9.218708479132047,
+   "pearson_gfp_draq5": 0.6884,
+   "nuc_ring_ratio_nobg": 7.323124171252253
+  },
+  {
+   "image": "71-F-11",
+   "well": "F11",
+   "cells": 213,
+   "pct_nuclear_pos": 60.563380281690144,
+   "nuc_ring_ratio": 8.066006453214332,
+   "pearson_gfp_draq5": 0.7355,
+   "nuc_ring_ratio_nobg": 6.939263175454018
+  },
+  {
+   "image": "72-F-12",
+   "well": "F12",
+   "cells": 214,
+   "pct_nuclear_pos": 19.626168224299064,
+   "nuc_ring_ratio": 1.3457752844544584,
+   "pearson_gfp_draq5": 0.1426,
+   "nuc_ring_ratio_nobg": 1.3053203150877564
+  },
+  {
+   "image": "62-F-02",
+   "well": "F2",
+   "cells": 194,
+   "pct_nuclear_pos": 27.31958762886598,
+   "nuc_ring_ratio": 1.2314117685887818,
+   "pearson_gfp_draq5": 0.0401,
+   "nuc_ring_ratio_nobg": 1.2097824118242122
+  },
+  {
+   "image": "63-F-03",
+   "well": "F3",
+   "cells": 127,
+   "pct_nuclear_pos": 25.984251968503937,
+   "nuc_ring_ratio": 1.359630422666181,
+   "pearson_gfp_draq5": 0.1082,
+   "nuc_ring_ratio_nobg": 1.322001565101825
+  },
+  {
+   "image": "64-F-04",
+   "well": "F4",
+   "cells": 180,
+   "pct_nuclear_pos": 23.88888888888889,
+   "nuc_ring_ratio": 1.4190897554983661,
+   "pearson_gfp_draq5": 0.1082,
+   "nuc_ring_ratio_nobg": 1.358407749418943
+  },
+  {
+   "image": "65-F-05",
+   "well": "F5",
+   "cells": 169,
+   "pct_nuclear_pos": 38.46153846153846,
+   "nuc_ring_ratio": 1.6473410508195023,
+   "pearson_gfp_draq5": 0.1657,
+   "nuc_ring_ratio_nobg": 1.5213602369240706
+  },
+  {
+   "image": "66-F-06",
+   "well": "F6",
+   "cells": 183,
+   "pct_nuclear_pos": 22.950819672131146,
+   "nuc_ring_ratio": 2.5637743715394583,
+   "pearson_gfp_draq5": 0.4867,
+   "nuc_ring_ratio_nobg": 2.389126292440513
+  },
+  {
+   "image": "67-F-07",
+   "well": "F7",
+   "cells": 181,
+   "pct_nuclear_pos": 49.171270718232044,
+   "nuc_ring_ratio": 4.850234540114221,
+   "pearson_gfp_draq5": 0.6661,
+   "nuc_ring_ratio_nobg": 4.253155400423038
+  },
+  {
+   "image": "68-F-08",
+   "well": "F8",
+   "cells": 173,
+   "pct_nuclear_pos": 69.36416184971098,
+   "nuc_ring_ratio": 7.8392258723901636,
+   "pearson_gfp_draq5": 0.7929,
+   "nuc_ring_ratio_nobg": 6.827517374908105
+  },
+  {
+   "image": "69-F-09",
+   "well": "F9",
+   "cells": 189,
+   "pct_nuclear_pos": 64.55026455026454,
+   "nuc_ring_ratio": 8.66705555400683,
+   "pearson_gfp_draq5": 0.7424,
+   "nuc_ring_ratio_nobg": 6.389359157966005
+  },
+  {
+   "image": "73-G-01",
+   "well": "G1",
+   "cells": 300,
+   "pct_nuclear_pos": 46.666666666666664,
+   "nuc_ring_ratio": 8.357965591772368,
+   "pearson_gfp_draq5": 0.7345,
+   "nuc_ring_ratio_nobg": 6.622583938033589
+  },
+  {
+   "image": "82-G-10",
+   "well": "G10",
+   "cells": 198,
+   "pct_nuclear_pos": 37.37373737373738,
+   "nuc_ring_ratio": 6.7188348866458005,
+   "pearson_gfp_draq5": 0.7205,
+   "nuc_ring_ratio_nobg": 6.7188348866458005
+  },
+  {
+   "image": "83-G-11",
+   "well": "G11",
+   "cells": 181,
+   "pct_nuclear_pos": 54.69613259668508,
+   "nuc_ring_ratio": 8.262355715705487,
+   "pearson_gfp_draq5": 0.7474,
+   "nuc_ring_ratio_nobg": 6.80418410461772
+  },
+  {
+   "image": "84-G-12",
+   "well": "G12",
+   "cells": 203,
+   "pct_nuclear_pos": 20.689655172413794,
+   "nuc_ring_ratio": 1.376266099738092,
+   "pearson_gfp_draq5": 0.1963,
+   "nuc_ring_ratio_nobg": 1.3516670546610114
+  },
+  {
+   "image": "74-G-02",
+   "well": "G2",
+   "cells": 147,
+   "pct_nuclear_pos": 30.612244897959183,
+   "nuc_ring_ratio": 1.3695007367987955,
+   "pearson_gfp_draq5": 0.059,
+   "nuc_ring_ratio_nobg": 1.325983444808686
+  },
+  {
+   "image": "75-G-03",
+   "well": "G3",
+   "cells": 195,
+   "pct_nuclear_pos": 30.76923076923077,
+   "nuc_ring_ratio": 1.2673706485883496,
+   "pearson_gfp_draq5": 0.0974,
+   "nuc_ring_ratio_nobg": 1.2265697556197697
+  },
+  {
+   "image": "76-G-04",
+   "well": "G4",
+   "cells": 168,
+   "pct_nuclear_pos": 29.166666666666668,
+   "nuc_ring_ratio": 1.4228226183103154,
+   "pearson_gfp_draq5": 0.1198,
+   "nuc_ring_ratio_nobg": 1.369229862175919
+  },
+  {
+   "image": "77-G-05",
+   "well": "G5",
+   "cells": 199,
+   "pct_nuclear_pos": 21.608040201005025,
+   "nuc_ring_ratio": 1.601589986200375,
+   "pearson_gfp_draq5": 0.1762,
+   "nuc_ring_ratio_nobg": 1.5464316716800295
+  },
+  {
+   "image": "78-G-06",
+   "well": "G6",
+   "cells": 224,
+   "pct_nuclear_pos": 25.892857142857142,
+   "nuc_ring_ratio": 2.1352541880418694,
+   "pearson_gfp_draq5": 0.3506,
+   "nuc_ring_ratio_nobg": 1.9799722384147154
+  },
+  {
+   "image": "79-G-07",
+   "well": "G7",
+   "cells": 181,
+   "pct_nuclear_pos": 58.011049723756905,
+   "nuc_ring_ratio": 4.471579206118838,
+   "pearson_gfp_draq5": 0.6893,
+   "nuc_ring_ratio_nobg": 4.157338530563799
+  },
+  {
+   "image": "80-G-08",
+   "well": "G8",
+   "cells": 159,
+   "pct_nuclear_pos": 66.66666666666667,
+   "nuc_ring_ratio": 7.60176384268266,
+   "pearson_gfp_draq5": 0.6983,
+   "nuc_ring_ratio_nobg": 6.476350456862407
+  },
+  {
+   "image": "81-G-09",
+   "well": "G9",
+   "cells": 170,
+   "pct_nuclear_pos": 69.41176470588235,
+   "nuc_ring_ratio": 8.48402544038738,
+   "pearson_gfp_draq5": 0.7752,
+   "nuc_ring_ratio_nobg": 7.4078016405684295
+  },
+  {
+   "image": "85-H-01",
+   "well": "H1",
+   "cells": 283,
+   "pct_nuclear_pos": 55.830388692579504,
+   "nuc_ring_ratio": 9.395434154859991,
+   "pearson_gfp_draq5": 0.7605,
+   "nuc_ring_ratio_nobg": 7.767037158708402
+  },
+  {
+   "image": "94-H-10",
+   "well": "H10",
+   "cells": 174,
+   "pct_nuclear_pos": 52.87356321839081,
+   "nuc_ring_ratio": 7.6048752991534725,
+   "pearson_gfp_draq5": 0.8206,
+   "nuc_ring_ratio_nobg": 6.456888006066265
+  },
+  {
+   "image": "95-H-11",
+   "well": "H11",
+   "cells": 267,
+   "pct_nuclear_pos": 55.80524344569288,
+   "nuc_ring_ratio": 7.458017711902895,
+   "pearson_gfp_draq5": 0.7015,
+   "nuc_ring_ratio_nobg": 6.380659324269479
+  },
+  {
+   "image": "96-H-12",
+   "well": "H12",
+   "cells": 276,
+   "pct_nuclear_pos": 11.231884057971014,
+   "nuc_ring_ratio": 1.0649716839099368,
+   "pearson_gfp_draq5": 0.1211,
+   "nuc_ring_ratio_nobg": 1.0623300661578123
+  },
+  {
+   "image": "86-H-02",
+   "well": "H2",
+   "cells": 190,
+   "pct_nuclear_pos": 31.57894736842105,
+   "nuc_ring_ratio": 1.284852190316093,
+   "pearson_gfp_draq5": 0.0971,
+   "nuc_ring_ratio_nobg": 1.254921599293189
+  },
+  {
+   "image": "87-H-03",
+   "well": "H3",
+   "cells": 177,
+   "pct_nuclear_pos": 36.72316384180791,
+   "nuc_ring_ratio": 1.580702723591494,
+   "pearson_gfp_draq5": 0.1409,
+   "nuc_ring_ratio_nobg": 1.4823358519180934
+  },
+  {
+   "image": "88-H-04",
+   "well": "H4",
+   "cells": 185,
+   "pct_nuclear_pos": 18.91891891891892,
+   "nuc_ring_ratio": 1.3047294110906515,
+   "pearson_gfp_draq5": 0.1252,
+   "nuc_ring_ratio_nobg": 1.2562906208562754
+  },
+  {
+   "image": "89-H-05",
+   "well": "H5",
+   "cells": 279,
+   "pct_nuclear_pos": 24.731182795698924,
+   "nuc_ring_ratio": 1.3539840399299476,
+   "pearson_gfp_draq5": 0.1682,
+   "nuc_ring_ratio_nobg": 1.3258032928119579
+  },
+  {
+   "image": "90-H-06",
+   "well": "H6",
+   "cells": 186,
+   "pct_nuclear_pos": 15.053763440860216,
+   "nuc_ring_ratio": 1.6861394775257785,
+   "pearson_gfp_draq5": 0.2548,
+   "nuc_ring_ratio_nobg": 1.6163520307990236
+  },
+  {
+   "image": "91-H-07",
+   "well": "H7",
+   "cells": 179,
+   "pct_nuclear_pos": 49.720670391061454,
+   "nuc_ring_ratio": 4.103948356425977,
+   "pearson_gfp_draq5": 0.6246,
+   "nuc_ring_ratio_nobg": 3.77081527792732
+  },
+  {
+   "image": "92-H-08",
+   "well": "H8",
+   "cells": 176,
+   "pct_nuclear_pos": 56.81818181818182,
+   "nuc_ring_ratio": 7.214965072351844,
+   "pearson_gfp_draq5": 0.7343,
+   "nuc_ring_ratio_nobg": 6.193725638679965
+  },
+  {
+   "image": "93-H-09",
+   "well": "H9",
+   "cells": 226,
+   "pct_nuclear_pos": 47.78761061946903,
+   "nuc_ring_ratio": 8.45007695223942,
+   "pearson_gfp_draq5": 0.716,
+   "nuc_ring_ratio_nobg": 6.543592618824707
+  }
+ ]
+}

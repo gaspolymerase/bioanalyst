@@ -1,0 +1,653 @@
+{
+ "lots": {
+  "Lot#1 cPARP REV norm 23Mar17": {
+   "rolling_ball": {
+    "pearson_r": 0.9995945009447302,
+    "median_rel": 0.02146825175065028,
+    "max_rel": 0.11139490340498077,
+    "fold_median_rel": 0.07898297544961305,
+    "fold_max_rel": 0.11206456221541711
+   },
+   "border_median_left_right": {
+    "pearson_r": 0.9998612903736035,
+    "median_rel": 0.011662776227614075,
+    "max_rel": 0.04796034425592492,
+    "fold_median_rel": 0.04434191285519108,
+    "fold_max_rel": 0.053228903278128376
+   },
+   "border_median_top_bottom": {
+    "pearson_r": 0.9998402108776325,
+    "median_rel": 0.012723825585777643,
+    "max_rel": 0.05972846177614776,
+    "fold_median_rel": 0.04755643344593964,
+    "fold_max_rel": 0.06515645395319415
+   },
+   "tp_auto": {
+    "registration": {
+     "source": "lane registration (whole-lane signal)",
+     "dx": -7.0,
+     "ambiguity": 0.862,
+     "r": null
+    },
+    "rows": [
+     18,
+     349
+    ],
+    "lane_x_vs_image_studio_px": [
+     1.0,
+     1.0,
+     1.0,
+     2.0,
+     0.0,
+     2.0,
+     1.0,
+     2.0,
+     1.0
+    ],
+    "factor_abs_diff_median": 0.019866258030830752,
+    "factor_abs_diff_max": 0.06782913362485687,
+    "normalized_median_rel": 0.02673153268358476,
+    "normalized_max_rel": 0.08249677354758282,
+    "normalized_pearson_r": 0.9951548581909885,
+    "findings": [
+     {
+      "code": "wb.band_skew",
+      "severity": "warn",
+      "message": "cparp/cparp: the band sits 4 px higher in some lanes than others (FWHM 4 px): skewed (tilted) bands from uneven running or heating. Bands were followed lane by lane, but check that the same band is measured in every lane, and caveat the comparison."
+     }
+    ]
+   },
+   "tp_authors_whole_lane": {
+    "registration": {
+     "source": "lane registration (whole-lane signal)",
+     "dx": -7.0,
+     "ambiguity": 0.862,
+     "r": null
+    },
+    "rows": [
+     17,
+     380
+    ],
+    "lane_x_vs_image_studio_px": [
+     1.0,
+     1.0,
+     1.0,
+     2.0,
+     0.0,
+     2.0,
+     1.0,
+     2.0,
+     1.0
+    ],
+    "factor_abs_diff_median": 0.012785109721042742,
+    "factor_abs_diff_max": 0.047155469151948015,
+    "normalized_median_rel": 0.03497337728834174,
+    "normalized_max_rel": 0.06645074836025018,
+    "normalized_pearson_r": 0.9979560996284685,
+    "findings": [
+     {
+      "code": "wb.band_skew",
+      "severity": "warn",
+      "message": "cparp/cparp: the band sits 4 px higher in some lanes than others (FWHM 4 px): skewed (tilted) bands from uneven running or heating. Bands were followed lane by lane, but check that the same band is measured in every lane, and caveat the comparison."
+     }
+    ]
+   }
+  },
+  "Lot#2 cPARP REV norm 23Mar17": {
+   "rolling_ball": {
+    "pearson_r": 0.9983949229490794,
+    "median_rel": 0.04745598253922342,
+    "max_rel": 0.22057355376450807,
+    "fold_median_rel": 0.19356097828420604,
+    "fold_max_rel": 0.25013588757449967
+   },
+   "border_median_left_right": {
+    "pearson_r": 0.9995882589455005,
+    "median_rel": 0.015825694495881802,
+    "max_rel": 0.08237846715170949,
+    "fold_median_rel": 0.05751323649631657,
+    "fold_max_rel": 0.08542607141406203
+   },
+   "border_median_top_bottom": {
+    "pearson_r": 0.9994688355564169,
+    "median_rel": 0.029839292187638568,
+    "max_rel": 0.08439901655977584,
+    "fold_median_rel": 0.034379369397568846,
+    "fold_max_rel": 0.09459772352777517
+   },
+   "tp_auto": {
+    "registration": {
+     "source": "lane registration (whole-lane signal)",
+     "dx": -42.0,
+     "ambiguity": 0.742,
+     "r": null
+    },
+    "rows": [
+     3,
+     334
+    ],
+    "lane_x_vs_image_studio_px": [
+     1.0,
+     1.0,
+     3.0,
+     0.0,
+     1.0,
+     1.0,
+     1.0,
+     -1.0,
+     -1.0
+    ],
+    "factor_abs_diff_median": 0.02417514128794196,
+    "factor_abs_diff_max": 0.06245847989484976,
+    "normalized_median_rel": 0.0268636422870213,
+    "normalized_max_rel": 0.07543459634243274,
+    "normalized_pearson_r": 0.9988367675505821,
+    "findings": []
+   },
+   "tp_authors_whole_lane": {
+    "registration": {
+     "source": "lane registration (whole-lane signal)",
+     "dx": -42.0,
+     "ambiguity": 0.742,
+     "r": null
+    },
+    "rows": [
+     7,
+     332
+    ],
+    "lane_x_vs_image_studio_px": [
+     1.0,
+     1.0,
+     3.0,
+     0.0,
+     1.0,
+     1.0,
+     1.0,
+     -1.0,
+     -1.0
+    ],
+    "factor_abs_diff_median": 0.017747896514753392,
+    "factor_abs_diff_max": 0.05603677530976958,
+    "normalized_median_rel": 0.049870769289937826,
+    "normalized_max_rel": 0.0801152858723947,
+    "normalized_pearson_r": 0.9982781602497602,
+    "findings": []
+   }
+  },
+  "Lot#3 cPARP REV norm 23Mar17": {
+   "rolling_ball": {
+    "pearson_r": 0.9997457491493384,
+    "median_rel": 0.006531876049157328,
+    "max_rel": 0.06556746861647507,
+    "fold_median_rel": 0.02777457254647604,
+    "fold_max_rel": 0.044909637638948195
+   },
+   "border_median_left_right": {
+    "pearson_r": 0.999618241912477,
+    "median_rel": 0.008585594015210519,
+    "max_rel": 0.057256455399037,
+    "fold_median_rel": 0.017388761250374613,
+    "fold_max_rel": 0.049027972727621286
+   },
+   "border_median_top_bottom": {
+    "pearson_r": 0.9997462169709681,
+    "median_rel": 0.006662651864489526,
+    "max_rel": 0.06870666515236222,
+    "fold_median_rel": 0.03084752441562257,
+    "fold_max_rel": 0.04618137227038967
+   },
+   "tp_auto": {
+    "registration": {
+     "source": "lane registration (whole-lane signal)",
+     "dx": -66.0,
+     "ambiguity": 0.726,
+     "r": null
+    },
+    "rows": [
+     3,
+     265
+    ],
+    "lane_x_vs_image_studio_px": [
+     2.0,
+     2.0,
+     3.0,
+     0.0,
+     1.0,
+     2.0,
+     0.0,
+     1.0,
+     1.0
+    ],
+    "factor_abs_diff_median": 0.04406733254412498,
+    "factor_abs_diff_max": 0.11426901545731305,
+    "normalized_median_rel": 0.056213730508513964,
+    "normalized_max_rel": 0.10159623273800236,
+    "normalized_pearson_r": 0.9833358563525606,
+    "findings": [
+     {
+      "code": "wb.band_skew",
+      "severity": "warn",
+      "message": "cparp/cparp: the band sits 7 px higher in some lanes than others (FWHM 4 px): skewed (tilted) bands from uneven running or heating. Bands were followed lane by lane, but check that the same band is measured in every lane, and caveat the comparison."
+     }
+    ]
+   },
+   "tp_authors_whole_lane": {
+    "registration": {
+     "source": "lane registration (whole-lane signal)",
+     "dx": -66.0,
+     "ambiguity": 0.726,
+     "r": null
+    },
+    "rows": [
+     5,
+     299
+    ],
+    "lane_x_vs_image_studio_px": [
+     2.0,
+     2.0,
+     3.0,
+     0.0,
+     1.0,
+     2.0,
+     0.0,
+     1.0,
+     1.0
+    ],
+    "factor_abs_diff_median": 0.02064569556587892,
+    "factor_abs_diff_max": 0.02973159428409955,
+    "normalized_median_rel": 0.017077790596758707,
+    "normalized_max_rel": 0.040194590110686775,
+    "normalized_pearson_r": 0.9976115402503816,
+    "findings": [
+     {
+      "code": "wb.band_skew",
+      "severity": "warn",
+      "message": "cparp/cparp: the band sits 7 px higher in some lanes than others (FWHM 4 px): skewed (tilted) bands from uneven running or heating. Bands were followed lane by lane, but check that the same band is measured in every lane, and caveat the comparison."
+     }
+    ]
+   }
+  }
+ },
+ "linear_range": {
+  "cparp": {
+   "linear_range": {
+    "min_load": 2.5,
+    "max_load": 10.0,
+    "unit": "ug",
+    "r2": 0.9996,
+    "signal_range": [
+     102.15,
+     1791.49
+    ],
+    "id": "wb/lr800/cparp/linear_range/max_load"
+   },
+   "points": [
+    {
+     "lane": 7,
+     "load": 1.25,
+     "signal": 21.15,
+     "fit": -165.57,
+     "pct_of_line": null,
+     "range": "below"
+    },
+    {
+     "lane": 6,
+     "load": 2.5,
+     "signal": 102.15,
+     "fit": 114.92,
+     "pct_of_line": 88.9,
+     "range": "in"
+    },
+    {
+     "lane": 5,
+     "load": 5.0,
+     "signal": 695.07,
+     "fit": 675.91,
+     "pct_of_line": 102.8,
+     "range": "in"
+    },
+    {
+     "lane": 4,
+     "load": 10.0,
+     "signal": 1791.49,
+     "fit": 1797.88,
+     "pct_of_line": 99.6,
+     "range": "in"
+    },
+    {
+     "lane": 3,
+     "load": 20.0,
+     "signal": 6246.18,
+     "fit": 4041.83,
+     "pct_of_line": 154.5,
+     "range": "above"
+    },
+    {
+     "lane": 2,
+     "load": 30.0,
+     "signal": 8116.11,
+     "fit": 6285.77,
+     "pct_of_line": 129.1,
+     "range": "above"
+    },
+    {
+     "lane": 1,
+     "load": 40.0,
+     "signal": 1817.76,
+     "fit": 8529.72,
+     "pct_of_line": 21.3,
+     "range": "above"
+    }
+   ],
+   "saturated_lanes": []
+  },
+  "actin": {
+   "linear_range": {
+    "min_load": 5.0,
+    "max_load": 30.0,
+    "unit": "ug",
+    "r2": 0.9882,
+    "signal_range": [
+     11511.91,
+     70674.99
+    ],
+    "id": "wb/lr800/actin/linear_range/max_load"
+   },
+   "points": [
+    {
+     "lane": 7,
+     "load": 1.25,
+     "signal": 123.89,
+     "fit": 2156.99,
+     "pct_of_line": 5.7,
+     "range": "below"
+    },
+    {
+     "lane": 6,
+     "load": 2.5,
+     "signal": 615.08,
+     "fit": 5039.66,
+     "pct_of_line": 12.2,
+     "range": "below"
+    },
+    {
+     "lane": 5,
+     "load": 5.0,
+     "signal": 11511.91,
+     "fit": 10805.01,
+     "pct_of_line": 106.5,
+     "range": "in"
+    },
+    {
+     "lane": 4,
+     "load": 10.0,
+     "signal": 23491.84,
+     "fit": 22335.72,
+     "pct_of_line": 105.2,
+     "range": "in"
+    },
+    {
+     "lane": 3,
+     "load": 20.0,
+     "signal": 41317.65,
+     "fit": 45397.13,
+     "pct_of_line": 91.0,
+     "range": "in"
+    },
+    {
+     "lane": 2,
+     "load": 30.0,
+     "signal": 70674.99,
+     "fit": 68458.53,
+     "pct_of_line": 103.2,
+     "range": "in"
+    },
+    {
+     "lane": 1,
+     "load": 40.0,
+     "signal": 59363.38,
+     "fit": 91519.94,
+     "pct_of_line": 64.9,
+     "range": "above"
+    }
+   ],
+   "saturated_lanes": []
+  },
+  "gapdh": {
+   "linear_range": {
+    "min_load": 5.0,
+    "max_load": 30.0,
+    "unit": "ug",
+    "r2": 0.9924,
+    "signal_range": [
+     26702.59,
+     72099.18
+    ],
+    "id": "wb/lr800/gapdh/linear_range/max_load"
+   },
+   "points": [
+    {
+     "lane": 7,
+     "load": 1.25,
+     "signal": 2421.36,
+     "fit": 21682.66,
+     "pct_of_line": 11.2,
+     "range": "below"
+    },
+    {
+     "lane": 6,
+     "load": 2.5,
+     "signal": 8035.25,
+     "fit": 23930.02,
+     "pct_of_line": 33.6,
+     "range": "below"
+    },
+    {
+     "lane": 5,
+     "load": 5.0,
+     "signal": 26702.59,
+     "fit": 28424.74,
+     "pct_of_line": 93.9,
+     "range": "in"
+    },
+    {
+     "lane": 4,
+     "load": 10.0,
+     "signal": 38724.64,
+     "fit": 37414.19,
+     "pct_of_line": 103.5,
+     "range": "in"
+    },
+    {
+     "lane": 3,
+     "load": 20.0,
+     "signal": 57077.57,
+     "fit": 55393.08,
+     "pct_of_line": 103.0,
+     "range": "in"
+    },
+    {
+     "lane": 2,
+     "load": 30.0,
+     "signal": 72099.18,
+     "fit": 73371.97,
+     "pct_of_line": 98.3,
+     "range": "in"
+    },
+    {
+     "lane": 1,
+     "load": 40.0,
+     "signal": 36594.02,
+     "fit": 91350.85,
+     "pct_of_line": 40.1,
+     "range": "above"
+    }
+   ],
+   "saturated_lanes": []
+  },
+  "total_protein": {
+   "linear_range": {
+    "min_load": 1.25,
+    "max_load": 20.0,
+    "unit": "ug",
+    "r2": 0.9982,
+    "signal_range": [
+     28.83,
+     270.65
+    ],
+    "id": "wb/lr700/total_protein/linear_range/max_load"
+   },
+   "points": [
+    {
+     "lane": 7,
+     "load": 1.25,
+     "signal": 28.83,
+     "fit": 32.59,
+     "pct_of_line": 88.4,
+     "range": "in"
+    },
+    {
+     "lane": 6,
+     "load": 2.5,
+     "signal": 47.34,
+     "fit": 48.67,
+     "pct_of_line": 97.3,
+     "range": "in"
+    },
+    {
+     "lane": 5,
+     "load": 5.0,
+     "signal": 83.03,
+     "fit": 80.84,
+     "pct_of_line": 102.7,
+     "range": "in"
+    },
+    {
+     "lane": 4,
+     "load": 10.0,
+     "signal": 151.28,
+     "fit": 145.18,
+     "pct_of_line": 104.2,
+     "range": "in"
+    },
+    {
+     "lane": 3,
+     "load": 20.0,
+     "signal": 270.65,
+     "fit": 273.85,
+     "pct_of_line": 98.8,
+     "range": "in"
+    },
+    {
+     "lane": 2,
+     "load": 30.0,
+     "signal": 311.4,
+     "fit": 402.52,
+     "pct_of_line": 77.4,
+     "range": "above"
+    },
+    {
+     "lane": 1,
+     "load": 40.0,
+     "signal": 594.49,
+     "fit": 531.19,
+     "pct_of_line": 111.9,
+     "range": "above"
+    }
+   ]
+  },
+  "findings": [
+   {
+    "code": "wb.missing_band",
+    "severity": "warn",
+    "message": "lr800/lane1/cparp: no cparp band in rows 170-186 (the highest point is 11.1x the noise, FWHM 1 px; a band needs 6x, at least 5% of the other lanes' bands and their width). The lane may be empty, the protein absent, or the window wrong; this lane's ratio is not reported."
+   },
+   {
+    "code": "wb.missing_band",
+    "severity": "warn",
+    "message": "lr800/lane2/cparp: no cparp band in rows 170-186 (the highest point is 1002.1x the noise, FWHM 1 px; a band needs 6x, at least 5% of the other lanes' bands and their width). The lane may be empty, the protein absent, or the window wrong; this lane's ratio is not reported."
+   },
+   {
+    "code": "wb.missing_band",
+    "severity": "warn",
+    "message": "lr800/lane3/cparp: no cparp band in rows 170-186 (the highest point is 603.2x the noise, FWHM 1 px; a band needs 6x, at least 5% of the other lanes' bands and their width). The lane may be empty, the protein absent, or the window wrong; this lane's ratio is not reported."
+   },
+   {
+    "code": "wb.missing_band",
+    "severity": "warn",
+    "message": "lr800/lane4/cparp: no cparp band in rows 170-186 (the highest point is 601.9x the noise, FWHM 1 px; a band needs 6x, at least 5% of the other lanes' bands and their width). The lane may be empty, the protein absent, or the window wrong; this lane's ratio is not reported."
+   },
+   {
+    "code": "wb.missing_band",
+    "severity": "warn",
+    "message": "lr800/lane5/cparp: no cparp band in rows 170-186 (the highest point is 97.5x the noise, FWHM 1 px; a band needs 6x, at least 5% of the other lanes' bands and their width). The lane may be empty, the protein absent, or the window wrong; this lane's ratio is not reported."
+   },
+   {
+    "code": "wb.low_signal",
+    "severity": "warn",
+    "message": "lr800/lane6/cparp: weak band (height 0.86x the background under it, 6x the noise); its density depends strongly on the background method. Report with a caveat or re-image with a longer exposure."
+   },
+   {
+    "code": "wb.low_signal",
+    "severity": "warn",
+    "message": "lr800/lane7/cparp: weak band (height 0.20x the background under it, 10x the noise); its density depends strongly on the background method. Report with a caveat or re-image with a longer exposure."
+   },
+   {
+    "code": "wb.series_nonlinear",
+    "severity": "info",
+    "message": "lr800/cparp: the signal stops rising in proportion to the load above 10 ug (the highest load gives 21% of the straight line). Load samples below that amount for quantification."
+   },
+   {
+    "code": "wb.missing_band",
+    "severity": "warn",
+    "message": "lr800/lane6/actin: no actin band in rows 217-233 (the highest point is 221.6x the noise, FWHM 1 px; a band needs 6x, at least 5% of the other lanes' bands and their width). The lane may be empty, the protein absent, or the window wrong; this lane's ratio is not reported."
+   },
+   {
+    "code": "wb.missing_band",
+    "severity": "warn",
+    "message": "lr800/lane7/actin: no actin band in rows 217-233 (the highest point is 12.1x the noise, FWHM 3 px; a band needs 6x, at least 5% of the other lanes' bands and their width). The lane may be empty, the protein absent, or the window wrong; this lane's ratio is not reported."
+   },
+   {
+    "code": "wb.series_nonlinear",
+    "severity": "info",
+    "message": "lr800/actin: the signal stops rising in proportion to the load above 30 ug (the highest load gives 65% of the straight line). Load samples below that amount for quantification."
+   },
+   {
+    "code": "wb.band_skew",
+    "severity": "warn",
+    "message": "lr800/gapdh: the band sits 5 px higher in some lanes than others (FWHM 6 px): smiling (curved) bands from uneven running or heating. Bands were followed lane by lane, but check that the same band is measured in every lane, and caveat the comparison."
+   },
+   {
+    "code": "wb.series_nonlinear",
+    "severity": "info",
+    "message": "lr800/gapdh: the signal stops rising in proportion to the load above 30 ug (the highest load gives 40% of the straight line). Load samples below that amount for quantification."
+   },
+   {
+    "code": "wb.uneven_total_protein",
+    "severity": "warn",
+    "message": "lr700: total protein is uneven across lanes (factors lane 1: 2.80, lane 5: 0.39, lane 6: 0.22, lane 7: 0.14; outside 0.67-1.50 x the mean). Normalization corrects for loading only while target and stain are both in their linear range; check the loading (or a dilution series) and caveat those lanes."
+   },
+   {
+    "code": "wb.series_nonlinear",
+    "severity": "info",
+    "message": "lr700/total_protein: the signal stops rising in proportion to the load above 20 ug (the highest load gives 77% of the straight line). Load samples below that amount for quantification."
+   }
+  ]
+ },
+ "image_studio_background": [
+  {
+   "channel": "700",
+   "segments": "top_bottom",
+   "median_rel": 0.019064841383423018,
+   "max_rel": 0.08392256644218994,
+   "n": 27
+  },
+  {
+   "channel": "800",
+   "segments": "left_right",
+   "median_rel": 0.0,
+   "max_rel": 0.0,
+   "n": 27
+  }
+ ]
+}

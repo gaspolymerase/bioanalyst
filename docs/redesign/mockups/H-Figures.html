@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>H Figures stage</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1D1D1F;text-decoration:none}a:hover{color:#000000;text-decoration:underline}
+button,input,textarea,select{font-family:inherit}
+</style>
+</helmet>
+<div style="min-height: 1000px; display: flex; flex-direction: column; background: #FFFFFF; font-family: 'Geist', -apple-system, system-ui, sans-serif; color: #1D1D1F; font-size: 14px; line-height: 1.45;">
+
+  <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; min-height: 58px; padding: 0 20px; border-bottom: 1px solid #E5E5EA;">
+    <div style="display: flex; align-items: center; gap: 12px;">
+      <div style="width: 26px; height: 26px; border-radius: 8px; background: #1D1D1F; color: #FFFFFF; display: flex; align-items: center; justify-content: center;"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"></circle><circle cx="11" cy="11" r="1.6" fill="currentColor"></circle><path d="m20 20-4.5-4.5"></path></svg></div>
+      <span style="font-size: 15px; font-weight: 600;">Blood CD4, compensated</span>
+      <span style="font-size: 13px; color: #66666B;">Lung antiviral immunity</span>
+    </div>
+    <ol style="list-style: none; margin: 0; padding: 3px; display: flex; gap: 2px; background: #F2F2F7; border-radius: 10px;">
+      <li><a href="#" style="display: flex; align-items: center; min-height: 32px; padding: 0 11px; border-radius: 7px; color: #48484A; font-size: 13px;">Raw data</a></li>
+      <li><a href="#" style="display: flex; align-items: center; min-height: 32px; padding: 0 11px; border-radius: 7px; color: #48484A; font-size: 13px;">Labeling</a></li>
+      <li><a href="#" style="display: flex; align-items: center; min-height: 32px; padding: 0 11px; border-radius: 7px; color: #48484A; font-size: 13px;">Analysis</a></li>
+      <li><a href="#" style="display: flex; align-items: center; min-height: 32px; padding: 0 11px; border-radius: 7px; color: #48484A; font-size: 13px;">Results</a></li>
+      <li><a href="#" aria-current="step" style="display: flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 7px; background: #FFFFFF; color: #1D1D1F; font-size: 13px; font-weight: 600; box-shadow: 0 0 0 0.5px rgba(0,0,0,0.07), 0 1px 2px rgba(0,0,0,0.06);">Figures</a></li>
+    </ol>
+    <div style="display: flex; gap: 6px;">
+      <button style="height: 36px; padding: 0 12px; border: 1px solid #D2D2D7; border-radius: 9px; background: #FFFFFF; color: #1D1D1F; font-size: 13px; font-weight: 500; cursor: pointer;">Copy legends</button>
+      <button style="display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: #1D1D1F; color: #FFFFFF; font-size: 13px; font-weight: 500; cursor: pointer;">Export<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+    </div>
+  </header>
+
+  <div style="flex: 1; display: flex; flex-wrap: wrap;">
+    <aside aria-label="Panels" style="flex: 1 1 220px; box-sizing: border-box; background: #F7F7F8; border-right: 1px solid #E5E5EA; padding: 16px 12px; display: flex; flex-direction: column; gap: 10px;">
+      <span style="font-size: 12px; font-weight: 600; color: #66666B; letter-spacing: 0.02em; padding: 0 6px;">PANELS</span>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; color: #48484A;">
+        <span style="width: 52px; height: 40px; border-radius: 6px; background: #FFFFFF; border: 1px solid #E5E5EA; display: flex; align-items: center; justify-content: center;"><svg viewBox="0 0 40 28" width="40" height="28" aria-hidden="true"><path d="M8 22 L30 8 L33 12 L11 25 Z" fill="none" stroke="#1D1D1F" stroke-width="1.2"></path><circle cx="18" cy="16" r="1.2" fill="#8E8E93"></circle><circle cx="22" cy="14" r="1.2" fill="#8E8E93"></circle><circle cx="26" cy="12" r="1.2" fill="#8E8E93"></circle></svg></span>
+        <span style="display: flex; flex-direction: column;"><span style="font-weight: 600; color: #1D1D1F;">a</span><span style="font-size: 12px;">Gating strategy</span></span></a>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; background: #FFFFFF; box-shadow: 0 0 0 1.5px #1D1D1F;">
+        <span style="width: 52px; height: 40px; border-radius: 6px; background: #FFFFFF; border: 1px solid #E5E5EA; display: flex; align-items: flex-end; justify-content: center; gap: 4px; padding-bottom: 5px; box-sizing: border-box;"><span style="width: 8px; height: 15px; background: #0072B2;"></span><span style="width: 8px; height: 20px; background: #E69F00;"></span><span style="width: 8px; height: 25px; background: #009E73;"></span></span>
+        <span style="display: flex; flex-direction: column;"><span style="font-weight: 600;">b</span><span style="font-size: 12px; color: #48484A;">CD4⁺ per sample</span></span></a>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; color: #48484A;">
+        <span style="width: 52px; height: 40px; border-radius: 6px; background: #FFFFFF; border: 1px solid #E5E5EA; display: flex; align-items: center; justify-content: center; gap: 3px;"><span style="width: 12px; height: 12px; border-radius: 50%; background: conic-gradient(#0072B2 0 30%, #D9D9DE 30% 100%);"></span><span style="width: 12px; height: 12px; border-radius: 50%; background: conic-gradient(#E69F00 0 40%, #D9D9DE 40% 100%);"></span><span style="width: 12px; height: 12px; border-radius: 50%; background: conic-gradient(#009E73 0 50%, #D9D9DE 50% 100%);"></span></span>
+        <span style="display: flex; flex-direction: column;"><span style="font-weight: 600; color: #1D1D1F;">c</span><span style="font-size: 12px;">CD4⁺ vs CD4⁻</span></span></a>
+      <button style="display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border: 1.5px dashed #C7C7CC; border-radius: 10px; background: transparent; color: #48484A; font-size: 13px; font-weight: 500; cursor: pointer;"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add panel</button>
+      <p style="margin: 4px 6px 0; font-size: 12px; line-height: 1.5; color: #66666B;">Or ask below: “add a stacked bar of CD4⁺ vs CD4⁻”. New panels are drawn only from stored results.</p>
+    </aside>
+
+    <section aria-label="Figure canvas" style="flex: 999 1 460px; min-width: 0; background: #EDEDF0; display: flex; flex-direction: column; align-items: center; padding: 28px 24px 18px; gap: 16px; box-sizing: border-box;">
+      <div style="display: flex; align-items: center; gap: 10px; font-size: 12px; color: #48484A;">
+        <span style="padding: 4px 10px; border-radius: 12px; background: #FFFFFF; font-family: 'Geist Mono', monospace;">183 mm · double column</span>
+        <span style="padding: 4px 10px; border-radius: 12px; background: #FFFFFF; font-family: 'Geist Mono', monospace;">100%</span>
+      </div>
+      <div style="width: 100%; max-width: 620px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.12); padding: 22px 22px 18px; box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; color: #000000; display: flex; flex-wrap: wrap; gap: 18px;">
+        <div style="flex: 1 1 170px; display: flex; flex-direction: column; gap: 4px;">
+          <span style="font-size: 12px; font-weight: 700;">a</span>
+          <svg viewBox="0 0 160 130" width="100%" role="img" aria-label="Gating plot, FSC-A vs SSC-A with lymphocyte polygon"><path d="M22 10 V110 H155" fill="none" stroke="#000" stroke-width="1"></path><g fill="#5A5A60" opacity="0.55"><circle cx="60" cy="80" r="2"></circle><circle cx="66" cy="76" r="2"></circle><circle cx="72" cy="73" r="2"></circle><circle cx="78" cy="70" r="2"></circle><circle cx="84" cy="66" r="2"></circle><circle cx="90" cy="62" r="2"></circle><circle cx="96" cy="60" r="2"></circle><circle cx="70" cy="68" r="2"></circle><circle cx="86" cy="58" r="2"></circle><circle cx="100" cy="74" r="2"></circle><circle cx="108" cy="70" r="2"></circle><circle cx="116" cy="66" r="2"></circle><circle cx="34" cy="104" r="2"></circle><circle cx="38" cy="102" r="2"></circle></g><path d="M46 90 L132 36 L136 52 L50 104 Z" fill="none" stroke="#0072B2" stroke-width="1.4"></path><text x="88" y="124" font-size="8" text-anchor="middle">FSC-A</text><text x="10" y="60" font-size="8" transform="rotate(-90 10 60)" text-anchor="middle">SSC-A</text><text x="120" y="30" font-size="7" fill="#0072B2">Lymphocytes</text></svg>
+        </div>
+        <div style="flex: 1 1 170px; display: flex; flex-direction: column; gap: 4px;">
+          <span style="font-size: 12px; font-weight: 700;">b</span>
+          <div style="display: flex; gap: 4px;">
+            <div style="display: flex; align-items: center; width: 10px;"><span style="transform: rotate(-90deg); white-space: nowrap; font-size: 8px;">CD4⁺ (% of lymph.)</span></div>
+            <div style="position: relative; height: 112px; display: flex; flex-direction: column; justify-content: space-between; font-size: 8px; text-align: right; width: 14px; margin-top: -4px; padding-right: 2px; outline: 1.5px solid #1D1D1F; outline-offset: 2px;"><span>50</span><span>40</span><span>30</span><span>20</span><span>10</span><span>0</span></div>
+            <div style="flex: 1; display: flex; flex-direction: column; gap: 4px;">
+              <div style="height: 104px; border-left: 1px solid #000000; border-bottom: 1px solid #000000; display: flex; align-items: flex-end; justify-content: space-around; padding: 0 8%;">
+                <div style="width: 20%; height: 60%; background: rgba(0,114,178,0.28); border: 1px solid #0072B2; border-bottom: 0; box-sizing: border-box; display: flex; justify-content: center;"><span style="width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: #0072B2;"></span></div>
+                <div style="width: 20%; height: 80%; background: rgba(230,159,0,0.30); border: 1px solid #E69F00; border-bottom: 0; box-sizing: border-box; display: flex; justify-content: center;"><span style="width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: #E69F00;"></span></div>
+                <div style="width: 20%; height: 100%; background: rgba(0,158,115,0.28); border: 1px solid #009E73; border-bottom: 0; box-sizing: border-box; display: flex; justify-content: center;"><span style="width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: #009E73;"></span></div>
+              </div>
+              <div style="display: flex; justify-content: space-around; padding: 0 8%; font-size: 8px;"><span>c1</span><span>c2</span><span>c3</span></div>
+            </div>
+          </div>
+        </div>
+        <div style="flex: 1 1 170px; display: flex; flex-direction: column; gap: 8px;">
+          <span style="font-size: 12px; font-weight: 700;">c</span>
+          <div style="display: flex; justify-content: space-around; align-items: center; padding-top: 18px;">
+            <div style="display: flex; flex-direction: column; align-items: center; gap: 4px;"><div style="width: 44px; height: 44px; border-radius: 50%; background: conic-gradient(#0072B2 0 30%, #D9D9DE 30% 100%); display: flex; align-items: center; justify-content: center;"><span style="width: 24px; height: 24px; border-radius: 50%; background: #FFFFFF; font-size: 7px; display: flex; align-items: center; justify-content: center;">30%</span></div><span style="font-size: 8px;">c1</span></div>
+            <div style="display: flex; flex-direction: column; align-items: center; gap: 4px;"><div style="width: 44px; height: 44px; border-radius: 50%; background: conic-gradient(#E69F00 0 40%, #D9D9DE 40% 100%); display: flex; align-items: center; justify-content: center;"><span style="width: 24px; height: 24px; border-radius: 50%; background: #FFFFFF; font-size: 7px; display: flex; align-items: center; justify-content: center;">40%</span></div><span style="font-size: 8px;">c2</span></div>
+            <div style="display: flex; flex-direction: column; align-items: center; gap: 4px;"><div style="width: 44px; height: 44px; border-radius: 50%; background: conic-gradient(#009E73 0 50%, #D9D9DE 50% 100%); display: flex; align-items: center; justify-content: center;"><span style="width: 24px; height: 24px; border-radius: 50%; background: #FFFFFF; font-size: 7px; display: flex; align-items: center; justify-content: center;">50%</span></div><span style="font-size: 8px;">c3</span></div>
+          </div>
+          <div style="display: flex; gap: 10px; justify-content: center; font-size: 7px;"><span style="display: flex; align-items: center; gap: 3px;"><span style="width: 6px; height: 6px; background: #D9D9DE;"></span>CD4⁻</span><span>Coloured: CD4⁺</span></div>
+        </div>
+      </div>
+      <p style="margin: 0; max-width: 620px; font-size: 12px; color: #48484A;">Selected: <strong>panel b · Y axis</strong>. Click any element on the figure to edit it on the right.</p>
+
+      <label style="margin-top: auto; width: 100%; max-width: 620px; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border: 1px solid #D2D2D7; border-radius: 22px; background: #FFFFFF; box-shadow: 0 8px 24px rgba(0,0,0,0.10);">
+        <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">Change the figure</span>
+        <input placeholder="Change the figure — e.g. “make panel c a stacked bar”" style="flex: 1; border: 0; outline: 0; font-size: 15px; color: #1D1D1F; background: transparent; min-height: 34px;">
+        <button style="display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 0; border-radius: 17px; background: #F2F2F7; color: #1D1D1F; font-size: 13px; font-weight: 500; cursor: pointer;">Codex<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+        <button aria-label="Send" style="width: 36px; height: 36px; border: 0; border-radius: 50%; background: #1D1D1F; color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer;"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
+      </label>
+    </section>
+
+    <aside aria-label="Inspector" style="flex: 1 1 340px; box-sizing: border-box; border-left: 1px solid #E5E5EA; display: flex; flex-direction: column;">
+      <div style="padding: 16px 18px; border-bottom: 1px solid #E5E5EA; display: flex; flex-direction: column; gap: 8px;">
+        <span style="font-size: 12px; font-weight: 600; color: #66666B; letter-spacing: 0.02em;">JOURNAL STYLE</span>
+        <div style="display: flex; gap: 4px; padding: 3px; background: #F2F2F7; border-radius: 9px;">
+          <button style="flex: 1; height: 30px; border: 0; border-radius: 7px; background: #FFFFFF; color: #1D1D1F; font-size: 13px; font-weight: 600; box-shadow: 0 0 0 0.5px rgba(0,0,0,0.07), 0 1px 2px rgba(0,0,0,0.06); cursor: pointer;">Nature</button>
+          <button style="flex: 1; height: 30px; border: 0; border-radius: 7px; background: transparent; color: #48484A; font-size: 13px; cursor: pointer;">Cell</button>
+          <button style="flex: 1; height: 30px; border: 0; border-radius: 7px; background: transparent; color: #48484A; font-size: 13px; cursor: pointer;">Science</button>
+          <button style="flex: 1; height: 30px; border: 0; border-radius: 7px; background: transparent; color: #48484A; font-size: 13px; cursor: pointer;">Lab</button>
+        </div>
+        <span style="font-size: 12px; color: #66666B;">89 / 183 mm · Arial 5–7 pt · panel labels 8 pt bold, lowercase</span>
+      </div>
+
+      <div style="padding: 14px 18px; border-bottom: 1px solid #E5E5EA; display: flex; flex-direction: column; gap: 10px;">
+        <span style="font-size: 14px; font-weight: 600;">Colours</span>
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <button style="display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border: 1.5px solid #1D1D1F; border-radius: 9px; background: #FFFFFF; cursor: pointer;"><span style="display: flex;"><span style="width: 14px; height: 14px; background: #0072B2;"></span><span style="width: 14px; height: 14px; background: #E69F00;"></span><span style="width: 14px; height: 14px; background: #009E73;"></span><span style="width: 14px; height: 14px; background: #CC79A7;"></span><span style="width: 14px; height: 14px; background: #56B4E9;"></span><span style="width: 14px; height: 14px; background: #D55E00;"></span></span><span style="flex: 1; text-align: left; font-size: 13px; color: #1D1D1F;">Okabe–Ito</span><span style="font-size: 11px; color: #48484A;">colour-blind safe</span></button>
+          <button style="display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border: 1px solid #E5E5EA; border-radius: 9px; background: #FFFFFF; cursor: pointer;"><span style="display: flex;"><span style="width: 14px; height: 14px; background: #4477AA;"></span><span style="width: 14px; height: 14px; background: #EE6677;"></span><span style="width: 14px; height: 14px; background: #228833;"></span><span style="width: 14px; height: 14px; background: #CCBB44;"></span><span style="width: 14px; height: 14px; background: #66CCEE;"></span><span style="width: 14px; height: 14px; background: #AA3377;"></span></span><span style="flex: 1; text-align: left; font-size: 13px; color: #1D1D1F;">Tol bright</span></button>
+          <button style="display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border: 1px solid #E5E5EA; border-radius: 9px; background: #FFFFFF; cursor: pointer;"><span style="width: 84px; height: 14px; background: linear-gradient(90deg, #440154, #3B528B, #21918C, #5EC962, #FDE725);"></span><span style="flex: 1; text-align: left; font-size: 13px; color: #1D1D1F;">Viridis</span><span style="font-size: 11px; color: #48484A;">for heat maps</span></button>
+        </div>
+        <span style="font-size: 12px; color: #66666B;">Each sample keeps its colour in every panel.</span>
+      </div>
+
+      <div style="padding: 14px 18px; border-bottom: 1px solid #E5E5EA; display: flex; flex-direction: column; gap: 10px;">
+        <span style="font-size: 14px; font-weight: 600;">Show the data as</span>
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;">
+          <button style="display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 1.5px solid #1D1D1F; border-radius: 9px; background: #FFFFFF; font-size: 11px; color: #1D1D1F; cursor: pointer;"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="10" width="5" height="10"></rect><rect x="14" y="6" width="5" height="14"></rect><circle cx="7.5" cy="10" r="1.3" fill="currentColor"></circle><circle cx="16.5" cy="6" r="1.3" fill="currentColor"></circle></svg>Bar + dots</button>
+          <button style="display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 1px solid #E5E5EA; border-radius: 9px; background: #FFFFFF; font-size: 11px; color: #48484A; cursor: pointer;"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="6" cy="14" r="1.3" fill="currentColor"></circle><circle cx="8" cy="11" r="1.3" fill="currentColor"></circle><circle cx="16" cy="8" r="1.3" fill="currentColor"></circle><circle cx="18" cy="6" r="1.3" fill="currentColor"></circle><path d="M4 12.5h6M14 7h6"></path></svg>Dots + mean</button>
+          <button style="display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 1px solid #E5E5EA; border-radius: 9px; background: #FFFFFF; font-size: 11px; color: #48484A; cursor: pointer;"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="7" y="8" width="10" height="8"></rect><path d="M12 3v5M12 16v5M7 12h10"></path></svg>Box</button>
+          <button style="display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 1px solid #E5E5EA; border-radius: 9px; background: #FFFFFF; font-size: 11px; color: #48484A; cursor: pointer;"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3c-3 4-5 6-5 9s2 5 5 9c3-4 5-6 5-9s-2-5-5-9z"></path></svg>Violin</button>
+        </div>
+        <label style="display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px;">Error bars
+          <select style="height: 32px; padding: 0 8px; border: 1px solid #D2D2D7; border-radius: 8px; background: #FFFFFF; font-size: 13px; color: #1D1D1F;"><option>None (n = 1)</option><option>SD</option><option>SEM</option><option>95% CI</option></select></label>
+      </div>
+
+      <div style="padding: 14px 18px; border-bottom: 1px solid #E5E5EA; display: flex; flex-direction: column; gap: 10px;">
+        <span style="font-size: 14px; font-weight: 600;">Y axis <span style="font-weight: 400; color: #66666B;">· panel b</span></span>
+        <div style="display: flex; gap: 8px;">
+          <label style="flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #66666B;">Min<input value="0" style="height: 32px; padding: 0 10px; border: 1px solid #D2D2D7; border-radius: 8px; font-family: 'Geist Mono', monospace; font-size: 13px; color: #1D1D1F;"></label>
+          <label style="flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #66666B;">Max<input value="50" style="height: 32px; padding: 0 10px; border: 1px solid #D2D2D7; border-radius: 8px; font-family: 'Geist Mono', monospace; font-size: 13px; color: #1D1D1F;"></label>
+          <label style="flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #66666B;">Step<input value="10" style="height: 32px; padding: 0 10px; border: 1px solid #D2D2D7; border-radius: 8px; font-family: 'Geist Mono', monospace; font-size: 13px; color: #1D1D1F;"></label>
+        </div>
+        <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #66666B;">Title<input value="CD4⁺ (% of lymph.)" style="height: 32px; padding: 0 10px; border: 1px solid #D2D2D7; border-radius: 8px; font-size: 13px; color: #1D1D1F;"></label>
+      </div>
+
+      <div style="padding: 14px 18px; display: flex; flex-direction: column; gap: 8px;">
+        <span style="font-size: 14px; font-weight: 600;">Figure check</span>
+        <span style="display: flex; align-items: center; gap: 10px; font-size: 13px;"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-label="pass" role="img"><path d="m5 12 5 5 9-10"></path></svg>All text 5–7 pt at print size</span>
+        <span style="display: flex; align-items: center; gap: 10px; font-size: 13px;"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-label="pass" role="img"><path d="m5 12 5 5 9-10"></path></svg>Colour-blind safe, same colour per sample</span>
+        <span style="display: flex; align-items: center; gap: 10px; font-size: 13px;"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-label="pass" role="img"><path d="m5 12 5 5 9-10"></path></svg>Bars start at zero; every point shown</span>
+        <span style="display: flex; align-items: flex-start; gap: 10px; font-size: 13px;"><span role="img" aria-label="suggestion" style="width: 15px; height: 15px; border-radius: 50%; background: #1D1D1F; color: #FFFFFF; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px;">!</span><span>Panel c: slices are hard to compare across samples. <a href="#" style="font-weight: 600; text-decoration: underline; text-underline-offset: 2px;">Try a stacked bar</a></span></span>
+      </div>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

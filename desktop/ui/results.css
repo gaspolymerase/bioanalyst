@@ -1,0 +1,117 @@
+/* Results as finding cards (redesign 7A). Tokens come from app.css; colour appears only in the figures. */
+
+.fc-question { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 12px; font-size: 14px;
+  color: var(--color-ink-soft); }
+.fc-question span { font-size: 13px; font-weight: 600; color: var(--color-ink); }
+
+.fc-card { border: 1px solid var(--color-sand-200); border-radius: var(--radius-card); background: var(--color-surface);
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.fc-card.headline { padding: 20px 22px 16px; gap: 12px; box-shadow: var(--shadow-xs); }
+.fc-eyebrow { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600;
+  color: var(--color-muted); }
+.fc-sentence { margin: 0; font-size: 15px; line-height: 1.5; font-weight: 600; letter-spacing: -.005em; color: var(--color-ink); }
+.fc-card.headline .fc-sentence { font-size: 20px; line-height: 1.38; letter-spacing: -.012em; }
+.fc-card.compact .fc-sentence { font-size: 14px; font-weight: 500; }
+.fc-name { white-space: nowrap; }
+.fc-num { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; letter-spacing: inherit; font-weight: inherit; text-decoration: underline dotted 1.5px; text-decoration-color: var(--color-hairline);
+  text-underline-offset: 4px; border-radius: 4px; padding: 0 1px; }
+.fc-num:hover, .fc-num.on { text-decoration-color: var(--color-ink); background: var(--color-fill); }
+.fc-num.on { background: var(--strand-soft); color: var(--color-ink); }
+.fc-num:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+.fc-flag { display: inline-flex; margin-left: 8px; padding: 0 7px; border-radius: var(--radius-control); background: var(--color-fill); color: var(--color-ink-soft);
+  font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; vertical-align: 2px; }
+
+.fc-note { margin: -4px 0 0; font-size: 14px; color: var(--color-ink-soft); }
+.fc-card.headline .fc-note { font-size: 15px; }
+.fc-stats { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.5; color: var(--color-ink-soft); }
+.fc-stats .ic { margin-top: 3px; color: var(--color-muted); }
+.fc-stats .fc-num { text-decoration-thickness: 1px; }
+.fc-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 12px; line-height: 1.45; color: var(--color-muted); }
+.fc-checks li { display: flex; gap: 7px; align-items: flex-start; }
+.fc-checks .ic { flex: none; margin-top: 2px; color: var(--color-ink-soft); }
+.fc-checks .fc-num { color: var(--color-ink-soft); }
+
+/* the headline's figure: large, on the figure surface (white in both themes) */
+.fc-fig { margin: 2px 0 0; }
+.fc-figbtn { display: block; width: 100%; border: 1px solid var(--color-sand-200); border-radius: var(--radius-pane); padding: 14px; background: var(--color-figure, #fff);
+  cursor: zoom-in; }
+.fc-figbtn img { display: block; width: 100%; max-height: 340px; object-fit: contain; }
+.fc-fig figcaption { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--color-ink-soft); }
+.fc-fig figcaption b { color: var(--color-ink); }
+.fc-fig figcaption span { flex: 1; min-width: 0; }
+.fc-fig figcaption a { color: var(--color-ink); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.fc-fig figcaption a:hover { text-decoration: underline; }
+
+/* the other cards: a thumbnail of their figure beside the sentence */
+.fc-list { display: grid; gap: 10px; }
+.fc-list.compact { gap: 8px; }
+.fc-slabel { margin: 26px 0 10px; }
+.fc-card.with-thumb { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px; align-items: start; }
+.fc-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fc-thumb { display: block; width: 112px; border: 1px solid var(--color-sand-200); border-radius: var(--radius-pane); padding: 6px; background: var(--color-figure, #fff);
+  cursor: zoom-in; }
+.fc-thumb img { display: block; width: 100%; height: 84px; object-fit: contain; }
+.fc-more { margin-top: 10px; }
+.fc-more summary { cursor: pointer; font-size: 14px; font-weight: 600; min-height: 36px; display: flex; align-items: center; }
+
+.fc-details summary { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-size: 13px; font-weight: 500;
+  color: var(--color-ink-soft); min-height: 32px; list-style: none; }
+.fc-details summary::-webkit-details-marker { display: none; }
+.fc-details summary .ic { transition: transform .15s; }
+.fc-details[open] summary .ic { transform: rotate(90deg); }
+.fc-details[open] { padding-bottom: 4px; }
+.fc-details .fc-checks { margin: 4px 0 10px; }
+.fc-dl { display: grid; grid-template-columns: minmax(90px, max-content) minmax(0, 1fr); gap: 4px 16px; margin: 6px 0 10px; font-size: 13px; }
+.fc-dl dt { color: var(--color-muted); }
+.fc-dl dd { margin: 0; }
+.fc-dl.samples { grid-template-columns: repeat(auto-fill, 64px minmax(96px, 1fr)); }
+.fc-sub { font-size: 13px; font-weight: 600; color: var(--color-ink); margin: 8px 0 2px; }
+.fc-legend { font-size: 12px; color: var(--color-ink-soft); margin: 6px 0; line-height: 1.5; }
+.fc-details .hint { font-size: 12px; margin: 4px 0 0; }
+
+/* everything secondary, collapsed in one quiet list */
+.fc-quiet { margin-top: 28px; border: 1px solid var(--color-sand-200); border-radius: var(--radius-card); overflow: hidden; }
+.fq-row + .fq-row { border-top: 1px solid var(--color-sand-200); }
+#results-root details.fq-row.methods-block { margin-top: 0; padding-top: 0; border-top: 0; }
+#results-root .fq-row + details.fq-row.methods-block { border-top: 1px solid var(--color-sand-200); }
+details.fq-row.methods-block > summary { font-size: 14px; min-height: 48px; gap: 10px; }
+.fq-row > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; cursor: pointer; list-style: none;
+  font-size: 14px; font-weight: 600; }
+.fq-row > summary::-webkit-details-marker { display: none; }
+.fq-row > summary:hover { background: var(--color-hover); }
+.fq-row > summary .ic { color: var(--color-ink-soft); flex: none; }
+.fq-title { flex: none; }
+.fq-hint { flex: 1; min-width: 0; font-weight: 400; font-size: 13px; color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fq-chev { margin-left: auto; transition: transform .15s; }
+.fq-row[open] > summary .fq-chev { transform: rotate(90deg); }
+.fq-body { padding: 4px 16px 18px; }
+.fq-body .stat-cards { margin: 6px 0 0; }
+.fc-edit-steps { margin: 10px 0 0; font-size: 13px; }
+.fc-edit-steps a { color: var(--color-ink); text-decoration: none; font-weight: 500; }
+.fc-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin: 14px 2px 0;
+  font-size: 12px; color: var(--color-muted); }
+.fc-link { border: 0; background: none; padding: 6px 0; font: inherit; font-weight: 600; color: var(--color-ink); cursor: pointer; min-height: 32px; }
+.fc-link:hover { text-decoration: underline; }
+.fc-link:disabled { opacity: .5; cursor: default; }
+.fc-root > .callout { margin-top: 14px; }
+
+/* the experiment overview's headline */
+.fc-exp { margin: 0 0 22px; }
+.fc-exp-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; font-size: 13px; color: var(--color-muted); }
+.fc-exp-head a:not(.btn) { color: var(--color-ink); font-weight: 600; text-decoration: none; }
+.fc-exp .fc-card.headline .fc-figbtn img { max-height: 380px; }
+.fc-exp > .hint { margin: 8px 2px 0; }
+
+@media (max-width: 620px) {
+  .fc-card.headline { padding: 16px 14px 12px; }
+  .fc-card.headline .fc-sentence { font-size: 16px; }
+  .fc-figbtn { padding: 8px; }
+  .fc-card.with-thumb { grid-template-columns: 76px minmax(0, 1fr); gap: 10px; }
+  .fc-thumb { width: 76px; padding: 4px; }
+  .fc-thumb img { height: 60px; }
+  .fq-row > summary { padding: 0 12px; }
+  .fq-hint { display: none; }
+  .fq-body { padding: 4px 12px 14px; }
+  .fc-dl { grid-template-columns: minmax(70px, max-content) minmax(0, 1fr); }
+  .fc-fig figcaption { flex-wrap: wrap; }
+}

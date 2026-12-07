@@ -1,0 +1,13 @@
+readout,drug,zprime_benchanalyst,zprime_published,ec50,ec50_status,ec50_units,hill,r2
+pct_nuclear_pos,wortmannin,-0.5958943778623726,0.94,8.271,ok,nM,4.885,0.5419
+pct_nuclear_pos,LY294002,-0.9918072091761325,0.9,,no curve,uM,1.381,0.4651
+pct_nuclear_pos,both,-0.8548233906321956,0.91,,,,,
+nuc_ring_ratio,wortmannin,0.6298366886519295,0.94,12.9,ok,nM,2.711,0.9421
+nuc_ring_ratio,LY294002,0.4265084631275219,0.9,5.37,ok,uM,2.844,0.9273
+nuc_ring_ratio,both,0.5468505152219689,0.91,,,,,
+pearson_gfp_draq5,wortmannin,0.8781703203647288,0.94,7.058,ok,nM,2.72,0.9816
+pearson_gfp_draq5,LY294002,0.7736010772481419,0.9,2.642,ok,uM,2.967,0.9727
+pearson_gfp_draq5,both,0.6203664905729638,0.91,,,,,
+nuc_ring_ratio_nobg,wortmannin,0.7615717061404723,0.94,11.89,ok,nM,3.234,0.9639
+nuc_ring_ratio_nobg,LY294002,0.5235188015883583,0.9,4.962,ok,uM,2.846,0.9818
+nuc_ring_ratio_nobg,both,0.6397260775286584,0.91,,,,,

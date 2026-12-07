@@ -1,0 +1,13 @@
+readout,label,drug,zprime_benchanalyst,zprime_published,ec50,ec50_status,ec50_units,hill,r2
+ratio_ff,"(primary) nuc/cyto ratio, flat field, median per well",wortmannin,0.7423952666508249,0.94,12.28,ok,nM,3.615,0.9746
+ratio_ff,"(primary) nuc/cyto ratio, flat field, median per well",LY294002,0.607510758204648,0.9,5.406,ok,uM,2.857,0.9848
+ratio_ff,"(primary) nuc/cyto ratio, flat field, median per well",both,0.687201231578868,0.91,,,,,
+ratio_noff,"(e) same, no flat field",wortmannin,0.7423952666508249,0.94,12.28,ok,nM,3.615,0.9746
+ratio_noff,"(e) same, no flat field",LY294002,0.607510758204648,0.9,5.406,ok,uM,2.857,0.9848
+ratio_noff,"(e) same, no flat field",both,0.687201231578868,0.91,,,,,
+ratio_ff_mean,"(f) flat field, mean per well",wortmannin,0.7255839685147059,0.94,12.27,ok,nM,3.116,0.9442
+ratio_ff_mean,"(f) flat field, mean per well",LY294002,0.46846553019709336,0.9,5.149,ok,uM,2.705,0.9824
+ratio_ff_mean,"(f) flat field, mean per well",both,0.600240309813671,0.91,,,,,
+ratio_ff_bg,"(g) flat field, background subtracted",wortmannin,0.6931264325801945,0.94,12.69,ok,nM,3.526,0.9628
+ratio_ff_bg,"(g) flat field, background subtracted",LY294002,0.35520484360950333,0.9,5.836,ok,uM,2.52,0.9718
+ratio_ff_bg,"(g) flat field, background subtracted",both,0.5298169742667691,0.91,,,,,

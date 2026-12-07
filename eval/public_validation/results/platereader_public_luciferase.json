@@ -1,0 +1,23 @@
+{
+ "n_replicate_values": 126,
+ "n_constructs": 42,
+ "figure1_max_rel_diff_per_replicate": 0.0003623254871618631,
+ "figure1_n": 51,
+ "figure2_max_rel_diff_all_4_wells": 0.04421140833779891,
+ "figure2_max_rel_diff_wells1to3": 0.04281738555730996,
+ "figure2_n": 75,
+ "figure2_n_match_4_wells": 22,
+ "figure2_n_match_wells1to3": 61,
+ "figure2_max_rel_diff_best_of_two": 0.00046832521844675234,
+ "max_rel_diff_per_replicate": 0.04421140833779891,
+ "median_rel_diff_per_replicate": 0.0002398331401573528,
+ "max_rel_diff_mean": 0.029883129030005895,
+ "max_rel_diff_sd": 3.4877961788440928,
+ "pearson_r": 0.9994669415041868,
+ "wells_excluded_low_normalizer": 0,
+ "replicate_plates_with_outlier_proposals": 6,
+ "finding_codes": {
+  "plate.high_ratio_cv": 7,
+  "plate.outlier_wells": 6
+ }
+}

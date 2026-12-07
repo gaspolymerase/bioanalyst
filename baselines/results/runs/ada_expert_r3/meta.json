@@ -1,0 +1,8 @@
+{
+ "model": "expert",
+ "turns": 36,
+ "finished": true,
+ "wall_s": 229.8,
+ "prompt_tokens": 522987,
+ "completion_tokens": 16953
+}

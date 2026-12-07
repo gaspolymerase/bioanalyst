@@ -1,0 +1,47 @@
+{
+ "date": "5 December 2026",
+ "model": {
+  "n_sets": 30,
+  "all": {
+   "BA": "0.635",
+   "SB": "0.632",
+   "CC": "0.666"
+  },
+  "better": 8,
+  "worse": 4,
+  "p": "0.19",
+  "diff": "+0.004",
+  "reading": "Swapping the model leaves the result where it was. BenchAnalyst's names come from its marker panels and references, and the model mostly accepts them, so what limits naming is the panels, not the model.",
+  "rounds": {
+   "Round 1": {
+    "BA": "0.656",
+    "SB": "0.656",
+    "CC": "0.620"
+   },
+   "Round 2": {
+    "BA": "0.760",
+    "SB": "0.762",
+    "CC": "0.746"
+   },
+   "Round 3": {
+    "BA": "0.489",
+    "SB": "0.477",
+    "CC": "0.631"
+   },
+   "All 30": {
+    "BA": "0.635",
+    "SB": "0.632",
+    "CC": "0.666"
+   }
+  }
+ },
+ "public": {
+  "table_html": "<table class='pub'><thead><tr><th>task (headline number)</th><th>reference</th><th>BenchAnalyst, Qwen4</th><th>Claude Code</th></tr></thead><tbody><tr><th>Survival (R lung)<span>values matching R, of 16</span></th><td>16</td><td class='ba'>16 \u00b7 16 \u00b7 16</td><td>16 \u00b7 16 \u00b7 16</td></tr><tr><th>qPCR (Yuan 2006)<span>ddCt</span></th><td>-0.685</td><td class='ba'>-0.685 \u00b7 -0.685\u2020 \u00b7 -0.685</td><td>-0.685 \u00b7 -0.685 \u00b7 -0.685</td></tr><tr><th>qPCR (Livak 2001)<span>fold change</span></th><td>5.6</td><td class='ba'>5.64 \u00b7 5.64 \u00b7 5.64</td><td>5.64 \u00b7 5.64 \u00b7 5.64</td></tr><tr><th>BCA protein<span>max error vs author, %</span></th><td>0</td><td class='ba'>0.01 \u00b7 0.01 \u00b7 0.01</td><td>0.04 \u00b7 0.01 \u00b7 0.04</td></tr><tr><th>GDSC2 IC50<span>r with published log IC50</span></th><td>1</td><td class='ba'>0.999 \u00b7 0.999 \u00b7 0.999</td><td>0.999 \u00b7 0.999 \u00b7 0.999</td></tr><tr><th>Dual luciferase<span>constructs within 1%, of 51</span></th><td>51</td><td class='ba'>21\u2020 \u00b7 21 \u00b7 51\u2020</td><td>46 \u00b7 46 \u00b7 50</td></tr><tr><th>Western blot (LI-COR)<span>median error vs Image Studio, %</span></th><td>0</td><td class='ba'>4 \u00b7 40 \u00b7 49</td><td>5 \u00b7 2 \u00b7 \u2013</td></tr><tr><th>IF translocation (BBBC013)<span>Z'</span></th><td>0.94 published</td><td class='ba'>0.74 \u00b7 0.74 \u00b7 0.70</td><td>0.70 \u00b7 0.70 \u00b7 0.70</td></tr><tr><th>Multiplex (xPONENT)<span>% within 20% of vendor</span></th><td>100</td><td class='ba'>88 \u00b7 88 \u00b7 88</td><td>98 \u00b7 96 \u00b7 97</td></tr><tr><th>DNA gel (GelGenie)<span>% bands within 10% of true size</span></th><td>100</td><td class='ba'>98 \u00b7 98 \u00b7 97</td><td>98 \u00b7 98 \u00b7 96</td></tr><tr><th>Bulk RNA-seq (pasilla)<span>genes at FDR 0.1</span></th><td>1,069 (DESeq2)</td><td class='ba'>1,434 \u00b7 971 \u00b7 971</td><td>1,330 \u00b7 1,330 \u00b7 1,330</td></tr><tr><th>Proteomics (HYE mix)<span>worst species log2 error</span></th><td>0</td><td class='ba'>\u2013 \u00b7 0.05 \u00b7 0.05</td><td>0.05 \u00b7 0.05 \u00b7 0.05</td></tr><tr><th>3-D nuclei (BBBC024)<span>F1 at IoU 0.5</span></th><td>1.0</td><td class='ba'>1.00 \u00b7 1.00 \u00b7 1.00</td><td>1.00 \u00b7 1.00 \u00b7 1.00</td></tr><tr><th>Calcium ROIs (Neurofinder)<span>recall of annotated cells</span></th><td>1</td><td class='ba'>0.22 \u00b7 0.10 \u00b7 0.22</td><td>0.28 \u00b7 0.31 \u00b7 0.41</td></tr></tbody></table>",
+  "fin_ba": 39,
+  "fin_cc": 42,
+  "n_ba": 42,
+  "n_cc": 42,
+  "min_ba": "9",
+  "min_cc": "3"
+ }
+}

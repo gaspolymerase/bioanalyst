@@ -1,0 +1,98 @@
+{
+ "run": "runs/claude_code_r3",
+ "subjects": {
+  "subject_05": {
+   "gating_f1": 0.983,
+   "f1_by_expert_pop": {
+    "0": 0.763,
+    "1": 0.995,
+    "2": 0.997,
+    "3": 0.981,
+    "4": 0.0
+   },
+   "missing_events": 0,
+   "pct_donor_of_live": {
+    "truth": 81.3,
+    "got": 80.94
+   },
+   "pct_mac1_of_donor": {
+    "truth": 7.2,
+    "got": 6.91
+   },
+   "pct_mac1_of_host": {
+    "truth": 0.1,
+    "got": 2.29
+   }
+  },
+  "subject_06": {
+   "gating_f1": 0.975,
+   "f1_by_expert_pop": {
+    "0": 0.734,
+    "1": 0.98,
+    "2": 0.99,
+    "3": 0.993
+   },
+   "missing_events": 0,
+   "pct_donor_of_live": {
+    "truth": 84.4,
+    "got": 83.9
+   },
+   "pct_mac1_of_donor": {
+    "truth": 10.3,
+    "got": 9.95
+   },
+   "pct_mac1_of_host": {
+    "truth": 0.0,
+    "got": 2.69
+   }
+  },
+  "subject_09": {
+   "gating_f1": 0.989,
+   "f1_by_expert_pop": {
+    "0": 0.801,
+    "1": 0.996,
+    "2": 0.997,
+    "3": 0.996,
+    "4": 0.995
+   },
+   "missing_events": 0,
+   "pct_donor_of_live": {
+    "truth": 19.4,
+    "got": 19.33
+   },
+   "pct_mac1_of_donor": {
+    "truth": 58.1,
+    "got": 58.31
+   },
+   "pct_mac1_of_host": {
+    "truth": 45.0,
+    "got": 45.24
+   }
+  },
+  "subject_12": {
+   "gating_f1": 0.978,
+   "f1_by_expert_pop": {
+    "0": 0.672,
+    "1": 0.996,
+    "2": 0.995,
+    "3": 0.993,
+    "4": 0.994
+   },
+   "missing_events": 0,
+   "pct_donor_of_live": {
+    "truth": 13.5,
+    "got": 13.53
+   },
+   "pct_mac1_of_donor": {
+    "truth": 40.3,
+    "got": 40.11
+   },
+   "pct_mac1_of_host": {
+    "truth": 48.6,
+    "got": 48.72
+   }
+  }
+ },
+ "mean_gating_f1": 0.981,
+ "summary_mae_pp": 0.6
+}

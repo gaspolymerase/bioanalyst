@@ -1,0 +1,54 @@
+data,quantity,R,BenchAnalyst,difference,agrees,source
+lung,"log-rank by sex, chi-square",10.3,10.3,0.0,True,Zabor tutorial / task statement
+lung,"log-rank by sex, chi-square (unrounded)",,10.326741954885641,,False,BenchAnalyst only
+lung,Cox ~ sex: coefficient,-0.531,-0.531,0.0,True,Zabor tutorial / task statement
+lung,Cox ~ sex: hazard ratio,0.588,0.588,0.0,True,Zabor tutorial / task statement
+lung,"KM median (95% CI), sex=1",270 (212-310),270 (212-310),,True,Zabor tutorial / task statement
+lung,"KM median (95% CI), sex=2",426 (348-550),426 (348-550),,True,Zabor tutorial / task statement
+lung,"KM median (95% CI), ph.ecog=1",306 (268-429),306 (268-429),,True,cancer.Rout.save
+lung,"KM median (95% CI), ph.ecog=2",199 (156-288),199 (156-288),,True,cancer.Rout.save
+lung,"summary(survfit) ph.ecog=0: survival, std.err, 95% CI at 13 times (max |diff|)",0.0,0.00041,0.00041,True,cancer.Rout.save
+lung,"summary(survfit) ph.ecog=2: survival, std.err, 95% CI at 13 times (max |diff|)",0.0,0.00045,0.00045,True,cancer.Rout.save
+lung,"KM median, LCL, UCL: sex=1, ph.ecog=0",353 303 558,353 303 558,,True,survival.pdf (fit2)
+lung,"KM median, LCL, UCL: sex=1, ph.ecog=1",239 207 363,239 207 363,,True,survival.pdf (fit2)
+lung,"KM median, LCL, UCL: sex=1, ph.ecog=2",166 105 288,166 105 288,,True,survival.pdf (fit2)
+lung,"KM median, LCL, UCL: sex=1, ph.ecog=3",118 NA NA,118 NA NA,,True,survival.pdf (fit2)
+lung,"KM median, LCL, UCL: sex=2, ph.ecog=0",705 350 NA,705 350 NA,,True,survival.pdf (fit2)
+lung,"KM median, LCL, UCL: sex=2, ph.ecog=1",450 345 687,450 345 687,,True,survival.pdf (fit2)
+lung,"KM median, LCL, UCL: sex=2, ph.ecog=2",239 199 444,239 199 444,,True,survival.pdf (fit2)
+lung,Cox age+sex+wt.loss: coef age,0.0200882,0.0200882,0.0,True,survival.pdf (cfit1)
+lung,Cox age+sex+wt.loss: se age,0.0096644,0.0096644,0.0,True,survival.pdf (cfit1)
+lung,Cox age+sex+wt.loss: coef sex,-0.5210319,-0.5210319,0.0,True,survival.pdf (cfit1)
+lung,Cox age+sex+wt.loss: se sex,0.1743541,0.1743541,0.0,True,survival.pdf (cfit1)
+lung,Cox age+sex+wt.loss: coef wt.loss,0.0007596,0.0007596,0.0,True,survival.pdf (cfit1)
+lung,Cox age+sex+wt.loss: se wt.loss,0.0061934,0.0061934,0.0,True,survival.pdf (cfit1)
+lung,Cox age+sex+wt.loss: HR 95% CI age,1.0011-1.0398,1.0011-1.0398,,True,survival.pdf (cfit1)
+lung,Cox age+sex+wt.loss: HR 95% CI sex,0.4220-0.8359,0.4220-0.8359,,True,survival.pdf (cfit1)
+lung,Cox age+sex+wt.loss: HR 95% CI wt.loss,0.9887-1.0130,0.9887-1.0130,,True,survival.pdf (cfit1)
+lung,Cox age+sex+wt.loss: lrt test chi-square,14.67,14.67,0.0,True,survival.pdf (cfit1)
+lung,Cox age+sex+wt.loss: wald test chi-square,13.98,13.98,0.0,True,survival.pdf (cfit1)
+lung,Cox age+sex+wt.loss: score test chi-square,14.24,14.24,0.0,True,survival.pdf (cfit1)
+lung,Cox age+sex+wt.loss: concordance,0.612,0.612,0.0,True,survival.pdf (cfit1)
+lung,cox.zph(cfit1) chisq age,0.5077,0.5077,0.0,True,survival.pdf (cfit1)
+lung,cox.zph(cfit1) chisq sex,2.5489,2.5489,0.0,True,survival.pdf (cfit1)
+lung,cox.zph(cfit1) chisq wt.loss,0.0144,0.0144,0.0,True,survival.pdf (cfit1)
+lung,cox.zph(cfit1) chisq GLOBAL,3.0051,3.0051,0.0,True,survival.pdf (cfit1)
+veteran,"cox.zph(fit0, transform='identity') chisq trt",0.00493,0.00493,0.0,True,"survival.pdf (zp0, zp1)"
+veteran,"cox.zph(fit0, transform='identity') chisq celltype",18.41391,18.41391,0.0,True,"survival.pdf (zp0, zp1)"
+veteran,"cox.zph(fit0, transform='identity') chisq karno",6.0516,6.0516,0.0,True,"survival.pdf (zp0, zp1)"
+veteran,"cox.zph(fit0, transform='identity') chisq GLOBAL",20.87086,20.87086,0.0,True,"survival.pdf (zp0, zp1)"
+veteran,"cox.zph(fit0, transform='log') chisq trt",0.215,0.215,0.0,True,"survival.pdf (zp0, zp1)"
+veteran,"cox.zph(fit0, transform='log') chisq celltype",13.586,13.586,0.0,True,"survival.pdf (zp0, zp1)"
+veteran,"cox.zph(fit0, transform='log') chisq karno",10.079,10.079,0.0,True,"survival.pdf (zp0, zp1)"
+veteran,"cox.zph(fit0, transform='log') chisq GLOBAL",21.451,21.451,0.0,True,"survival.pdf (zp0, zp1)"
+veteran,Cox concordance ~ karno + age + trt,0.7119,0.7119,0.0,True,concordance.pdf
+veteran,Cox concordance ~ karno + age + trt + celltype,0.7384,0.7384,0.0,True,concordance.pdf
+veteran,Cox concordance ~ karno + age + trt + celltype + prior,0.7359,0.7359,0.0,True,concordance.pdf
+veteran,Cox concordance ~ karno + age + trt + strata(celltype),0.6986,0.6986,0.0,True,concordance.pdf
+veteran,"KM median (95% CI), trt=1",,103 59 132,,False,no R printout at hand
+veteran,"KM median (95% CI), trt=2",,52.5 44 95,,False,no R printout at hand
+aml,"log-rank by x, chi-square",3.4,3.4,0.0,True,survival.pdf
+aml,"log-rank observed / expected, Maintained",7 / 10.69,7 / 10.69,,True,survival.pdf
+aml,"log-rank observed / expected, Nonmaintained",11 / 7.31,11 / 7.31,,True,survival.pdf
+lung,stratified log-rank (strata inst): observed events by sex,"111, 53","111, 53",,True,doublecolon.Rout.save
+lung,stratified log-rank (strata inst): chi-square,,8.5245,,False,BenchAnalyst only

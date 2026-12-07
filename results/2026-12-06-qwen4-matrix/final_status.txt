@@ -1,0 +1,12 @@
+public      ba: 42/42
+public      sb: 42/42
+public      bi: 42/42
+scrna       ba: 30/30
+scrna       sb: 30/30
+scrna       bi: 30/30
+flow+elisa  ba: 18/18
+flow+elisa  sb: 18/18
+flow+elisa  bi: 18/18
+seaad       ba: 18/18
+seaad       sb: 18/18
+seaad       bi: 18/18

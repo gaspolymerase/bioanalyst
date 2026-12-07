@@ -1,0 +1,61 @@
+set,pair,params,image,true_colocalization,pearson,manders_m1,manders_m2,threshold_how,pub_table2_Rr,pub_table2_m1
+RGM,red/green,primary,CBS001RGM,0.0,0.0067,0.704,0.6902,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),-0.42,0.45
+RGM,red/green,primary,CBS002RGM,0.1,0.1033,0.7283,0.7106,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),-0.3,0.54
+RGM,red/green,primary,CBS003RGM,0.2,0.1852,0.7359,0.7438,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),-0.14,0.63
+RGM,red/green,primary,CBS004RGM,0.3,0.2941,0.7774,0.7758,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),-0.015,0.71
+RGM,red/green,primary,CBS005RGM,0.4,0.4057,0.804,0.8085,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),0.15,0.79
+RGM,red/green,primary,CBS006RGM,0.5,0.4927,0.8381,0.8321,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),0.29,0.87
+RGM,red/green,primary,CBS007RGM,0.6,0.6025,0.8808,0.8701,"Costes, raised to 3 x background noise SD where lower (Costes gave 0.01031 / 0.003922)",0.49,0.94
+RGM,red/green,primary,CBS008RGM,0.7,0.701,0.9024,0.904,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),0.62,0.98
+RGM,red/green,primary,CBS009RGM,0.8,0.7974,0.9295,0.9363,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),0.75,1.0
+RGM,red/green,primary,CBS010RGM,0.9,0.8994,0.9679,0.9687,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),0.88,1.0
+RGM,red/green,defaults,CBS001RGM,0.0,-0.1162,0.6794,0.6644,3 x background noise SD per channel (Costes did not apply: no positive correlation between the channels (regression slope <= 0)),-0.42,0.45
+RGM,red/green,defaults,CBS002RGM,0.1,-0.0237,0.7099,0.6857,3 x background noise SD per channel (Costes did not apply: no positive correlation between the channels (regression slope <= 0)),-0.3,0.54
+RGM,red/green,defaults,CBS003RGM,0.2,0.0637,0.3461,0.005,Costes,-0.14,0.63
+RGM,red/green,defaults,CBS004RGM,0.3,0.1685,0.3152,0.16,Costes,-0.015,0.71
+RGM,red/green,defaults,CBS005RGM,0.4,0.287,0.5176,0.48,Costes,0.15,0.79
+RGM,red/green,defaults,CBS006RGM,0.5,0.3776,0.6576,0.6464,Costes,0.29,0.87
+RGM,red/green,defaults,CBS007RGM,0.6,0.5001,0.8527,0.8079,Costes,0.49,0.94
+RGM,red/green,defaults,CBS008RGM,0.7,0.619,0.8974,0.9005,"Costes, raised to 3 x background noise SD where lower (Costes gave 0.007843 / 0.01004)",0.62,0.98
+RGM,red/green,defaults,CBS009RGM,0.8,0.7344,0.928,0.9347,"Costes, raised to 3 x background noise SD where lower (Costes gave 0.01176 / 0.01642)",0.75,1.0
+RGM,red/green,defaults,CBS010RGM,0.9,0.865,0.9675,0.9679,"Costes, raised to 3 x background noise SD where lower (Costes gave 0.007843 / 0.008155)",0.88,1.0
+RBM,red/blue,primary,CBS001RBM,0.0,0.0057,0.0457,0.3574,Costes,-0.42,0.45
+RBM,red/blue,primary,CBS002RBM,0.1,0.1026,0.7286,0.7111,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),-0.3,0.54
+RBM,red/blue,primary,CBS003RBM,0.2,0.2077,0.7447,0.7533,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),-0.14,0.63
+RBM,red/blue,primary,CBS004RBM,0.3,0.2954,0.76,0.7745,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),-0.015,0.71
+RBM,red/blue,primary,CBS005RBM,0.4,0.4145,0.8186,0.8146,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),0.15,0.79
+RBM,red/blue,primary,CBS006RBM,0.5,0.4938,0.8401,0.8312,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),0.29,0.87
+RBM,red/blue,primary,CBS007RBM,0.6,0.5929,0.875,0.8651,"Costes, raised to 3 x background noise SD where lower (Costes gave 0.008557 / 0.003922)",0.49,0.94
+RBM,red/blue,primary,CBS008RBM,0.7,0.7028,0.889,0.9106,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),0.62,0.98
+RBM,red/blue,primary,CBS009RBM,0.8,0.8025,0.9367,0.9374,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),0.75,1.0
+RBM,red/blue,primary,CBS010RBM,0.9,0.9,0.9689,0.9668,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),0.88,1.0
+RBM,red/blue,defaults,CBS001RBM,0.0,-0.1125,0.6669,0.6617,3 x background noise SD per channel (Costes did not apply: no positive correlation between the channels (regression slope <= 0)),-0.42,0.45
+RBM,red/blue,defaults,CBS002RBM,0.1,-0.0242,0.7062,0.6857,3 x background noise SD per channel (Costes did not apply: no positive correlation between the channels (regression slope <= 0)),-0.3,0.54
+RBM,red/blue,defaults,CBS003RBM,0.2,0.08,0.1135,0.1082,Costes,-0.14,0.63
+RBM,red/blue,defaults,CBS004RBM,0.3,0.168,0.3427,0.112,Costes,-0.015,0.71
+RBM,red/blue,defaults,CBS005RBM,0.4,0.2953,0.4586,0.5125,Costes,0.15,0.79
+RBM,red/blue,defaults,CBS006RBM,0.5,0.3787,0.6587,0.6538,Costes,0.29,0.87
+RBM,red/blue,defaults,CBS007RBM,0.6,0.4917,0.8693,0.8569,"Costes, raised to 3 x background noise SD where lower (Costes gave 0.01901 / 0.01176)",0.49,0.94
+RBM,red/blue,defaults,CBS008RBM,0.7,0.6197,0.8778,0.9065,"Costes, raised to 3 x background noise SD where lower (Costes gave 0.01569 / 0.02092)",0.62,0.98
+RBM,red/blue,defaults,CBS009RBM,0.8,0.7402,0.9352,0.937,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),0.75,1.0
+RBM,red/blue,defaults,CBS010RBM,0.9,0.8663,0.9683,0.9664,"Costes, raised to 3 x background noise SD where lower (Costes gave 0.007843 / 0.008505)",0.88,1.0
+GBM,green/blue,primary,CBS001GBM,0.0,-0.0118,0.6907,0.6874,3 x background noise SD per channel (Costes did not apply: no positive correlation between the channels (regression slope <= 0)),-0.42,0.45
+GBM,green/blue,primary,CBS002GBM,0.1,0.1042,0.728,0.7281,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),-0.3,0.54
+GBM,green/blue,primary,CBS003GBM,0.2,0.215,0.7477,0.705,"Costes, raised to 3 x background noise SD where lower (Costes gave 0.02482 / 0.003922)",-0.14,0.63
+GBM,green/blue,primary,CBS004GBM,0.3,0.295,0.7624,0.7787,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),-0.015,0.71
+GBM,green/blue,primary,CBS005GBM,0.4,0.3914,0.8084,0.7993,"Costes, raised to 3 x background noise SD where lower (Costes gave 0.01759 / 0.003922)",0.15,0.79
+GBM,green/blue,primary,CBS006GBM,0.5,0.503,0.8425,0.8396,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),0.29,0.87
+GBM,green/blue,primary,CBS007GBM,0.6,0.5997,0.8748,0.8774,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),0.49,0.94
+GBM,green/blue,primary,CBS008GBM,0.7,0.6997,0.8896,0.9087,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),0.62,0.98
+GBM,green/blue,primary,CBS009GBM,0.8,0.7945,0.9321,0.9267,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),0.75,1.0
+GBM,green/blue,primary,CBS010GBM,0.9,0.8993,0.9687,0.9659,3 x background noise SD per channel (Costes did not apply: pixels below the thresholds stayed positively correlated down to the lowest intensities),0.88,1.0
+GBM,green/blue,defaults,CBS001GBM,0.0,-0.1308,0.6648,0.6616,3 x background noise SD per channel (Costes did not apply: no positive correlation between the channels (regression slope <= 0)),-0.42,0.45
+GBM,green/blue,defaults,CBS002GBM,0.1,-0.0226,0.7068,0.7101,3 x background noise SD per channel (Costes did not apply: no positive correlation between the channels (regression slope <= 0)),-0.3,0.54
+GBM,green/blue,defaults,CBS003GBM,0.2,0.0861,0.0204,0.2532,Costes,-0.14,0.63
+GBM,green/blue,defaults,CBS004GBM,0.3,0.172,0.2718,0.1867,Costes,-0.015,0.71
+GBM,green/blue,defaults,CBS005GBM,0.4,0.2717,0.4257,0.5062,Costes,0.15,0.79
+GBM,green/blue,defaults,CBS006GBM,0.5,0.3871,0.6617,0.6647,Costes,0.29,0.87
+GBM,green/blue,defaults,CBS007GBM,0.6,0.4984,0.8691,0.8734,"Costes, raised to 3 x background noise SD where lower (Costes gave 0.01176 / 0.01524)",0.49,0.94
+GBM,green/blue,defaults,CBS008GBM,0.7,0.6156,0.879,0.9039,"Costes, raised to 3 x background noise SD where lower (Costes gave 0.01569 / 0.01996)",0.62,0.98
+GBM,green/blue,defaults,CBS009GBM,0.8,0.732,0.9301,0.9261,"Costes, raised to 3 x background noise SD where lower (Costes gave 0.01253 / 0.007843)",0.75,1.0
+GBM,green/blue,defaults,CBS010GBM,0.9,0.8652,0.9681,0.9658,"Costes, raised to 3 x background noise SD where lower (Costes gave 0.003922 / 0.00429)",0.88,1.0

@@ -1,0 +1,1 @@
+Qwen4-35B-A3B RadixArk NVFP4 7d83fac3; vLLM 0.35.0rc1.dev271+gd865a269a; job 29212 (2026-12-04 16:12:23)

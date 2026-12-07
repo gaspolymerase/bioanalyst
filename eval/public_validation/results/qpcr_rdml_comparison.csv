@@ -1,0 +1,19 @@
+dataset,quantity,benchanalyst,published,agreement
+Vandesompele 2002 NB (n=34),geNorm ranking,GAPD|HPRT1 > SDHA > UBC > HMBS > YWHAZ > TBP > ACTB > RPL13A > B2M,HPRT1|GAPD > SDHA > UBC > HMBS > YWHAZ > TBP > ACTB > RPL13A > B2M,identical
+Vandesompele 2002 NB,"reference genes needed (V < 0.15, n >= 3)",4,4,same
+Vandesompele 2002 FIB (n=20),geNorm ranking,GAPD|HPRT1 > YWHAZ > UBC > ACTB > TBP > SDHA > RPL13A > B2M > HMBS,HPRT1|GAPD > YWHAZ > UBC > ACTB > TBP > SDHA > RPL13A > B2M > HMBS,identical
+Vandesompele 2002 FIB,"reference genes needed (V < 0.15, n >= 3)",3,3,same
+Vandesompele 2002 LEU (n=13),geNorm ranking,UBC|YWHAZ > B2M > GAPD > RPL13A > TBP > SDHA > HPRT1 > HMBS > ACTB,UBC|YWHAZ > B2M > GAPD > RPL13A > TBP > SDHA > HPRT1 > HMBS > ACTB,identical
+Vandesompele 2002 LEU,"reference genes needed (V < 0.15, n >= 3)",3,3,same
+Vandesompele 2002 BM (n=9),geNorm ranking,RPL13A|UBC > YWHAZ > HPRT1 > GAPD > SDHA > TBP > HMBS > B2M > ACTB,UBC|RPL13A > YWHAZ > HPRT1 > GAPD > SDHA > TBP > HMBS > B2M > ACTB,identical
+Vandesompele 2002 BM,"reference genes needed (V < 0.15, n >= 3)",3,3,same
+Vandesompele 2002 POOL (n=9),geNorm ranking,GAPD|SDHA > HMBS > HPRT1 > TBP > UBC > RPL13A > YWHAZ > ACTB > B2M,SDHA|GAPD > HMBS > HPRT1 > TBP > UBC > RPL13A > YWHAZ > ACTB > B2M,identical
+Vandesompele 2002 POOL,"reference genes needed (V < 0.15, n >= 3)",5,5,same
+"Andersen 2004 Colon (40 samples, 13 genes)",NormFinder stability (max |difference|),5.0e-08,NormqPCR vignette values,same ranking
+"Andersen 2004 Bladder (28 samples, 14 genes)",NormFinder stability (max |difference|),4.0e-08,NormqPCR vignette values,same ranking
+Andersen 2004 Bladder,NormFinder best pair,HSPCB + RPS13,HSPCB + RPS13 (Fig. 1),same
+"StepOne RDML 1.0 (RNase P, 5-point series)",efficiency %,93.91,93.91181,0.002 points
+StepOne RDML 1.0,"unknown quantities, 6 wells (max rel. diff.)",0.01%,instrument's per-well quantity,median 0.01%
+"RDML-tools melting curves, test_mca_1_raw_data.rdml (40 wells)",main peak Tm (median |difference| / 95th pct),0.29 / 0.46 degC,rdmlpython meltcurve analysis (peak at the expected Tm),98% within 0.5 degC; main peak elsewhere in 9
+"Bio-Rad CFX export, zebrafish (Zenodo 8313356)",parsed wells / targets,"54 / ef1a, vtg1","54 wells, vtg1 + ef1a","parsed (empty Target column, genes in 'Gene')"
+"Bio-Rad CFX export, zebrafish",vtg1 EE2 vs DMSO fold change (ef1a),7208 (95% CI 153.677-338033.182),vtg1 induction by EE2 (qualitative),direction

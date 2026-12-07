@@ -1,0 +1,37 @@
+{
+ "lysozyme and pepsin": {
+  "slope": 0.999623,
+  "intercept": 0.139048,
+  "r2": 0.997245306430024,
+  "lloq_recovery_rule": 0.125,
+  "uloq": 2.0,
+  "standards_outside_80_120": [
+   0.025
+  ],
+  "outlier_wells_proposed": [
+   "B10",
+   "C12",
+   "E4",
+   "E5",
+   "E6",
+   "G12"
+  ],
+  "n_samples_compared": 10,
+  "max_rel_diff": 0.00039999999999995595,
+  "median_rel_diff": 0.00010907262289966413
+ },
+ "albumin and amylase": {
+  "slope": 0.845429,
+  "intercept": 0.125846,
+  "r2": 0.994610753907694,
+  "lloq_recovery_rule": 0.125,
+  "uloq": 2.0,
+  "standards_outside_80_120": [
+   0.025
+  ],
+  "outlier_wells_proposed": null,
+  "n_samples_compared": 12,
+  "max_rel_diff": 0.2829817475728158,
+  "median_rel_diff": 0.21471764444355446
+ }
+}

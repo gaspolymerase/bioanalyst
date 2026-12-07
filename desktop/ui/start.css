@@ -1,0 +1,90 @@
+/* Starting an analysis, option A (redesign 4A): one short sheet over the New analysis page (start.js), and the
+   question in the run's header. Monochrome, the app's tokens; group dots use the sample palette. */
+.ss-dialog { border: 0; padding: 0; background: transparent; color: var(--color-ink); max-width: none; max-height: none;
+  width: min(520px, calc(100vw - 32px)); overflow: visible; }
+.ss-dialog::backdrop { background: rgb(0 0 0 / .28); }
+.ss-card { background: var(--color-surface); border-radius: var(--radius-pane); box-shadow: var(--shadow-pop); padding: 20px; display: flex;
+  flex-direction: column; gap: 14px; font-size: 14px; max-height: calc(100vh - 48px); overflow: auto; margin: 0; }
+.ss-top { display: flex; align-items: flex-start; gap: 8px; }
+.ss-line { flex: 1; margin: 0; font-size: 13px; color: var(--color-muted); display: flex; align-items: center; gap: 8px; }
+.ss-close { margin: -6px -8px 0 0; }
+.ss-card h2 { font-size: 19px; font-weight: 600; letter-spacing: -.01em; margin: 0; }
+.ss-groups { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: -4px; font-size: 13px; }
+.ss-group { display: inline-flex; align-items: center; gap: 2px; }
+.ss-group .sdot { margin-right: 6px; }
+.ss-group .hint { margin-left: 6px; font-size: 12px; }
+.ss-opts { display: flex; flex-direction: column; gap: 6px; }
+.ss-opt { text-align: left; font: inherit; color: var(--color-ink); cursor: pointer; padding: 10px 12px; border-radius: var(--radius-pane);
+  border: 0; background: var(--color-fill); line-height: 1.4; min-height: 42px; }
+.ss-opt:hover { background: var(--color-sand-200); }
+.ss-opt.on { background: var(--color-surface); box-shadow: 0 0 0 1.5px var(--strand); font-weight: 500; }
+.ss-opt:focus-visible { outline: none; box-shadow: 0 0 0 2.5px var(--color-ink); }   /* focus follows the choice */
+.ss-own { display: block; border-radius: var(--radius-pane); border: 1px dashed var(--color-hairline); padding: 2px 12px; }
+.ss-own.on { border: 1.5px solid var(--strand); }
+.ss-own textarea { width: 100%; border: 0; resize: none; background: transparent; padding: 8px 0; font: inherit; outline: none;
+  min-height: 38px; color: var(--color-ink); }
+.ss-own textarea::placeholder { color: var(--color-muted); }
+.ss-sub { font-size: 13px; font-weight: 600; color: var(--color-ink); margin-top: 4px; }
+.ss-wfs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -6px; }
+.ss-wf { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: var(--radius-control); border: 0;
+  background: var(--color-fill); color: var(--color-ink); font: inherit; font-size: 13px; cursor: pointer; }
+.ss-wf:hover { background: var(--color-sand-200); }
+.ss-wf.other { color: var(--color-muted); }
+.ss-wf.on { background: var(--strand-soft); color: var(--color-ink); }
+.ss-note { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-size: 13px; color: var(--color-ink-soft); }
+.ss-note .ic { margin-top: 2px; }
+.ss-detail { margin: -4px 0 0; font-size: 12px; }
+.ss-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 4px; }
+.ss-skip { border: 0; background: none; padding: 0; font: inherit; color: var(--color-muted); cursor: pointer; min-height: 36px; }
+.ss-skip:hover { color: var(--color-ink); text-decoration: underline; }
+.ss-foot .btn.primary { min-width: 96px; justify-content: center; }
+
+/* a workflow chip's question and figure page (hover or focus), and "Save this setup as a workflow" */
+.ss-wf-new { font-weight: 600; margin-left: -2px; }
+.ss-wf-info { display: grid; grid-template-rows: repeat(3, 20px); align-content: start; gap: 2px; margin-top: -4px; padding: 9px 12px;
+  border-radius: var(--radius-pane); background: var(--color-recess); font-size: 13px; line-height: 20px; height: 82px; overflow: hidden; }
+.ss-wf-info > .ss-wf-head, .ss-wf-info > .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.ss-wf-head .hint { font-size: 13px; }
+.ss-wf-line { display: flex; align-items: center; gap: 6px; color: var(--color-ink-soft); min-width: 0; }
+.ss-wf-line > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ss-wf-line .ic { flex: none; color: var(--color-muted); }
+.ss-grow { flex: 1; }
+.ss-foot .ss-save-btn { gap: 6px; }
+.ss-save { display: grid; gap: 10px; padding: 14px; border-radius: var(--radius-pane); border: 1.5px solid var(--color-ink); background: var(--color-surface); }
+.ss-save-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ss-save-head b { font-size: 14px; font-weight: 600; }
+.ss-save-field { display: grid; gap: 4px; font-size: 12px; color: var(--color-muted); }
+.ss-save-field input { min-height: 36px; font-size: 14px; }
+.ss-save-what { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: 13px; color: var(--color-ink-soft); }
+.ss-save-what li { display: flex; align-items: flex-start; gap: 8px; }
+.ss-save-what .ic { margin-top: 3px; flex: none; color: var(--color-muted); }
+.ss-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--color-ink); cursor: pointer; }
+.ss-check input { accent-color: var(--color-ink); width: 16px; height: 16px; margin: 0; }
+.ss-save-foot { display: flex; justify-content: flex-end; gap: 6px; }
+.ss-saved { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px; border-radius: var(--radius-pane); background: var(--color-recess);
+  font-size: 13px; color: var(--color-ink); }
+.ss-saved .ic { margin-top: 2px; flex: none; }
+
+/* the question in the run's header */
+.run-focus { display: flex; align-items: flex-start; gap: 6px; margin-top: 4px; font-size: 14px; color: var(--color-ink-soft);
+  max-width: 70ch; }
+.run-focus .ic { margin-top: 3px; flex: none; color: var(--color-muted); }
+.run-focus a { color: inherit; }
+.run-focus-wf { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; font-size: 12px; color: var(--color-muted);
+  white-space: nowrap; }
+.run-focus-wf .ic { margin-top: 0; }
+
+@media (max-width: 620px) {
+  .ss-card { padding: 16px; gap: 12px; }
+  .ss-card h2 { font-size: 16px; }
+  .ss-foot { flex-wrap: wrap; }
+  .ss-foot .ss-grow { display: none; }
+  .ss-foot .ss-save-btn { order: 3; flex: 1 1 100%; justify-content: center; }
+}
+
+/* Auto mode on the start sheet (start_auto.js) */
+.ss-auto { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.45; color: var(--ink-2); border: 1px solid var(--rule); border-radius: 6px; cursor: pointer; }
+.ss-auto.on { border-color: var(--strand); background: var(--wash); color: var(--ink); }
+.ss-auto input { margin: 2px 0 0; width: 16px; height: 16px; accent-color: var(--action); }
+.ss-auto span { display: inline; }
+.ss-auto svg { vertical-align: -2px; margin-right: 4px; }

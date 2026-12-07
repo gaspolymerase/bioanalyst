@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BenchAnalyst exploratory results</title>
+<!--
+  A3 landscape (420 x 297 mm), printed beside the poster. Build: .venv/bin/python docs/poster/make_extra.py, then
+  uv run --no-project --with playwright --with pillow python docs/poster/build.py --extra   (extra.pdf, gitignored)
+  Charts are inlined at build time; every placeholder in double braces is filled from extra_values.json, which
+  make_extra.py writes from the result files. A section whose chart does not exist yet is left out.
+-->
+<style>
+@font-face { font-family: "Instrument Sans"; src: url("../../desktop/ui/fonts/InstrumentSans-latin.woff2") format("woff2"); font-weight: 400 700; }
+@font-face { font-family: "Instrument Sans"; src: url("../../desktop/ui/fonts/InstrumentSans-latin-ext.woff2") format("woff2"); font-weight: 400 700; unicode-range: U+0100-024F, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Source Serif 4"; src: url("../../desktop/ui/fonts/SourceSerif4-latin.woff2") format("woff2"); font-weight: 200 900; }
+
+@page { size: 420mm 297mm; margin: 0; }
+:root {
+  --paper: #ffffff; --panel: #f2f5f9; --rule: #d8dee7;
+  --ink: #102A4C; --ink-2: #4A5D78; --ba: #2a78d6; --wait-bg: #fff4d6; --wait: #7a5600;
+  --font-ui: "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-head: "Optima", var(--font-ui);
+  --font-claim: "Source Serif 4", Georgia, serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--paper); }
+body { width: 420mm; height: 297mm; overflow: hidden; font-family: var(--font-ui); color: var(--ink);
+       font-size: 11.5pt; line-height: 1.34; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.sheet { padding: 13mm 15mm 11mm; height: 100%; display: flex; flex-direction: column; gap: 7mm; }
+header { display: grid; grid-template-columns: 19mm 1fr auto; gap: 6mm; align-items: center;
+         border-bottom: 1.1mm solid var(--ink); padding-bottom: 5mm; }
+header img { width: 19mm; height: 19mm; }
+h1 { font-family: var(--font-head); font-size: 30pt; line-height: 1; margin: 0 0 1.5mm; letter-spacing: -0.01em; }
+.sub { font-family: var(--font-claim); font-size: 14pt; margin: 0; color: var(--ink); }
+.tag { background: var(--wait-bg); color: var(--wait); font-weight: 600; border-radius: 2mm; padding: 2mm 4mm;
+       font-size: 11pt; max-width: 95mm; }
+main { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10mm; min-height: 0; }
+main.two { grid-template-columns: 1.35fr 1fr; grid-auto-flow: row; }
+section { display: flex; flex-direction: column; gap: 3mm; min-height: 0; }
+h2 { font-family: var(--font-head); font-size: 18pt; margin: 0; }
+.lede { margin: 0; font-size: 12.5pt; max-width: 175mm; }
+.chart-svg { width: 100%; height: auto; max-height: 150mm; }
+ul { margin: 0; padding-left: 5mm; max-width: 185mm; }
+li { margin: 0 0 1.4mm; }
+table.pub { border-collapse: collapse; width: 100%; font-size: 9.5pt; font-variant-numeric: tabular-nums; }
+table.pub th, table.pub td { text-align: left; padding: 0.55mm 2mm 0.55mm 0; border-bottom: 0.3mm solid var(--rule); vertical-align: top; }
+table.pub thead th { font-size: 9.5pt; color: var(--ink-2); font-weight: 600; border-bottom: 0.5mm solid var(--ink); }
+table.pub tbody th { font-weight: 600; }
+table.pub tbody th span { display: block; line-height: 1.15; font-weight: 400; color: var(--ink-2); font-size: 8.5pt; }
+table.pub td.ba { color: var(--ba); font-weight: 600; }
+main.two { grid-template-columns: 1.08fr 1fr; grid-auto-flow: column; }
+main.two .chart-svg { max-height: 118mm; }
+.note { color: var(--ink-2); font-size: 10.5pt; margin: 0; max-width: 185mm; }
+footer { color: var(--ink-2); font-size: 9.5pt; border-top: 0.4mm solid var(--rule); padding-top: 2.5mm; }
+</style>
+</head>
+<body>
+<div class="sheet">
+<header>
+  <img src="../../desktop/ui/brand/benchanalyst-icon.svg" alt="">
+  <div>
+    <h1>BenchAnalyst: exploratory results</h1>
+    <p class="sub">Run after the poster went to print. The poster's registered tests (on Qwen3.6) are unchanged;
+      BenchAnalyst now runs on Qwen4-35B-A3B, as good on naming and able to read images.</p>
+  </div>
+  <div class="tag">Exploratory: development data, not registered tests. Read beside the registered rounds.</div>
+</header>
+
+<main>
+<section data-chart="fig_extra_model.svg">
+  <h2>Does a newer local model help? Not on cell-type naming</h2>
+  <p class="lede">The same BenchAnalyst code (eval-v1.8-rc1), the same seeds and settings, with Qwen4-35B-A3B in place
+    of Qwen3.6-35B-A3B: 3 runs on each of the {{model.n_sets}} scRNA datasets used so far (rounds 1 to 3).</p>
+  <img class="chart" src="fig_extra_model.svg" alt="Qwen4 vs Qwen3.6 ARI per dataset, and the mean ARI per round with Claude Code">
+  <ul>
+    <li>Mean ARI over the {{model.n_sets}} sets: Qwen4 <b>{{model.all.BA}}</b>, Qwen3.6 <b>{{model.all.SB}}</b>; Claude Code {{model.all.CC}}.</li>
+    <li>Qwen4 better by more than 0.02 on {{model.better}} sets and worse on {{model.worse}}; one-sided Wilcoxon (Qwen4 &gt; Qwen3.6) p = {{model.p}}.</li>
+    <li>{{model.reading}}</li>
+  </ul>
+  <p class="note">Round 3's sets were fresh for eval-v1.8-rc1 in the registered round; they had been seen when this was run, but no code changed.
+    Claude Code: its runs from the registered rounds on the same sets. Source: eval/results/2026-12-04-qwen4-devcheck/, PROTOCOL.md.</p>
+</section>
+<section data-value="public">
+  <h2>Public tasks, method named: both match the reference</h2>
+  <p class="lede">14 public datasets with a published, vendor or true value; the sheet names the method. Three runs
+    each (one number per run): BenchAnalyst (eval-v1.8-rc1, Qwen4) and Claude Code.</p>
+  {{public.table_html}}
+  <ul>
+    <li>Finished: BenchAnalyst {{public.fin_ba}} of {{public.n_ba}} runs (&dagger; 80-turn limit, tables written), Claude Code
+      {{public.fin_cc}} of {{public.n_cc}}; median {{public.min_ba}} vs {{public.min_cc}} min per run. BenchAnalyst's misses: 2 of 3 blot runs placed
+      the total-protein lanes by hand, one lane off (a guard is being added). Claude Code is closer on multiplex and calcium.</li>
+    <li>With the method named, systems tie: this does not test judgement. The next comparison plants problems and gives only the question.</li>
+  </ul>
+  <p class="note">Development data for both arms: these datasets were used to build BenchAnalyst's modules, and some
+    published values may be known to Claude Code's model. Source: eval/PUBLIC-AGENT-2.md; eval/results/2026-12-05-public-agent-v18/.</p>
+</section>
+</main>
+
+<footer>BenchAnalyst · Haoxuan Tang · CS 2680, Harvard University · {{date}} · Every number on this sheet is read from the result files by docs/poster/make_extra.py.</footer>
+</div>
+</body>
+</html>

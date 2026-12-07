@@ -1,0 +1,11 @@
+# Qwen3.8-27B (dense, NVFP4) on one RTX PRO 4500 (32 GB) with vLLM 0.31.0: the flags deploy/ca5090/serve.sh used for
+# this model on the RTX 5090 (model choice), with --max-num-seqs 32 as the 4500 needs (flags-qwen3.6.txt). No vision
+# tower; its MTP head as a lossless draft (2 tokens). 131,072 tokens max, as the Qwen3.6 arm: BenchAnalyst compacts its
+# history by the previous prompt's size, so one large tool result can take a prompt past 65,536 + 16,384 within a turn
+# (the 5090's 98,304 failed the first held-out run at 81,921 input tokens). One 131k request needs ~4.6 GiB of KV; the
+# 4500 leaves 5.45 GiB at 0.90. The course's serve.sh sets the model, --served-model-name (cs2680-model), --host,
+# --port and --api-key.
+--max-model-len 131072 --gpu-memory-utilization 0.90 --kv-cache-dtype fp8 --mamba-ssm-cache-dtype bfloat16
+--enable-prefix-caching --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder
+--language-model-only --max-num-seqs 32
+--speculative-config '{"method":"qwen3_5_mtp","num_speculative_tokens":2}'

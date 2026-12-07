@@ -1,0 +1,8 @@
+{
+ "model": "standard",
+ "turns": 30,
+ "finished": true,
+ "wall_s": 139.0,
+ "prompt_tokens": 487849,
+ "completion_tokens": 24721
+}

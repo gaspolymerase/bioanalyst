@@ -1,0 +1,98 @@
+/* Status lights and alerts (status.js, attention.js). Tokens only (DESIGN-SYSTEM-2 "Colour"): --strand is live work,
+   --sig-warn needs the scientist, --sig-ok a finished run not yet opened, --sig-block a run that stopped.
+   The shapes differ as well as the colours: a breathing dot, a breathing ring, a bullseye, a check, a square. With
+   prefers-reduced-motion the shapes stay and nothing moves. --sl-phase (set by status.js) puts every light on one clock. */
+
+.sl { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 14px; height: 14px; vertical-align: -2px; }
+.sl::before, .sl::after { content: ""; position: absolute; left: 50%; top: 50%; box-sizing: border-box; border-radius: 50%;
+  width: 8px; height: 8px; margin: -4px 0 0 -4px; }
+.sl::after { content: none; }
+
+/* running: a filled cerulean dot breathing in opacity and scale, with a soft halo, 2.4 s */
+.sl-running::before { background: var(--strand);
+  animation: sl-breathe 2.4s ease-in-out infinite; animation-delay: var(--sl-phase, 0ms); }
+@keyframes sl-breathe {
+  0%, 100% { opacity: .5; transform: scale(.78); box-shadow: 0 0 0 0 color-mix(in srgb, var(--strand) 0%, transparent); }
+  50% { opacity: 1; transform: scale(1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--strand) 24%, transparent); }
+}
+
+/* queued: a hollow ring, breathing slower (3.6 s), no halo: waiting its turn, not working yet */
+.sl-queued::before { border: 1.5px solid var(--strand);
+  animation: sl-breathe-ring 3.6s ease-in-out infinite; animation-delay: var(--sl-phase, 0ms); }
+@keyframes sl-breathe-ring { 0%, 100% { opacity: .4; transform: scale(.82); } 50% { opacity: 1; transform: scale(1); } }
+
+/* needs your answer: an amber dot inside a ring (a bullseye). The dot holds still; the ring ripples outward and comes
+   back every 2 s: a call for attention, not the rhythm of work */
+.sl-input::before { width: 6px; height: 6px; margin: -3px 0 0 -3px; background: var(--sig-warn); }
+.sl-input::after { content: ""; width: 12px; height: 12px; margin: -6px 0 0 -6px; border: 1.5px solid var(--sig-warn);
+  animation: sl-attn 2s cubic-bezier(.25, .6, .35, 1) infinite; animation-delay: var(--sl-phase, 0ms); }
+@keyframes sl-attn {
+  0% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.7); opacity: 0; }
+  51% { transform: scale(.85); opacity: 0; }
+  75%, 100% { transform: scale(1); opacity: 1; }
+}
+
+/* finished, not opened yet: a small static check */
+.sl-done svg { width: 12px; height: 12px; fill: none; stroke: var(--sig-ok); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.sl-done::before { content: none; }
+
+/* stopped with an error: a filled square; stopped before it finished: a hollow one (both static) */
+.sl-error::before, .sl-stopped::before { width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 2px; }
+.sl-error::before { background: var(--sig-block); }
+.sl-stopped::before { border: 1.5px solid var(--sig-block); }
+
+/* a light that changed state since the last redraw fades in once (redraws of the same state change nothing) */
+.sl.sl-enter { animation: sl-in .32s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes sl-in { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sl::before, .sl::after, .sl.sl-enter { animation: none !important; }
+  .sl-running::before { box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--strand) 24%, transparent); }   /* the halo, still */
+}
+
+/* where the lights sit */
+.an-row .sl { margin-right: -2px; }
+.ahead h1 .sl { margin-left: 8px; vertical-align: 1px; }
+.st .sl { width: 12px; height: 12px; }
+.st .sl-done svg { width: 11px; height: 11px; }
+
+/* the count of analyses that need an answer, on a group header (the Inbox, a project) */
+.sl-count { flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: inline-flex; align-items: center;
+  justify-content: center; font-size: 11px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums;
+  color: var(--sig-warn); background: color-mix(in srgb, var(--sig-warn) 14%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sig-warn) 30%, transparent); }
+.shell.rail .proj-row { position: relative; }
+.shell.rail .proj-row .sl-count { position: absolute; top: 1px; right: 9px; min-width: 15px; height: 15px; padding: 0 3px; font-size: 10px; }
+.shell.rail .proj-row .sl { position: absolute; top: 2px; right: 10px; }
+
+/* ------------------------------------------------------------ the alerts: a quiet stack at the top right */
+.al-stack { position: fixed; top: 12px; right: 16px; z-index: 30; display: flex; flex-direction: column; gap: 8px;
+  width: min(360px, calc(100vw - 32px)); pointer-events: none; }
+.al-item { pointer-events: auto; display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 10px; align-items: start;
+  padding: 10px 8px 10px 12px; background: var(--surface); color: var(--ink); border: 1px solid var(--rule);
+  border-radius: var(--radius-pane); box-shadow: var(--shadow-pop); font-size: 13px; line-height: 1.45;
+  animation: al-in .22s cubic-bezier(.2, .7, .3, 1); transition: opacity .16s ease, transform .16s ease; }
+.al-item .sl { margin-top: 2px; }
+.al-input { box-shadow: inset 2px 0 0 var(--sig-warn), var(--shadow-pop); }
+.al-error, .al-stopped { box-shadow: inset 2px 0 0 var(--sig-block), var(--shadow-pop); }
+.al-text { min-width: 0; overflow-wrap: anywhere; padding-top: 1px; }
+.al-text b { font-weight: 600; }
+.al-acts { display: flex; align-items: center; gap: 2px; margin-top: -3px; }
+.al-acts .btn.small { min-height: 26px; padding: 0 10px; font-size: 12px; }
+.al-ask { grid-template-columns: 14px minmax(0, 1fr); }
+.al-ask .al-acts-wide { grid-column: 2; gap: 6px; margin-top: 2px; }
+.al-bell { color: var(--ink-2); display: inline-flex; margin-top: 2px; }
+.al-item.leaving { opacity: 0; transform: translateX(8px); }
+@keyframes al-in { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .al-item { animation: none; transition: none; } }
+@media (max-width: 620px) { .al-stack { top: 8px; right: 8px; left: 8px; width: auto; } }
+
+/* Settings › Notifications: what each choice does */
+.al-modes { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 10px 4px 0; font-size: 13px;
+  color: var(--ink-2); line-height: 1.45; }
+.al-modes dt { font-weight: 600; color: var(--ink); }
+.al-modes dd { margin: 0; }
+@media (max-width: 620px) { .al-modes { grid-template-columns: 1fr; } .al-modes dd { margin-bottom: 6px; } }
+.seg button[data-notify-mode]:disabled { opacity: .45; cursor: not-allowed; }

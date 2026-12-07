@@ -1,0 +1,90 @@
+/* Custom analysis steps (customstep.js): the review card, the "custom" badge, the read-only code view and the
+   approval dialog. Monochrome like the rest of the chrome (REDESIGN.md §5): "not validated" is said in words and with
+   the badge, never by colour alone. */
+.cs-badge { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: var(--radius-control); border: 1px solid var(--color-ink-soft); color: var(--color-ink);
+  background: var(--color-surface); vertical-align: middle; white-space: nowrap; }
+.cs-muted { color: var(--color-muted); font-weight: 400; }
+.cs-purpose { margin: 6px 0; font-size: 14px; line-height: 1.5; color: var(--color-ink); }
+
+/* the review card */
+.cs-review .who { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* code beside the dry run when the card is wide enough for both, else the code first, full width */
+.cs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 540px), 1fr)); gap: 18px; margin-top: 10px; }
+.cs-col h3 { font-size: 13px; font-weight: 600; margin: 14px 0 6px; }
+.cs-col h3:first-child { margin-top: 0; }
+.cs-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px;
+  border-top: 1px solid var(--color-sand-200); }
+.cs-revise, .cs-reject { display: grid; gap: 6px; margin-top: 10px; font-size: 13px; }
+.cs-revise textarea, .cs-reject input { font: inherit; padding: 8px 10px; border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-ink); }
+.cs-revise .row, .cs-reject .row { display: flex; gap: 8px; }
+.cs-callout { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; margin: 0 0 10px; border-radius: var(--radius-pane);
+  background: var(--color-recess); border-left: 3px solid var(--color-ink); font-size: 13px; line-height: 1.45; }
+.cs-sandbox { font-size: 12px; color: var(--color-ink-soft); margin: 12px 0 0; line-height: 1.5; }
+.cs-sandbox .ic { display: inline-block; vertical-align: -2px; }
+
+/* code, read-only */
+.cs-codewrap { border: 1px solid var(--color-sand-200); border-radius: var(--radius-pane); overflow: hidden; background: var(--color-recess); }
+.cs-codehead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 12px;
+  font-size: 12px; font-weight: 600; border-bottom: 1px solid var(--color-sand-200); background: var(--color-surface); }
+/* no ligatures: code is shown exactly as written (Geist Mono would draw != as one glyph) */
+.cs-code { margin: 0; padding: 10px 12px; max-height: 420px; overflow: auto; font: 11.5px/1.55 var(--font-mono);
+  color: var(--color-ink); white-space: pre; tab-size: 4; background: var(--color-recess);
+  font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+.cs-review .cs-code { max-height: 300px; }
+.cs-code:focus { outline: 2px solid var(--action); outline-offset: -2px; }
+.cs-ln { display: inline-block; width: 2.6em; margin-right: 10px; text-align: right; color: var(--color-muted);
+  user-select: none; -webkit-user-select: none; }
+.cs-inputs { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: 13px; }
+.cs-inputs li { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+
+/* dry-run outputs */
+.cs-fig { margin: 0 0 12px; border: 1px solid var(--color-sand-200); border-radius: var(--radius-pane); padding: 8px; background: #fff; }
+.cs-fig img { width: 100%; display: block; }
+.cs-fig figcaption { font-size: 11px; color: #555; margin-top: 4px; }
+.cs-table { margin: 0 0 12px; }
+.cs-cap { font-size: 12px; margin-bottom: 4px; }
+.cs-scroll { overflow: auto; max-height: 300px; border: 1px solid var(--color-sand-200); border-radius: var(--radius-control); }
+.cs-table table, .cs-nums { border-collapse: collapse; font-size: 12px; width: 100%; }
+.cs-table th, .cs-table td { padding: 3px 8px; border-bottom: 1px solid var(--color-fill); text-align: right; white-space: nowrap;
+  font-variant-numeric: tabular-nums; }
+.cs-table th { position: sticky; top: 0; background: var(--color-surface); font-weight: 600; }
+.cs-table th:first-child, .cs-table td:first-child { text-align: left; }
+.cs-table tr.cs-flagged td { font-weight: 600; background: var(--color-recess); }
+.cs-table tr.cs-flagged td:first-child { box-shadow: inset 3px 0 0 var(--color-ink); }
+.cs-flag { display: inline-flex; align-items: center; gap: 4px; }
+.cs-nums th, .cs-nums td { text-align: left; padding: 3px 8px 3px 0; border-bottom: 1px solid var(--color-fill); vertical-align: top;
+  font-variant-numeric: tabular-nums; }
+.cs-nums th { font-weight: 500; white-space: nowrap; }
+.cs-kv { margin-right: 10px; white-space: nowrap; }
+.cs-details { margin-top: 8px; font-size: 12px; }
+.cs-details summary { cursor: pointer; color: var(--color-ink-soft); }
+.cs-out { margin: 6px 0 0; padding: 8px 10px; max-height: 200px; overflow: auto; font: 11px/1.5 var(--font-mono); background: var(--color-recess);
+  border-radius: var(--radius-control); white-space: pre-wrap; }
+
+/* the Analysis stage: badge on the step card, the code drawer */
+.step-card[data-custom] { cursor: pointer; }
+.step-card[data-custom]:hover { border-color: var(--color-ink-soft); }
+.step-card[data-custom]:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+.step-card .cs-badge { position: absolute; top: 10px; right: 10px; z-index: 1; }
+.cs-drawer { width: min(760px, 96vw); }
+.cs-drawer .drawer-head b { display: inline-flex; align-items: center; gap: 8px; }
+.cs-drawer h3 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; }
+.cs-attempts { padding-left: 18px; font-size: 12px; }
+
+/* a value's provenance (inspector) and the report's citations of custom values */
+.cs-prov { margin: 10px 0 14px; padding: 10px; border: 1px solid var(--color-sand-200); border-radius: var(--radius-pane); font-size: 13px; }
+.cs-prov p { margin: 0 0 8px; line-height: 1.45; }
+.cs-prov .cs-code { max-height: 260px; font-size: 11px; }
+button.cite.custom { border-bottom-style: dashed; }
+.cs-wf-hint { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.wfe-dialog.cs-approve { width: min(760px, calc(100vw - 32px)); }
+.cs-approve h3 { margin: 6px 0 0; font-size: 14px; color: var(--color-ink); }
+
+/* the approval card of an extra Python package (package_card.js) */
+.pkg-review .pkg-reason { margin: 6px 0; line-height: 1.45; }
+.pkg-facts { display: grid; gap: 4px; margin: 8px 0; font-size: 13px; }
+.pkg-facts > div { display: grid; grid-template-columns: 110px 1fr; gap: 8px; }
+.pkg-facts dt { color: var(--ink-2); }
+.pkg-facts dd { margin: 0; overflow-wrap: anywhere; }
+.pkg-warn { display: flex; gap: 6px; align-items: flex-start; color: var(--sig-warn); font-size: 13px; }

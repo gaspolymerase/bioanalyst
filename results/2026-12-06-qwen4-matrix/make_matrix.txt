@@ -1,0 +1,57 @@
+<repo>/docs/poster/fig_matrix.svg
+row                                opp     BA    other   diff  incomplete  tasks
+Flow cytometry (HSCT gating)       SB   0.756  0.189  +0.567  SB 1/3             1/1
+scRNA-seq (cell types, 10 sets)    SB   0.484  0.547  -0.063  BA 29/30 · SB 29/30 10/10
+Bulk RNA-seq (DE genes)            SB   0.659  0.476  +0.183  SB 2/3             1/1
+Proteomics (HYE mix)               SB   0.642  0.955  -0.313  BA 2/3             1/1
+ELISA (5 plates)                   SB   0.839  0.962  -0.123  BA 13/15           5/5
+BCA protein assay                  SB   1.000  1.000  +0.000                     1/1
+Dose-response IC50                 SB   0.999  0.979  +0.021                     1/1
+Dual luciferase                    SB   0.928  0.935  -0.007                     1/1
+Multiplex immunoassay              SB   0.378  0.404  -0.025  SB 2/3             1/1
+qPCR, ddCt                         SB   1.000  1.000  -0.000                     1/1
+qPCR, fold change                  SB   0.993  0.993  -0.000                     1/1
+Western blot                       SB   0.908  0.324  +0.584  SB 1/3             1/1
+DNA gel sizing                     SB   0.979  0.000  +0.979  SB 0/3             1/1
+Brightfield IHC (NeuN, 6 donors)   SB   0.667  0.346  +0.321  SB 16/18           6/6
+3-D nuclei                         SB   1.000  1.000  +0.000                     1/1
+Calcium imaging                    SB   0.222  0.000  +0.222  SB 0/3             1/1
+IF translocation*                  SB   0.790  0.692  +0.098                     1/1
+Survival analysis                  SB   1.000  0.750  +0.250                     1/1
+Flow cytometry (HSCT gating)       BI   0.756  0.485  +0.272  BI 2/3             1/1
+scRNA-seq (cell types, 10 sets)    BI   0.484  0.023  +0.462  BA 29/30 · BI 1/30 10/10
+Bulk RNA-seq (DE genes)            BI   0.659  0.801  -0.142                     1/1
+Proteomics (HYE mix)               BI   0.642  0.968  -0.326  BA 2/3             1/1
+ELISA (5 plates)                   BI   0.839  0.701  +0.138  BA 13/15 · BI 11/15 5/5
+BCA protein assay                  BI   1.000  1.000  +0.000                     1/1
+Dose-response IC50                 BI   0.999  0.995  +0.004                     1/1
+Dual luciferase                    BI   0.928  1.000  -0.072                     1/1
+Multiplex immunoassay              BI   0.378  0.000  +0.378  BI 0/3             1/1
+qPCR, ddCt                         BI   1.000  1.000  -0.000                     1/1
+qPCR, fold change                  BI   0.993  0.993  -0.000                     1/1
+Western blot                       BI   0.908  0.525  +0.383  BI 2/3             1/1
+DNA gel sizing                     BI   0.979  0.000  +0.979  BI 0/3             1/1
+Brightfield IHC (NeuN, 6 donors)   BI   0.667  0.228  +0.439  BI 12/18           6/6
+3-D nuclei                         BI   1.000  1.000  +0.000                     1/1
+Calcium imaging                    BI   0.222  0.044  +0.178  BI 1/3             1/1
+IF translocation*                  BI   0.790  0.829  -0.039                     1/1
+Survival analysis                  BI   1.000  1.000  +0.000                     1/1
+Flow cytometry (HSCT gating)       CC   0.756  0.972  -0.215                     1/1
+scRNA-seq (cell types, 10 sets)    CC   0.484  0.631  -0.147  BA 29/30           10/10
+Bulk RNA-seq (DE genes)            CC   0.659  0.756  -0.097                     1/1
+Proteomics (HYE mix)               CC   0.642  0.967  -0.325  BA 2/3             1/1
+ELISA (5 plates)                   CC   0.839  0.902  -0.063  BA 13/15 · CC 14/15 5/5
+BCA protein assay                  CC   1.000  1.000  +0.000                     1/1
+Dose-response IC50                 CC   0.999  0.999  +0.000                     1/1
+Dual luciferase                    CC   0.928  0.928  +0.000                     1/1
+Multiplex immunoassay              CC   0.378  0.971  -0.592                     1/1
+qPCR, ddCt                         CC   1.000  1.000  -0.000                     1/1
+qPCR, fold change                  CC   0.993  0.993  -0.000                     1/1
+Western blot                       CC   0.908  0.644  +0.264  CC 2/3             1/1
+DNA gel sizing                     CC   0.979  0.976  +0.003                     1/1
+Brightfield IHC (NeuN, 6 donors)   CC   0.667  0.574  +0.093                     6/6
+3-D nuclei                         CC   1.000  1.000  +0.000                     1/1
+Calcium imaging                    CC   0.222  0.337  -0.114                     1/1
+IF translocation*                  CC   0.790  0.747  +0.043                     1/1
+Survival analysis                  CC   1.000  1.000  +0.000                     1/1
+<repo>/docs/poster/fig_matrix_poster.svg

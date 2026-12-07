@@ -1,0 +1,469 @@
+{
+ "protocol": {
+  "plus": 5,
+  "minus": 5,
+  "brush_um": 1.0,
+  "background_margin_um": 3.0,
+  "voxel_um": 0.123806,
+  "nucleus_diameter_um": 9.0,
+  "trained_on": "image 0000",
+  "marks": {
+   "c00": [
+    {
+     "label": "+",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 70,
+     "radius_um": 1.0,
+     "points": [
+      [
+       180.34540714234498,
+       349.27024021352315
+      ],
+      [
+       216.41171029537742,
+       349.27024021352315
+      ]
+     ],
+     "stack": "c00_0000"
+    },
+    {
+     "label": "+",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 70,
+     "radius_um": 1.0,
+     "points": [
+      [
+       224.81983407781274,
+       91.89184890656064
+      ],
+      [
+       261.5062096597618,
+       91.89184890656064
+      ]
+     ],
+     "stack": "c00_0000"
+    },
+    {
+     "label": "+",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 70,
+     "radius_um": 1.0,
+     "points": [
+      [
+       43.693127104062825,
+       377.5359080060751
+      ],
+      [
+       80.69784707688748,
+       377.5359080060751
+      ]
+     ],
+     "stack": "c00_0000"
+    },
+    {
+     "label": "+",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 67,
+     "radius_um": 1.0,
+     "points": [
+      [
+       256.5237635458378,
+       320.3232544260991
+      ],
+      [
+       295.1066323165055,
+       320.3232544260991
+      ]
+     ],
+     "stack": "c00_0000"
+    },
+    {
+     "label": "+",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 65,
+     "radius_um": 1.0,
+     "points": [
+      [
+       364.2205782869431,
+       252.92925430210326
+      ],
+      [
+       402.27102995609914,
+       252.92925430210326
+      ]
+     ],
+     "stack": "c00_0000"
+    },
+    {
+     "label": "-",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 3,
+     "radius_um": 1.0,
+     "points": [
+      [
+       690.8842705523157,
+       18.0
+      ],
+      [
+       715.1157294476843,
+       18.0
+      ]
+     ],
+     "stack": "c00_0000"
+    },
+    {
+     "label": "-",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 56,
+     "radius_um": 1.0,
+     "points": [
+      [
+       653.8842705523157,
+       443.0
+      ],
+      [
+       678.1157294476843,
+       443.0
+      ]
+     ],
+     "stack": "c00_0000"
+    },
+    {
+     "label": "-",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 63,
+     "radius_um": 1.0,
+     "points": [
+      [
+       787.8842705523157,
+       299.0
+      ],
+      [
+       812.1157294476843,
+       299.0
+      ]
+     ],
+     "stack": "c00_0000"
+    },
+    {
+     "label": "-",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 103,
+     "radius_um": 1.0,
+     "points": [
+      [
+       24.88427055231572,
+       222.0
+      ],
+      [
+       49.11572944768428,
+       222.0
+      ]
+     ],
+     "stack": "c00_0000"
+    },
+    {
+     "label": "-",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 124,
+     "radius_um": 1.0,
+     "points": [
+      [
+       111.88427055231571,
+       385.0
+      ],
+      [
+       136.1157294476843,
+       385.0
+      ]
+     ],
+     "stack": "c00_0000"
+    }
+   ],
+   "c50": [
+    {
+     "label": "+",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 70,
+     "radius_um": 1.0,
+     "points": [
+      [
+       598.2831284177854,
+       428.2351461196052
+      ],
+      [
+       634.9481469838016,
+       428.2351461196052
+      ]
+     ],
+     "stack": "c50_0000"
+    },
+    {
+     "label": "+",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 68,
+     "radius_um": 1.0,
+     "points": [
+      [
+       186.01567368268428,
+       141.58005413283365
+      ],
+      [
+       223.58124490986205,
+       141.58005413283365
+      ]
+     ],
+     "stack": "c50_0000"
+    },
+    {
+     "label": "+",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 65,
+     "radius_um": 1.0,
+     "points": [
+      [
+       393.4802360068937,
+       347.1226545526368
+      ],
+      [
+       431.43503162099495,
+       347.1226545526368
+      ]
+     ],
+     "stack": "c50_0000"
+    },
+    {
+     "label": "+",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 69,
+     "radius_um": 1.0,
+     "points": [
+      [
+       373.63409162103403,
+       514.6633858267717
+      ],
+      [
+       409.8475356755539,
+       514.6633858267717
+      ]
+     ],
+     "stack": "c50_0000"
+    },
+    {
+     "label": "+",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 67,
+     "radius_um": 1.0,
+     "points": [
+      [
+       236.7137057579008,
+       461.70038516115955
+      ],
+      [
+       273.25345418533857,
+       461.70038516115955
+      ]
+     ],
+     "stack": "c50_0000"
+    },
+    {
+     "label": "-",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 3,
+     "radius_um": 1.0,
+     "points": [
+      [
+       227.8842705523157,
+       68.0
+      ],
+      [
+       252.1157294476843,
+       68.0
+      ]
+     ],
+     "stack": "c50_0000"
+    },
+    {
+     "label": "-",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 57,
+     "radius_um": 1.0,
+     "points": [
+      [
+       286.88427055231574,
+       391.0
+      ],
+      [
+       311.11572944768426,
+       391.0
+      ]
+     ],
+     "stack": "c50_0000"
+    },
+    {
+     "label": "-",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 64,
+     "radius_um": 1.0,
+     "points": [
+      [
+       276.88427055231574,
+       112.0
+      ],
+      [
+       301.11572944768426,
+       112.0
+      ]
+     ],
+     "stack": "c50_0000"
+    },
+    {
+     "label": "-",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 102,
+     "radius_um": 1.0,
+     "points": [
+      [
+       415.88427055231574,
+       289.0
+      ],
+      [
+       440.11572944768426,
+       289.0
+      ]
+     ],
+     "stack": "c50_0000"
+    },
+    {
+     "label": "-",
+     "kind": "stroke",
+     "plane": "xy",
+     "index": 124,
+     "radius_um": 1.0,
+     "points": [
+      [
+       87.88427055231571,
+       289.0
+      ],
+      [
+       112.11572944768429,
+       289.0
+      ]
+     ],
+     "stack": "c50_0000"
+    }
+   ]
+  }
+ },
+ "summary": {
+  "c00": {
+   "other_stacks": {
+    "stacks": 29,
+    "f1_iou50_pooled": 1.0,
+    "tp": 580,
+    "fp": 0,
+    "fn": 0,
+    "images_exact_count": 29,
+    "mean_iou_matched": 0.8566935777814081,
+    "volume_err_median_of_images": 0.046387836636019086,
+    "auto_f1_iou50_pooled": 1.0,
+    "auto_tp": 580,
+    "auto_fp": 0,
+    "auto_fn": 0
+   },
+   "training_stack": {
+    "stacks": 1,
+    "f1_iou50_pooled": 1.0,
+    "tp": 20,
+    "fp": 0,
+    "fn": 0,
+    "images_exact_count": 1,
+    "mean_iou_matched": 0.8678808966220621,
+    "volume_err_median_of_images": 0.03541501827808646,
+    "auto_f1_iou50_pooled": 1.0,
+    "auto_tp": 20,
+    "auto_fp": 0,
+    "auto_fn": 0
+   },
+   "all": {
+    "stacks": 30,
+    "f1_iou50_pooled": 1.0,
+    "tp": 600,
+    "fp": 0,
+    "fn": 0,
+    "images_exact_count": 30,
+    "mean_iou_matched": 0.8570664884094299,
+    "volume_err_median_of_images": 0.046177680832369006,
+    "auto_f1_iou50_pooled": 1.0,
+    "auto_tp": 600,
+    "auto_fp": 0,
+    "auto_fn": 0
+   },
+   "seconds_per_stack": 30.343333333333323
+  },
+  "c50": {
+   "other_stacks": {
+    "stacks": 29,
+    "f1_iou50_pooled": 0.997411561691113,
+    "tp": 578,
+    "fp": 1,
+    "fn": 2,
+    "images_exact_count": 28,
+    "mean_iou_matched": 0.8378037639413506,
+    "volume_err_median_of_images": 0.09800607526726846,
+    "auto_f1_iou50_pooled": 0.999137187230371,
+    "auto_tp": 579,
+    "auto_fp": 0,
+    "auto_fn": 1
+   },
+   "training_stack": {
+    "stacks": 1,
+    "f1_iou50_pooled": 1.0,
+    "tp": 20,
+    "fp": 0,
+    "fn": 0,
+    "images_exact_count": 1,
+    "mean_iou_matched": 0.8421060464656905,
+    "volume_err_median_of_images": 0.11927931256227708,
+    "auto_f1_iou50_pooled": 1.0,
+    "auto_tp": 20,
+    "auto_fp": 0,
+    "auto_fn": 0
+   },
+   "all": {
+    "stacks": 30,
+    "f1_iou50_pooled": 0.9974979149291076,
+    "tp": 598,
+    "fp": 1,
+    "fn": 2,
+    "images_exact_count": 29,
+    "mean_iou_matched": 0.8379471733588285,
+    "volume_err_median_of_images": 0.09825789674305879,
+    "auto_f1_iou50_pooled": 0.9991659716430359,
+    "auto_tp": 599,
+    "auto_fp": 0,
+    "auto_fn": 1
+   },
+   "seconds_per_stack": 33.57666666666667
+  }
+ }
+}

@@ -1,0 +1,665 @@
+//! Supervision of the Python analysis server (`benchanalyst web`).
+//!
+//! One supervisor thread owns the child's lifecycle: pick a free 127.0.0.1 port, start the server
+//! from the project's virtual environment with its output appended to a log file, probe
+//! /api/health until it answers, then sleep until something happens. A separate waiter thread
+//! blocks in wait() on the child, so a crash is noticed at once (no polling), and the supervisor
+//! restarts it with backoff; five crashes inside a minute stop the loop and the interface shows
+//! the log's last line. On app exit the whole process group gets SIGTERM, then SIGKILL. The server
+//! is also started with --parent-pid, so it exits by itself if this app is killed outright.
+
+use crate::settings::{self, Settings};
+use serde::Serialize;
+use std::fs::{File, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter};
+
+const HEALTH_TIMEOUT: Duration = Duration::from_secs(90);
+const STOP_GRACE: Duration = Duration::from_secs(4);
+const CRASH_WINDOW: Duration = Duration::from_secs(60);
+const MAX_CRASHES: usize = 5;
+const LOG_ROTATE_BYTES: u64 = 8 * 1024 * 1024;
+/// Origins of this app's webview (macOS/Linux, Windows), allowed to call the API.
+const APP_ORIGINS: [&str; 2] = ["tauri://localhost", "http://tauri.localhost"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Starting,
+    Ready,
+    Restarting,
+    Failed,
+    Stopped,
+}
+
+/// What the interface needs to reach the server and to show its state.
+#[derive(Debug, Clone, Serialize)]
+pub struct BackendInfo {
+    pub status: Status,
+    pub url: Option<String>,
+    pub token: String,
+    pub pid: Option<u32>,
+    pub error: Option<String>,
+    pub venv: Option<String>,
+    pub home: String,
+    pub log_path: String,
+    pub restarts: u32,
+}
+
+struct Inner {
+    status: Status,
+    port: Option<u16>,
+    pid: Option<u32>,
+    error: Option<String>,
+    venv: Option<PathBuf>,
+    home: PathBuf,
+    settings: Settings,
+    restarts: u32,
+    /// Bumped for each child, so a late exit report from an old child is ignored.
+    generation: u64,
+    exited: Option<ExitStatus>,
+    restart_requested: bool,
+    shutting_down: bool,
+}
+
+pub struct Supervisor {
+    app: AppHandle,
+    inner: Mutex<Inner>,
+    cv: Condvar,
+    token: String,
+    log_path: PathBuf,
+    on_home: Box<dyn Fn(&Path) + Send + Sync>,
+}
+
+impl Supervisor {
+    /// `on_home` is called with the data folder before each start (the runs watcher follows it).
+    pub fn new(
+        app: AppHandle,
+        settings: Settings,
+        log_path: PathBuf,
+        on_home: impl Fn(&Path) + Send + Sync + 'static,
+    ) -> Arc<Supervisor> {
+        let home = settings::data_home(&settings);
+        Arc::new(Supervisor {
+            app,
+            inner: Mutex::new(Inner {
+                status: Status::Starting,
+                port: None,
+                pid: None,
+                error: None,
+                venv: settings::find_venv(&settings),
+                home,
+                settings,
+                restarts: 0,
+                generation: 0,
+                exited: None,
+                restart_requested: false,
+                shutting_down: false,
+            }),
+            cv: Condvar::new(),
+            token: random_token(),
+            log_path,
+            on_home: Box::new(on_home),
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        // a panic while holding the lock must not take the app down with it
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn info(&self) -> BackendInfo {
+        let g = self.lock();
+        BackendInfo {
+            status: g.status,
+            url: match (g.status, g.port) {
+                (Status::Ready, Some(p)) => Some(format!("http://127.0.0.1:{p}")),
+                _ => None,
+            },
+            token: self.token.clone(),
+            pid: g.pid,
+            error: g.error.clone(),
+            venv: g.venv.as_ref().map(|v| v.display().to_string()),
+            home: g.home.display().to_string(),
+            log_path: self.log_path.display().to_string(),
+            restarts: g.restarts,
+        }
+    }
+
+    pub fn home(&self) -> PathBuf {
+        self.lock().home.clone()
+    }
+
+    pub fn log_path(&self) -> &Path {
+        &self.log_path
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.lock().settings.clone()
+    }
+
+    /// New settings take effect at the next (re)start.
+    pub fn set_settings(&self, s: Settings) {
+        self.lock().settings = s;
+    }
+
+    fn set_status(&self, status: Status, error: Option<String>) {
+        {
+            let mut g = self.lock();
+            g.status = status;
+            g.error = error;
+        }
+        let _ = self.app.emit("backend-state", self.info());
+    }
+
+    /// Stop the current server (if any) and start again with the current settings.
+    pub fn restart(&self) {
+        let mut g = self.lock();
+        g.restart_requested = true;
+        g.restarts = 0;
+        self.cv.notify_all();
+    }
+
+    pub fn start(self: &Arc<Self>) {
+        let me = Arc::clone(self);
+        std::thread::Builder::new()
+            .name("backend-supervisor".into())
+            .spawn(move || me.supervise())
+            .expect("spawn the backend supervisor thread");
+    }
+
+    fn supervise(self: Arc<Self>) {
+        let mut crashes: Vec<Instant> = Vec::new();
+        loop {
+            {
+                let mut g = self.lock();
+                if g.shutting_down {
+                    break;
+                }
+                g.restart_requested = false;
+                g.venv = settings::find_venv(&g.settings);
+                g.home = settings::data_home(&g.settings);
+            }
+            let home = self.home();
+            (self.on_home)(&home);
+            match self.run_once(&home) {
+                Ended::Shutdown => break,
+                Ended::Restart => {
+                    crashes.clear();
+                    continue;
+                }
+                Ended::Crashed(why) => {
+                    let now = Instant::now();
+                    crashes.retain(|t| now.duration_since(*t) < CRASH_WINDOW);
+                    crashes.push(now);
+                    let n = {
+                        let mut g = self.lock();
+                        g.restarts += 1;
+                        g.restarts
+                    };
+                    if crashes.len() >= MAX_CRASHES {
+                        self.set_status(
+                            Status::Failed,
+                            Some(format!(
+                                "{why} ({} times in a minute; stopped retrying)",
+                                crashes.len()
+                            )),
+                        );
+                        if !self.wait_for_request(None) {
+                            break;
+                        }
+                        crashes.clear();
+                    } else {
+                        self.set_status(Status::Restarting, Some(why));
+                        let backoff = Duration::from_millis(500 * 2u64.pow(n.min(5)));
+                        if !self.wait_for_request(Some(backoff)) {
+                            break;
+                        }
+                    }
+                }
+                Ended::CannotStart(why) => {
+                    self.set_status(Status::Failed, Some(why));
+                    if !self.wait_for_request(None) {
+                        break;
+                    }
+                }
+            }
+        }
+        self.set_status(Status::Stopped, None);
+    }
+
+    /// Sleep until a restart is asked for or the timeout passes (true), or the app quits (false).
+    fn wait_for_request(&self, timeout: Option<Duration>) -> bool {
+        let deadline = timeout.map(|t| Instant::now() + t);
+        let mut g = self.lock();
+        loop {
+            if g.shutting_down {
+                return false;
+            }
+            if g.restart_requested {
+                return true;
+            }
+            match deadline {
+                Some(d) => {
+                    let now = Instant::now();
+                    if now >= d {
+                        return true;
+                    }
+                    g = self
+                        .cv
+                        .wait_timeout(g, d - now)
+                        .unwrap_or_else(|e| e.into_inner())
+                        .0;
+                }
+                None => g = self.cv.wait(g).unwrap_or_else(|e| e.into_inner()),
+            }
+        }
+    }
+
+    fn run_once(self: &Arc<Self>, home: &Path) -> Ended {
+        let (venv, s) = {
+            let g = self.lock();
+            (g.venv.clone(), g.settings.clone())
+        };
+        let Some(venv) = venv else {
+            return Ended::CannotStart(
+                "No Python environment with BenchAnalyst found. Create project/.venv (see the README) \
+                 or set its path in Settings."
+                    .into(),
+            );
+        };
+        let port = match free_port() {
+            Ok(p) => p,
+            Err(e) => return Ended::CannotStart(format!("no free local port: {e}")),
+        };
+        let mut child = match self.spawn(&venv, home, port, &s) {
+            Ok(c) => c,
+            Err(e) => {
+                return Ended::CannotStart(format!("could not start {}: {e}", venv.display()))
+            }
+        };
+        let pid = child.id();
+        let gen = {
+            let mut g = self.lock();
+            g.generation += 1;
+            g.exited = None;
+            g.pid = Some(pid);
+            g.port = Some(port);
+            g.generation
+        };
+        self.set_status(Status::Starting, None);
+        log_line(
+            &self.log_path,
+            &format!(
+                "started pid {pid} on 127.0.0.1:{port} from {}",
+                venv.display()
+            ),
+        );
+
+        // the waiter: blocks in wait() and reports the exit (no polling of the child)
+        let me = Arc::clone(self);
+        std::thread::Builder::new()
+            .name("backend-waiter".into())
+            .spawn(move || {
+                let status = child.wait();
+                let mut g = me.lock();
+                if g.generation == gen {
+                    g.exited = Some(status.unwrap_or_else(|_| exit_status_unknown()));
+                    g.pid = None;
+                }
+                me.cv.notify_all();
+            })
+            .expect("spawn the backend waiter thread");
+
+        // readiness: probe /api/health until it answers (startup only)
+        let t0 = Instant::now();
+        let mut ready = false;
+        while t0.elapsed() < HEALTH_TIMEOUT {
+            {
+                let g = self.lock();
+                if g.shutting_down || g.restart_requested || g.exited.is_some() {
+                    break;
+                }
+            }
+            if health_ok(port) {
+                ready = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        if ready {
+            self.set_status(Status::Ready, None);
+        }
+
+        // wait for the child to exit, a restart, or the app to quit
+        let mut g = self.lock();
+        if !ready && g.exited.is_none() && !g.shutting_down && !g.restart_requested {
+            drop(g);
+            self.stop_child(pid);
+            return Ended::Crashed(format!(
+                "the server did not answer within {} s",
+                HEALTH_TIMEOUT.as_secs()
+            ));
+        }
+        while g.exited.is_none() && !g.shutting_down && !g.restart_requested {
+            g = self.cv.wait(g).unwrap_or_else(|e| e.into_inner());
+        }
+        if let Some(st) = g.exited {
+            if g.shutting_down {
+                return Ended::Shutdown;
+            }
+            let restart = g.restart_requested;
+            drop(g);
+            if restart {
+                return Ended::Restart;
+            }
+            let last = last_log_line(&self.log_path).unwrap_or_default();
+            return Ended::Crashed(format!(
+                "the analysis server exited ({st}){}",
+                if last.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {last}")
+                }
+            ));
+        }
+        let shutting = g.shutting_down;
+        drop(g);
+        self.set_status(
+            if shutting {
+                Status::Stopped
+            } else {
+                Status::Restarting
+            },
+            None,
+        );
+        self.stop_child(pid);
+        if shutting {
+            Ended::Shutdown
+        } else {
+            Ended::Restart
+        }
+    }
+
+    fn spawn(&self, venv: &Path, home: &Path, port: u16, s: &Settings) -> std::io::Result<Child> {
+        rotate_log(&self.log_path);
+        if let Some(dir) = self.log_path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let log = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.log_path)?;
+        let mut cmd = Command::new(settings::python_of(venv));
+        cmd.args(["-m", "benchanalyst.cli", "web", "--port", &port.to_string()])
+            .arg("--home")
+            .arg(home)
+            .args(["--parent-pid", &std::process::id().to_string()]);
+        for o in APP_ORIGINS {
+            cmd.args(["--cors-origin", o]);
+        }
+        if let Some(u) = &s.base_url {
+            cmd.args(["--base-url", u]);
+        }
+        if let Some(m) = &s.model {
+            cmd.args(["--model", m]);
+        }
+        cmd.env("BENCHANALYST_WEB_TOKEN", &self.token)
+            .env("PYTHONUNBUFFERED", "1")
+            .stdin(Stdio::null())
+            .stdout(Stdio::from(log.try_clone()?))
+            .stderr(Stdio::from(log));
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            // its own process group, so stopping it also stops anything it started
+            cmd.process_group(0);
+        }
+        cmd.spawn()
+    }
+
+    /// SIGTERM to the server's process group, SIGKILL if it has not exited after the grace period.
+    fn stop_child(&self, pid: u32) {
+        signal_group(pid, false);
+        let deadline = Instant::now() + STOP_GRACE;
+        let mut g = self.lock();
+        while g.pid == Some(pid) {
+            let now = Instant::now();
+            if now >= deadline {
+                drop(g);
+                log_line(
+                    &self.log_path,
+                    &format!("pid {pid} did not stop in time; killing it"),
+                );
+                signal_group(pid, true);
+                return;
+            }
+            g = self
+                .cv
+                .wait_timeout(g, deadline - now)
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
+        }
+    }
+
+    /// Called when the app exits: stop the server and wait (briefly) until it is gone.
+    pub fn shutdown(&self) {
+        let pid = {
+            let mut g = self.lock();
+            g.shutting_down = true;
+            self.cv.notify_all();
+            g.pid
+        };
+        if let Some(pid) = pid {
+            self.stop_child(pid);
+            log_line(&self.log_path, &format!("stopped pid {pid} (app exit)"));
+        }
+    }
+}
+
+enum Ended {
+    Shutdown,
+    Restart,
+    Crashed(String),
+    CannotStart(String),
+}
+
+fn signal_group(pid: u32, kill: bool) {
+    #[cfg(unix)]
+    unsafe {
+        // the child leads its own group (process_group(0)), so its pgid is its pid
+        libc::killpg(
+            pid as libc::pid_t,
+            if kill { libc::SIGKILL } else { libc::SIGTERM },
+        );
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = kill;
+        let _ = Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .status();
+    }
+}
+
+fn exit_status_unknown() -> ExitStatus {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        ExitStatus::from_raw(1 << 8)
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::ExitStatusExt;
+        ExitStatus::from_raw(1)
+    }
+}
+
+pub fn free_port() -> std::io::Result<u16> {
+    let l = TcpListener::bind(("127.0.0.1", 0))?;
+    Ok(l.local_addr()?.port())
+}
+
+/// GET /api/health over a plain socket (no HTTP client needed for one local request).
+pub fn health_ok(port: u16) -> bool {
+    http_get(port, "/api/health")
+        .map(|(code, body)| code == 200 && body.contains("\"app\":\"benchanalyst\""))
+        .unwrap_or(false)
+}
+
+pub fn http_get(port: u16, path: &str) -> std::io::Result<(u16, String)> {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let mut s = TcpStream::connect_timeout(&addr, Duration::from_millis(500))?;
+    s.set_read_timeout(Some(Duration::from_secs(3)))?;
+    s.set_write_timeout(Some(Duration::from_secs(3)))?;
+    write!(
+        s,
+        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
+    )?;
+    let mut buf = String::new();
+    s.read_to_string(&mut buf)?;
+    let code = buf
+        .split_whitespace()
+        .nth(1)
+        .and_then(|c| c.parse().ok())
+        .unwrap_or(0);
+    let body = buf
+        .split_once("\r\n\r\n")
+        .map(|x| x.1.to_string())
+        .unwrap_or_default();
+    Ok((code, body))
+}
+
+fn random_token() -> String {
+    let mut bytes = [0u8; 16];
+    let ok = File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut bytes))
+        .is_ok();
+    if !ok {
+        // no /dev/urandom (Windows): hash the clock and pid with the std's randomly seeded hasher
+        use std::hash::{BuildHasher, Hasher};
+        for chunk in bytes.chunks_mut(8) {
+            let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+            h.write_u128(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos())
+                    .unwrap_or(0),
+            );
+            h.write_u32(std::process::id());
+            chunk.copy_from_slice(&h.finish().to_le_bytes()[..chunk.len()]);
+        }
+    }
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn rotate_log(path: &Path) {
+    if std::fs::metadata(path)
+        .map(|m| m.len() > LOG_ROTATE_BYTES)
+        .unwrap_or(false)
+    {
+        let _ = std::fs::rename(path, path.with_extension("log.1"));
+    }
+}
+
+pub fn log_line(path: &Path, msg: &str) {
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let _ = writeln!(f, "[desktop {secs}] {msg}");
+    }
+}
+
+/// The last `max` bytes of the log, as text.
+pub fn tail(path: &Path, max: u64) -> std::io::Result<String> {
+    let mut f = File::open(path)?;
+    let len = f.metadata()?.len();
+    f.seek(SeekFrom::Start(len.saturating_sub(max)))?;
+    let mut buf = Vec::new();
+    f.read_to_end(&mut buf)?;
+    let s = String::from_utf8_lossy(&buf).into_owned();
+    // drop a partial first line
+    Ok(if len > max {
+        s.split_once('\n').map(|x| x.1.to_string()).unwrap_or(s)
+    } else {
+        s
+    })
+}
+
+fn last_log_line(path: &Path) -> Option<String> {
+    let t = tail(path, 4096).ok()?;
+    t.lines()
+        .rev()
+        .find(|l| !l.trim().is_empty() && !l.starts_with("[desktop"))
+        .map(|l| l.chars().take(300).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_is_32_hex() {
+        let t = random_token();
+        assert_eq!(t.len(), 32);
+        assert!(t.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(t, random_token());
+    }
+
+    #[test]
+    fn free_port_is_bindable() {
+        let p = free_port().unwrap();
+        assert!(p > 0);
+        TcpListener::bind(("127.0.0.1", p)).unwrap();
+    }
+
+    #[test]
+    fn http_get_reads_status_and_body() {
+        let l = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = l.local_addr().unwrap().port();
+        let h = std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let mut req = Vec::new();
+            let mut buf = [0u8; 256];
+            while !req.ends_with(b"\r\n\r\n") {
+                let n = s.read(&mut buf).unwrap();
+                req.extend_from_slice(&buf[..n]);
+            }
+            s.write_all(b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n\r\n{\"ok\":true,\"app\":\"benchanalyst\"}")
+                .unwrap();
+            s.shutdown(std::net::Shutdown::Write).unwrap();
+        });
+        assert!(health_ok(port));
+        h.join().unwrap();
+    }
+
+    #[test]
+    fn tail_and_last_line() {
+        let dir = std::env::temp_dir().join(format!("ba-log-{}", std::process::id()));
+        let p = dir.join("backend.log");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            &p,
+            "one\ntwo\nModuleNotFoundError: No module named 'benchanalyst'\n",
+        )
+        .unwrap();
+        log_line(&p, "started");
+        assert_eq!(
+            last_log_line(&p).unwrap(),
+            "ModuleNotFoundError: No module named 'benchanalyst'"
+        );
+        assert!(tail(&p, 40).unwrap().contains("started"));
+        assert!(!tail(&p, 40).unwrap().contains("one"));
+        std::fs::remove_dir_all(dir).ok();
+    }
+}

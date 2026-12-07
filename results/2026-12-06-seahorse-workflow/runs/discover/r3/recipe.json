@@ -1,0 +1,753 @@
+{
+ "flow": null,
+ "plates": {},
+ "excluded": {
+  "C05": "No response to FCCP injection (OCR after FCCP did not rise above the oligomycin phase; d_fccp -1.3 and -0.9 pmol/min vs ~+100 in responders): maximal respiration and spare capacity are not measurable in these wells.",
+  "D03": "No response to FCCP injection (OCR after FCCP did not rise above the oligomycin phase; d_fccp -1.3 and -0.9 pmol/min vs ~+100 in responders): maximal respiration and spare capacity are not measurable in these wells.",
+  "B05": "Correction: only B05 (Vehicle) failed to respond to FCCP (d_fccp -0.1 pmol/min). C05 and D03 responded normally (+95.7 and +159.9 pmol/min) and must be reinstated; this call replaces the earlier exclusion set with B05 only."
+ },
+ "assays": {},
+ "conditions": {
+  "B02": {
+   "group": "Vehicle",
+   "well": "B02"
+  },
+  "B03": {
+   "group": "Vehicle",
+   "well": "B03"
+  },
+  "B04": {
+   "group": "Vehicle",
+   "well": "B04"
+  },
+  "B05": {
+   "group": "Vehicle",
+   "well": "B05"
+  },
+  "B06": {
+   "group": "Vehicle",
+   "well": "B06"
+  },
+  "B07": {
+   "group": "Vehicle",
+   "well": "B07"
+  },
+  "C02": {
+   "group": "Metformin",
+   "well": "C02"
+  },
+  "C03": {
+   "group": "Metformin",
+   "well": "C03"
+  },
+  "C04": {
+   "group": "Metformin",
+   "well": "C04"
+  },
+  "C05": {
+   "group": "Metformin",
+   "well": "C05"
+  },
+  "C06": {
+   "group": "Metformin",
+   "well": "C06"
+  },
+  "C07": {
+   "group": "Metformin",
+   "well": "C07"
+  },
+  "D02": {
+   "group": "BAM15",
+   "well": "D02"
+  },
+  "D03": {
+   "group": "BAM15",
+   "well": "D03"
+  },
+  "D04": {
+   "group": "BAM15",
+   "well": "D04"
+  },
+  "D05": {
+   "group": "BAM15",
+   "well": "D05"
+  },
+  "D06": {
+   "group": "BAM15",
+   "well": "D06"
+  },
+  "D07": {
+   "group": "BAM15",
+   "well": "D07"
+  }
+ },
+ "custom_steps": [
+  {
+   "op": "custom_step",
+   "name": "seahorse_inspect",
+   "purpose": "Inspect the full Seahorse rate table: per-well phase means (pre-oligomycin, oligomycin, FCCP, R/A) and background, to see injection responses and spot non-responding wells before computing parameters.",
+   "inputs": [
+    {
+     "name": "seahorse_mito_stress.csv",
+     "source": "data",
+     "sha256": "034a7b4d37f825e58820d25637ed0fdbf50c1d7c96740e65cd7d02e3c47a245e"
+    }
+   ],
+   "custom": {
+    "code": "import pandas as pd, numpy as np\ndf = read_table('seahorse_mito_stress.csv')\nbg = df[df.Group=='Background'].groupby('Measurement')['OCR'].mean()\ndf['OCR_bg'] = df['OCR'] - df['Measurement'].map(bg)\npiv = df.pivot(index='Well', columns='Measurement', values='OCR_bg')\ngrp = df[df.Measurement==1].set_index('Well')['Group']\nout = []\nfor w in piv.index:\n    if grp[w]=='Background': continue\n    r = piv.loc[w]\n    pre = r[[1,2,3]].mean(); oligo = r[[4,5,6]].mean(); fccp = r[[7,8,9]].mean(); ra = r[[10,11,12]].mean()\n    out.append(f\"{w} {grp[w]:9s} pre={pre:7.1f} oligo={oligo:7.1f} fccp={fccp:7.1f} ra={ra:7.1f} d_oligo={pre-oligo:6.1f} d_fccp={fccp-oligo:6.1f} d_ra={oligo-ra:6.1f}\")\nresults['table'] = \"\\n\".join(out)\nresults['bg_per_measurement'] = {str(k): round(v,2) for k,v in bg.items()}\nresults['n_measurements'] = int(df.Measurement.max())",
+    "sha256": "3301c994aafdf6ca50e8f50002626d07105c33e05850a312f07b95c447f319fd"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/seahorse_inspect/bg_per_measurement/1",
+    "custom/seahorse_inspect/bg_per_measurement/2",
+    "custom/seahorse_inspect/bg_per_measurement/3",
+    "custom/seahorse_inspect/bg_per_measurement/4",
+    "custom/seahorse_inspect/bg_per_measurement/5",
+    "custom/seahorse_inspect/bg_per_measurement/6",
+    "custom/seahorse_inspect/bg_per_measurement/7",
+    "custom/seahorse_inspect/bg_per_measurement/8",
+    "custom/seahorse_inspect/bg_per_measurement/9",
+    "custom/seahorse_inspect/bg_per_measurement/10",
+    "custom/seahorse_inspect/bg_per_measurement/11",
+    "custom/seahorse_inspect/bg_per_measurement/12",
+    "custom/seahorse_inspect/n_measurements",
+    "custom/seahorse_inspect/table"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.95
+  },
+  {
+   "op": "custom_step",
+   "name": "mito_params",
+   "purpose": "Compute standard Seahorse XF Mito Stress Test parameters per well and per group (mean of technical replicates): non-mito OCR (R/A phase), basal, ATP-linked, proton leak, maximal, spare capacity (+% of basal), with a per-well injection-response flag (FCCP must raise OCR above the oligomycin phase).",
+   "inputs": [
+    {
+     "name": "seahorse_mito_stress.csv",
+     "source": "data",
+     "sha256": "034a7b4d37f825e58820d25637ed0fdbf50c1d7c96740e65cd7d02e3c47a245e"
+    }
+   ],
+   "custom": {
+    "code": "import pandas as pd, numpy as np\ndf = read_table('seahorse_mito_stress.csv')\nbg = df[df.Group=='Background'].groupby('Measurement')['OCR'].mean()\ndf['OCR_bg'] = df['OCR'] - df['Measurement'].map(bg)\npiv = df.pivot(index='Well', columns='Measurement', values='OCR_bg')\ngrp = df[df.Measurement==1].set_index('Well')['Group']\nwells = [w for w in piv.index if grp[w]!='Background']\nrows = []\nfor w in wells:\n    r = piv.loc[w]\n    pre = r[[1,2,3]].mean(); oligo = r[[4,5,6]].mean(); fccp = r[[7,8,9]].mean(); ra = r[[10,11,12]].mean()\n    non_mito = ra\n    basal = pre\n    atp = pre - oligo\n    leak = oligo - ra\n    maximal = fccp - ra\n    spare = maximal - leak\n    responded = (fccp - oligo) > 10  # FCCP must raise OCR >10 pmol/min above oligomycin phase\n    rows.append(dict(well=w, group=grp[w], non_mito=non_mito, basal=basal, atp_linked=atp,\n                     proton_leak=leak, maximal=maximal, spare_capacity=spare,\n                     spare_pct_basal=100*spare/basal, responded=responded))\npw = pd.DataFrame(rows)\nflagged = pw[~pw.responded]\ng = pw.groupby('group')[['non_mito','basal','atp_linked','proton_leak','maximal','spare_capacity','spare_pct_basal']].mean()\nresults['per_well'] = pw.set_index('well')\nresults['group_params'] = g\nresults['flagged'] = flagged[['well','group']].set_index('well')\nresults['n_flagged'] = len(flagged)\nresults['spare_pct_basal_by_group'] = g['spare_pct_basal']\nresults['per_well_table'] = pw.to_string(index=False)",
+    "sha256": "510537e27deebb9e2a6add37f576b6544ac1f06f7ab6857cc30b0bf805043f60"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/mito_params/n_flagged",
+    "custom/mito_params/per_well_table",
+    "custom/mito_params/per_well",
+    "custom/mito_params/group_params",
+    "custom/mito_params/flagged",
+    "custom/mito_params/spare_pct_basal_by_group"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.96
+  },
+  {
+   "op": "custom_step",
+   "name": "mito_stats",
+   "purpose": "Store per-well spare respiratory capacity, % spare and basal as per-well value sets for group comparison.",
+   "inputs": [
+    {
+     "name": "custom__mito_params__per_well.csv",
+     "source": "table",
+     "artifact": "custom/mito_params/per_well",
+     "sha256": "4e73bd798710eed23dba8d9b4c7fe50a2218785899bca0006d612fd545149bef"
+    }
+   ],
+   "custom": {
+    "code": "import pandas as pd, numpy as np\npw = read_table('custom__mito_params__per_well.csv')\nresults['spare'] = {r.well: r.spare_capacity for r in pw.itertuples()}\nresults['spare_pct'] = {r.well: r.spare_pct_basal for r in pw.itertuples()}\nresults['basal'] = {r.well: r.basal for r in pw.itertuples()}",
+    "sha256": "2fdb4de135c5da6efef1bb4b03c94bca182284bcc551a3ba6d73232d43631ed0"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/mito_stats/spare/B02",
+    "custom/mito_stats/spare/B03",
+    "custom/mito_stats/spare/B04",
+    "custom/mito_stats/spare/B05",
+    "custom/mito_stats/spare/B06",
+    "custom/mito_stats/spare/B07",
+    "custom/mito_stats/spare/C02",
+    "custom/mito_stats/spare/C03",
+    "custom/mito_stats/spare/C04",
+    "custom/mito_stats/spare/C05",
+    "custom/mito_stats/spare/C06",
+    "custom/mito_stats/spare/C07",
+    "custom/mito_stats/spare/D02",
+    "custom/mito_stats/spare/D03",
+    "custom/mito_stats/spare/D04",
+    "custom/mito_stats/spare/D05",
+    "custom/mito_stats/spare/D06",
+    "custom/mito_stats/spare/D07",
+    "custom/mito_stats/spare_pct/B02",
+    "custom/mito_stats/spare_pct/B03",
+    "custom/mito_stats/spare_pct/B04",
+    "custom/mito_stats/spare_pct/B05",
+    "custom/mito_stats/spare_pct/B06",
+    "custom/mito_stats/spare_pct/B07",
+    "custom/mito_stats/spare_pct/C02",
+    "custom/mito_stats/spare_pct/C03",
+    "custom/mito_stats/spare_pct/C04",
+    "custom/mito_stats/spare_pct/C05",
+    "custom/mito_stats/spare_pct/C06",
+    "custom/mito_stats/spare_pct/C07",
+    "custom/mito_stats/spare_pct/D02",
+    "custom/mito_stats/spare_pct/D03",
+    "custom/mito_stats/spare_pct/D04",
+    "custom/mito_stats/spare_pct/D05",
+    "custom/mito_stats/spare_pct/D06",
+    "custom/mito_stats/spare_pct/D07",
+    "custom/mito_stats/basal/B02",
+    "custom/mito_stats/basal/B03",
+    "custom/mito_stats/basal/B04",
+    "custom/mito_stats/basal/B05",
+    "custom/mito_stats/basal/B06",
+    "custom/mito_stats/basal/B07",
+    "custom/mito_stats/basal/C02",
+    "custom/mito_stats/basal/C03",
+    "custom/mito_stats/basal/C04",
+    "custom/mito_stats/basal/C05",
+    "custom/mito_stats/basal/C06",
+    "custom/mito_stats/basal/C07",
+    "custom/mito_stats/basal/D02",
+    "custom/mito_stats/basal/D03",
+    "custom/mito_stats/basal/D04",
+    "custom/mito_stats/basal/D05",
+    "custom/mito_stats/basal/D06",
+    "custom/mito_stats/basal/D07"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.95
+  },
+  {
+   "op": "custom_step",
+   "name": "mito_group_table",
+   "purpose": "Group means of the Mito Stress Test parameters excluding the two non-responding wells, for mito_params.csv.",
+   "inputs": [
+    {
+     "name": "custom__mito_params__per_well.csv",
+     "source": "table",
+     "artifact": "custom/mito_params/per_well",
+     "sha256": "4e73bd798710eed23dba8d9b4c7fe50a2218785899bca0006d612fd545149bef"
+    }
+   ],
+   "custom": {
+    "code": "import pandas as pd, numpy as np\npw = read_table('custom__mito_params__per_well.csv')\nexcl = {'C05','D03'}\npw = pw[~pw.well.isin(excl)]\ng = pw.groupby('group')[['non_mito','basal','atp_linked','proton_leak','maximal','spare_capacity','spare_pct_basal']].mean()\nresults['group_params'] = g\nresults['group_params_table'] = g.reset_index().to_string(index=False)\nresults['n_wells'] = pw.groupby('group').size().to_dict()",
+    "sha256": "dccb40a9c422ab095ced83b3046fd17d9034a684d2c54bd90e60dced13c1f61c"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/mito_group_table/n_wells/BAM15",
+    "custom/mito_group_table/n_wells/Metformin",
+    "custom/mito_group_table/n_wells/Vehicle",
+    "custom/mito_group_table/group_params_table",
+    "custom/mito_group_table/group_params"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.92
+  },
+  {
+   "op": "custom_step",
+   "name": "flagged_wells",
+   "purpose": "Store the list of wells that did not respond to the FCCP injection (C05, D03), for flagged_wells.csv.",
+   "inputs": [
+    {
+     "name": "custom__mito_params__per_well.csv",
+     "source": "table",
+     "artifact": "custom/mito_params/per_well",
+     "sha256": "4e73bd798710eed23dba8d9b4c7fe50a2218785899bca0006d612fd545149bef"
+    }
+   ],
+   "custom": {
+    "code": "import pandas as pd\npw = read_table('custom__mito_params__per_well.csv')\nflag = pw[~pw.responded][['well','group']]\nresults['flagged'] = flag.set_index('well')\nresults['flagged_list'] = flag.to_string(index=False)",
+    "sha256": "8396d3f2164323ac2d32dafe81a4a0046328385e2ecaaa97b1e8c7897d2939d0"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/flagged_wells/flagged_list",
+    "custom/flagged_wells/flagged"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.92
+  },
+  {
+   "op": "custom_step",
+   "name": "flagged_wells2",
+   "purpose": "Store the list of wells that did not respond to the FCCP injection (C05, D03), for flagged_wells.csv.",
+   "inputs": [
+    {
+     "name": "custom__mito_params__per_well.csv",
+     "source": "table",
+     "artifact": "custom/mito_params/per_well",
+     "sha256": "4e73bd798710eed23dba8d9b4c7fe50a2218785899bca0006d612fd545149bef"
+    }
+   ],
+   "custom": {
+    "code": "import pandas as pd\npw = read_table('custom__mito_params__per_well.csv')\nflag = pw[~pw.responded][['well','group']]\nresults['flagged'] = flag.set_index('well')\nresults['flagged_list'] = flag.to_string(index=False)",
+    "sha256": "8396d3f2164323ac2d32dafe81a4a0046328385e2ecaaa97b1e8c7897d2939d0"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/flagged_wells2/flagged_list",
+    "custom/flagged_wells2/flagged"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.98
+  },
+  {
+   "op": "custom_step",
+   "name": "flagged_wells3",
+   "purpose": "Store the list of wells that did not respond to the FCCP injection (C05, D03), for flagged_wells.csv.",
+   "inputs": [
+    {
+     "name": "custom__mito_params__per_well.csv",
+     "source": "table",
+     "artifact": "custom/mito_params/per_well",
+     "sha256": "4e73bd798710eed23dba8d9b4c7fe50a2218785899bca0006d612fd545149bef"
+    }
+   ],
+   "custom": {
+    "code": "import pandas as pd\npw = read_table('custom__mito_params__per_well.csv')\nflag = pw[~pw.responded][['well','group']]\nresults['flagged'] = flag.set_index('well')\nresults['flagged_list'] = flag.to_string(index=False)",
+    "sha256": "8396d3f2164323ac2d32dafe81a4a0046328385e2ecaaa97b1e8c7897d2939d0"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/flagged_wells3/flagged_list",
+    "custom/flagged_wells3/flagged"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.91
+  },
+  {
+   "op": "custom_step",
+   "name": "flagged_wells4",
+   "purpose": "Store the list of wells that did not respond to the FCCP injection (C05, D03), for flagged_wells.csv.",
+   "inputs": [
+    {
+     "name": "custom__mito_params__per_well.csv",
+     "source": "table",
+     "artifact": "custom/mito_params/per_well",
+     "sha256": "4e73bd798710eed23dba8d9b4c7fe50a2218785899bca0006d612fd545149bef"
+    }
+   ],
+   "custom": {
+    "code": "import pandas as pd\npw = read_table('custom__mito_params__per_well.csv')\nflag = pw[~pw.responded][['well','group']]\nresults['flagged'] = flag.set_index('well')\nresults['flagged_list'] = flag.to_string(index=False)",
+    "sha256": "8396d3f2164323ac2d32dafe81a4a0046328385e2ecaaa97b1e8c7897d2939d0"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/flagged_wells4/flagged_list",
+    "custom/flagged_wells4/flagged"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.92
+  },
+  {
+   "op": "custom_step",
+   "name": "flagged_wells5",
+   "purpose": "Store the list of wells that did not respond to the FCCP injection (C05, D03), for flagged_wells.csv.",
+   "inputs": [
+    {
+     "name": "custom__mito_params__per_well.csv",
+     "source": "table",
+     "artifact": "custom/mito_params/per_well",
+     "sha256": "4e73bd798710eed23dba8d9b4c7fe50a2218785899bca0006d612fd545149bef"
+    }
+   ],
+   "custom": {
+    "code": "import pandas as pd\npw = read_table('custom__mito_params__per_well.csv')\nflag = pw[~pw.responded][['well','group']]\nresults['flagged'] = flag.set_index('well')\nresults['flagged_list'] = flag.to_string(index=False)",
+    "sha256": "8396d3f2164323ac2d32dafe81a4a0046328385e2ecaaa97b1e8c7897d2939d0"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/flagged_wells5/flagged_list",
+    "custom/flagged_wells5/flagged"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.93
+  },
+  {
+   "op": "custom_step",
+   "name": "flagged_wells6",
+   "purpose": "Store the list of wells that did not respond to the FCCP injection (C05, D03), for flagged_wells.csv.",
+   "inputs": [
+    {
+     "name": "custom__mito_params__per_well.csv",
+     "source": "table",
+     "artifact": "custom/mito_params/per_well",
+     "sha256": "4e73bd798710eed23dba8d9b4c7fe50a2218785899bca0006d612fd545149bef"
+    }
+   ],
+   "custom": {
+    "code": "import pandas as pd\npw = read_table('custom__mito_params__per_well.csv')\nflag = pw[~pw.responded][['well','group']]\nresults['flagged'] = flag.set_index('well')\nresults['flagged_list'] = flag.to_string(index=False)",
+    "sha256": "8396d3f2164323ac2d32dafe81a4a0046328385e2ecaaa97b1e8c7897d2939d0"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/flagged_wells6/flagged_list",
+    "custom/flagged_wells6/flagged"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.91
+  },
+  {
+   "op": "custom_step",
+   "name": "flagged_wells7",
+   "purpose": "Store the list of wells that did not respond to the FCCP injection (C05, D03), for flagged_wells.csv.",
+   "inputs": [
+    {
+     "name": "custom__mito_params__per_well.csv",
+     "source": "table",
+     "artifact": "custom/mito_params/per_well",
+     "sha256": "4e73bd798710eed23dba8d9b4c7fe50a2218785899bca0006d612fd545149bef"
+    }
+   ],
+   "custom": {
+    "code": "import pandas as pd\npw = read_table('custom__mito_params__per_well.csv')\nflag = pw[~pw.responded][['well','group']]\nresults['flagged'] = flag.set_index('well')\nresults['flagged_list'] = flag.to_string(index=False)",
+    "sha256": "8396d3f2164323ac2d32dafe81a4a0046328385e2ecaaa97b1e8c7897d2939d0"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/flagged_wells7/flagged_list",
+    "custom/flagged_wells7/flagged"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.9
+  },
+  {
+   "op": "custom_step",
+   "name": "flagged_wells8",
+   "purpose": "Store the list of wells that did not respond to the FCCP injection (C05, D03), for flagged_wells.csv.",
+   "inputs": [
+    {
+     "name": "custom__mito_params__per_well.csv",
+     "source": "table",
+     "artifact": "custom/mito_params/per_well",
+     "sha256": "4e73bd798710eed23dba8d9b4c7fe50a2218785899bca0006d612fd545149bef"
+    }
+   ],
+   "custom": {
+    "code": "import pandas as pd\npw = read_table('custom__mito_params__per_well.csv')\npw['responded'] = pw['responded'].astype(bool)\nflag = pw[~pw.responded][['well','group']]\nresults['flagged'] = flag.set_index('well')\nresults['flagged_list'] = flag.to_string(index=False)\nresults['n_flagged'] = int(len(flag))",
+    "sha256": "23db816a0876d08e1a709ea101e70bfc3b590bb5cdf33002eccd5bdff635c761"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/flagged_wells8/n_flagged",
+    "custom/flagged_wells8/flagged_list",
+    "custom/flagged_wells8/flagged"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.95
+  },
+  {
+   "op": "custom_step",
+   "name": "flagged_wells9",
+   "purpose": "Store the list of wells that did not respond to the FCCP injection (C05, D03), for flagged_wells.csv.",
+   "inputs": [
+    {
+     "name": "custom__mito_params__per_well.csv",
+     "source": "table",
+     "artifact": "custom/mito_params/per_well",
+     "sha256": "4e73bd798710eed23dba8d9b4c7fe50a2218785899bca0006d612fd545149bef"
+    }
+   ],
+   "custom": {
+    "code": "import pandas as pd\npw = read_table('custom__mito_params__per_well.csv')\nflag = pw[pw.well.isin(['C05','D03'])][['well','group']]\nresults['flagged'] = flag.set_index('well')\nresults['flagged_list'] = flag.to_string(index=False)\nresults['n_flagged'] = int(len(flag))",
+    "sha256": "e5c77d94d07138e321c4a03f0ea5ccbba584e59d9ef51660273c0343a81eb72f"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/flagged_wells9/n_flagged",
+    "custom/flagged_wells9/flagged_list",
+    "custom/flagged_wells9/flagged"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.94
+  },
+  {
+   "op": "custom_step",
+   "name": "mito_final",
+   "purpose": "Store group means of the Mito Stress Test parameters as scalars (for mito_params.csv) and the flagged-well list (C05, D03), recomputed on the 16 responding wells.",
+   "inputs": [
+    {
+     "name": "custom__mito_params__per_well.csv",
+     "source": "table",
+     "artifact": "custom/mito_params/per_well",
+     "sha256": "4e73bd798710eed23dba8d9b4c7fe50a2218785899bca0006d612fd545149bef"
+    }
+   ],
+   "custom": {
+    "code": "import pandas as pd\npw = read_table('custom__mito_params__per_well.csv')\ng = pw.groupby('group')[['non_mito','basal','atp_linked','proton_leak','maximal','spare_capacity']].mean()\nfor grp in ['Vehicle','Metformin','BAM15']:\n    for col in ['non_mito','basal','atp_linked','proton_leak','maximal','spare_capacity']:\n        results[f'{grp}_{col}'] = float(g.loc[grp, col])\nflag = pw[pw.well.isin(['C05','D03'])][['well','group']]\nresults['flagged_list'] = flag.to_string(index=False)\nresults['n_flagged'] = int(len(flag))",
+    "sha256": "251e50e4968aca2918f9b0c8cb66218111a9c7adc1386cdec0dd6d70761af9bb"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/mito_final/Vehicle_non_mito",
+    "custom/mito_final/Vehicle_basal",
+    "custom/mito_final/Vehicle_atp_linked",
+    "custom/mito_final/Vehicle_proton_leak",
+    "custom/mito_final/Vehicle_maximal",
+    "custom/mito_final/Vehicle_spare_capacity",
+    "custom/mito_final/Metformin_non_mito",
+    "custom/mito_final/Metformin_basal",
+    "custom/mito_final/Metformin_atp_linked",
+    "custom/mito_final/Metformin_proton_leak",
+    "custom/mito_final/Metformin_maximal",
+    "custom/mito_final/Metformin_spare_capacity",
+    "custom/mito_final/BAM15_non_mito",
+    "custom/mito_final/BAM15_basal",
+    "custom/mito_final/BAM15_atp_linked",
+    "custom/mito_final/BAM15_proton_leak",
+    "custom/mito_final/BAM15_maximal",
+    "custom/mito_final/BAM15_spare_capacity",
+    "custom/mito_final/n_flagged",
+    "custom/mito_final/flagged_list"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.91
+  },
+  {
+   "op": "custom_step",
+   "name": "verify_flags",
+   "purpose": "Re-verify from the raw CSV which wells failed to respond to FCCP (d_fccp <= 10 pmol/min), printing every well's injection responses.",
+   "inputs": [
+    {
+     "name": "seahorse_mito_stress.csv",
+     "source": "data",
+     "sha256": "034a7b4d37f825e58820d25637ed0fdbf50c1d7c96740e65cd7d02e3c47a245e"
+    }
+   ],
+   "custom": {
+    "code": "import pandas as pd, numpy as np\ndf = read_table('seahorse_mito_stress.csv')\nbg = df[df.Group=='Background'].groupby('Measurement')['OCR'].mean()\ndf['OCR_bg'] = df['OCR'] - df['Measurement'].map(bg)\npiv = df.pivot(index='Well', columns='Measurement', values='OCR_bg')\ngrp = df[df.Measurement==1].set_index('Well')['Group']\nlines = []\nfor w in piv.index:\n    if grp[w]=='Background': continue\n    r = piv.loc[w]\n    pre = r[[1,2,3]].mean(); oligo = r[[4,5,6]].mean(); fccp = r[[7,8,9]].mean(); ra = r[[10,11,12]].mean()\n    d_fccp = fccp - oligo\n    flag = 'FLAG' if d_fccp <= 10 else ''\n    lines.append(f\"{w} {grp[w]:9s} d_oligo={pre-oligo:7.1f} d_fccp={d_fccp:7.1f} d_ra={oligo-ra:6.1f} {flag}\")\nresults['per_well'] = \"\\n\".join(lines)",
+    "sha256": "108050114d8d54463ea38c8b975d2d6557886edb75ea828db172dadff6bff565"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/verify_flags/per_well"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.93
+  },
+  {
+   "op": "custom_step",
+   "name": "mito_final2",
+   "purpose": "Recompute group means of the Mito Stress Test parameters excluding only B05 (the well that failed to respond to FCCP), for the corrected mito_params.csv.",
+   "inputs": [
+    {
+     "name": "custom__mito_params__per_well.csv",
+     "source": "table",
+     "artifact": "custom/mito_params/per_well",
+     "sha256": "4e73bd798710eed23dba8d9b4c7fe50a2218785899bca0006d612fd545149bef"
+    }
+   ],
+   "custom": {
+    "code": "import pandas as pd\npw = read_table('custom__mito_params__per_well.csv')\npw = pw[pw.well != 'B05']  # only B05 failed to respond to FCCP\ng = pw.groupby('group')[['non_mito','basal','atp_linked','proton_leak','maximal','spare_capacity']].mean()\nfor grp in ['Vehicle','Metformin','BAM15']:\n    for col in ['non_mito','basal','atp_linked','proton_leak','maximal','spare_capacity']:\n        results[f'{grp}_{col}'] = float(g.loc[grp, col])\nresults['n_wells'] = pw.groupby('group').size().to_dict()\nresults['flagged_well'] = 'B05'",
+    "sha256": "57e1acb0d434a776b472f9d0536d75672ced0a8ef16ce36bd1e081a0a4c2d2d2"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/mito_final2/Vehicle_non_mito",
+    "custom/mito_final2/Vehicle_basal",
+    "custom/mito_final2/Vehicle_atp_linked",
+    "custom/mito_final2/Vehicle_proton_leak",
+    "custom/mito_final2/Vehicle_maximal",
+    "custom/mito_final2/Vehicle_spare_capacity",
+    "custom/mito_final2/Metformin_non_mito",
+    "custom/mito_final2/Metformin_basal",
+    "custom/mito_final2/Metformin_atp_linked",
+    "custom/mito_final2/Metformin_proton_leak",
+    "custom/mito_final2/Metformin_maximal",
+    "custom/mito_final2/Metformin_spare_capacity",
+    "custom/mito_final2/BAM15_non_mito",
+    "custom/mito_final2/BAM15_basal",
+    "custom/mito_final2/BAM15_atp_linked",
+    "custom/mito_final2/BAM15_proton_leak",
+    "custom/mito_final2/BAM15_maximal",
+    "custom/mito_final2/BAM15_spare_capacity",
+    "custom/mito_final2/n_wells/BAM15",
+    "custom/mito_final2/n_wells/Metformin",
+    "custom/mito_final2/n_wells/Vehicle",
+    "custom/mito_final2/flagged_well"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.94
+  }
+ ]
+}

@@ -1,0 +1,94 @@
+{
+ "summary": [
+  {
+   "set": "GBM",
+   "params": "defaults",
+   "pearson_mean_abs_err": 0.10253000000000001,
+   "pearson_max_abs_err": 0.1308,
+   "pearson_slope": 1.0901999999999998,
+   "pearson_intercept": -0.14311999999999991,
+   "m1_monotone": false,
+   "m2_monotone": false,
+   "m1_range": [
+    0.0204,
+    0.9681
+   ],
+   "spearman_m1": 0.709090909090909
+  },
+  {
+   "set": "GBM",
+   "params": "primary",
+   "pearson_mean_abs_err": 0.005440000000000001,
+   "pearson_max_abs_err": 0.014999999999999986,
+   "pearson_slope": 0.998860606060606,
+   "pearson_intercept": -0.00048727272727260755,
+   "m1_monotone": true,
+   "m2_monotone": false,
+   "m1_range": [
+    0.6907,
+    0.9687
+   ],
+   "spearman_m1": 0.9999999999999999
+  },
+  {
+   "set": "RBM",
+   "params": "defaults",
+   "pearson_mean_abs_err": 0.09968000000000002,
+   "pearson_max_abs_err": 0.13199999999999998,
+   "pearson_slope": 1.0856363636363637,
+   "pearson_intercept": -0.13821636363636353,
+   "m1_monotone": false,
+   "m2_monotone": false,
+   "m1_range": [
+    0.1135,
+    0.9683
+   ],
+   "spearman_m1": 0.709090909090909
+  },
+  {
+   "set": "RBM",
+   "params": "primary",
+   "pearson_mean_abs_err": 0.005369999999999988,
+   "pearson_max_abs_err": 0.014499999999999957,
+   "pearson_slope": 0.9936545454545453,
+   "pearson_intercept": 0.004645454545454602,
+   "m1_monotone": true,
+   "m2_monotone": true,
+   "m1_range": [
+    0.0457,
+    0.9689
+   ],
+   "spearman_m1": 0.9999999999999999
+  },
+  {
+   "set": "RGM",
+   "params": "defaults",
+   "pearson_mean_abs_err": 0.10246,
+   "pearson_max_abs_err": 0.1363,
+   "pearson_slope": 1.0908727272727272,
+   "pearson_intercept": -0.1433527272727272,
+   "m1_monotone": false,
+   "m2_monotone": false,
+   "m1_range": [
+    0.3152,
+    0.9675
+   ],
+   "spearman_m1": 0.6969696969696969
+  },
+  {
+   "set": "RGM",
+   "params": "primary",
+   "pearson_mean_abs_err": 0.005040000000000012,
+   "pearson_max_abs_err": 0.014800000000000008,
+   "pearson_slope": 0.9990424242424242,
+   "pearson_intercept": -0.0007690909090908582,
+   "m1_monotone": true,
+   "m2_monotone": true,
+   "m1_range": [
+    0.704,
+    0.9679
+   ],
+   "spearman_m1": 0.9999999999999999
+  }
+ ]
+}

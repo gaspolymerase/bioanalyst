@@ -1,0 +1,13 @@
+/* review card of bulk RNA-seq and proteomics (omics_cards.js) */
+.om-pca { width: 340px; }
+.om-pca .om-lab { font-size: 9px; fill: #555; }
+.om-pca .om-pt.off { fill-opacity: .25; }
+.om-ring { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #D55E00; margin-right: 4px;
+  vertical-align: middle; }
+.om-cons { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.om-con { display: flex; gap: 6px; align-items: baseline; }
+.om-add { margin-top: 4px; font-size: 12px; }
+.om-add select, .om-method { font: inherit; font-size: 12px; width: auto; display: inline-block; min-width: 7em; }
+.om-covs { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; margin-bottom: 6px; }
+.om-loo { margin: 6px 0 0; padding-left: 18px; font-size: 12px; }
+.om-samples td, .om-samples th { font-size: 12px; }

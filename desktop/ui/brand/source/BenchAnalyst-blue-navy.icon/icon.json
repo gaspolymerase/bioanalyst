@@ -1,0 +1,82 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "automatic-gradient": "srgb:0.24314,0.56078,0.83922,1.00000"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "automatic-gradient": "srgb:0.04314,0.09020,0.14902,1.00000"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Enzyme",
+      "layers": [
+        {
+          "name": "03-protein",
+          "image-name-specializations": [
+            {
+              "value": "03-protein.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "03-protein-dark.svg"
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "DNA",
+      "layers": [
+        {
+          "name": "02-chain-front",
+          "image-name-specializations": [
+            {
+              "value": "02-chain-front.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "02-chain-front-dark.svg"
+            }
+          ]
+        },
+        {
+          "name": "01-chain-behind",
+          "image-name-specializations": [
+            {
+              "value": "01-chain-behind.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "01-chain-behind-dark.svg"
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

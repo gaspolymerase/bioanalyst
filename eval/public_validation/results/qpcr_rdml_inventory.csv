@@ -1,0 +1,13 @@
+file,format,runs,reactions,targets,samples,with_cq,amplification_curves,melt_curves
+BioRad_qPCR_melt.rdml,rdml 1.1,2,60,4,5,26,60,60
+absolute.rdml,rdml 1.4,1,96,4,12,84,96,0
+lc96_bACTXY.rdml,rdml 1.1,1,384,8,12,320,384,0
+linregpcr.rdml,rdml 1.4,1,16,2,5,0,16,0
+meltingcurveanalysis.rdml,rdml 1.4,1,50,1,5,0,50,50
+relative.rdml,rdml 1.4,1,210,5,14,209,210,210
+sample.rdml,rdml 1.4,1,90,5,5,82,90,90
+six_plate_correction.rdml,rdml 1.4,6,245,4,5,244,0,0
+stepone_std.rdml,rdml 1.0,1,24,1,8,21,24,0
+test_mca_1_raw_data.rdml,rdml 1.3,1,50,1,50,0,0,50
+test_mca_5_raw_data.rdml,rdml 1.2,6,1955,100,11,0,1955,1955
+two_plate_correction.rdml,rdml 1.4,2,576,6,34,554,576,0

@@ -1,0 +1,92 @@
+
+GATING STRATEGY AND DATA QUALITY ASSESSMENT
+============================================
+
+1. GATING STRATEGY
+------------------
+
+The analysis follows a hierarchical gating strategy with three main steps:
+
+**Step 1: Dead Cell Gate (PI)**
+- Gate: PI < 200
+- Rationale: PI (Propidium Iodide) is a viability dye that stains dead cells. 
+  GMM analysis of PI distributions showed bimodal patterns with boundaries 
+  between 236-262 across subjects. A conservative threshold of 200 was chosen 
+  to ensure robust exclusion of dead cells.
+
+**Step 2: Donor/Host Classification (CD45.1/CD45.2)**
+- Donor cells: CD45.1 > 100 (FITC channel)
+- Host cells: CD45.2 > 100 (APC channel)
+- Rationale: The experiment involves a bone marrow transplant between 
+  CD45.1+ donor and CD45.2+ recipient mice. All live leukocytes express at 
+  least one CD45 allele. A threshold of 100 was chosen based on examination 
+  of the CD45.1/CD45.2 bivariate plots, which showed clear separation between 
+  negative and positive populations.
+
+**Step 3: Myeloid Marking (Ly65/Mac1)**
+- Gate: Mac1 > 400 (PE channel)
+- Rationale: Ly65/Mac1 (CD11b) is a myeloid cell marker. GMM analysis of 
+  Mac1 distributions within donor and host populations revealed bimodal 
+  patterns. A consistent threshold of 400 was used across all subjects for 
+  comparability.
+
+2. POPULATION DEFINITIONS
+--------------------------
+
+Each event is assigned to one of the following populations:
+- Dead: PI >= 200
+- Live_Donor_Mac1_Pos: CD45.1+, CD45.2-, Mac1+
+- Live_Donor_Mac1_Neg: CD45.1+, CD45.2-, Mac1-
+- Live_Host_Mac1_Pos: CD45.1-, CD45.2+, Mac1+
+- Live_Host_Mac1_Neg: CD45.1-, CD45.2+, Mac1-
+- Live_Double_Mac1_Pos: CD45.1+, CD45.2+, Mac1+
+- Live_Double_Mac1_Neg: CD45.1+, CD45.2+, Mac1-
+
+3. SUMMARY STATISTICS INTERPRETATION
+-------------------------------------
+
+**Pct donor of live**: Percentage of live cells expressing CD45.1 (donor-derived).
+- Subjects 05/06: ~93-95% (engrafted, donor-dominant)
+- Subjects 09/12: ~57-60% (mixed chimerism)
+
+**Pct Mac1 of donor**: Percentage of donor cells (CD45.1+) that are myeloid (Mac1+).
+- Subjects 05/06: ~9-13% (low myeloid content)
+- Subjects 09/12: ~37-43% (moderate myeloid content)
+
+**Pct Mac1 of host**: Percentage of host cells (CD45.2+) that are myeloid (Mac1+).
+- Subjects 05/06: ~10-14% (low myeloid content)
+- Subjects 09/12: ~52-53% (high myeloid content, suggesting myeloid-biased hematopoiesis)
+
+4. DATA QUALITY CONCERNS
+--------------------------
+
+1. **High dead cell percentages in subjects 05/06**: 
+   Approximately 41% of events are PI+ (dead). This is significantly higher 
+   than subjects 09/12 (~23-24%). This could reflect:
+   - Sample handling differences
+   - Different tissue cellularity (bone marrow vs. peripheral blood)
+   - Technical variability in staining
+
+2. **Zero events in multiple channels**:
+   - Significant percentages of events have zero values in CD45.1 (16-26%), 
+     Ly65/Mac1 (19-27%), and PI (24-40%) channels.
+   - This may indicate:
+     a) Debris/small particles that were not properly gated
+     b) Events with very low fluorescence (near background)
+     c) Technical issues with fluorescence compensation or background subtraction
+
+3. **CD45.1/CD45.2 overlap**:
+   Many cells express both CD45.1 and CD45.2 (50-83% of live cells). This is 
+   expected in post-transplant samples where engrafted donor cells may retain 
+   some host marker expression, or where residual host cells persist alongside 
+   donor cells.
+
+4. **Limited FSC/SSC data**:
+   The panel did not record FSC/SSC parameters, which are typically used for 
+   initial cell/debris gating. This limits the ability to perform standard 
+   lymphocyte/monocyte/granulocyte discrimination.
+
+5. **Moderate event counts**:
+   Each file contains ~9,600-9,900 events, which is relatively low for flow 
+   cytometry analysis. This may limit the resolution of population definitions, 
+   especially for rare populations.

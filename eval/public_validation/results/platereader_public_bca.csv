@@ -1,0 +1,29 @@
+plate,sample,conc_benchanalyst,status,status_recovery_rule,conc_published
+lysozyme and pepsin,V2 + lys,0.8719,ok,ok,0.8720154728558089
+lysozyme and pepsin,H2 + lys,0.9865,ok,ok,0.98661686896981
+lysozyme and pepsin,I2 + lys,1.016,ok,ok,1.0159619403316882
+lysozyme and pepsin,L2 + lys,1.012,ok,ok,1.0116268729714106
+lysozyme and pepsin,lys,1.181,ok,ok,
+lysozyme and pepsin,lys not filtered,1.274,ok,ok,1.2745098039215683
+lysozyme and pepsin,V2 + pep,0.7769,ok,ok,0.7769774576497265
+lysozyme and pepsin,H2 + pep,0.8812,ok,ok,0.8812413854430661
+lysozyme and pepsin,I2 + pep,0.8801,ok,ok,0.8801298297096617
+lysozyme and pepsin,L2 + pep,0.9933,ok,ok,0.9933973589435774
+lysozyme and pepsin,pep,1.073,ok,ok,
+lysozyme and pepsin,pep not filtered,1.093,ok,ok,1.09343737494998
+lysozyme and pepsin,V2 blank,,<LLOQ,<LLOQ,
+lysozyme and pepsin,H2 blank,,<LLOQ,<LLOQ,
+lysozyme and pepsin,I2 blank,,<LLOQ,<LLOQ,
+lysozyme and pepsin,L2 blank,,<LLOQ,<LLOQ,
+albumin and amylase,V2 + HSA,0.1983,ok,ok,0.15456182472989194
+albumin and amylase,H2 + HSA,0.3397,ok,ok,0.274109643857543
+albumin and amylase,I2 + HSA,0.2937,ok,ok,0.23526077097505663
+albumin and amylase,L2 + HSA,0.298,ok,ok,0.2388733271086212
+albumin and amylase,HSA (filtered),0.4274,ok,ok,0.34836156684896175
+albumin and amylase,HSA (not filtered),0.6425,ok,ok,0.5302120848339336
+albumin and amylase,V2 + AMY,0.5808,ok,ok,0.47808012093726376
+albumin and amylase,H2 + AMY,0.5862,ok,ok,0.48263749944422213
+albumin and amylase,I2 + AMY,0.6074,ok,ok,0.5005335467520341
+albumin and amylase,L2 +AMY,0.589,ok,ok,0.4849717664843715
+albumin and amylase,AMY (filtered),0.6527,ok,ok,0.5388822195544885
+albumin and amylase,AMY (not filtered),1.447,ok,ok,1.2102618825307898

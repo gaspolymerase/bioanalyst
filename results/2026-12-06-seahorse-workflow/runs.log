@@ -1,0 +1,19 @@
+2026-12-06 21:18:15 start discover r1
+2026-12-06 21:18:30 start control r1
+2026-12-06 21:18:45 start discover r2
+2026-12-06 21:19:00 start control r2
+2026-12-06 21:19:15 start discover r3
+2026-12-06 21:19:30 start control r3
+2026-12-06 21:22:30 done control r1 rc=0 240 s
+2026-12-06 21:23:50 done discover r2 rc=0 305 s
+2026-12-06 21:24:24 done control r2 rc=0 325 s
+2026-12-06 21:24:29 done discover r1 rc=0 374 s
+2026-12-06 21:25:31 done control r3 rc=0 361 s
+2026-12-06 21:26:56 done discover r3 rc=0 461 s
+2026-12-06 21:26:57 workflow saved from discover r1: 7 steps
+2026-12-06 21:26:57 start guided r1
+2026-12-06 21:27:12 start guided r2
+2026-12-06 21:27:27 start guided r3
+2026-12-06 21:30:59 done guided r1 rc=0 242 s
+2026-12-06 21:31:39 done guided r3 rc=0 252 s
+2026-12-06 21:33:28 done guided r2 rc=0 376 s

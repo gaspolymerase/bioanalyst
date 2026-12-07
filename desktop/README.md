@@ -1,0 +1,190 @@
+# BenchAnalyst desktop
+
+A macOS app (Tauri v2, Rust) around the BenchAnalyst analysis server. The Python package still
+computes every number; the app starts and supervises it, and gives it a proper interface:
+a sidebar of analyses, a run view (live agent steps, the agent's questions answered inline,
+findings and refused samples, the report with clickable citations, figures, files), per-run and
+lab chat with clickable knowledge-base citations, conflicts across experiments, and settings.
+
+Everything stays on the machine: the interface is local files (no CDN, fonts or analytics) under
+a strict Content-Security-Policy, the server binds 127.0.0.1 only, and BenchAnalyst still refuses
+model endpoints outside this machine or the lab network, and port 30000.
+
+## Build and run
+
+Once, from `project/`:
+
+```sh
+uv sync --frozen --all-extras          # project/.venv with exactly the locked versions (or deploy/setup_env.sh)
+cargo install tauri-cli --version "^2" --locked
+```
+
+For an environment outside the repository, where the app also looks (`~/.benchanalyst/venv`):
+
+```sh
+UV_PROJECT_ENVIRONMENT=~/.benchanalyst/venv uv sync --frozen --all-extras    # from project/
+```
+
+Settings › About › Environment shows Python and BenchAnalyst, the lock's sha256 and whether the installed packages
+match it (with the differences), the extras and backends present, the CellTypist models found, and the `uv sync`
+command that fixes a mismatch (shown to copy; the app installs nothing).
+
+Then, from `project/desktop/src-tauri/`:
+
+```sh
+cargo tauri build      # -> target/release/bundle/macos/BenchAnalyst.app
+cargo tauri dev        # a debug build with the same interface
+cargo clippy --all-targets -- -D warnings
+cargo test             # path checks, zip export, settings, log tail, health probe
+```
+
+No Node and no build step for the interface: `ui/` (`index.html`, `app.css`, `app.js`) is served
+as it is.
+
+The app finds the Python environment in this order: `BENCHANALYST_VENV`, the path set in
+Settings, `project/.venv` (where the app was built, or above the .app), `~/.benchanalyst/venv`.
+Its data folder is `BENCHANALYST_HOME`, the Settings value, or `~/.benchanalyst`, the same
+default as `benchanalyst web`, so both see the same runs and lab knowledge base. Settings are in
+`~/Library/Application Support/edu.cs2680.benchanalyst/settings.json`; the server's log is
+`~/Library/Logs/edu.cs2680.benchanalyst/backend.log` (Settings shows its tail).
+
+## Architecture
+
+```
+BenchAnalyst.app (Rust, Tauri v2)                       Python (project/.venv)
++-------------------------------------------+          +-------------------------------------+
+| webview: ui/ (HTML/CSS/JS, CSP 'self')    |  fetch   | benchanalyst web --port P            |
+|   fetch http://127.0.0.1:P/api/...  ------+--------->|   FastAPI (web.py), 127.0.0.1 only   |
+|   invoke(...) for dialogs, folders        |  token   |   agent threads, verifier, KB, chat  |
+|   listen("runs-changed", "backend-state") |          |   writes runs/<id>/... files         |
++-------------------------------------------+          +-------------------------------------+
+| backend.rs  supervisor: spawn, health,    |  spawn/  |                 ^
+|             restart, stop (process group) |  signals |                 | file events
+| watch.rs    FSEvents on <home>/runs ------+----------+-----------------+
+| commands.rs dialogs, open folder, export  |
++-------------------------------------------+
+```
+
+What Rust does, and why it is there rather than in Python or JavaScript:
+
+- **Process supervision** (`backend.rs`). Picks a free 127.0.0.1 port, starts
+  `python -m benchanalyst.cli web` from the venv in its own process group with its output appended
+  to the log file (no copying through the app), probes `/api/health` until it answers, then sleeps.
+  A waiter thread blocks in `wait()` on the child, so a crash is seen at once; the server is
+  restarted with backoff (0.5 s doubling), and five crashes in a minute stop the retries and show the
+  log's last line in the interface. On quit the group gets SIGTERM, then SIGKILL after 4 s. The
+  server is started with `--parent-pid`, so if the app is killed outright the server exits by
+  itself within a second: no orphans either way.
+- **Watching the runs folder** (`watch.rs`). A running analysis writes `trajectory.jsonl` each turn,
+  `job.json` on every status change (including when the agent is waiting for an answer) and
+  `report.md`/`meta.json` at the end. The watcher debounces those events (250 ms), maps them to run
+  IDs and emits `runs-changed`; the interface refetches only the run on screen and the sidebar. In
+  the app there is no polling; in a plain browser the same page falls back to polling.
+- **Native file handling** (`commands.rs`). File and folder dialogs for new analyses (the paths go
+  to `POST /api/runs/local`, which hard-links the files into a staging folder instead of uploading
+  gigabytes through HTTP; a folder without a separate sheet is analyzed in place), "Open folder"
+  in Finder, export of a run folder as a .zip written in Rust, and "Save reproduce.py". Every path
+  the interface names is checked to stay inside a run folder.
+- **A per-launch token.** Rust makes a random token and gives it to the server in the environment
+  (not on the command line, which `ps` shows) and to the interface over IPC. Every
+  state-changing API call must carry it; CORS allows only the app's own origin; the server rejects
+  Host headers other than 127.0.0.1/localhost (DNS rebinding).
+- **Getting attention** (`attention.rs`). When an analysis the scientist is not looking at needs an answer,
+  finishes or stops (`ui/attention.js` decides, from the `runs-changed` refreshes), `request_attention` bounces the
+  Dock icon once (flashes the taskbar button on Windows; nothing while the window is in front),
+  `set_attention_badge` puts the number of analyses waiting for an answer on the Dock icon, and `bring_to_front`
+  raises the window when Settings › Notifications says "Notify and bring to front" (the default is "Notify").
+  Core window APIs only.
+
+  Native notifications are not in this build: they need the official notification plugin, which is not a
+  dependency yet. To add it: `tauri-plugin-notification = "2"` in `Cargo.toml`,
+  `.plugin(tauri_plugin_notification::init())` in `lib.rs`, and `"notification:default"` in
+  `capabilities/default.json`. `withGlobalTauri` then exposes `window.__TAURI__.notification`, which `ui/attention.js`
+  already uses (`isPermissionGranted`, `requestPermission`, `sendNotification`). The plugin reports no clicks on
+  desktop; clicking a notification brings the app forward, and the interface opens the analysis the notification
+  named when the window gains focus within two minutes of it.
+
+The numerics (FlowKit/flowio, scanpy, the ELISA fit, IHC) and the agent loop are untouched.
+
+## Backend changes (`benchanalyst/web.py`, `cli.py`)
+
+The existing API and the browser page at `/` are unchanged and still work (`benchanalyst web`).
+Added, with tests in `tests/test_web.py`:
+
+| Endpoint | For |
+| --- | --- |
+| `GET /api/health`, `GET/PUT /api/config` | supervisor probe; default model endpoint (checked like any endpoint) |
+| `GET /api/check-endpoint` | Settings: does the model answer (same check as `benchanalyst check-endpoint`; refusals reported) |
+| `POST /api/runs/local` | start a run on local files/folders (desktop dialogs); optional per-run `base_url`/`model` |
+| `GET /api/runs` → `runs` | every run folder with title, status, open/blocking findings (survives restarts via `job.json`) |
+| `GET /api/runs/{id}` → extra fields | `report_cited_html` (citations as buttons), `findings`, `excluded`, `critic`, `messages`, step `args`, `files`, ... |
+| `GET /api/runs/{id}/artifacts/{artifact_id}` | a cited value with its provenance |
+| `GET /api/runs/{id}/archive` | the run folder as a zip (browser) |
+| `GET /api/kb/result?cite=` | a cited knowledge-base result with its experiment |
+| `POST /api/chat` → `answer_cited_html` | chat answers with clickable `[[kb:...]]` citations |
+| `/app/` | this interface, served for browser use and testing, with a CSP |
+
+`benchanalyst web` gained `--cors-origin`, `--parent-pid` and `--ui-dir`, and reads the token from
+`BENCHANALYST_WEB_TOKEN`. Clickable citations come from the report as the model wrote it (the
+accepted `finish` call in `trajectory.jsonl`), rendered with the same rule as `report.py` and used
+only if it matches `report.md` exactly; otherwise the plain report is shown. `md_to_html` no longer
+double-escapes code spans (`<LLOQ` showed as `&lt;LLOQ`).
+
+## Checking the interface without a model
+
+```sh
+cd project
+.venv/bin/python desktop/dev/demo_server.py --home /tmp/ba-demo --port 8790 &
+uv run --with playwright playwright install chromium   # once
+uv run --with playwright python desktop/dev/screenshots.py --url http://127.0.0.1:8790
+```
+
+`demo_server.py` writes synthetic flow data (a planted duplicate file) and an ELISA plate (a bad
+replicate), runs scripted analyses through the real tools, verifier and citation checker, files
+them in the knowledge base (two cohorts disagree on one mouse, so there is a conflict), and leaves
+one run waiting for the scientist's answer. `screenshots.py` drives every view in Chromium,
+answers that question, asks both chats, opens citations, checks the endpoint (including a refused
+port 30000), fails on any page error or CSP violation, and writes `screenshots/`.
+
+## Design
+
+Design system 2 (`docs/redesign/DESIGN-SYSTEM-2.md`) is the contract. The palette comes from the
+app icon (navy enzyme, cerulean ground, pale strands) and lives as tokens in `ui/app.css`, light and
+dark; Instrument Sans for the interface, Source Serif 4 for reports, Geist Mono only for code, paths
+and IDs (all bundled in `ui/fonts/` with their OFL licences). The workspace is the title and the
+stage strand (`ui/stagestrand.js`), the stage content with its own scroll, and the docked composer
+(`ui/composer.js`: `registerStageHandler`, `setContext`, `onAttachmentsChange`; attachments through
+`/api/runs/{id}/attachments`). Raw data is a grid of file previews (`ui/rawdata.js`, previews from
+`/api/runs/{id}/rawdata`). The brand marks and the Tauri icons come from `ui/brand/source/` through
+`dev/brand_marks.py`. `dev/shell_v2_walkthrough.py` checks the shell against the demo server.
+
+Status lights (`ui/status.js`, `ui/status.css`) show, in the sidebar, the project and experiment lists and the run
+header, what is working (a breathing `--strand` dot; queued: a hollow ring breathing slower), what needs an answer
+(an amber bullseye whose ring ripples, with a count on the Inbox or project header), what finished and was not
+opened yet (a green check, remembered per run in localStorage), and what stopped (a red square, hollow when it
+stopped without an error). A run waiting at a review card, a decide card or an `ask_user` question reports
+`needs: {kind, id, title}` in `/api/runs` and `/api/tree`. Alerts (`ui/attention.js`): a toast stack at the top
+right, "(n) BenchAnalyst" and an amber dot on the favicon, a browser notification while the tab is in the
+background (permission asked once, from an in-app prompt), and in the app the Dock bounce and badge above.
+`dev/status_walkthrough.py` checks all of it on its own scripted server (`--serve`, port 8824).
+
+Folders (`ui/treefolders.js`, `ui/folders.css`): the Inbox and each project hold folders, with one level of subfolders.
+The folder button on a group header makes one; a folder's ⋯ menu renames it, makes a subfolder or deletes it (its
+analyses move to its parent, never deleted); an analysis is dragged onto a folder or moved with "Move to folder…" in
+its ⋯ menu. Each folder counts its analyses (subfolders included) and shows, amber, how many need an answer. Folders
+are names in `<home>/projects.json` (`benchanalyst/projects.py`; `POST/PUT/DELETE /api/tree/folders`,
+`PUT /api/tree/move` with `folder_id`): run folders never move. An analysis's files are listed in four collapsible
+groups, Tables, Figures, Report and methods, Data and environment (`ui/outputs.js`, in Run details, the Results stage
+and the Figures stage), and the export zip, in the browser (`/api/runs/{id}/archive`, `benchanalyst/outputs.py`) and
+in the app (`commands.rs`), uses the same folders; the run folder stays as it is.
+
+## Not done
+
+- No screenshot of the native window here (the session had no screen-recording permission); the
+  bundled app was run and checked through its server log: the webview loaded runs over CORS, a
+  touched run file produced exactly one refetch of that run, a SIGKILLed server was restarted on a
+  new port and the interface reconnected, quitting stopped the server, and killing the app made
+  the server exit by itself.
+- The app is unsigned (Gatekeeper asks on first open) and not notarized. Built and run on macOS
+  only; the code has Linux/Windows branches that were not tried.
+- The Python environment is not bundled: the app needs `project/.venv` (or a configured venv).

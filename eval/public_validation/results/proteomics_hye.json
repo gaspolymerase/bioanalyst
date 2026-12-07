@@ -1,0 +1,634 @@
+{
+ "maxdia_sciex_tripletof": {
+  "no_imputation": {
+   "what": "LFQbench HYE124 (Navarro et al. 2016, PXD002952), SCIEX TripleTOF 6600, 64 variable windows, 3 + 3 runs; MaxDIA library mode (Sinitcyn et al. 2021, PXD022589), MaxQuant proteinGroups.txt, LFQ intensity",
+   "quantity": "LFQ intensity",
+   "samples": {
+    "08": "A",
+    "09": "B",
+    "10": "A",
+    "11": "B",
+    "12": "A",
+    "13": "B"
+   },
+   "protein_groups": 4732,
+   "kept": 3930,
+   "normalization": "none",
+   "missing_pct": 8.21,
+   "missing_rho": -0.464,
+   "imputation": "none",
+   "tested": 3352,
+   "n_sig": 1294,
+   "species_in_table": {
+    "human": 2157,
+    "yeast": 1482,
+    "ecoli": 1074,
+    "": 19
+   },
+   "findings": [],
+   "per_species_fdr005": {
+    "human": {
+     "n": 1724,
+     "expected_log2fc": 0.0,
+     "median_log2fc": 0.031,
+     "iqr": [
+      -0.0367,
+      0.0883
+     ],
+     "median_abs_error": 0.0695,
+     "called_pct": 6.845
+    },
+    "yeast": {
+     "n": 1020,
+     "expected_log2fc": 1.0,
+     "median_log2fc": 1.0419,
+     "iqr": [
+      0.6987,
+      1.1726
+     ],
+     "median_abs_error": 0.2073,
+     "called_pct": 67.941
+    },
+    "ecoli": {
+     "n": 608,
+     "expected_log2fc": -2.0,
+     "median_log2fc": -1.9819,
+     "iqr": [
+      -2.2768,
+      -1.6361
+     ],
+     "median_abs_error": 0.3172,
+     "called_pct": 79.441
+    }
+   },
+   "per_species_fdr001": {
+    "human": 1.972,
+    "yeast": 59.412,
+    "ecoli": 68.092
+   },
+   "per_species_fdr005_lfc05": {
+    "human": 1.16,
+    "yeast": 66.765,
+    "ecoli": 79.112
+   },
+   "called_human": 118,
+   "called_total": 1294,
+   "called_wrong_direction": 13,
+   "observed_fdp": 0.1012,
+   "observed_fdp_lfc05": 0.0279,
+   "summary": {
+    "human": [
+     0.031,
+     0.0,
+     6.845
+    ],
+    "yeast": [
+     1.0419,
+     1.0,
+     67.941
+    ],
+    "ecoli": [
+     -1.9819,
+     -2.0,
+     79.441
+    ]
+   }
+  },
+  "downshift": {
+   "what": "LFQbench HYE124 (Navarro et al. 2016, PXD002952), SCIEX TripleTOF 6600, 64 variable windows, 3 + 3 runs; MaxDIA library mode (Sinitcyn et al. 2021, PXD022589), MaxQuant proteinGroups.txt, LFQ intensity",
+   "quantity": "LFQ intensity",
+   "samples": {
+    "08": "A",
+    "09": "B",
+    "10": "A",
+    "11": "B",
+    "12": "A",
+    "13": "B"
+   },
+   "protein_groups": 4732,
+   "kept": 3930,
+   "normalization": "none",
+   "missing_pct": 8.21,
+   "missing_rho": -0.464,
+   "imputation": "downshift",
+   "tested": 3930,
+   "n_sig": 1490,
+   "species_in_table": {
+    "human": 2157,
+    "yeast": 1482,
+    "ecoli": 1074,
+    "": 19
+   },
+   "findings": [],
+   "per_species_fdr005": {
+    "human": {
+     "n": 1768,
+     "expected_log2fc": 0.0,
+     "median_log2fc": 0.0318,
+     "iqr": [
+      -0.0385,
+      0.0918
+     ],
+     "median_abs_error": 0.073,
+     "called_pct": 6.731
+    },
+    "yeast": {
+     "n": 1239,
+     "expected_log2fc": 1.0,
+     "median_log2fc": 1.0461,
+     "iqr": [
+      0.6487,
+      1.2425
+     ],
+     "median_abs_error": 0.2755,
+     "called_pct": 60.129
+    },
+    "ecoli": {
+     "n": 923,
+     "expected_log2fc": -2.0,
+     "median_log2fc": -1.9627,
+     "iqr": [
+      -2.3515,
+      -1.3287
+     ],
+     "median_abs_error": 0.4977,
+     "called_pct": 67.822
+    }
+   },
+   "per_species_fdr001": {
+    "human": 1.81,
+    "yeast": 50.928,
+    "ecoli": 54.28
+   },
+   "per_species_fdr005_lfc05": {
+    "human": 1.188,
+    "yeast": 59.161,
+    "ecoli": 67.606
+   },
+   "imputation_dependent": 227,
+   "imputation_dependent_by_species": {
+    "ecoli": 151,
+    "yeast": 67,
+    "human": 9
+   },
+   "called_human": 119,
+   "called_total": 1490,
+   "called_wrong_direction": 18,
+   "observed_fdp": 0.0919,
+   "observed_fdp_lfc05": 0.0283,
+   "summary": {
+    "human": [
+     0.0318,
+     0.0,
+     6.731
+    ],
+    "yeast": [
+     1.0461,
+     1.0,
+     60.129
+    ],
+    "ecoli": [
+     -1.9627,
+     -2.0,
+     67.822
+    ]
+   }
+  }
+ },
+ "maxdia_timstof_diapasef": {
+  "no_imputation": {
+   "what": "HYE A/B on timsTOF Pro diaPASEF, 3 + 3 runs; MaxDIA library mode (PXD022589), proteinGroups.txt, LFQ intensity",
+   "quantity": "LFQ intensity",
+   "samples": {
+    "A_diaPASEF_py5_90min_Slot2-19_01_4026": "A",
+    "A_diaPASEF_py5_90min_Slot2-19_01_4027": "A",
+    "A_diaPASEF_py5_90min_Slot2-19_01_4028": "A",
+    "B_diaPASEF_py5_90min_Slot2-20_01_4030": "B",
+    "B_diaPASEF_py5_90min_Slot2-20_01_4031": "B",
+    "B_diaPASEF_py5_90min_Slot2-20_01_4032": "B"
+   },
+   "protein_groups": 10539,
+   "kept": 8736,
+   "normalization": "none",
+   "missing_pct": 6.68,
+   "missing_rho": -0.462,
+   "imputation": "none",
+   "tested": 7797,
+   "n_sig": 3566,
+   "species_in_table": {
+    "human": 5728,
+    "yeast": 2774,
+    "ecoli": 2007,
+    "": 30
+   },
+   "findings": [],
+   "per_species_fdr005": {
+    "human": {
+     "n": 4591,
+     "expected_log2fc": 0.0,
+     "median_log2fc": 0.0229,
+     "iqr": [
+      -0.0431,
+      0.0792
+     ],
+     "median_abs_error": 0.0657,
+     "called_pct": 22.958
+    },
+    "yeast": {
+     "n": 1797,
+     "expected_log2fc": 1.0,
+     "median_log2fc": 1.0781,
+     "iqr": [
+      0.9135,
+      1.193
+     ],
+     "median_abs_error": 0.1709,
+     "called_pct": 78.13
+    },
+    "ecoli": {
+     "n": 1409,
+     "expected_log2fc": -2.0,
+     "median_log2fc": -2.0161,
+     "iqr": [
+      -2.2895,
+      -1.5609
+     ],
+     "median_abs_error": 0.342,
+     "called_pct": 78.637
+    }
+   },
+   "per_species_fdr001": {
+    "human": 9.824,
+    "yeast": 70.785,
+    "ecoli": 70.192
+   },
+   "per_species_fdr005_lfc05": {
+    "human": 1.111,
+    "yeast": 77.073,
+    "ecoli": 78.353
+   },
+   "called_human": 1054,
+   "called_total": 3566,
+   "called_wrong_direction": 37,
+   "observed_fdp": 0.3059,
+   "observed_fdp_lfc05": 0.0335,
+   "summary": {
+    "human": [
+     0.0229,
+     0.0,
+     22.958
+    ],
+    "yeast": [
+     1.0781,
+     1.0,
+     78.13
+    ],
+    "ecoli": [
+     -2.0161,
+     -2.0,
+     78.637
+    ]
+   }
+  },
+  "downshift": {
+   "what": "HYE A/B on timsTOF Pro diaPASEF, 3 + 3 runs; MaxDIA library mode (PXD022589), proteinGroups.txt, LFQ intensity",
+   "quantity": "LFQ intensity",
+   "samples": {
+    "A_diaPASEF_py5_90min_Slot2-19_01_4026": "A",
+    "A_diaPASEF_py5_90min_Slot2-19_01_4027": "A",
+    "A_diaPASEF_py5_90min_Slot2-19_01_4028": "A",
+    "B_diaPASEF_py5_90min_Slot2-20_01_4030": "B",
+    "B_diaPASEF_py5_90min_Slot2-20_01_4031": "B",
+    "B_diaPASEF_py5_90min_Slot2-20_01_4032": "B"
+   },
+   "protein_groups": 10539,
+   "kept": 8736,
+   "normalization": "none",
+   "missing_pct": 6.68,
+   "missing_rho": -0.462,
+   "imputation": "downshift",
+   "tested": 8736,
+   "n_sig": 3744,
+   "species_in_table": {
+    "human": 5728,
+    "yeast": 2774,
+    "ecoli": 2007,
+    "": 30
+   },
+   "findings": [],
+   "per_species_fdr005": {
+    "human": {
+     "n": 4791,
+     "expected_log2fc": 0.0,
+     "median_log2fc": 0.0218,
+     "iqr": [
+      -0.0522,
+      0.0825
+     ],
+     "median_abs_error": 0.0708,
+     "called_pct": 21.332
+    },
+    "yeast": {
+     "n": 2189,
+     "expected_log2fc": 1.0,
+     "median_log2fc": 1.0841,
+     "iqr": [
+      0.8553,
+      1.2485
+     ],
+     "median_abs_error": 0.2178,
+     "called_pct": 66.606
+    },
+    "ecoli": {
+     "n": 1756,
+     "expected_log2fc": -2.0,
+     "median_log2fc": -2.0121,
+     "iqr": [
+      -2.365,
+      -1.364
+     ],
+     "median_abs_error": 0.4389,
+     "called_pct": 71.982
+    }
+   },
+   "per_species_fdr001": {
+    "human": 9.247,
+    "yeast": 57.743,
+    "ecoli": 61.674
+   },
+   "per_species_fdr005_lfc05": {
+    "human": 1.398,
+    "yeast": 65.783,
+    "ecoli": 71.811
+   },
+   "imputation_dependent": 312,
+   "imputation_dependent_by_species": {
+    "ecoli": 177,
+    "yeast": 114,
+    "human": 21
+   },
+   "called_human": 1022,
+   "called_total": 3744,
+   "called_wrong_direction": 26,
+   "observed_fdp": 0.2799,
+   "observed_fdp_lfc05": 0.0329,
+   "summary": {
+    "human": [
+     0.0218,
+     0.0,
+     21.332
+    ],
+    "yeast": [
+     1.0841,
+     1.0,
+     66.606
+    ],
+    "ecoli": [
+     -2.0121,
+     -2.0,
+     71.982
+    ]
+   }
+  }
+ },
+ "diann_exploris480": {
+  "no_imputation": {
+   "what": "HYE mixes on an Orbitrap Exploris 480 (PRIDE PXD068065), DIA-NN report.pg_matrix.tsv (MaxLFQ, normalisation on), 70/20/10 vs 70/10/20 % human/yeast/E. coli, 5 + 5 runs",
+   "quantity": "MaxLFQ (DIA-NN)",
+   "samples": {
+    "20240722_HYE_30_40_25": NaN,
+    "20240722_HYE_30_40_25_2": NaN,
+    "20240722_HYE_30_40_25_3": NaN,
+    "20240722_HYE_30_40_25_4": NaN,
+    "20240722_HYE_30_40_25_5": NaN,
+    "20240722_HYE_35_25_40": NaN,
+    "20240722_HYE_35_25_40_3": NaN,
+    "20240722_HYE_35_25_40_4": NaN,
+    "20240722_HYE_35_25_40_5": NaN,
+    "20240722_HYE_35_25_405_2": NaN,
+    "20240722_HYE_70_10_20": "B",
+    "20240722_HYE_70_10_20__3": "B",
+    "20240722_HYE_70_10_20__4": "B",
+    "20240722_HYE_70_10_20__5": "B",
+    "20240722_HYE_70_10_20_2": "B",
+    "20240722_HYE_70_20_10": "A",
+    "20240722_HYE_70_20_10_2": "A",
+    "20240722_HYE_70_20_10_3": "A",
+    "20240722_HYE_70_20_10_5": "A",
+    "20240722_HYE_70_20_100_4": "A",
+    "20240722_HYE_70_30_0": NaN,
+    "20240722_HYE_70_30_0_2": NaN,
+    "20240722_HYE_70_30_0_3": NaN,
+    "20240722_HYE_70_30_0_4": NaN,
+    "20240722_HYE_70_30_0_5": NaN
+   },
+   "protein_groups": 8750,
+   "kept": 8327,
+   "normalization": "none",
+   "missing_pct": 12.83,
+   "missing_rho": -0.425,
+   "imputation": "none",
+   "tested": 7465,
+   "n_sig": 3284,
+   "species_in_table": {
+    "human": 4846,
+    "yeast": 2019,
+    "ecoli": 1857,
+    "": 26,
+    "mouse": 2
+   },
+   "findings": [
+    "proteomics.protease_high"
+   ],
+   "per_species_fdr005": {
+    "human": {
+     "n": 4648,
+     "expected_log2fc": 0.0,
+     "median_log2fc": 0.0188,
+     "iqr": [
+      -0.0329,
+      0.0787
+     ],
+     "median_abs_error": 0.0561,
+     "called_pct": 12.005
+    },
+    "yeast": {
+     "n": 1319,
+     "expected_log2fc": 1.0,
+     "median_log2fc": 0.8542,
+     "iqr": [
+      0.7616,
+      0.9642
+     ],
+     "median_abs_error": 0.1764,
+     "called_pct": 94.466
+    },
+    "ecoli": {
+     "n": 1498,
+     "expected_log2fc": -1.0,
+     "median_log2fc": -1.1547,
+     "iqr": [
+      -1.2322,
+      -1.0834
+     ],
+     "median_abs_error": 0.168,
+     "called_pct": 98.798
+    }
+   },
+   "per_species_fdr001": {
+    "human": 4.324,
+    "yeast": 90.447,
+    "ecoli": 97.53
+   },
+   "per_species_fdr005_lfc05": {
+    "human": 1.054,
+    "yeast": 91.736,
+    "ecoli": 98.465
+   },
+   "called_human": 558,
+   "called_total": 3284,
+   "called_wrong_direction": 6,
+   "observed_fdp": 0.1717,
+   "observed_fdp_lfc05": 0.0194,
+   "summary": {
+    "human": [
+     0.0188,
+     0.0,
+     12.005
+    ],
+    "yeast": [
+     0.8542,
+     1.0,
+     94.466
+    ],
+    "ecoli": [
+     -1.1547,
+     -1.0,
+     98.798
+    ]
+   }
+  },
+  "downshift": {
+   "what": "HYE mixes on an Orbitrap Exploris 480 (PRIDE PXD068065), DIA-NN report.pg_matrix.tsv (MaxLFQ, normalisation on), 70/20/10 vs 70/10/20 % human/yeast/E. coli, 5 + 5 runs",
+   "quantity": "MaxLFQ (DIA-NN)",
+   "samples": {
+    "20240722_HYE_30_40_25": NaN,
+    "20240722_HYE_30_40_25_2": NaN,
+    "20240722_HYE_30_40_25_3": NaN,
+    "20240722_HYE_30_40_25_4": NaN,
+    "20240722_HYE_30_40_25_5": NaN,
+    "20240722_HYE_35_25_40": NaN,
+    "20240722_HYE_35_25_40_3": NaN,
+    "20240722_HYE_35_25_40_4": NaN,
+    "20240722_HYE_35_25_40_5": NaN,
+    "20240722_HYE_35_25_405_2": NaN,
+    "20240722_HYE_70_10_20": "B",
+    "20240722_HYE_70_10_20__3": "B",
+    "20240722_HYE_70_10_20__4": "B",
+    "20240722_HYE_70_10_20__5": "B",
+    "20240722_HYE_70_10_20_2": "B",
+    "20240722_HYE_70_20_10": "A",
+    "20240722_HYE_70_20_10_2": "A",
+    "20240722_HYE_70_20_10_3": "A",
+    "20240722_HYE_70_20_10_5": "A",
+    "20240722_HYE_70_20_100_4": "A",
+    "20240722_HYE_70_30_0": NaN,
+    "20240722_HYE_70_30_0_2": NaN,
+    "20240722_HYE_70_30_0_3": NaN,
+    "20240722_HYE_70_30_0_4": NaN,
+    "20240722_HYE_70_30_0_5": NaN
+   },
+   "protein_groups": 8750,
+   "kept": 8327,
+   "normalization": "none",
+   "missing_pct": 12.83,
+   "missing_rho": -0.425,
+   "imputation": "downshift",
+   "tested": 8327,
+   "n_sig": 3487,
+   "species_in_table": {
+    "human": 4846,
+    "yeast": 2019,
+    "ecoli": 1857,
+    "": 26,
+    "mouse": 2
+   },
+   "findings": [
+    "proteomics.protease_high"
+   ],
+   "per_species_fdr005": {
+    "human": {
+     "n": 4773,
+     "expected_log2fc": 0.0,
+     "median_log2fc": 0.0195,
+     "iqr": [
+      -0.0347,
+      0.0848
+     ],
+     "median_abs_error": 0.0606,
+     "called_pct": 10.957
+    },
+    "yeast": {
+     "n": 1788,
+     "expected_log2fc": 1.0,
+     "median_log2fc": 0.877,
+     "iqr": [
+      0.7463,
+      1.173
+     ],
+     "median_abs_error": 0.237,
+     "called_pct": 77.74
+    },
+    "ecoli": {
+     "n": 1766,
+     "expected_log2fc": -1.0,
+     "median_log2fc": -1.1699,
+     "iqr": [
+      -1.314,
+      -1.0836
+     ],
+     "median_abs_error": 0.1965,
+     "called_pct": 89.128
+    }
+   },
+   "per_species_fdr001": {
+    "human": 3.771,
+    "yeast": 67.338,
+    "ecoli": 83.409
+   },
+   "per_species_fdr005_lfc05": {
+    "human": 1.488,
+    "yeast": 76.566,
+    "ecoli": 89.015
+   },
+   "imputation_dependent": 433,
+   "imputation_dependent_by_species": {
+    "yeast": 213,
+    "ecoli": 144,
+    "human": 76
+   },
+   "called_human": 523,
+   "called_total": 3487,
+   "called_wrong_direction": 23,
+   "observed_fdp": 0.1566,
+   "observed_fdp_lfc05": 0.0309,
+   "summary": {
+    "human": [
+     0.0195,
+     0.0,
+     10.957
+    ],
+    "yeast": [
+     0.877,
+     1.0,
+     77.74
+    ],
+    "ecoli": [
+     -1.1699,
+     -1.0,
+     89.128
+    ]
+   }
+  }
+ }
+}

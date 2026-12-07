@@ -1,0 +1,318 @@
+{
+ "n_scans": 4,
+ "n_curves": 327,
+ "both_in_range": 62,
+ "pearson_r_log10_ic50": 0.939172624439445,
+ "median_abs_log10_ratio": 0.15986264597589447,
+ "frac_within_2fold": 0.7258064516129032,
+ "frac_within_3fold": 0.8387096774193549,
+ "median_log10_ratio": -0.028431676082577503,
+ "call_agreement": {
+  "< min dose": {
+   "< min dose": 1,
+   "> max dose": 4,
+   "ok": 3
+  },
+  "> max dose": {
+   "< min dose": 0,
+   "> max dose": 200,
+   "ok": 7
+  },
+  "no curve": {
+   "< min dose": 0,
+   "> max dose": 7,
+   "ok": 3
+  },
+  "ok": {
+   "< min dose": 0,
+   "> max dose": 11,
+   "ok": 62
+  },
+  "step": {
+   "< min dose": 0,
+   "> max dose": 5,
+   "ok": 24
+  }
+ },
+ "call_agreement_frac": 0.8042813455657493,
+ "n_no_curve": 10,
+ "ok_vs_published_above_max_partial": {
+  "n": {
+   "false": 4,
+   "true": 7
+  }
+ },
+ "no_curve_published_calls": {
+  "> max dose": 7,
+  "ok": 3
+ },
+ "consistent_frac_of_claims": 0.8738170347003155,
+ "n_claims": 317,
+ "plates": {
+  "2945": {
+   "cell_line": "PC-14",
+   "cosmic_id": 753608,
+   "drugset": 159,
+   "qc": {
+    "plate": "scan2945",
+    "read": "signal",
+    "blank_mean": 958.3214285714286,
+    "signal_to_blank": 46.43308273733496,
+    "edge": {
+     "conditions_compared": 0
+    },
+    "saturated_wells": [],
+    "high_cv_conditions": []
+   },
+   "findings": [
+    {
+     "code": "plate.outlier_wells",
+     "severity": "warn",
+     "message": "scan2945: ROUT (Q = 1%) proposes 1 outlier well(s): T9 (D1808@0.0948933). They were NOT removed: every number above still includes them. If a well is a technical failure, exclude it explicitly (exclude_wells, or the scientist's review) and say so in the report."
+    },
+    {
+     "code": "plate.incomplete_curve",
+     "severity": "warn",
+     "message": "scan2945: dose-response curve(s) that do not reach their high-dose plateau within the tested doses: D1003 (no high-dose plateau); D1032 (no low-dose or high-dose plateau); D1036 (no high-dose plateau); D1060 (no low-dose or high-dose plateau); D1580 (no low-dose or high-dose plateau); D1581 (no low-dose or high-dose plateau); D1582 (no low-dose or high-dose plateau); D1583 (no low-dose or high-dose plateau); D1584 (no low-dose or high-dose plateau); D1585 (no low-dose or high-dose plateau); D1586 (no low-dose or high-dose plateau); D1593 (no low-dose or high-dose plateau); D1613 (no high-dose plateau); D1614 (no high-dose plateau); D1615 (no low-dose or high-dose plateau); D1617 (no low-dose or high-dose plateau); D1620 (no low-dose or high-dose plateau); D1621 (no low-dose or high-dose plateau); D1622 (no high-dose plateau); D1624 (no low-dose or high-dose plateau); D1625 (no low-dose or high-dose plateau); D1626 (no low-dose or high-dose plateau); D1627 (no low-dose or high-dose plateau); D1629 (no low-dose or high-dose plateau); D1631 (no high-dose plateau); D1634 (no low-dose or high-dose plateau); D1635 (no low-dose or high-dose plateau); D1777 (no low-dose or high-dose plateau); D1779 (no low-dose or high-dose plateau); D1780 (no low-dose or high-dose plateau); D1782 (no low-dose or high-dose plateau); D1783 (no low-dose or high-dose plateau); D1784 (no low-dose or high-dose plateau); D1785 (no high-dose plateau); D1802 (no low-dose or high-dose plateau); D1803 (no low-dose or high-dose plateau); D1804 (no low-dose or high-dose plateau); D1806 (no high-dose plateau); D1807 (no low-dose or high-dose plateau); D1808 (no high-dose plateau); D1809 (no high-dose plateau); D1810 (no low-dose or high-dose plateau); D1811 (no high-dose plateau); D1812 (no high-dose plateau); D1813 (no low-dose or high-dose plateau); D1814 (no low-dose or high-dose plateau); D1815 (no low-dose or high-dose plateau); D1816 (no low-dose or high-dose plateau); D1817 (no high-dose plateau); D1820 (no low-dose or high-dose plateau); D1821 (no low-dose or high-dose plateau); D1824 (no low-dose or high-dose plateau); D1826 (no high-dose plateau); D1827 (no low-dose or high-dose plateau); D1828 (no low-dose or high-dose plateau); D1829 (no low-dose or high-dose plateau); D1830 (no low-dose or high-dose plateau); D1831 (no low-dose or high-dose plateau); D1832 (no high-dose plateau); D1833 (no low-dose or high-dose plateau); D1834 (no high-dose plateau); D1835 (no low-dose or high-dose plateau); D1836 (no high-dose plateau); D1839 (no low-dose or high-dose plateau); D1840 (no low-dose or high-dose plateau); D1844 (no low-dose or high-dose plateau); D1845 (no high-dose plateau); D1847 (no low-dose or high-dose plateau); D1852 (no low-dose or high-dose plateau); D1854 (no low-dose or high-dose plateau). Missing plateaus were fixed at the control values (vehicle 100%, blank (no positive-control wells) 0%); the IC50 is less certain. Extend the dose range to confirm."
+    },
+    {
+     "code": "plate.top_plateau_fixed",
+     "severity": "info",
+     "message": "scan2945: the low-dose plateau of ['D1180', 'D1618', 'D1630', 'D1776', 'D1818', 'D1819', 'D1825', 'D1838', 'D1849', 'D1855'] was not reached within the tested doses (the lowest doses still differ); it was fixed at the vehicle value."
+    },
+    {
+     "code": "plate.ic50_out_of_range",
+     "severity": "warn",
+     "message": "scan2945: the relative IC50 of ['D1032', 'D1036', 'D1060', 'D1580', 'D1581', 'D1582', 'D1583', 'D1584', 'D1585', 'D1586', 'D1614', 'D1615', 'D1620', 'D1621', 'D1622', 'D1624', 'D1625', 'D1626', 'D1627', 'D1629', 'D1634', 'D1635', 'D1777', 'D1779', 'D1780', 'D1782', 'D1783', 'D1784', 'D1785', 'D1802', 'D1803', 'D1804', 'D1806', 'D1807', 'D1811', 'D1812', 'D1813', 'D1814', 'D1815', 'D1816', 'D1821', 'D1824', 'D1826', 'D1827', 'D1828', 'D1829', 'D1830', 'D1831', 'D1832', 'D1835', 'D1836', 'D1839', 'D1840', 'D1845', 'D1852', 'D1854'] lies outside the tested doses; it is reported as '> max dose' or '< min dose', not as an extrapolated number."
+    },
+    {
+     "code": "plate.partial_response",
+     "severity": "info",
+     "message": "scan2945: ['D1618', 'D1778', 'D1853', 'D1855'] have a relative IC50 (curve midpoint) inside the doses, but the fitted curve never crosses 50% (high-dose plateau 58%, 72%, 66%, 52%), so the absolute IC50 is '> max dose'. Say which definition is reported."
+    },
+    {
+     "code": "plate.ic50_not_determined",
+     "severity": "warn",
+     "message": "scan2945: no IC50 point estimate for D1613 (between 1.58128 and 5 uM); D1776 (not determined (4PL R^2 0.29)); D1825 (between 0.100018 and 0.316256 uM); D1838 (not determined (4PL R^2 0.24)). 'not determined': the 4PL explains under 0.5 of the variance (the response does not follow a curve; often an inactive compound with noisy wells). 'between': the whole 10-90% transition lies between two adjacent doses (a step), so the doses cannot place the midpoint more precisely. Add replicate wells or intermediate doses."
+    },
+    {
+     "code": "plate.poor_curve_fit",
+     "severity": "warn",
+     "message": "scan2945: 4PL fit R^2 below 0.9: D1003 (0.89), D1593 (0.69), D1617 (0.76), D1618 (0.81), D1630 (0.75), D1808 (0.90), D1810 (0.84), D1853 (0.85), D1855 (0.83)."
+    }
+   ]
+  },
+  "2947": {
+   "cell_line": "A549",
+   "cosmic_id": 905949,
+   "drugset": 159,
+   "qc": {
+    "plate": "scan2947",
+    "read": "signal",
+    "blank_mean": 925.2857142857143,
+    "signal_to_blank": 37.09639423414319,
+    "edge": {
+     "conditions_compared": 0
+    },
+    "saturated_wells": [],
+    "high_cv_conditions": [
+     "PC-1",
+     "NC-0"
+    ]
+   },
+   "findings": [
+    {
+     "code": "plate.high_replicate_cv",
+     "severity": "warn",
+     "message": "scan2947: 2 condition(s) with replicate CV > 15%: PC-1 (24%), NC-0 (23%). A well may be a pipetting error or an outlier."
+    },
+    {
+     "code": "plate.outlier_wells",
+     "severity": "warn",
+     "message": "scan2947: ROUT (Q = 1%) proposes 2 outlier well(s): H9 (D1614@0.0316367), AD46 (DMSO). They were NOT removed: every number above still includes them. If a well is a technical failure, exclude it explicitly (exclude_wells, or the scientist's review) and say so in the report."
+    },
+    {
+     "code": "plate.incomplete_curve",
+     "severity": "warn",
+     "message": "scan2947: dose-response curve(s) that do not reach their high-dose plateau within the tested doses: D1003 (no high-dose plateau); D1032 (no low-dose or high-dose plateau); D1036 (no low-dose or high-dose plateau); D1060 (no low-dose or high-dose plateau); D1580 (no low-dose or high-dose plateau); D1581 (no low-dose or high-dose plateau); D1583 (no high-dose plateau); D1585 (no high-dose plateau); D1586 (no low-dose or high-dose plateau); D1593 (no low-dose or high-dose plateau); D1613 (no high-dose plateau); D1614 (no low-dose or high-dose plateau); D1615 (no low-dose or high-dose plateau); D1617 (no low-dose or high-dose plateau); D1618 (no high-dose plateau); D1620 (no low-dose or high-dose plateau); D1621 (no low-dose or high-dose plateau); D1622 (no high-dose plateau); D1624 (no low-dose or high-dose plateau); D1625 (no low-dose or high-dose plateau); D1627 (no high-dose plateau); D1629 (no high-dose plateau); D1630 (no low-dose or high-dose plateau); D1631 (no low-dose or high-dose plateau); D1634 (no low-dose or high-dose plateau); D1635 (no high-dose plateau); D1776 (no high-dose plateau); D1777 (no low-dose or high-dose plateau); D1778 (no low-dose or high-dose plateau); D1779 (no high-dose plateau); D1780 (no high-dose plateau); D1782 (no low-dose or high-dose plateau); D1783 (no low-dose or high-dose plateau); D1784 (no low-dose or high-dose plateau); D1785 (no low-dose or high-dose plateau); D1799 (no low-dose or high-dose plateau); D1802 (no low-dose or high-dose plateau); D1803 (no low-dose or high-dose plateau); D1804 (no low-dose or high-dose plateau); D1806 (no high-dose plateau); D1807 (no high-dose plateau); D1809 (no high-dose plateau); D1810 (no low-dose or high-dose plateau); D1811 (no low-dose or high-dose plateau); D1812 (no low-dose or high-dose plateau); D1813 (no low-dose or high-dose plateau); D1814 (no low-dose or high-dose plateau); D1815 (no low-dose or high-dose plateau); D1817 (no high-dose plateau); D1819 (no low-dose or high-dose plateau); D1820 (no high-dose plateau); D1821 (no low-dose or high-dose plateau); D1824 (no low-dose or high-dose plateau); D1825 (no high-dose plateau); D1826 (no high-dose plateau); D1828 (no low-dose or high-dose plateau); D1830 (no low-dose or high-dose plateau); D1832 (no low-dose or high-dose plateau); D1833 (no low-dose or high-dose plateau); D1834 (no low-dose or high-dose plateau); D1835 (no high-dose plateau); D1839 (no low-dose or high-dose plateau); D1840 (no low-dose or high-dose plateau); D1843 (no high-dose plateau); D1844 (no low-dose or high-dose plateau); D1853 (no low-dose or high-dose plateau); D1854 (no high-dose plateau); D1855 (no low-dose or high-dose plateau). Missing plateaus were fixed at the control values (vehicle 100%, blank (no positive-control wells) 0%); the IC50 is less certain. Extend the dose range to confirm."
+    },
+    {
+     "code": "plate.top_plateau_fixed",
+     "severity": "info",
+     "message": "scan2947: the low-dose plateau of ['D1180', 'D1584', 'D1808', 'D1816', 'D1827', 'D1829', 'D1831', 'D1836', 'D1838', 'D1852'] was not reached within the tested doses (the lowest doses still differ); it was fixed at the vehicle value."
+    },
+    {
+     "code": "plate.ic50_out_of_range",
+     "severity": "warn",
+     "message": "scan2947: the relative IC50 of ['D1032', 'D1036', 'D1060', 'D1580', 'D1581', 'D1583', 'D1585', 'D1586', 'D1613', 'D1614', 'D1615', 'D1617', 'D1620', 'D1621', 'D1622', 'D1624', 'D1625', 'D1627', 'D1629', 'D1630', 'D1631', 'D1634', 'D1635', 'D1776', 'D1777', 'D1778', 'D1779', 'D1780', 'D1782', 'D1783', 'D1784', 'D1785', 'D1799', 'D1802', 'D1803', 'D1804', 'D1807', 'D1811', 'D1812', 'D1813', 'D1814', 'D1815', 'D1819', 'D1821', 'D1824', 'D1826', 'D1828', 'D1830', 'D1832', 'D1833', 'D1834', 'D1835', 'D1839', 'D1840', 'D1844', 'D1852', 'D1853', 'D1854', 'D1855'] lies outside the tested doses; it is reported as '> max dose' or '< min dose', not as an extrapolated number."
+    },
+    {
+     "code": "plate.partial_response",
+     "severity": "info",
+     "message": "scan2947: ['D1816', 'D1836'] have a relative IC50 (curve midpoint) inside the doses, but the fitted curve never crosses 50% (high-dose plateau 59%, 76%), so the absolute IC50 is '> max dose'. Say which definition is reported."
+    },
+    {
+     "code": "plate.ic50_not_determined",
+     "severity": "warn",
+     "message": "scan2947: no IC50 point estimate for D1180 (between 0.0100035 and 0.0316311 uM); D1582 (between 0.0500176 and 0.158156 uM); D1584 (not determined (4PL R^2 0.14)); D1626 (between 0.316311 and 1.00018 uM); D1829 (between 0.009491 and 0.0300105 uM); D1831 (between 0.00300158 and 0.009491 uM); D1838 (not determined (4PL R^2 0.33)); D1845 (between 0.0316311 and 0.100018 uM); D1849 (between 0.100035 and 0.316311 uM). 'not determined': the 4PL explains under 0.5 of the variance (the response does not follow a curve; often an inactive compound with noisy wells). 'between': the whole 10-90% transition lies between two adjacent doses (a step), so the doses cannot place the midpoint more precisely. Add replicate wells or intermediate doses."
+    },
+    {
+     "code": "plate.poor_curve_fit",
+     "severity": "warn",
+     "message": "scan2947: 4PL fit R^2 below 0.9: D1003 (0.86), D1810 (0.88), D1816 (0.77), D1827 (0.80), D1836 (0.88)."
+    }
+   ]
+  },
+  "2948": {
+   "cell_line": "A375",
+   "cosmic_id": 906793,
+   "drugset": 159,
+   "qc": {
+    "plate": "scan2948",
+    "read": "signal",
+    "blank_mean": 878.75,
+    "signal_to_blank": 32.99697400750032,
+    "edge": {
+     "conditions_compared": 0
+    },
+    "saturated_wells": [],
+    "high_cv_conditions": []
+   },
+   "findings": [
+    {
+     "code": "plate.outlier_wells",
+     "severity": "warn",
+     "message": "scan2948: ROUT (Q = 1%) proposes 1 outlier well(s): N1 (blank). They were NOT removed: every number above still includes them. If a well is a technical failure, exclude it explicitly (exclude_wells, or the scientist's review) and say so in the report."
+    },
+    {
+     "code": "plate.incomplete_curve",
+     "severity": "warn",
+     "message": "scan2948: dose-response curve(s) that do not reach their high-dose plateau within the tested doses: D1032 (no low-dose or high-dose plateau); D1580 (no low-dose or high-dose plateau); D1581 (no high-dose plateau); D1582 (no low-dose or high-dose plateau); D1583 (no low-dose or high-dose plateau); D1584 (no low-dose or high-dose plateau); D1585 (no low-dose or high-dose plateau); D1586 (no low-dose or high-dose plateau); D1593 (no low-dose or high-dose plateau); D1614 (no low-dose or high-dose plateau); D1615 (no low-dose or high-dose plateau); D1617 (no low-dose or high-dose plateau); D1618 (no high-dose plateau); D1620 (no low-dose or high-dose plateau); D1621 (no low-dose or high-dose plateau); D1622 (no high-dose plateau); D1625 (no low-dose or high-dose plateau); D1627 (no low-dose or high-dose plateau); D1629 (no low-dose or high-dose plateau); D1630 (no low-dose or high-dose plateau); D1631 (no high-dose plateau); D1634 (no low-dose or high-dose plateau); D1635 (no low-dose or high-dose plateau); D1776 (no low-dose or high-dose plateau); D1777 (no low-dose or high-dose plateau); D1778 (no low-dose or high-dose plateau); D1779 (no low-dose or high-dose plateau); D1780 (no low-dose or high-dose plateau); D1782 (no low-dose or high-dose plateau); D1783 (no low-dose or high-dose plateau); D1784 (no low-dose or high-dose plateau); D1785 (no low-dose or high-dose plateau); D1799 (no low-dose or high-dose plateau); D1802 (no high-dose plateau); D1803 (no high-dose plateau); D1804 (no low-dose or high-dose plateau); D1806 (no low-dose or high-dose plateau); D1807 (no low-dose or high-dose plateau); D1810 (no high-dose plateau); D1811 (no high-dose plateau); D1812 (no low-dose or high-dose plateau); D1813 (no low-dose or high-dose plateau); D1815 (no low-dose or high-dose plateau); D1816 (no low-dose or high-dose plateau); D1817 (no high-dose plateau); D1819 (no low-dose or high-dose plateau); D1820 (no low-dose or high-dose plateau); D1821 (no low-dose or high-dose plateau); D1824 (no high-dose plateau); D1825 (no low-dose or high-dose plateau); D1826 (no high-dose plateau); D1827 (no low-dose or high-dose plateau); D1828 (no low-dose or high-dose plateau); D1830 (no low-dose or high-dose plateau); D1832 (no low-dose or high-dose plateau); D1833 (no low-dose or high-dose plateau); D1834 (no low-dose or high-dose plateau); D1835 (no low-dose or high-dose plateau); D1836 (no low-dose or high-dose plateau); D1838 (no low-dose or high-dose plateau); D1839 (no low-dose or high-dose plateau); D1840 (no high-dose plateau); D1844 (no low-dose or high-dose plateau); D1847 (no low-dose or high-dose plateau); D1852 (no low-dose or high-dose plateau); D1853 (no low-dose or high-dose plateau); D1854 (no low-dose or high-dose plateau); D1855 (no high-dose plateau). Missing plateaus were fixed at the control values (vehicle 100%, blank (no positive-control wells) 0%); the IC50 is less certain. Extend the dose range to confirm."
+    },
+    {
+     "code": "plate.top_plateau_fixed",
+     "severity": "info",
+     "message": "scan2948: the low-dose plateau of ['D1180', 'D1613', 'D1626', 'D1808', 'D1818', 'D1831', 'D1845', 'D1849'] was not reached within the tested doses (the lowest doses still differ); it was fixed at the vehicle value."
+    },
+    {
+     "code": "plate.ic50_out_of_range",
+     "severity": "warn",
+     "message": "scan2948: the relative IC50 of ['D1032', 'D1580', 'D1581', 'D1582', 'D1583', 'D1584', 'D1585', 'D1586', 'D1613', 'D1614', 'D1615', 'D1617', 'D1618', 'D1620', 'D1621', 'D1622', 'D1625', 'D1627', 'D1629', 'D1630', 'D1631', 'D1634', 'D1635', 'D1776', 'D1777', 'D1778', 'D1779', 'D1780', 'D1782', 'D1783', 'D1784', 'D1785', 'D1799', 'D1802', 'D1803', 'D1804', 'D1806', 'D1807', 'D1812', 'D1813', 'D1815', 'D1816', 'D1819', 'D1821', 'D1824', 'D1826', 'D1827', 'D1828', 'D1830', 'D1832', 'D1833', 'D1834', 'D1836', 'D1838', 'D1839', 'D1852', 'D1853', 'D1854'] lies outside the tested doses; it is reported as '> max dose' or '< min dose', not as an extrapolated number."
+    },
+    {
+     "code": "plate.partial_response",
+     "severity": "info",
+     "message": "scan2948: ['D1624'] have a relative IC50 (curve midpoint) inside the doses, but the fitted curve never crosses 50% (high-dose plateau 66%), so the absolute IC50 is '> max dose'. Say which definition is reported."
+    },
+    {
+     "code": "plate.ic50_not_determined",
+     "severity": "warn",
+     "message": "scan2948: no IC50 point estimate for D1180 (between 0.0100035 and 0.0316311 uM); D1593 (between 3.16256 and 10 uM); D1626 (between 1.00018 and 3.16256 uM); D1808 (between 0.0300105 and 0.0948933 uM); D1811 (between 0.00316256 and 0.01 uM); D1814 (not determined (4PL R^2 0.26)); D1831 (not determined (4PL R^2 0.13)); D1843 (between 0.0300105 and 0.0948933 uM); D1845 (between 0.100018 and 0.316256 uM); D1849 (between 0.100035 and 0.316311 uM). 'not determined': the 4PL explains under 0.5 of the variance (the response does not follow a curve; often an inactive compound with noisy wells). 'between': the whole 10-90% transition lies between two adjacent doses (a step), so the doses cannot place the midpoint more precisely. Add replicate wells or intermediate doses."
+    },
+    {
+     "code": "plate.poor_curve_fit",
+     "severity": "warn",
+     "message": "scan2948: 4PL fit R^2 below 0.9: D1624 (0.82), D1817 (0.67), D1820 (0.87), D1825 (0.90), D1835 (0.79), D1840 (0.86), D1844 (0.77), D1855 (0.90)."
+    }
+   ]
+  },
+  "2956": {
+   "cell_line": "DEL",
+   "cosmic_id": 906836,
+   "drugset": 159,
+   "qc": {
+    "plate": "scan2956",
+    "read": "signal",
+    "blank_mean": 863.9285714285714,
+    "signal_to_blank": 59.415865308730126,
+    "edge": {
+     "conditions_compared": 0
+    },
+    "saturated_wells": [],
+    "high_cv_conditions": [
+     "DMSO",
+     "NC-0"
+    ]
+   },
+   "findings": [
+    {
+     "code": "plate.high_replicate_cv",
+     "severity": "warn",
+     "message": "scan2956: 2 condition(s) with replicate CV > 15%: DMSO (15%), NC-0 (18%). A well may be a pipetting error or an outlier."
+    },
+    {
+     "code": "plate.outlier_wells",
+     "severity": "warn",
+     "message": "scan2956: ROUT (Q = 1%) proposes 3 outlier well(s): R12 (D1810@0.009491), X7 (DMSO), Y28 (D1849@0.0316367). They were NOT removed: every number above still includes them. If a well is a technical failure, exclude it explicitly (exclude_wells, or the scientist's review) and say so in the report."
+    },
+    {
+     "code": "plate.incomplete_curve",
+     "severity": "warn",
+     "message": "scan2956: dose-response curve(s) that do not reach their high-dose plateau within the tested doses: D1032 (no low-dose or high-dose plateau); D1036 (no high-dose plateau); D1060 (no high-dose plateau); D1580 (no low-dose or high-dose plateau); D1581 (no low-dose or high-dose plateau); D1582 (no high-dose plateau); D1584 (no low-dose or high-dose plateau); D1585 (no low-dose or high-dose plateau); D1586 (no low-dose or high-dose plateau); D1593 (no low-dose or high-dose plateau); D1613 (no high-dose plateau); D1614 (no low-dose or high-dose plateau); D1615 (no low-dose or high-dose plateau); D1618 (no low-dose or high-dose plateau); D1621 (no low-dose or high-dose plateau); D1622 (no low-dose or high-dose plateau); D1625 (no low-dose or high-dose plateau); D1627 (no low-dose or high-dose plateau); D1629 (no low-dose or high-dose plateau); D1630 (no low-dose or high-dose plateau); D1631 (no low-dose or high-dose plateau); D1634 (no high-dose plateau); D1635 (no low-dose or high-dose plateau); D1776 (no low-dose or high-dose plateau); D1777 (no low-dose or high-dose plateau); D1778 (no low-dose or high-dose plateau); D1779 (no high-dose plateau); D1780 (no high-dose plateau); D1782 (no high-dose plateau); D1783 (no low-dose or high-dose plateau); D1784 (no low-dose or high-dose plateau); D1785 (no low-dose or high-dose plateau); D1799 (no low-dose or high-dose plateau); D1802 (no low-dose or high-dose plateau); D1803 (no low-dose or high-dose plateau); D1804 (no low-dose or high-dose plateau); D1806 (no low-dose or high-dose plateau); D1807 (no low-dose or high-dose plateau); D1811 (no high-dose plateau); D1813 (no low-dose or high-dose plateau); D1814 (no low-dose or high-dose plateau); D1815 (no high-dose plateau); D1816 (no high-dose plateau); D1819 (no low-dose or high-dose plateau); D1821 (no low-dose or high-dose plateau); D1824 (no low-dose or high-dose plateau); D1826 (no low-dose or high-dose plateau); D1827 (no low-dose or high-dose plateau); D1828 (no low-dose or high-dose plateau); D1829 (no low-dose or high-dose plateau); D1830 (no low-dose or high-dose plateau); D1831 (no low-dose or high-dose plateau); D1832 (no low-dose or high-dose plateau); D1833 (no low-dose or high-dose plateau); D1834 (no high-dose plateau); D1836 (no high-dose plateau); D1838 (no high-dose plateau); D1839 (no low-dose or high-dose plateau); D1844 (no low-dose or high-dose plateau); D1852 (no low-dose or high-dose plateau); D1853 (no high-dose plateau); D1855 (no low-dose or high-dose plateau). Missing plateaus were fixed at the control values (vehicle 100%, blank (no positive-control wells) 0%); the IC50 is less certain. Extend the dose range to confirm."
+    },
+    {
+     "code": "plate.top_plateau_fixed",
+     "severity": "info",
+     "message": "scan2956: the low-dose plateau of ['D1583', 'D1620', 'D1624', 'D1626', 'D1808', 'D1810', 'D1812', 'D1818', 'D1825', 'D1843', 'D1845', 'D1847', 'D1849', 'D1854'] was not reached within the tested doses (the lowest doses still differ); it was fixed at the vehicle value."
+    },
+    {
+     "code": "plate.ic50_out_of_range",
+     "severity": "warn",
+     "message": "scan2956: the relative IC50 of ['D1060', 'D1580', 'D1582', 'D1583', 'D1584', 'D1585', 'D1586', 'D1615', 'D1622', 'D1624', 'D1625', 'D1627', 'D1629', 'D1634', 'D1635', 'D1776', 'D1778', 'D1779', 'D1780', 'D1782', 'D1783', 'D1784', 'D1785', 'D1799', 'D1802', 'D1803', 'D1804', 'D1807', 'D1813', 'D1814', 'D1815', 'D1816', 'D1818', 'D1819', 'D1821', 'D1824', 'D1828', 'D1830', 'D1831', 'D1832', 'D1833', 'D1834', 'D1836', 'D1839', 'D1852', 'D1853', 'D1854'] lies outside the tested doses; it is reported as '> max dose' or '< min dose', not as an extrapolated number."
+    },
+    {
+     "code": "plate.partial_response",
+     "severity": "info",
+     "message": "scan2956: ['D1812'] have a relative IC50 (curve midpoint) inside the doses, but the fitted curve never crosses 50% (high-dose plateau 54%), so the absolute IC50 is '> max dose'. Say which definition is reported."
+    },
+    {
+     "code": "plate.ic50_not_determined",
+     "severity": "warn",
+     "message": "scan2956: no IC50 point estimate for D1032 (between 0.200035 and 0.632511 uM); D1036 (not determined (4PL R^2 0.29)); D1593 (between 0.316311 and 1.00018 uM); D1614 (between 3.16256 and 10 uM); D1617 (between 1.00018 and 3.16256 uM); D1618 (not determined (4PL R^2 0.32)); D1620 (not determined (4PL R^2 0.42)); D1631 (between 1.00018 and 3.16256 uM); D1809 (between 0.0300105 and 0.0948933 uM); D1810 (between 0.0300105 and 0.0948933 uM); D1817 (between 0.00100018 and 0.00316256 uM); D1826 (between 0.300053 and 0.948767 uM); D1827 (between 0.316256 and 1 uM); D1829 (between 0.948767 and 3 uM); D1840 (between 0.300053 and 0.948767 uM); D1844 (not determined (4PL R^2 0.11)); D1849 (not determined (4PL R^2 0.32)). 'not determined': the 4PL explains under 0.5 of the variance (the response does not follow a curve; often an inactive compound with noisy wells). 'between': the whole 10-90% transition lies between two adjacent doses (a step), so the doses cannot place the midpoint more precisely. Add replicate wells or intermediate doses."
+    },
+    {
+     "code": "plate.poor_curve_fit",
+     "severity": "warn",
+     "message": "scan2956: 4PL fit R^2 below 0.9: D1581 (0.77), D1613 (0.89), D1621 (0.75), D1630 (0.70), D1777 (0.63), D1806 (0.89), D1811 (0.77), D1812 (0.61)."
+    }
+   ]
+  }
+ },
+ "absolute": {
+  "status_counts": {
+   "> max dose": 227,
+   "ok": 65,
+   "step": 20,
+   "no curve": 10,
+   "< min dose": 5
+  },
+  "both_in_range": 62,
+  "pearson_r_log10_ic50": 0.9751461690602993,
+  "median_fold": 1.2182180927495274,
+  "frac_within_2fold": 0.8548387096774194,
+  "frac_within_3fold": 0.9354838709677419,
+  "median_log10_ratio": -0.012976495989857586,
+  "consistent_frac_of_claims": 0.9242902208201893,
+  "n_claims": 317,
+  "module_ok_published_above_max": 3
+ },
+ "relative": {
+  "status_counts": {
+   "> max dose": 207,
+   "ok": 73,
+   "step": 29,
+   "no curve": 10,
+   "< min dose": 8
+  },
+  "both_in_range": 62,
+  "pearson_r_log10_ic50": 0.939172624439445,
+  "median_fold": 1.444982694763804,
+  "frac_within_2fold": 0.7258064516129032,
+  "frac_within_3fold": 0.8387096774193549,
+  "median_log10_ratio": -0.028431676082577503,
+  "consistent_frac_of_claims": 0.8738170347003155,
+  "n_claims": 317,
+  "module_ok_published_above_max": 11
+ },
+ "n_outlier_wells_proposed": 4
+}

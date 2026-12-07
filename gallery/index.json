@@ -1,0 +1,83 @@
+[
+ {
+  "name": "Flow: live T cells (PI, then CD3)",
+  "description": "Dead cells gated out on PI, T cells on CD3 inside live cells, each cut at the deepest density valley of each sample (or a fixed value you set); reports T cells as % of live per sample. Panel: CD3 FITC, CD19 PE, PI.",
+  "assays": [
+   "flow"
+  ],
+  "author": "BenchAnalyst examples",
+  "license": "CC-BY-4.0",
+  "url": "flow-gating-live-t-cells.bawf",
+  "sha256": "fccf74b0cbda2d31449a5ffe1768566429164c3cce5de132469de934aa764e63",
+  "validation": "not validated"
+ },
+ {
+  "name": "ELISA: 4PL quantification with LLOQ/ULOQ",
+  "description": "Four-parameter logistic fit of the standards; the quantifiable range from standard recovery and the precision profile; samples outside it reported as <LLOQ or >ULOQ instead of extrapolated; replicate CV checked per sample.",
+  "assays": [
+   "elisa"
+  ],
+  "author": "BenchAnalyst examples",
+  "license": "CC-BY-4.0",
+  "url": "elisa-4pl-quantification.bawf",
+  "sha256": "3737bf752296ec6f0c194e7892c8b999639e6ac7f4477f790c0173e0bc78b9ef",
+  "validation": "not validated"
+ },
+ {
+  "name": "qPCR: ΔΔCq against two reference genes",
+  "description": "Standard-curve efficiency per gene, then relative expression (Livak ΔΔCq; Pfaffl when an efficiency is out of range) against the geometric mean of GAPDH and ACTB, relative to the vehicle group; group statistics on ΔCq; NTC and replicate checks.",
+  "assays": [
+   "qpcr"
+  ],
+  "author": "BenchAnalyst examples",
+  "license": "CC-BY-4.0",
+  "url": "qpcr-ddcq-two-reference-genes.bawf",
+  "sha256": "e8da9f31f54eea16aac458d33408cac144b1f358202fb660e90c2040549827fd",
+  "validation": [
+   {
+    "dataset": "pcr package extdata ct1.csv: Livak & Schmittgen 2001 (Methods 25:402-408), c-myc / GAPDH, kidney vs brain",
+    "check": "ddCt and fold change from the qPCR module (relative expression, Livak), run directly on the published Ct table, parameters fixed before comparing",
+    "result": "ddCt -2.495 and fold change 5.637 (range 5.28-6.02) vs published -2.50 and 5.6 (5.3-6.0)",
+    "date": "2026-11-23",
+    "source": "eval/PUBLIC-VALIDATION.md, section 1",
+    "scope": "the qPCR module's ddCt computation this workflow's steps call, not this workflow end to end"
+   },
+   {
+    "dataset": "pcr package extdata ct4_raw.tsv: Yuan et al. 2006 (BMC Bioinformatics 7:85) Table 1, MT7 / ubiquitin, treated vs control",
+    "check": "ddCt and its 95% CI from the qPCR module (two groups, Welch's t-test on dCt)",
+    "result": "ddCt -0.6848, 95% CI (-0.9561, -0.4136) vs published -0.6848, (-0.955, -0.4147)",
+    "date": "2026-11-23",
+    "source": "eval/PUBLIC-VALIDATION.md, section 1",
+    "scope": "the qPCR module's ddCt computation this workflow's steps call, not this workflow end to end"
+   },
+   {
+    "dataset": "pcr package extdata ct1.csv: Livak & Schmittgen 2001, c-myc / GAPDH, kidney vs brain",
+    "check": "the whole agent (Qwen3.6-35B-A3B, batch mode, seeds 1001 and 1002) from the Ct table to the reported fold change",
+    "result": "both seeds finished: fold 5.67 (5.09-6.32), ddCt -2.504 vs published 5.6 (5.3-6.0), -2.50",
+    "date": "2026-11-25",
+    "source": "eval/PUBLIC-AGENT.md, final round",
+    "scope": "the agent with the qPCR tools on that sheet, not this workflow's steps"
+   },
+   {
+    "dataset": "pcr package extdata ct4_raw.tsv: Yuan et al. 2006, MT7 / ubiquitin, treated vs control",
+    "check": "the whole agent (Qwen3.6-35B-A3B, batch mode, seeds 1001 and 1002)",
+    "result": "both seeds finished: ddCt -0.6848, p 3.4e-5 vs published -0.6848, p < 0.0001",
+    "date": "2026-11-25",
+    "source": "eval/PUBLIC-AGENT.md, final round",
+    "scope": "the agent with the qPCR tools on that sheet, not this workflow's steps"
+   }
+  ]
+ },
+ {
+  "name": "IHC: DAB positive-cell counting",
+  "description": "Image QC, hematoxylin/DAB colour deconvolution, nuclei segmentation (7.5 µm nuclei), DAB-positive nuclei at an automatic threshold and the DAB-stained area; per-image and per-sample tables (densities need the pixel size).",
+  "assays": [
+   "ihc"
+  ],
+  "author": "BenchAnalyst examples",
+  "license": "CC-BY-4.0",
+  "url": "ihc-dab-positive-cells.bawf",
+  "sha256": "78388246255464ecc83eb73b6127f4025c0573ffbb21539dfff1f830fb770cd4",
+  "validation": "not validated"
+ }
+]

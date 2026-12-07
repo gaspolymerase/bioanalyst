@@ -1,0 +1,2569 @@
+{
+ "Lot#1 cPARP REV norm 23Mar17": {
+  "image": "0000325_01_800.TIF",
+  "image_studio_signal": [
+   990.3955078125,
+   707.7548828125,
+   713.5888671875,
+   1767.48583984375,
+   1785.783935546875,
+   1402.54736328125,
+   2858.2304077148438,
+   2693.7608947753906,
+   2687.2509765625
+  ],
+  "image_studio_total_protein": [
+   1912135.875,
+   1726279.71875,
+   1803806.046875,
+   1974177.0625,
+   2081567.921875,
+   2198546.625,
+   2164203.46875,
+   2391306.921875,
+   2472975.9140625
+  ],
+  "no_sheet_rolling_ball_automatic_band_row_error": "cparp_800 has 3 strong band rows ([{'row': 14, 'height_rel': 1.0, 'fwhm_px': 6}, {'row': 53, 'height_rel': 0.99, 'fwhm_px': 6}, {'row': 42, 'height_rel': 0.743, 'fwhm_px': 6}, {'row': 73, 'height_rel': 0.383, 'fwhm_px': 7}, {'row': 188, 'height_rel': 0.188, 'fwhm_px': 10}]); give rows=[top, bottom], a position, or mw_kda for the target",
+  "no_sheet_rolling_ball": {
+   "describe": {
+    "blot": "cparp_800",
+    "file": "0000325_01_800.TIF",
+    "height_px": 343,
+    "width_px": 302,
+    "dtype": "float16",
+    "bit_depth_ceiling": 254.0,
+    "ceiling_source": "floating point: no bit-depth ceiling (image maximum)",
+    "inverted": false,
+    "inverted_source": "auto (bands brighter than background)",
+    "background_median": 0.7,
+    "max_signal": 254.0,
+    "pct_pixels_at_ceiling": 0.002,
+    "band_rows": null,
+    "note": null,
+    "lanes": 0
+   },
+   "n_lanes": 9,
+   "sample_lanes": null,
+   "lanes": [
+    [
+     22,
+     44
+    ],
+    [
+     47,
+     69
+    ],
+    [
+     73,
+     95
+    ],
+    [
+     100,
+     122
+    ],
+    [
+     129,
+     150
+    ],
+    [
+     156,
+     177
+    ],
+    [
+     185,
+     207
+    ],
+    [
+     213,
+     234
+    ],
+    [
+     239,
+     261
+    ]
+   ],
+   "image_studio_shape_x": [
+    [
+     49.0,
+     69.0
+    ],
+    [
+     75.0,
+     95.0
+    ],
+    [
+     102.0,
+     124.0
+    ],
+    [
+     128.0,
+     152.0
+    ],
+    [
+     154.0,
+     180.0
+    ],
+    [
+     184.0,
+     210.0
+    ],
+    [
+     212.0,
+     235.0
+    ],
+    [
+     239.0,
+     263.0
+    ],
+    [
+     267.0,
+     290.0
+    ]
+   ],
+   "band_row_source": "position 53 (centre of the Image Studio cPARP shapes) +- 12 px",
+   "band_window": [
+    41,
+    65
+   ],
+   "quant": [
+    {
+     "lane": 1,
+     "label": null,
+     "status": "not_detected",
+     "density": 474.6,
+     "density_id": "wb/cparp_800/lane1/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 0.05
+    },
+    {
+     "lane": 2,
+     "label": null,
+     "status": "ok",
+     "density": 875.7,
+     "density_id": "wb/cparp_800/lane2/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 13.29
+    },
+    {
+     "lane": 3,
+     "label": null,
+     "status": "ok",
+     "density": 612.3,
+     "density_id": "wb/cparp_800/lane3/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 10.75
+    },
+    {
+     "lane": 4,
+     "label": null,
+     "status": "ok",
+     "density": 678.0,
+     "density_id": "wb/cparp_800/lane4/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 11.76
+    },
+    {
+     "lane": 5,
+     "label": null,
+     "status": "ok",
+     "density": 1718.8,
+     "density_id": "wb/cparp_800/lane5/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 33.94
+    },
+    {
+     "lane": 6,
+     "label": null,
+     "status": "ok",
+     "density": 1695.1,
+     "density_id": "wb/cparp_800/lane6/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 32.21
+    },
+    {
+     "lane": 7,
+     "label": null,
+     "status": "ok",
+     "density": 1356.0,
+     "density_id": "wb/cparp_800/lane7/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 24.26
+    },
+    {
+     "lane": 8,
+     "label": null,
+     "status": "ok",
+     "density": 2837.8,
+     "density_id": "wb/cparp_800/lane8/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 71.62
+    },
+    {
+     "lane": 9,
+     "label": null,
+     "status": "ok",
+     "density": 2631.6,
+     "density_id": "wb/cparp_800/lane9/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 57.72
+    }
+   ],
+   "findings": [
+    {
+     "code": "wb.lane_count_mismatch",
+     "severity": "warn",
+     "message": "cparp_800: 1 clear lane peak(s) in the column profile fall between the 9 lanes of the fitted grid: the lane count may be wrong or the lanes unevenly spaced. Check the count on the sheet; give lane_boundaries if the grid is off."
+    },
+    {
+     "code": "wb.missing_band",
+     "severity": "warn",
+     "message": "cparp_800/lane1/cparp: no cparp band in rows 41-65 (the highest point is 60.4x the noise, FWHM 1 px; a band needs 6x, at least 5% of the other lanes' bands and their width). The lane may be empty, the protein absent, or the window wrong; this lane's ratio is not reported."
+    }
+   ],
+   "pearson_r": 0.7448405340502673,
+   "median_rel_error": 0.41934200655286624,
+   "max_rel_error": 0.5351904016738425
+  },
+  "sheet_rolling_ball_automatic_band_row_error": "cparp_800 has 3 strong band rows ([{'row': 54, 'height_rel': 1.0, 'fwhm_px': 7}, {'row': 14, 'height_rel': 0.824, 'fwhm_px': 6}, {'row': 42, 'height_rel': 0.612, 'fwhm_px': 6}, {'row': 73, 'height_rel': 0.316, 'fwhm_px': 7}, {'row': 188, 'height_rel': 0.155, 'fwhm_px': 10}]); give rows=[top, bottom], a position, or mw_kda for the target",
+  "sheet_rolling_ball": {
+   "describe": {
+    "blot": "cparp_800",
+    "file": "0000325_01_800.TIF",
+    "height_px": 343,
+    "width_px": 302,
+    "dtype": "float16",
+    "bit_depth_ceiling": 254.0,
+    "ceiling_source": "floating point: no bit-depth ceiling (image maximum)",
+    "inverted": false,
+    "inverted_source": "auto (bands brighter than background)",
+    "background_median": 0.7,
+    "max_signal": 254.0,
+    "pct_pixels_at_ceiling": 0.002,
+    "band_rows": null,
+    "note": null,
+    "lanes": 0
+   },
+   "n_lanes": 10,
+   "sample_lanes": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "lanes": [
+    [
+     22,
+     44
+    ],
+    [
+     47,
+     69
+    ],
+    [
+     73,
+     95
+    ],
+    [
+     100,
+     122
+    ],
+    [
+     128,
+     151
+    ],
+    [
+     155,
+     178
+    ],
+    [
+     185,
+     207
+    ],
+    [
+     212,
+     234
+    ],
+    [
+     240,
+     262
+    ],
+    [
+     268,
+     290
+    ]
+   ],
+   "image_studio_shape_x": [
+    [
+     49.0,
+     69.0
+    ],
+    [
+     75.0,
+     95.0
+    ],
+    [
+     102.0,
+     124.0
+    ],
+    [
+     128.0,
+     152.0
+    ],
+    [
+     154.0,
+     180.0
+    ],
+    [
+     184.0,
+     210.0
+    ],
+    [
+     212.0,
+     235.0
+    ],
+    [
+     239.0,
+     263.0
+    ],
+    [
+     267.0,
+     290.0
+    ]
+   ],
+   "band_row_source": "position 53 (centre of the Image Studio cPARP shapes) +- 12 px",
+   "band_window": [
+    41,
+    65
+   ],
+   "quant": [
+    {
+     "lane": 2,
+     "label": null,
+     "status": "ok",
+     "density": 875.7,
+     "density_id": "wb/cparp_800/lane2/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 13.29
+    },
+    {
+     "lane": 3,
+     "label": null,
+     "status": "ok",
+     "density": 612.3,
+     "density_id": "wb/cparp_800/lane3/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 10.75
+    },
+    {
+     "lane": 4,
+     "label": null,
+     "status": "ok",
+     "density": 678.0,
+     "density_id": "wb/cparp_800/lane4/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 11.76
+    },
+    {
+     "lane": 5,
+     "label": null,
+     "status": "ok",
+     "density": 1742.8,
+     "density_id": "wb/cparp_800/lane5/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 31.91
+    },
+    {
+     "lane": 6,
+     "label": null,
+     "status": "ok",
+     "density": 1730.5,
+     "density_id": "wb/cparp_800/lane6/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 30.6
+    },
+    {
+     "lane": 7,
+     "label": null,
+     "status": "ok",
+     "density": 1356.0,
+     "density_id": "wb/cparp_800/lane7/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 24.26
+    },
+    {
+     "lane": 8,
+     "label": null,
+     "status": "ok",
+     "density": 2836.4,
+     "density_id": "wb/cparp_800/lane8/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 68.73
+    },
+    {
+     "lane": 9,
+     "label": null,
+     "status": "ok",
+     "density": 2678.9,
+     "density_id": "wb/cparp_800/lane9/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 58.52
+    },
+    {
+     "lane": 10,
+     "label": null,
+     "status": "ok",
+     "density": 2683.9,
+     "density_id": "wb/cparp_800/lane10/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 60.59
+    }
+   ],
+   "findings": [
+    {
+     "code": "wb.band_skew",
+     "severity": "warn",
+     "message": "cparp_800/cparp: the band sits 4 px higher in some lanes than others (FWHM 4 px): skewed (tilted) bands from uneven running or heating. Bands were followed lane by lane, but check that the same band is measured in every lane, and caveat the comparison."
+    }
+   ],
+   "pearson_r": 0.9995945009447302,
+   "median_rel_error": 0.02146825175065028,
+   "max_rel_error": 0.11139490340498077
+  },
+  "sheet_linear_automatic_band_row_error": "cparp_800 has 3 strong band rows ([{'row': 54, 'height_rel': 1.0, 'fwhm_px': 7}, {'row': 14, 'height_rel': 0.824, 'fwhm_px': 6}, {'row': 42, 'height_rel': 0.612, 'fwhm_px': 6}, {'row': 73, 'height_rel': 0.316, 'fwhm_px': 7}, {'row': 188, 'height_rel': 0.155, 'fwhm_px': 10}]); give rows=[top, bottom], a position, or mw_kda for the target",
+  "sheet_linear": {
+   "describe": {
+    "blot": "cparp_800",
+    "file": "0000325_01_800.TIF",
+    "height_px": 343,
+    "width_px": 302,
+    "dtype": "float16",
+    "bit_depth_ceiling": 254.0,
+    "ceiling_source": "floating point: no bit-depth ceiling (image maximum)",
+    "inverted": false,
+    "inverted_source": "auto (bands brighter than background)",
+    "background_median": 0.7,
+    "max_signal": 254.0,
+    "pct_pixels_at_ceiling": 0.002,
+    "band_rows": null,
+    "note": null,
+    "lanes": 0
+   },
+   "n_lanes": 10,
+   "sample_lanes": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "lanes": [
+    [
+     22,
+     44
+    ],
+    [
+     47,
+     69
+    ],
+    [
+     73,
+     95
+    ],
+    [
+     100,
+     122
+    ],
+    [
+     128,
+     151
+    ],
+    [
+     155,
+     178
+    ],
+    [
+     185,
+     207
+    ],
+    [
+     212,
+     234
+    ],
+    [
+     240,
+     262
+    ],
+    [
+     268,
+     290
+    ]
+   ],
+   "image_studio_shape_x": [
+    [
+     49.0,
+     69.0
+    ],
+    [
+     75.0,
+     95.0
+    ],
+    [
+     102.0,
+     124.0
+    ],
+    [
+     128.0,
+     152.0
+    ],
+    [
+     154.0,
+     180.0
+    ],
+    [
+     184.0,
+     210.0
+    ],
+    [
+     212.0,
+     235.0
+    ],
+    [
+     239.0,
+     263.0
+    ],
+    [
+     267.0,
+     290.0
+    ]
+   ],
+   "band_row_source": "position 53 (centre of the Image Studio cPARP shapes) +- 12 px",
+   "band_window": [
+    41,
+    65
+   ],
+   "quant": [
+    {
+     "lane": 2,
+     "label": null,
+     "status": "ok",
+     "density": 895.4,
+     "density_id": "wb/cparp_800/lane2/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 14.5
+    },
+    {
+     "lane": 3,
+     "label": null,
+     "status": "ok",
+     "density": 644.7,
+     "density_id": "wb/cparp_800/lane3/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 12.43
+    },
+    {
+     "lane": 4,
+     "label": null,
+     "status": "ok",
+     "density": 652.4,
+     "density_id": "wb/cparp_800/lane4/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 10.75
+    },
+    {
+     "lane": 5,
+     "label": null,
+     "status": "ok",
+     "density": 1739.3,
+     "density_id": "wb/cparp_800/lane5/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 31.55
+    },
+    {
+     "lane": 6,
+     "label": null,
+     "status": "ok",
+     "density": 1749.9,
+     "density_id": "wb/cparp_800/lane6/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 33.29
+    },
+    {
+     "lane": 7,
+     "label": null,
+     "status": "ok",
+     "density": 1370.9,
+     "density_id": "wb/cparp_800/lane7/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 26.06
+    },
+    {
+     "lane": 8,
+     "label": null,
+     "status": "ok",
+     "density": 2840.4,
+     "density_id": "wb/cparp_800/lane8/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 69.98
+    },
+    {
+     "lane": 9,
+     "label": null,
+     "status": "ok",
+     "density": 2675.9,
+     "density_id": "wb/cparp_800/lane9/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 57.77
+    },
+    {
+     "lane": 10,
+     "label": null,
+     "status": "ok",
+     "density": 2681.0,
+     "density_id": "wb/cparp_800/lane10/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 59.85
+    }
+   ],
+   "findings": [
+    {
+     "code": "wb.band_skew",
+     "severity": "warn",
+     "message": "cparp_800/cparp: the band sits 4 px higher in some lanes than others (FWHM 4 px): skewed (tilted) bands from uneven running or heating. Bands were followed lane by lane, but check that the same band is measured in every lane, and caveat the comparison."
+    }
+   ],
+   "pearson_r": 0.9998505813940675,
+   "median_rel_error": 0.017019080810512583,
+   "max_rel_error": 0.07475816665573841
+  },
+  "sheet_bandrows_rolling_ball_automatic_band_row_error": "cparp_800 has 3 strong band rows ([{'row': 54, 'height_rel': 1.0, 'fwhm_px': 7}, {'row': 14, 'height_rel': 0.824, 'fwhm_px': 6}, {'row': 42, 'height_rel': 0.612, 'fwhm_px': 6}, {'row': 73, 'height_rel': 0.316, 'fwhm_px': 7}, {'row': 188, 'height_rel': 0.155, 'fwhm_px': 10}]); give rows=[top, bottom], a position, or mw_kda for the target",
+  "sheet_bandrows_rolling_ball": {
+   "describe": {
+    "blot": "cparp_800",
+    "file": "0000325_01_800.TIF",
+    "height_px": 343,
+    "width_px": 302,
+    "dtype": "float16",
+    "bit_depth_ceiling": 254.0,
+    "ceiling_source": "floating point: no bit-depth ceiling (image maximum)",
+    "inverted": false,
+    "inverted_source": "auto (bands brighter than background)",
+    "background_median": 0.7,
+    "max_signal": 254.0,
+    "pct_pixels_at_ceiling": 0.002,
+    "band_rows": null,
+    "note": null,
+    "lanes": 0
+   },
+   "n_lanes": 10,
+   "sample_lanes": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "lanes": [
+    [
+     22,
+     44
+    ],
+    [
+     47,
+     69
+    ],
+    [
+     73,
+     96
+    ],
+    [
+     100,
+     123
+    ],
+    [
+     129,
+     151
+    ],
+    [
+     156,
+     178
+    ],
+    [
+     185,
+     208
+    ],
+    [
+     212,
+     234
+    ],
+    [
+     240,
+     262
+    ],
+    [
+     268,
+     290
+    ]
+   ],
+   "image_studio_shape_x": [
+    [
+     49.0,
+     69.0
+    ],
+    [
+     75.0,
+     95.0
+    ],
+    [
+     102.0,
+     124.0
+    ],
+    [
+     128.0,
+     152.0
+    ],
+    [
+     154.0,
+     180.0
+    ],
+    [
+     184.0,
+     210.0
+    ],
+    [
+     212.0,
+     235.0
+    ],
+    [
+     239.0,
+     263.0
+    ],
+    [
+     267.0,
+     290.0
+    ]
+   ],
+   "band_row_source": "position 53 (centre of the Image Studio cPARP shapes) +- 12 px",
+   "band_window": [
+    41,
+    65
+   ],
+   "quant": [
+    {
+     "lane": 2,
+     "label": null,
+     "status": "ok",
+     "density": 875.7,
+     "density_id": "wb/cparp_800/lane2/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 13.29
+    },
+    {
+     "lane": 3,
+     "label": null,
+     "status": "ok",
+     "density": 614.0,
+     "density_id": "wb/cparp_800/lane3/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 10.4
+    },
+    {
+     "lane": 4,
+     "label": null,
+     "status": "ok",
+     "density": 687.7,
+     "density_id": "wb/cparp_800/lane4/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 11.48
+    },
+    {
+     "lane": 5,
+     "label": null,
+     "status": "ok",
+     "density": 1743.1,
+     "density_id": "wb/cparp_800/lane5/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 33.14
+    },
+    {
+     "lane": 6,
+     "label": null,
+     "status": "ok",
+     "density": 1730.4,
+     "density_id": "wb/cparp_800/lane6/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 31.67
+    },
+    {
+     "lane": 7,
+     "label": null,
+     "status": "ok",
+     "density": 1366.6,
+     "density_id": "wb/cparp_800/lane7/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 23.55
+    },
+    {
+     "lane": 8,
+     "label": null,
+     "status": "ok",
+     "density": 2836.4,
+     "density_id": "wb/cparp_800/lane8/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 68.73
+    },
+    {
+     "lane": 9,
+     "label": null,
+     "status": "ok",
+     "density": 2678.9,
+     "density_id": "wb/cparp_800/lane9/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 58.52
+    },
+    {
+     "lane": 10,
+     "label": null,
+     "status": "ok",
+     "density": 2683.9,
+     "density_id": "wb/cparp_800/lane10/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 60.59
+    }
+   ],
+   "findings": [
+    {
+     "code": "wb.band_skew",
+     "severity": "warn",
+     "message": "cparp_800/cparp: the band sits 4 px higher in some lanes than others (FWHM 4 px): skewed (tilted) bands from uneven running or heating. Bands were followed lane by lane, but check that the same band is measured in every lane, and caveat the comparison."
+    }
+   ],
+   "pearson_r": 0.999502058384828,
+   "median_rel_error": 0.01780268231623959,
+   "max_rel_error": 0.1102277714476871
+  }
+ },
+ "Lot#2 cPARP REV norm 23Mar17": {
+  "image": "0000327_01_800.TIF",
+  "image_studio_signal": [
+   1670.614990234375,
+   1459.60400390625,
+   1307.0532836914062,
+   2875.485595703125,
+   2710.5615234375,
+   2666.3136596679688,
+   4716.274658203125,
+   4865.755035400391,
+   4774.204162597656
+  ],
+  "image_studio_total_protein": [
+   1930911.28125,
+   2011069.75,
+   1853168.1640625,
+   2082302.8125,
+   2009357.859375,
+   1870236.578125,
+   1838639.84375,
+   1825439.65625,
+   1906939.3359375
+  ],
+  "no_sheet_rolling_ball": {
+   "describe": {
+    "blot": "cparp_800",
+    "file": "0000327_01_800.TIF",
+    "height_px": 361,
+    "width_px": 337,
+    "dtype": "float16",
+    "bit_depth_ceiling": 291.0,
+    "ceiling_source": "floating point: no bit-depth ceiling (image maximum)",
+    "inverted": false,
+    "inverted_source": "auto (bands brighter than background)",
+    "background_median": 0.8,
+    "max_signal": 291.0,
+    "pct_pixels_at_ceiling": 0.001,
+    "band_rows": null,
+    "note": null,
+    "lanes": 0
+   },
+   "n_lanes": 9,
+   "sample_lanes": null,
+   "lanes": [
+    [
+     54,
+     77
+    ],
+    [
+     81,
+     104
+    ],
+    [
+     109,
+     132
+    ],
+    [
+     136,
+     159
+    ],
+    [
+     165,
+     187
+    ],
+    [
+     193,
+     215
+    ],
+    [
+     221,
+     243
+    ],
+    [
+     249,
+     271
+    ],
+    [
+     277,
+     299
+    ]
+   ],
+   "image_studio_shape_x": [
+    [
+     55.0,
+     77.0
+    ],
+    [
+     80.0,
+     105.0
+    ],
+    [
+     109.0,
+     133.0
+    ],
+    [
+     136.0,
+     159.0
+    ],
+    [
+     163.0,
+     189.0
+    ],
+    [
+     193.0,
+     217.0
+    ],
+    [
+     220.0,
+     245.0
+    ],
+    [
+     248.0,
+     272.0
+    ],
+    [
+     277.0,
+     298.0
+    ]
+   ],
+   "band_row_source": "automatic (one strong band row)",
+   "band_window": [
+    59,
+    95
+   ],
+   "quant": [
+    {
+     "lane": 1,
+     "label": null,
+     "status": "ok",
+     "density": 1232.0,
+     "density_id": "wb/cparp_800/lane1/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 9.07
+    },
+    {
+     "lane": 2,
+     "label": null,
+     "status": "ok",
+     "density": 1211.0,
+     "density_id": "wb/cparp_800/lane2/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 9.24
+    },
+    {
+     "lane": 3,
+     "label": null,
+     "status": "ok",
+     "density": 1117.9,
+     "density_id": "wb/cparp_800/lane3/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 12.63
+    },
+    {
+     "lane": 4,
+     "label": null,
+     "status": "ok",
+     "density": 2736.9,
+     "density_id": "wb/cparp_800/lane4/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 31.53
+    },
+    {
+     "lane": 5,
+     "label": null,
+     "status": "ok",
+     "density": 2550.2,
+     "density_id": "wb/cparp_800/lane5/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 37.33
+    },
+    {
+     "lane": 6,
+     "label": null,
+     "status": "ok",
+     "density": 2569.1,
+     "density_id": "wb/cparp_800/lane6/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 47.63
+    },
+    {
+     "lane": 7,
+     "label": null,
+     "status": "ok",
+     "density": 4586.8,
+     "density_id": "wb/cparp_800/lane7/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 76.44
+    },
+    {
+     "lane": 8,
+     "label": null,
+     "status": "ok",
+     "density": 4798.2,
+     "density_id": "wb/cparp_800/lane8/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 89.62
+    },
+    {
+     "lane": 9,
+     "label": null,
+     "status": "ok",
+     "density": 4758.9,
+     "density_id": "wb/cparp_800/lane9/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 84.67
+    }
+   ],
+   "findings": [
+    {
+     "code": "wb.lane_count_mismatch",
+     "severity": "warn",
+     "message": "cparp_800: 1 clear lane peak(s) in the column profile fall between the 9 lanes of the fitted grid: the lane count may be wrong or the lanes unevenly spaced. Check the count on the sheet; give lane_boundaries if the grid is off."
+    }
+   ],
+   "pearson_r": 0.9984249353792715,
+   "median_rel_error": 0.04340081579851977,
+   "max_rel_error": 0.21970755826069016
+  },
+  "sheet_rolling_ball_automatic_band_row_error": "cparp_800 has 2 strong band rows ([{'row': 77, 'height_rel': 1.0, 'fwhm_px': 6}, {'row': 66, 'height_rel': 0.579, 'fwhm_px': 6}, {'row': 37, 'height_rel': 0.451, 'fwhm_px': 6}, {'row': 97, 'height_rel': 0.276, 'fwhm_px': 8}, {'row': 341, 'height_rel': 0.15, 'fwhm_px': 13}]); give rows=[top, bottom], a position, or mw_kda for the target",
+  "sheet_rolling_ball": {
+   "describe": {
+    "blot": "cparp_800",
+    "file": "0000327_01_800.TIF",
+    "height_px": 361,
+    "width_px": 337,
+    "dtype": "float16",
+    "bit_depth_ceiling": 291.0,
+    "ceiling_source": "floating point: no bit-depth ceiling (image maximum)",
+    "inverted": false,
+    "inverted_source": "auto (bands brighter than background)",
+    "background_median": 0.8,
+    "max_signal": 291.0,
+    "pct_pixels_at_ceiling": 0.001,
+    "band_rows": null,
+    "note": null,
+    "lanes": 0
+   },
+   "n_lanes": 11,
+   "sample_lanes": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "lanes": [
+    [
+     0,
+     23
+    ],
+    [
+     27,
+     49
+    ],
+    [
+     54,
+     77
+    ],
+    [
+     81,
+     103
+    ],
+    [
+     110,
+     132
+    ],
+    [
+     136,
+     159
+    ],
+    [
+     165,
+     188
+    ],
+    [
+     193,
+     215
+    ],
+    [
+     221,
+     243
+    ],
+    [
+     249,
+     272
+    ],
+    [
+     276,
+     299
+    ]
+   ],
+   "image_studio_shape_x": [
+    [
+     55.0,
+     77.0
+    ],
+    [
+     80.0,
+     105.0
+    ],
+    [
+     109.0,
+     133.0
+    ],
+    [
+     136.0,
+     159.0
+    ],
+    [
+     163.0,
+     189.0
+    ],
+    [
+     193.0,
+     217.0
+    ],
+    [
+     220.0,
+     245.0
+    ],
+    [
+     248.0,
+     272.0
+    ],
+    [
+     277.0,
+     298.0
+    ]
+   ],
+   "band_row_source": "position 78 (centre of the Image Studio cPARP shapes) +- 12 px",
+   "band_window": [
+    66,
+    90
+   ],
+   "quant": [
+    {
+     "lane": 3,
+     "label": null,
+     "status": "ok",
+     "density": 1232.0,
+     "density_id": "wb/cparp_800/lane3/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 9.07
+    },
+    {
+     "lane": 4,
+     "label": null,
+     "status": "ok",
+     "density": 1187.5,
+     "density_id": "wb/cparp_800/lane4/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 9.28
+    },
+    {
+     "lane": 5,
+     "label": null,
+     "status": "ok",
+     "density": 1119.0,
+     "density_id": "wb/cparp_800/lane5/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 12.88
+    },
+    {
+     "lane": 6,
+     "label": null,
+     "status": "ok",
+     "density": 2736.9,
+     "density_id": "wb/cparp_800/lane6/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 31.53
+    },
+    {
+     "lane": 7,
+     "label": null,
+     "status": "ok",
+     "density": 2576.4,
+     "density_id": "wb/cparp_800/lane7/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 36.33
+    },
+    {
+     "lane": 8,
+     "label": null,
+     "status": "ok",
+     "density": 2569.1,
+     "density_id": "wb/cparp_800/lane8/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 47.63
+    },
+    {
+     "lane": 9,
+     "label": null,
+     "status": "ok",
+     "density": 4586.8,
+     "density_id": "wb/cparp_800/lane9/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 76.44
+    },
+    {
+     "lane": 10,
+     "label": null,
+     "status": "ok",
+     "density": 4822.2,
+     "density_id": "wb/cparp_800/lane10/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 86.82
+    },
+    {
+     "lane": 11,
+     "label": null,
+     "status": "ok",
+     "density": 4759.5,
+     "density_id": "wb/cparp_800/lane11/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 82.26
+    }
+   ],
+   "findings": [],
+   "pearson_r": 0.9983949229490794,
+   "median_rel_error": 0.04745598253922342,
+   "max_rel_error": 0.22057355376450807
+  },
+  "sheet_linear_automatic_band_row_error": "cparp_800 has 2 strong band rows ([{'row': 77, 'height_rel': 1.0, 'fwhm_px': 6}, {'row': 66, 'height_rel': 0.579, 'fwhm_px': 6}, {'row': 37, 'height_rel': 0.451, 'fwhm_px': 6}, {'row': 97, 'height_rel': 0.276, 'fwhm_px': 8}, {'row': 341, 'height_rel': 0.15, 'fwhm_px': 13}]); give rows=[top, bottom], a position, or mw_kda for the target",
+  "sheet_linear": {
+   "describe": {
+    "blot": "cparp_800",
+    "file": "0000327_01_800.TIF",
+    "height_px": 361,
+    "width_px": 337,
+    "dtype": "float16",
+    "bit_depth_ceiling": 291.0,
+    "ceiling_source": "floating point: no bit-depth ceiling (image maximum)",
+    "inverted": false,
+    "inverted_source": "auto (bands brighter than background)",
+    "background_median": 0.8,
+    "max_signal": 291.0,
+    "pct_pixels_at_ceiling": 0.001,
+    "band_rows": null,
+    "note": null,
+    "lanes": 0
+   },
+   "n_lanes": 11,
+   "sample_lanes": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "lanes": [
+    [
+     0,
+     23
+    ],
+    [
+     27,
+     49
+    ],
+    [
+     54,
+     77
+    ],
+    [
+     81,
+     103
+    ],
+    [
+     110,
+     132
+    ],
+    [
+     136,
+     159
+    ],
+    [
+     165,
+     188
+    ],
+    [
+     193,
+     215
+    ],
+    [
+     221,
+     243
+    ],
+    [
+     249,
+     272
+    ],
+    [
+     276,
+     299
+    ]
+   ],
+   "image_studio_shape_x": [
+    [
+     55.0,
+     77.0
+    ],
+    [
+     80.0,
+     105.0
+    ],
+    [
+     109.0,
+     133.0
+    ],
+    [
+     136.0,
+     159.0
+    ],
+    [
+     163.0,
+     189.0
+    ],
+    [
+     193.0,
+     217.0
+    ],
+    [
+     220.0,
+     245.0
+    ],
+    [
+     248.0,
+     272.0
+    ],
+    [
+     277.0,
+     298.0
+    ]
+   ],
+   "band_row_source": "position 78 (centre of the Image Studio cPARP shapes) +- 12 px",
+   "band_window": [
+    66,
+    90
+   ],
+   "quant": [
+    {
+     "lane": 3,
+     "label": null,
+     "status": "ok",
+     "density": 1160.4,
+     "density_id": "wb/cparp_800/lane3/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 9.25
+    },
+    {
+     "lane": 4,
+     "label": null,
+     "status": "ok",
+     "density": 1205.7,
+     "density_id": "wb/cparp_800/lane4/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 10.14
+    },
+    {
+     "lane": 5,
+     "label": null,
+     "status": "ok",
+     "density": 1133.1,
+     "density_id": "wb/cparp_800/lane5/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 13.4
+    },
+    {
+     "lane": 6,
+     "label": null,
+     "status": "ok",
+     "density": 2694.9,
+     "density_id": "wb/cparp_800/lane6/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 28.9
+    },
+    {
+     "lane": 7,
+     "label": null,
+     "status": "ok",
+     "density": 2537.5,
+     "density_id": "wb/cparp_800/lane7/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 33.29
+    },
+    {
+     "lane": 8,
+     "label": null,
+     "status": "ok",
+     "density": 2556.2,
+     "density_id": "wb/cparp_800/lane8/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 45.92
+    },
+    {
+     "lane": 9,
+     "label": null,
+     "status": "ok",
+     "density": 4567.2,
+     "density_id": "wb/cparp_800/lane9/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 72.22
+    },
+    {
+     "lane": 10,
+     "label": null,
+     "status": "ok",
+     "density": 4803.7,
+     "density_id": "wb/cparp_800/lane10/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 82.1
+    },
+    {
+     "lane": 11,
+     "label": null,
+     "status": "ok",
+     "density": 4753.4,
+     "density_id": "wb/cparp_800/lane11/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 80.66
+    }
+   ],
+   "findings": [],
+   "pearson_r": 0.9976119951262662,
+   "median_rel_error": 0.05071755241814102,
+   "max_rel_error": 0.2607493805273744
+  },
+  "sheet_bandrows_rolling_ball_automatic_band_row_error": "cparp_800 has 2 strong band rows ([{'row': 77, 'height_rel': 1.0, 'fwhm_px': 6}, {'row': 66, 'height_rel': 0.579, 'fwhm_px': 6}, {'row': 37, 'height_rel': 0.451, 'fwhm_px': 6}, {'row': 97, 'height_rel': 0.275, 'fwhm_px': 8}, {'row': 341, 'height_rel': 0.144, 'fwhm_px': 13}]); give rows=[top, bottom], a position, or mw_kda for the target",
+  "sheet_bandrows_rolling_ball": {
+   "describe": {
+    "blot": "cparp_800",
+    "file": "0000327_01_800.TIF",
+    "height_px": 361,
+    "width_px": 337,
+    "dtype": "float16",
+    "bit_depth_ceiling": 291.0,
+    "ceiling_source": "floating point: no bit-depth ceiling (image maximum)",
+    "inverted": false,
+    "inverted_source": "auto (bands brighter than background)",
+    "background_median": 0.8,
+    "max_signal": 291.0,
+    "pct_pixels_at_ceiling": 0.001,
+    "band_rows": null,
+    "note": null,
+    "lanes": 0
+   },
+   "n_lanes": 11,
+   "sample_lanes": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "lanes": [
+    [
+     1,
+     24
+    ],
+    [
+     27,
+     49
+    ],
+    [
+     54,
+     76
+    ],
+    [
+     81,
+     103
+    ],
+    [
+     110,
+     132
+    ],
+    [
+     136,
+     158
+    ],
+    [
+     165,
+     188
+    ],
+    [
+     193,
+     215
+    ],
+    [
+     221,
+     244
+    ],
+    [
+     249,
+     272
+    ],
+    [
+     277,
+     299
+    ]
+   ],
+   "image_studio_shape_x": [
+    [
+     55.0,
+     77.0
+    ],
+    [
+     80.0,
+     105.0
+    ],
+    [
+     109.0,
+     133.0
+    ],
+    [
+     136.0,
+     159.0
+    ],
+    [
+     163.0,
+     189.0
+    ],
+    [
+     193.0,
+     217.0
+    ],
+    [
+     220.0,
+     245.0
+    ],
+    [
+     248.0,
+     272.0
+    ],
+    [
+     277.0,
+     298.0
+    ]
+   ],
+   "band_row_source": "position 78 (centre of the Image Studio cPARP shapes) +- 12 px",
+   "band_window": [
+    66,
+    90
+   ],
+   "quant": [
+    {
+     "lane": 3,
+     "label": null,
+     "status": "ok",
+     "density": 1229.8,
+     "density_id": "wb/cparp_800/lane3/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 9.23
+    },
+    {
+     "lane": 4,
+     "label": null,
+     "status": "ok",
+     "density": 1187.5,
+     "density_id": "wb/cparp_800/lane4/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 9.28
+    },
+    {
+     "lane": 5,
+     "label": null,
+     "status": "ok",
+     "density": 1119.0,
+     "density_id": "wb/cparp_800/lane5/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 12.88
+    },
+    {
+     "lane": 6,
+     "label": null,
+     "status": "ok",
+     "density": 2732.8,
+     "density_id": "wb/cparp_800/lane6/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 32.37
+    },
+    {
+     "lane": 7,
+     "label": null,
+     "status": "ok",
+     "density": 2576.4,
+     "density_id": "wb/cparp_800/lane7/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 36.33
+    },
+    {
+     "lane": 8,
+     "label": null,
+     "status": "ok",
+     "density": 2569.1,
+     "density_id": "wb/cparp_800/lane8/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 47.63
+    },
+    {
+     "lane": 9,
+     "label": null,
+     "status": "ok",
+     "density": 4637.6,
+     "density_id": "wb/cparp_800/lane9/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 74.15
+    },
+    {
+     "lane": 10,
+     "label": null,
+     "status": "ok",
+     "density": 4822.2,
+     "density_id": "wb/cparp_800/lane10/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 86.82
+    },
+    {
+     "lane": 11,
+     "label": null,
+     "status": "ok",
+     "density": 4758.9,
+     "density_id": "wb/cparp_800/lane11/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 84.67
+    }
+   ],
+   "findings": [],
+   "pearson_r": 0.9985535804117627,
+   "median_rel_error": 0.045662092652495156,
+   "max_rel_error": 0.22329786124021567
+  }
+ },
+ "Lot#3 cPARP REV norm 23Mar17": {
+  "image": "0000329_01_800.TIF",
+  "image_studio_signal": [
+   1267.3108520507812,
+   1432.8544311523438,
+   1095.3326416015625,
+   2343.1981201171875,
+   2198.8968505859375,
+   2080.9352416992188,
+   3542.8817138671875,
+   3269.60205078125,
+   3196.7789916992188
+  ],
+  "image_studio_total_protein": [
+   2145534.46875,
+   2108777.25,
+   1954808.75,
+   2243333.40625,
+   2245210.96875,
+   2240557.96875,
+   2143312.59375,
+   2185423.375,
+   2176634.8125
+  ],
+  "no_sheet_rolling_ball": {
+   "describe": {
+    "blot": "cparp_800",
+    "file": "0000329_01_800.TIF",
+    "height_px": 343,
+    "width_px": 355,
+    "dtype": "float16",
+    "bit_depth_ceiling": 260.0,
+    "ceiling_source": "floating point: no bit-depth ceiling (image maximum)",
+    "inverted": false,
+    "inverted_source": "auto (bands brighter than background)",
+    "background_median": 0.7,
+    "max_signal": 260.0,
+    "pct_pixels_at_ceiling": 0.002,
+    "band_rows": null,
+    "note": null,
+    "lanes": 0
+   },
+   "n_lanes": 9,
+   "sample_lanes": null,
+   "lanes": [
+    [
+     76,
+     99
+    ],
+    [
+     105,
+     128
+    ],
+    [
+     133,
+     156
+    ],
+    [
+     162,
+     185
+    ],
+    [
+     190,
+     213
+    ],
+    [
+     219,
+     242
+    ],
+    [
+     247,
+     270
+    ],
+    [
+     276,
+     299
+    ],
+    [
+     304,
+     327
+    ]
+   ],
+   "image_studio_shape_x": [
+    [
+     76.0,
+     101.0
+    ],
+    [
+     104.0,
+     128.0
+    ],
+    [
+     131.0,
+     156.0
+    ],
+    [
+     160.0,
+     186.0
+    ],
+    [
+     190.0,
+     214.0
+    ],
+    [
+     218.0,
+     243.0
+    ],
+    [
+     247.0,
+     272.0
+    ],
+    [
+     276.0,
+     299.0
+    ],
+    [
+     304.0,
+     328.0
+    ]
+   ],
+   "band_row_source": "automatic (one strong band row)",
+   "band_window": [
+    40,
+    100
+   ],
+   "quant": [
+    {
+     "lane": 1,
+     "label": null,
+     "status": "ok",
+     "density": 1233.3,
+     "density_id": "wb/cparp_800/lane1/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 33.27
+    },
+    {
+     "lane": 2,
+     "label": null,
+     "status": "ok",
+     "density": 1412.2,
+     "density_id": "wb/cparp_800/lane2/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 38.78
+    },
+    {
+     "lane": 3,
+     "label": null,
+     "status": "ok",
+     "density": 1078.2,
+     "density_id": "wb/cparp_800/lane3/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 27.15
+    },
+    {
+     "lane": 4,
+     "label": null,
+     "status": "ok",
+     "density": 2316.1,
+     "density_id": "wb/cparp_800/lane4/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 60.38
+    },
+    {
+     "lane": 5,
+     "label": null,
+     "status": "ok",
+     "density": 2171.2,
+     "density_id": "wb/cparp_800/lane5/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 57.84
+    },
+    {
+     "lane": 6,
+     "label": null,
+     "status": "ok",
+     "density": 2063.1,
+     "density_id": "wb/cparp_800/lane6/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 54.56
+    },
+    {
+     "lane": 7,
+     "label": null,
+     "status": "ok",
+     "density": 3504.0,
+     "density_id": "wb/cparp_800/lane7/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 74.41
+    },
+    {
+     "lane": 8,
+     "label": null,
+     "status": "ok",
+     "density": 3255.7,
+     "density_id": "wb/cparp_800/lane8/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 65.82
+    },
+    {
+     "lane": 9,
+     "label": null,
+     "status": "ok",
+     "density": 3166.8,
+     "density_id": "wb/cparp_800/lane9/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 65.79
+    }
+   ],
+   "findings": [
+    {
+     "code": "wb.lane_count_mismatch",
+     "severity": "warn",
+     "message": "cparp_800: 1 clear lane peak(s) in the column profile fall between the 9 lanes of the fitted grid: the lane count may be wrong or the lanes unevenly spaced. Check the count on the sheet; give lane_boundaries if the grid is off."
+    },
+    {
+     "code": "wb.band_skew",
+     "severity": "warn",
+     "message": "cparp_800/cparp: the band sits 7 px higher in some lanes than others (FWHM 4 px): skewed (tilted) bands from uneven running or heating. Bands were followed lane by lane, but check that the same band is measured in every lane, and caveat the comparison."
+    }
+   ],
+   "pearson_r": 0.9999601219058444,
+   "median_rel_error": 0.00257956481921236,
+   "max_rel_error": 0.015892113389677793
+  },
+  "sheet_rolling_ball_automatic_band_row_error": "cparp_800 has 4 strong band rows ([{'row': 27, 'height_rel': 1.0, 'fwhm_px': 6}, {'row': 70, 'height_rel': 0.983, 'fwhm_px': 10}, {'row': 54, 'height_rel': 0.597, 'fwhm_px': 7}, {'row': 83, 'height_rel': 0.518, 'fwhm_px': 6}, {'row': 145, 'height_rel': 0.207, 'fwhm_px': 8}]); give rows=[top, bottom], a position, or mw_kda for the target",
+  "sheet_rolling_ball": {
+   "describe": {
+    "blot": "cparp_800",
+    "file": "0000329_01_800.TIF",
+    "height_px": 343,
+    "width_px": 355,
+    "dtype": "float16",
+    "bit_depth_ceiling": 260.0,
+    "ceiling_source": "floating point: no bit-depth ceiling (image maximum)",
+    "inverted": false,
+    "inverted_source": "auto (bands brighter than background)",
+    "background_median": 0.7,
+    "max_signal": 260.0,
+    "pct_pixels_at_ceiling": 0.002,
+    "band_rows": null,
+    "note": null,
+    "lanes": 0
+   },
+   "n_lanes": 11,
+   "sample_lanes": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "lanes": [
+    [
+     25,
+     47
+    ],
+    [
+     50,
+     73
+    ],
+    [
+     77,
+     99
+    ],
+    [
+     105,
+     127
+    ],
+    [
+     135,
+     157
+    ],
+    [
+     162,
+     184
+    ],
+    [
+     191,
+     214
+    ],
+    [
+     219,
+     242
+    ],
+    [
+     247,
+     270
+    ],
+    [
+     276,
+     298
+    ],
+    [
+     305,
+     327
+    ]
+   ],
+   "image_studio_shape_x": [
+    [
+     76.0,
+     101.0
+    ],
+    [
+     104.0,
+     128.0
+    ],
+    [
+     131.0,
+     156.0
+    ],
+    [
+     160.0,
+     186.0
+    ],
+    [
+     190.0,
+     214.0
+    ],
+    [
+     218.0,
+     243.0
+    ],
+    [
+     247.0,
+     272.0
+    ],
+    [
+     276.0,
+     299.0
+    ],
+    [
+     304.0,
+     328.0
+    ]
+   ],
+   "band_row_source": "position 67 (centre of the Image Studio cPARP shapes) +- 12 px",
+   "band_window": [
+    55,
+    79
+   ],
+   "quant": [
+    {
+     "lane": 3,
+     "label": null,
+     "status": "ok",
+     "density": 1234.9,
+     "density_id": "wb/cparp_800/lane3/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 34.67
+    },
+    {
+     "lane": 4,
+     "label": null,
+     "status": "ok",
+     "density": 1410.8,
+     "density_id": "wb/cparp_800/lane4/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 40.25
+    },
+    {
+     "lane": 5,
+     "label": null,
+     "status": "ok",
+     "density": 1006.7,
+     "density_id": "wb/cparp_800/lane5/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 26.47
+    },
+    {
+     "lane": 6,
+     "label": null,
+     "status": "ok",
+     "density": 2296.0,
+     "density_id": "wb/cparp_800/lane6/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 62.72
+    },
+    {
+     "lane": 7,
+     "label": null,
+     "status": "ok",
+     "density": 2176.9,
+     "density_id": "wb/cparp_800/lane7/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 57.77
+    },
+    {
+     "lane": 8,
+     "label": null,
+     "status": "ok",
+     "density": 2063.1,
+     "density_id": "wb/cparp_800/lane8/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 54.56
+    },
+    {
+     "lane": 9,
+     "label": null,
+     "status": "ok",
+     "density": 3504.0,
+     "density_id": "wb/cparp_800/lane9/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 74.41
+    },
+    {
+     "lane": 10,
+     "label": null,
+     "status": "ok",
+     "density": 3231.7,
+     "density_id": "wb/cparp_800/lane10/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 68.13
+    },
+    {
+     "lane": 11,
+     "label": null,
+     "status": "ok",
+     "density": 3168.1,
+     "density_id": "wb/cparp_800/lane11/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 68.27
+    }
+   ],
+   "findings": [
+    {
+     "code": "wb.band_skew",
+     "severity": "warn",
+     "message": "cparp_800/cparp: the band sits 7 px higher in some lanes than others (FWHM 4 px): skewed (tilted) bands from uneven running or heating. Bands were followed lane by lane, but check that the same band is measured in every lane, and caveat the comparison."
+    }
+   ],
+   "pearson_r": 0.9997457491493384,
+   "median_rel_error": 0.006531876049157328,
+   "max_rel_error": 0.06556746861647507
+  },
+  "sheet_linear_automatic_band_row_error": "cparp_800 has 4 strong band rows ([{'row': 27, 'height_rel': 1.0, 'fwhm_px': 6}, {'row': 70, 'height_rel': 0.983, 'fwhm_px': 10}, {'row': 54, 'height_rel': 0.597, 'fwhm_px': 7}, {'row': 83, 'height_rel': 0.518, 'fwhm_px': 6}, {'row': 145, 'height_rel': 0.207, 'fwhm_px': 8}]); give rows=[top, bottom], a position, or mw_kda for the target",
+  "sheet_linear": {
+   "describe": {
+    "blot": "cparp_800",
+    "file": "0000329_01_800.TIF",
+    "height_px": 343,
+    "width_px": 355,
+    "dtype": "float16",
+    "bit_depth_ceiling": 260.0,
+    "ceiling_source": "floating point: no bit-depth ceiling (image maximum)",
+    "inverted": false,
+    "inverted_source": "auto (bands brighter than background)",
+    "background_median": 0.7,
+    "max_signal": 260.0,
+    "pct_pixels_at_ceiling": 0.002,
+    "band_rows": null,
+    "note": null,
+    "lanes": 0
+   },
+   "n_lanes": 11,
+   "sample_lanes": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "lanes": [
+    [
+     25,
+     47
+    ],
+    [
+     50,
+     73
+    ],
+    [
+     77,
+     99
+    ],
+    [
+     105,
+     127
+    ],
+    [
+     135,
+     157
+    ],
+    [
+     162,
+     184
+    ],
+    [
+     191,
+     214
+    ],
+    [
+     219,
+     242
+    ],
+    [
+     247,
+     270
+    ],
+    [
+     276,
+     298
+    ],
+    [
+     305,
+     327
+    ]
+   ],
+   "image_studio_shape_x": [
+    [
+     76.0,
+     101.0
+    ],
+    [
+     104.0,
+     128.0
+    ],
+    [
+     131.0,
+     156.0
+    ],
+    [
+     160.0,
+     186.0
+    ],
+    [
+     190.0,
+     214.0
+    ],
+    [
+     218.0,
+     243.0
+    ],
+    [
+     247.0,
+     272.0
+    ],
+    [
+     276.0,
+     299.0
+    ],
+    [
+     304.0,
+     328.0
+    ]
+   ],
+   "band_row_source": "position 67 (centre of the Image Studio cPARP shapes) +- 12 px",
+   "band_window": [
+    55,
+    79
+   ],
+   "quant": [
+    {
+     "lane": 3,
+     "label": null,
+     "status": "ok",
+     "density": 1234.6,
+     "density_id": "wb/cparp_800/lane3/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 34.63
+    },
+    {
+     "lane": 4,
+     "label": null,
+     "status": "ok",
+     "density": 1404.1,
+     "density_id": "wb/cparp_800/lane4/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 39.16
+    },
+    {
+     "lane": 5,
+     "label": null,
+     "status": "ok",
+     "density": 1003.1,
+     "density_id": "wb/cparp_800/lane5/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 26.04
+    },
+    {
+     "lane": 6,
+     "label": null,
+     "status": "ok",
+     "density": 2288.1,
+     "density_id": "wb/cparp_800/lane6/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 60.72
+    },
+    {
+     "lane": 7,
+     "label": null,
+     "status": "ok",
+     "density": 2170.7,
+     "density_id": "wb/cparp_800/lane7/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 56.35
+    },
+    {
+     "lane": 8,
+     "label": null,
+     "status": "ok",
+     "density": 2057.4,
+     "density_id": "wb/cparp_800/lane8/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 53.3
+    },
+    {
+     "lane": 9,
+     "label": null,
+     "status": "ok",
+     "density": 3498.5,
+     "density_id": "wb/cparp_800/lane9/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 72.75
+    },
+    {
+     "lane": 10,
+     "label": null,
+     "status": "ok",
+     "density": 3223.4,
+     "density_id": "wb/cparp_800/lane10/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 65.79
+    },
+    {
+     "lane": 11,
+     "label": null,
+     "status": "ok",
+     "density": 3160.6,
+     "density_id": "wb/cparp_800/lane11/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 66.2
+    }
+   ],
+   "findings": [
+    {
+     "code": "wb.band_skew",
+     "severity": "warn",
+     "message": "cparp_800/cparp: the band sits 7 px higher in some lanes than others (FWHM 4 px): skewed (tilted) bands from uneven running or heating. Bands were followed lane by lane, but check that the same band is measured in every lane, and caveat the comparison."
+    }
+   ],
+   "pearson_r": 0.9997463121530688,
+   "median_rel_error": 0.00655631133531743,
+   "max_rel_error": 0.06650703114333166
+  },
+  "sheet_bandrows_rolling_ball_automatic_band_row_error": "cparp_800 has 4 strong band rows ([{'row': 27, 'height_rel': 1.0, 'fwhm_px': 6}, {'row': 70, 'height_rel': 0.983, 'fwhm_px': 10}, {'row': 54, 'height_rel': 0.597, 'fwhm_px': 7}, {'row': 83, 'height_rel': 0.518, 'fwhm_px': 6}, {'row': 145, 'height_rel': 0.205, 'fwhm_px': 8}]); give rows=[top, bottom], a position, or mw_kda for the target",
+  "sheet_bandrows_rolling_ball": {
+   "describe": {
+    "blot": "cparp_800",
+    "file": "0000329_01_800.TIF",
+    "height_px": 343,
+    "width_px": 355,
+    "dtype": "float16",
+    "bit_depth_ceiling": 260.0,
+    "ceiling_source": "floating point: no bit-depth ceiling (image maximum)",
+    "inverted": false,
+    "inverted_source": "auto (bands brighter than background)",
+    "background_median": 0.7,
+    "max_signal": 260.0,
+    "pct_pixels_at_ceiling": 0.002,
+    "band_rows": null,
+    "note": null,
+    "lanes": 0
+   },
+   "n_lanes": 11,
+   "sample_lanes": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "lanes": [
+    [
+     26,
+     48
+    ],
+    [
+     50,
+     73
+    ],
+    [
+     77,
+     99
+    ],
+    [
+     105,
+     127
+    ],
+    [
+     135,
+     157
+    ],
+    [
+     162,
+     184
+    ],
+    [
+     191,
+     213
+    ],
+    [
+     219,
+     242
+    ],
+    [
+     248,
+     270
+    ],
+    [
+     275,
+     298
+    ],
+    [
+     305,
+     327
+    ]
+   ],
+   "image_studio_shape_x": [
+    [
+     76.0,
+     101.0
+    ],
+    [
+     104.0,
+     128.0
+    ],
+    [
+     131.0,
+     156.0
+    ],
+    [
+     160.0,
+     186.0
+    ],
+    [
+     190.0,
+     214.0
+    ],
+    [
+     218.0,
+     243.0
+    ],
+    [
+     247.0,
+     272.0
+    ],
+    [
+     276.0,
+     299.0
+    ],
+    [
+     304.0,
+     328.0
+    ]
+   ],
+   "band_row_source": "position 67 (centre of the Image Studio cPARP shapes) +- 12 px",
+   "band_window": [
+    55,
+    79
+   ],
+   "quant": [
+    {
+     "lane": 3,
+     "label": null,
+     "status": "ok",
+     "density": 1234.9,
+     "density_id": "wb/cparp_800/lane3/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 34.67
+    },
+    {
+     "lane": 4,
+     "label": null,
+     "status": "ok",
+     "density": 1410.8,
+     "density_id": "wb/cparp_800/lane4/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 40.25
+    },
+    {
+     "lane": 5,
+     "label": null,
+     "status": "ok",
+     "density": 1006.7,
+     "density_id": "wb/cparp_800/lane5/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 26.47
+    },
+    {
+     "lane": 6,
+     "label": null,
+     "status": "ok",
+     "density": 2296.0,
+     "density_id": "wb/cparp_800/lane6/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 62.72
+    },
+    {
+     "lane": 7,
+     "label": null,
+     "status": "ok",
+     "density": 2170.7,
+     "density_id": "wb/cparp_800/lane7/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 60.03
+    },
+    {
+     "lane": 8,
+     "label": null,
+     "status": "ok",
+     "density": 2063.1,
+     "density_id": "wb/cparp_800/lane8/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 54.56
+    },
+    {
+     "lane": 9,
+     "label": null,
+     "status": "ok",
+     "density": 3504.8,
+     "density_id": "wb/cparp_800/lane9/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 77.16
+    },
+    {
+     "lane": 10,
+     "label": null,
+     "status": "ok",
+     "density": 3231.2,
+     "density_id": "wb/cparp_800/lane10/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 65.67
+    },
+    {
+     "lane": 11,
+     "label": null,
+     "status": "ok",
+     "density": 3168.1,
+     "density_id": "wb/cparp_800/lane11/cparp/density",
+     "saturated_pct": 0.0,
+     "signal_to_background": 68.27
+    }
+   ],
+   "findings": [
+    {
+     "code": "wb.band_skew",
+     "severity": "warn",
+     "message": "cparp_800/cparp: the band sits 7 px higher in some lanes than others (FWHM 4 px): skewed (tilted) bands from uneven running or heating. Bands were followed lane by lane, but check that the same band is measured in every lane, and caveat the comparison."
+    }
+   ],
+   "pearson_r": 0.9997583949343721,
+   "median_rel_error": 0.006069645993745722,
+   "max_rel_error": 0.06529299537176786
+  }
+ }
+}

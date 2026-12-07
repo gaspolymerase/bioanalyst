@@ -1,0 +1,2 @@
+cs2680-model
+cluster job 27724 on gpu-g7-reserved-dy-gpu-g7-reserved-cr-2 (2026-12-02 16:13:49)

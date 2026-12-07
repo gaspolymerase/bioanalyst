@@ -1,0 +1,10 @@
+arm,rep,finished,reason,turns,wall_s,accuracy,cells,bad_flagged,false_flags,custom_steps,workflow_code_reused
+discover,1,True,finished,30,372.5,0.91,18,True,0,7,
+discover,2,True,finished,20,303.5,0.911,18,True,0,6,
+discover,3,True,finished,43,459.9,0.826,18,True,0,16,
+control,1,True,finished,10,238.7,0.945,18,True,0,1,
+control,2,True,finished,16,322.9,0.865,18,True,0,1,
+control,3,True,finished,17,359.3,0.908,18,True,0,1,
+guided,1,True,finished,20,240.3,0.912,18,True,0,8,True
+guided,2,True,finished,39,374.5,0.912,18,True,0,8,True
+guided,3,True,finished,17,250.9,0.912,18,True,0,7,True

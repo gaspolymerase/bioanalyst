@@ -1,0 +1,16 @@
+/* The multiplex immunoassay review card (review_multiplex.js). */
+.mx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 12px; margin: 8px 0; }
+.mx-card { border: 1px solid var(--rule-soft, #e3e3e8); border-radius: var(--radius-control); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mx-card.mx-off { opacity: .55; }
+.mx-card.mx-refused { border-color: var(--block, #c0392b); }
+.mx-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.mx-head label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.mx-plot { width: 100%; max-width: 100%; }
+.mx-plot .mx-pt { fill: #0072B2; stroke: #0072B2; stroke-width: 1; }
+.mx-plot .mx-pt.off { fill: var(--panel, #fff); }
+.mx-plot .mx-hook { stroke: #D55E00; stroke-width: 1.6; fill: none; }
+.mx-line, .mx-rule { margin: 0; }
+.mx-rule { font-size: 11px; }
+.mx-flags { display: flex; flex-wrap: wrap; gap: 4px; }
+.mx-model { font-size: 12px; }
+.mx-model select { margin-left: 4px; }

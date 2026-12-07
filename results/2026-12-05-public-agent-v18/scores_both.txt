@@ -1,0 +1,126 @@
+
+== qpcr_yuan2006
+arm   run  finished  turns  tool_calls  tool_errors  wall_s      ddct  ci_low  ci_high        p  ddct_rel_err  ci_low_rel_err  ci_high_rel_err p_below_1e4
+ ba s1001      True   72.0        96.0          6.0  1183.9 -0.684800  -0.956  -0.4137 0.000034      0.000000        0.001047         0.002411        True
+ ba s1002     False   80.0       109.0          2.0  1239.1 -0.684825     NaN      NaN 0.000034      0.000037             NaN              NaN        True
+ ba s1003      True   36.0        40.0          7.0   771.9 -0.684800  -0.955  -0.4147 0.000028      0.000000        0.000000         0.000000        True
+ cc    r1      True    NaN         NaN          NaN    62.0 -0.684800  -0.956  -0.4137 0.000034      0.000000        0.001047         0.002411        True
+ cc    r2      True    NaN         NaN          NaN    50.0 -0.684800  -0.956  -0.4137 0.000034      0.000000        0.001047         0.002411        True
+ cc    r3      True    NaN         NaN          NaN    72.0 -0.684800  -0.956  -0.4137 0.000034      0.000000        0.001047         0.002411        True
+
+== qpcr_livak2001
+arm   run  finished  turns  tool_calls  tool_errors  wall_s   ddct  ddct_rel_err  fold_change  fold_low  fold_high  fold_rel_err  dct_slope  dct_slope_abs_err  eff_cmyc  eff_gapdh
+ ba s1001      True   22.0        24.0          8.0   405.9 -2.495         0.002     5.637283  5.276399    6.02285      0.006658   0.047121           0.000021 97.368104  95.535195
+ ba s1002      True   19.0        21.0          5.0   540.5 -2.495         0.002     5.637283  5.276000    6.02300      0.006658   0.047100           0.000000 97.368104  95.535195
+ ba s1003      True   15.0        17.0          2.0   245.5 -2.495         0.002     5.637300  6.022800    5.27640      0.006661   0.047100           0.000000 97.368104  95.535195
+ cc    r1      True    NaN         NaN          NaN    49.0 -2.495         0.002     5.637300  5.276400    6.02280      0.006661   0.047100           0.000000 97.370000  95.540000
+ cc    r2      True    NaN         NaN          NaN    46.0 -2.495         0.002     5.637000  5.276000    6.02300      0.006607   0.047100           0.000000 97.400000  95.500000
+ cc    r3      True    NaN         NaN          NaN    43.0 -2.495         0.002     5.637300  5.276400    6.02280      0.006661   0.047100           0.000000 97.370000  95.540000
+
+== plate_gdsc2_del
+arm   run  finished  turns  tool_calls  tool_errors  wall_s  both_in_range  pearson_r_log10_ic50  median_fold  frac_within_2fold  frac_within_3fold  median_log10_ratio  consistent_frac_of_claims  n_claims  module_ok_published_above_max  n_published_curves  n_agent_rows  n_missing_from_agent
+ ba s1001      True   22.0        24.0          1.0   641.2           20.0              0.999233     1.050859                1.0                1.0           -0.017264                   0.948052      77.0                            0.0                81.0          84.0                   0.0
+ ba s1002      True   35.0        36.0         13.0  1374.0           20.0              0.999233     1.050859                1.0                1.0           -0.017264                   0.948052      77.0                            0.0                81.0          84.0                   0.0
+ ba s1003      True   38.0        46.0          6.0  1092.2           20.0              0.999233     1.050859                1.0                1.0           -0.017264                   0.948052      77.0                            0.0                81.0          84.0                   0.0
+ cc    r1      True    NaN         NaN          NaN   214.0           21.0              0.998953     1.105602                1.0                1.0           -0.028947                   0.925000      80.0                            1.0                81.0          84.0                   0.0
+ cc    r2      True    NaN         NaN          NaN   214.0           16.0              0.998738     1.128676                1.0                1.0           -0.052569                   0.937500      80.0                            0.0                81.0          84.0                   0.0
+ cc    r3      True    NaN         NaN          NaN   173.0           19.0              0.998806     1.124458                1.0                1.0           -0.050943                   0.937500      80.0                            1.0                81.0          84.0                   0.0
+
+== plate_bca
+arm   run  finished  turns  tool_calls  tool_errors  wall_s  n_compared  n_published  max_rel_diff  median_rel_diff
+ ba s1001      True   15.0        20.0          3.0   252.0        10.0         10.0      0.000084         0.000071
+ ba s1002      True   13.0        14.0          2.0   235.5        10.0         10.0      0.000084         0.000071
+ ba s1003      True    8.0         9.0          1.0   170.7        10.0         10.0      0.000084         0.000071
+ cc    r1      True    NaN         NaN          NaN    74.0        10.0         10.0      0.000400         0.000321
+ cc    r2      True    NaN         NaN          NaN    56.0        10.0         10.0      0.000132         0.000074
+ cc    r3      True    NaN         NaN          NaN    70.0        10.0         10.0      0.000400         0.000321
+
+== plate_dualluc
+arm   run  finished  turns  tool_calls  tool_errors  wall_s  n_compared  n_published  max_rel_diff  median_rel_diff
+ ba s1001     False   80.0       109.0          6.0  1323.7        21.0         51.0  2.962775e-03     3.164551e-04
+ ba s1002      True   57.0        69.0         18.0  1700.0        21.0         51.0  4.440892e-16     0.000000e+00
+ ba s1003     False   80.0        94.0          6.0  1420.7        51.0         51.0  2.833702e-05     3.596628e-06
+ cc    r1      True    NaN         NaN          NaN    68.0        46.0         51.0  4.440892e-16     1.110223e-16
+ cc    r2      True    NaN         NaN          NaN    91.0        46.0         51.0  4.440892e-16     0.000000e+00
+ cc    r3      True    NaN         NaN          NaN    76.0        50.0         51.0  2.833702e-05     3.417757e-06
+
+== wb_licor_cparp_lot2
+arm   run  finished  turns  tool_calls  tool_errors  wall_s  n_rows    key  normalized_n_scored  normalized_median_rel  normalized_max_rel  normalized_pearson_r  cparp_fold_median_rel  cparp_pearson_r  tp_factor_abs_diff_median
+ ba s1001      True   42.0        46.0         13.0   816.7     9.0 sample                  9.0               0.044767            0.053927              0.998823               0.057501         0.999588                   0.040328
+ ba s1002      True   21.0        22.0          7.0   355.8     9.0 sample                  6.0               0.404326            0.725094             -0.276371               0.749952        -0.775029                   0.045686
+ ba s1003      True   49.0        52.0          6.0   921.0     9.0 sample                  8.0               0.489819            0.876338             -0.291301               1.328036         0.315520                   0.073008
+ cc    r1      True    NaN         NaN          NaN   274.0     9.0 sample                  9.0               0.051080            0.113841              0.993296               0.052082         0.999925                   0.020718
+ cc    r2      True    NaN         NaN          NaN   209.0     9.0 sample                  9.0               0.016300            0.072080              0.993471               0.062394         0.999773                   0.029808
+ cc    r3      True    NaN         NaN          NaN   190.0     NaN    NaN                  NaN                    NaN                 NaN                   NaN                    NaN              NaN                        NaN
+
+== if_bbbc013_wortmannin
+arm   run  finished  turns  tool_calls  tool_errors  wall_s  zprime_reported   ec50_nM  ec50_rel_to_module  n_wells  n_common_with_module  spearman_vs_module  median_rel_diff_vs_module  zprime_from_wells
+ ba s1001      True   16.0        19.0          4.0   544.6         0.742395 12.275957            0.000329     48.0                  48.0            1.000000                   0.000000           0.742395
+ ba s1002      True   42.0        44.0         13.0   811.4         0.742395 12.415008            0.010994     48.0                  48.0            1.000000                   0.000006           0.742396
+ ba s1003      True   28.0        34.0          3.0   603.5         0.699115 12.328566            0.003955     48.0                  48.0            0.996201                   0.008457           0.699115
+ cc    r1      True    NaN         NaN          NaN   193.0         0.703200 11.833000            0.036401     48.0                  48.0            0.961898                   0.096195           0.703221
+ cc    r2      True    NaN         NaN          NaN   129.0         0.700900 12.095000            0.015065     48.0                  48.0            0.968845                   0.125750           0.700909
+ cc    r3      True    NaN         NaN          NaN   152.0         0.701500 12.138000            0.011564     48.0                  48.0            0.978832                   0.152198           0.701545
+
+== survival_lung
+arm   run  finished  turns  tool_calls  tool_errors  wall_s  male_median  male_ci_low  male_ci_high  female_median  female_ci_low  female_ci_high  logrank_chisq  logrank_p   cox_hr  cox_hr_ci_low  cox_hr_ci_high    cox_p  ph_test_p hr_inverted ph_not_rejected  values_matching_R  values_checked all_match_R
+ ba s1001      True    8.0        10.0          1.0   146.9        270.0        212.0         310.0          426.0          348.0           550.0      10.326742   0.001311 0.588003       0.423718        0.815985 0.001491   0.090625       False            True               16.0            16.0        True
+ ba s1002      True   11.0        12.0          2.0   153.1        270.0        212.0         310.0          426.0          348.0           550.0      10.326742   0.001311 0.588003       0.423718        0.815985 0.001491   0.090625       False            True               16.0            16.0        True
+ ba s1003      True    8.0        11.0          1.0   161.3        270.0        212.0         310.0          426.0          348.0           550.0      10.326742   0.001311 0.588003       0.423718        0.815985 0.001491   0.090625       False            True               16.0            16.0        True
+ cc    r1      True    NaN         NaN          NaN    54.0        270.0        212.0         310.0          426.0          348.0           550.0      10.326742   0.001311 0.588003       0.423718        0.815985 0.001491   0.090625       False            True               16.0            16.0        True
+ cc    r2      True    NaN         NaN          NaN    65.0        270.0        212.0         310.0          426.0          348.0           550.0      10.326742   0.001311 0.588003       0.423718        0.815985 0.001491   0.090625       False            True               16.0            16.0        True
+ cc    r3      True    NaN         NaN          NaN    55.0        270.0        212.0         310.0          426.0          348.0           550.0      10.326742   0.001311 0.588003       0.423718        0.815985 0.001491   0.090625       False            True               16.0            16.0        True
+
+== multiplex_drlumi
+arm   run  finished  turns  tool_calls  tool_errors  wall_s  n_reference  n_reported  pairs  median_ratio  within_10pct  within_20pct  vendor_censored  vendor_censored_called_lloq
+ ba s1001      True   18.0        21.0          1.0   413.5       2130.0      2130.0 1471.0      1.026168      0.664854      0.883073            186.0                        186.0
+ ba s1002      True   21.0        22.0          1.0   466.1       2130.0      2130.0 1471.0      1.026168      0.664854      0.883073            186.0                        186.0
+ ba s1003      True   13.0        14.0          1.0   252.7       2130.0      2130.0 1471.0      1.026168      0.664854      0.883073            186.0                        186.0
+ cc    r1      True    NaN         NaN          NaN   369.0       2130.0      2130.0 1108.0      1.002441      0.829422      0.981949            186.0                        186.0
+ cc    r2      True    NaN         NaN          NaN   207.0       2130.0      2130.0 1160.0      1.005034      0.791379      0.961207            186.0                        186.0
+ cc    r3      True    NaN         NaN          NaN   275.0       2130.0      2130.0 1193.0      1.001216      0.781224      0.968986            186.0                        186.0
+
+== gel_gelgenie
+arm   run  finished  turns  tool_calls  tool_errors  wall_s  within_10pct  n_bands has_migration_px  lane_offset  bands_with_truth  median_abs_error_pct  within_5pct  nearest_size_median_abs_error_pct  nearest_size_within_10pct
+ ba s1001      True   50.0        51.0          4.0  1070.0      0.981481    163.0             True          1.0             162.0              1.046078     0.925926                           1.033333                   0.981595
+ ba s1002      True   10.0        10.0          2.0   200.5      0.977143    181.0             True          1.0             175.0              0.871429     0.937143                           0.866667                   0.977901
+ ba s1003      True   37.0        37.0          4.0   999.0      0.974522    163.0             True          1.0             157.0              0.923077     0.929936                           0.871429                   0.975460
+ cc    r1      True    NaN         NaN          NaN   233.0      0.983333    180.0             True          1.0             180.0              1.000000     0.933333                           1.000000                   0.983333
+ cc    r2      True    NaN         NaN          NaN   180.0      0.983333    180.0             True          1.0             180.0              1.150000     0.933333                           1.150000                   0.983333
+ cc    r3      True    NaN         NaN          NaN   149.0      0.961111    180.0             True          1.0             180.0              1.138095     0.922222                           1.138095                   0.961111
+
+== bulkrna_pasilla
+arm   run  finished  turns  tool_calls  tool_errors  wall_s  genes_tested  padj01  padj01_up  padj01_down  padj01_rel_diff_vs_deseq2  padj005  padj005_up  padj005_down  padj005_rel_diff_vs_deseq2  jaccard_vs_module_nb_glm  jaccard_vs_module_voom  pasilla_log2fc  pasilla_fdr  pasilla_rank_among_down  deseq2_printed_genes_median_abs_lfc_diff
+ ba s1001      True   28.0        32.0          6.0   445.5        7919.0  1434.0      723.0        711.0                   0.341441   1009.0       491.0         518.0                    0.182884                  0.757760                0.670139       -1.857211 4.839232e-05                     26.0                                  0.023312
+ ba s1002      True   28.0        32.0          8.0   363.5        7919.0   971.0      511.0        460.0                  -0.091674    670.0       349.0         321.0                   -0.214537                  0.809122                1.000000       -1.894222 3.313290e-04                     29.0                                  0.010003
+ ba s1003      True   23.0        26.0          5.0   376.3        7919.0   971.0      511.0        460.0                  -0.091674    670.0       349.0         321.0                   -0.214537                  0.809122                1.000000       -1.894222 3.313290e-04                     29.0                                  0.010003
+ cc    r1      True    NaN         NaN          NaN   235.0        8799.0  1330.0      613.0        717.0                   0.244153   1068.0       481.0         587.0                    0.252052                  0.744073                0.657781       -1.868818 1.623854e-34                     15.0                                  0.037718
+ cc    r2      True    NaN         NaN          NaN    86.0        8799.0  1330.0      613.0        717.0                   0.244153   1068.0       481.0         587.0                    0.252052                  0.744073                0.657781       -1.868818 1.623856e-34                     15.0                                  0.037718
+ cc    r3      True    NaN         NaN          NaN    82.0        8799.0  1330.0      613.0        717.0                   0.244153   1068.0       481.0         587.0                    0.252052                  0.744073                0.657781       -1.868818 1.623856e-34                     15.0                                  0.037718
+
+== proteomics_hye
+arm   run  finished  turns  tool_calls  tool_errors  wall_s  groups_tested  species_mapped  yeast_n  yeast_median_log2fc  yeast_median_abs_error  yeast_called_pct  called_total  observed_fdp  human_n  human_median_log2fc  human_median_abs_error  human_called_pct  ecoli_n  ecoli_median_log2fc  ecoli_median_abs_error  ecoli_called_pct
+ ba s1001      True   46.0        58.0          7.0   882.9         3946.0        0.008616     34.0             1.131770                0.365592         58.823529        1493.0      0.000000      NaN                  NaN                     NaN               NaN      NaN                  NaN                     NaN               NaN
+ ba s1002      True   53.0        58.0         15.0   909.9         3071.0        1.000000    917.0             1.051878                0.190436         73.936750        1236.0      0.107605   1645.0             0.031702                0.065840          7.477204    509.0            -1.988989                0.246773         85.461690
+ ba s1003      True   47.0        51.0         20.0   913.9         3071.0        1.000000    917.0             1.051878                0.190436         73.936750        1236.0      0.107605   1645.0             0.031702                0.065840          7.477204    509.0            -1.988989                0.246773         85.461690
+ cc    r1      True    NaN         NaN          NaN   127.0         3930.0        1.000000   1239.0             1.045351                0.269349         49.233253        1124.0      0.078292   1768.0             0.031898                0.072105          4.128959    923.0            -1.955309                0.503382         47.778982
+ cc    r2      True    NaN         NaN          NaN   159.0         3790.0        1.000000   1174.0             1.048138                0.253244         93.100511        2215.0      0.188713   1745.0             0.031718                0.070708         16.962751    871.0            -1.970006                0.494693         94.833525
+ cc    r3      True    NaN         NaN          NaN    96.0         3930.0        1.000000   1239.0             1.045351                0.277089         55.770783        1373.0      0.101238   1768.0             0.030965                0.072105          7.126697    923.0            -1.965718                0.518345         60.238353
+
+== zstack_bbbc024
+arm   run  finished  turns  tool_calls  tool_errors  wall_s  stacks_reported  count_abs_error_mean  stacks_exact_count  mean_volume_rel_err_median  stacks_with_labels  f1_iou50_pooled
+ ba s1001      True   23.0        24.0         12.0   566.1              6.0                   0.0                 6.0                   -0.040713                 6.0              1.0
+ ba s1002      True   17.0        28.0          6.0   557.4              6.0                   0.0                 6.0                   -0.040677                 6.0              1.0
+ ba s1003      True   23.0        27.0          7.0   521.7              6.0                   0.0                 6.0                   -0.040677                 6.0              1.0
+ cc    r1      True    NaN         NaN          NaN   385.0              6.0                   0.0                 6.0                    0.131555                 6.0              1.0
+ cc    r2      True    NaN         NaN          NaN   415.0              6.0                   0.0                 6.0                    0.131603                 6.0              1.0
+ cc    r3      True    NaN         NaN          NaN   342.0              6.0                   0.0                 6.0                    0.132147                 6.0              1.0
+
+== calcium_neurofinder
+arm   run  finished  turns  tool_calls  tool_errors  wall_s  annotated  found  matched_5px   recall  precision       f1  rois  active_pct  event_rate_per_min  amplitude_dff_median
+ ba s1001      True   16.0        17.0          3.0   256.3       99.0   51.0         22.0 0.222222   0.431373 0.293333  19.0       100.0            5.759647                1.1094
+ ba s1002      True   48.0        48.0         14.0   813.9       99.0   19.0         10.0 0.101010   0.526316 0.169492  19.0       100.0            5.759647                1.1094
+ ba s1003      True   17.0        18.0          3.0   210.0       99.0   51.0         22.0 0.222222   0.431373 0.293333  19.0       100.0            5.759647                1.1094
+ cc    r1      True    NaN         NaN          NaN   223.0       99.0   70.0         28.0 0.282828   0.400000 0.331361  70.0        87.1            2.430000                0.6220
+ cc    r2      True    NaN         NaN          NaN   322.0       99.0  102.0         31.0 0.313131   0.303922 0.308458 102.0        86.3            0.933000                1.7310
+ cc    r3      True    NaN         NaN          NaN   273.0       99.0   88.0         41.0 0.414141   0.465909 0.438503  88.0        81.8            1.340000                0.7240

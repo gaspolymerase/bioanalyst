@@ -1,0 +1,2467 @@
+{
+ "sets": {
+  "r2_crc_epithelial": {
+   "dataset_id": "4b5afdf9-9299-4655-9218-c9f67b3776e7",
+   "collection_id": "1cbfb478-2c7f-4d15-b522-9f74e9fe52a8",
+   "publication": "Moorman 2025, Nature",
+   "doi": "10.1038/s41586-024-08150-0",
+   "collection_title": "Progressive plasticity during colorectal cancer metastasis",
+   "dataset_title": "progressive_plasticity_during_crc_metastasis_untreated_epithelial",
+   "is_primary_data": [
+    false
+   ],
+   "source_of_cells": "is_primary_data=False: subset of the primary dataset 'progressive_plasticity_during_crc_metastasis_epithelial' (829a3cd1) in the same collection, i.e. Moorman 2025's own cells"
+  },
+  "r2_retina_adult": {
+   "dataset_id": "d5c67a4e-a8d9-456d-a273-fa01adb1b308",
+   "collection_id": "3472f32d-4a33-48e2-aad5-666d4631bf4c",
+   "publication": "Lukowski 2019, EMBO J",
+   "doi": "10.15252/embj.2018100811",
+   "collection_title": "A single-cell transcriptome atlas of the adult human retina",
+   "dataset_title": "Retina",
+   "is_primary_data": [
+    true
+   ]
+  },
+  "r2_muscle_vascular": {
+   "dataset_id": "f854421b-d231-4231-9b23-fc3be7fbee45",
+   "collection_id": "2d40e6a7-f2fd-49ba-9db9-6b97e4c6dad5",
+   "publication": "Kedlian 2024, Nature Aging",
+   "doi": "10.1038/s43587-024-00613-3",
+   "collection_title": "Human skeletal muscle ageing atlas",
+   "dataset_title": "Endothelium and SMC",
+   "is_primary_data": [
+    false
+   ],
+   "source_of_cells": "is_primary_data=False: subset of the primary dataset 'Human muscle cells and nuclei' (b3c9904b) in the same collection, i.e. Kedlian 2024's own cells"
+  },
+  "r2_medulla_sensory": {
+   "dataset_id": "0ee5ae70-c3f5-473f-bd1c-287f4690ffc5",
+   "collection_id": "283d65eb-dd53-496d-adb7-7570c7caa443",
+   "publication": "Siletti 2023, Science",
+   "doi": "10.1126/science.add7046",
+   "collection_title": "Human Brain Cell Atlas v1.0",
+   "dataset_title": "Dissection: Myelencephalon (medulla oblongata) (Mo) - sensory relay nuclei in medulla oblongata - MoSR",
+   "is_primary_data": [
+    true
+   ]
+  },
+  "r2_forebrain_organoid": {
+   "dataset_id": "5f73ada0-d484-42ac-9495-3e237c9796ac",
+   "collection_id": "10d0c48e-0a15-406f-9d5e-40a2dda6e705",
+   "publication": "Branco 2026, Stem Cell Reports",
+   "doi": "10.1016/j.stemcr.2026.103112",
+   "collection_title": "Neuroectodermal cells of dorsal forebrain organoids",
+   "dataset_title": "Dorsal forebrain organoids derived from KOLF2.1J, BIONi010-C and HMGU1 iPSCs",
+   "is_primary_data": [
+    true
+   ]
+  },
+  "r2_heart_infarct": {
+   "dataset_id": "f15e263b-6544-46cb-a46e-e33ab7ce8347",
+   "collection_id": "8191c283-0816-424b-9b61-c3e1d6258a77",
+   "publication": "Kuppe 2022, Nature",
+   "doi": "10.1038/s41586-022-05060-x",
+   "collection_title": "Spatial multi-omic map of human myocardial infarction",
+   "dataset_title": "Ischemia-snRNA-Spatial multi-omic map of human myocardial infarction",
+   "is_primary_data": [
+    true
+   ]
+  },
+  "r2_tendon_hamstring": {
+   "dataset_id": "06ef6b36-6c9b-4e10-8a94-d0baf274276e",
+   "collection_id": "d2684035-a36e-458e-96af-8e37930bfdf6",
+   "publication": "Mimpen 2024, FASEB J",
+   "doi": "10.1096/fj.202300601RRR",
+   "collection_title": "Single nucleus and spatial transcriptomic profiling of human healthy hamstring tendon",
+   "dataset_title": "Single nucleus transcriptomic profiling of human healthy hamstring tendon",
+   "is_primary_data": [
+    true
+   ]
+  },
+  "r2_eye_nonneuronal": {
+   "dataset_id": "ab5b2256-b209-48b5-a801-c5d9a8c0de56",
+   "collection_id": "939769a8-d8d2-4d01-abfc-55699893fd49",
+   "publication": "Orozco 2020, Cell Reports",
+   "doi": "10.1016/j.celrep.2019.12.082",
+   "collection_title": "Integration of eQTL and a Single-Cell Atlas in the Human Eye Identifies Causal Genes for Age-Related Macular Degeneration",
+   "dataset_title": "Non-neuronal cells of human eye",
+   "is_primary_data": [
+    false
+   ],
+   "source_of_cells": "is_primary_data=False: subset of the primary dataset 'All cell types of human eye' (e6dad530) in the same collection, i.e. Orozco 2020's own cells"
+  },
+  "r2_airway": {
+   "dataset_id": "8fcf0ccc-67b2-43a3-90be-075f85169bef",
+   "collection_id": "6ff3401b-d72c-4940-a00c-3f0792397082",
+   "publication": "Lukassen 2020, EMBO J",
+   "doi": "10.15252/embj.20105114",
+   "collection_title": "SARS-CoV-2 receptor ACE2 and TMPRSS2 are primarily expressed in bronchial transient secretory cells",
+   "dataset_title": "Airway",
+   "is_primary_data": [
+    true
+   ]
+  },
+  "r2_kidney_normal": {
+   "dataset_id": "f801b7a9-80a6-4d09-9161-71474deb58ae",
+   "collection_id": "1df8c90d-d299-4b2e-a54d-a5a80f36e780",
+   "publication": "Zhang 2021, PNAS",
+   "doi": "10.1073/pnas.2103240118",
+   "collection_title": "Single-cell analyses of renal cell cancers reveal insights into tumor microenvironment, cell of origin, and therapy response",
+   "dataset_title": "normal - Single-cell analyses of renal cell cancers reveal insights into tumor microenvironment, cell of origin, and therapy response",
+   "is_primary_data": [
+    true
+   ]
+  },
+  "c_liver_cd45neg": {
+   "dataset_id": "d1cbed97-d88f-4954-8925-13302fe30b39",
+   "collection_id": "74e10dc4-cbb2-4605-a189-8a1cd8e44d8c",
+   "publication": "Guilliams 2022, Cell",
+   "doi": "10.1016/j.cell.2021.12.018",
+   "collection_title": "Spatial proteogenomics reveals distinct and evolutionarily conserved hepatic macrophage niches",
+   "dataset_title": "CD45 negative cells from human liver dataset",
+   "is_primary_data": [
+    false
+   ],
+   "source_of_cells": "is_primary_data=False: subset of the primary dataset 'All cells from human liver dataset' (e84f2780, 19 donors) in the same collection"
+  },
+  "c_kidney_fetal": {
+   "dataset_id": "8dc29642-be06-46dc-a289-8075915745d4",
+   "collection_id": "981b0c87-76d0-4edf-b201-58c52b5cd2f0",
+   "publication": "Hochane 2019, PLoS Biology",
+   "doi": "10.1371/journal.pbio.3000152",
+   "collection_title": "Single-cell transcriptomics reveals gene expression dynamics of human fetal kidney development",
+   "dataset_title": "Cells of the human fetal kidney",
+   "is_primary_data": [
+    true
+   ]
+  },
+  "c_colorectum_stromal": {
+   "dataset_id": "f89af62b-4059-4fb9-8bc0-e8e189c4c340",
+   "collection_id": "4d82bd8e-8827-410b-8fc7-685b7dd92585",
+   "publication": "Pelka 2021, Cell",
+   "doi": "10.1016/j.cell.2021.08.003",
+   "collection_title": "Spatially organized multicellular immune hubs in human colorectal cancer",
+   "dataset_title": "Stromal cells",
+   "is_primary_data": [
+    false
+   ],
+   "source_of_cells": "is_primary_data=False: subset of the primary dataset 'All Cells' (16023185) in the same collection"
+  },
+  "c_brain_ms_oligo": {
+   "dataset_id": "dc30c3ec-46d6-4cd8-8ec1-b544a3d0f503",
+   "collection_id": "16c1e722-96ae-4bf6-b408-cd7f8918484f",
+   "publication": "Jäkel 2019, Nature",
+   "doi": "10.1038/s41586-019-0903-2",
+   "collection_title": "Single nuclei RNA- sequencing from the white matter of individuals with progressive MS and non-neurological controls",
+   "dataset_title": "Oligodendrocytes in MS",
+   "is_primary_data": [
+    true
+   ]
+  },
+  "c_skin_aging": {
+   "dataset_id": "124744b8-4681-474a-9894-683896122708",
+   "collection_id": "c353707f-09a4-4f12-92a0-cb741e57e5f0",
+   "publication": "Solé-Boldo 2020, Communications Biology",
+   "doi": "10.1038/s42003-020-0922-4",
+   "collection_title": "Single-cell transcriptomes of the human skin reveal age-related loss of fibroblast priming",
+   "dataset_title": "Single-cell transcriptomes of the human skin reveal age-related loss of fibroblast priming",
+   "is_primary_data": [
+    true
+   ]
+  },
+  "c_sclc_immune": {
+   "dataset_id": "76347874-8801-44bf-9aea-0da21c78c430",
+   "collection_id": "62e8f058-9c37-48bc-9200-e767f318a8ec",
+   "publication": "Chan 2021, Cancer Cell",
+   "doi": "10.1016/j.ccell.2021.09.008",
+   "collection_title": "HTAN MSK - Single cell profiling reveals novel tumor and myeloid subpopulations in small cell lung cancer",
+   "dataset_title": "SCLC immune cells",
+   "is_primary_data": [
+    false
+   ],
+   "source_of_cells": "is_primary_data=False: subset of the primary dataset 'Combined samples' (576f193c) in the same collection"
+  },
+  "c_ureter_immune": {
+   "dataset_id": "54ea5aba-3413-4c6b-a925-b4f1635d6580",
+   "collection_id": "af286675-7167-4816-a907-c72d41b73d37",
+   "publication": "Fink 2022, Developmental Cell",
+   "doi": "10.1016/j.devcel.2022.07.004",
+   "collection_title": "Single-cell and spatial mapping Identify cell types and signaling Networks in the human ureter",
+   "dataset_title": "Adult ureter immune subset",
+   "is_primary_data": [
+    false
+   ],
+   "source_of_cells": "is_primary_data=False: subset of the primary dataset 'Human adult ureter' (3e524d45) in the same collection"
+  },
+  "c_meninges_immune": {
+   "dataset_id": "b89f6f68-c599-4850-a570-5f1992dbb5ad",
+   "collection_id": "7d66d871-091f-4602-9f42-85f86d2853e0",
+   "publication": "Vinsland 2025, bioRxiv (preprint)",
+   "doi": "10.1101/2025.07.08.663122",
+   "collection_title": "Single cell RNA sequencing of the human embryonic meninges at 5-13 weeks post conception",
+   "dataset_title": "Immune",
+   "is_primary_data": [
+    false
+   ],
+   "source_of_cells": "is_primary_data=False: subset of the primary dataset 'All_cells' (58f43044) in the same collection; the collection describes 13 newly collected prenatal meninges samples (Linnarsson lab)"
+  },
+  "c_lung_alveolus": {
+   "dataset_id": "4b6af54a-4a21-46e0-bc8d-673c0561a836",
+   "collection_id": "03cdc7f4-bd08-49d0-a395-4487c0e5a168",
+   "publication": "Wang 2023, Immunity",
+   "doi": "10.1016/j.immuni.2023.01.032",
+   "collection_title": "Emphysema Cell Atlas",
+   "dataset_title": "non-immune cells",
+   "is_primary_data": [
+    true
+   ]
+  },
+  "c_colon_development": {
+   "dataset_id": "fd89be61-2869-4342-a86e-e1fce3a8f269",
+   "collection_id": "60358420-6055-411d-ba4f-e8ac80682a2e",
+   "publication": "Fawkner-Corbett 2021, Cell",
+   "doi": "10.1016/j.cell.2020.12.016",
+   "collection_title": "Spatiotemporal analysis of human intestinal development at single-cell resolution",
+   "dataset_title": "Spatiotemporal analysis of human intestinal development at single-cell resolution: Epithelium",
+   "is_primary_data": [
+    false
+   ],
+   "source_of_cells": "is_primary_data=False: subset of the primary dataset 'All cells' (9d5df009) in the same collection"
+  },
+  "dental_pulp": {
+   "dataset_id": "bdd109f1-ca27-45dc-bb9f-473008449428",
+   "collection_id": "bd3f7d45-43a0-4944-8327-62d6c89e2ae1",
+   "publication": "Opasawatchai 2022, Frontiers in Dental Medicine",
+   "doi": "10.3389/fdmed.2021.806294",
+   "collection_title": "Single-Cell Transcriptomic Profiling of Human Dental Pulp in Sound and Carious Teeth: A Pilot Study",
+   "dataset_title": "scRNA-seq data of human dental pulp",
+   "is_primary_data": [
+    true
+   ]
+  },
+  "hippocampus": {
+   "dataset_id": "95d3b0fb-b8a7-4bec-a2e8-cded3222ff07",
+   "collection_id": "22ccff12-9a18-4b01-ba10-302df57a01f8",
+   "publication": "Tran 2021, Neuron",
+   "doi": "10.1016/j.neuron.2021.09.001",
+   "collection_title": "Single-nucleus transcriptome analysis reveals cell-type-specific molecular signatures across reward circuitry in the human brain",
+   "dataset_title": "HPC region",
+   "is_primary_data": [
+    true
+   ]
+  },
+  "endometrium_immune": {
+   "dataset_id": "7a419302-772d-4534-bffe-763c95b8c63d",
+   "collection_id": "ab6823e0-506e-461b-b1f9-d30e69a01687",
+   "publication": "Ulrich 2024, PNAS",
+   "doi": "10.1073/pnas.2404775121",
+   "collection_title": "Cellular heterogeneity and dynamics of the human uterus in healthy premenopausal women",
+   "dataset_title": "Immune cells from five healthy donors",
+   "is_primary_data": [
+    false
+   ],
+   "source_of_cells": "is_primary_data=False: subset of the primary dataset 'All cells type from five healthy donors' (8f3e7fcf), the study's five new donors (GEO GSE260658); the collection's separate 20-donor integrated dataset also re-uses Wang 2020 (GSE111976) and Garcia-Alonso 2021 (E-MTAB-10287) cells, but this set is the five-donor subset"
+  },
+  "gut_epithelium": {
+   "dataset_id": "019c7af2-c827-4454-9970-44d5e39ce068",
+   "collection_id": "64b24fda-6591-4ce1-89e7-33eb6c43ad7b",
+   "publication": "Burclaff 2022, Cellular and Molecular Gastroenterology and Hepatology",
+   "doi": "10.1016/j.jcmgh.2022.02.007",
+   "collection_title": "A proximal-to-distal survey of healthy adult human small intestine and colon epithelium by single-cell transcriptomics",
+   "dataset_title": "A proximal-to-distal survey of healthy adult human small intestine and colon epithelium by single-cell transcriptomics",
+   "is_primary_data": [
+    true
+   ]
+  }
+ },
+ "models": {
+  "Immune_All_Low": {
+   "version": "v2",
+   "source_doi": "10.1126/science.abl5197",
+   "licence": "not stated: the CellTypist models page (celltypist.org/models) and the Teichlab/celltypist README give no licence or terms for the downloadable models (the site links only the Wellcome Sanger Institute general Terms & Conditions, sanger.ac.uk/legal, and asks users to cite Dominguez Conde 2022 and Xu 2023). The celltypist code repository is MIT-licensed; the underlying training datasets carry their own terms.",
+   "training_sources": [
+    {
+     "study": "Björklund 2016 (tonsil)",
+     "doi": "10.1038/ni.3368"
+    },
+    {
+     "study": "Voigt 2019 (eye; which Voigt 2019 paper is not resolved: PNAS RPE/choroid 10.1073/pnas.1914143116 or Exp Eye Res fovea/periphery 10.1016/j.exer.2019.05.001)",
+     "doi": null
+    },
+    {
+     "study": "Miragaia 2019 (skin, colon, blood)",
+     "doi": "10.1016/j.immuni.2019.01.001"
+    },
+    {
+     "study": "Li 2019 (intestine; probably Li N 2019 Nat Immunol fetal intestine memory CD4 T cells)",
+     "doi": "10.1038/s41590-018-0294-9"
+    },
+    {
+     "study": "Jaitin 2019 (omentum adipose)",
+     "doi": "10.1016/j.cell.2019.05.054"
+    },
+    {
+     "study": "Miller 2020 (trachea, lung)",
+     "doi": "10.1016/j.devcel.2020.01.033"
+    },
+    {
+     "study": "Stewart 2019 (kidney)",
+     "doi": "10.1126/science.aat5031"
+    },
+    {
+     "study": "Zhang 2018 (colon, blood)",
+     "doi": "10.1038/s41586-018-0694-x"
+    },
+    {
+     "study": "Vieira Braga 2019 (upper airway, lung)",
+     "doi": "10.1038/s41591-019-0468-5"
+    },
+    {
+     "study": "Smillie 2019 (colon)",
+     "doi": "10.1016/j.cell.2019.06.029"
+    },
+    {
+     "study": "Martin 2019 (intestine)",
+     "doi": "10.1016/j.cell.2019.08.008"
+    },
+    {
+     "study": "Szabo 2019 (lung-draining LN, lung, bone marrow, blood)",
+     "doi": "10.1038/s41467-019-12464-3"
+    },
+    {
+     "study": "Zheng 2017 (blood)",
+     "doi": "10.1038/ncomms14049"
+    },
+    {
+     "study": "Vento-Tormo 2018 (placenta, decidua, blood)",
+     "doi": "10.1038/s41586-018-0698-6"
+    },
+    {
+     "study": "James 2020 (mesenteric LN, colon)",
+     "doi": "10.1038/s41590-020-0602-z"
+    },
+    {
+     "study": "Popescu 2019 (fetal liver)",
+     "doi": "10.1038/s41586-019-1652-y"
+    },
+    {
+     "study": "Madissoon 2020 (oesophagus, spleen)",
+     "doi": "10.1186/s13059-019-1906-x"
+    },
+    {
+     "study": "Park 2020 (thymus)",
+     "doi": "10.1126/science.aay3224"
+    },
+    {
+     "study": "HCA Immune 2018 / Census of Immune Cells (bone marrow, cord blood)",
+     "doi": null
+    },
+    {
+     "study": "Dominguez Conde 2022 (new 16-tissue data from 12 organ donors, added to the reference)",
+     "doi": "10.1126/science.abl5197"
+    }
+   ],
+   "training_sources_note": "Fig. S2A of the Dominguez Conde 2022 Supplementary Materials (Europe PMC EMS144957 supplement) lists the 19 reference datasets / 20 tissues of the initial training set; the main text says the model was then updated with the authors' own immune data (101 types). models.json for v2 says '20 tissues of 18 studies', one fewer than the paper's 19; which study differs in v2 was not established (any subset of the 19 + Dominguez Conde 2022 contains none of the 24 sets). DOIs for Stewart, Vento-Tormo, Popescu, Park, Smillie, Martin, James, Jaitin, Vieira Braga, Madissoon, Björklund were checked against reference lists/Crossref; Miragaia, Miller, Zhang, Szabo, Zheng are from memory (unverified). Li 2019 is identified by author/year/tissue only."
+  },
+  "Immune_All_High": {
+   "version": "v2",
+   "source_doi": "10.1126/science.abl5197",
+   "licence": "not stated: the CellTypist models page (celltypist.org/models) and the Teichlab/celltypist README give no licence or terms for the downloadable models (the site links only the Wellcome Sanger Institute general Terms & Conditions, sanger.ac.uk/legal, and asks users to cite Dominguez Conde 2022 and Xu 2023). The celltypist code repository is MIT-licensed; the underlying training datasets carry their own terms.",
+   "training_sources": [
+    {
+     "study": "Björklund 2016 (tonsil)",
+     "doi": "10.1038/ni.3368"
+    },
+    {
+     "study": "Voigt 2019 (eye; which Voigt 2019 paper is not resolved: PNAS RPE/choroid 10.1073/pnas.1914143116 or Exp Eye Res fovea/periphery 10.1016/j.exer.2019.05.001)",
+     "doi": null
+    },
+    {
+     "study": "Miragaia 2019 (skin, colon, blood)",
+     "doi": "10.1016/j.immuni.2019.01.001"
+    },
+    {
+     "study": "Li 2019 (intestine; probably Li N 2019 Nat Immunol fetal intestine memory CD4 T cells)",
+     "doi": "10.1038/s41590-018-0294-9"
+    },
+    {
+     "study": "Jaitin 2019 (omentum adipose)",
+     "doi": "10.1016/j.cell.2019.05.054"
+    },
+    {
+     "study": "Miller 2020 (trachea, lung)",
+     "doi": "10.1016/j.devcel.2020.01.033"
+    },
+    {
+     "study": "Stewart 2019 (kidney)",
+     "doi": "10.1126/science.aat5031"
+    },
+    {
+     "study": "Zhang 2018 (colon, blood)",
+     "doi": "10.1038/s41586-018-0694-x"
+    },
+    {
+     "study": "Vieira Braga 2019 (upper airway, lung)",
+     "doi": "10.1038/s41591-019-0468-5"
+    },
+    {
+     "study": "Smillie 2019 (colon)",
+     "doi": "10.1016/j.cell.2019.06.029"
+    },
+    {
+     "study": "Martin 2019 (intestine)",
+     "doi": "10.1016/j.cell.2019.08.008"
+    },
+    {
+     "study": "Szabo 2019 (lung-draining LN, lung, bone marrow, blood)",
+     "doi": "10.1038/s41467-019-12464-3"
+    },
+    {
+     "study": "Zheng 2017 (blood)",
+     "doi": "10.1038/ncomms14049"
+    },
+    {
+     "study": "Vento-Tormo 2018 (placenta, decidua, blood)",
+     "doi": "10.1038/s41586-018-0698-6"
+    },
+    {
+     "study": "James 2020 (mesenteric LN, colon)",
+     "doi": "10.1038/s41590-020-0602-z"
+    },
+    {
+     "study": "Popescu 2019 (fetal liver)",
+     "doi": "10.1038/s41586-019-1652-y"
+    },
+    {
+     "study": "Madissoon 2020 (oesophagus, spleen)",
+     "doi": "10.1186/s13059-019-1906-x"
+    },
+    {
+     "study": "Park 2020 (thymus)",
+     "doi": "10.1126/science.aay3224"
+    },
+    {
+     "study": "HCA Immune 2018 / Census of Immune Cells (bone marrow, cord blood)",
+     "doi": null
+    },
+    {
+     "study": "Dominguez Conde 2022 (new 16-tissue data from 12 organ donors, added to the reference)",
+     "doi": "10.1126/science.abl5197"
+    }
+   ],
+   "training_sources_note": "Fig. S2A of the Dominguez Conde 2022 Supplementary Materials (Europe PMC EMS144957 supplement) lists the 19 reference datasets / 20 tissues of the initial training set; the main text says the model was then updated with the authors' own immune data (101 types). models.json for v2 says '20 tissues of 18 studies', one fewer than the paper's 19; which study differs in v2 was not established (any subset of the 19 + Dominguez Conde 2022 contains none of the 24 sets). DOIs for Stewart, Vento-Tormo, Popescu, Park, Smillie, Martin, James, Jaitin, Vieira Braga, Madissoon, Björklund were checked against reference lists/Crossref; Miragaia, Miller, Zhang, Szabo, Zheng are from memory (unverified). Li 2019 is identified by author/year/tissue only."
+  },
+  "Human_Lung_Atlas": {
+   "version": "v2",
+   "source_doi": "10.1038/s41591-023-02327-2",
+   "licence": "not stated: the CellTypist models page (celltypist.org/models) and the Teichlab/celltypist README give no licence or terms for the downloadable models (the site links only the Wellcome Sanger Institute general Terms & Conditions, sanger.ac.uk/legal, and asks users to cite Dominguez Conde 2022 and Xu 2023). The celltypist code repository is MIT-licensed; the underlying training datasets carry their own terms.",
+   "training_sources": [
+    {
+     "study": "Vieira Braga 2019",
+     "doi": "10.1038/s41591-019-0468-5"
+    },
+    {
+     "study": "Travaglini 2020",
+     "doi": "10.1038/s41586-020-2922-4"
+    },
+    {
+     "study": "Deprez 2020",
+     "doi": "10.1164/rccm.201911-2199OC"
+    },
+    {
+     "study": "Habermann 2020 (pooled with unpublished Banovich/Kropski data)",
+     "doi": "10.1126/sciadv.aba1972"
+    },
+    {
+     "study": "Morse 2019",
+     "doi": "10.1183/13993003.02441-2018"
+    },
+    {
+     "study": "Madissoon 2020 (Genome Biol, cold preservation)",
+     "doi": "10.1186/s13059-019-1906-x"
+    },
+    {
+     "study": "Reyfman 2019",
+     "doi": "10.1164/rccm.201712-2410OC"
+    },
+    {
+     "study": "Goldfarbmuren 2020",
+     "doi": "10.1038/s41467-020-16239-z"
+    },
+    {
+     "study": "Bharat 2020",
+     "doi": "10.1126/scitranslmed.abe4282"
+    },
+    {
+     "study": "Natri 2023 (bioRxiv)",
+     "doi": null
+    },
+    {
+     "study": "Unpublished: Jain_Misharin_2021, Nawijn (pooled with Vieira Braga 2019), Banovich/Kropski (pooled with Habermann 2020)",
+     "doi": null
+    }
+   ],
+   "training_sources_note": "HLCA core = 14 datasets (11 published, 3 unpublished), refs 4-6 and 21-27 of Sikkema 2023 (Results and Methods, PMC10287567). The CellTypist model is the HLCA core (healthy only; 61 finest-level types = the model's 61 types). The 37 extension datasets mapped by scArches (including Lukassen 2020, ref 54, and Madissoon 2023, ref 40) are not part of the core."
+  },
+  "Cells_Lung_Airway": {
+   "version": "v4",
+   "source_doi": "10.1101/2021.11.26.470108 (published as Madissoon 2023 Nat Genet 10.1038/s41588-022-01243-4)",
+   "licence": "not stated: the CellTypist models page (celltypist.org/models) and the Teichlab/celltypist README give no licence or terms for the downloadable models (the site links only the Wellcome Sanger Institute general Terms & Conditions, sanger.ac.uk/legal, and asks users to cite Dominguez Conde 2022 and Xu 2023). The celltypist code repository is MIT-licensed; the underlying training datasets carry their own terms.",
+   "training_sources": [
+    {
+     "study": "Madissoon 2023 (scRNA-seq of five locations of lungs and airways, generated in that study; ENA PRJEB52292)",
+     "doi": "10.1038/s41588-022-01243-4"
+    }
+   ],
+   "training_sources_note": "Single-study model per models.json source; Madissoon 2023 data availability lists only data generated in the study."
+  },
+  "Cells_Intestinal_Tract": {
+   "version": "v1",
+   "source_doi": "10.1038/s41586-021-03852-1",
+   "licence": "not stated: the CellTypist models page (celltypist.org/models) and the Teichlab/celltypist README give no licence or terms for the downloadable models (the site links only the Wellcome Sanger Institute general Terms & Conditions, sanger.ac.uk/legal, and asks users to cite Dominguez Conde 2022 and Xu 2023). The celltypist code repository is MIT-licensed; the underlying training datasets carry their own terms.",
+   "training_sources": [
+    {
+     "study": "Elmentaite 2021 (new fetal, paediatric and adult data; E-MTAB-9543/9536/9532/9533/10386)",
+     "doi": "10.1038/s41586-021-03852-1"
+    },
+    {
+     "study": "Elmentaite 2020 (Dev Cell, first-trimester fetal and paediatric Crohn's/healthy; E-MTAB-8901)",
+     "doi": "10.1016/j.devcel.2020.11.010"
+    }
+   ],
+   "training_sources_note": "Elmentaite 2021 Results/Extended Data Fig. 1b and Data availability (PMC8426186): atlas = data generated in the study plus the group's earlier Elmentaite 2020 data; no other study's data (e.g. James 2020, Fawkner-Corbett 2021, Smillie 2019) is listed as integrated."
+  },
+  "Human_Colorectal_Cancer": {
+   "version": "v1",
+   "source_doi": "10.1038/s41588-020-0636-z",
+   "licence": "not stated: the CellTypist models page (celltypist.org/models) and the Teichlab/celltypist README give no licence or terms for the downloadable models (the site links only the Wellcome Sanger Institute general Terms & Conditions, sanger.ac.uk/legal, and asks users to cite Dominguez Conde 2022 and Xu 2023). The celltypist code repository is MIT-licensed; the underlying training datasets carry their own terms.",
+   "training_sources": [
+    {
+     "study": "Lee 2020 (SMC and KUL3 CRC cohorts)",
+     "doi": "10.1038/s41588-020-0636-z"
+    }
+   ],
+   "training_sources_note": "Single-study model per models.json source; the Lee 2020 paper itself was not opened (not in PMC)."
+  },
+  "Healthy_Adult_Heart": {
+   "version": "v1",
+   "source_doi": "10.1038/s41586-023-06311-1",
+   "licence": "not stated: the CellTypist models page (celltypist.org/models) and the Teichlab/celltypist README give no licence or terms for the downloadable models (the site links only the Wellcome Sanger Institute general Terms & Conditions, sanger.ac.uk/legal, and asks users to cite Dominguez Conde 2022 and Xu 2023). The celltypist code repository is MIT-licensed; the underlying training datasets carry their own terms.",
+   "training_sources": [
+    {
+     "study": "Kanemaru 2023 (new data from 8 regions incl. SAN, AVN)",
+     "doi": "10.1038/s41586-023-06311-1"
+    },
+    {
+     "study": "Litviňuková 2020 (Heart Cell Atlas v1; HCA DCP ERP123138)",
+     "doi": "10.1038/s41586-020-2797-4"
+    }
+   ],
+   "training_sources_note": "Kanemaru 2023 (PMC10371870): 'We integrated previously published sc/snRNA-seq datasets [ref 2 = Litviňuková 2020]'; 'A CellTypist model trained on this atlas is available'. Kuppe 2022 (ref 5), Reichart 2022 and Chaffin 2022 are cited, not integrated."
+  },
+  "Adult_Human_Vascular": {
+   "version": "v1",
+   "source_doi": "10.1038/s41591-024-03376-x",
+   "licence": "not stated: the CellTypist models page (celltypist.org/models) and the Teichlab/celltypist README give no licence or terms for the downloadable models (the site links only the Wellcome Sanger Institute general Terms & Conditions, sanger.ac.uk/legal, and asks users to cite Dominguez Conde 2022 and Xu 2023). The celltypist code repository is MIT-licensed; the underlying training datasets carry their own terms.",
+   "training_sources": [
+    {
+     "study": "Barnett 2024 (new data, ENA ERP165258)",
+     "doi": "10.1038/s41591-024-03376-x"
+    },
+    {
+     "study": "Litviňuková 2020 (heart)",
+     "doi": "10.1038/s41586-020-2797-4"
+    },
+    {
+     "study": "Madissoon 2023 (lung)",
+     "doi": "10.1038/s41588-022-01243-4"
+    },
+    {
+     "study": "Kedlian 2024 (skeletal muscle, E-MTAB-13874)",
+     "doi": "10.1038/s43587-024-00613-3"
+    },
+    {
+     "study": "Vento-Tormo 2018 (decidua)",
+     "doi": "10.1038/s41586-018-0698-6"
+    },
+    {
+     "study": "Garcia-Alonso 2021 (uterus, E-MTAB-10287)",
+     "doi": "10.1038/s41588-021-00972-2"
+    },
+    {
+     "study": "Elmentaite 2021 (gut)",
+     "doi": "10.1038/s41586-021-03852-1"
+    },
+    {
+     "study": "Stewart 2019 (kidney)",
+     "doi": "10.1126/science.aat5031"
+    },
+    {
+     "study": "Madissoon 2020 (lung/oesophagus/spleen, PRJEB31843)",
+     "doi": "10.1186/s13059-019-1906-x"
+    },
+    {
+     "study": "Brazovskaja 2021/2024 (liver; Nat Commun 2024)",
+     "doi": null
+    },
+    {
+     "study": "Winkler 2022 (brain vasculature, dbGaP phs002624)",
+     "doi": null
+    },
+    {
+     "study": "Dominguez Conde 2022 (E-MTAB-11536)",
+     "doi": "10.1126/science.abl5197"
+    },
+    {
+     "study": "Tabula Sapiens Consortium 2022 (GSE201333)",
+     "doi": "10.1126/science.abl4896"
+    }
+   ],
+   "training_sources_note": "From the scRNA-seq list in Barnett 2024's Data availability statement (PMC11645277); Supplementary Table 1 itself was not read. The snRNA-seq datasets of Supplementary Table 8 (Perez 2022, Lake 2021, Andrews 2022, Tosti 2021, Garcia 2022, Sun 2023, Yang 2022) were integrated afterwards and annotated WITH the CellTypist model for validation, so they are not training data."
+  },
+  "Developing_Human_Brain": {
+   "version": "v1",
+   "source_doi": "10.1126/science.adf1226",
+   "licence": "not stated: the CellTypist models page (celltypist.org/models) and the Teichlab/celltypist README give no licence or terms for the downloadable models (the site links only the Wellcome Sanger Institute general Terms & Conditions, sanger.ac.uk/legal, and asks users to cite Dominguez Conde 2022 and Xu 2023). The celltypist code repository is MIT-licensed; the underlying training datasets carry their own terms.",
+   "training_sources": [
+    {
+     "study": "Braun 2023 (first-trimester brain, 5-14 pcw)",
+     "doi": "10.1126/science.adf1226"
+    }
+   ],
+   "training_sources_note": "Single-study model per models.json source."
+  },
+  "Healthy_Human_Liver": {
+   "version": "v1",
+   "source_doi": "10.1016/j.cell.2021.12.018",
+   "licence": "not stated: the CellTypist models page (celltypist.org/models) and the Teichlab/celltypist README give no licence or terms for the downloadable models (the site links only the Wellcome Sanger Institute general Terms & Conditions, sanger.ac.uk/legal, and asks users to cite Dominguez Conde 2022 and Xu 2023). The celltypist code repository is MIT-licensed; the underlying training datasets carry their own terms.",
+   "training_sources": [
+    {
+     "study": "Guilliams 2022 (human liver scRNA-seq/CITE-seq and snRNA-seq, 19 patients)",
+     "doi": "10.1016/j.cell.2021.12.018"
+    }
+   ],
+   "training_sources_note": "Single-study model per models.json source; Guilliams 2022 (PMC8809252) analysed 19 patients by sc/snRNA-seq, the same 19-donor 'All cells from human liver dataset' that is on CELLxGENE."
+  },
+  "Adult_Human_Skin": {
+   "version": "v1",
+   "source_doi": "10.1126/science.aba6500",
+   "licence": "not stated: the CellTypist models page (celltypist.org/models) and the Teichlab/celltypist README give no licence or terms for the downloadable models (the site links only the Wellcome Sanger Institute general Terms & Conditions, sanger.ac.uk/legal, and asks users to cite Dominguez Conde 2022 and Xu 2023). The celltypist code repository is MIT-licensed; the underlying training datasets carry their own terms.",
+   "training_sources": [
+    {
+     "study": "Reynolds 2021 (healthy adult skin)",
+     "doi": "10.1126/science.aba6500"
+    }
+   ],
+   "training_sources_note": "Single-study model per models.json source."
+  },
+  "Human_Endometrium_Atlas": {
+   "version": "v1",
+   "source_doi": "10.1038/s41588-024-01873-w",
+   "licence": "not stated: the CellTypist models page (celltypist.org/models) and the Teichlab/celltypist README give no licence or terms for the downloadable models (the site links only the Wellcome Sanger Institute general Terms & Conditions, sanger.ac.uk/legal, and asks users to cite Dominguez Conde 2022 and Xu 2023). The celltypist code repository is MIT-licensed; the underlying training datasets carry their own terms.",
+   "training_sources": [
+    {
+     "study": "Mareckova 2024 (new 'Mareckova (cells)' anchor dataset)",
+     "doi": "10.1038/s41588-024-01873-w"
+    },
+    {
+     "study": "Wang 2020 (GSE111976)",
+     "doi": "10.1038/s41591-020-1040-z"
+    },
+    {
+     "study": "Garcia-Alonso 2021 (E-MTAB-10287, E-MTAB-9260)",
+     "doi": "10.1038/s41588-021-00972-2"
+    },
+    {
+     "study": "Tan 2022 (GSE179640)",
+     "doi": "10.1038/s41556-022-00961-5"
+    },
+    {
+     "study": "Lai 2022 (GSE183837)",
+     "doi": "10.7150/thno.74053"
+    },
+    {
+     "study": "Fonseca 2023 (GSE213216)",
+     "doi": "10.1038/s41588-022-01254-1"
+    },
+    {
+     "study": "Huang 2023 (GSE214411)",
+     "doi": "10.1093/cei/uxad029"
+    }
+   ],
+   "training_sources_note": "Mareckova 2024 Results/Methods (PMC11387200): HECA = six public scRNA-seq datasets + the new anchor dataset (seven datasets), matching models.json 'integrated from seven datasets'. The separate snRNA-seq dataset is not part of the HECA scRNA-seq reference."
+  },
+  "Human_AdultAged_Hippocampus": {
+   "version": "v1",
+   "source_doi": "10.1038/s41586-022-04912-w",
+   "licence": "not stated: the CellTypist models page (celltypist.org/models) and the Teichlab/celltypist README give no licence or terms for the downloadable models (the site links only the Wellcome Sanger Institute general Terms & Conditions, sanger.ac.uk/legal, and asks users to cite Dominguez Conde 2022 and Xu 2023). The celltypist code repository is MIT-licensed; the underlying training datasets carry their own terms.",
+   "training_sources": [
+    {
+     "study": "Zhou 2022 (snRNA-seq of postnatal hippocampus across lifespan; GEO GSE185553, GSE185277, GSE198323)",
+     "doi": "10.1038/s41586-022-04912-w"
+    }
+   ],
+   "training_sources_note": "Model built from the Zhou 2022 adult/aged hippocampus data per models.json. Zhou 2022 also re-analysed published datasets (Zhong 2020 prenatal; Habib 2017, Ayhan 2021, Franjic 2022 adult; Supplementary Table 3); whether any of these entered the CellTypist model was not established. Tran 2021 is not cited anywhere in Zhou 2022."
+  },
+  "Adult_Human_MTG": {
+   "version": "v1",
+   "source_doi": "celltypes.brain-map.org/rnaseq (no DOI)",
+   "licence": "not stated: the CellTypist models page (celltypist.org/models) and the Teichlab/celltypist README give no licence or terms for the downloadable models (the site links only the Wellcome Sanger Institute general Terms & Conditions, sanger.ac.uk/legal, and asks users to cite Dominguez Conde 2022 and Xu 2023). The celltypist code repository is MIT-licensed; the underlying training datasets carry their own terms.",
+   "training_sources": [
+    {
+     "study": "Allen Institute 'Human MTG 10x (SEA-AD)' reference: 166,868 nuclei from 5 neurotypical post-mortem donors, 127 supertypes",
+     "doi": null
+    }
+   ],
+   "training_sources_note": "models.json gives only celltypes.brain-map.org/rnaseq; the 127 types match the Allen 'Human MTG 10x (SEA-AD)' dataset's 127 supertypes (portal.brain-map.org), so that dataset is the likely source (described in the SEA-AD paper, Gabitto et al. 2024 Nat Neurosci; DOI not verified here). Only MTG nuclei generated by the Allen Institute."
+  },
+  "Adult_Human_PrefrontalCortex": {
+   "version": "v1",
+   "source_doi": "10.1126/science.abo7257",
+   "licence": "not stated: the CellTypist models page (celltypist.org/models) and the Teichlab/celltypist README give no licence or terms for the downloadable models (the site links only the Wellcome Sanger Institute general Terms & Conditions, sanger.ac.uk/legal, and asks users to cite Dominguez Conde 2022 and Xu 2023). The celltypist code repository is MIT-licensed; the underlying training datasets carry their own terms.",
+   "training_sources": [
+    {
+     "study": "Ma 2022 (human dorsolateral prefrontal cortex snRNA-seq, Sestan lab)",
+     "doi": "10.1126/science.abo7257"
+    }
+   ],
+   "training_sources_note": "Single-study model per models.json source."
+  },
+  "Pan_Fetal_Human": {
+   "version": "v2",
+   "source_doi": "10.1126/science.abo0510",
+   "licence": "not stated: the CellTypist models page (celltypist.org/models) and the Teichlab/celltypist README give no licence or terms for the downloadable models (the site links only the Wellcome Sanger Institute general Terms & Conditions, sanger.ac.uk/legal, and asks users to cite Dominguez Conde 2022 and Xu 2023). The celltypist code repository is MIT-licensed; the underlying training datasets carry their own terms.",
+   "training_sources": [
+    {
+     "study": "Suo 2022 (new yolk sac, spleen, skin; E-MTAB-11343)",
+     "doi": "10.1126/science.abo0510"
+    },
+    {
+     "study": "Popescu 2019 (fetal liver)",
+     "doi": "10.1038/s41586-019-1652-y"
+    },
+    {
+     "study": "Stewart 2019 (fetal kidney)",
+     "doi": "10.1126/science.aat5031"
+    },
+    {
+     "study": "Park 2020 (thymus)",
+     "doi": "10.1126/science.aay3224"
+    },
+    {
+     "study": "Elmentaite 2020 (fetal gut, mesenteric LN)",
+     "doi": "10.1016/j.devcel.2020.11.010"
+    },
+    {
+     "study": "Reynolds 2021 (fetal skin)",
+     "doi": "10.1126/science.aba6500"
+    },
+    {
+     "study": "Jardine 2021 (fetal bone marrow)",
+     "doi": "10.1038/s41586-021-03929-x"
+    }
+   ],
+   "training_sources_note": "Suo 2022 (PMC7612819): new data integrated with 'publicly available cell atlases of six additional organs' refs 3,4,7,8,10,11."
+  },
+  "Fetal_Human_Retina": {
+   "version": "v1",
+   "source_doi": "10.1371/journal.pbio.3000365",
+   "licence": "not stated: the CellTypist models page (celltypist.org/models) and the Teichlab/celltypist README give no licence or terms for the downloadable models (the site links only the Wellcome Sanger Institute general Terms & Conditions, sanger.ac.uk/legal, and asks users to cite Dominguez Conde 2022 and Xu 2023). The celltypist code repository is MIT-licensed; the underlying training datasets carry their own terms.",
+   "training_sources": [
+    {
+     "study": "Hu 2019 (fetal neural retina and RPE)",
+     "doi": "10.1371/journal.pbio.3000365"
+    }
+   ],
+   "training_sources_note": "Single-study model per models.json source."
+  }
+ },
+ "overlap": {
+  "r2_crc_epithelial": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Moorman 2025 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Moorman 2025 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Moorman 2025 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Moorman 2025 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Moorman 2025 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Moorman 2025 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Moorman 2025 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Moorman 2025 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Moorman 2025 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Moorman 2025 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Moorman 2025 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Moorman 2025 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Moorman 2025 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Moorman 2025 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Moorman 2025 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Moorman 2025 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Moorman 2025 is not among the training sources (Hu 2019)."
+   }
+  },
+  "r2_retina_adult": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Lukowski 2019 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Lukowski 2019 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Lukowski 2019 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Lukowski 2019 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Lukowski 2019 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Lukowski 2019 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Lukowski 2019 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Lukowski 2019 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Lukowski 2019 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Lukowski 2019 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Lukowski 2019 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Lukowski 2019 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Lukowski 2019 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Lukowski 2019 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Lukowski 2019 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Lukowski 2019 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Lukowski 2019 is not among the training sources (Hu 2019)."
+   }
+  },
+  "r2_muscle_vascular": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Kedlian 2024 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Kedlian 2024 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Kedlian 2024 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Kedlian 2024 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Kedlian 2024 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Kedlian 2024 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Kedlian 2024 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "overlapping",
+    "reason": "Set is a subset of Kedlian 2024's skeletal-muscle data (E-MTAB-13874), listed as a training scRNA-seq dataset in Barnett 2024's Data availability (10.1038/s41591-024-03376-x)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Kedlian 2024 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Kedlian 2024 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Kedlian 2024 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Kedlian 2024 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Kedlian 2024 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Kedlian 2024 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Kedlian 2024 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Kedlian 2024 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Kedlian 2024 is not among the training sources (Hu 2019)."
+   }
+  },
+  "r2_medulla_sensory": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Siletti 2023 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Siletti 2023 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Siletti 2023 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Siletti 2023 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Siletti 2023 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Siletti 2023 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Siletti 2023 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Siletti 2023 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Siletti 2023 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Siletti 2023 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Siletti 2023 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Siletti 2023 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Siletti 2023 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Training nuclei are Allen-generated MTG nuclei; set is a medulla dissection sequenced by Siletti 2023. The set's donors (H18.30.002, H19.30.001, H19.30.002) are Allen Institute donors and may also be SEA-AD MTG reference donors (not verified), but no cells or tissue region are shared."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Siletti 2023 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Siletti 2023 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Siletti 2023 is not among the training sources (Hu 2019)."
+   }
+  },
+  "r2_forebrain_organoid": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Branco 2026 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Branco 2026 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Branco 2026 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Branco 2026 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Branco 2026 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Branco 2026 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Branco 2026 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Branco 2026 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Branco 2026 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Branco 2026 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Branco 2026 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Branco 2026 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Branco 2026 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Branco 2026 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Branco 2026 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Branco 2026 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Branco 2026 is not among the training sources (Hu 2019)."
+   }
+  },
+  "r2_heart_infarct": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Kuppe 2022 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Kuppe 2022 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Kuppe 2022 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Kuppe 2022 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Kuppe 2022 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Kuppe 2022 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Training = Kanemaru 2023 + Litviňuková 2020; Kuppe 2022 is only cited."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Kuppe 2022 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Kuppe 2022 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Kuppe 2022 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Kuppe 2022 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Kuppe 2022 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Kuppe 2022 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Kuppe 2022 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Kuppe 2022 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Kuppe 2022 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Kuppe 2022 is not among the training sources (Hu 2019)."
+   }
+  },
+  "r2_tendon_hamstring": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Mimpen 2024 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Mimpen 2024 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Mimpen 2024 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Mimpen 2024 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Mimpen 2024 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Mimpen 2024 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Mimpen 2024 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Mimpen 2024 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Mimpen 2024 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Mimpen 2024 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Mimpen 2024 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Mimpen 2024 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Mimpen 2024 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Mimpen 2024 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Mimpen 2024 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Mimpen 2024 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Mimpen 2024 is not among the training sources (Hu 2019)."
+   }
+  },
+  "r2_eye_nonneuronal": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Orozco 2020 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Orozco 2020 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Orozco 2020 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Orozco 2020 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Orozco 2020 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Orozco 2020 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Orozco 2020 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Orozco 2020 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Orozco 2020 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Orozco 2020 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Orozco 2020 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Orozco 2020 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Orozco 2020 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Orozco 2020 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Orozco 2020 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Orozco 2020 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Orozco 2020 is not among the training sources (Hu 2019)."
+   }
+  },
+  "r2_airway": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Lukassen 2020 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Lukassen 2020 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Lukassen 2020 is an HLCA extension dataset (Sikkema 2023 ref 54, mapped by scArches), not one of the 14 HLCA core datasets the model is trained on."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Lukassen 2020 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Lukassen 2020 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Lukassen 2020 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Lukassen 2020 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Lukassen 2020 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Lukassen 2020 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Lukassen 2020 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Lukassen 2020 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Lukassen 2020 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Lukassen 2020 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Lukassen 2020 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Lukassen 2020 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Lukassen 2020 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Lukassen 2020 is not among the training sources (Hu 2019)."
+   }
+  },
+  "r2_kidney_normal": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Zhang 2021 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Zhang 2021 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Zhang 2021 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Zhang 2021 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Zhang 2021 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Zhang 2021 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Zhang 2021 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Zhang 2021 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Zhang 2021 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Zhang 2021 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Zhang 2021 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Zhang 2021 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Zhang 2021 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Zhang 2021 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Zhang 2021 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Zhang 2021 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Zhang 2021 is not among the training sources (Hu 2019)."
+   }
+  },
+  "c_liver_cd45neg": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Guilliams 2022 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Guilliams 2022 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Guilliams 2022 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Guilliams 2022 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Guilliams 2022 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Guilliams 2022 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Guilliams 2022 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Guilliams 2022 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Guilliams 2022 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "overlapping",
+    "reason": "Set is a subset of Guilliams 2022's 19-donor human liver sc/snRNA-seq data, the training data of Healthy_Human_Liver (source 10.1016/j.cell.2021.12.018)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Guilliams 2022 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Guilliams 2022 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Guilliams 2022 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Guilliams 2022 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Guilliams 2022 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Guilliams 2022 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Guilliams 2022 is not among the training sources (Hu 2019)."
+   }
+  },
+  "c_kidney_fetal": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Hochane 2019 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Hochane 2019 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Hochane 2019 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Hochane 2019 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Hochane 2019 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Hochane 2019 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Hochane 2019 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Hochane 2019 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Hochane 2019 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Hochane 2019 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Hochane 2019 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Hochane 2019 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Hochane 2019 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Hochane 2019 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Hochane 2019 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Pan-fetal kidney data come from Stewart 2019; Hochane 2019 is not a source."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Hochane 2019 is not among the training sources (Hu 2019)."
+   }
+  },
+  "c_colorectum_stromal": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Pelka 2021 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Pelka 2021 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Pelka 2021 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Pelka 2021 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Pelka 2021 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Pelka 2021 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Pelka 2021 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Pelka 2021 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Pelka 2021 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Pelka 2021 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Pelka 2021 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Pelka 2021 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Pelka 2021 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Pelka 2021 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Pelka 2021 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Pelka 2021 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Pelka 2021 is not among the training sources (Hu 2019)."
+   }
+  },
+  "c_brain_ms_oligo": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Jäkel 2019 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Jäkel 2019 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Jäkel 2019 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Jäkel 2019 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Jäkel 2019 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Jäkel 2019 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Jäkel 2019 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Jäkel 2019 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Jäkel 2019 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Jäkel 2019 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Jäkel 2019 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Jäkel 2019 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Jäkel 2019 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Jäkel 2019 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Jäkel 2019 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Jäkel 2019 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Jäkel 2019 is not among the training sources (Hu 2019)."
+   }
+  },
+  "c_skin_aging": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Solé-Boldo 2020 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Solé-Boldo 2020 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Solé-Boldo 2020 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Solé-Boldo 2020 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Solé-Boldo 2020 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Solé-Boldo 2020 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Solé-Boldo 2020 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Solé-Boldo 2020 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Solé-Boldo 2020 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Solé-Boldo 2020 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Solé-Boldo 2020 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Solé-Boldo 2020 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Solé-Boldo 2020 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Solé-Boldo 2020 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Solé-Boldo 2020 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Solé-Boldo 2020 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Solé-Boldo 2020 is not among the training sources (Hu 2019)."
+   }
+  },
+  "c_sclc_immune": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Chan 2021 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Chan 2021 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Chan 2021 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Chan 2021 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Chan 2021 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Chan 2021 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Chan 2021 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Chan 2021 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Chan 2021 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Chan 2021 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Chan 2021 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Chan 2021 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Chan 2021 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Chan 2021 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Chan 2021 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Chan 2021 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Chan 2021 is not among the training sources (Hu 2019)."
+   }
+  },
+  "c_ureter_immune": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Fink 2022 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Fink 2022 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Fink 2022 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Fink 2022 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Fink 2022 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Fink 2022 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Fink 2022 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Fink 2022 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Fink 2022 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Fink 2022 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Fink 2022 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Fink 2022 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Fink 2022 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Fink 2022 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Fink 2022 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Fink 2022 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Fink 2022 is not among the training sources (Hu 2019)."
+   }
+  },
+  "c_meninges_immune": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Vinsland 2025 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Vinsland 2025 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Vinsland 2025 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Vinsland 2025 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Vinsland 2025 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Vinsland 2025 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Vinsland 2025 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Vinsland 2025 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Training = Braun 2023 brain dissections; the set is Vinsland 2025's separately collected meninges samples (primary copy 'All_cells' in its own collection), not Braun 2023 cells."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Vinsland 2025 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Vinsland 2025 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Vinsland 2025 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Vinsland 2025 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Vinsland 2025 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Vinsland 2025 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Vinsland 2025 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Vinsland 2025 is not among the training sources (Hu 2019)."
+   }
+  },
+  "c_lung_alveolus": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Wang 2023 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Wang 2023 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Wang 2023 (Emphysema Cell Atlas) is neither an HLCA core nor an extension dataset."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Wang 2023 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Wang 2023 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Wang 2023 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Wang 2023 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Wang 2023 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Wang 2023 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Wang 2023 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Wang 2023 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Wang 2023 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Wang 2023 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Wang 2023 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Wang 2023 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Wang 2023 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Wang 2023 is not among the training sources (Hu 2019)."
+   }
+  },
+  "c_colon_development": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Fawkner-Corbett 2021 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Fawkner-Corbett 2021 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Fawkner-Corbett 2021 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Fawkner-Corbett 2021 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Elmentaite 2021 atlas = own new data + Elmentaite 2020; Fawkner-Corbett 2021 is not integrated."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Fawkner-Corbett 2021 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Fawkner-Corbett 2021 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Fawkner-Corbett 2021 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Fawkner-Corbett 2021 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Fawkner-Corbett 2021 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Fawkner-Corbett 2021 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Fawkner-Corbett 2021 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Fawkner-Corbett 2021 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Fawkner-Corbett 2021 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Fawkner-Corbett 2021 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Fawkner-Corbett 2021 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Fawkner-Corbett 2021 is not among the training sources (Hu 2019)."
+   }
+  },
+  "dental_pulp": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Opasawatchai 2022 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Opasawatchai 2022 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Opasawatchai 2022 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Opasawatchai 2022 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Opasawatchai 2022 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Opasawatchai 2022 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Opasawatchai 2022 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Opasawatchai 2022 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Opasawatchai 2022 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Opasawatchai 2022 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Opasawatchai 2022 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Opasawatchai 2022 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Opasawatchai 2022 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Opasawatchai 2022 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Opasawatchai 2022 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Opasawatchai 2022 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Opasawatchai 2022 is not among the training sources (Hu 2019)."
+   }
+  },
+  "hippocampus": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Tran 2021 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Tran 2021 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Tran 2021 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Tran 2021 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Tran 2021 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Tran 2021 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Tran 2021 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Tran 2021 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Tran 2021 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Tran 2021 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Tran 2021 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Tran 2021 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Model trained on Zhou 2022 hippocampus data; Tran 2021 is not cited in Zhou 2022 (its re-analysed adult sets are Habib 2017, Ayhan 2021, Franjic 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Tran 2021 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Tran 2021 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Tran 2021 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Tran 2021 is not among the training sources (Hu 2019)."
+   }
+  },
+  "endometrium_immune": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Ulrich 2024 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Ulrich 2024 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Ulrich 2024 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Ulrich 2024 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Ulrich 2024 is not among the training sources (Elmentaite 2021; Elmentaite 2020)."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Ulrich 2024 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Ulrich 2024 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Barnett's uterus data is Garcia-Alonso 2021; the set is Ulrich 2024's five new donors, not the collection's 20-donor integrated object."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Ulrich 2024 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Ulrich 2024 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Ulrich 2024 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "HECA's seven datasets are Mareckova, Wang 2020, Garcia-Alonso 2021, Tan 2022, Lai 2022, Fonseca 2023, Huang 2023; Ulrich 2024's five new donors (GSE260658) are not among them."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Ulrich 2024 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Ulrich 2024 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Ulrich 2024 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Ulrich 2024 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Ulrich 2024 is not among the training sources (Hu 2019)."
+   }
+  },
+  "gut_epithelium": {
+   "Immune_All_Low": {
+    "status": "not",
+    "reason": "Burclaff 2022 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Immune_All_High": {
+    "status": "not",
+    "reason": "Burclaff 2022 is not among the 19 Fig. S2A reference studies or Dominguez Conde 2022 (v2 says 18 studies; see model note)."
+   },
+   "Human_Lung_Atlas": {
+    "status": "not",
+    "reason": "Burclaff 2022 is not among the training sources (Vieira Braga 2019; Travaglini 2020; Deprez 2020; Habermann 2020; Morse 2019; Madissoon 2020; Reyfman 2019; Goldfarbmuren 2020; Bharat 2020; Natri 2023; Unpublished: Jain_Misharin_2021, Nawijn)."
+   },
+   "Cells_Lung_Airway": {
+    "status": "not",
+    "reason": "Burclaff 2022 is not among the training sources (Madissoon 2023)."
+   },
+   "Cells_Intestinal_Tract": {
+    "status": "not",
+    "reason": "Elmentaite 2021 atlas = own new data + Elmentaite 2020; Burclaff 2022 (published after the model, 2021-12) is not among them."
+   },
+   "Human_Colorectal_Cancer": {
+    "status": "not",
+    "reason": "Burclaff 2022 is not among the training sources (Lee 2020)."
+   },
+   "Healthy_Adult_Heart": {
+    "status": "not",
+    "reason": "Burclaff 2022 is not among the training sources (Kanemaru 2023; Litviňuková 2020)."
+   },
+   "Adult_Human_Vascular": {
+    "status": "not",
+    "reason": "Burclaff 2022 is not among the training sources (Barnett 2024; Litviňuková 2020; Madissoon 2023; Kedlian 2024; Vento-Tormo 2018; Garcia-Alonso 2021; Elmentaite 2021; Stewart 2019; Madissoon 2020; Brazovskaja 2021/2024; Winkler 2022; Dominguez Conde 2022; Tabula Sapiens Consortium 2022)."
+   },
+   "Developing_Human_Brain": {
+    "status": "not",
+    "reason": "Burclaff 2022 is not among the training sources (Braun 2023)."
+   },
+   "Healthy_Human_Liver": {
+    "status": "not",
+    "reason": "Burclaff 2022 is not among the training sources (Guilliams 2022)."
+   },
+   "Adult_Human_Skin": {
+    "status": "not",
+    "reason": "Burclaff 2022 is not among the training sources (Reynolds 2021)."
+   },
+   "Human_Endometrium_Atlas": {
+    "status": "not",
+    "reason": "Burclaff 2022 is not among the training sources (Mareckova 2024; Wang 2020; Garcia-Alonso 2021; Tan 2022; Lai 2022; Fonseca 2023; Huang 2023)."
+   },
+   "Human_AdultAged_Hippocampus": {
+    "status": "not",
+    "reason": "Burclaff 2022 is not among the training sources (Zhou 2022)."
+   },
+   "Adult_Human_MTG": {
+    "status": "not",
+    "reason": "Burclaff 2022 is not among the training sources (Allen Institute 'Human MTG 10x)."
+   },
+   "Adult_Human_PrefrontalCortex": {
+    "status": "not",
+    "reason": "Burclaff 2022 is not among the training sources (Ma 2022)."
+   },
+   "Pan_Fetal_Human": {
+    "status": "not",
+    "reason": "Burclaff 2022 is not among the training sources (Suo 2022; Popescu 2019; Stewart 2019; Park 2020; Elmentaite 2020; Reynolds 2021; Jardine 2021)."
+   },
+   "Fetal_Human_Retina": {
+    "status": "not",
+    "reason": "Burclaff 2022 is not among the training sources (Hu 2019)."
+   }
+  }
+ },
+ "meta": {
+  "compiled": "2026-12-03",
+  "cellxgene_index": "curation API /datasets and /collections fetched 2026-12-03",
+  "status_codes": "overlapping | not | unknown"
+ }
+}

@@ -1,0 +1,91 @@
+{
+ "primary": [
+  {
+   "assay": "scrna",
+   "a": "BA",
+   "b": "SB",
+   "n_tasks": 10,
+   "mean_a": 0.48902999999999996,
+   "mean_b": 0.47671333333333343,
+   "mean_diff": 0.01231666666666668,
+   "ci95": [
+    -0.020236666666666656,
+    0.043890083333333337
+   ],
+   "a_better_tasks": 7,
+   "wilcoxon_p": 0.1611328125,
+   "t_p": 0.18079989452351167,
+   "alternative": "greater",
+   "mixed_coef": 0.012316666666666662,
+   "mixed_p_two_sided": 0.3428227488874346,
+   "holm_p": 0.1611328125,
+   "significant": false
+  },
+  null,
+  null,
+  null
+ ],
+ "vs_claude_code": [
+  {
+   "assay": "scrna",
+   "a": "BA",
+   "b": "CC",
+   "n_tasks": 10,
+   "mean_a": 0.48902999999999996,
+   "mean_b": 0.6309633333333333,
+   "mean_diff": -0.14193333333333333,
+   "ci95": [
+    -0.2780135,
+    -0.01433825000000005
+   ],
+   "a_better_tasks": 7,
+   "wilcoxon_p": 0.130859375,
+   "t_p": 0.07705634469490191,
+   "alternative": "two-sided",
+   "mixed_coef": -0.14193333333333336,
+   "mixed_p_two_sided": 1.2885749002891716e-05
+  }
+ ],
+ "secondary": [
+  {
+   "assay": "scrna",
+   "a": "BA",
+   "b": "CC",
+   "completion": {
+    "a": 1.0,
+    "b": 1.0,
+    "wilcoxon_p_two_sided": 1.0
+   },
+   "run_sd": {
+    "a_median": 0.017730403349178962,
+    "b_median": 0.022022046499844468,
+    "wilcoxon_p_two_sided": 0.4921875
+   }
+  },
+  {
+   "assay": "scrna",
+   "a": "BA",
+   "b": "SB",
+   "completion": {
+    "a": 1.0,
+    "b": 1.0,
+    "wilcoxon_p_two_sided": 1.0
+   },
+   "run_sd": {
+    "a_median": 0.017730403349178962,
+    "b_median": 0.019999806416202498,
+    "wilcoxon_p_two_sided": 0.4921875
+   }
+  },
+  {
+   "assay": "seaad",
+   "a": "BA",
+   "b": "CC"
+  },
+  {
+   "assay": "seaad",
+   "a": "BA",
+   "b": "SB"
+  }
+ ]
+}

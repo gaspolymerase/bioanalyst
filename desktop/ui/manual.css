@@ -1,0 +1,160 @@
+/* Building an analysis by hand (manual.js) and who decides (whodecides.js). Design system 2: tokens only, hairlines,
+   6 px controls and 10 px panes, sentence-case headings, tabular numerals. Suggestions keep a dashed outline until
+   accepted; who decided a step is a small, quiet mark beside it. */
+
+/* the step list: who decided each step (a small control beside the row) */
+.bs-list li { position: relative; }
+.bs-list li.has-after .bs-step { padding-right: 64px; }
+.who-btn { position: absolute; top: 8px; right: 10px; display: inline-flex; align-items: center; gap: 2px; height: 20px;
+  padding: 0 6px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--ink-2);
+  font: 500 11.5px/1 var(--font-ui); cursor: pointer; white-space: nowrap; }
+.who-btn:hover { background: var(--wash); color: var(--ink); }
+.who-btn:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+.who-btn.who-scientist { color: var(--ink); }
+.who-btn .ic { flex: none; }
+.who-btn[aria-expanded="true"] { border-color: var(--strand); color: var(--ink); }
+.who-menu { position: absolute; z-index: 20; top: 32px; right: 8px; width: 248px; padding: 8px; background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 12px 32px rgb(11 23 38 / .18); display: grid; gap: 2px; }
+.who-menu-h { margin: 0 4px 2px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.who-menu-now { margin: 0 4px 6px; font-size: 12px; color: var(--ink-2); }
+.who-menu button { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: 6px; background: none;
+  color: var(--ink); font: 13px var(--font-ui); text-align: left; cursor: pointer; }
+.who-menu button:hover, .who-menu button:focus-visible { background: var(--wash); outline: none; }
+.who-menu button[aria-checked="true"] { font-weight: 600; }
+.who-sp { display: inline-block; width: 13px; flex: none; }
+.who-menu-hint { margin: 6px 4px 0; font-size: 12px; line-height: 1.45; color: var(--ink-2); }
+.who-tag { display: inline-block; margin-left: 6px; font-size: 12px; color: var(--ink-2); }
+
+/* "Add a step" at the end of the list */
+.bs-add-li { padding: 6px 10px 10px; }
+.bs-add { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; padding: 0 10px; border: 1px dashed var(--rule);
+  border-radius: 6px; background: none; color: var(--action); font: 500 13px var(--font-ui); cursor: pointer; }
+.bs-add:hover, .bs-add.on { border-color: var(--strand); background: var(--wash); }
+.bs-add:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+
+/* the footer: suggest, continue, undo, finish */
+.man-foot { display: grid; gap: 6px; width: 100%; }
+.man-foot > .btn { justify-content: flex-start; gap: 6px; }
+.man-foot-row { display: flex; align-items: center; gap: 4px; }
+.man-foot-row .grow { flex: 1; }
+.man-foot .btn .ic { flex: none; }
+.man-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px;
+  border-radius: 9px; background: var(--surface); color: var(--sig-warn); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.btn.primary .man-count { color: var(--sig-warn); }
+.man-ai { display: flex; align-items: flex-start; gap: 8px; width: 100%; font-size: 12px; line-height: 1.45; color: var(--ink-2); }
+.man-ai .spinner { flex: none; margin-top: 1px; }
+
+/* the palette in the Result pane */
+.man-pal { gap: 12px; }
+.man-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; min-height: 36px; border: 1px solid var(--rule); border-radius: 6px;
+  background: var(--surface); color: var(--ink-2); }
+.man-search input { flex: 1; min-width: 0; border: 0 !important; background: none !important; min-height: 34px; padding: 0 !important; font-size: 14px !important; color: var(--ink); }
+.man-search input:focus { outline: none; }
+.man-search:focus-within { border-color: var(--action); box-shadow: 0 0 0 1px var(--action); }
+.man-start { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.man-group { border-top: 1px solid var(--rule); }
+.man-group > summary { display: flex; align-items: center; gap: 6px; padding: 10px 0 8px; cursor: pointer; list-style: none; font-size: 14px; font-weight: 600; color: var(--ink); }
+.man-group > summary::-webkit-details-marker { display: none; }
+.man-group[open] > summary .ic { transform: rotate(90deg); }
+.man-group > summary .hint { margin-left: auto; font-weight: 400; }
+.man-stage { margin: 0 0 10px; }
+.man-stage-h { margin: 4px 0 4px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.man-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px; }
+.man-pick { display: grid; gap: 2px; width: 100%; height: 100%; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface);
+  color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.man-pick:hover { border-color: var(--strand); background: var(--wash); }
+.man-pick:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+.man-pick-name { font-size: 13px; font-weight: 600; }
+.man-pick-help { font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+.man-pick-kind { justify-self: start; margin-top: 2px; font-size: 11.5px; color: var(--ink-2); border: 1px solid var(--rule); border-radius: 6px; padding: 0 6px; line-height: 18px; }
+.man-kind { margin: 0; font-size: 13px; color: var(--ink-2); }
+.man-what { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); max-width: 64ch; }
+.man-hints { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13px; }
+.man-hints li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; line-height: 1.45; }
+.man-hints li .hint { flex-basis: 100%; }
+.man-hints .path { font-family: var(--font-mono); font-size: 12.5px; }
+.man-sumsteps { margin: 0; padding-left: 22px; display: grid; gap: 4px; font-size: 14px; }
+
+/* the form in the Adjust pane */
+.man-form-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; }
+.man-who { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; background: var(--wash); border-radius: 6px; }
+.man-who button { flex: 1 1 auto; min-height: 28px; padding: 0 8px; border: 0; border-radius: 5px; background: none; color: var(--ink-2); font: 12.5px var(--font-ui); cursor: pointer; }
+.man-who button.on { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--rule); font-weight: 600; }
+.man-who button:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+.man-from { display: grid; gap: 4px; padding: 8px 10px; font-size: 12.5px; border: 1px dashed var(--strand); border-radius: 6px; background: var(--wash); }
+.man-from p { margin: 0; }
+.man-form-wrap { display: grid; gap: 12px; }
+.man-form { display: grid; }
+.man-form .bp:first-child { padding-top: 0; }
+.man-form textarea, .wd-form textarea { width: 100%; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--ink); font: 13px/1.45 var(--font-ui); padding: 6px 8px; resize: vertical; }
+.man-form textarea.mono, .wd-form textarea.mono { font-family: var(--font-mono); font-size: 12px; }
+.man-form select, .man-form input[type=text], .wd-form select, .wd-form input[type=text] { width: 100%; }
+.man-form .bp-ctl input[type=number] { width: 110px; }
+.man-multi { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
+.man-multi label { display: inline-flex; align-items: center; gap: 6px; }
+.man-map { display: grid; gap: 4px; }
+.man-map-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 4px; }
+.man-map-row input[readonly] { background: var(--wash); color: var(--ink-2); }
+.man-rules { display: grid; gap: 6px; }
+.man-rule { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 8px; padding: 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); align-items: center; }
+.man-rule select { grid-column: 1 / -1; width: 100%; }
+.man-rule .seg { grid-column: 1; display: inline-flex; flex-wrap: nowrap; }
+.man-rule input[type=number] { grid-column: 2; width: 100%; min-width: 0; }
+.man-rule .bp-auto { grid-column: 1; white-space: nowrap; }
+.man-rule .icon-btn { grid-column: 2; justify-self: end; }
+.bench .bp-head [data-man="close-panel"] { margin-left: auto; }
+.man-more { margin-top: 4px; }
+.man-more .bp { padding: 8px 0; }
+.man-stepacts .ba-actions { margin-top: 6px; }
+.man-danger { color: var(--sig-block) !important; }
+.man-err { display: grid; gap: 6px; margin-top: 8px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--sig-block) 40%, var(--rule)); border-radius: 6px; font-size: 13px; }
+.man-err p { margin: 0; color: var(--ink); }
+.man-err .btn { justify-self: start; }
+
+/* findings: how each is handled */
+.man-ack { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; flex-basis: 100%; }
+.man-ack input[type=text] { flex: 1 1 200px; min-width: 0; }
+.br-findings li { flex-wrap: wrap; }
+.br-findings li > span { flex: 1; min-width: 0; }
+.man-ack-block { display: grid; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.man-ack-block p { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: 13px; line-height: 1.45; }
+.man-ack-block p .ic { flex: none; margin-top: 2px; color: var(--sig-warn); }
+.man-ack-block p.sev-block .ic { color: var(--sig-block); }
+.man-ack-block .btn { justify-self: start; }
+
+/* who decides one step (Adjust) */
+.wd-step .wd-seg { display: flex; flex-wrap: nowrap; gap: 2px; }
+.wd-step .wd-seg button { flex: 1 1 auto; min-height: 28px; padding: 0 6px; font-size: 12.5px; white-space: nowrap; }
+.wd-step .wd-seg button.on { font-weight: 600; }
+.wd-step .hint { margin: 6px 0 0; line-height: 1.45; }
+
+/* an AI run in progress: take over */
+.wd-take { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--surface); font-size: 13px; }
+.wd-take span { flex: 1; color: var(--ink-2); }
+
+/* the decide card: a decision the AI holds for the scientist */
+.wd-card { display: grid; gap: 8px; }
+.wd-title { margin: 0; font-size: 16px; font-weight: 600; color: var(--ink); }
+.wd-struct { margin: 0; font-size: 14px; color: var(--ink); }
+.wd-cols { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.wd-form { display: grid; padding: 10px 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+.wd-look { display: grid; gap: 8px; }
+.wd-look .br-fig { margin: 0; padding: 8px; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+.wd-look .br-fig img { display: block; max-width: 100%; border-radius: 6px; background: #FFFFFF; }
+.wd-look .br-fig figcaption { margin-top: 4px; font-size: 12px; color: var(--ink-2); }
+.wd-look .hint { margin: 0; font-size: 13px; }
+.wd-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wd-actions input[type=text] { flex: 1 1 240px; }
+@media (max-width: 900px) { .wd-cols { grid-template-columns: minmax(0, 1fr); } }
+
+/* the start sheet: who decides this analysis */
+.ss-who { display: grid; gap: 6px; }
+.ss-who-seg { display: flex; flex-wrap: wrap; background: var(--wash); border-radius: 6px; padding: 2px; }
+.ss-who-seg button { flex: 1 1 auto; min-height: 30px; padding: 0 10px; border: 0; border-radius: 5px; background: none; color: var(--ink-2); font: 13px var(--font-ui); cursor: pointer; }
+.ss-who-seg button.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--rule); }
+.ss-who-seg button:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+.ss-who-hint { margin: 0; font-size: 12.5px; color: var(--ink-2); line-height: 1.45; }
+
+@media (max-width: 720px) {
+  .man-steps { grid-template-columns: minmax(0, 1fr); }
+}

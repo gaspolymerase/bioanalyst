@@ -1,0 +1,49 @@
+{
+ "run": "runs/nollm_gmm_s2",
+ "subjects": {
+  "subject_05": {
+   "gating_f1": 0.875,
+   "f1_by_expert_pop": {
+    "0": 0.671,
+    "1": 0.987,
+    "2": 0.859,
+    "3": 0.932,
+    "4": 0.0
+   },
+   "missing_events": 0
+  },
+  "subject_06": {
+   "gating_f1": 0.854,
+   "f1_by_expert_pop": {
+    "0": 0.639,
+    "1": 0.859,
+    "2": 0.981,
+    "3": 0.846
+   },
+   "missing_events": 0
+  },
+  "subject_09": {
+   "gating_f1": 0.95,
+   "f1_by_expert_pop": {
+    "0": 0.507,
+    "1": 0.968,
+    "2": 0.955,
+    "3": 0.991,
+    "4": 0.981
+   },
+   "missing_events": 0
+  },
+  "subject_12": {
+   "gating_f1": 0.95,
+   "f1_by_expert_pop": {
+    "0": 0.604,
+    "1": 0.965,
+    "2": 0.969,
+    "3": 0.98,
+    "4": 0.984
+   },
+   "missing_events": 0
+  }
+ },
+ "mean_gating_f1": 0.907
+}

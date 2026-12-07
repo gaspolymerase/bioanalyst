@@ -1,0 +1,657 @@
+{
+ "about": "CellTypist models BenchAnalyst can use (celltypist 1.7.1, code MIT licence). Versions, dates and sources from CellTypist's models.json (https://celltypist.cog.sanger.ac.uk/models/models.json, read 2026-12-03). Models are read from a local folder ($BENCHANALYST_CELLTYPIST_MODELS, default ~/.celltypist/data/models); none is downloaded during an analysis and none is in git. scope: the cells the model was trained to type (votes elsewhere are not shown). training_sources: the studies whose cells trained the model; an evaluation must not score a model on data from these studies.",
+ "default": "Immune_All_Low",
+ "auto": [
+  {
+   "tags": [
+    "heart"
+   ],
+   "model": "Healthy_Adult_Heart",
+   "why": "heart tissue"
+  },
+  {
+   "tags": [
+    "lung"
+   ],
+   "model": "Human_Lung_Atlas",
+   "why": "lung or airway tissue"
+  },
+  {
+   "tags": [
+    "intestine"
+   ],
+   "model": "Cells_Intestinal_Tract",
+   "why": "intestinal tissue"
+  },
+  {
+   "tags": [
+    "liver"
+   ],
+   "model": "Healthy_Human_Liver",
+   "why": "liver tissue"
+  },
+  {
+   "tags": [
+    "skin"
+   ],
+   "developing": false,
+   "model": "Adult_Human_Skin",
+   "why": "adult skin"
+  },
+  {
+   "tags": [
+    "brain"
+   ],
+   "developing": true,
+   "model": "Developing_Human_Brain",
+   "why": "developing brain (fetal stage or neural progenitors in the data)"
+  },
+  {
+   "tags": [
+    "brain"
+   ],
+   "words": [
+    "hippocamp"
+   ],
+   "model": "Human_AdultAged_Hippocampus",
+   "why": "adult hippocampus"
+  },
+  {
+   "tags": [
+    "brain"
+   ],
+   "model": "Adult_Human_MTG",
+   "why": "adult brain (cortex model)"
+  },
+  {
+   "tags": [
+    "retina"
+   ],
+   "developing": true,
+   "model": "Fetal_Human_Retina",
+   "why": "developing retina"
+  },
+  {
+   "tags": [
+    "pancreas"
+   ],
+   "model": "Adult_Human_PancreaticIslet",
+   "why": "pancreas (islet model)"
+  },
+  {
+   "words": [
+    "endometri",
+    "uterus",
+    "uterine"
+   ],
+   "model": "Human_Endometrium_Atlas",
+   "why": "endometrium"
+  },
+  {
+   "tags": [
+    "muscle"
+   ],
+   "model": "Adult_Human_Vascular",
+   "why": "skeletal muscle: no muscle model; the pan-vascular model types its vascular cells"
+  },
+  {
+   "developing": true,
+   "model": "Pan_Fetal_Human",
+   "why": "fetal tissue without an organ model (pan-fetal stromal and immune model)"
+  }
+ ],
+ "models": {
+  "Immune_All_Low": {
+   "version": "v2",
+   "date": "2022-07-16",
+   "source": "https://doi.org/10.1126/science.abl5197",
+   "details": "immune sub-populations combined from 20 tissues of 18 studies",
+   "scope": "immune",
+   "licence": "not stated: CellTypist publishes no licence for its model files (celltypist.org/models links the Wellcome Sanger Institute terms and asks users to cite Dominguez Conde 2022 and Xu 2023); celltypist code: MIT; training data: each study's own terms",
+   "training_sources": [
+    {
+     "study": "Björklund 2016 (tonsil)",
+     "doi": "10.1038/ni.3368"
+    },
+    {
+     "study": "Voigt 2019 (eye; which Voigt 2019 paper is not resolved: PNAS RPE/choroid 10.1073/pnas.1914143116 or Exp Eye Res fovea/periphery 10.1016/j.exer.2019.05.001)"
+    },
+    {
+     "study": "Miragaia 2019 (skin, colon, blood)",
+     "doi": "10.1016/j.immuni.2019.01.001"
+    },
+    {
+     "study": "Li 2019 (intestine; probably Li N 2019 Nat Immunol fetal intestine memory CD4 T cells)",
+     "doi": "10.1038/s41590-018-0294-9"
+    },
+    {
+     "study": "Jaitin 2019 (omentum adipose)",
+     "doi": "10.1016/j.cell.2019.05.054"
+    },
+    {
+     "study": "Miller 2020 (trachea, lung)",
+     "doi": "10.1016/j.devcel.2020.01.033"
+    },
+    {
+     "study": "Stewart 2019 (kidney)",
+     "doi": "10.1126/science.aat5031"
+    },
+    {
+     "study": "Zhang 2018 (colon, blood)",
+     "doi": "10.1038/s41586-018-0694-x"
+    },
+    {
+     "study": "Vieira Braga 2019 (upper airway, lung)",
+     "doi": "10.1038/s41591-019-0468-5"
+    },
+    {
+     "study": "Smillie 2019 (colon)",
+     "doi": "10.1016/j.cell.2019.06.029"
+    },
+    {
+     "study": "Martin 2019 (intestine)",
+     "doi": "10.1016/j.cell.2019.08.008"
+    },
+    {
+     "study": "Szabo 2019 (lung-draining LN, lung, bone marrow, blood)",
+     "doi": "10.1038/s41467-019-12464-3"
+    },
+    {
+     "study": "Zheng 2017 (blood)",
+     "doi": "10.1038/ncomms14049"
+    },
+    {
+     "study": "Vento-Tormo 2018 (placenta, decidua, blood)",
+     "doi": "10.1038/s41586-018-0698-6"
+    },
+    {
+     "study": "James 2020 (mesenteric LN, colon)",
+     "doi": "10.1038/s41590-020-0602-z"
+    },
+    {
+     "study": "Popescu 2019 (fetal liver)",
+     "doi": "10.1038/s41586-019-1652-y"
+    },
+    {
+     "study": "Madissoon 2020 (oesophagus, spleen)",
+     "doi": "10.1186/s13059-019-1906-x"
+    },
+    {
+     "study": "Park 2020 (thymus)",
+     "doi": "10.1126/science.aay3224"
+    },
+    {
+     "study": "HCA Immune 2018 / Census of Immune Cells (bone marrow, cord blood)"
+    },
+    {
+     "study": "Dominguez Conde 2022 (new 16-tissue data from 12 organ donors, added to the reference)",
+     "doi": "10.1126/science.abl5197"
+    }
+   ],
+   "training_sources_note": "Fig. S2A of the Dominguez Conde 2022 Supplementary Materials (Europe PMC EMS144957 supplement) lists the 19 reference datasets / 20 tissues of the initial training set; the main text says the model was then updated with the authors' own immune data (101 types). models.json for v2 says '20 tissues of 18 studies', one fewer than the paper's 19; which study differs in v2 was not established (any subset of the 19 + Dominguez Conde 2022 contains none of the 24 sets). DOIs for Stewart, Vento-Tormo, Popescu, Park, Smillie, Martin, James, Jaitin, Vieira Braga, Madissoon, Björklund were checked against reference lists/Crossref; Miragaia, Miller, Zhang, Szabo, Zheng are from memory (unverified). Li 2019 is identified by author/year/tissue only."
+  },
+  "Immune_All_High": {
+   "version": "v2",
+   "date": "2022-07-16",
+   "source": "https://doi.org/10.1126/science.abl5197",
+   "details": "immune populations combined from 20 tissues of 18 studies",
+   "scope": "immune",
+   "licence": "not stated: CellTypist publishes no licence for its model files (celltypist.org/models links the Wellcome Sanger Institute terms and asks users to cite Dominguez Conde 2022 and Xu 2023); celltypist code: MIT; training data: each study's own terms",
+   "training_sources": [
+    {
+     "study": "Björklund 2016 (tonsil)",
+     "doi": "10.1038/ni.3368"
+    },
+    {
+     "study": "Voigt 2019 (eye; which Voigt 2019 paper is not resolved: PNAS RPE/choroid 10.1073/pnas.1914143116 or Exp Eye Res fovea/periphery 10.1016/j.exer.2019.05.001)"
+    },
+    {
+     "study": "Miragaia 2019 (skin, colon, blood)",
+     "doi": "10.1016/j.immuni.2019.01.001"
+    },
+    {
+     "study": "Li 2019 (intestine; probably Li N 2019 Nat Immunol fetal intestine memory CD4 T cells)",
+     "doi": "10.1038/s41590-018-0294-9"
+    },
+    {
+     "study": "Jaitin 2019 (omentum adipose)",
+     "doi": "10.1016/j.cell.2019.05.054"
+    },
+    {
+     "study": "Miller 2020 (trachea, lung)",
+     "doi": "10.1016/j.devcel.2020.01.033"
+    },
+    {
+     "study": "Stewart 2019 (kidney)",
+     "doi": "10.1126/science.aat5031"
+    },
+    {
+     "study": "Zhang 2018 (colon, blood)",
+     "doi": "10.1038/s41586-018-0694-x"
+    },
+    {
+     "study": "Vieira Braga 2019 (upper airway, lung)",
+     "doi": "10.1038/s41591-019-0468-5"
+    },
+    {
+     "study": "Smillie 2019 (colon)",
+     "doi": "10.1016/j.cell.2019.06.029"
+    },
+    {
+     "study": "Martin 2019 (intestine)",
+     "doi": "10.1016/j.cell.2019.08.008"
+    },
+    {
+     "study": "Szabo 2019 (lung-draining LN, lung, bone marrow, blood)",
+     "doi": "10.1038/s41467-019-12464-3"
+    },
+    {
+     "study": "Zheng 2017 (blood)",
+     "doi": "10.1038/ncomms14049"
+    },
+    {
+     "study": "Vento-Tormo 2018 (placenta, decidua, blood)",
+     "doi": "10.1038/s41586-018-0698-6"
+    },
+    {
+     "study": "James 2020 (mesenteric LN, colon)",
+     "doi": "10.1038/s41590-020-0602-z"
+    },
+    {
+     "study": "Popescu 2019 (fetal liver)",
+     "doi": "10.1038/s41586-019-1652-y"
+    },
+    {
+     "study": "Madissoon 2020 (oesophagus, spleen)",
+     "doi": "10.1186/s13059-019-1906-x"
+    },
+    {
+     "study": "Park 2020 (thymus)",
+     "doi": "10.1126/science.aay3224"
+    },
+    {
+     "study": "HCA Immune 2018 / Census of Immune Cells (bone marrow, cord blood)"
+    },
+    {
+     "study": "Dominguez Conde 2022 (new 16-tissue data from 12 organ donors, added to the reference)",
+     "doi": "10.1126/science.abl5197"
+    }
+   ],
+   "training_sources_note": "Fig. S2A of the Dominguez Conde 2022 Supplementary Materials (Europe PMC EMS144957 supplement) lists the 19 reference datasets / 20 tissues of the initial training set; the main text says the model was then updated with the authors' own immune data (101 types). models.json for v2 says '20 tissues of 18 studies', one fewer than the paper's 19; which study differs in v2 was not established (any subset of the 19 + Dominguez Conde 2022 contains none of the 24 sets). DOIs for Stewart, Vento-Tormo, Popescu, Park, Smillie, Martin, James, Jaitin, Vieira Braga, Madissoon, Björklund were checked against reference lists/Crossref; Miragaia, Miller, Zhang, Szabo, Zheng are from memory (unverified). Li 2019 is identified by author/year/tissue only."
+  },
+  "Human_Lung_Atlas": {
+   "version": "v2",
+   "date": "2023-05-17",
+   "source": "https://doi.org/10.1038/s41591-023-02327-2",
+   "details": "integrated Human Lung Cell Atlas (HLCA) of the healthy respiratory system",
+   "scope": "all",
+   "licence": "not stated: CellTypist publishes no licence for its model files (celltypist.org/models links the Wellcome Sanger Institute terms and asks users to cite Dominguez Conde 2022 and Xu 2023); celltypist code: MIT; training data: each study's own terms",
+   "training_sources": [
+    {
+     "study": "Vieira Braga 2019",
+     "doi": "10.1038/s41591-019-0468-5"
+    },
+    {
+     "study": "Travaglini 2020",
+     "doi": "10.1038/s41586-020-2922-4"
+    },
+    {
+     "study": "Deprez 2020",
+     "doi": "10.1164/rccm.201911-2199OC"
+    },
+    {
+     "study": "Habermann 2020 (pooled with unpublished Banovich/Kropski data)",
+     "doi": "10.1126/sciadv.aba1972"
+    },
+    {
+     "study": "Morse 2019",
+     "doi": "10.1183/13993003.02441-2018"
+    },
+    {
+     "study": "Madissoon 2020 (Genome Biol, cold preservation)",
+     "doi": "10.1186/s13059-019-1906-x"
+    },
+    {
+     "study": "Reyfman 2019",
+     "doi": "10.1164/rccm.201712-2410OC"
+    },
+    {
+     "study": "Goldfarbmuren 2020",
+     "doi": "10.1038/s41467-020-16239-z"
+    },
+    {
+     "study": "Bharat 2020",
+     "doi": "10.1126/scitranslmed.abe4282"
+    },
+    {
+     "study": "Natri 2023 (bioRxiv)"
+    },
+    {
+     "study": "Unpublished: Jain_Misharin_2021, Nawijn (pooled with Vieira Braga 2019), Banovich/Kropski (pooled with Habermann 2020)"
+    }
+   ],
+   "training_sources_note": "HLCA core = 14 datasets (11 published, 3 unpublished), refs 4-6 and 21-27 of Sikkema 2023 (Results and Methods, PMC10287567). The CellTypist model is the HLCA core (healthy only; 61 finest-level types = the model's 61 types). The 37 extension datasets mapped by scArches (including Lukassen 2020, ref 54, and Madissoon 2023, ref 40) are not part of the core."
+  },
+  "Cells_Lung_Airway": {
+   "version": "v4",
+   "date": "2022-09-26",
+   "source": "https://doi.org/10.1101/2021.11.26.470108",
+   "details": "scRNA-seq of five locations of the human lungs and airways",
+   "scope": "all",
+   "licence": "not stated: CellTypist publishes no licence for its model files (celltypist.org/models links the Wellcome Sanger Institute terms and asks users to cite Dominguez Conde 2022 and Xu 2023); celltypist code: MIT; training data: each study's own terms",
+   "training_sources": [
+    {
+     "study": "Madissoon 2023 (scRNA-seq of five locations of lungs and airways, generated in that study; ENA PRJEB52292)",
+     "doi": "10.1038/s41588-022-01243-4"
+    }
+   ],
+   "training_sources_note": "Single-study model per models.json source; Madissoon 2023 data availability lists only data generated in the study."
+  },
+  "Cells_Intestinal_Tract": {
+   "version": "v1",
+   "date": "2021-12-17",
+   "source": "https://doi.org/10.1038/s41586-021-03852-1",
+   "details": "intestinal cells from fetal, pediatric and adult human gut",
+   "scope": "all",
+   "licence": "not stated: CellTypist publishes no licence for its model files (celltypist.org/models links the Wellcome Sanger Institute terms and asks users to cite Dominguez Conde 2022 and Xu 2023); celltypist code: MIT; training data: each study's own terms",
+   "training_sources": [
+    {
+     "study": "Elmentaite 2021 (new fetal, paediatric and adult data; E-MTAB-9543/9536/9532/9533/10386)",
+     "doi": "10.1038/s41586-021-03852-1"
+    },
+    {
+     "study": "Elmentaite 2020 (Dev Cell, first-trimester fetal and paediatric Crohn's/healthy; E-MTAB-8901)",
+     "doi": "10.1016/j.devcel.2020.11.010"
+    }
+   ],
+   "training_sources_note": "Elmentaite 2021 Results/Extended Data Fig. 1b and Data availability (PMC8426186): atlas = data generated in the study plus the group's earlier Elmentaite 2020 data; no other study's data (e.g. James 2020, Fawkner-Corbett 2021, Smillie 2019) is listed as integrated."
+  },
+  "Human_Colorectal_Cancer": {
+   "version": "v1",
+   "date": "2024-04-26",
+   "source": "https://doi.org/10.1038/s41588-020-0636-z",
+   "details": "colon tissue of patients with colorectal cancer",
+   "scope": "all",
+   "licence": "not stated: CellTypist publishes no licence for its model files (celltypist.org/models links the Wellcome Sanger Institute terms and asks users to cite Dominguez Conde 2022 and Xu 2023); celltypist code: MIT; training data: each study's own terms",
+   "training_sources": [
+    {
+     "study": "Lee 2020 (SMC and KUL3 CRC cohorts)",
+     "doi": "10.1038/s41588-020-0636-z"
+    }
+   ],
+   "training_sources_note": "Single-study model per models.json source; the Lee 2020 paper itself was not opened (not in PMC)."
+  },
+  "Healthy_Adult_Heart": {
+   "version": "v1",
+   "date": "2023-02-27",
+   "source": "https://doi.org/10.1038/s41586-023-06311-1",
+   "details": "eight anatomical regions of the healthy adult human heart",
+   "scope": "all",
+   "licence": "not stated: CellTypist publishes no licence for its model files (celltypist.org/models links the Wellcome Sanger Institute terms and asks users to cite Dominguez Conde 2022 and Xu 2023); celltypist code: MIT; training data: each study's own terms",
+   "training_sources": [
+    {
+     "study": "Kanemaru 2023 (new data from 8 regions incl. SAN, AVN)",
+     "doi": "10.1038/s41586-023-06311-1"
+    },
+    {
+     "study": "Litviňuková 2020 (Heart Cell Atlas v1; HCA DCP ERP123138)",
+     "doi": "10.1038/s41586-020-2797-4"
+    }
+   ],
+   "training_sources_note": "Kanemaru 2023 (PMC10371870): 'We integrated previously published sc/snRNA-seq datasets [ref 2 = Litviňuková 2020]'; 'A CellTypist model trained on this atlas is available'. Kuppe 2022 (ref 5), Reichart 2022 and Chaffin 2022 are cited, not integrated."
+  },
+  "Adult_Human_Vascular": {
+   "version": "v1",
+   "date": "2024-12-19",
+   "source": "https://doi.org/10.1038/s41591-024-03376-x",
+   "details": "vascular populations combined from multiple adult human organs",
+   "scope": "vascular",
+   "licence": "not stated: CellTypist publishes no licence for its model files (celltypist.org/models links the Wellcome Sanger Institute terms and asks users to cite Dominguez Conde 2022 and Xu 2023); celltypist code: MIT; training data: each study's own terms",
+   "training_sources": [
+    {
+     "study": "Barnett 2024 (new data, ENA ERP165258)",
+     "doi": "10.1038/s41591-024-03376-x"
+    },
+    {
+     "study": "Litviňuková 2020 (heart)",
+     "doi": "10.1038/s41586-020-2797-4"
+    },
+    {
+     "study": "Madissoon 2023 (lung)",
+     "doi": "10.1038/s41588-022-01243-4"
+    },
+    {
+     "study": "Kedlian 2024 (skeletal muscle, E-MTAB-13874)",
+     "doi": "10.1038/s43587-024-00613-3"
+    },
+    {
+     "study": "Vento-Tormo 2018 (decidua)",
+     "doi": "10.1038/s41586-018-0698-6"
+    },
+    {
+     "study": "Garcia-Alonso 2021 (uterus, E-MTAB-10287)",
+     "doi": "10.1038/s41588-021-00972-2"
+    },
+    {
+     "study": "Elmentaite 2021 (gut)",
+     "doi": "10.1038/s41586-021-03852-1"
+    },
+    {
+     "study": "Stewart 2019 (kidney)",
+     "doi": "10.1126/science.aat5031"
+    },
+    {
+     "study": "Madissoon 2020 (lung/oesophagus/spleen, PRJEB31843)",
+     "doi": "10.1186/s13059-019-1906-x"
+    },
+    {
+     "study": "Brazovskaja 2021/2024 (liver; Nat Commun 2024)"
+    },
+    {
+     "study": "Winkler 2022 (brain vasculature, dbGaP phs002624)"
+    },
+    {
+     "study": "Dominguez Conde 2022 (E-MTAB-11536)",
+     "doi": "10.1126/science.abl5197"
+    },
+    {
+     "study": "Tabula Sapiens Consortium 2022 (GSE201333)",
+     "doi": "10.1126/science.abl4896"
+    }
+   ],
+   "training_sources_note": "From the scRNA-seq list in Barnett 2024's Data availability statement (PMC11645277); Supplementary Table 1 itself was not read. The snRNA-seq datasets of Supplementary Table 8 (Perez 2022, Lake 2021, Andrews 2022, Tosti 2021, Garcia 2022, Sun 2023, Yang 2022) were integrated afterwards and annotated WITH the CellTypist model for validation, so they are not training data."
+  },
+  "Developing_Human_Brain": {
+   "version": "v1",
+   "date": "2022-10-29",
+   "source": "https://doi.org/10.1126/science.adf1226",
+   "details": "first-trimester developing human brain",
+   "scope": "all",
+   "licence": "not stated: CellTypist publishes no licence for its model files (celltypist.org/models links the Wellcome Sanger Institute terms and asks users to cite Dominguez Conde 2022 and Xu 2023); celltypist code: MIT; training data: each study's own terms",
+   "training_sources": [
+    {
+     "study": "Braun 2023 (first-trimester brain, 5-14 pcw)",
+     "doi": "10.1126/science.adf1226"
+    }
+   ],
+   "training_sources_note": "Single-study model per models.json source."
+  },
+  "Healthy_Human_Liver": {
+   "version": "v1",
+   "date": "2023-09-14",
+   "source": "https://doi.org/10.1016/j.cell.2021.12.018",
+   "details": "scRNA-seq and snRNA-seq of the adult human liver",
+   "scope": "all",
+   "licence": "not stated: CellTypist publishes no licence for its model files (celltypist.org/models links the Wellcome Sanger Institute terms and asks users to cite Dominguez Conde 2022 and Xu 2023); celltypist code: MIT; training data: each study's own terms",
+   "training_sources": [
+    {
+     "study": "Guilliams 2022 (human liver scRNA-seq/CITE-seq and snRNA-seq, 19 patients)",
+     "doi": "10.1016/j.cell.2021.12.018"
+    }
+   ],
+   "training_sources_note": "Single-study model per models.json source; Guilliams 2022 (PMC8809252) analysed 19 patients by sc/snRNA-seq, the same 19-donor 'All cells from human liver dataset' that is on CELLxGENE."
+  },
+  "Adult_Human_Skin": {
+   "version": "v1",
+   "date": "2023-09-22",
+   "source": "https://doi.org/10.1126/science.aba6500",
+   "details": "healthy adult human skin",
+   "scope": "all",
+   "licence": "not stated: CellTypist publishes no licence for its model files (celltypist.org/models links the Wellcome Sanger Institute terms and asks users to cite Dominguez Conde 2022 and Xu 2023); celltypist code: MIT; training data: each study's own terms",
+   "training_sources": [
+    {
+     "study": "Reynolds 2021 (healthy adult skin)",
+     "doi": "10.1126/science.aba6500"
+    }
+   ],
+   "training_sources_note": "Single-study model per models.json source."
+  },
+  "Human_Endometrium_Atlas": {
+   "version": "v1",
+   "date": "2025-01-09",
+   "source": "https://doi.org/10.1038/s41588-024-01873-w",
+   "details": "endometrial cell types integrated from seven datasets",
+   "scope": "all",
+   "licence": "not stated: CellTypist publishes no licence for its model files (celltypist.org/models links the Wellcome Sanger Institute terms and asks users to cite Dominguez Conde 2022 and Xu 2023); celltypist code: MIT; training data: each study's own terms",
+   "training_sources": [
+    {
+     "study": "Mareckova 2024 (new 'Mareckova (cells)' anchor dataset)",
+     "doi": "10.1038/s41588-024-01873-w"
+    },
+    {
+     "study": "Wang 2020 (GSE111976)",
+     "doi": "10.1038/s41591-020-1040-z"
+    },
+    {
+     "study": "Garcia-Alonso 2021 (E-MTAB-10287, E-MTAB-9260)",
+     "doi": "10.1038/s41588-021-00972-2"
+    },
+    {
+     "study": "Tan 2022 (GSE179640)",
+     "doi": "10.1038/s41556-022-00961-5"
+    },
+    {
+     "study": "Lai 2022 (GSE183837)",
+     "doi": "10.7150/thno.74053"
+    },
+    {
+     "study": "Fonseca 2023 (GSE213216)",
+     "doi": "10.1038/s41588-022-01254-1"
+    },
+    {
+     "study": "Huang 2023 (GSE214411)",
+     "doi": "10.1093/cei/uxad029"
+    }
+   ],
+   "training_sources_note": "Mareckova 2024 Results/Methods (PMC11387200): HECA = six public scRNA-seq datasets + the new anchor dataset (seven datasets), matching models.json 'integrated from seven datasets'. The separate snRNA-seq dataset is not part of the HECA scRNA-seq reference."
+  },
+  "Human_AdultAged_Hippocampus": {
+   "version": "v1",
+   "date": "2023-07-16",
+   "source": "https://doi.org/10.1038/s41586-022-04912-w",
+   "details": "hippocampus of adult and aged humans",
+   "scope": "all",
+   "licence": "not stated: CellTypist publishes no licence for its model files (celltypist.org/models links the Wellcome Sanger Institute terms and asks users to cite Dominguez Conde 2022 and Xu 2023); celltypist code: MIT; training data: each study's own terms",
+   "training_sources": [
+    {
+     "study": "Zhou 2022 (snRNA-seq of postnatal hippocampus across lifespan; GEO GSE185553, GSE185277, GSE198323)",
+     "doi": "10.1038/s41586-022-04912-w"
+    }
+   ],
+   "training_sources_note": "Model built from the Zhou 2022 adult/aged hippocampus data per models.json. Zhou 2022 also re-analysed published datasets (Zhong 2020 prenatal; Habib 2017, Ayhan 2021, Franjic 2022 adult; Supplementary Table 3); whether any of these entered the CellTypist model was not established. Tran 2021 is not cited anywhere in Zhou 2022."
+  },
+  "Adult_Human_MTG": {
+   "version": "v1",
+   "date": "2024-09-05",
+   "source": "celltypes.brain-map.org/rnaseq",
+   "details": "cell types and subtypes (10x) of the adult human middle temporal gyrus",
+   "scope": "all",
+   "licence": "not stated: CellTypist publishes no licence for its model files (celltypist.org/models links the Wellcome Sanger Institute terms and asks users to cite Dominguez Conde 2022 and Xu 2023); celltypist code: MIT; training data: each study's own terms",
+   "training_sources": [
+    {
+     "study": "Allen Institute 'Human MTG 10x (SEA-AD)' reference: 166,868 nuclei from 5 neurotypical post-mortem donors, 127 supertypes"
+    }
+   ],
+   "training_sources_note": "models.json gives only celltypes.brain-map.org/rnaseq; the 127 types match the Allen 'Human MTG 10x (SEA-AD)' dataset's 127 supertypes (portal.brain-map.org), so that dataset is the likely source (described in the SEA-AD paper, Gabitto et al. 2024 Nat Neurosci; DOI not verified here). Only MTG nuclei generated by the Allen Institute."
+  },
+  "Adult_Human_PrefrontalCortex": {
+   "version": "v1",
+   "date": "2024-09-05",
+   "source": "https://doi.org/10.1126/science.abo7257",
+   "details": "adult human dorsolateral prefrontal cortex",
+   "scope": "all",
+   "licence": "not stated: CellTypist publishes no licence for its model files (celltypist.org/models links the Wellcome Sanger Institute terms and asks users to cite Dominguez Conde 2022 and Xu 2023); celltypist code: MIT; training data: each study's own terms",
+   "training_sources": [
+    {
+     "study": "Ma 2022 (human dorsolateral prefrontal cortex snRNA-seq, Sestan lab)",
+     "doi": "10.1126/science.abo7257"
+    }
+   ],
+   "training_sources_note": "Single-study model per models.json source."
+  },
+  "Pan_Fetal_Human": {
+   "version": "v2",
+   "date": "2022-04-23",
+   "source": "https://doi.org/10.1126/science.abo0510",
+   "details": "stromal and immune populations from the human fetus",
+   "scope": "all",
+   "licence": "not stated: CellTypist publishes no licence for its model files (celltypist.org/models links the Wellcome Sanger Institute terms and asks users to cite Dominguez Conde 2022 and Xu 2023); celltypist code: MIT; training data: each study's own terms",
+   "training_sources": [
+    {
+     "study": "Suo 2022 (new yolk sac, spleen, skin; E-MTAB-11343)",
+     "doi": "10.1126/science.abo0510"
+    },
+    {
+     "study": "Popescu 2019 (fetal liver)",
+     "doi": "10.1038/s41586-019-1652-y"
+    },
+    {
+     "study": "Stewart 2019 (fetal kidney)",
+     "doi": "10.1126/science.aat5031"
+    },
+    {
+     "study": "Park 2020 (thymus)",
+     "doi": "10.1126/science.aay3224"
+    },
+    {
+     "study": "Elmentaite 2020 (fetal gut, mesenteric LN)",
+     "doi": "10.1016/j.devcel.2020.11.010"
+    },
+    {
+     "study": "Reynolds 2021 (fetal skin)",
+     "doi": "10.1126/science.aba6500"
+    },
+    {
+     "study": "Jardine 2021 (fetal bone marrow)",
+     "doi": "10.1038/s41586-021-03929-x"
+    }
+   ],
+   "training_sources_note": "Suo 2022 (PMC7612819): new data integrated with 'publicly available cell atlases of six additional organs' refs 3,4,7,8,10,11."
+  },
+  "Fetal_Human_Retina": {
+   "version": "v1",
+   "date": "2023-09-17",
+   "source": "https://doi.org/10.1371/journal.pbio.3000365",
+   "details": "human fetal neural retina and retinal pigment epithelium",
+   "scope": "all",
+   "licence": "not stated: CellTypist publishes no licence for its model files (celltypist.org/models links the Wellcome Sanger Institute terms and asks users to cite Dominguez Conde 2022 and Xu 2023); celltypist code: MIT; training data: each study's own terms",
+   "training_sources": [
+    {
+     "study": "Hu 2019 (fetal neural retina and RPE)",
+     "doi": "10.1371/journal.pbio.3000365"
+    }
+   ],
+   "training_sources_note": "Single-study model per models.json source."
+  },
+  "Adult_Human_PancreaticIslet": {
+   "version": "v1",
+   "date": "2023-09-15",
+   "source": "https://doi.org/10.1016/j.molmet.2022.101595",
+   "details": "pancreatic islets of healthy adult humans",
+   "scope": "all",
+   "licence": "not stated: CellTypist publishes no licence for its model files (celltypist.org/models links the Wellcome Sanger Institute terms and asks users to cite Dominguez Conde 2022 and Xu 2023); celltypist code: MIT; training data: each study's own terms",
+   "training_sources": [],
+   "training_sources_note": "not researched"
+  }
+ }
+}

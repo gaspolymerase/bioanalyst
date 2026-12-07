@@ -1,0 +1,7 @@
+# BenchAnalyst's vLLM flags (the same as deploy/ca5090/serve.sh used on the RTX 5090, eval-v1.1 runs), for vLLM 0.31.0 on
+# one RTX PRO 4500 (32 GB). The course's serve.sh sets the model, --served-model-name (cs2680-model), --host, --port
+# (30000) and --api-key itself.
+--max-model-len 131072 --gpu-memory-utilization 0.90 --kv-cache-dtype fp8 --mamba-ssm-cache-dtype bfloat16
+--enable-prefix-caching --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder
+# the 4500 fits about 210 Mamba state blocks; vLLM's default of 256 sequences refuses to start (basic-vllm-flags.txt)
+--max-num-seqs 32

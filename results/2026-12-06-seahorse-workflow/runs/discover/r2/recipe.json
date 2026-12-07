@@ -1,0 +1,506 @@
+{
+ "flow": null,
+ "plates": {},
+ "excluded": {},
+ "assays": {},
+ "conditions": {
+  "B02": {
+   "group": "Vehicle"
+  },
+  "B03": {
+   "group": "Vehicle"
+  },
+  "B04": {
+   "group": "Vehicle"
+  },
+  "B05": {
+   "group": "Vehicle"
+  },
+  "B06": {
+   "group": "Vehicle"
+  },
+  "B07": {
+   "group": "Vehicle"
+  },
+  "C02": {
+   "group": "Metformin"
+  },
+  "C03": {
+   "group": "Metformin"
+  },
+  "C04": {
+   "group": "Metformin"
+  },
+  "C05": {
+   "group": "Metformin"
+  },
+  "C06": {
+   "group": "Metformin"
+  },
+  "C07": {
+   "group": "Metformin"
+  },
+  "D02": {
+   "group": "BAM15"
+  },
+  "D03": {
+   "group": "BAM15"
+  },
+  "D04": {
+   "group": "BAM15"
+  },
+  "D05": {
+   "group": "BAM15"
+  },
+  "D06": {
+   "group": "BAM15"
+  },
+  "D07": {
+   "group": "BAM15"
+  }
+ },
+ "custom_steps": [
+  {
+   "op": "custom_step",
+   "name": "explore",
+   "purpose": "Inspect the full Seahorse export: measurement numbers, groups, and the rows after measurement 8 (which were cut off in the preview).",
+   "inputs": [
+    {
+     "name": "seahorse_mito_stress.csv",
+     "source": "data",
+     "sha256": "034a7b4d37f825e58820d25637ed0fdbf50c1d7c96740e65cd7d02e3c47a245e"
+    }
+   ],
+   "custom": {
+    "code": "df = read_table(\"seahorse_mito_stress.csv\")\nresults['n_rows'] = len(df)\nresults['measurements'] = \", \".join(str(m) for m in sorted(df['Measurement'].unique()))\nresults['groups'] = \"; \".join(f\"{g}: {sorted(ws)}\" for g, ws in df.groupby('Group')['Well'].unique().items())\npiv = df.pivot_table(index='Measurement', columns='Group', values='OCR', aggfunc='mean')\nresults['ocr_table'] = piv.round(2).to_string()\ntail = df[(df['Measurement'] >= 9) & (df['Group'] != 'Background')]\nresults['tail_text'] = tail.to_string()",
+    "sha256": "40229f26bc5d062ca779729c7169f9241a35c253897d38f093aff7bd38dc63e0"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/explore/n_rows",
+    "custom/explore/measurements",
+    "custom/explore/groups",
+    "custom/explore/ocr_table",
+    "custom/explore/tail_text"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.97
+  },
+  {
+   "op": "custom_step",
+   "name": "explore2",
+   "purpose": "Show every well's OCR trace and each well's response to the three injections, to find non-responding wells.",
+   "inputs": [
+    {
+     "name": "seahorse_mito_stress.csv",
+     "source": "data",
+     "sha256": "034a7b4d37f825e58820d25637ed0fdbf50c1d7c96740e65cd7d02e3c47a245e"
+    }
+   ],
+   "custom": {
+    "code": "df = read_table(\"seahorse_mito_stress.csv\")\ncells = df[df['Group'] != 'Background']\nmat = cells.pivot_table(index='Well', columns='Measurement', values='OCR')\nresults['ocr_matrix'] = mat.round(1).to_string()\n# per-well response to each injection, relative to group median\nresp = pd.DataFrame(index=mat.index)\ngrp = cells.groupby('Well')['Group'].first()\nresp['Group'] = grp\nresp['oligo_drop'] = mat[1:3].mean(axis=1) - mat[4:6].mean(axis=1)\nresp['fccp_rise'] = mat[7:9].mean(axis=1) - mat[4:6].mean(axis=1)\nresp['rotaa_drop'] = mat[7:9].mean(axis=1) - mat[10:12].mean(axis=1)\nresults['responses'] = resp.round(1).to_string()\n# group medians of responses\nmed = resp.groupby('Group')[['oligo_drop','fccp_rise','rotaa_drop']].median()\nresults['group_median_responses'] = med.round(1).to_string()\n# ratio of each well's response to its group median\nfor col in ['oligo_drop','fccp_rise','rotaa_drop']:\n    ratio = resp[col] / med.loc[resp['Group'], col]\n    bad = ratio[(ratio < 0.5) | (ratio > 2.0)]\n    results[f'ratio_outliers_{col}'] = bad.round(2).to_dict() if len(bad) else \"none\"",
+    "sha256": "dba4140b78008c19955afc8314524b627f06b52e8ff906be1c044afd3b4ca0be"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/explore2/ocr_matrix",
+    "custom/explore2/responses",
+    "custom/explore2/group_median_responses",
+    "custom/explore2/ratio_outliers_oligo_drop",
+    "custom/explore2/ratio_outliers_fccp_rise",
+    "custom/explore2/ratio_outliers_rotaa_drop"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.98
+  },
+  {
+   "op": "custom_step",
+   "name": "explore3",
+   "purpose": "Per-well injection responses (oligo drop, FCCP rise, rotenone/antimycin drop) vs group medians, to flag non-responding wells.",
+   "inputs": [
+    {
+     "name": "seahorse_mito_stress.csv",
+     "source": "data",
+     "sha256": "034a7b4d37f825e58820d25637ed0fdbf50c1d7c96740e65cd7d02e3c47a245e"
+    }
+   ],
+   "custom": {
+    "code": "df = read_table(\"seahorse_mito_stress.csv\")\ncells = df[df['Group'] != 'Background'].copy()\nmat = cells.pivot_table(index='Well', columns='Measurement', values='OCR')\ngrp = cells.groupby('Well')['Group'].first()\n\ndef phase(w, a, b):\n    return mat.loc[w, [a, b]].mean()\n\nrows = {}\nfor w in mat.index:\n    basal = phase(w, 1, 3)\n    oligo = phase(w, 4, 6)\n    fccp = phase(w, 7, 9)\n    rot = phase(w, 10, 12)\n    rows[w] = dict(basal=basal, oligo=oligo, fccp=fccp, rot=rot,\n                   oligo_drop=basal - oligo, fccp_rise=fccp - oligo, rot_drop=fccp - rot)\nr = pd.DataFrame(rows).T\nr['Group'] = grp\n\n# per-group medians of the responses\nmed = r.groupby('Group')[['oligo_drop','fccp_rise','rot_drop']].median()\nr['oligo_ratio'] = r['oligo_drop'] / r['Group'].map(med['oligo_drop'])\nr['fccp_ratio'] = r['fccp_rise'] / r['Group'].map(med['fccp_rise'])\nr['rot_ratio'] = r['rot_drop'] / r['Group'].map(med['rot_drop'])\nresults['per_well'] = r.round(2).to_string()\n\nflagged = r[(r['oligo_ratio'] < 0.5) | (r['fccp_ratio'] < 0.5) | (r['rot_ratio'] < 0.5)]\nresults['flagged'] = flagged[['Group','oligo_ratio','fccp_ratio','rot_ratio']].round(2).to_dict('index')",
+    "sha256": "a8990950175ee940d99146c7819f615b7657d1c971579d9309b66f075e84f76f"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/explore3/flagged/B05/oligo_ratio",
+    "custom/explore3/flagged/B05/fccp_ratio",
+    "custom/explore3/flagged/B05/rot_ratio",
+    "custom/explore3/per_well",
+    "custom/explore3/flagged/B05/Group"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.96
+  },
+  {
+   "op": "custom_step",
+   "name": "mito_params",
+   "purpose": "Compute the standard Seahorse Mito Stress Test parameters per well (non-mito OCR, basal, ATP-linked, proton leak, maximal, spare capacity) excluding the flagged non-responding well B05, and group means.",
+   "inputs": [
+    {
+     "name": "seahorse_mito_stress.csv",
+     "source": "data",
+     "sha256": "034a7b4d37f825e58820d25637ed0fdbf50c1d7c96740e65cd7d02e3c47a245e"
+    }
+   ],
+   "custom": {
+    "code": "df = read_table(\"seahorse_mito_stress.csv\")\ncells = df[df['Group'] != 'Background'].copy()\nmat = cells.pivot_table(index='Well', columns='Measurement', values='OCR')\ngrp = cells.groupby('Well')['Group'].first()\n\ndef phase(w, a, b):\n    return mat.loc[w, [a, b]].mean()\n\nFLAG = {'B05'}  # no FCCP response (fccp_ratio ~ 0)\nparams = {}\nfor w in mat.index:\n    if w in FLAG:\n        continue\n    basal = phase(w, 1, 3)\n    oligo = phase(w, 4, 6)\n    fccp = phase(w, 7, 9)\n    rot = phase(w, 10, 12)\n    params[w] = dict(non_mito=rot, basal=basal,\n                     atp_linked=basal - oligo, proton_leak=oligo - rot,\n                     maximal=fccp, spare=fccp - basal)\np = pd.DataFrame(params).T\np['Group'] = grp\nresults['per_well_params'] = p.round(1).to_string()\n\ng = p.groupby('Group')[['non_mito','basal','atp_linked','proton_leak','maximal','spare']].mean()\ng['spare_pct'] = 100 * p.groupby('Group').apply(lambda d: (d['spare'] / d['basal']).mean(), include_groups=False)\nresults['group_means'] = g.round(1).to_string()\nresults['group_means_dict'] = g.round(1).to_dict()\n\n# per-well spare % for stats\nspare_pct = (p['spare'] / p['basal'] * 100)\nresults['spare_pct_per_well'] = spare_pct.round(1).to_dict()\nresults['n_per_group'] = p.groupby('Group').size().to_dict()",
+    "sha256": "34030210047a46d6126eaff9e8cf04b17134f561bb9a11500155538931e63fa0"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/mito_params/group_means_dict/non_mito/BAM15",
+    "custom/mito_params/group_means_dict/non_mito/Metformin",
+    "custom/mito_params/group_means_dict/non_mito/Vehicle",
+    "custom/mito_params/group_means_dict/basal/BAM15",
+    "custom/mito_params/group_means_dict/basal/Metformin",
+    "custom/mito_params/group_means_dict/basal/Vehicle",
+    "custom/mito_params/group_means_dict/atp_linked/BAM15",
+    "custom/mito_params/group_means_dict/atp_linked/Metformin",
+    "custom/mito_params/group_means_dict/atp_linked/Vehicle",
+    "custom/mito_params/group_means_dict/proton_leak/BAM15",
+    "custom/mito_params/group_means_dict/proton_leak/Metformin",
+    "custom/mito_params/group_means_dict/proton_leak/Vehicle",
+    "custom/mito_params/group_means_dict/maximal/BAM15",
+    "custom/mito_params/group_means_dict/maximal/Metformin",
+    "custom/mito_params/group_means_dict/maximal/Vehicle",
+    "custom/mito_params/group_means_dict/spare/BAM15",
+    "custom/mito_params/group_means_dict/spare/Metformin",
+    "custom/mito_params/group_means_dict/spare/Vehicle",
+    "custom/mito_params/group_means_dict/spare_pct/BAM15",
+    "custom/mito_params/group_means_dict/spare_pct/Metformin",
+    "custom/mito_params/group_means_dict/spare_pct/Vehicle",
+    "custom/mito_params/spare_pct_per_well/B02",
+    "custom/mito_params/spare_pct_per_well/B03",
+    "custom/mito_params/spare_pct_per_well/B04",
+    "custom/mito_params/spare_pct_per_well/B06",
+    "custom/mito_params/spare_pct_per_well/B07",
+    "custom/mito_params/spare_pct_per_well/C02",
+    "custom/mito_params/spare_pct_per_well/C03",
+    "custom/mito_params/spare_pct_per_well/C04",
+    "custom/mito_params/spare_pct_per_well/C05",
+    "custom/mito_params/spare_pct_per_well/C06",
+    "custom/mito_params/spare_pct_per_well/C07",
+    "custom/mito_params/spare_pct_per_well/D02",
+    "custom/mito_params/spare_pct_per_well/D03",
+    "custom/mito_params/spare_pct_per_well/D04",
+    "custom/mito_params/spare_pct_per_well/D05",
+    "custom/mito_params/spare_pct_per_well/D06",
+    "custom/mito_params/spare_pct_per_well/D07",
+    "custom/mito_params/n_per_group/BAM15",
+    "custom/mito_params/n_per_group/Metformin",
+    "custom/mito_params/n_per_group/Vehicle",
+    "custom/mito_params/per_well_params",
+    "custom/mito_params/group_means"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.95
+  },
+  {
+   "op": "custom_step",
+   "name": "mito_params_g",
+   "purpose": "Store the Mito Stress Test parameters as one value per group (mean over responding wells) so compare_groups can test spare capacity between groups; B05 excluded (no FCCP response).",
+   "inputs": [
+    {
+     "name": "seahorse_mito_stress.csv",
+     "source": "data",
+     "sha256": "034a7b4d37f825e58820d25637ed0fdbf50c1d7c96740e65cd7d02e3c47a245e"
+    }
+   ],
+   "custom": {
+    "code": "df = read_table(\"seahorse_mito_stress.csv\")\ncells = df[df['Group'] != 'Background'].copy()\nmat = cells.pivot_table(index='Well', columns='Measurement', values='OCR')\ngrp = cells.groupby('Well')['Group'].first()\nFLAG = {'B05'}\nrows = {}\nfor w in mat.index:\n    if w in FLAG:\n        continue\n    basal = mat.loc[w, [1, 2, 3]].mean()\n    oligo = mat.loc[w, [4, 5, 6]].mean()\n    fccp = mat.loc[w, [7, 8, 9]].mean()\n    rot = mat.loc[w, [10, 11, 12]].mean()\n    rows[w] = dict(non_mito=rot, basal=basal, atp_linked=basal - oligo,\n                   proton_leak=oligo - rot, maximal=fccp, spare=fccp - basal,\n                   spare_pct=100 * (fccp - basal) / basal)\np = pd.DataFrame(rows).T\np['Group'] = grp\n# one value per group per parameter (mean over wells), stored as custom/mito_params_g/<param>/<group>\ng = p.groupby('Group').mean(numeric_only=True)\nfor param in g.columns:\n    for group, val in g[param].items():\n        results[f\"{param}__{group}\"] = round(float(val), 1)\nresults['per_well'] = p.round(1).to_dict('index')",
+    "sha256": "9c44cce2f82d9a36c4739ff839fc2d887e0a2e52925860e28fd108a52888aabf"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/mito_params_g/non_mito__BAM15",
+    "custom/mito_params_g/non_mito__Metformin",
+    "custom/mito_params_g/non_mito__Vehicle",
+    "custom/mito_params_g/basal__BAM15",
+    "custom/mito_params_g/basal__Metformin",
+    "custom/mito_params_g/basal__Vehicle",
+    "custom/mito_params_g/atp_linked__BAM15",
+    "custom/mito_params_g/atp_linked__Metformin",
+    "custom/mito_params_g/atp_linked__Vehicle",
+    "custom/mito_params_g/proton_leak__BAM15",
+    "custom/mito_params_g/proton_leak__Metformin",
+    "custom/mito_params_g/proton_leak__Vehicle",
+    "custom/mito_params_g/maximal__BAM15",
+    "custom/mito_params_g/maximal__Metformin",
+    "custom/mito_params_g/maximal__Vehicle",
+    "custom/mito_params_g/spare__BAM15",
+    "custom/mito_params_g/spare__Metformin",
+    "custom/mito_params_g/spare__Vehicle",
+    "custom/mito_params_g/spare_pct__BAM15",
+    "custom/mito_params_g/spare_pct__Metformin",
+    "custom/mito_params_g/spare_pct__Vehicle",
+    "custom/mito_params_g/per_well/B02/non_mito",
+    "custom/mito_params_g/per_well/B02/basal",
+    "custom/mito_params_g/per_well/B02/atp_linked",
+    "custom/mito_params_g/per_well/B02/proton_leak",
+    "custom/mito_params_g/per_well/B02/maximal",
+    "custom/mito_params_g/per_well/B02/spare",
+    "custom/mito_params_g/per_well/B02/spare_pct",
+    "custom/mito_params_g/per_well/B03/non_mito",
+    "custom/mito_params_g/per_well/B03/basal",
+    "custom/mito_params_g/per_well/B03/atp_linked",
+    "custom/mito_params_g/per_well/B03/proton_leak",
+    "custom/mito_params_g/per_well/B03/maximal",
+    "custom/mito_params_g/per_well/B03/spare",
+    "custom/mito_params_g/per_well/B03/spare_pct",
+    "custom/mito_params_g/per_well/B04/non_mito",
+    "custom/mito_params_g/per_well/B04/basal",
+    "custom/mito_params_g/per_well/B04/atp_linked",
+    "custom/mito_params_g/per_well/B04/proton_leak",
+    "custom/mito_params_g/per_well/B04/maximal",
+    "custom/mito_params_g/per_well/B04/spare",
+    "custom/mito_params_g/per_well/B04/spare_pct",
+    "custom/mito_params_g/per_well/B06/non_mito",
+    "custom/mito_params_g/per_well/B06/basal",
+    "custom/mito_params_g/per_well/B06/atp_linked",
+    "custom/mito_params_g/per_well/B06/proton_leak",
+    "custom/mito_params_g/per_well/B06/maximal",
+    "custom/mito_params_g/per_well/B06/spare",
+    "custom/mito_params_g/per_well/B06/spare_pct",
+    "custom/mito_params_g/per_well/B07/non_mito",
+    "custom/mito_params_g/per_well/B07/basal",
+    "custom/mito_params_g/per_well/B07/atp_linked",
+    "custom/mito_params_g/per_well/B07/proton_leak",
+    "custom/mito_params_g/per_well/B07/maximal",
+    "custom/mito_params_g/per_well/B07/spare",
+    "custom/mito_params_g/per_well/B07/spare_pct",
+    "custom/mito_params_g/per_well/C02/non_mito",
+    "custom/mito_params_g/per_well/C02/basal",
+    "custom/mito_params_g/per_well/C02/atp_linked",
+    "custom/mito_params_g/per_well/C02/proton_leak",
+    "custom/mito_params_g/per_well/C02/maximal",
+    "custom/mito_params_g/per_well/C02/spare",
+    "custom/mito_params_g/per_well/C02/spare_pct",
+    "custom/mito_params_g/per_well/C03/non_mito",
+    "custom/mito_params_g/per_well/C03/basal",
+    "custom/mito_params_g/per_well/C03/atp_linked",
+    "custom/mito_params_g/per_well/C03/proton_leak",
+    "custom/mito_params_g/per_well/C03/maximal",
+    "custom/mito_params_g/per_well/C03/spare",
+    "custom/mito_params_g/per_well/C03/spare_pct",
+    "custom/mito_params_g/per_well/C04/non_mito",
+    "custom/mito_params_g/per_well/C04/basal",
+    "custom/mito_params_g/per_well/C04/atp_linked",
+    "custom/mito_params_g/per_well/C04/proton_leak",
+    "custom/mito_params_g/per_well/C04/maximal",
+    "custom/mito_params_g/per_well/C04/spare",
+    "custom/mito_params_g/per_well/C04/spare_pct",
+    "custom/mito_params_g/per_well/C05/non_mito",
+    "custom/mito_params_g/per_well/C05/basal",
+    "custom/mito_params_g/per_well/C05/atp_linked",
+    "custom/mito_params_g/per_well/C05/proton_leak",
+    "custom/mito_params_g/per_well/C05/maximal",
+    "custom/mito_params_g/per_well/C05/spare",
+    "custom/mito_params_g/per_well/C05/spare_pct",
+    "custom/mito_params_g/per_well/C06/non_mito",
+    "custom/mito_params_g/per_well/C06/basal",
+    "custom/mito_params_g/per_well/C06/atp_linked",
+    "custom/mito_params_g/per_well/C06/proton_leak",
+    "custom/mito_params_g/per_well/C06/maximal",
+    "custom/mito_params_g/per_well/C06/spare",
+    "custom/mito_params_g/per_well/C06/spare_pct",
+    "custom/mito_params_g/per_well/C07/non_mito",
+    "custom/mito_params_g/per_well/C07/basal",
+    "custom/mito_params_g/per_well/C07/atp_linked",
+    "custom/mito_params_g/per_well/C07/proton_leak",
+    "custom/mito_params_g/per_well/C07/maximal",
+    "custom/mito_params_g/per_well/C07/spare",
+    "custom/mito_params_g/per_well/C07/spare_pct",
+    "custom/mito_params_g/per_well/D02/non_mito",
+    "custom/mito_params_g/per_well/D02/basal",
+    "custom/mito_params_g/per_well/D02/atp_linked",
+    "custom/mito_params_g/per_well/D02/proton_leak",
+    "custom/mito_params_g/per_well/D02/maximal",
+    "custom/mito_params_g/per_well/D02/spare",
+    "custom/mito_params_g/per_well/D02/spare_pct",
+    "custom/mito_params_g/per_well/D03/non_mito",
+    "custom/mito_params_g/per_well/D03/basal",
+    "custom/mito_params_g/per_well/D03/atp_linked",
+    "custom/mito_params_g/per_well/D03/proton_leak",
+    "custom/mito_params_g/per_well/D03/maximal",
+    "custom/mito_params_g/per_well/D03/spare",
+    "custom/mito_params_g/per_well/D03/spare_pct",
+    "custom/mito_params_g/per_well/D04/non_mito",
+    "custom/mito_params_g/per_well/D04/basal",
+    "custom/mito_params_g/per_well/D04/atp_linked",
+    "custom/mito_params_g/per_well/D04/proton_leak",
+    "custom/mito_params_g/per_well/D04/maximal",
+    "custom/mito_params_g/per_well/D04/spare",
+    "custom/mito_params_g/per_well/D04/spare_pct",
+    "custom/mito_params_g/per_well/D05/non_mito",
+    "custom/mito_params_g/per_well/D05/basal",
+    "custom/mito_params_g/per_well/D05/atp_linked",
+    "custom/mito_params_g/per_well/D05/proton_leak",
+    "custom/mito_params_g/per_well/D05/maximal",
+    "custom/mito_params_g/per_well/D05/spare",
+    "custom/mito_params_g/per_well/D05/spare_pct",
+    "custom/mito_params_g/per_well/D06/non_mito",
+    "custom/mito_params_g/per_well/D06/basal",
+    "custom/mito_params_g/per_well/D06/atp_linked",
+    "custom/mito_params_g/per_well/D06/proton_leak",
+    "custom/mito_params_g/per_well/D06/maximal",
+    "custom/mito_params_g/per_well/D06/spare",
+    "custom/mito_params_g/per_well/D06/spare_pct",
+    "custom/mito_params_g/per_well/D07/non_mito",
+    "custom/mito_params_g/per_well/D07/basal",
+    "custom/mito_params_g/per_well/D07/atp_linked",
+    "custom/mito_params_g/per_well/D07/proton_leak",
+    "custom/mito_params_g/per_well/D07/maximal",
+    "custom/mito_params_g/per_well/D07/spare",
+    "custom/mito_params_g/per_well/D07/spare_pct",
+    "custom/mito_params_g/per_well/B02/Group",
+    "custom/mito_params_g/per_well/B03/Group",
+    "custom/mito_params_g/per_well/B04/Group",
+    "custom/mito_params_g/per_well/B06/Group",
+    "custom/mito_params_g/per_well/B07/Group",
+    "custom/mito_params_g/per_well/C02/Group",
+    "custom/mito_params_g/per_well/C03/Group",
+    "custom/mito_params_g/per_well/C04/Group",
+    "custom/mito_params_g/per_well/C05/Group",
+    "custom/mito_params_g/per_well/C06/Group",
+    "custom/mito_params_g/per_well/C07/Group",
+    "custom/mito_params_g/per_well/D02/Group",
+    "custom/mito_params_g/per_well/D03/Group",
+    "custom/mito_params_g/per_well/D04/Group",
+    "custom/mito_params_g/per_well/D05/Group",
+    "custom/mito_params_g/per_well/D06/Group",
+    "custom/mito_params_g/per_well/D07/Group"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 1.02
+  },
+  {
+   "op": "custom_step",
+   "name": "spare_per_well",
+   "purpose": "Store spare respiratory capacity (pmol/min and % of basal) per responding well so compare_groups can test it between groups; B05 excluded (no FCCP response).",
+   "inputs": [
+    {
+     "name": "seahorse_mito_stress.csv",
+     "source": "data",
+     "sha256": "034a7b4d37f825e58820d25637ed0fdbf50c1d7c96740e65cd7d02e3c47a245e"
+    }
+   ],
+   "custom": {
+    "code": "df = read_table(\"seahorse_mito_stress.csv\")\ncells = df[df['Group'] != 'Background'].copy()\nmat = cells.pivot_table(index='Well', columns='Measurement', values='OCR')\ngrp = cells.groupby('Well')['Group'].first()\nFLAG = {'B05'}\nspare, spare_pct = {}, {}\nfor w in mat.index:\n    if w in FLAG:\n        continue\n    basal = mat.loc[w, [1, 2, 3]].mean()\n    fccp = mat.loc[w, [7, 8, 9]].mean()\n    spare[w] = round(float(fccp - basal), 1)\n    spare_pct[w] = round(float(100 * (fccp - basal) / basal), 1)\nresults['spare'] = spare\nresults['spare_pct'] = spare_pct",
+    "sha256": "c88d9265e98edb42a587ad77d4a40704f34879b97d1839df493bce9b5e8ba45e"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/spare_per_well/spare/B02",
+    "custom/spare_per_well/spare/B03",
+    "custom/spare_per_well/spare/B04",
+    "custom/spare_per_well/spare/B06",
+    "custom/spare_per_well/spare/B07",
+    "custom/spare_per_well/spare/C02",
+    "custom/spare_per_well/spare/C03",
+    "custom/spare_per_well/spare/C04",
+    "custom/spare_per_well/spare/C05",
+    "custom/spare_per_well/spare/C06",
+    "custom/spare_per_well/spare/C07",
+    "custom/spare_per_well/spare/D02",
+    "custom/spare_per_well/spare/D03",
+    "custom/spare_per_well/spare/D04",
+    "custom/spare_per_well/spare/D05",
+    "custom/spare_per_well/spare/D06",
+    "custom/spare_per_well/spare/D07",
+    "custom/spare_per_well/spare_pct/B02",
+    "custom/spare_per_well/spare_pct/B03",
+    "custom/spare_per_well/spare_pct/B04",
+    "custom/spare_per_well/spare_pct/B06",
+    "custom/spare_per_well/spare_pct/B07",
+    "custom/spare_per_well/spare_pct/C02",
+    "custom/spare_per_well/spare_pct/C03",
+    "custom/spare_per_well/spare_pct/C04",
+    "custom/spare_per_well/spare_pct/C05",
+    "custom/spare_per_well/spare_pct/C06",
+    "custom/spare_per_well/spare_pct/C07",
+    "custom/spare_per_well/spare_pct/D02",
+    "custom/spare_per_well/spare_pct/D03",
+    "custom/spare_per_well/spare_pct/D04",
+    "custom/spare_per_well/spare_pct/D05",
+    "custom/spare_per_well/spare_pct/D06",
+    "custom/spare_per_well/spare_pct/D07"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.95
+  }
+ ]
+}

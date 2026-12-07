@@ -1,0 +1,52 @@
+{
+ "estimate_vs_published": {
+  "fkhr-gfp": {
+   "pearson_r": 0.5914986602593151,
+   "corner_to_centre_estimate": 0.8887718915939331,
+   "corner_to_centre_published": 0.9362888336181641
+  },
+  "draq5": {
+   "pearson_r": 0.8909248890870517,
+   "corner_to_centre_estimate": 0.8185501098632812,
+   "corner_to_centre_published": 0.8858747482299805
+  }
+ },
+ "estimated_flatfield": {
+  "batch": "all",
+  "images": 96,
+  "modality": "fluorescence",
+  "applied": true,
+  "illumination_range_pct_before_median": 48.1,
+  "uneven_images": 96,
+  "channels": {
+   "fkhr-gfp": {
+    "n_images": 96,
+    "method": "polynomial",
+    "sigma_px": 32.0,
+    "work_scale": 3,
+    "range_pct": 26.4,
+    "min": 0.82,
+    "max": 1.115,
+    "corner_to_centre": 0.889,
+    "dark": 0.0
+   },
+   "draq5": {
+    "n_images": 96,
+    "method": "polynomial",
+    "sigma_px": 32.0,
+    "work_scale": 3,
+    "range_pct": 39.9,
+    "min": 0.675,
+    "max": 1.122,
+    "corner_to_centre": 0.819,
+    "dark": 0.0
+   }
+  },
+  "illumination_range_pct_after_median": 48.4,
+  "ids": {
+   "range_pct": "ihc/flatfield/all/<channel>/range_pct",
+   "field": "ihc/flatfield/all/<channel>/field",
+   "per_image_after": "ihc/<image>/qc/illumination_range_pct_corrected"
+  }
+ }
+}

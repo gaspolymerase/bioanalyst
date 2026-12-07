@@ -1,0 +1,199 @@
+{
+ "livak_ct1": {
+  "method": "livak",
+  "kidney_ddct": -2.495000000000001,
+  "published_ddct": -2.5,
+  "kidney_fold_change": 5.6372830205680815,
+  "published_fold_change": 5.6,
+  "rel_error": 0.006657682244300332,
+  "range_from_replicate_sd": [
+   5.276399055034911,
+   6.022849963112755
+  ],
+  "published_range": [
+   5.3,
+   6.0
+  ],
+  "replicates": [
+   {
+    "sample": "Brain",
+    "target": "GAPDH",
+    "ct_mean": 23.625,
+    "ct_sd": 0.091,
+    "n_used": 6,
+    "status": "ok"
+   },
+   {
+    "sample": "Brain",
+    "target": "c-myc",
+    "ct_mean": 30.485,
+    "ct_sd": 0.148,
+    "n_used": 6,
+    "status": "ok"
+   },
+   {
+    "sample": "Kidney",
+    "target": "GAPDH",
+    "ct_mean": 22.66,
+    "ct_sd": 0.078,
+    "n_used": 6,
+    "status": "ok"
+   },
+   {
+    "sample": "Kidney",
+    "target": "c-myc",
+    "ct_mean": 27.025,
+    "ct_sd": 0.055,
+    "n_used": 6,
+    "status": "ok"
+   }
+  ],
+  "findings": []
+ },
+ "livak_ct2": {
+  "method": "livak",
+  "kidney_ddct": -2.530000000000001,
+  "published_ddct": -2.53,
+  "kidney_fold_change": 5.775716782089989,
+  "published_fold_change": 5.77,
+  "rel_error": 0.000990776792025947,
+  "range_from_replicate_sd": [
+   5.211093585324053,
+   6.401517032982148
+  ],
+  "published_range": [
+   5.23,
+   6.37
+  ],
+  "replicates": [
+   {
+    "sample": "Brain",
+    "target": "GAPDH",
+    "ct_mean": 25.23,
+    "ct_sd": 0.094,
+    "n_used": 6,
+    "status": "ok"
+   },
+   {
+    "sample": "Brain",
+    "target": "c-myc",
+    "ct_mean": 32.227,
+    "ct_sd": 0.144,
+    "n_used": 6,
+    "status": "ok"
+   },
+   {
+    "sample": "Kidney",
+    "target": "GAPDH",
+    "ct_mean": 24.283,
+    "ct_sd": 0.059,
+    "n_used": 6,
+    "status": "ok"
+   },
+   {
+    "sample": "Kidney",
+    "target": "c-myc",
+    "ct_mean": 28.75,
+    "ct_sd": 0.136,
+    "n_used": 6,
+    "status": "ok"
+   }
+  ],
+  "findings": []
+ },
+ "livak_dilution_table": {
+  "curves": {
+   "GAPDH": {
+    "slope": -3.4338,
+    "intercept": 22.6934,
+    "r2": 0.9993,
+    "efficiency_pct": 95.5352
+   },
+   "c-myc": {
+    "slope": -3.3867,
+    "intercept": 25.7105,
+    "r2": 0.9991,
+    "efficiency_pct": 97.3681
+   }
+  },
+  "dct_slope": 0.047100000000000364,
+  "published_dct_slope": 0.0471,
+  "findings": []
+ },
+ "livak_dilution_ct3csv": {
+  "curves": {
+   "GAPDH": {
+    "slope": -3.4146,
+    "intercept": 22.6822,
+    "r2": 0.999,
+    "efficiency_pct": 96.2747
+   },
+   "c-myc": {
+    "slope": -3.3881,
+    "intercept": 25.6967,
+    "r2": 0.9966,
+    "efficiency_pct": 97.3109
+   }
+  },
+  "dct_slope": 0.026499999999999968,
+  "published_dct_slope": 0.0471,
+  "findings": []
+ },
+ "yuan2006_ttest": {
+  "ddct": -0.6848250000000013,
+  "published_ddct": -0.6848,
+  "ci_ddct": [
+   -0.9560566524124029,
+   -0.41359408240917517
+  ],
+  "published_ci": [
+   -0.955,
+   -0.4147
+  ],
+  "p": 3e-05,
+  "published_p": "< 0.0001",
+  "fold_change": 1.6075069778468496,
+  "test": "Welch t-test",
+  "findings": [
+   {
+    "code": "qpcr.unstable_reference",
+    "severity": "warn",
+    "message": "Reference gene UBQ: mean Ct differs between groups by 1.22 Ct (> 1; {'control': 23.29, 'treatment': 22.07}). It is not stable under this treatment, so normalizing to it shifts every fold change; use a stable reference (or drop it from reference_genes) or caveat the results."
+   }
+  ]
+ },
+ "yuan2006_efficiency": {
+  "MT7 control": {
+   "slope_log10": -3.4729,
+   "slope_log2": -1.0454470719414404,
+   "efficiency_pct": 94.0652,
+   "r2": 0.9791
+  },
+  "UBQ control": {
+   "slope_log10": -3.4205,
+   "slope_log2": -1.0296731001686477,
+   "efficiency_pct": 96.043,
+   "r2": 0.9919
+  },
+  "findings control": [
+   {
+    "code": "qpcr.standard_curve_poor_fit",
+    "severity": "warn",
+    "message": "MT7: standard curve R^2 = 0.979 (< 0.98); the dilution series is not linear, so the efficiency is uncertain."
+   }
+  ],
+  "MT7 treatment": {
+   "slope_log10": -3.2247,
+   "slope_log2": -0.9707314270176401,
+   "efficiency_pct": 104.2246,
+   "r2": 0.9972
+  },
+  "UBQ treatment": {
+   "slope_log10": -3.3133,
+   "slope_log2": -0.9974026846334689,
+   "efficiency_pct": 100.3622,
+   "r2": 0.9951
+  },
+  "findings treatment": []
+ }
+}

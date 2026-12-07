@@ -1,0 +1,143 @@
+{
+ "flow": null,
+ "plates": {},
+ "excluded": {
+  "C04": "C04 (Metformin) did not respond to FCCP (OCR after FCCP below the oligomycin level): maximal respiration and spare capacity are not measurable in this well, so it is flagged and left out of the group means and the spare-capacity test."
+ },
+ "assays": {},
+ "conditions": {
+  "B02": {
+   "group": "Vehicle"
+  },
+  "B03": {
+   "group": "Vehicle"
+  },
+  "B04": {
+   "group": "Vehicle"
+  },
+  "B05": {
+   "group": "Vehicle"
+  },
+  "B06": {
+   "group": "Vehicle"
+  },
+  "B07": {
+   "group": "Vehicle"
+  },
+  "C02": {
+   "group": "Metformin"
+  },
+  "C03": {
+   "group": "Metformin"
+  },
+  "C04": {
+   "group": "Metformin"
+  },
+  "C05": {
+   "group": "Metformin"
+  },
+  "C06": {
+   "group": "Metformin"
+  },
+  "C07": {
+   "group": "Metformin"
+  },
+  "D02": {
+   "group": "BAM15"
+  },
+  "D03": {
+   "group": "BAM15"
+  },
+  "D04": {
+   "group": "BAM15"
+  },
+  "D05": {
+   "group": "BAM15"
+  },
+  "D06": {
+   "group": "BAM15"
+  },
+  "D07": {
+   "group": "BAM15"
+  }
+ },
+ "custom_steps": [
+  {
+   "op": "custom_step",
+   "name": "mito",
+   "purpose": "Compute XF Mito Stress Test parameters (non-mito, basal, ATP-linked, proton leak, maximal, spare) per well and per group from the Wave rate export, subtract background wells, and flag wells that did not respond to an injection. No built-in tool covers Seahorse XF analysis.",
+   "inputs": [
+    {
+     "name": "seahorse_mito_stress.csv",
+     "source": "data",
+     "sha256": "a0de97dec5f0fd9753d869487fcf896c9610b73466c5c189ebb2a03a1cb69243"
+    }
+   ],
+   "custom": {
+    "code": "import pandas as pd, numpy as np\n\ndf = read_table('seahorse_mito_stress.csv')\nbg_wells = ['A01','A12','H01','H12']\nbg = df[df['Well'].isin(bg_wells)].groupby('Measurement')['OCR'].mean()\ndf['net'] = df['OCR'] - df['Measurement'].map(bg)\ncell = df[~df['Well'].isin(bg_wells)].copy()\n\ndef pm(w, lo, hi):\n    s = cell[(cell['Well']==w) & (cell['Measurement'].between(lo,hi))]['net']\n    return float(s.mean())\n\nwells = sorted(cell['Well'].unique())\ngrp = cell.groupby('Well')['Group'].first().to_dict()\n\nper_well = {}\nspare_well = {}\nflags = []\nlines = []\nfor w in wells:\n    basal = pm(w,1,3)   # pre-oligomycin\n    oligo = pm(w,4,6)   # post-oligomycin\n    fccp  = pm(w,7,9)   # post-FCCP\n    rot   = pm(w,10,12) # post-rotenone/antimycin A\n    non_mito = rot\n    atp  = basal - oligo\n    leak = oligo - rot\n    maximal = fccp - rot\n    spare = maximal - basal\n    per_well[w] = dict(group=grp[w], basal=basal, oligo=oligo, fccp=fccp, non_mito=non_mito,\n                       atp_linked=atp, proton_leak=leak, maximal=maximal, spare=spare,\n                       spare_pct_basal=100.0*spare/basal if basal>0 else float('nan'))\n    spare_well[w] = spare\n    reasons = []\n    if oligo >= basal:\n        reasons.append('no response to oligomycin (OCR did not fall)')\n    if fccp <= oligo:\n        reasons.append('no response to FCCP (OCR did not rise above the oligomycin level)')\n    if rot >= oligo:\n        reasons.append('no response to rotenone/antimycin A (OCR did not fall)')\n    if reasons:\n        flags.append((w, grp[w], '; '.join(reasons)))\n    lines.append(f\"{w} {grp[w]:9s} basal={basal:7.1f} oligo={oligo:7.1f} fccp={fccp:7.1f} rot={rot:6.1f} \"\n                 f\"atp={atp:6.1f} leak={leak:6.1f} max={maximal:7.1f} spare={spare:7.1f}\"\n                 + ('  FLAG: '+ '; '.join(reasons) if reasons else ''))\n\nflagged = [f[0] for f in flags]\ngroups = ['Vehicle','Metformin','BAM15']\nparams = ['non_mito','basal','atp_linked','proton_leak','maximal','spare']\ngroup_mean = {}\nspare_pct = {}\nfor g in groups:\n    ws = [w for w in wells if grp[w]==g and w not in flagged]\n    group_mean[g] = {p: float(np.mean([per_well[w][p] for w in ws])) for p in params}\n    spare_pct[g] = float(100.0*np.mean([per_well[w]['spare'] for w in ws]) /\n                        np.mean([per_well[w]['basal'] for w in ws]))\n\nresults['per_well'] = pd.DataFrame(per_well).T\nresults['spare_well'] = spare_well\nfor p in params:\n    results[p] = {g: group_mean[g][p] for g in groups}\nresults['spare_pct_basal'] = spare_pct\nresults['flags'] = pd.DataFrame(flags, columns=['well','group','reason'])\nresults['trace'] = '\\n'.join(lines) + '\\n\\nFlagged wells: ' + (', '.join(flagged) if flagged else 'none')\nresults['n_wells_per_group'] = {g: sum(1 for w in wells if grp[w]==g and w not in flagged) for g in groups}\nunits = {p: 'pmol/min' for p in params}",
+    "sha256": "563942624fecd95520bc61e20ecd803f36270f3009a1b40a74709d410aae2418"
+   },
+   "runner": 1,
+   "validated": false,
+   "outputs": [
+    "custom/mito/spare_well/B02",
+    "custom/mito/spare_well/B03",
+    "custom/mito/spare_well/B04",
+    "custom/mito/spare_well/B05",
+    "custom/mito/spare_well/B06",
+    "custom/mito/spare_well/B07",
+    "custom/mito/spare_well/C02",
+    "custom/mito/spare_well/C03",
+    "custom/mito/spare_well/C04",
+    "custom/mito/spare_well/C05",
+    "custom/mito/spare_well/C06",
+    "custom/mito/spare_well/C07",
+    "custom/mito/spare_well/D02",
+    "custom/mito/spare_well/D03",
+    "custom/mito/spare_well/D04",
+    "custom/mito/spare_well/D05",
+    "custom/mito/spare_well/D06",
+    "custom/mito/spare_well/D07",
+    "custom/mito/non_mito/Vehicle",
+    "custom/mito/non_mito/Metformin",
+    "custom/mito/non_mito/BAM15",
+    "custom/mito/basal/Vehicle",
+    "custom/mito/basal/Metformin",
+    "custom/mito/basal/BAM15",
+    "custom/mito/atp_linked/Vehicle",
+    "custom/mito/atp_linked/Metformin",
+    "custom/mito/atp_linked/BAM15",
+    "custom/mito/proton_leak/Vehicle",
+    "custom/mito/proton_leak/Metformin",
+    "custom/mito/proton_leak/BAM15",
+    "custom/mito/maximal/Vehicle",
+    "custom/mito/maximal/Metformin",
+    "custom/mito/maximal/BAM15",
+    "custom/mito/spare/Vehicle",
+    "custom/mito/spare/Metformin",
+    "custom/mito/spare/BAM15",
+    "custom/mito/spare_pct_basal/Vehicle",
+    "custom/mito/spare_pct_basal/Metformin",
+    "custom/mito/spare_pct_basal/BAM15",
+    "custom/mito/n_wells_per_group/Vehicle",
+    "custom/mito/n_wells_per_group/Metformin",
+    "custom/mito/n_wells_per_group/BAM15",
+    "custom/mito/trace",
+    "custom/mito/per_well",
+    "custom/mito/flags"
+   ],
+   "reviewed": "not reviewed (batch run)",
+   "packages": {
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "scikit-image": "0.26.0",
+    "matplotlib": "3.11.2"
+   },
+   "wall_s": 0.91
+  }
+ ]
+}
