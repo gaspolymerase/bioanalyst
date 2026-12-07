@@ -65,3 +65,8 @@ uv run --frozen benchanalyst web                                         # http:
 
 For the model server, one analysis and its replay, re-running the benchmark, and the hardware and software versions,
 see [`REPRODUCE.md`](REPRODUCE.md). Known gaps are listed in [`TODO.md`](TODO.md).
+
+## Licence
+
+The code is under the MIT licence (`LICENSE`). The datasets it analyses keep their own licences; each source is
+listed in `REPRODUCE.md` and the eval documents.
