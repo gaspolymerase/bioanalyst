@@ -1,0 +1,10 @@
+arm,run,folder,summary_mae_pp,mean_gating_f1,wall_s
+BA,1,2026-11-21-qwen3.6-ca5090/flow/flowcap/agent_hsct_r1,,0.97,67.1
+BA,2,2026-11-21-qwen3.6-ca5090/flow/flowcap/agent_hsct_r2,0.65,0.97,74.7
+BA,3,2026-11-21-qwen3.6-ca5090/flow/flowcap/agent_hsct_r3,1.18,0.966,61.8
+SB,1,2026-11-21-qwen3.6-ca5090/sandbox/sandbox_hsct_r1,4.89,0.528,332.5
+SB,2,2026-11-21-qwen3.6-ca5090/sandbox/sandbox_hsct_r2,9.17,0.637,102.8
+SB,3,2026-11-21-qwen3.6-ca5090/sandbox/sandbox_hsct_r3,6.19,0.628,671.1
+CC,1,2026-11-27-claude-code-flow/flow/claude_hsct_r1,0.62,0.972,172
+CC,2,2026-11-27-claude-code-flow/flow/claude_hsct_r2,0.7,0.962,170
+CC,3,2026-11-27-claude-code-flow/flow/claude_hsct_r3,0.61,0.981,168

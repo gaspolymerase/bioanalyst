@@ -40,6 +40,9 @@ uv run --frozen python docs/poster/make_matrix.py      # fig_matrix_poster.svg (
 uv run --frozen python docs/poster/make_extra.py       # extra_values.json, fig_extra_model.svg (Qwen4 vs Qwen3.6)
 uv run --frozen python docs/poster/make_systems.py     # fig_systems.svg
 uv run --frozen python docs/poster/make_scorecard.py   # fig_scorecard.svg
+# the blog post's figures (the poster's own, and the labelled main window), into a folder of your choice;
+# needs a headless Chromium: uv run --no-project --with playwright playwright install chromium
+uv run --no-project --with playwright --with pillow python docs/blog/make_figures.py --out <folder>
 
 # the Seahorse workflow test (poster "Limits"), from each run's tables in results/.../runs/
 uv run --frozen python eval/seahorse_workflow.py score
@@ -167,9 +170,10 @@ uv run --frozen python eval/qwen4_matrix.py      # see its docstring and eval/QW
 
 **The flow baseline (FlowCAP-I HSCT).** The systems are scored with `baselines/score.py`: summary error in
 percentage points against the FlowCAP expert labels, and gating F1.
-- By-hand baseline: scored with eval/score_byhand.py; result to be added.
-- It scores the by-hand analysis the same way, and reads the labels from a path given on the command line:
-  `uv run --frozen python eval/score_byhand.py --dir <by-hand folder> --labels <hsct_labels.csv> --fcs <task_hsct folder>`
+- **By-hand baseline** (the proposal's timed by-hand workflow, in the blog post's goals section): the author's own
+  analysis of the same task in a GUI program, in `results/2026-12-08-byhand/` (11 minutes, 3.4 points summary error).
+  `eval/score_byhand.py` scores it the same way, reading the labels from a path given on the command line:
+  `uv run --frozen python eval/score_byhand.py --dir results/2026-12-08-byhand --labels <hsct_labels.csv> --fcs <task_hsct folder>`
 
 **GPU time, one GPU at 3 runs per task per arm.**
 - Round 2's three local arms: about 13.5 h (2026-12-02 16:13 to 2026-12-03 05:40).

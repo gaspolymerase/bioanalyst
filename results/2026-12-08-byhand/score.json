@@ -1,0 +1,64 @@
+{
+ "subjects": {
+  "subject_05": {
+   "pct_donor_of_live": {
+    "truth": 81.3,
+    "got": 74.7
+   },
+   "pct_mac1_of_donor": {
+    "truth": 7.2,
+    "got": 7.55
+   },
+   "pct_mac1_of_host": {
+    "truth": 0.1,
+    "got": 2.49
+   }
+  },
+  "subject_06": {
+   "pct_donor_of_live": {
+    "truth": 84.4,
+    "got": 78.5
+   },
+   "pct_mac1_of_donor": {
+    "truth": 10.3,
+    "got": 10.7
+   },
+   "pct_mac1_of_host": {
+    "truth": 0.0,
+    "got": 4.75
+   }
+  },
+  "subject_09": {
+   "pct_donor_of_live": {
+    "truth": 19.4,
+    "got": 18.3
+   },
+   "pct_mac1_of_donor": {
+    "truth": 58.1,
+    "got": 58.6
+   },
+   "pct_mac1_of_host": {
+    "truth": 45.0,
+    "got": 36.5
+   }
+  },
+  "subject_12": {
+   "pct_donor_of_live": {
+    "truth": 13.5,
+    "got": 12.8
+   },
+   "pct_mac1_of_donor": {
+    "truth": 40.3,
+    "got": 40.3
+   },
+   "pct_mac1_of_host": {
+    "truth": 48.6,
+    "got": 39.3
+   }
+  }
+ },
+ "summary_mae_pp": 3.39,
+ "summary_max_pp": 9.35,
+ "mean_gating_f1": null,
+ "minutes": 11
+}

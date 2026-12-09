@@ -96,3 +96,23 @@ In round 3 the file's `SB` arm holds Claude Code: round 3 compared only BA and C
   `fig_systems.svg`.
 - `2026-12-04-qwen4-devcheck/stats_r{1,2}/`: Qwen4 against Qwen3.6 on the round-1 and round-2 sets (`make_extra.py`).
 - `2026-12-05-public-agent-v18/`: the public-data tasks with the method named (`make_extra.py`, `make_scorecard.py`).
+
+## Blog post: the timed by-hand baseline, `2026-12-08-byhand/`
+
+The blog post's goals section compares the author's own analysis of the FlowCAP-I HSCT task (four mice), done in a GUI
+program and timed, with the systems' runs on the same task. The author had seen BenchAnalyst's numbers for these mice
+before, so it is not blind.
+
+| Blog | Value | Source |
+|---|---|---|
+| by-hand time | 11 minutes | `log.md`: start 14:14, end 14:25 |
+| by-hand summary error | 3.4 points (worst value 9.4) | `score.json`: `summary_mae_pp` 3.39, `summary_max_pp` 9.35, from `summary.csv` by `eval/score_byhand.py` against the FlowCAP expert labels |
+| no gating F1 | | the gate positions were not recorded, so the scorer ran without a `gates.csv` |
+| BenchAnalyst 0.65–1.18 points, about a minute a run | 0.65, 1.18; 62–75 s | `systems_hsct.csv`, `BA` rows (Qwen3.6, eval-v1.1). Run 1 has no summary error recorded in its score file. |
+| Claude Code 0.61–0.70 points, about 3 minutes | 0.61–0.70; 168–172 s | `systems_hsct.csv`, `CC` rows |
+| plain sandbox 4.9–9.2 points | 4.89–9.17 | `systems_hsct.csv`, `SB` rows (same model as BA) |
+
+`systems_hsct.csv` is copied from the full run folders' `score.json` (`summary_mae_pp`, `mean_gating_f1`) and
+`meta.json` (`wall_s`: the run's wall-clock time, model and tools, before anyone checks the result). Those folders are
+not in this bundle.
+
