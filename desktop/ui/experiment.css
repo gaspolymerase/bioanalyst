@@ -137,7 +137,7 @@
 .xp-seg button span { overflow: hidden; text-overflow: ellipsis; }
 .xp-seg button:hover { color: var(--ink); }
 .xp-seg button[aria-checked="true"] { background: var(--surface); border-color: var(--rule); color: var(--ink); font-weight: 600;
-  box-shadow: 0 1px 2px rgb(16 42 76 / .08); }
+  box-shadow: 0 1px 2px rgb(15 20 40 / .08); }
 .xp-seg button[aria-checked="true"] .ic { color: var(--action); }
 .xp-mode-line { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); min-height: 3em; }
 .xp-go { width: 100%; height: 42px; justify-content: center; font-size: 15px; }

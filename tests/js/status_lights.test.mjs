@@ -119,8 +119,8 @@ test('the title shows how many analyses need an answer', () => {
   const t = tree([row('a', 'waiting'), row('b', 'running')], [{ id: 'p', name: 'Lab share', analyses: [row('c', 'waiting'), row('d', 'finished')] }]);
   assert.equal(treeRows(t).length, 4);
   assert.equal(needsCount(t), 2);
-  assert.equal(titleFor(needsCount(t)), '(2) BenchAnalyst');
-  assert.equal(titleFor(0), 'BenchAnalyst');
+  assert.equal(titleFor(needsCount(t)), '(2) BioManager Analyst');
+  assert.equal(titleFor(0), 'BioManager Analyst');
   assert.equal(needsCount(null), 0);
 });
 

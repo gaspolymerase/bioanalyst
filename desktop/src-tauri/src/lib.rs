@@ -1,4 +1,4 @@
-//! BenchAnalyst desktop: a native window around the local analysis server.
+//! BioManager Analyst desktop: a native window around the local analysis server.
 //!
 //! Rust does what a shell is for: it owns the Python server's process (start on a free local
 //! port, health check, log to a file, restart on a crash, stop on exit), watches the runs folder
@@ -58,7 +58,7 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building the BenchAnalyst app");
+        .expect("error while building the BioManager Analyst app");
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {

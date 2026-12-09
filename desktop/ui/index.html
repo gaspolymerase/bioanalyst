@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>BenchAnalyst</title>
-<link rel="icon" href="brand/benchanalyst-mark.svg" type="image/svg+xml">
-<link rel="preload" href="fonts/InstrumentSans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<title>BioManager Analyst</title>
+<link rel="icon" href="brand/analyst-mark.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="rawdata.css">
 <link rel="stylesheet" href="viewer3d.css">
@@ -46,6 +46,8 @@
 <link rel="stylesheet" href="ask.css">
 <link rel="modulepreload" href="ask.js">
 <link rel="stylesheet" href="experiment.css">
+<link rel="stylesheet" href="biomanager.css">
+<link rel="stylesheet" href="family.css">
 <link rel="modulepreload" href="experiment.js">
 <link rel="modulepreload" href="gallery.js">
 <script type="module" src="keep.js"></script>
@@ -58,7 +60,7 @@
 <div class="shell" id="shell">
   <nav class="sidebar" id="sidebar" aria-label="Projects and analyses">
     <div class="brand">
-      <span class="brand-mark" id="brand-mark" aria-hidden="true"><img src="brand/benchanalyst-mark.svg" width="28" height="28" alt=""></span>
+      <span class="brand-mark" id="brand-mark" aria-hidden="true"><img src="brand/analyst-mark.svg" width="24" height="24" alt=""></span>
       <span class="brand-name" id="brand-name"></span>
       <button type="button" class="icon-btn side-collapse" id="side-collapse" aria-label="Collapse the sidebar"></button>
     </div>
@@ -71,6 +73,7 @@
       <a class="icon-btn small" href="#/projects" id="nav-library" aria-label="Add a project folder" title="Add a project folder"><span class="ic-slot" data-icon="plus"></span></a></div>
     <div class="tree" id="tree" aria-live="polite"></div>
     <div class="side-foot">
+      <a href="#/biomanager" id="nav-biomanager"><span class="ic-slot" data-icon="biomanager"></span><span class="lbl">BioManager</span><span class="dot" id="biomanager-dot" aria-hidden="true" hidden></span></a>
       <a href="#/workflows" id="nav-workflows"><span class="ic-slot" data-icon="workflow"></span><span class="lbl">Workflows</span></a>
       <a href="#/public" id="nav-public"><span class="ic-slot" data-icon="folder-input"></span><span class="lbl">Public data</span></a>
       <a href="#/chat" id="nav-chat"><span class="ic-slot" data-icon="message-square"></span><span class="lbl">Lab chat</span></a>

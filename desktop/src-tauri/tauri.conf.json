@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "BenchAnalyst",
+  "productName": "BioManager Analyst",
   "version": "0.1.0",
-  "identifier": "edu.cs2680.benchanalyst",
+  "identifier": "org.biomanager.analyst",
   "build": {
     "frontendDist": "../ui"
   },
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "BenchAnalyst",
+        "title": "BioManager Analyst",
         "width": 1320,
         "height": 860,
         "minWidth": 900,

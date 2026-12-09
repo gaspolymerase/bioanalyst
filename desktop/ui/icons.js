@@ -110,6 +110,9 @@ Object.assign(ICONS, {
 "assay-bulk": "<path d=\"M4 20h16\" /> <path d=\"M6.5 20v-6\" /> <path d=\"M10.5 20V8\" /> <path d=\"M14.5 20v-9\" /> <path d=\"M18.5 20V5\" />",
 "assay-proteomics": "<circle cx=\"6\" cy=\"7\" r=\"2.2\" /> <circle cx=\"18\" cy=\"6\" r=\"2.2\" /> <circle cx=\"12\" cy=\"17.5\" r=\"2.5\" /> <path d=\"M7.2 9 10.9 15.3\" /> <path d=\"M16.9 8 13.3 15.3\" /> <path d=\"M8.2 6.8h7.6\" />",
 "assay-multiplex": "<circle cx=\"7\" cy=\"7\" r=\"3\" /> <circle cx=\"16.5\" cy=\"6\" r=\"2.2\" /> <circle cx=\"17\" cy=\"15\" r=\"3.5\" /> <circle cx=\"7.5\" cy=\"16.5\" r=\"3.5\" /> <circle cx=\"12.3\" cy=\"11\" r=\"1.5\" />",
+"biomanager": "<path d=\"M7 3c0 2.5 10 3.5 10 6\" /> <path d=\"M7 9c0 2.5 10 3.5 10 6\" /> <path d=\"M7 15c0 2.5 10 3.5 10 6\" /> <path d=\"M17 3c0 1.2-2.3 2-4.6 2.9\" opacity=\".55\" /> <path d=\"M17 9c0 1.2-2.3 2-4.6 2.9\" opacity=\".55\" /> <path d=\"M17 15c0 1.2-2.3 2-4.6 2.9\" opacity=\".55\" /> <path d=\"M11.6 7.1C9.2 8 7 8.8 7 9\" opacity=\".55\" /> <path d=\"M11.6 13.1C9.2 14 7 14.8 7 15\" opacity=\".55\" /> <path d=\"M11.6 19.1C9.2 20 7 20.8 7 21\" opacity=\".55\" />",
+"send": "<path d=\"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z\" /> <path d=\"m21.854 2.147-10.94 10.939\" />",
+"refresh-cw": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" /> <path d=\"M21 3v5h-5\" /> <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" /> <path d=\"M8 16H3v5\" />",
 "assay-survival": "<path d=\"M4 4v16h16\" /> <path d=\"M7 6h4v4h3v4h3.5v3H20\" />"
 });
 export function icon(name, size = 16, cls = '') {

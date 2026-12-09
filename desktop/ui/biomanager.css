@@ -1,0 +1,87 @@
+/* The BioManager page (biomanager.js): the connection, the lab's experiments, one experiment, and the Results card of an
+   analysis made from one. Cards of thick glass over the wallpaper, rows as BioManager's lists draw them. */
+.bm { max-width: 980px; }
+.bm-head { display: flex; align-items: flex-start; gap: 12px; margin: 4px 0 14px; }
+.bm-head > .ic { color: var(--brand-600); margin-top: 4px; }
+.bm-head h1 { margin: 0 0 4px; font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+.bm-head .hint { margin: 0; max-width: 70ch; line-height: 1.5; }
+
+.bm-card { border-radius: var(--radius-pane); background: var(--glass-thick); padding: 16px 18px; margin: 0 0 14px;
+  box-shadow: var(--glass-edge), var(--glass-lift); }
+.bm-card h2 { margin: 0 0 6px; }
+
+/* the connection */
+.bm-conn { display: flex; align-items: center; gap: 12px; }
+.bm-conn-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--sig-ok); flex: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sig-ok) 18%, transparent); }
+.bm-conn-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bm-conn-text a { color: var(--action); text-decoration: none; }
+.bm-conn-text a:hover { text-decoration: underline; }
+.bm-form { display: grid; gap: 12px; max-width: 560px; }
+.bm-steps { margin: 0; padding-left: 20px; line-height: 1.55; color: var(--ink); }
+.bm-steps li + li { margin-top: 4px; }
+.bm-field { display: grid; gap: 4px; font-size: 12px; font-weight: 500; color: var(--ink-2); }
+.bm-field input { width: 100%; font-size: 13px; padding: 5px 9px; color: var(--ink); }
+.bm-form-foot { display: flex; align-items: center; gap: 12px; }
+.bm-form > .hint { margin: 0; line-height: 1.5; }
+
+/* the list */
+.bm-list-card { padding: 10px 10px 8px; }
+.bm-tools { display: flex; align-items: center; gap: 8px; padding: 2px 4px 10px; }
+.bm-tools input[type=search] { flex: 1; min-width: 160px; }
+.bm-tools .seg, .bm-tools .seg button { border-radius: var(--radius-pill); }
+.bm-list { display: grid; gap: 1px; }
+.bm-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto 56px 16px; align-items: center; gap: 10px;
+  min-height: 52px; padding: 6px 10px; border-radius: 12px; color: var(--ink); text-decoration: none; }
+.bm-row:hover { background: color-mix(in srgb, var(--surface) 70%, transparent); box-shadow: inset 0 0 0 1px var(--glass-ring); }
+.bm-row-ic { width: 32px; height: 32px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--brand-500) 14%, transparent); color: var(--brand-700); }
+.bm-row-main { display: flex; flex-direction: column; min-width: 0; }
+.bm-row-t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bm-row-m { color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bm-here { display: inline-flex; align-items: center; gap: 3px; color: var(--brand-700); font-size: 11px; font-weight: 600; }
+.bm-chev { color: var(--ink-2); }
+
+/* status, as BioManager's dt-status pills */
+.bm-status { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: var(--radius-pill);
+  font-size: 11px; font-weight: 500; background: var(--wash); color: var(--ink-2); text-transform: lowercase; white-space: nowrap; }
+.bm-status.s-active { background: color-mix(in srgb, var(--sig-ok) 12%, var(--surface)); color: var(--sig-ok); }
+.bm-status.s-planned { background: color-mix(in srgb, #007AFF 11%, var(--surface)); color: #0060C9; }
+.bm-status.s-paused { background: color-mix(in srgb, var(--sig-warn) 12%, var(--surface)); color: var(--sig-warn); }
+.bm-status.s-cancelled { background: color-mix(in srgb, var(--sig-block) 10%, var(--surface)); color: var(--sig-block); }
+
+/* one experiment */
+.bm-crumb { margin: 2px 0 6px; font-size: 12px; }
+.bm-crumb a { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-2); text-decoration: none; font-weight: 500; }
+.bm-crumb a:hover { color: var(--ink); }
+.bm .page-head { align-items: center; }
+.bm-desc { margin: 2px 0 14px; color: var(--ink); max-width: 75ch; line-height: 1.5; }
+.bm-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(260px, 1fr); gap: 14px; align-items: start; }
+.bm-grid .bm-card { margin: 0; }
+.bm-facts { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px 14px; margin: 0; }
+.bm-facts dt { color: var(--ink-2); font-size: 12px; padding-top: 1px; }
+.bm-facts dd { margin: 0; }
+.bm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bm-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: var(--radius-pill);
+  background: var(--wash); font-size: 12px; }
+.bm-chip b { color: var(--brand-700); }
+.bm-plan { margin-top: 12px; }
+.bm-plan summary { cursor: pointer; color: var(--ink-2); font-size: 12px; }
+.bm-act .actions { margin: 12px 0 4px; }
+.bm-act .hint { line-height: 1.5; }
+
+/* the Results card of an analysis made from BioManager */
+.bm-run-card { padding: 12px 14px; }
+.bm-run-h { display: flex; align-items: center; gap: 12px; }
+.bm-run-h > .ic { color: var(--brand-600); }
+.bm-run-h .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bm-run-h a { color: var(--action); }
+.bm-run-status { margin: 6px 0 0 30px; }
+.bm-run-status:empty { display: none; }
+
+.bm-settings { display: block; }
+
+@media (max-width: 860px) { .bm-grid { grid-template-columns: minmax(0, 1fr); } }
+/* an icon inside a line of text stays in the line */
+.bm a .ic, .bm-run-card a .ic, .bm-settings a .ic { display: inline-block; vertical-align: -2px; margin-right: 2px; }
+.bm .page-head h1 { flex: 0 1 auto; }

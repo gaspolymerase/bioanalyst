@@ -639,7 +639,7 @@ class Viewer {
     const L = [1, 2, 5].flatMap((m) => [m, m * 10, m * 100, m * 0.1]).filter((v) => v <= target).sort((a, b) => b - a)[0] || target;
     const px = L / um, x0 = W - 12 - px, y0 = H - 26;
     ctx.fillStyle = '#fff'; ctx.fillRect(x0, y0, px, 3);
-    ctx.font = '12px "Instrument Sans", sans-serif'; ctx.textAlign = 'right'; ctx.fillText(`${L} µm`, W - 12, y0 - 5); ctx.textAlign = 'left';
+    ctx.font = '12px "Geist BM", sans-serif'; ctx.textAlign = 'right'; ctx.fillText(`${L} µm`, W - 12, y0 - 5); ctx.textAlign = 'left';
   }
   drawMip() {
     const c = this.stage.querySelector('[data-c="mip"]');

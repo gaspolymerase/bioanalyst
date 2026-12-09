@@ -268,7 +268,7 @@ impl Supervisor {
         };
         let Some(venv) = venv else {
             return Ended::CannotStart(
-                "No Python environment with BenchAnalyst found. Create project/.venv (see the README) \
+                "No Python environment with BioManager Analyst found. Create project/.venv (see the README) \
                  or set its path in Settings."
                     .into(),
             );

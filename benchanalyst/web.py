@@ -1,6 +1,6 @@
 """The local web UI and the API the desktop app uses: upload, watch the analysis, read the report, chat.
 
-    benchanalyst web [--home ~/.benchanalyst] [--port 8765]
+    biomanager-analyst web [--home ~/.biomanager-analyst] [--port 8765]
 
 Binds to 127.0.0.1 only. Uploads, runs and the lab knowledge base live under
 --home. Each analysis runs in a background thread; when the agent calls
@@ -492,7 +492,7 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
     jobs: dict[str, Job] = {}
     chats: dict[str, LabChat] = {}
     lock = threading.Lock()
-    app = FastAPI(title="BenchAnalyst")
+    app = FastAPI(title="BioManager Analyst")
     ui = Path(ui_dir) if ui_dir else UI_DIR
     hosts = {h.lower() for h in allowed_hosts} if allowed_hosts else None
 
@@ -1880,6 +1880,8 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
     scrnaboard.register(app, job_or_404=job_or_404)
     from . import web_public                   # public databases and paper reproduction (connectors/, reproduce.py)
     web_public.register(app, home=home, library=library, start_job=start_job, job_or_404=job_or_404, cfg=cfg)
+    from . import web_biomanager               # the lab's BioManager: its experiments in, results back as proposals
+    web_biomanager.register(app, home=home, library=library, job_or_404=job_or_404)
 
     p2 = _phase2_routes(app, home=home, cfg=cfg, jobs=jobs, library=library, pindex=pindex, run_dir=run_dir,
                         job_or_404=job_or_404, start_job=start_job, job_cfg=job_cfg, chat=chat,
@@ -2528,7 +2530,7 @@ def _chat_out(res):
 
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BenchAnalyst</title>
+<title>BioManager Analyst</title>
 <style>
 :root { --bg:#fafaf7; --fg:#1d1f21; --muted:#6b6f76; --line:#e3e2dc; --card:#fff; --accent:#2f5d8a; --warn:#9a5b00; --bad:#a32020; }
 @media (prefers-color-scheme: dark) { :root { --bg:#16181b; --fg:#e6e6e3; --muted:#9aa0a6; --line:#2c2f34; --card:#1e2125; --accent:#7fb0e0; --warn:#e0a84a; --bad:#ef7b7b; } }
@@ -2549,7 +2551,7 @@ button { font:inherit; padding:7px 12px; border-radius:6px; border:1px solid var
 .q { border:1px solid var(--warn); }
 .msg { margin:8px 0 } .msg .who { font-size:12px; color:var(--muted) }
 </style></head><body>
-<header><b>BenchAnalyst</b><span>local analysis &middot; nothing leaves this machine</span></header>
+<header><b>BioManager Analyst</b><span>local analysis &middot; nothing leaves this machine</span></header>
 <main>
 <div>
   <div class="card"><h2>New analysis</h2>
@@ -2604,7 +2606,7 @@ $('#chat').onsubmit = async e => {
   e.preventDefault(); const q = e.target.q.value.trim(); if (!q) return; e.target.q.value = '';
   $('#chatlog').insertAdjacentHTML('beforeend', `<div class="msg"><div class="who">you</div>${esc(q)}</div>`);
   try { const d = await j('/api/chat', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({question:q, run: cur && location.hash ? cur : null})});
-    $('#chatlog').insertAdjacentHTML('beforeend', `<div class="msg"><div class="who">BenchAnalyst</div>${d.answer_html}</div>`);
+    $('#chatlog').insertAdjacentHTML('beforeend', `<div class="msg"><div class="who">BioManager Analyst</div>${d.answer_html}</div>`);
   } catch (err) { $('#chatlog').insertAdjacentHTML('beforeend', `<div class="msg err">${esc(err.message)}</div>`); }
 };
 window.onhashchange = () => location.hash.length > 1 ? show(location.hash.slice(1)) : null;

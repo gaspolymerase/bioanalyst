@@ -86,11 +86,11 @@
 .rd-fcs + .rd-table { margin-top: 12px; border: 1px solid var(--rule); border-radius: var(--radius-control); }
 .rd-plate { width: 100%; max-width: 560px; display: block; }
 .rd-plate.mini { width: 88%; }
-.rd-plate .ax { font: 600 10px var(--font-ui); fill: #4A5D78; }
-.rd-plate circle.empty { fill: none; stroke: #DCE4EE; stroke-dasharray: 2 2; }
-.rd-plate circle.lab { fill: #EEF5FC; stroke: #C5D3E3; }
-.rd-plate .wl { font: 7px var(--font-ui); fill: #102A4C; }
-.rd-legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #4A5D78; margin-top: 8px; }
+.rd-plate .ax { font: 600 10px var(--font-ui); fill: #66666B; }
+.rd-plate circle.empty { fill: none; stroke: #E5E5EA; stroke-dasharray: 2 2; }
+.rd-plate circle.lab { fill: #E9F8F5; stroke: #A2E1D6; }
+.rd-plate .wl { font: 7px var(--font-ui); fill: #1D1D1F; }
+.rd-legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #66666B; margin-top: 8px; }
 .rd-ramp { width: 160px; height: 8px; border-radius: 4px;
   background: linear-gradient(to right, #440154, #482878, #3E4A89, #31688E, #26828E, #1F9E89, #35B779, #6DCD59, #B4DE2C, #FDE725); }
 .rd-cells { display: flex; gap: 28px; padding: 6px 0 4px; }

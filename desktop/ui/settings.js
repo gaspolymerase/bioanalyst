@@ -6,6 +6,7 @@
 // (each saved on change through PUT /api/settings, which pins it for every analysis), the figure defaults, the theme,
 // and the analysis engine (data folder, Python environment, log) in the desktop app.
 
+import { connectionHtml, connection as bmConnection } from './biomanager.js';
 import { galleryGroup } from './gallery.js';      // Lab › Community gallery: the sources of the Workflows page's gallery
 import { aboutGroups } from './environment.js';  // About › Environment: Python, the lock, extras, backends (environment.py)
 import { decideGroups } from './whodecides.js';  // Analysis › Who decides: per kind of decision, and per assay
@@ -14,7 +15,7 @@ import { groupTabsHtml, stripGridHtml } from './palettestrip.js';   // Figures �
 
 const BA = () => window.BA;
 const CATS = [['model', 'Model', 'monitor'], ['analysis', 'Analysis', 'sliders-horizontal'], ['figures', 'Figures', 'image'],
-  ['lab', 'Lab', 'folder'], ['privacy', 'Privacy', 'lock'], ['appearance', 'Appearance', 'paintbrush'], ['notifications', 'Notifications', 'bell'],
+  ['lab', 'Lab', 'folder'], ['biomanager', 'BioManager', 'biomanager'], ['privacy', 'Privacy', 'lock'], ['appearance', 'Appearance', 'paintbrush'], ['notifications', 'Notifications', 'bell'],
   ['about', 'About', 'info']];
 const OLD_TABS = { advanced: 'lab' };          // the old page's tab names that moved
 const S = { layout: null, settings: null, lab: null, q: '', open: {}, env: null, envError: null, envLoading: false };
@@ -130,7 +131,7 @@ function modelGroups() {
   return [{ group: 'Who runs the analyses', rows: prov.map((r) => r) },
     { group: 'Local endpoint', rows: endpoint },
     ...adv.map((g) => ({ ...g, rows: g.advanced ? [...g.rows, ...limits] : g.rows })),
-    { group: 'Keys', rows: [row({ key: 'model.keys', label: 'API keys', help: `${APP_NAME} never stores API keys; Claude Code and Codex use their own sign-in.`, search: 'api key secret', value: '<span class="st-text">Never stored</span>' })] }];
+    { group: 'Keys', rows: [row({ key: 'model.keys', label: 'API keys', help: `${APP_NAME} never stores a model's API keys; Claude Code and Codex use their own sign-in. (Your BioManager token is kept on this computer, readable by you only: Settings → BioManager.)`, search: 'api key secret', value: '<span class="st-text">Never stored</span>' })] }];
 }
 
 function figuresGroups() {
@@ -163,7 +164,7 @@ function labCatGroups() {
   const link = (href, text) => `<a class="st-link" href="${href}">${esc(text)}</a>`;
   const main = [
     row({ key: 'lab.home', label: 'Data folder', help: 'Analyses, uploads and the lab knowledge base. Shared with benchanalyst web.', search: 'data folder home directory', value: `<span class="st-text mono st-path">${esc(c.home || b.home || '')}</span>` }),
-    row({ key: 'lab.projects', label: 'Projects', help: 'Folders BenchAnalyst scans for experiments; nothing is copied or moved.', search: 'projects folders share nas', value: link('#/projects', 'Open') }),
+    row({ key: 'lab.projects', label: 'Projects', help: 'Folders BioManager Analyst scans for experiments; nothing is copied or moved.', search: 'projects folders share nas', value: link('#/projects', 'Open') }),
     row({ key: 'lab.workflows', label: 'Saved workflows', help: 'Analysis plans the lab reuses.', search: 'workflows', value: link('#/workflows', 'Open') }),
     row({ key: 'lab.kb', label: 'Lab knowledge base', help: 'Finished analyses are filed here; the lab chat answers from it.', search: 'knowledge base chat experiments',
       value: link('#/chat', exps ? `${exps} experiment${exps > 1 ? 's' : ''}` : 'Lab chat') }),
@@ -213,11 +214,18 @@ function appearanceGroups() {
   ] }];
 }
 
+// BioManager › Connection: the lab's BioManager (biomanager.js draws the card, connects and disconnects)
+function biomanagerGroups() {
+  return [{ group: 'Connection', rows: [{ key: 'biomanager.connection', search: 'biomanager lab database token address server connect experiments',
+    html: `<div class="st-row st-wide bm-settings">${connectionHtml(S.bm)}</div>` }] }];
+}
+
 function groupsOf(cat) {
   if (cat === 'model') return modelGroups();
   if (cat === 'analysis') return [...decideGroups(row, S.who), ...labGroups('analysis')];
   if (cat === 'figures') return figuresGroups();
   if (cat === 'lab') return labCatGroups();
+  if (cat === 'biomanager') return biomanagerGroups();
   if (cat === 'privacy') return privacyGroups();
   if (cat === 'about') return aboutGroups(row, S.env, S.envError);
   if (cat === 'notifications') return notifyGroups(row);
@@ -302,6 +310,7 @@ async function render() {
     const [cfg, lay, st, kept, styles, gal, who] = await Promise.all([api('/api/config').catch(() => null), S.layout ? Promise.resolve(S.layout) : api('/api/settings/layout'),
       api('/api/settings'), api('/api/keep/log').catch(() => ({ entries: [] })), api('/api/figure-styles').catch(() => ({ styles: [] })),
       api('/api/gallery/sources').catch(() => null), api('/api/whodecides').catch(() => null), loadProviders(first)]);
+    S.bm = await bmConnection(true).catch(() => null);
     if (cfg) state.config = cfg;
     S.layout = lay; S.settings = st.settings; S.lab = st.lab; S.kept = kept.entries; S.styles = styles.styles; S.gallery = gal; S.who = who;
     if (DESKTOP) { try { S.desktop = await invoke('get_settings'); } catch { S.desktop = {}; } }

@@ -1,0 +1,135 @@
+/* The BioManager family look: the shell, glass and controls drawn as BioManager draws them (gaspolymerase/biomanager,
+   frontend/src/tailwind.css: .shell and its wallpaper, .rail, .rail-item, .btn, .btn-primary, .dt-chips, fields, cards).
+   The colours are app.css's tokens, which carry BioManager's values; this file only shapes. It is loaded after every
+   component stylesheet, so it wins over their shapes at the same specificity. */
+
+body { font-size: 13px; line-height: 1.45; }
+
+/* ------------------------------------------------------------ the window: BioManager's canvas and wallpaper */
+.shell { background: var(--wall), var(--paper); background-attachment: fixed;
+  grid-template-columns: 252px minmax(0, 1fr) auto; }
+.shell.rail { grid-template-columns: 72px minmax(0, 1fr) auto; }
+
+/* ------------------------------------------------------------ the sidebar: clear glass, floating, as BioManager's rail */
+.sidebar { margin: 10px 0 10px 10px; border: 0; border-radius: var(--radius-glass); background: var(--glass-clear);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); overflow: hidden;
+  box-shadow: var(--glass-edge), inset 0 -1px 0 var(--glass-lo), var(--glass-lift); }
+.brand { padding: 14px 10px 10px 14px; font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
+.brand-mark, .brand-mark img { width: 24px; height: 24px; }
+.brand-mark img { border-radius: 6px; }
+.brand-name { color: var(--brand-700); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brand-name .family { color: var(--ink); font-weight: 600; }
+.side-actions { padding: 2px 10px 10px; }
+.side-label { font-size: 11px; font-weight: 600; color: var(--ink-2); padding: 12px 8px 4px 16px; }
+.tree { padding: 0 8px 10px; }
+
+/* rows: capsules; hover a grey wash; the chosen one solid glass, lifted (BioManager's .rail-item.is-active) */
+.proj-row, .an-row, .side-foot a { border-radius: var(--radius-pill); }
+.proj-row:hover, .an-row:hover, .side-foot a:hover { background: color-mix(in srgb, #D1D1D6 40%, transparent); }
+.an-row.on, .side-foot a.on { background: var(--glass-solid); box-shadow: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px var(--glass-ring),
+  0 2px 8px rgb(0 0 0 / .1); font-weight: 600; }
+.an-row.on .ic, .side-foot a.on .ic { color: var(--brand-600); }
+.side-foot { border-top: 0; padding: 6px 8px 10px; position: relative; }
+.side-foot::before { content: ""; position: absolute; left: 16px; right: 16px; top: 0; height: 1px; background: var(--glass-lo); }
+.count { border: 0; background: var(--glass-lo); border-radius: var(--radius-pill); }
+.shell.rail .sidebar { margin-right: 0; }
+
+/* ------------------------------------------------------------ the page */
+.main { background: transparent; }
+.page { padding: 14px 28px 48px; }
+.page-head h1 { font-size: 22px; font-weight: 700; letter-spacing: -.02em; line-height: 1.25; }
+h2 { font-size: 15px; font-weight: 600; letter-spacing: -.005em; }
+
+/* ------------------------------------------------------------ buttons: capsules (BioManager's .btn and .btn-primary) */
+.btn { min-height: 30px; padding: 0 12px; border: 1px solid #D2D2D7; border-radius: var(--radius-pill); background: var(--surface);
+  color: var(--ink); font-weight: 500; font-size: 12.5px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 1px 1.5px rgb(0 0 0 / .06);
+  transition: background-color var(--dur-fast, 120ms), border-color var(--dur-fast, 120ms), transform var(--dur-fast, 120ms); }
+.btn:hover { border-color: #C7C7CC; background: color-mix(in srgb, var(--surface) 92%, var(--ink)); }
+.btn:active { transform: scale(.98); }
+.btn.primary { border: 1px solid transparent; color: var(--on-action);
+  background: linear-gradient(color-mix(in srgb, var(--brand-500) 88%, #FFFFFF), var(--brand-600));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 1px 2px color-mix(in srgb, var(--brand-700) 35%, transparent); }
+.btn.primary:hover { filter: brightness(1.05); border-color: transparent; }
+.icon-btn { border-radius: var(--radius-pill); }
+.icon-btn:hover { background: color-mix(in srgb, #D1D1D6 45%, transparent); }
+
+/* ------------------------------------------------------------ fields (BioManager's: white, a soft rim, 8px) */
+input[type=text], input[type=url], input[type=number], input[type=search], input[type=password], select, textarea {
+  border: 1px solid var(--field-border); border-radius: var(--radius-control); background-color: var(--field-bg);
+  box-shadow: var(--field-shadow); }
+input[type=text], input[type=url], input[type=number], input[type=search], input[type=password], select { min-height: 30px; }
+input:hover, select:hover, textarea:hover { border-color: var(--field-border-hover); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--brand-500);
+  box-shadow: var(--focus-ring); }
+.composer textarea, .composer textarea:hover, .composer textarea:focus-visible { border: 0; box-shadow: none; background: transparent; }
+:focus-visible { outline-color: var(--brand-500); }
+
+/* ------------------------------------------------------------ tabs: a segmented control (BioManager's .dt-chips) */
+.tabs { display: inline-flex; gap: 2px; padding: 3px; margin: 0 0 16px; border: 0; border-radius: var(--radius-pill);
+  background: color-mix(in srgb, #E5E5EA 70%, transparent); }
+.tabs a { padding: 4px 12px; min-height: 26px; display: inline-flex; align-items: center; border: 0; margin: 0;
+  border-radius: var(--radius-pill); font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.tabs a.on { background: var(--glass-solid); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .1), inset 0 0 0 .5px rgb(0 0 0 / .04); }
+
+/* ------------------------------------------------------------ cards and panes: content on solid white, rounded 16 */
+.card { border: 0; border-radius: var(--radius-pane); background: var(--glass-thick);
+  box-shadow: var(--glass-edge), var(--glass-lift); }
+.inspector { margin: 10px 10px 10px 0; border: 0; border-radius: var(--radius-pane); background: var(--glass-thick);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge), var(--glass-lift); }
+.composer-wrap { border-top: 0; background: transparent; }
+.composer { border: 0; border-radius: var(--radius-float); background: var(--glass-thick);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow-float); }
+.composer:focus-within { box-shadow: var(--shadow-float), 0 0 0 3px color-mix(in srgb, var(--brand-500) 25%, transparent); }
+.error-box, .question { border-radius: var(--radius-control); }
+
+/* the backend banner and the lightbox: BioManager's toast and sheet */
+.banner { border-radius: var(--radius-pill); }
+dialog { border-radius: var(--radius-float); }
+
+/* ------------------------------------------------------------ dark: the hover wash and rims from BioManager's dark theme */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .btn { border-color: rgb(255 255 255 / .12); box-shadow: none; }
+  :root[data-theme="system"] .proj-row:hover, :root[data-theme="system"] .an-row:hover,
+  :root[data-theme="system"] .side-foot a:hover { background: rgb(255 255 255 / .07); }
+  :root[data-theme="system"] .tabs { background: rgb(255 255 255 / .07); }
+  :root[data-theme="system"] .an-row.on, :root[data-theme="system"] .side-foot a.on { box-shadow: inset 0 0 0 1px var(--glass-ring); }
+}
+:root[data-theme="dark"] .btn { border-color: rgb(255 255 255 / .12); box-shadow: none; }
+:root[data-theme="dark"] .proj-row:hover, :root[data-theme="dark"] .an-row:hover,
+:root[data-theme="dark"] .side-foot a:hover { background: rgb(255 255 255 / .07); }
+:root[data-theme="dark"] .tabs { background: rgb(255 255 255 / .07); }
+:root[data-theme="dark"] .an-row.on, :root[data-theme="dark"] .side-foot a.on { box-shadow: inset 0 0 0 1px var(--glass-ring); }
+
+@media (prefers-reduced-transparency: reduce) {
+  .sidebar, .inspector, .composer { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--surface); }
+}
+
+/* ------------------------------------------------------------ the analysis page: its head and panes over the wallpaper */
+.main, .apage, .ahead, .composer-wrap { background: transparent; }
+.ahead { border-bottom: 0; box-shadow: inset 0 -1px 0 var(--glass-lo); }
+/* the figure pane: a side panel of regular glass, floating like the sidebar */
+.figpanel { margin: 10px 10px 10px 0; border: 0; border-radius: var(--radius-pane); background: var(--glass-regular);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge), var(--glass-lift);
+  overflow: hidden; }
+.ask-strip { border: 0; background: var(--glass-thick); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-float); }
+.as-msg { background: color-mix(in srgb, var(--surface) 70%, transparent); box-shadow: inset 0 0 0 1px var(--glass-ring); }
+/* bars that stay put while the page scrolls under them: frosted, as BioManager's */
+.lb-dock { background: var(--glass-thick); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+
+/* every primary action in BioManager's filled teal capsule, wherever its component drew it */
+.bench .btn.primary, .lb-btn.primary, .question .btn.primary, .ask-strip .btn.primary {
+  border: 1px solid transparent; border-radius: var(--radius-pill); color: var(--on-action);
+  background: linear-gradient(color-mix(in srgb, var(--brand-500) 88%, #FFFFFF), var(--brand-600));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 1px 2px color-mix(in srgb, var(--brand-700) 35%, transparent); }
+.send-btn { border-radius: var(--radius-pill); color: var(--on-action);
+  background: linear-gradient(color-mix(in srgb, var(--brand-500) 88%, #FFFFFF), var(--brand-600));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 1px 2px color-mix(in srgb, var(--brand-700) 35%, transparent); }
+.send-btn:disabled { background: var(--wash); color: var(--ink-2); box-shadow: none; }
+
+/* segmented controls (.seg): capsules, as BioManager's view switch */
+.seg { border-radius: var(--radius-pill); background: color-mix(in srgb, #E5E5EA 70%, transparent); }
+.seg button { border-radius: var(--radius-pill); }
+.seg button.on { background: var(--glass-solid); box-shadow: 0 1px 3px rgb(0 0 0 / .1), inset 0 0 0 .5px rgb(0 0 0 / .04); }
+:root[data-theme="dark"] .seg { background: rgb(255 255 255 / .07); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] .seg { background: rgb(255 255 255 / .07); } }

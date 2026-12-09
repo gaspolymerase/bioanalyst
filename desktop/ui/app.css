@@ -1,92 +1,113 @@
-/* BenchAnalyst. Local files only: no remote fonts, no CDN (the app's CSP allows only its own files).
-   Design system 2 (docs/redesign/DESIGN-SYSTEM-2.md): the palette comes from the app icon (navy enzyme, sky-to-cerulean
-   ground, pale DNA strands). Colour always means something: navy (--action) you can act; cerulean (--strand) selected or
-   active; Okabe-Ito data colours for data marks only; red and amber for findings. Nothing is coloured for decoration.
-   The tokens below are the only colours other files use. Light and dark: html[data-theme] is "light", "dark" or
-   "system" (follows the OS). */
-@font-face { font-family: "Instrument Sans"; font-style: normal; font-weight: 400 700; font-display: swap;
-  src: url("fonts/InstrumentSans-latin.woff2") format("woff2");
+/* BioManager Analyst. Local files only: no remote fonts, no CDN (the app's CSP allows only its own files).
+   One of the BioManager family, so it wears BioManager's design (frontend/src/tailwind.css in gaspolymerase/biomanager):
+   its teal over Apple's system greys, Geist, glass for what you steer with (the sidebar, bars, menus) over a softly
+   tinted wallpaper, solid surfaces for content, capsule buttons. Colour still means something: teal (--action,
+   --strand) you can act on, or is selected or active; Okabe-Ito data colours for data marks only; red and amber for
+   findings. The tokens below are the only colours other files use. Light and dark: html[data-theme] is "light", "dark"
+   or "system" (follows the OS). */
+@font-face { font-family: "Geist BM"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("fonts/geist-latin-wght-normal.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F,
     U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "Instrument Sans"; font-style: normal; font-weight: 400 700; font-display: swap;
-  src: url("fonts/InstrumentSans-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF,
-    U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
-@font-face { font-family: "Instrument Sans"; font-style: italic; font-weight: 400 700; font-display: swap;
-  src: url("fonts/InstrumentSans-Italic-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F,
-    U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "Instrument Sans"; font-style: italic; font-weight: 400 700; font-display: swap;
-  src: url("fonts/InstrumentSans-Italic-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF,
-    U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
-@font-face { font-family: "Source Serif 4"; font-style: normal; font-weight: 200 900; font-display: swap;
-  src: url("fonts/SourceSerif4-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F,
-    U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "Source Serif 4"; font-style: normal; font-weight: 200 900; font-display: swap;
-  src: url("fonts/SourceSerif4-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF,
-    U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
-@font-face { font-family: "Source Serif 4"; font-style: normal; font-weight: 200 900; font-display: swap;
-  src: url("fonts/SourceSerif4-greek.woff2") format("woff2");
-  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF; }
-@font-face { font-family: "Source Serif 4"; font-style: italic; font-weight: 200 900; font-display: swap;
-  src: url("fonts/SourceSerif4-Italic-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F,
-    U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "Source Serif 4"; font-style: italic; font-weight: 200 900; font-display: swap;
-  src: url("fonts/SourceSerif4-Italic-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF,
-    U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
-@font-face { font-family: "Source Serif 4"; font-style: italic; font-weight: 200 900; font-display: swap;
-  src: url("fonts/SourceSerif4-Italic-greek.woff2") format("woff2");
-  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF; }
+@font-face { font-family: "Geist BM"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("fonts/geist-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: "Geist Mono"; src: url("fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900;
   font-style: normal; font-display: swap; }
 
-/* ---- the tokens (DESIGN-SYSTEM-2 "Colour"), defined once, here */
+/* ---- the tokens, defined once, here: BioManager's values (its tailwind.css @theme and :root) */
 :root {
-  --paper: #FBFCFE;        /* page background (cool white, never cream) */
+  --paper: #E9EDF3;        /* the window behind content (BioManager's canvas; the wallpaper is drawn over it) */
   --surface: #FFFFFF;      /* panes, previews, the composer */
-  --wash: #EEF5FC;         /* selected rows, drop targets, hover */
-  --rule: #DCE4EE;         /* hairlines between panes and rows */
-  --ink: #102A4C;          /* text */
-  --ink-2: #4A5D78;        /* secondary text, icons */
-  --action: #173A6B;       /* primary buttons, links, focus ring (the enzyme navy) */
-  --strand: #3E8FD6;       /* the active stage, the selected step, data selections, progress */
-  --strand-soft: #CFE7FA;  /* the strand motif's second chain, subtle fills */
-  --sig-block: #B42318;    /* blocking findings only */
-  --sig-warn: #A15C07;     /* warnings only */
-  --sig-ok: #2F7D4F;       /* passed checks only */
-  /* derived, not colours of their own: text on --action, and the veil behind a sheet */
+  --wash: #F2F2F7;         /* selected rows, drop targets, hover (systemGray6) */
+  --rule: #E5E5EA;         /* hairlines between panes and rows (systemGray5) */
+  --ink: #1D1D1F;          /* text (label) */
+  --ink-2: #66666B;        /* secondary text, icons (secondaryLabel, 4.5:1 on every grey here) */
+  --action: #0B7468;       /* links, focus, primary actions: BioManager's teal as text (4.5:1) */
+  --strand: #1FA890;       /* the active stage, the selected step, data selections, progress */
+  --strand-soft: #CFF0EA;  /* subtle fills of the same */
+  --sig-block: #D70015;    /* blocking findings only */
+  --sig-warn: #94500B;     /* warnings only (BioManager's warning, as text) */
+  --sig-ok: #1C6B2F;       /* passed checks only */
   --on-action: #FFFFFF;
-  --scrim: rgb(16 42 76 / .22);
-  /* one radius for controls, one for panes; the three families */
-  --radius-control: 6px;
-  --radius-pane: 10px;
-  /* the floating composer and the thinking strip on it: a raised card over the content (the user's call, 2026-12-05) */
-  --radius-float: 14px;
-  --shadow-float: 0 14px 36px rgb(16 42 76 / .16), 0 2px 6px rgb(16 42 76 / .08);
-  --font-ui: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --font-serif: "Source Serif 4", Charter, "Iowan Old Style", Georgia, serif;
-  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --scrim: rgb(15 18 20 / .32);
+  /* BioManager's accent ramp, for the primary button's fill and the brand */
+  --brand-400: #3EB8A4; --brand-500: #1FA890; --brand-600: #17A38F; --brand-700: #0B7468;
+  /* concentric radii: a control 8px inside a 16px card; menus 18; the sidebar's glass 26; buttons are capsules */
+  --radius-control: 8px;
+  --radius-pane: 16px;
+  --radius-float: 18px;
+  --radius-glass: 26px;
+  --radius-pill: 999px;
+  /* glass in three thicknesses over the wallpaper: clear for what you steer with, regular for cards and side panes,
+     thick for sheets and long text */
+  --glass-clear: rgba(255, 255, 255, .45);
+  --glass-regular: rgba(255, 255, 255, .66);
+  --glass-thick: rgba(255, 255, 255, .86);
+  --glass-solid: rgba(255, 255, 255, .96);
+  --glass-ring: rgba(255, 255, 255, .6);
+  --glass-lo: rgba(15, 20, 40, .05);
+  --glass-lift: 0 1px 1px rgba(15, 20, 40, .04), 0 12px 32px rgba(30, 40, 70, .12);
+  --glass-edge: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px var(--glass-ring);
+  --glass-blur: blur(24px) saturate(1.9);
+  --shadow-float: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px var(--glass-ring), 0 1px 1px rgba(15, 20, 40, .04),
+    0 12px 32px rgba(30, 40, 70, .12);
+  --wall: radial-gradient(65% 60% at 6% 0%, rgba(94, 234, 212, .32), transparent 72%),
+          radial-gradient(60% 65% at 98% 6%, rgba(167, 139, 250, .28), transparent 72%),
+          radial-gradient(65% 60% at 60% 108%, rgba(253, 186, 116, .26), transparent 72%),
+          radial-gradient(50% 55% at 22% 78%, rgba(125, 211, 252, .2), transparent 72%);
+  /* fields, as BioManager's: a little recessed from the panel they sit on */
+  --field-bg: #FFFFFF;
+  --field-border: color-mix(in srgb, var(--ink) 16%, transparent);
+  --field-border-hover: color-mix(in srgb, var(--ink) 28%, transparent);
+  --field-shadow: inset 0 1px 1px rgb(0 0 0 / .04);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-500) 30%, transparent);
+  --font-cjk: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC";
+  --font-ui: "Geist BM", var(--font-cjk), -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  /* BioManager sets everything, long text too, in Geist: the report follows */
+  --font-serif: var(--font-ui);
+  --font-mono: "Geist Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] {
-    --paper: #0B1726; --surface: #12233A; --wash: #1A3150; --rule: #28405F; --ink: #E6F0FA; --ink-2: #A9BCD3;
-    --action: #8CC4F5; --strand: #5AA9EC; --strand-soft: #24476E; --sig-block: #F97066; --sig-warn: #FDB022; --sig-ok: #6CE9A6;
-    --on-action: #0B1726; --scrim: rgb(0 0 0 / .45);
-    --shadow-float: 0 14px 36px rgb(0 0 0 / .5), 0 2px 6px rgb(0 0 0 / .32), 0 0 0 1px rgb(230 240 250 / .04);
+    --paper: #0B0C10; --surface: #1F2027; --wash: #2C2C2E; --rule: #3A3A3C; --ink: #F5F5F7; --ink-2: #A4A4A9;
+    --action: #31BDA3; --strand: #2FC2A8; --strand-soft: #123B34; --sig-block: #FF6961; --sig-warn: #FFB340; --sig-ok: #4ADE80;
+    --on-action: #0A1F1B; --scrim: rgb(0 0 0 / .55);
+    --brand-600: #2FC2A8; --brand-700: #31BDA3;
+    --glass-clear: rgba(30, 32, 40, .42); --glass-regular: rgba(30, 32, 40, .6); --glass-thick: rgba(22, 23, 29, .82);
+    --glass-solid: rgba(58, 61, 74, .9); --glass-ring: rgba(255, 255, 255, .09); --glass-lo: rgba(0, 0, 0, .35);
+    --glass-lift: 0 1px 1px rgba(0, 0, 0, .3), 0 14px 36px rgba(0, 0, 0, .55);
+    --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 0 0 1px var(--glass-ring);
+    --shadow-float: inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 0 0 1px var(--glass-ring), 0 1px 1px rgba(0, 0, 0, .3),
+      0 14px 36px rgba(0, 0, 0, .55);
+    --wall: radial-gradient(65% 60% at 6% 0%, rgba(45, 212, 191, .16), transparent 72%),
+            radial-gradient(60% 65% at 98% 6%, rgba(129, 140, 248, .18), transparent 72%),
+            radial-gradient(65% 60% at 60% 108%, rgba(244, 114, 182, .11), transparent 72%),
+            radial-gradient(50% 55% at 22% 78%, rgba(56, 189, 248, .08), transparent 72%);
+    --field-bg: #1E1E20; --field-border: rgb(255 255 255 / .14); --field-border-hover: rgb(255 255 255 / .24);
+    --field-shadow: inset 0 1px 2px rgb(0 0 0 / .35);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --paper: #0B1726; --surface: #12233A; --wash: #1A3150; --rule: #28405F; --ink: #E6F0FA; --ink-2: #A9BCD3;
-  --action: #8CC4F5; --strand: #5AA9EC; --strand-soft: #24476E; --sig-block: #F97066; --sig-warn: #FDB022; --sig-ok: #6CE9A6;
-  --on-action: #0B1726; --scrim: rgb(0 0 0 / .45);
-  --shadow-float: 0 14px 36px rgb(0 0 0 / .5), 0 2px 6px rgb(0 0 0 / .32), 0 0 0 1px rgb(230 240 250 / .04);
+  --paper: #0B0C10; --surface: #1F2027; --wash: #2C2C2E; --rule: #3A3A3C; --ink: #F5F5F7; --ink-2: #A4A4A9;
+  --action: #31BDA3; --strand: #2FC2A8; --strand-soft: #123B34; --sig-block: #FF6961; --sig-warn: #FFB340; --sig-ok: #4ADE80;
+  --on-action: #0A1F1B; --scrim: rgb(0 0 0 / .55);
+  --brand-600: #2FC2A8; --brand-700: #31BDA3;
+  --glass-clear: rgba(30, 32, 40, .42); --glass-regular: rgba(30, 32, 40, .6); --glass-thick: rgba(22, 23, 29, .82);
+  --glass-solid: rgba(58, 61, 74, .9); --glass-ring: rgba(255, 255, 255, .09); --glass-lo: rgba(0, 0, 0, .35);
+  --glass-lift: 0 1px 1px rgba(0, 0, 0, .3), 0 14px 36px rgba(0, 0, 0, .55);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 0 0 1px var(--glass-ring);
+  --shadow-float: inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 0 0 1px var(--glass-ring), 0 1px 1px rgba(0, 0, 0, .3),
+    0 14px 36px rgba(0, 0, 0, .55);
+  --wall: radial-gradient(65% 60% at 6% 0%, rgba(45, 212, 191, .16), transparent 72%),
+          radial-gradient(60% 65% at 98% 6%, rgba(129, 140, 248, .18), transparent 72%),
+          radial-gradient(65% 60% at 60% 108%, rgba(244, 114, 182, .11), transparent 72%),
+          radial-gradient(50% 55% at 22% 78%, rgba(56, 189, 248, .08), transparent 72%);
+  --field-bg: #1E1E20; --field-border: rgb(255 255 255 / .14); --field-border-hover: rgb(255 255 255 / .24);
+  --field-shadow: inset 0 1px 2px rgb(0 0 0 / .35);
   color-scheme: dark;
 }
 /* older names used by component styles written before design system 2: each points at a token above, so those files
@@ -95,8 +116,8 @@
   --color-surface: var(--surface); --color-sidebar: var(--paper); --color-recess: var(--wash); --color-fill: var(--wash);
   --color-sand-200: var(--rule); --color-hairline: var(--rule); --color-muted: var(--ink-2); --color-ink-soft: var(--ink-2);
   --color-ink: var(--ink); --color-on-ink: var(--on-action); --color-hover: var(--wash); --color-dim: var(--scrim);
-  --shadow-xs: none; --shadow-md: 0 0 0 1px var(--rule);
-  --shadow-pop: 0 0 0 1px var(--rule), 0 12px 32px rgb(16 42 76 / .14);
+  --shadow-xs: 0 0 0 .5px rgb(0 0 0 / .06), 0 1px 1px rgb(0 0 0 / .04); --shadow-md: 0 0 0 .5px rgb(0 0 0 / .07), 0 4px 12px rgb(0 0 0 / .08);
+  --shadow-pop: 0 0 0 .5px rgb(0 0 0 / .1), 0 16px 48px rgb(0 0 0 / .22);
   --radius-card: var(--radius-pane); --radius-composer: var(--radius-pane); --radius-sheet: var(--radius-pane);
   --panel: var(--surface); --side: var(--paper); --muted: var(--ink-2); --faint: var(--ink-2); --rule-soft: var(--rule);
   --marker: var(--action); --marker-ink: var(--on-action); --chip: var(--wash); --chip-line: var(--rule);
@@ -987,7 +1008,7 @@ button.sc-param.editable:hover { background: var(--color-sand-200); }
 
 /* ============================================================ Phase 3: the Figures editor (§3.5) */
 /* the figure page's ground: a quiet wash around the white page (derived from the tokens) */
-:root { --color-canvas: color-mix(in srgb, var(--wash) 70%, var(--rule)); --fig-ink: #102A4C; }
+:root { --color-canvas: color-mix(in srgb, var(--wash) 70%, var(--rule)); --fig-ink: #1D1D1F; }
 .acol.wide { padding: 16px 20px 56px; }
 .fe { display: flex; flex-direction: column; gap: 12px; }
 .fe-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; position: sticky; top: 0; z-index: 4; background: var(--color-surface);
@@ -1030,7 +1051,7 @@ button.sc-param.editable:hover { background: var(--color-sand-200); }
 .fe-guide.v { top: 0; width: 0; border-left: 1px dashed var(--fig-ink); }
 .fe-guide.h { left: 0; height: 0; border-top: 1px dashed var(--fig-ink); }
 .fe-inplace { position: absolute; z-index: 5; font-family: Arial, Helvetica, "Liberation Sans", sans-serif; line-height: 1.25; padding: 3px 6px;
-  border: 1.5px solid var(--fig-ink); border-radius: var(--radius-control); background: #fff; color: #102A4C; box-shadow: var(--shadow-md); resize: none; min-height: 0; }
+  border: 1.5px solid var(--fig-ink); border-radius: var(--radius-control); background: #fff; color: #1D1D1F; box-shadow: var(--shadow-md); resize: none; min-height: 0; }
 /* layers */
 .fe-layer-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
 .fe-layer { border: 1px solid var(--color-sand-200); border-radius: var(--radius-pane); padding: 4px 6px 4px; background: var(--color-surface); min-width: 0; }

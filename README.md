@@ -1,9 +1,15 @@
-# BenchAnalyst
+# BioManager Analyst
 
-BenchAnalyst analyses raw wet-lab data on the lab's own machine. A local open-weight model (Qwen, 35B, 4-bit, on one
-32 GB GPU) decides which steps to run. It may report only numbers that a tested tool computed and stored, each with an
-ID that traces back to its inputs.
+BioManager Analyst analyses a lab's raw data on the lab's own machine, and is part of the
+[BioManager](https://github.com/gaspolymerase/biomanager) family: BioManager keeps the lab's animals, experiments and
+notebook; the Analyst works out what the data say and sends the report back. A local open-weight model (Qwen, 35B,
+4-bit, on one 32 GB GPU) decides which steps to run. It may report only numbers that a tested tool computed and stored,
+each with an ID that traces back to its inputs.
 
+- **From BioManager.** Connect to your lab's BioManager (Settings › BioManager: its address and a token made in
+  BioManager under Settings › AI assistant & tokens). The BioManager page lists the experiments you may see; **Analyse
+  here** brings one in with its readings as measured, its animals and groups, and a sheet describing it. When the
+  report is ready, **Send to BioManager** proposes it as a notebook page, which waits there until its owner approves it.
 - **Assays.** 15 assays, from the raw file to the figure: flow cytometry, ELISA, plate reader, qPCR, western blot,
   DNA gels, immunofluorescence, brightfield IHC, 3-D imaging, calcium imaging, scRNA-seq, bulk RNA-seq, proteomics,
   multiplex immunoassays, and survival or tumour-growth studies.
@@ -11,12 +17,21 @@ ID that traces back to its inputs.
   citation checker rejects any number in the report that was not computed and stored.
 - **Replay.** Every analysis is a version with its steps, its methods text and its package lock. `reproduce.py`
   replays it without the model.
-- **Not leaving the lab.** Public model endpoints are refused. Free-form code runs only as a sandboxed custom step that
-  the scientist reviews first, and its numbers are marked as not validated.
+- **Not leaving the lab.** Public model endpoints are refused. It talks only to your own BioManager, and sends it a
+  report only when you press Send; the token stays on this computer, readable by you only. Free-form code runs only as
+  a sandboxed custom step that the scientist reviews first, and its numbers are marked as not validated.
+- **One look.** The interface wears BioManager's design: its teal over Apple's system greys, Geist, a glass sidebar
+  over a softly tinted wallpaper, capsule buttons, light and dark (`desktop/ui/family.css` and the tokens in `app.css`).
 
-This was a CS 2680 (Harvard, fall 2026) final project.
+## Where it comes from
 
-## Main result
+BioManager Analyst is a fork of [BenchAnalyst](https://github.com/gaspolymerase/benchanalyst), a CS 2680 (Harvard,
+fall 2026) final project, with its full history. The evaluation below, the registered protocol and the results bundle
+are BenchAnalyst's, measured on the evaluated tags (`versions/`); the fork changes the interface and adds the
+BioManager connection, not the analysis tools. The Python package is still `benchanalyst`, and each experiment's
+results still go in a `BenchAnalyst/` folder beside its data.
+
+## BenchAnalyst's main result
 
 In a pre-registered comparison on fresh public data (round 2, eval-v1.6, 10 CELLxGENE scRNA sets and 12 SEA-AD donors,
 3 runs per task), BenchAnalyst beat the same local model in two other harnesses, a plain Python sandbox and Biomni A1:
@@ -44,7 +59,7 @@ The full record:
 
 | Path | What it holds |
 |---|---|
-| `benchanalyst/` | The agent, the assay tools, the verifier, the citation checker, the replay and the web app's server |
+| `benchanalyst/` | The agent, the assay tools, the verifier, the citation checker, the replay and the web app's server; `biomanager.py` and `web_biomanager.py` talk to BioManager |
 | `desktop/ui/` | The app's interface (plain HTML, CSS and JS). `desktop/dev/` has demo servers, walk-throughs and the demo-data builders. |
 | `baselines/` | The comparison arms: the plain sandbox (`ada_agent.py`), Biomni A1 (`run_biomni.py`) and the Claude Code runner |
 | `eval/` | Task builders, scorers, suite scripts, the statistics (`confirmatory_stats.py`), and each round's registration, data and results documents |
@@ -60,7 +75,7 @@ The full record:
 uv sync --frozen --all-extras
 uv run --frozen python -m pytest -q                                      # no model needed
 uv run --frozen python eval/confirmatory_stats.py --from-scores results/2026-12-03-confirmatory-r2/stats/scores.csv
-uv run --frozen benchanalyst web                                         # http://127.0.0.1:8765/app/
+uv run --frozen biomanager-analyst web                                   # http://127.0.0.1:8765/app/ (data in ~/.biomanager-analyst)
 ```
 
 For the model server, one analysis and its replay, re-running the benchmark, and the hardware and software versions,

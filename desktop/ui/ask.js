@@ -101,7 +101,7 @@ function run(item, extra = {}) {
   }).catch((err) => {
     item.state = 'error';
     item.error = /Failed to fetch|NetworkError|Load failed/i.test(String(err.message || err))
-      ? 'BenchAnalyst’s own server could not be reached. Is the app still running?' : String(err.message || err);
+      ? 'BioManager Analyst’s own server could not be reached. Is the app still running?' : String(err.message || err);
     routed(err); tick(); paint();
   });
   tick();

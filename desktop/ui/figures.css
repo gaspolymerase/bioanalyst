@@ -149,13 +149,13 @@
 .ps { display: grid; gap: 4px; align-content: start; padding: 0; border: 0; background: none; text-align: left; cursor: pointer;
   color: var(--color-ink); font: inherit; min-width: 0; border-radius: var(--radius-control); }
 .ps-bar { position: relative; display: flex; height: 22px; border-radius: var(--radius-control); overflow: hidden; }
-.ps-bar::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(16 42 76 / .12); pointer-events: none; }
+.ps-bar::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(15 20 40 / .12); pointer-events: none; }
 .ps-b { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; transition: flex-grow .16s ease; }
 .ps-b.ghost { background: transparent; }
 .ps-bar:not(.mini) .ps-b:hover { flex-grow: 3.4; }
 .ps-hex { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s; }
 .ps-b:hover .ps-hex { opacity: 1; }
-.ps-hex.on-light, .cp-hex.on-light { color: #102A4C; }
+.ps-hex.on-light, .cp-hex.on-light { color: #1D1D1F; }
 .ps-hex.on-dark, .cp-hex.on-dark { color: #FFFFFF; }
 .ps-cap { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; font-size: 12px; line-height: 16px; }
 .ps-name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-ink-soft); }
@@ -189,7 +189,7 @@
 .cp-swatch-btn:hover { border-color: var(--color-ink-soft); }
 .cp-swatch-btn[aria-expanded="true"] { border-color: var(--strand); }
 .cp-chip, .cp-now { position: relative; width: 30px; height: 22px; border-radius: var(--radius-control); flex: none; }
-.cp-chip::after, .cp-now::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(16 42 76 / .14); }
+.cp-chip::after, .cp-now::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(15 20 40 / .14); }
 .cp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp-hexlab { font-size: 12px; color: var(--color-ink-soft); font-variant-numeric: tabular-nums; }
 .fe-pop.cp-host { padding: 10px; width: auto; }
@@ -208,7 +208,7 @@
 .cp-hex { font-size: 12px; font-variant-numeric: tabular-nums; opacity: 0; pointer-events: none; }
 .cp-b:hover .cp-hex, .cp-b:focus-visible .cp-hex { opacity: 1; }
 .cp-b:focus-visible { outline: 2px solid var(--action); outline-offset: -2px; z-index: 1; }
-.cp-b.on::after { content: ""; position: absolute; inset: 4px; border: 2px solid #fff; border-radius: 3px; box-shadow: 0 0 0 1px rgb(16 42 76 / .45); }
+.cp-b.on::after { content: ""; position: absolute; inset: 4px; border: 2px solid #fff; border-radius: 3px; box-shadow: 0 0 0 1px rgb(15 20 40 / .45); }
 .cp-note { font-size: 12px; line-height: 1.4; color: var(--color-ink-soft); margin: 0; }
 .fi-colors.cp-strip { display: flex; gap: 0; width: 100%; max-width: 240px; }
 

@@ -1,0 +1,233 @@
+// BioManager (web_biomanager.py, biomanager.py): the lab's BioManager, where its animals, experiments and notebook
+// are kept. Connect with the address the lab opens BioManager at and a token made there; pick an experiment and
+// analyse it here; send the report back as a proposal that the person approves in BioManager.
+//
+//   #/biomanager             the connection, and the lab's experiments
+//   #/biomanager/<id>        one experiment: its groups, readout and reading days; "Analyse here"
+//   Settings › BioManager    the connection (settings.js draws connectionHtml)
+//   Results of an analysis made from a BioManager experiment: a card with "Send to BioManager" (biomanagerCard)
+// Plain ES module; app.js routes here and lends its helpers through window.BA. The token stays on this computer: the
+// server keeps it (0600) and the page only ever sees its first characters.
+import { icon } from './icons.js';
+
+const BA = () => window.BA;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const enc = encodeURIComponent;
+const STATUSES = [['active', 'Active'], ['planned', 'Planned'], ['done', 'Done'], ['all', 'All']];
+const SCOPE = { read: 'Read only', propose: 'Read and propose', write: 'Read and change' };
+const S = { conn: null, list: null, server: '', status: 'active', q: '', exp: {}, run: new Map() };
+
+export async function connection(force) {
+  if (!S.conn || force) S.conn = await BA().api('/api/biomanager');
+  return S.conn;
+}
+const day = (iso) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+
+// ------------------------------------------------------------------ the connection (here and in Settings)
+export function connectionHtml(conn) {
+  if (conn && conn.connected) {
+    const who = conn.user ? (conn.user.name || conn.user.username) : '';
+    return `<div class="bm-conn on">
+      <span class="bm-conn-dot" aria-hidden="true"></span>
+      <div class="bm-conn-text"><b>Connected to <a href="${esc(conn.url)}" target="_blank" rel="noopener">${esc(conn.url.replace(/^https?:\/\//, ''))}</a></b>
+        <span class="hint">${who ? `as ${esc(who)}, ` : ''}with the token “${esc(conn.token_name || conn.token_hint)}” (${esc(SCOPE[conn.scope] || conn.scope || '')})${conn.scope === 'read' ? '. It can bring experiments in, but not send results back: make one that can propose.' : ''}</span></div>
+      <button type="button" class="btn small" data-bm="forget">Disconnect</button></div>`;
+  }
+  return `<form class="bm-form" id="bm-connect">
+    <ol class="bm-steps">
+      <li>In BioManager, open <b>Settings › AI assistant &amp; tokens</b> and make a token. Choose <b>Read and propose</b>: it reads what you may see and can send results back for you to approve. Copy it; BioManager shows it once.</li>
+      <li>Paste it here with the address you open BioManager at.</li></ol>
+    <label class="bm-field"><span>BioManager address</span>
+      <input name="url" type="url" inputmode="url" placeholder="http://127.0.0.1:5000, or your lab's address" required value="${esc((conn && conn.url) || '')}"></label>
+    <label class="bm-field"><span>Token</span>
+      <input name="token" type="password" placeholder="bmt_…" autocomplete="off" spellcheck="false" required></label>
+    <div class="bm-form-foot"><button class="btn primary">Connect</button><span class="hint" id="bm-connect-status"></span></div>
+    <p class="hint">The token is kept on this computer, readable by you only. BioManager Analyst asks BioManager only for the experiments you open, and sends it a report only when you press Send; your data files stay here.</p>
+  </form>`;
+}
+
+// ------------------------------------------------------------------ the page: the lab's experiments
+export async function renderBioManager(route) {
+  const { main } = BA();
+  const el = main();
+  if (!el.querySelector('.bm')) el.innerHTML = '<div class="page bm"><p class="empty">Asking BioManager…</p></div>';
+  let conn;
+  try { conn = await connection(true); } catch (e) { el.innerHTML = `<div class="page bm"><div class="error-box">${esc(e.message)}</div></div>`; return; }
+  markDot(conn);
+  if (route && route.id) return renderExperiment(route.id);
+  el.innerHTML = `<div class="page bm">
+    <header class="bm-head">${icon('biomanager', 22)}<div><h1>BioManager</h1>
+      <p class="hint">Your lab's experiments, as BioManager keeps them. Analyse one here: its readings, animals and groups come with it. When the report is ready, send it back for its owner to approve.</p></div></header>
+    <section class="bm-card">${connectionHtml(conn)}</section>
+    ${conn.connected ? `<section class="bm-card bm-list-card">
+      <div class="bm-tools"><div class="seg small" role="group" aria-label="Which experiments">${STATUSES.map(([k, l]) => `<button type="button" data-bm-status="${k}" class="${S.status === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
+        <input type="search" id="bm-filter" placeholder="Filter by name, readout or person" aria-label="Filter experiments" value="${esc(S.q)}">
+        <button type="button" class="icon-btn" data-bm="reload" aria-label="Ask BioManager again" title="Ask BioManager again">${icon('refresh-cw', 16)}</button></div>
+      <div id="bm-list" class="bm-list"><p class="hint">Reading the experiments…</p></div></section>` : ''}
+  </div>`;
+  if (conn.connected) loadList();
+}
+
+async function loadList() {
+  const host = document.querySelector('#bm-list');
+  if (!host) return;
+  try {
+    const r = await BA().api(`/api/biomanager/experiments?status=${enc(S.status)}`);
+    S.list = r.experiments; S.server = r.server;
+  } catch (e) { host.innerHTML = `<div class="error-box">${esc(e.message)}</div>`; return; }
+  drawList();
+}
+
+function drawList() {
+  const host = document.querySelector('#bm-list');
+  if (!host || !S.list) return;
+  const q = S.q.trim().toLowerCase();
+  const rows = S.list.filter((e) => !q || [e.name, e.readout, e.owner, e.database, e.description].join(' ').toLowerCase().includes(q));
+  if (!rows.length) {
+    host.innerHTML = `<p class="empty">${S.list.length ? 'No experiment matches.' : `No ${S.status === 'all' ? '' : `${esc(S.status)} `}experiments you may see in BioManager.`}</p>`;
+    return;
+  }
+  host.innerHTML = rows.map((e) => `<a class="bm-row" href="#/biomanager/${enc(e.id)}">
+      <span class="bm-row-ic">${icon(e.readout && /tumour/i.test(e.readout) ? 'assay-survival' : 'flask-conical', 16)}</span>
+      <span class="bm-row-main"><span class="bm-row-t">${esc(e.name)}</span>
+        <span class="bm-row-m">${[e.readout, e.owner, e.start_date ? `from ${day(e.start_date)}` : ''].filter(Boolean).map(esc).join(' · ')}</span></span>
+      <span class="bm-status s-${esc(e.status)}">${esc(e.status)}</span>
+      ${e.here ? `<span class="bm-here" title="Analysed here">${icon('check', 13)} Here</span>` : '<span class="bm-here none"></span>'}
+      ${icon('chevron-right', 16, 'bm-chev')}</a>`).join('');
+}
+
+// ------------------------------------------------------------------ one experiment
+async function renderExperiment(id) {
+  const { main } = BA();
+  const el = main();
+  el.innerHTML = '<div class="page bm"><p class="empty">Reading the experiment from BioManager…</p></div>';
+  let e;
+  try { e = await BA().api(`/api/biomanager/experiments/${enc(id)}`); S.exp[id] = e; }
+  catch (err) { el.innerHTML = `<div class="page bm"><p class="bm-crumb"><a href="#/biomanager">BioManager</a></p><div class="error-box">${esc(err.message)}</div></div>`; return; }
+  const ro = e.readout || {};
+  const facts = [
+    ['Readout', ro.label ? `${esc(ro.label)}${ro.unit ? ` <span class="hint">${esc(ro.unit)}</span>` : ''}${ro.inputs && ro.inputs.length ? `<div class="hint">BioManager keeps what was measured: ${ro.inputs.map(esc).join(', ')}</div>` : ''}` : '<span class="hint">None set</span>'],
+    ['Groups', e.groups.length ? `<div class="bm-chips">${e.groups.map((g) => `<span class="bm-chip">${esc(g.name)} <b>${g.n}</b></span>`).join('')}</div>` : '<span class="hint">None</span>'],
+    ['Readings', e.reading_days ? `${e.reading_days} day${e.reading_days === 1 ? '' : 's'}, ${esc(day(e.dates[0]))}${e.reading_days > 1 ? ` to ${esc(day(e.dates[e.dates.length - 1]))}` : ''}` : '<span class="hint">None recorded yet</span>'],
+    ...(e.measures.length ? [['Other measures', e.measures.map((m) => `${esc(m.label)}${m.unit ? ` (${esc(m.unit)})` : ''}, ${m.days} day${m.days === 1 ? '' : 's'}`).join('<br>')]] : []),
+    ['In', `${esc(e.database || '')}, ${e.n_subjects} ${esc(e.noun)}`],
+    ['Run by', esc(e.owner || '')],
+    ['Started', esc(day(e.start_date))],
+    ...(e.planned_test ? [['Planned test', esc(e.planned_test)]] : []),
+  ];
+  el.innerHTML = `<div class="page bm">
+    <p class="bm-crumb"><a href="#/biomanager">${icon('biomanager', 14)} BioManager</a></p>
+    <header class="page-head"><h1>${esc(e.name)}</h1><span class="bm-status s-${esc(e.status)}">${esc(e.status)}</span></header>
+    ${e.description ? `<p class="bm-desc">${esc(e.description)}</p>` : ''}
+    <div class="bm-grid">
+      <section class="bm-card"><dl class="bm-facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>
+        ${e.plan ? `<details class="bm-plan"><summary>Plan</summary><p>${esc(e.plan)}</p></details>` : ''}</section>
+      <section class="bm-card bm-act">
+        <h2>${e.here ? 'Analysed here' : 'Analyse it here'}</h2>
+        <p class="hint">${e.here ? `Fetched ${esc(String(e.here.fetched_at || '').replace('T', ' ').slice(0, 16))}. Fetch again to bring in readings added since; your analyses and notes stay.`
+          : 'BioManager Analyst makes a folder for it with the readings (as measured), the animals and their groups, and a sheet describing the experiment. Then pick how to analyse it.'}</p>
+        <div class="actions">
+          ${e.here && e.here.experiment ? `<a class="btn primary" href="#/exp/${enc(e.here.experiment)}">${icon('arrow-right', 15)} Open it here</a>
+            <button type="button" class="btn" data-bm-import="${enc(e.id)}">${icon('refresh-cw', 15)} Fetch again</button>`
+          : `<button type="button" class="btn primary" data-bm-import="${enc(e.id)}" ${e.reading_days || e.measures.length ? '' : 'title="No readings yet: the folder will hold the animals and the sheet"'}>${icon('arrow-right', 15)} Analyse here</button>`}
+          <a class="btn" href="${esc(e.url)}" target="_blank" rel="noopener">${icon('external-link', 15)} Open in BioManager</a></div>
+        <p class="hint" id="bm-import-status"></p></section>
+    </div></div>`;
+}
+
+async function importExperiment(id, btn) {
+  const st = document.querySelector('#bm-import-status');
+  btn.disabled = true;
+  if (st) st.textContent = 'Fetching from BioManager…';
+  try {
+    const r = await BA().api(`/api/biomanager/experiments/${enc(id)}/import`, { method: 'POST' });
+    const rows = Object.values(r.rows || {}).reduce((a, b) => a + b, 0);
+    BA().toast(`Fetched from BioManager: ${r.files.length} files${rows ? `, ${rows} readings` : ''}.`);
+    await BA().loadRuns?.();
+    if (r.library_experiment) BA().go(`#/exp/${enc(r.library_experiment)}`);
+    else if (st) st.innerHTML = `In <span class="mono">${esc(r.folder)}</span>.`;
+  } catch (e) { if (st) st.textContent = e.message; btn.disabled = false; }
+}
+
+// ------------------------------------------------------------------ an analysis made from BioManager: send it back
+export async function biomanagerCard(host, runId) {
+  if (host.querySelector('.bm-run-card')) return;
+  if (!S.run.has(runId)) {
+    try { S.run.set(runId, await BA().api(`/api/biomanager/runs/${enc(runId)}`)); } catch { S.run.set(runId, null); }
+  }
+  const r = S.run.get(runId);
+  if (!host.isConnected || !r || !r.linked || host.querySelector('.bm-run-card')) return;
+  const el = document.createElement('section');
+  el.className = 'bm-card bm-run-card';
+  el.innerHTML = `<div class="bm-run-h">${icon('biomanager', 18)}<div class="grow"><b>From BioManager: <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a></b>
+      <span class="hint">Send the report back as a new notebook page. It waits in BioManager for its owner to look at and approve; nothing there changes before.</span></div>
+      ${r.sent ? '' : `<button type="button" class="btn primary" data-bm-send="${esc(runId)}" ${r.report ? '' : 'disabled title="Once the analysis has a report"'}>${icon('send', 15)} Send to BioManager</button>`}</div>
+    <p class="hint bm-run-status" id="bm-send-status">${r.sent ? sentHtml(r.sent) : ''}</p>`;
+  host.prepend(el);
+}
+const sentHtml = (p) => `Sent: proposal ${esc(p.id)}, ${esc(p.status)}. <a href="${esc(p.review_url)}" target="_blank" rel="noopener">${icon('external-link', 13)} Review it in BioManager</a>`;
+
+async function sendRun(runId, btn) {
+  const st = document.querySelector('#bm-send-status');
+  btn.disabled = true;
+  if (st) st.textContent = 'Sending…';
+  try {
+    const p = await BA().api(`/api/biomanager/runs/${enc(runId)}/send`, { method: 'POST', json: {} });
+    if (p.status === 'invalid') throw new Error((p.errors || []).join('; ') || 'BioManager could not use it');
+    const r = S.run.get(runId); if (r) r.sent = p;
+    if (st) st.innerHTML = sentHtml(p);
+    btn.remove();
+    BA().toast('Sent to BioManager: approve it there.');
+  } catch (e) { if (st) st.textContent = e.message; btn.disabled = false; }
+}
+
+// the sidebar's dot: green while connected
+export function markDot(conn) {
+  const d = document.querySelector('#biomanager-dot');
+  if (!d) return;
+  d.hidden = !(conn && conn.connected);
+  d.classList.toggle('ready', !!(conn && conn.connected));
+}
+
+// ------------------------------------------------------------------ events
+document.addEventListener('submit', async (e) => {
+  if (e.target.id !== 'bm-connect') return;
+  e.preventDefault();
+  const f = e.target, st = f.querySelector('#bm-connect-status'), btn = f.querySelector('button');
+  btn.disabled = true; st.textContent = 'Asking BioManager…';
+  try {
+    S.conn = await BA().api('/api/biomanager', { method: 'PUT', json: { url: f.url.value, token: f.token.value } });
+    BA().toast(`Connected to BioManager as ${(S.conn.user && (S.conn.user.name || S.conn.user.username)) || 'you'}.`);
+    markDot(S.conn);
+    if (BA().state.route.view === 'settings') BA().go('#/settings/biomanager'); else renderBioManager({});
+  } catch (err) { st.textContent = err.message; btn.disabled = false; }
+});
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest && e.target.closest('[data-bm],[data-bm-status],[data-bm-import],[data-bm-send]');
+  if (!t) return;
+  if (t.dataset.bmStatus) {
+    S.status = t.dataset.bmStatus;
+    document.querySelectorAll('[data-bm-status]').forEach((b) => b.classList.toggle('on', b === t));
+    return loadList();
+  }
+  if (t.dataset.bmImport) return importExperiment(t.dataset.bmImport, t);
+  if (t.dataset.bmSend) return sendRun(t.dataset.bmSend, t);
+  if (t.dataset.bm === 'reload') return loadList();
+  if (t.dataset.bm === 'forget') {
+    // two presses, no dialog (the desktop window has none): the first says what happens
+    if (t.dataset.armed !== '1') {
+      t.dataset.armed = '1'; t.textContent = 'Press again to forget the token here';
+      t.title = 'It stays valid in BioManager until you revoke it there; folders already fetched stay.';
+      setTimeout(() => { if (t.isConnected) { t.dataset.armed = ''; t.textContent = 'Disconnect'; } }, 4000);
+      return;
+    }
+    S.conn = await BA().api('/api/biomanager', { method: 'DELETE' });
+    markDot(S.conn);
+    if (BA().state.route.view === 'settings') BA().go('#/settings/biomanager'); else renderBioManager({});
+  }
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'bm-filter') return;
+  S.q = e.target.value;
+  drawList();
+});

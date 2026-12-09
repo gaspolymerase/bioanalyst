@@ -176,7 +176,7 @@ document.addEventListener('click', (e) => {
 function setCount(n) {
   if (n === A.count) return;
   A.count = n;
-  document.title = titleFor(n, (A.ctx && A.ctx.appName) || 'BenchAnalyst');
+  document.title = titleFor(n, (A.ctx && A.ctx.appName) || 'BioManager Analyst');
   setFavicon(n > 0);
   if (DESKTOP) invoke('set_attention_badge', { count: n });
 }
@@ -272,14 +272,14 @@ export function notifyGroups(row) {
     row({ key: 'notify.mode', label: 'When an analysis needs you', search: 'notifications alerts bring to front raise window focus dock bounce badge toast',
       help: 'Also when one finishes or stops with an error. The lights in the sidebar and the count in the title stay on in every mode.', value: seg }),
     row({ key: 'notify.system', label: 'System notifications', search: 'notifications permission system browser native',
-      help: DESKTOP ? 'When BenchAnalyst is not the window in front.' : 'When this tab is hidden or behind another window.', value: `<span class="st-text" id="notify-sys">${esc(sys.text)}</span>${sys.btn}` }),
+      help: DESKTOP ? 'When BioManager Analyst is not the window in front.' : 'When this tab is hidden or behind another window.', value: `<span class="st-text" id="notify-sys">${esc(sys.text)}</span>${sys.btn}` }),
     row({ key: 'notify.try', label: 'Try it', search: 'notifications test try',
       help: 'Sends a sample alert in 5 seconds: switch to another window to see what reaches you there.', value: '<button type="button" class="btn small" data-notify-try>Send a sample alert</button>' }),
   ];
   const extra = `<dl class="al-modes">
     <dt>Off</dt><dd>Nothing pops up. The lights and the count in the title still show what needs you.</dd>
-    <dt>Notify</dt><dd>A quiet alert at the top right of the app. When BenchAnalyst is in the background, a system notification${DESKTOP ? ' and a bounce of its Dock icon (a flash of its taskbar button on Windows)' : ''}. The default.</dd>
-    <dt>Notify and bring to front</dt><dd>${DESKTOP ? 'As Notify, and when an analysis needs your answer the BenchAnalyst window comes to the front. It takes the focus from whatever you are typing in another app; it does not switch analyses for you.' : 'In the desktop app only.'}</dd></dl>`;
+    <dt>Notify</dt><dd>A quiet alert at the top right of the app. When BioManager Analyst is in the background, a system notification${DESKTOP ? ' and a bounce of its Dock icon (a flash of its taskbar button on Windows)' : ''}. The default.</dd>
+    <dt>Notify and bring to front</dt><dd>${DESKTOP ? 'As Notify, and when an analysis needs your answer the BioManager Analyst window comes to the front. It takes the focus from whatever you are typing in another app; it does not switch analyses for you.' : 'In the desktop app only.'}</dd></dl>`;
   return [{ group: 'Alerts', rows, extra }];
 }
 

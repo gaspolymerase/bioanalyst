@@ -1,0 +1,158 @@
+"""Routes for the lab's BioManager (biomanager.py): the connection, its experiments, and results sent back.
+
+    GET    /api/biomanager                           the connection (address, who, the token's first characters)
+    PUT    /api/biomanager {url, token}              check the token with BioManager, then keep it (0600)
+    DELETE /api/biomanager                           forget the address and token
+    GET    /api/biomanager/experiments?status=       the lab's experiments the person may see, each with the
+                                                     analysis folder made from it here, if any
+    GET    /api/biomanager/experiments/{id}          one experiment's facts (groups, readout, reading days)
+    POST   /api/biomanager/experiments/{id}/import   write it into <home>/biomanager/<id>-<name>/ (a library root)
+                                                     and answer the library experiment to open
+    GET    /api/biomanager/runs/{jid}                whether a run's data came from BioManager, and from which
+    POST   /api/biomanager/runs/{jid}/send {title}   propose the run's report as a notebook page in BioManager
+"""
+
+import json
+from pathlib import Path
+
+from . import biomanager as B
+
+
+def register(app, *, home, library, job_or_404):
+    from fastapi import HTTPException
+    from pydantic import BaseModel
+
+    home = Path(home)
+    root = home / "biomanager"
+
+    class ConnectBody(BaseModel):
+        url: str
+        token: str
+
+    class SendBody(BaseModel):
+        title: str | None = None
+
+    def fail(e):
+        status = e.status if 400 <= (e.status or 0) < 500 else 502
+        raise HTTPException(status, str(e)) from None
+
+    def client():
+        try:
+            return B.Client.from_home(home)
+        except B.BioManagerError as e:
+            fail(e)
+
+    def ensure_root():
+        root.mkdir(parents=True, exist_ok=True)
+        try:
+            return library.add_root(str(root), label="BioManager")
+        except ValueError:
+            return next((r for r in library.roots() if Path(r["path"]) == root.resolve()), None)
+
+    def made_here():
+        """{BioManager experiment id: library experiment id} for the folders already made from this server."""
+        out = {}
+        conn = B.Connection.load(home)
+        if not conn or not root.is_dir():
+            return out
+        for d in root.iterdir():
+            src = B.source_of(d)
+            if src and B.normalise_url(src.get("server") or "") == B.normalise_url(conn["url"]):
+                e = library.experiment_for_path(d)
+                out[int(src["experiment"])] = {"experiment": (e or {}).get("id"), "fetched_at": src.get("fetched_at"),
+                                               "folder": str(d)}
+        return out
+
+    @app.get("/api/biomanager")
+    def biomanager_connection():
+        return B.Connection.public(B.Connection.load(home))
+
+    @app.put("/api/biomanager")
+    def biomanager_connect(body: ConnectBody):
+        try:
+            c = B.Client(body.url, body.token)
+            me = c.connect()
+        except B.BioManagerError as e:
+            fail(e)
+        return B.Connection.public(B.Connection.save(home, c.url, c.token, me))
+
+    @app.delete("/api/biomanager")
+    def biomanager_forget():
+        B.Connection.forget(home)
+        return {"connected": False}
+
+    @app.get("/api/biomanager/experiments")
+    def biomanager_experiments(status: str = "all"):
+        if status not in ("all", "planned", "active", "paused", "done", "cancelled"):
+            raise HTTPException(400, "status is all, planned, active, paused, done or cancelled")
+        c = client()
+        try:
+            exps = c.experiments(status)
+        except B.BioManagerError as e:
+            fail(e)
+        here = made_here()
+        for e in exps:
+            e["here"] = here.get(int(e["id"]))
+        return {"server": c.url, "experiments": exps}
+
+    @app.get("/api/biomanager/experiments/{eid}")
+    def biomanager_experiment(eid: int):
+        c = client()
+        try:
+            e = c.experiment(eid)
+        except B.BioManagerError as e:
+            fail(e)
+        return {**B.summary(e), "here": made_here().get(eid)}
+
+    @app.post("/api/biomanager/experiments/{eid}/import")
+    def biomanager_import(eid: int):
+        c = client()
+        r = ensure_root()
+        try:
+            got = B.import_experiment(c, eid, root)
+        except B.BioManagerError as e:
+            fail(e)
+        library.scan(r["id"] if r else None)
+        e = library.experiment_for_path(got["folder"])
+        return {**got, "library_experiment": (e or {}).get("id")}
+
+    def source_for(jid):
+        j = job_or_404(jid)
+        meta = j.out_dir / "meta.json"
+        data_dir = None
+        if meta.exists():
+            try:
+                data_dir = json.loads(meta.read_text()).get("data_dir")
+            except (OSError, json.JSONDecodeError):
+                data_dir = None
+        data_dir = data_dir or getattr(j, "data_dir", None)
+        src = B.source_of(data_dir)
+        if src is None and data_dir:
+            # an analysis of a library experiment reads a staged copy of its files: look one level up too
+            for p in Path(data_dir).parents[:4]:
+                src = B.source_of(p)
+                if src:
+                    break
+        return j, src
+
+    @app.get("/api/biomanager/runs/{jid}")
+    def biomanager_run(jid: str):
+        j, src = source_for(jid)
+        if not src:
+            return {"linked": False}
+        return {"linked": True, "experiment": src.get("experiment"), "name": src.get("name"), "url": src.get("url"),
+                "server": src.get("server"), "report": (j.out_dir / "report.md").exists()}
+
+    @app.post("/api/biomanager/runs/{jid}/send")
+    def biomanager_send(jid: str, body: SendBody):
+        j, src = source_for(jid)
+        if not src:
+            raise HTTPException(409, "This analysis didn't come from a BioManager experiment.")
+        report = j.out_dir / "report.md"
+        if not report.exists():
+            raise HTTPException(409, "The analysis has no report yet: send it once it has finished.")
+        c = client()
+        try:
+            return B.send_report(c, src, report.read_text(), jid, title=body.title)
+        except B.BioManagerError as e:
+            fail(e)

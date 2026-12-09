@@ -10,6 +10,7 @@ import { mountBench, wantsBench } from './bench.js';   // the Analysis stage of 
 import './manual.js';                                  // building an analysis by hand in the bench (its hooks)
 import { decideCard, takeOverBar } from './whodecides.js';   // who decides: the decide card, taking over an AI run
 import { renderPublic, renderReproduce, reproductionCard } from './public.js';
+import { renderBioManager, biomanagerCard, connection as biomanagerConnection, markDot as biomanagerDot } from './biomanager.js';
 import { mountAdjustEffect } from './adjust.js';
 import { offerWorkflowSteps, renderWorkflowEditor, renderWorkflowList, runMenuButton, showSaveWorkflow } from './workflows.js';
 import { approveCustomCode, bindCustomStep, customBadge, customProvenanceHtml, customReviewCard, customWorkflowHint, isApprovalError } from './customstep.js';
@@ -28,7 +29,7 @@ import { mountExperiment } from './experiment.js';   // the experiment page (hea
 import { mountEnvCard } from './envcard.js';          // the analysis environment card (experiment page, Raw data)
 
 // The app's name, in one place (REDESIGN.md §1): the UI shows it from here.
-export const APP_NAME = 'BenchAnalyst';
+export const APP_NAME = 'BioManager Analyst';
 // In the desktop app (Tauri) the Rust shell owns the Python backend and tells us its URL and
 // token, and pushes "runs-changed" events from a file watcher on the runs folder. In a browser
 // (served by `benchanalyst web` at /app/) the same page talks to its own origin and polls.
@@ -137,6 +138,7 @@ function parseRoute() {
   if (p[0] === 'project' && p[1]) return { view: 'project', id: p[1] };
   if (p[0] === 'projects') return { view: 'projects' };
   if (p[0] === 'public') return { view: 'public', db: p[1], acc: p[2] };              // public.js
+  if (p[0] === 'biomanager') return { view: 'biomanager', id: p[1] };                // biomanager.js
   if (p[0] === 'reproduce' && p[1]) return { view: 'reproduce', id: p[1] };
   if (p[0] === 'history' && p[1]) return { view: 'history', id: p[1] };
   if (p[0] === 'settings') return { view: 'settings', tab: p[1] || '' };
@@ -168,6 +170,7 @@ async function route() {
   if (r.view === 'exp') return renderExperiment(r.id, r.tab);
   if (r.view === 'workflows') return renderWorkflowList();                 // workflows.js
   if (r.view === 'public') return renderPublic(r);                         // public.js
+  if (r.view === 'biomanager') return renderBioManager(r);                 // biomanager.js
   if (r.view === 'reproduce') return renderReproduce(r.id);
   if (r.view === 'workflow') return renderWorkflowEditor(r.id);
   if (r.view === 'import') return renderImportPreview(r.id);
@@ -183,6 +186,7 @@ function markNav() {
   $('#nav-library').classList.toggle('on', ['library', 'exp', 'projects', 'project'].includes(r.view));
   $('#nav-workflows').classList.toggle('on', r.view === 'workflows' || r.view === 'workflow' || r.view === 'import');
   $('#nav-public')?.classList.toggle('on', r.view === 'public' || r.view === 'reproduce');
+  $('#nav-biomanager')?.classList.toggle('on', r.view === 'biomanager');
   renderRunList();
 }
 
@@ -825,6 +829,7 @@ async function stageResults(body, d, fresh) {
   if (window.BAResults) {                                                // finding cards (results.js)
     await window.BAResults.stage(body, d, fresh);
     if (d.status === 'finished') reproductionCard(body, d.id);   // a paper reproduction (public.js): its comparison on top
+    if (d.status === 'finished') biomanagerCard(body, d.id);     // made from a BioManager experiment: send the report back
     return;
   }
   if (!d.report_html && !(d.status === 'finished')) { body.innerHTML = tabReport(d); return; }
@@ -999,7 +1004,7 @@ function modelMenu() {
         ${p.leaves_computer ? `<span class="mm-note">${icon('circle-alert', 12)} ${esc(p.note)}</span>` : ''}</span></button>
       ${p.can_sign_in ? `<button type="button" class="btn small" data-signin="${p.id}">Sign in</button>` : p.id === P.current ? `<span class="mm-check" aria-label="chosen">${icon('check', 16)}</span>` : p.id === 'local' ? `<span class="mm-state">${p.status === 'ready' ? '● Ready' : '! ' + esc(p.status_word)}</span>` : ''}</div>`).join('')}
     <a class="mm-foot" href="#/settings/model">Add a local endpoint (Ollama, vLLM, SGLang)…</a>
-    <p class="mm-keys">${esc(APP_NAME)} never stores API keys.</p></div>`;
+    <p class="mm-keys">${esc(APP_NAME)} never stores a model's API keys.</p></div>`;
 }
 document.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-act="model-menu"],[data-provider],[data-signin]');
@@ -1673,7 +1678,7 @@ async function renderSettings() {
         <span class="pdesc">${p.id === 'local' ? `<span class="mono">${esc(p.base_url || '')}</span>, ${esc(p.detail || '')}. ` : `${esc(p.detail || '')}. Runs the <code>${p.id}</code> command on this computer, headless. `}${esc(p.note)}</span>
         <span class="prow">${p.id !== state.providers.current && p.status === 'ready' ? `<button type="button" class="btn small" data-provider="${p.id}">Use ${esc(p.name)}</button>` : ''}
           ${p.can_sign_in ? `<button type="button" class="btn small" data-signin="${p.id}">Sign in</button>` : ''}</span></div>`).join('')}
-      <p class="hint">${esc(APP_NAME)} never stores API keys.</p>
+      <p class="hint">${esc(APP_NAME)} never stores a model's API keys.</p>
       <form class="fieldset" id="endpoint-form"><div class="slabel">Local endpoint</div>
         <p class="hint">An OpenAI-compatible server (SGLang, vLLM, Ollama) on this machine or the lab network. Public addresses and port 30000 are refused.</p>
         <div class="field"><label for="s-url">Endpoint URL</label><input type="text" id="s-url" name="base_url" value="${esc(c.base_url || '')}"></div>
@@ -1893,7 +1898,7 @@ const KIND = { local: 'This computer', server: 'Server / NAS share', cloud: 'Clo
 async function renderLibrary() {
   main().innerHTML = `<div class="page"><div class="page-head"><h1>Data library</h1>
     <div class="actions"><button class="btn" data-act="scan-all">Scan again</button></div></div>
-    <div class="page-meta">Experiments where your lab already keeps them: folders on this computer, a mounted server or NAS share, or a Dropbox, OneDrive, Google Drive or Box folder. Nothing is copied or moved; each experiment's analyses, log and methods are saved in a <code>BenchAnalyst</code> folder next to its data.</div>
+    <div class="page-meta">Experiments where your lab already keeps them: folders on this computer, a mounted server or NAS share, or a Dropbox, OneDrive, Google Drive or Box folder. Nothing is copied or moved; each experiment's analyses, log and methods are saved in a <code>BioManager Analyst</code> folder next to its data.</div>
     <div id="lib-body"><p class="empty">Loading…</p></div></div>`;
   try {
     const lib = await api('/api/library');
@@ -2388,7 +2393,7 @@ Object.assign(ASSAY_LABELS, { calcium: 'Calcium imaging', multiplex: 'Multiplex 
   ihc3d: 'IHC or IF z-stacks', seahorse: 'Seahorse XF', plate: 'Plate reader' });
 async function renderProjects() {
   main().innerHTML = `<div class="page"><div class="page-head"><h1>Projects</h1></div>
-    <div class="page-meta">Give BenchAnalyst the folder a project lives in: on this computer, a mounted server or NAS share, or a cloud-sync folder.
+    <div class="page-meta">Give BioManager Analyst the folder a project lives in: on this computer, a mounted server or NAS share, or a cloud-sync folder.
       It scans every subfolder, recognizes each experiment from its files (FCS, count matrices, qPCR exports, plate grids and maps, blot scans, IHC and fluorescence images),
       and keeps the analyses next to the data. Nothing is copied or moved.</div>
     <div id="proj-body"><p class="empty">Loading…</p></div></div>`;
@@ -2533,7 +2538,10 @@ function applyBackend(info) {
   state.token = info.token || null;
   const dot = $('#backend-dot');
   dot.className = 'dot ' + (info.status === 'ready' ? 'ready' : info.status === 'failed' ? 'failed' : 'starting');
-  if (info.status === 'ready' && was !== 'ready') { loadRuns().then(() => route()); refreshConflicts(); }
+  if (info.status === 'ready' && was !== 'ready') {
+    loadRuns().then(() => route()); refreshConflicts();
+    biomanagerConnection(true).then(biomanagerDot).catch(() => {});      // the sidebar's BioManager dot
+  }
   else if (info.status !== 'ready') {
     if (was === 'ready') toast(info.status === 'failed' ? 'The analysis backend stopped.' : 'The analysis backend is restarting…', info.status === 'failed');
     if (state.route.view !== 'settings') renderBackendWait();
@@ -2544,7 +2552,7 @@ function renderBackendWait() {
   if (b.status === 'failed') {
     main().innerHTML = `<div class="page"><div class="page-head"><h1>The analysis backend is not running</h1></div>
       <div class="error-box">${esc(b.error || 'It exited.')}</div>
-      <p>BenchAnalyst runs its Python analysis server from <code>${esc(b.venv || 'project/.venv')}</code>. If that environment is missing, create it:</p>
+      <p>BioManager Analyst runs its Python analysis server from <code>${esc(b.venv || 'project/.venv')}</code>. If that environment is missing, create it:</p>
       <pre class="log">cd project\nuv venv .venv\nuv pip install --python .venv/bin/python -e '.[dev]'</pre>
       <p class="row"><button class="btn primary" data-act="restart">Start it again</button><a class="btn" href="#/settings">Settings</a><button class="btn" data-act="open-log">Open log</button></p></div>`;
   } else {
@@ -2670,7 +2678,8 @@ async function init() {
   document.title = APP_NAME;
   initAttention({ route: () => state.route, go, hrefOf: analysisHref, appName: APP_NAME });
   bindTreeFolders({ api, loadRuns, toast, renderTree, tree: () => state.tree });
-  $('#brand-name').textContent = APP_NAME;
+  // the family's name in its teal, the app's own word after it (as BioManager's rail shows its name)
+  $('#brand-name').innerHTML = 'BioManager <span class="family">Analyst</span>';
   fillIcons();
   applyTheme();
   applyRail();

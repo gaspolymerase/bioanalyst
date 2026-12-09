@@ -216,9 +216,9 @@ export function tokens(el) {
   const cs = getComputedStyle(el || document.querySelector('.bench') || document.documentElement);
   const g = (n, d) => (cs.getPropertyValue(n) || '').trim() || d;
   const ds2 = !!g('--strand', '');              // design system 2 tokens (bench.css shim, or app.css after the shell build)
-  return ds2 ? { ink: g('--ink', '#102A4C'), soft: g('--ink-2', '#4A5D78'), muted: g('--ink-2', '#4A5D78'),
-    hair: g('--rule', '#DCE4EE'), line: g('--rule', '#DCE4EE'), surface: g('--surface', '#FFFFFF'),
-    onInk: g('--surface', '#FFFFFF'), font: g('--font-ui', 'system-ui'), strand: g('--strand', '#3E8FD6') }
+  return ds2 ? { ink: g('--ink', '#1D1D1F'), soft: g('--ink-2', '#66666B'), muted: g('--ink-2', '#66666B'),
+    hair: g('--rule', '#E5E5EA'), line: g('--rule', '#E5E5EA'), surface: g('--surface', '#FFFFFF'),
+    onInk: g('--surface', '#FFFFFF'), font: g('--font-ui', 'system-ui'), strand: g('--strand', '#1FA890') }
     : { ink: g('--color-ink', '#1D1D1F'), soft: g('--color-ink-soft', '#48484A'), muted: g('--color-muted', '#66666B'),
       hair: g('--color-hairline', '#D2D2D7'), line: g('--color-sand-200', '#E5E5EA'), surface: g('--color-surface', '#FFFFFF'),
       onInk: g('--color-on-ink', '#FFFFFF'), font: g('--font-ui', 'system-ui'), strand: '#0072B2' };
