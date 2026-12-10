@@ -78,6 +78,12 @@ export const bench = B;
 // result(el, s) / adjust(el, s): take over a pane; adjustTop(s): above the Adjust content; apply(s, params): apply a
 // change in place (a manual analysis) instead of a new version; words(text): the composer's words.
 export const hooks = {};
+// per-step actions other modules add (qpcrtable.js, notebook.js): {test(step, bench) -> bool, html(step) -> button
+// HTML}; drawn in the result's tool bar of every step they accept. Each module handles its own buttons' clicks.
+export const stepActions = [];
+function stepActionsHtml(s) {
+  return stepActions.filter((a) => { try { return a.test(s, B); } catch { return false; } }).map((a) => a.html(s, B)).join('');
+}
 
 export function wantsBench(d) {
   const f = (d && d.files) || [];
@@ -249,6 +255,7 @@ function drawResult() {
       <p class="br-sum">${esc(s.summary || (s.kind === 'setup' ? 'Set in Labels' : ''))}</p></div>
     <div class="br-tools">
       ${hasAfter ? `<div class="seg small br-view" role="group" aria-label="Before or after the change"><button type="button" data-bench-view="before" class="${view === 'before' ? 'on' : ''}" aria-pressed="${view === 'before'}">Before</button><button type="button" data-bench-view="after" class="${view === 'after' ? 'on' : ''}" aria-pressed="${view === 'after'}">After</button></div>` : ''}
+      ${stepActionsHtml(s)}
       <button type="button" class="btn small bench-drawer-btn" data-bench="drawer" aria-controls="bench-adjust">${icon('sliders-horizontal', 14)}Adjust</button>
     </div></div>`;
   if (B.doc.flow && flowRun(s)) {

@@ -14,6 +14,8 @@ dicts with a "kind":
     {"kind": "qpcr_calibrator", "field": "treatment", "value": "vehicle"}  or {"kind": ..., "samples": ["C01"]}
     {"kind": "qpcr_method", "method": "livak" | "pfaffl" | "qbase" | "auto"}
     {"kind": "qpcr_efficiencies", "efficiencies": {"IL6": 92.5}}
+    {"kind": "qpcr_wells", "wells": {"B3": {"sample": "KO2", "ct": 24.1, "omit": "bubble"}}}   (the well table,
+        the complete set of edits; qpcrtable.js)
 review_changes(response) turns a review response into that list.
 """
 
@@ -25,7 +27,9 @@ from .assays.qpcr import METHODS, QpcrError, QpcrSession, replay_ops
 from .tools import INTERACTIVE_TOOLS, ToolError, tool
 
 EXPORT_SUFFIXES = (".csv", ".tsv", ".txt", ".xlsx", ".xls", ".rdml", ".xml")
-QPCR_KINDS = ("qpcr_exclude_wells", "qpcr_reference_genes", "qpcr_calibrator", "qpcr_method", "qpcr_efficiencies")
+QPCR_KINDS = ("qpcr_exclude_wells", "qpcr_reference_genes", "qpcr_calibrator", "qpcr_method", "qpcr_efficiencies",
+              "qpcr_wells")
+LOAD_KINDS = ("qpcr_exclude_wells", "qpcr_wells")
 
 
 def _sess(ws) -> QpcrSession:
@@ -112,9 +116,12 @@ def _groups_from(ws, control_group, group_field, s):
                                         "plates, wells are named <plate>:<well>)"},
        "rep_sd_max": {"type": "number", "description": "technical replicate SD limit in Ct (default 0.3)"},
        "irc_samples": {"type": "array", "items": {"type": "string"},
-                       "description": "inter-run calibrator samples run on every plate (multi-plate experiments)"}})
+                       "description": "inter-run calibrator samples run on every plate (multi-plate experiments)"},
+       "overrides": {"type": "object",
+                     "description": "the scientist's edits of the well table, {well: {sample, target, task, quantity, "
+                                    "ct, omit}}; only on the scientist's word (the well table editor)"}})
 def qpcr_load(ws, files=None, plate_map=None, ntc_samples=None, standards=None, exclude_wells=None, rep_sd_max=None,
-              irc_samples=None):
+              irc_samples=None, overrides=None):
     names = files or _guess_exports(ws)
     if not names:
         raise ToolError(f"no qPCR results export (RDML, or a table with well and Ct/Cq columns) in the data "
@@ -127,7 +134,8 @@ def qpcr_load(ws, files=None, plate_map=None, ntc_samples=None, standards=None, 
     s = QpcrSession(ws.store)
     ws.assays["qpcr"] = s
     return _run(ws, s.load, names, ws.data_path, plate_map=plate_map, ntc_samples=ntc_samples,
-                standards=standards, exclude_wells=exclude_wells, rep_sd_max=rep_sd_max, irc_samples=irc_samples)
+                standards=standards, exclude_wells=exclude_wells, rep_sd_max=rep_sd_max, irc_samples=irc_samples,
+                overrides=overrides or None)
 
 
 @tool("Re-check the melt curves with other limits (qpcr_load already checked them with the defaults): per well "
@@ -292,18 +300,25 @@ def _check_change(c):
 
 def apply_to_load_args(args, changes):
     """qpcr_load (or the session's load op) arguments with the changes applied. Returns (args, keys applied)."""
-    mine = [c for c in changes if c.get("kind") == "qpcr_exclude_wells"]
+    mine = [c for c in changes if c.get("kind") in LOAD_KINDS]
     if not mine:
         return args, set()
     args = copy.deepcopy(args)
-    args["exclude_wells"] = _wells_dict(mine[-1].get("wells")) or None
+    ex = [c for c in mine if c["kind"] == "qpcr_exclude_wells"]
+    if ex:
+        args["exclude_wells"] = _wells_dict(ex[-1].get("wells")) or None
+    tb = [c for c in mine if c["kind"] == "qpcr_wells"]
+    if tb:
+        args["overrides"] = {str(k): dict(v or {}) for k, v in (tb[-1].get("wells") or {}).items()} or None
+        if not args["overrides"]:
+            args.pop("overrides")
     return args, {revise._change_key(c) for c in mine}
 
 
 def apply_to_expression_args(args, changes, conditions=None, as_op=False):
     """qpcr_relative_expression arguments (as_op: the session's relative_expression op, which holds the groups
     themselves) with the changes applied. Returns (args, keys applied)."""
-    mine = [c for c in changes if c.get("kind") in QPCR_KINDS and c["kind"] != "qpcr_exclude_wells"]
+    mine = [c for c in changes if c.get("kind") in QPCR_KINDS and c["kind"] not in LOAD_KINDS]
     if not mine:
         return args, set()
     args = copy.deepcopy(args)
@@ -360,6 +375,10 @@ def change_text(c):
         return f"qPCR: method {c.get('method')}"
     if k == "qpcr_efficiencies":
         return "qPCR: efficiencies " + ", ".join(f"{t} {v:g}%" for t, v in (c.get("efficiencies") or {}).items())
+    if k == "qpcr_wells":
+        w = c.get("wells") or {}
+        return f"qPCR: the well table edited ({len(w)} well{'s' if len(w) != 1 else ''})" if w else \
+            "qPCR: the well table as read"
     return str(c)
 
 

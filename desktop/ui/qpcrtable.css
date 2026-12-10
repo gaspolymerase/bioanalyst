@@ -1,0 +1,37 @@
+/* The qPCR well table (qpcrtable.js): the gate workbench's frame (adjust.css .gw), a table or the plate of wells. */
+.qt-bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 8px; }
+.qt-search { min-width: 180px; }
+.qt-selbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 8px; margin-bottom: 8px;
+  border-radius: 8px; background: var(--strand-soft); font-size: 13px; }
+.qt-selbar[hidden] { display: none; }
+.qt-selbar input[type="text"] { width: 120px; }
+.qt-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.qt-table th { text-align: left; font-weight: 600; color: var(--ink-2); padding: 4px 6px; border-bottom: 1px solid var(--rule);
+  position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.qt-table td { padding: 2px 6px; border-bottom: 1px solid color-mix(in srgb, var(--rule) 60%, transparent); }
+.qt-table input[type="text"], .qt-table input[type="number"], .qt-table select { width: 100%; min-width: 70px; padding: 3px 6px; font: inherit; }
+.qt-table input.num { width: 92px; }
+.qt-table .qt-edited { border-color: var(--strand); background: color-mix(in srgb, var(--strand-soft) 70%, var(--field-bg)); }
+.qt-table tr.qt-out td:not(.qt-omit) { opacity: .45; }
+.qt-table tr.qt-out td.mono { text-decoration: line-through; }
+.qt-table tr.qt-sel { background: color-mix(in srgb, var(--strand-soft) 55%, transparent); }
+.qt-omit label { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.qt-plate { display: grid; grid-template-columns: 22px repeat(var(--cols, 12), minmax(44px, 1fr)); gap: 3px; margin-bottom: 10px; }
+.qt-ph { font-size: 11px; color: var(--ink-2); text-align: center; align-self: center; }
+.qt-pw { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 40px; padding: 2px;
+  border: 1px solid var(--rule); border-radius: 6px; font: 11px/1.2 var(--font-ui); color: var(--ink); cursor: pointer;
+  background: color-mix(in srgb, var(--gc, #8E8E93) 22%, var(--surface)); }
+.qt-pw.qt-empty { background: transparent; border-style: dashed; cursor: default; }
+.qt-pw.qt-out { opacity: .4; text-decoration: line-through; }
+.qt-pw.qt-sel { outline: 2px solid var(--strand); outline-offset: 1px; }
+.qt-pw.qt-edited { box-shadow: inset 0 0 0 2px var(--strand); }
+.qt-pw.qt-dim { opacity: .25; }
+.qt-pws { font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qt-pwc { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.qt-genes, .qt-eff { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 13px; margin-bottom: 8px; }
+.qt-eff label { display: flex; gap: 6px; align-items: center; }
+.qt-eff input { width: 72px; }
+.qt-row { display: flex; margin: 6px 0; }
+.qt-row select { flex: 1; min-width: 0; }
+.qt-res td.qt-changed { font-weight: 700; color: var(--action); }
+.qt-finding { margin: 4px 0; }

@@ -298,15 +298,17 @@ class QpcrSession:
 
     # -------------------------------------------------------------- load
     def load(self, files, resolve=Path, plate_map=None, ntc_samples=None, standards=None, exclude_wells=None,
-             rep_sd_max=None, irc_samples=None, melt_data=None):
+             rep_sd_max=None, irc_samples=None, melt_data=None, overrides=None):
         """files: export names; resolve(name) -> path. plate_map: name of a plate map file.
         ntc_samples: sample names that are no-template controls. standards: {sample: quantity}
         for dilution-series samples the export does not mark. exclude_wells: wells the scientist leaves out
         ([well] or {well: reason}). rep_sd_max: replicate SD limit (Ct). irc_samples: inter-run calibrator
-        samples (same sample on every plate). melt_data: recorded for the methods text (ignored)."""
+        samples (same sample on every plate). melt_data: recorded for the methods text (ignored).
+        overrides: the scientist's well table edits, {well: {sample, target, task, quantity, ct, omit}} (any of
+        them; ct None = not detected; omit true or a reason = left out), applied after the plate map."""
         self._record("load", files=list(files), plate_map=plate_map, ntc_samples=ntc_samples,
                      standards=standards, exclude_wells=exclude_wells, rep_sd_max=rep_sd_max,
-                     irc_samples=irc_samples)
+                     irc_samples=irc_samples, **({"overrides": overrides} if overrides else {}))
         self.rep_sd_max = float(rep_sd_max) if rep_sd_max is not None else REP_SD_WARN
         self.files = [Path(f).name for f in files]
         results, aux = [], []
@@ -381,6 +383,9 @@ class QpcrSession:
             m = w["sample"].isin(q)
             w.loc[m, "task"] = "standard"
             w.loc[m, "quantity"] = w.loc[m, "sample"].map(q)
+        omitted = {}
+        if overrides:
+            w, omitted = self._apply_overrides(w, overrides)
         w["sample"] = w["sample"].fillna("").astype(str)
         w["target"] = w["target"].fillna("").astype(str)
         if (w["target"] == "").all():
@@ -400,6 +405,7 @@ class QpcrSession:
         if isinstance(excl, (list, tuple)):
             excl = {str(x): "excluded by the scientist" for x in excl}
         excl = {str(k): str(v or "excluded by the scientist") for k, v in excl.items()}
+        excl = {**omitted, **excl}
         known = set(w["well"])
         bad = [x for x in excl if x not in known]
         if bad:
@@ -436,6 +442,50 @@ class QpcrSession:
             self._melt_analysis(MELT_SECONDARY, MELT_TM_TOL)
             self.ops[-1]["melt_data"] = True
         return self.describe()
+
+    def _apply_overrides(self, w, overrides):
+        """The scientist's well table: each edited field replaces the file's (and the plate map's) value, and a
+        finding lists every edit with the value it replaced. Returns (wells, {well: reason} to leave out)."""
+        known = set(w["well"].astype(str))
+        bad = [str(k) for k in overrides if str(k) not in known]
+        if bad:
+            raise QpcrError(f"wells {bad} in the edited table are not on the plate; wells look like {sorted(known)[:6]}")
+        w = w.copy()
+        omitted, edits = {}, []
+        for well, ch in overrides.items():
+            ch = ch or {}
+            m = w["well"].astype(str) == str(well)
+            i = w.index[m][0]
+            before = {f: w.at[i, f] for f in ("sample", "target", "task", "quantity", "ct")}
+            for f in ("sample", "target"):
+                if ch.get(f) is not None and str(ch[f]).strip() != str(before[f] if before[f] == before[f] else ""):
+                    w.loc[m, f] = str(ch[f]).strip()
+                    edits.append(f"{well} {f} {before[f]} -> {str(ch[f]).strip()}")
+            if ch.get("task"):
+                t = _task(ch["task"], str(ch.get("sample") or w.at[i, "sample"]))
+                if t != before["task"]:
+                    w.loc[m, "task"] = t
+                    edits.append(f"{well} task {before['task']} -> {t}")
+            if "quantity" in ch:
+                q = pd.to_numeric(pd.Series([ch["quantity"]]), errors="coerce").iloc[0]
+                w.loc[m, "quantity"] = q
+                edits.append(f"{well} quantity {before['quantity']} -> {q}")
+            if "ct" in ch:
+                v = ch["ct"]
+                ct = np.nan if v is None or str(v).strip().lower() in ("", "undetermined", "nan", "n/a") else float(v)
+                old_ct = before["ct"]
+                if not (np.isnan(ct) and old_ct != old_ct) and ct != old_ct:
+                    w.loc[m, "ct"] = ct
+                    w.loc[m, "detected"] = not np.isnan(ct)
+                    edits.append(f"{well} Ct {_r(old_ct, 3) if old_ct == old_ct else 'not detected'} -> "
+                                 f"{_r(ct, 3) if ct == ct else 'not detected'}")
+            if ch.get("omit"):
+                omitted[str(well)] = ch["omit"] if isinstance(ch["omit"], str) else "left out in the well table"
+        if edits:
+            self._add(Finding("qpcr.wells_edited", "info",
+                              f"The scientist edited the well table ({len(edits)} change(s)): " + "; ".join(edits[:20])
+                              + ("; …" if len(edits) > 20 else "") + ".", [], {"edits": edits}))
+        return w, omitted
 
     def _resolve_curve_targets(self, w):
         """Curves read without a target (CFX wide tables, melt sheets) get the well's target."""
