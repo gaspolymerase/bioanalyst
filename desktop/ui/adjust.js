@@ -18,14 +18,15 @@ let A = null;      // the open adjustment
 
 // Embedded in the analysis bench (bench.js): the gate's plot goes into plotHost (the Result pane) and its settings and
 // effect into panelHost (the Adjust pane); without them it opens as a sheet over host, as before.
-export async function openAdjust({ ctx, pop, sample, host, plotHost, panelHost, type, onSample }) {
+export async function openAdjust({ ctx, pop, sample, host, plotHost, panelHost, type, onSample, workbench, onClose, carry }) {
   closeAdjust();
   const d = popDesc(pop);
   const samples = FB.data.samples.map((s) => s.name);
   const gs = d.kind === '2d' ? Object.keys(d.polygons || {}) : Object.keys(d.thresholds || {});
   A = { ctx, pop, d, host, focus: gs.includes(sample) ? sample : gs[0], samples: gs.length ? gs : samples, mode: 'all',
     dirty: false, seq: 0, preview: null, waiting: false, est: {}, drag: null,
-    embedded: !!(plotHost && panelHost), plotHost, panelHost, type: type || 'pseudocolor', onSample };
+    embedded: !workbench && !!(plotHost && panelHost), plotHost, panelHost, type: type || 'pseudocolor', onSample,
+    workbench: !!workbench, onClose, views: null };
   if (d.kind === 'threshold') {
     A.rules = d.rules.map((r) => r.channel);
     A.value = Object.fromEntries(A.rules.map((ch) => [ch, (d.thresholds[A.focus] || {})[ch]]));
@@ -33,6 +34,16 @@ export async function openAdjust({ ctx, pop, sample, host, plotHost, panelHost, 
   } else {
     A.poly = (d.polygons[A.focus] || []).map((p) => [...p]);
     A.ownPoly = {};
+  }
+  if (carry) Object.assign(A, carry);          // the edit so far, from the bench's embedded editor
+  if (A.workbench) {
+    document.body.insertAdjacentHTML('beforeend', `<div class="adj-sheet gw" role="dialog" aria-modal="true" aria-label="Gate workbench: ${esc(pop)}" id="adj-sheet"><p class="empty">Reading the events of every sample…</p></div>`);
+    A.views = defaultViews();
+    try { await Promise.all(A.samples.map(loadEvents)); } catch (e) { ctx.toast(e.message, true); }
+    if (!A || A.pop !== pop) return;
+    render();
+    if (A.dirty) schedule();
+    return;
   }
   if (A.embedded) {
     plotHost.dataset.adjRoot = '1'; panelHost.dataset.adjRoot = '1';
@@ -58,7 +69,7 @@ function fitSheet() {
   el.style.bottom = 'auto';
   el.style.height = `${Math.max(470, Math.round(bottom - top - 10))}px`;
 }
-export function closeAdjust() { document.querySelector('#adj-sheet')?.remove(); A = null; }
+export function closeAdjust() { document.querySelector('#adj-sheet')?.remove(); const oc = A && A.onClose; A = null; if (oc) oc(); }
 export function adjustOpen() { return A ? { pop: A.pop, focus: A.focus, dirty: A.dirty } : null; }
 // the root of the open adjustment (the sheet, or the bench's two panes)
 function inAdj(el) { return !!(el && el.closest && el.closest('#adj-sheet, [data-adj-root]')); }
@@ -125,6 +136,7 @@ function changes() {
 
 // ------------------------------------------------------------------ layout
 function render() {
+  if (A && A.workbench) return renderWorkbench();
   if (A && A.embedded) return renderEmbedded();
   const el = document.querySelector('#adj-sheet');
   if (!el || !A) return;
@@ -169,11 +181,164 @@ function renderEmbedded() {
       <p class="ba-does">${A.mode === 'all' ? 'One cut for every sample.' : `Only ${esc(A.focus)} changes; the other samples keep their own cut.`}</p></div>
     <div class="ba-sec"><h3 class="ba-h">Scale</h3><p class="ba-does">${esc(scaleWords())}</p></div>
     <div class="ba-sec ba-effect-sec"><h3 class="ba-h">Effect <span class="ba-status" id="adj-status"></span></h3><div class="adj-effect" id="adj-effect"></div></div>
+    <div class="ba-sec"><button type="button" class="btn small" data-adj="workbench">${icon('layout-grid', 14)}Gate workbench</button>
+      <p class="ba-does">Every sample side by side and the gate's cells on other channels while you move it; draw a new gate.</p></div>
     <div class="ba-actions"><button type="button" class="btn primary" data-adj="apply" ${A.dirty ? '' : 'disabled'}>${byHand() ? 'Apply' : 'Apply as new version'}</button><button type="button" class="btn" data-adj="reset" ${A.dirty ? '' : 'disabled'}>Reset</button></div>
     <p class="ba-foot">${byHand() ? 'Apply changes this gate step and runs the analysis again from the files; Undo takes it back.' : 'Apply makes a new version from the recorded steps with this gate, without the model. This version is kept, and the new one can be undone.'}</p>`;
   drawAdj();
   drawEffect();
 }
+// ------------------------------------------------------------------ the gate workbench (full window)
+function renderWorkbench() {
+  const el = document.querySelector('#adj-sheet');
+  if (!el || !A) return;
+  const d = A.d, parent = d.parent === 'root' ? 'all events' : d.parent;
+  el.innerHTML = `<div class="gw-head"><div class="adj-title"><span class="fb-kicker">Gate workbench</span><b>${esc(A.pop)}</b>
+      <span class="hint">${esc(d.words || '')} inside ${esc(parent)}</span></div>
+      <div class="gw-head-acts"><button type="button" class="btn small" data-gw="draw">${icon('plus', 14)}Draw a new gate</button>
+        <button type="button" class="icon-btn" data-adj="close" aria-label="Close without applying">${icon('x', 18)}</button></div></div>
+    <div class="gw-body">
+      <section class="gw-main" aria-label="Plots">
+        <div class="gw-plotbar"><span class="gw-sample"><span class="sdot" data-bg="${esc(sampleColor(A.focus))}"></span>${esc(A.focus)}</span>
+          <span class="hint adj-hint">${d.kind === '2d' ? 'Drag a corner; double-click a corner to remove it, or an edge to add one.' : 'Drag the line, or type the value at the right.'}</span></div>
+        <canvas class="adj-cv" id="adj-cv" role="img" aria-label="${esc(A.pop)} gate in ${esc(A.focus)}: drag to move it"></canvas>
+        <h3 class="gw-h">Every sample <span class="hint">the gate on each, as it would be applied; click one to show it large</span></h3>
+        <div class="gw-grid" role="group" aria-label="Every sample">${A.samples.map((smp) => `<button type="button" class="gw-tile ${smp === A.focus ? 'on' : ''}" data-adj-sample="${esc(smp)}" aria-pressed="${smp === A.focus}">
+          <canvas data-gw-tile="${esc(smp)}" role="img" aria-label="${esc(A.pop)} in ${esc(smp)}"></canvas>
+          <span class="gw-tile-lab"><span class="sdot" data-bg="${esc(sampleColor(smp))}"></span><span class="gw-tname">${esc(smp)}</span><b data-gw-pct="${esc(smp)}"></b>${ownMark(smp) ? '<span class="fb-tag">own</span>' : ''}</span></button>`).join('')}</div>
+        <h3 class="gw-h">Other views <span class="hint">${esc(A.focus)}: the gate's cells (orange) among ${esc(parent)}, on other channels</span></h3>
+        <div class="gw-views">${(A.views || []).map((v, i) => `<figure class="gw-view"><figcaption class="gw-view-axes">
+            <select data-gw-view="${i}" data-axis="x" aria-label="View ${i + 1}, x axis">${chanOptions(v.x)}</select><span>×</span>
+            <select data-gw-view="${i}" data-axis="y" aria-label="View ${i + 1}, y axis">${chanOptions(v.y)}</select>
+            <button type="button" class="icon-btn small" data-gw="rm-view" data-i="${i}" aria-label="Remove view ${i + 1}">${icon('x', 13)}</button></figcaption>
+            <canvas data-gw-vcv="${i}" role="img" aria-label="View ${i + 1}"></canvas></figure>`).join('')}
+          ${(A.views || []).length < 6 ? `<button type="button" class="gw-addview" data-gw="add-view">${icon('plus', 15)}Add a view</button>` : ''}</div>
+      </section>
+      <aside class="adj-panel gw-panel" aria-label="Gate settings and effect">
+        <div class="fb-label">Gate · ${esc(A.pop)}</div>
+        ${settingsHtml()}
+        <div class="fb-label">Apply to</div>
+        <div class="seg small adj-mode" role="group" aria-label="Apply to"><button type="button" data-adj-mode="all" class="${A.mode === 'all' ? 'on' : ''}" aria-pressed="${A.mode === 'all'}">All samples</button><button type="button" data-adj-mode="this" class="${A.mode === 'this' ? 'on' : ''}" aria-pressed="${A.mode === 'this'}">This sample only</button></div>
+        <p class="hint">${A.mode === 'all' ? 'One gate for every sample.' : `Only ${esc(A.focus)} changes; the other samples keep their own gate.`}</p>
+        <div class="fb-label">Scale</div><p class="adj-scale">${esc(scaleWords())}</p>
+        <div class="fb-label adj-eff-h">Effect <span class="adj-status" id="adj-status"></span></div>
+        <div class="adj-effect" id="adj-effect"></div>
+        <div class="adj-actions"><button type="button" class="btn primary" data-adj="apply" ${A.dirty ? '' : 'disabled'}>${byHand() ? 'Apply' : 'Apply as new version'}</button><button type="button" class="btn" data-adj="reset" ${A.dirty ? '' : 'disabled'}>Reset</button></div>
+        <p class="hint adj-foot">${byHand() ? 'Apply changes this gate step and runs the analysis again from the files; Undo takes it back.' : 'Apply makes a new version from the recorded steps with this gate, without the model. This version is kept.'}</p>
+      </aside></div>`;
+  drawAdj();
+  drawEffect();
+}
+function chanOptions(cur) {
+  return (FB.data.channels || []).map((c) => `<option value="${esc(c.pnn)}" ${c.pnn === cur ? 'selected' : ''}>${esc(c.short || c.pnn)}</option>`).join('');
+}
+// views of the gate's cells on channels the gate does not use: scatter first, then the panel's other markers
+function defaultViews() {
+  const sp = plotSpec(), used = new Set([sp.x, sp.y].filter(Boolean));
+  const ch = FB.data.channels || [];
+  const scatter = ch.filter((c) => c.scatter && !/time/i.test(c.pnn));
+  const fluor = ch.filter((c) => !c.scatter && !/time/i.test(c.pnn) && !used.has(c.pnn));
+  const out = [];
+  const fsc = scatter.find((c) => /^FSC-A$/i.test(c.pnn)) || scatter.find((c) => /^FSC/i.test(c.pnn));
+  const ssc = scatter.find((c) => /^SSC-A$/i.test(c.pnn)) || scatter.find((c) => /^SSC/i.test(c.pnn));
+  if (fsc && ssc && !(used.has(fsc.pnn) && used.has(ssc.pnn))) out.push({ x: fsc.pnn, y: ssc.pnn });
+  for (let i = 0; i + 1 < fluor.length && out.length < 3; i += 2) out.push({ x: fluor[i].pnn, y: fluor[i + 1].pnn });
+  if (out.length < 3 && fluor.length % 2 === 1 && sp.x) out.push({ x: sp.x, y: fluor[fluor.length - 1].pnn });
+  if (!out.length && ch.length >= 2) out.push({ x: ch[0].pnn, y: ch[1].pnn });
+  return out.slice(0, 3);
+}
+// is event k of sample s in the gate as edited (the parent's events only)
+function memberFn(s) {
+  const ev = FB.events[s];
+  if (!ev) return () => false;
+  const pm = mask(s, A.d.parent);
+  if (A.d.kind === '2d') {
+    const P = polyOf(s) || [], sx = scaleOf(A.d.x, 'gating'), sy = scaleOf(A.d.y, 'gating'), X = ev.cols[A.d.x], Y = ev.cols[A.d.y];
+    return (k) => !!pm[k] && inPoly(fwd(sx, X[k]), fwd(sy, Y[k]), P);
+  }
+  const cuts = cutsOf(s);
+  const rs = A.d.rules.map((r) => ({ col: ev.cols[r.channel], sc: scaleOf(r.channel, 'gating'), op: r.op, v: cuts[r.channel] }));
+  return (k) => {
+    if (!pm[k]) return false;
+    for (const r of rs) { const v = fwd(r.sc, r.col[k]); if (r.op === '>' ? !(v > r.v) : !(v <= r.v)) return false; }
+    return true;
+  };
+}
+function drawGrid() {
+  if (!A || !A.workbench) return;
+  const sp = plotSpec();
+  for (const cv of document.querySelectorAll('#adj-sheet [data-gw-tile]')) {
+    const smp = cv.dataset.gwTile;
+    if (sp.kind === 'hist') drawHistTile(cv, 176, 120, smp, sp.x);
+    else drawPlot(cv, 176, 140, { sample: smp, pop: A.pop, x: sp.x, y: sp.y, type: 'pseudocolor', scale: 'gating', override: override(), small: true, hideLabels: true });
+    const lab = document.querySelector(`#adj-sheet [data-gw-pct="${CSS.escape(smp)}"]`);
+    if (lab) { const ex = exactFor(smp), est = estimate(smp); lab.textContent = `${f1(ex != null ? ex : est)}%${ex == null && A.dirty ? ' ≈' : ''}`; }
+  }
+}
+function drawHistTile(cv, w, h, smp, ch) {
+  const T = tokens(), g = setupCanvas(cv, w, h);
+  const M = { l: 6, r: 6, t: 6, b: 6 }, pw = w - M.l - M.r, ph = h - M.t - M.b, bins = 80;
+  const ev = FB.events[smp];
+  g.fillStyle = T.surface; g.fillRect(M.l, M.t, pw, ph);
+  if (!ev) return;
+  const sc = scaleOf(ch, 'gating'), pm = mask(smp, A.d.parent), V = ev.cols[ch];
+  const xr = A.xr && A.xrCh === ch ? A.xr : range(Array.from(V).filter((_, i) => pm[i] && i % 3 === 0).map((v) => fwd(sc, v)));
+  const px = (v) => M.l + (v - xr[0]) / (xr[1] - xr[0]) * pw;
+  const hst = new Float64Array(bins);
+  for (let i = 0; i < ev.n; i++) if (pm[i]) { const b = Math.floor((fwd(sc, V[i]) - xr[0]) / (xr[1] - xr[0]) * bins); if (b >= 0 && b < bins) hst[b]++; }
+  const mx = Math.max(...hst) || 1;
+  const rule = A.d.rules.find((r) => r.channel === ch), cut = cutsOf(smp)[ch];
+  if (cut != null) { g.fillStyle = '#0072B2'; g.globalAlpha = 0.09; if (rule.op === '>') g.fillRect(px(cut), M.t, M.l + pw - px(cut), ph); else g.fillRect(M.l, M.t, px(cut) - M.l, ph); g.globalAlpha = 1; }
+  g.strokeStyle = sampleColor(smp); g.lineWidth = 1.4; g.beginPath();
+  for (let i = 0; i < bins; i++) { const x = M.l + (i + 0.5) / bins * pw, y = M.t + ph - hst[i] / mx * (ph - 4); if (i) g.lineTo(x, y); else g.moveTo(x, y); }
+  g.stroke();
+  if (cut != null) { g.strokeStyle = T.ink; g.lineWidth = 1.6; g.beginPath(); g.moveTo(px(cut), M.t); g.lineTo(px(cut), M.t + ph); g.stroke(); }
+  g.strokeStyle = T.hair; g.lineWidth = 1; g.strokeRect(M.l + 0.5, M.t + 0.5, pw - 1, ph - 1);
+}
+function drawViews() {
+  if (!A || !A.workbench) return;
+  const inGate = memberFn(A.focus);
+  for (const cv of document.querySelectorAll('#adj-sheet [data-gw-vcv]')) {
+    const v = A.views[Number(cv.dataset.gwVcv)];
+    if (!v) continue;
+    const w = Math.round(Math.max(240, Math.min(340, (cv.parentElement.clientWidth || 300) - 4)));
+    drawPlot(cv, w, Math.round(w * 0.78), { sample: A.focus, pop: A.pop, of: A.d.parent, x: v.x, y: v.y, type: 'dot', scale: 'gating',
+      highlight: inGate, hiColor: '#E69F00', hideLabels: true });
+  }
+}
+document.addEventListener('change', (e) => {
+  const t = e.target.closest && e.target.closest('#adj-sheet [data-gw-view]');
+  if (!t || !A) return;
+  A.views[Number(t.dataset.gwView)][t.dataset.axis] = t.value;
+  drawViews();
+});
+document.addEventListener('click', (e) => {
+  const t = e.target.closest && e.target.closest('#adj-sheet [data-gw], [data-adj-root] [data-adj="workbench"]');
+  if (!t || !A) return;
+  e.stopPropagation();
+  if (t.dataset.adj === 'workbench') {               // from the bench's embedded editor: the edit comes along
+    const { ctx, pop, focus, onSample } = A;
+    if (A.embedded) {        // one editor on the page at a time (the same element ids): the bench draws its own again on close
+      for (const h of [A.plotHost, A.panelHost]) { if (h) { h.innerHTML = '<p class="hint">Open in the gate workbench.</p>'; delete h.dataset.adjRoot; } }
+    }
+    const carry = { mode: A.mode, dirty: A.dirty, value: A.value && { ...A.value }, own: A.own && { ...A.own },
+      poly: A.poly && A.poly.map((p) => [...p]), ownPoly: A.ownPoly && { ...A.ownPoly } };
+    openAdjust({ ctx, pop, sample: focus, workbench: true, onSample, carry,
+      onClose: () => import('./bench.js').then((m) => m.redrawBench()).catch(() => {}) });
+    return;
+  }
+  const a = t.dataset.gw;
+  if (a === 'add-view') { const ch = FB.data.channels || []; A.views.push({ x: (ch[0] || {}).pnn, y: (ch[1] || ch[0] || {}).pnn }); return render(); }
+  if (a === 'rm-view') { A.views.splice(Number(t.dataset.i), 1); return render(); }
+  if (a === 'draw') {
+    const { ctx, onClose } = A, parent = A.d.parent, sp = plotSpec();
+    // a 1-D gate has no y: draw against another marker, not a scatter channel
+    const y = sp.y || ((FB.data.channels || []).find((c) => !c.scatter && c.pnn !== sp.x && !/time/i.test(c.pnn)) || {}).pnn;
+    A.onClose = null; closeAdjust();
+    import('./gatedraw.js').then((m) => m.openGateDraw({ ctx, parent, x: sp.x, y, onClose })).catch((err) => ctx.toast(String(err.message || err), true));
+  }
+}, true);
+
 function ownMark(s) {
   if (A.d.kind === '2d') return A.mode === 'this' ? !!A.ownPoly[s] : JSON.stringify(A.d.polygons[s]) !== JSON.stringify(A.d.polygons[A.focus]) && !A.dirty;
   if (A.mode === 'this') return !!A.own[s];
@@ -209,12 +374,19 @@ function plotSpec() {
   return { kind: 'hist', x: A.rules[0] };
 }
 function drawAdj() {
+  drawAdjMain();
+  if (A && A.workbench && !A.sideRaf) A.sideRaf = requestAnimationFrame(() => { if (!A) return; A.sideRaf = 0; drawGrid(); drawViews(); });
+}
+function drawAdjMain() {
   const cv = document.querySelector('#adj-cv');
   if (!cv) return;
   const wrap = cv.parentElement;
   const bar = wrap.querySelector('.adj-samples-bar'), hint = wrap.querySelector('.adj-hint');
   let w, h;
-  if (A.embedded) {                // the Result pane: the plot as large as the pane allows, never below 300 px
+  if (A.workbench) {
+    w = Math.round(Math.max(360, Math.min(820, wrap.clientWidth - 8)));
+    h = Math.round(Math.max(300, Math.min(500, w * 0.6)));
+  } else if (A.embedded) {                // the Result pane: the plot as large as the pane allows, never below 300 px
     w = Math.round(Math.max(320, Math.min(880, wrap.clientWidth - 4)));
     h = Math.round(Math.max(300, Math.min(560, w * 0.64)));
   } else {

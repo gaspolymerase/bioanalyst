@@ -436,32 +436,39 @@ def register(app, *, home, cfg, client, jobs, job_or_404, run_dir, job_cfg, new_
 
     @app.post("/api/manual/{jid}/gate-changes")
     def manual_gate_changes(jid: str, body: GateBody):
-        """The gate editor's changes (a dragged cut or corner) as edits of the gate steps: the analysis is re-run
-        from the files, nothing else changes."""
+        """The gate editor's changes as edits of the gate steps (a dragged cut or corner, a moved rectangle or ellipse,
+        "this sample only" merged with the other samples' shapes), and gates drawn in the workbench as new steps
+        ({"kind": "add_gate", ...}: before the first metric, test or table, with their % of parent). The analysis is
+        re-run from the files, nothing else changes."""
+        from . import revise
         s = session(jid)
         done = []
         for c in body.changes:
+            if c.get("kind") == revise.ADD_GATE:
+                a = dict(c.get("args") or {})
+                if not a.get("name") or not a.get("parent"):
+                    raise HTTPException(400, "a new gate needs a name and a parent")
+                j = revise.gate_anchor([(st["tool"], st["args"]) for st in s.steps], a["parent"])
+                at = s.steps[j]["id"] if j < len(s.steps) else None
+                for tool, args in revise.added_gate_calls(c):
+                    guard(s.add, tool, args, actor="scientist", at=at)
+                done.append(a["name"])
+                continue
             gate = c.get("gate")
             k = next((i for i, st in enumerate(s.steps) if st["tool"] in ("flow_gate", "flow_gate_2d")
                       and st["args"].get("name") == gate), None)
             if k is None:
                 raise HTTPException(409, f"no gate step makes {gate!r}")
             st = s.steps[k]
-            if c.get("polygon") is not None:
-                guard(s.edit, st["id"], params={"polygon": c["polygon"]})
+            if any(c.get(key) is not None for key in revise.SHAPES):
+                if st["tool"] != "flow_gate_2d":
+                    raise HTTPException(409, f"{gate} is not a 2-D gate")
+                guard(s.edit, st["id"], args=revise.apply_shape_change(st["args"], c))
             else:
-                fs = s.ws.flow
-                params = {}
-                for r in st["args"].get("rules") or []:
-                    try:
-                        same = c.get("channel") is None or fs.channel_index(r["channel"]) == fs.channel_index(c["channel"])
-                    except Exception:  # noqa: BLE001
-                        same = False
-                    if same:
-                        params[f"cut:{r['channel']}"] = c.get("threshold")
-                if not params:
+                new = revise._apply_changes(s.ws, st["args"], [c])
+                if new is st["args"]:
                     raise HTTPException(409, f"{gate} has no cut on {c.get('channel')}")
-                guard(s.edit, st["id"], params=params)
+                guard(s.edit, st["id"], args=new)
             done.append(gate)
         s.job.set(status="open")
         return out_state(s, changed=done)

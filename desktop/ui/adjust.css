@@ -59,3 +59,43 @@
   .adj-sheet { position: fixed; inset: 12px; z-index: 60; }
   .adj-any { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ------------------------------------------------------------------ the gate workbench (adjust.js, gatedraw.js) */
+.adj-sheet.gw { position: fixed; inset: 14px; z-index: 60; border-radius: var(--radius-float); }
+.gw-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px 10px 18px;
+  border-bottom: 1px solid var(--rule); }
+.gw-head-acts { display: flex; align-items: center; gap: 8px; }
+.gw-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 330px; }
+.gw-main { overflow: auto; padding: 12px 18px 28px; min-width: 0; }
+.gw-panel { overflow: auto; border-left: 1px solid var(--rule); padding: 14px 16px 20px; }
+.gw-plotbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.gw-sample { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.gw-h { font-size: 13px; font-weight: 600; margin: 18px 0 8px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.gw-h .hint { font-weight: 400; }
+.gw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(184px, 1fr)); gap: 10px; }
+.gw-tile { display: flex; flex-direction: column; gap: 4px; padding: 4px; border: 1px solid var(--rule); border-radius: 10px;
+  background: var(--surface); cursor: pointer; text-align: left; font: inherit; color: var(--ink); }
+.gw-tile:hover { border-color: var(--field-border-hover); }
+.gw-tile.on { border-color: var(--strand); box-shadow: 0 0 0 2px color-mix(in srgb, var(--strand) 35%, transparent); }
+.gw-tile canvas { width: 176px; height: 140px; align-self: center; }
+.gw-tile-lab { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 0 4px 2px; min-width: 0; }
+.gw-tname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw-tile-lab b { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gw-views { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; align-items: start; }
+.gw-view { margin: 0; border: 1px solid var(--rule); border-radius: 10px; padding: 6px; background: var(--surface); }
+.gw-view-axes { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 12px; }
+.gw-view-axes select { min-width: 0; flex: 1; }
+.gw-addview { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 120px; border: 1px dashed var(--rule);
+  border-radius: 10px; background: transparent; color: var(--ink-2); font: inherit; cursor: pointer; }
+.gw-addview:hover { color: var(--ink); border-color: var(--field-border-hover); }
+.gd-bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 8px; }
+.gd-field { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.gd-tools { margin: 2px 0 6px; flex-wrap: wrap; }
+.gd-how { margin: 0 0 6px; }
+.gd-cv { cursor: crosshair; touch-action: none; }
+.gd-name input { width: 100%; margin-bottom: 6px; }
+.gd-check { display: flex; gap: 8px; align-items: baseline; font-size: 13px; margin: 6px 0 12px; }
+.gd-eff { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; margin-bottom: 10px; }
+.gd-eff th, .gd-eff td { padding: 3px 6px; border-bottom: 1px solid var(--rule); text-align: right; }
+.gd-eff th:first-child, .gd-eff td:first-child { text-align: left; }
+@media (max-width: 900px) { .gw-body { grid-template-columns: 1fr; } .gw-panel { border-left: 0; border-top: 1px solid var(--rule); } }

@@ -58,6 +58,11 @@ def verify(ws) -> FindingLog:
                             "a population rather than separating two; check channel_summary for a valley.",
                             [s], {"population": name, "channel": ch, "threshold": th,
                                   "relative_density": dens}))
+            for c in g.get("copied_cut") or []:
+                log.add(Finding(
+                    "flow.cut_copied_across_parents", "warn", f"{name}: {c['text']}", list(c["one_peak"]),
+                    {"population": name, "channel": c["channel"], "threshold": c["threshold"],
+                     "from_gate": c["from_gate"]}))
             for r in g.get("rules", []):
                 for s in g.get("thresholds", {}):
                     if (s, r["channel"]) in dead:

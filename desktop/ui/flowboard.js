@@ -299,7 +299,8 @@ export function drawPlot(cv, w, h, o) {
   const M = small ? { l: 6, r: 6, t: 6, b: 6 } : { l: 58, r: 14, t: 12, b: 42 };
   const pw = w - M.l - M.r, ph = h - M.t - M.b;
   const d = popDesc(o.pop);
-  const parent = d ? d.parent : 'root';
+  // o.of: the population whose events are drawn (default: the parent of o.pop, the events its gate cuts)
+  const parent = o.of || (d ? d.parent : 'root');
   const s = o.sample, ev = FB.events[s];
   const sx = scaleOf(o.x, o.scale), sy = scaleOf(o.y, o.scale);
   g.font = `${small ? 10 : 11.5}px ${T.font}`;
@@ -372,10 +373,11 @@ export function drawPlot(cv, w, h, o) {
       for (let k = 0; k < om.length; k++) if (om[k]) g.fillRect(px(OX[k]) - r1 / 2, py(OY[k]) - r1 / 2, r1, r1);
       g.globalAlpha = 1;
     }
-    if (o.highlight) {
-      const hm = mask(s, o.highlight);
-      g.fillStyle = HILITE; g.globalAlpha = 0.8;
-      if (hm) for (const k of idx) if (hm[k]) g.fillRect(px(X[k]) - r1 / 2, py(Y[k]) - r1 / 2, r1 + 0.2, r1 + 0.2);
+    if (o.highlight) {         // a population's stored events, or a function of the event index (an edited gate)
+      const hm = typeof o.highlight === 'function' ? null : mask(s, o.highlight);
+      const on = hm ? (k) => hm[k] : (typeof o.highlight === 'function' ? o.highlight : null);
+      g.fillStyle = o.hiColor || HILITE; g.globalAlpha = 0.8;
+      if (on) for (const k of idx) if (on(k)) g.fillRect(px(X[k]) - r1 / 2, py(Y[k]) - r1 / 2, r1 + 0.2, r1 + 0.2);
       g.globalAlpha = 1;
     }
   }

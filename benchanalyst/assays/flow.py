@@ -828,12 +828,16 @@ class FlowSession:
                             "fall-off points) or widen the range.")
         for s, mask in new_masks.items():
             self.pops[s][name] = mask
+        copied = self._copied_cuts(name, parent, norm_rules, samples)
         self.gates[name] = {"parent": parent,
                             "rules": [{k: v for k, v in r.items() if k != "idx"} for r in norm_rules],
                             "thresholds": {**self.gates.get(name, {}).get("thresholds", {}), **thresholds},
-                            "cut_density": {**self.gates.get(name, {}).get("cut_density", {}), **cut_density}}
+                            "cut_density": {**self.gates.get(name, {}).get("cut_density", {}), **cut_density},
+                            **({"copied_cut": copied} if copied else {})}
         self._record("gate", name=name, parent=parent, rules=rules, samples=samples)
         rep = self._gate_report(name, samples)
+        if copied:
+            rep["copied_cut"] = [c["text"] for c in copied]
         notes = self._panel_notes(samples, [r["channel"] for r in norm_rules])
         if notes:
             rep["panel_notes"] = notes
@@ -841,6 +845,39 @@ class FlowSession:
         if comp:
             rep["compensation_warning"] = comp
         return rep
+
+    def _copied_cuts(self, name, parent, norm_rules, samples):
+        """A typed cut that equals another gate's cut on the same channel inside a different parent (a cut set on
+        donor cells reused on host cells), where this parent's distribution has one peak in some samples: the
+        events past the cut are that peak's tail, not a positive population (the HSCT benchmark's host Mac1+
+        3% instead of ~0%). Each parent needs its own split; the verifier raises flow.cut_copied_across_parents."""
+        out = []
+        for r in norm_rules:
+            th = r["threshold"]
+            if isinstance(th, bool) or not isinstance(th, (int, float)):
+                continue
+            for other, g in self.gates.items():
+                if other == name or g.get("parent") == parent:
+                    continue
+                if not any(r2.get("channel") == r["channel"] and r2.get("op") == r["op"]
+                           and isinstance(r2.get("threshold"), (int, float)) and not isinstance(r2.get("threshold"), bool)
+                           and abs(float(r2["threshold"]) - float(th)) <= 1e-9 * max(1.0, abs(float(th)))
+                           for r2 in g.get("rules") or []):
+                    continue
+                one_peak = [s for s in samples
+                            if not density.describe(self._values(s, r["idx"], parent)).get("valleys")]
+                if one_peak:
+                    out.append({"channel": r["channel"], "threshold": float(th), "from_gate": other,
+                                "from_parent": g.get("parent"), "one_peak": one_peak,
+                                "text": (f"The cut {float(th):g} on {r['channel']} is the one the {other} gate uses "
+                                         f"inside {g.get('parent')}. Inside {parent} the channel has one peak in "
+                                         f"{len(one_peak)} of {len(samples)} samples ({', '.join(one_peak[:6])}"
+                                         f"{'…' if len(one_peak) > 6 else ''}): events past the cut are that "
+                                         "peak's tail, not a positive population. Give this parent its own split "
+                                         "(threshold 'auto', or a value from channel_summary inside it), or report "
+                                         "the population as absent here.")})
+                break
+        return out
 
     # ------------------------------------------------------------ 2-D gates
     def gate_2d(self, name, parent, x, y, polygon=None, rectangle=None, ellipse=None, samples=None):

@@ -85,18 +85,72 @@ def gate_summary_for_run(run_dir, tmp_dir):
     return gates
 
 
+SHAPES = ("polygon", "rectangle", "ellipse")
+
+
+def apply_shape_change(args, c):
+    """flow_gate_2d arguments after one shape change {gate, polygon | rectangle | ellipse}: one shape for every sample
+    keeps its kind (a rectangle stays a rectangle); {sample: shape} for some samples merges with the others' shapes,
+    as polygons (assays.flow.merge_polygon)."""
+    from .assays.flow import _is_shape, merge_polygon, normalize_shape, shape_polygon
+    kind = next((k for k in SHAPES if c.get(k) is not None), None)
+    if kind is None:
+        return args
+    v = c[kind]
+    args = copy.deepcopy(args)
+    if kind != "polygon" and (not isinstance(v, dict) or _is_shape(kind, v)):
+        for k in SHAPES:
+            args.pop(k, None)
+        args[kind] = v
+        return args
+    if kind != "polygon":
+        v = {smp: shape_polygon(kind, normalize_shape(kind, x)) for smp, x in v.items()}
+    args["polygon"] = merge_polygon(args, v)
+    args.pop("rectangle", None)
+    args.pop("ellipse", None)
+    return args
+
+
 def _apply_polygon_changes(args, changes):
-    """flow_gate_2d arguments with the scientist's polygon for this gate (the last change for it wins)."""
-    from .assays.flow import merge_polygon
-    mine = [c for c in changes if c.get("gate") == args.get("name") and c.get("polygon") is not None]
+    """flow_gate_2d arguments with the scientist's shape for this gate (the last change for it wins)."""
+    mine = [c for c in changes if c.get("gate") == args.get("name") and any(c.get(k) is not None for k in SHAPES)]
     if not mine:
         return args
-    args = copy.deepcopy(args)
     for c in mine:
-        args["polygon"] = merge_polygon(args, c["polygon"])
-        args.pop("rectangle", None)
-        args.pop("ellipse", None)
+        args = apply_shape_change(args, c)
     return args
+
+
+# gates the scientist drew (the gate workbench, gatebench in adjust.js): {"kind": "add_gate", "target": name,
+# "tool": "flow_gate" | "flow_gate_2d", "args": {...}, "metric": true}. A finished analysis gets the gate right after
+# the call that made its parent, before the first metric, test or table, so what follows can use it; "metric" adds
+# its % of parent (flow_metric pct_<name>).
+ADD_GATE = "add_gate"
+_AFTER_GATES = {"flow_metric", "compare_groups", "flow_cluster", "finish", "verify"}
+_SETUP = {"flow_load", "flow_declare_panel", "flow_compensate", "flow_set_transform"}
+
+
+def gate_anchor(calls, parent):
+    """The index of the recorded call a new gate inside `parent` goes before (len(calls): after them all)."""
+    made = -1
+    for i, (name, args) in enumerate(calls):
+        if parent == "root" and name in _SETUP:
+            made = i
+        elif name in ("flow_gate", "flow_gate_2d", "flow_combine") and (args or {}).get("name") == parent:
+            made = i
+    for j in range(made + 1, len(calls)):
+        if calls[j][0] in _AFTER_GATES or calls[j][0].startswith("write_"):
+            return j
+    return len(calls)
+
+
+def added_gate_calls(c):
+    """The calls an add_gate change runs: the gate, then its % of parent."""
+    a = dict(c.get("args") or {})
+    out = [(c.get("tool") or "flow_gate_2d", a)]
+    if c.get("metric", True) and a.get("name") and a.get("parent"):
+        out.append(("flow_metric", {"name": f"pct_{a['name']}", "numerator": a["name"], "denominator": a["parent"]}))
+    return out
 
 
 def _apply_changes(ws, args, changes):
@@ -112,6 +166,8 @@ def _apply_changes(ws, args, changes):
                 same = c.get("channel") is None or ws.flow.channel_index(r["channel"]) == ws.flow.channel_index(c["channel"])
             except Exception:  # noqa: BLE001
                 same = False
+            if same and c.get("op") not in (None, r.get("op")):
+                same = False                 # a range gate: the change names which of the two cuts it moves
             if same:
                 th = c["threshold"]
                 if isinstance(th, dict) and args.get("samples"):
@@ -130,6 +186,9 @@ def change_line(c):
         return "sample labels changed in Labeling"
     if c.get("kind") == "add_calls":
         return "added: " + "; ".join(x.get("title") or x["tool"] for x in c.get("calls") or [])
+    if c.get("kind") == ADD_GATE:
+        a = c.get("args") or {}
+        return f"gate {a.get('name')} drawn by the scientist inside {a.get('parent')}"
     if c.get("kind") in CHANGE_TEXT:
         return CHANGE_TEXT[c["kind"]](c)
     if c.get("kind"):
@@ -232,6 +291,24 @@ def _replay(src_run, out_dir, changes, skip=(), on_call=None, resume=None):
     # hooks see where they are: the source run, its successful calls and the position of the call being replayed
     calls = _calls(src)
     ws.replay_src, ws.replay_calls = src, calls
+    adds = [c for c in changes if c.get("kind") == ADD_GATE]
+    add_at = {}
+    for c in adds:
+        add_at.setdefault(gate_anchor(calls, (c.get("args") or {}).get("parent") or "root"), []).append(c)
+
+    def run_added(at):
+        for c in add_at.get(at, []):
+            ok = True
+            for tool, a in added_gate_calls(c):
+                cur["actor"] = "scientist"
+                text, err = run(tool, a)
+                cur["actor"] = None
+                if err:
+                    errors.append(f"{tool} ({(c.get('args') or {}).get('name')}): {text[:200]}")
+                    ok = False
+                    break
+            if ok:
+                applied.add(_change_key(c))
     start = 0
     if resume is not None:
         start, ws, st = resume(ws, out_dir)
@@ -247,6 +324,7 @@ def _replay(src_run, out_dir, changes, skip=(), on_call=None, resume=None):
                                     "pending": dict(pending), "applied": set(applied), "errors": list(errors),
                                     "step": step[0]})
         ws.replay_index = i
+        run_added(i)
         if name == "propose_labels" or (name == "record_conditions" and lab_change is not None):
             if not labels_done and labels:
                 run("record_conditions", {"conditions": conditions_from_labels(labels)})
@@ -311,6 +389,7 @@ def _replay(src_run, out_dir, changes, skip=(), on_call=None, resume=None):
             continue        # the change removed the finding the agent acknowledged (an excluded outlier, say)
         if err:
             errors.append(f"{name}: {text[:200]}")
+    run_added(len(calls))
     if lab_change is not None:
         if not labels_done and labels:
             run("record_conditions", {"conditions": conditions_from_labels(labels)})
