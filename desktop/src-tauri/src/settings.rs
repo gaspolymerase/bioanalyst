@@ -70,7 +70,7 @@ pub fn expand(p: &str) -> PathBuf {
     }
 }
 
-/// The data folder: BENCHANALYST_HOME, then the setting, then ~/.biomanager-analyst (the CLI's default,
+/// The data folder: BENCHANALYST_HOME, then the setting, then ~/.bioanalyst (the CLI's default,
 /// so the desktop app and `benchanalyst web` share runs and the knowledge base).
 pub fn data_home(s: &Settings) -> PathBuf {
     if let Ok(h) = std::env::var("BENCHANALYST_HOME") {
@@ -81,7 +81,7 @@ pub fn data_home(s: &Settings) -> PathBuf {
     s.home
         .as_deref()
         .map(expand)
-        .unwrap_or_else(|| home_dir().join(".biomanager-analyst"))
+        .unwrap_or_else(|| home_dir().join(".bioanalyst"))
 }
 
 fn venv_python(venv: &Path) -> PathBuf {
@@ -93,7 +93,7 @@ fn venv_python(venv: &Path) -> PathBuf {
 }
 
 /// The Python environment, first that has a python: BENCHANALYST_VENV, the setting, the project's
-/// .venv (where this app was built from, or above the running executable), ~/.biomanager-analyst/venv.
+/// .venv (where this app was built from, or above the running executable), ~/.bioanalyst/venv.
 pub fn find_venv(s: &Settings) -> Option<PathBuf> {
     let mut cands: Vec<PathBuf> = Vec::new();
     if let Ok(v) = std::env::var("BENCHANALYST_VENV") {
@@ -115,7 +115,7 @@ pub fn find_venv(s: &Settings) -> Option<PathBuf> {
             cands.push(dir.join("project").join(".venv"));
         }
     }
-    cands.push(home_dir().join(".biomanager-analyst").join("venv"));
+    cands.push(home_dir().join(".bioanalyst").join("venv"));
     cands.into_iter().find(|v| venv_python(v).is_file())
 }
 

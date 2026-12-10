@@ -56,7 +56,7 @@ function diffHtml(r, esc) {
   const d = r.differs || {};
   const items = [];
   if (d.python) items.push(`Python ${esc(d.python[0])} → ${esc(d.python[1])}`);
-  if (d.benchanalyst) items.push(`BioManager Analyst ${esc(d.benchanalyst[0])} → ${esc(d.benchanalyst[1])}`);
+  if (d.benchanalyst) items.push(`BioAnalyst ${esc(d.benchanalyst[0])} → ${esc(d.benchanalyst[1])}`);
   for (const c of d.changed || []) items.push(`${esc(c.name)} ${esc(c.then)} → ${esc(c.now)}`);
   if ((d.added || []).length) items.push(`${d.added.length} added now`);
   if ((d.removed || []).length) items.push(`${d.removed.length} no longer installed`);
@@ -85,7 +85,7 @@ function bodyHtml(env, r, esc, key) {
     <h3 class="envc-h">Approved extension packages</h3>
     ${ext.length ? `<ul class="envc-key">${ext.map((x) => `<li><span>${esc(x.name)}</span><span class="tnum">${esc(x.version || '')}</span></li>`).join('')}</ul>`
     : '<p class="hint">None approved. Packages a step asks for are listed here once you approve them.</p>'}
-    <p class="hint envc-foot">${env.python ? `Python ${esc(env.python)}. ` : ''}${env.benchanalyst ? `BioManager Analyst ${esc(env.benchanalyst)}${env.commit ? `, commit <span class="mono">${esc(env.commit.slice(0, 12))}</span>` : ''}. ` : ''}${env.lock ? `Lock <span class="mono" title="${esc(env.lock)}">${esc(env.lock.slice(0, 16))}…</span>` : 'No lock file was found.'}</p>`;
+    <p class="hint envc-foot">${env.python ? `Python ${esc(env.python)}. ` : ''}${env.benchanalyst ? `BioAnalyst ${esc(env.benchanalyst)}${env.commit ? `, commit <span class="mono">${esc(env.commit.slice(0, 12))}</span>` : ''}. ` : ''}${env.lock ? `Lock <span class="mono" title="${esc(env.lock)}">${esc(env.lock.slice(0, 16))}…</span>` : 'No lock file was found.'}</p>`;
 }
 
 export async function mountEnvCard(el, { api, esc, run = null, assay = null, heading = 'Analysis environment' }) {

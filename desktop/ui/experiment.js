@@ -87,7 +87,7 @@ function headHtml(x, ov) {
   if (ov) {
     if (ov.override) {
       const det = ov.detected ? assayMeta(ov.detected).name : null;
-      conf = confChip('chosen', 'user-check', 'Chosen by you', `You chose ${a.name}.${det ? ` BioManager Analyst detected ${det}. ${ov.why}` : ''}`);
+      conf = confChip('chosen', 'user-check', 'Chosen by you', `You chose ${a.name}.${det ? ` BioAnalyst detected ${det}. ${ov.why}` : ''}`);
     } else if (ov.assay) {
       conf = confChip(ov.confidence || 'low', ov.confidence === 'low' ? 'circle-alert' : 'check', `Detected, ${CONF[ov.confidence] || 'low confidence'}`, ov.why);
     } else {
@@ -226,7 +226,7 @@ function startHtml(x, ov) {
           ${X.mode === 'manual' ? '<p class="hint">By hand starts with no steps; a workflow runs with the AI.</p>' : ''}
           <div id="xp-wf-params"></div></div></details>
       <p class="xp-results" title="${esc(ov.results_dir)}">${icon('folder', 14)}<span>${inside ? 'Results are saved in <code>BenchAnalyst/</code> inside this folder.'
-        : 'This folder is read-only, so results are saved in BioManager Analyst’s own data folder.'}</span></p>
+        : 'This folder is read-only, so results are saved in BioAnalyst’s own data folder.'}</span></p>
     </form></section>`;
 }
 async function drawWorkflow() {

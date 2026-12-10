@@ -157,7 +157,7 @@ async function publishSteps(r) {
 async function previewFile(file) {
   const { api, toast, go } = BA();
   if (!file) return;
-  if (!/\.bawf$/i.test(file.name)) { toast('Choose a BioManager Analyst workflow package (.bawf).', true); return; }
+  if (!/\.bawf$/i.test(file.name)) { toast('Choose a BioAnalyst workflow package (.bawf).', true); return; }
   try {
     const p = await api(`/api/packages/preview?name=${enc(file.name)}`, { method: 'POST', body: file, headers: { 'content-type': 'application/octet-stream' } });
     previews[p.token] = p;
@@ -303,7 +303,7 @@ function sourceHtml(s) {
     ${s.kind === 'index' ? `<button type="button" class="btn small" data-gal-fetch="${esc(s.id)}">${icon('download', 13)}${s.fetched ? 'Fetch again' : 'Fetch'}</button>` : ''}</div>`;
   let body;
   if (s.error) body = `<p class="gal-src-msg">${icon('circle-alert', 14)}${esc(s.error)}</p>`;
-  else if (s.kind === 'index' && !s.fetched) body = '<p class="gal-src-msg">Not fetched: BioManager Analyst reads a web index only when you press Fetch.</p>';
+  else if (s.kind === 'index' && !s.fetched) body = '<p class="gal-src-msg">Not fetched: BioAnalyst reads a web index only when you press Fetch.</p>';
   else if (!s.packages.length) body = '<p class="gal-src-msg">No packages here.</p>';
   else body = `<div class="gal-cards">${s.packages.map(cardHtml).join('')}</div>`;
   return `<div class="gal-src" data-gal-src="${esc(s.id)}">${head}${body}</div>`;

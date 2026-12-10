@@ -60,7 +60,7 @@ export function treeRows(tree) {
   return [...(tree.inbox || []), ...(tree.projects || []).flatMap((p) => p.analyses || [])];
 }
 export const needsCount = (tree) => treeRows(tree).filter((a) => a.status === 'waiting').length;
-export const titleFor = (n, base = 'BioManager Analyst') => (n > 0 ? `(${n}) ${base}` : base);
+export const titleFor = (n, base = 'BioAnalyst') => (n > 0 ? `(${n}) ${base}` : base);
 
 // "Check the cell-type labels" -> "check the cell-type labels"; "CD3 cut" stays as it is
 const lcFirst = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);

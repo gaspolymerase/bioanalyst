@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-<title>BioManager Analyst</title>
+<title>BioAnalyst</title>
 <!-- The app icon: BioManager's tile (gradient, glow, sheen and rim as app/static/icon.svg) and the analyst's glyph -->
 <defs><clipPath id="bm-sq"><rect x="100" y="100" width="824" height="824" rx="185.4"/></clipPath>
 <linearGradient id="bm-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3ED3B6"/><stop offset="1" stop-color="#0A8776"/></linearGradient>

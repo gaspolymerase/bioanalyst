@@ -1,7 +1,7 @@
 [project]
 name = "benchanalyst"
 version = "0.1.0"
-description = "BioManager Analyst: analyse a lab's raw data with a local model, from its BioManager; every reported number comes from a computed artifact."
+description = "BioAnalyst: analyse a lab's raw data with a local model, from its BioManager; every reported number comes from a computed artifact."
 requires-python = ">=3.10"
 dependencies = [
     "numpy",
@@ -33,7 +33,7 @@ all = ["benchanalyst[scrna,leiden,celltypist,ihc,web]"]
 dev = ["benchanalyst[all]", "pytest", "httpx", "rdata", "flowkit"]
 
 [project.scripts]
-biomanager-analyst = "benchanalyst.cli:main"
+bioanalyst = "benchanalyst.cli:main"
 benchanalyst = "benchanalyst.cli:main"           # the name it had as BenchAnalyst
 
 [build-system]

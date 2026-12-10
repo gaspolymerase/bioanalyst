@@ -42,7 +42,7 @@ export function connectionHtml(conn) {
     <label class="bm-field"><span>Token</span>
       <input name="token" type="password" placeholder="bmt_…" autocomplete="off" spellcheck="false" required></label>
     <div class="bm-form-foot"><button class="btn primary">Connect</button><span class="hint" id="bm-connect-status"></span></div>
-    <p class="hint">The token is kept on this computer, readable by you only. BioManager Analyst asks BioManager only for the experiments you open, and sends it a report only when you press Send; your data files stay here.</p>
+    <p class="hint">The token is kept on this computer, readable by you only. BioAnalyst asks BioManager only for the experiments you open, and sends it a report only when you press Send; your data files stay here.</p>
   </form>`;
 }
 
@@ -125,7 +125,7 @@ async function renderExperiment(id) {
       <section class="bm-card bm-act">
         <h2>${e.here ? 'Analysed here' : 'Analyse it here'}</h2>
         <p class="hint">${e.here ? `Fetched ${esc(String(e.here.fetched_at || '').replace('T', ' ').slice(0, 16))}. Fetch again to bring in readings added since; your analyses and notes stay.`
-          : 'BioManager Analyst makes a folder for it with the readings (as measured), the animals and their groups, and a sheet describing the experiment. Then pick how to analyse it.'}</p>
+          : 'BioAnalyst makes a folder for it with the readings (as measured), the animals and their groups, and a sheet describing the experiment. Then pick how to analyse it.'}</p>
         <div class="actions">
           ${e.here && e.here.experiment ? `<a class="btn primary" href="#/exp/${enc(e.here.experiment)}">${icon('arrow-right', 15)} Open it here</a>
             <button type="button" class="btn" data-bm-import="${enc(e.id)}">${icon('refresh-cw', 15)} Fetch again</button>`

@@ -242,13 +242,13 @@ def test_a_report_goes_back_as_a_proposal_the_person_approves(app, lab, tmp_path
     p = B.send_report(client, src, report, "20261209-1")
     assert p["status"] == "pending" and p["review_url"].endswith("#proposal-1")
     sent = lab.proposals[0]
-    assert sent["source"] == "BioManager Analyst"
+    assert sent["source"] == "BioAnalyst"
     (change,) = sent["changes"]
     assert change["action"] == "notebook_page_new" and change["fields"]["title"] == "Analysis: MC38 tumour growth: anti-PD-1"
     body = change["fields"]["body"]
-    assert body.startswith(f"Analysis of [MC38 tumour growth: anti-PD-1]({lab.url}/experiments/2) by BioManager Analyst")
+    assert body.startswith(f"Analysis of [MC38 tumour growth: anti-PD-1]({lab.url}/experiments/2) by BioAnalyst")
     assert "TGI on day 11: 59%" in body and "title: x" not in body
-    assert "![" not in body and "*(Figure: Growth curves, kept with the analysis in BioManager Analyst)*" in body
+    assert "![" not in body and "*(Figure: Growth curves, kept with the analysis in BioAnalyst)*" in body
     assert "20261209-1" in change["evidence"]
     # a read-only token: BioManager's own words come back
     B.Connection.save(home, lab.url, READ_TOKEN)

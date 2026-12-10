@@ -154,7 +154,7 @@ def test_token_host_cors_and_app_page(tmp_path):
     assert other.headers.get("access-control-allow-origin") != "https://evil.example"
     page = c.get("/app/")
     assert page.status_code == 200 and "default-src 'self'" in page.headers["content-security-policy"]
-    assert "BioManager Analyst" in c.get("/").text   # the browser UI is still served
+    assert "BioAnalyst" in c.get("/").text   # the browser UI is still served
 
 
 def test_check_endpoint_and_config(tmp_path):

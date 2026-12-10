@@ -24,7 +24,7 @@ export function aboutGroups(row, env, error) {
   const general = [
     row({ key: 'env.python', label: 'Python', help: `${py.implementation || ''}, ${env.env_dir || py.prefix || ''}`, search: 'python version interpreter venv environment',
       value: `<span class="st-text">${esc(py.version)}</span>` }),
-    row({ key: 'env.benchanalyst', label: 'BioManager Analyst', help: b.commit ? `commit ${b.commit}${b.ref ? ` (${b.ref.replace('refs/heads/', '')})` : ''}${b.dirty ? ', uncommitted changes' : ''}` : 'not a git checkout: the version identifies it',
+    row({ key: 'env.benchanalyst', label: 'BioAnalyst', help: b.commit ? `commit ${b.commit}${b.ref ? ` (${b.ref.replace('refs/heads/', '')})` : ''}${b.dirty ? ', uncommitted changes' : ''}` : 'not a git checkout: the version identifies it',
       search: 'benchanalyst version commit git', value: `<span class="st-text">${esc(b.version)}${b.commit ? `, <span class="mono">${esc(short(b.commit))}</span>` : ''}</span>` }),
     row({ key: 'env.platform', label: 'Computer', help: (env.platform || {}).platform || '', search: 'platform operating system machine',
       value: `<span class="st-text">${esc((env.platform || {}).system)} ${esc((env.platform || {}).machine)}</span>` }),
@@ -87,7 +87,7 @@ export async function loadRunEnvironment(el, runId, api) {
 
 export function runEnvironmentHtml(r) {
   if (!r.recorded) {
-    return `<section class="env-run"><h3>Environment</h3><p class="hint">This analysis was made before BioManager Analyst recorded its environment: its package versions are not known.${r.check && r.check.level === 'refuse' ? ` ${esc(r.check.message)}` : ''}</p></section>`;
+    return `<section class="env-run"><h3>Environment</h3><p class="hint">This analysis was made before BioAnalyst recorded its environment: its package versions are not known.${r.check && r.check.level === 'refuse' ? ` ${esc(r.check.message)}` : ''}</p></section>`;
   }
   const s = r.record || {}, b = r.benchanalyst || {}, rb = r.rebuild || {};
   const used = Object.entries(r.backends_used || {}).map(([k, d]) => `<span class="env-chip on">${esc(k.replace('scrna.clustering', 'clustering').replace('ihc.segmentation', 'segmentation'))}: ${esc((d && (d.value || d.model || d.detail)) || d)}</span>`).join('');
@@ -99,19 +99,19 @@ export function runEnvironmentHtml(r) {
     <dl class="env-dl"><dt>uv.lock</dt><dd><span class="mono" title="${esc(s.lock_sha256 || '')}">${esc(short(s.lock_sha256, 16))}…</span>${s.matches_lock === false ? ' <span class="env-bad">installed set did not match</span>' : ''}</dd>
       <dt>Installed set</dt><dd class="mono">${esc(short(s.installed_sha256, 16))}…</dd>
       <dt>Python</dt><dd>${esc(s.python)}${r.platform ? `, ${esc(r.platform.system)} ${esc(r.platform.machine)}` : ''}</dd>
-      <dt>BioManager Analyst</dt><dd>${esc(b.version || '')}${b.commit ? `, <span class="mono">${esc(short(b.commit))}</span>` : ''}</dd>
+      <dt>BioAnalyst</dt><dd>${esc(b.version || '')}${b.commit ? `, <span class="mono">${esc(short(b.commit))}</span>` : ''}</dd>
       ${used ? `<dt>Backends</dt><dd><span class="env-chips">${used}</span></dd>` : ''}
       ${pk ? `<dt>Packages used</dt><dd class="env-pk">${esc(pk)}</dd>` : ''}
       ${state[1] ? `<dt>Here</dt><dd><span class="${state[0]}">${esc(state[1])}</span></dd>` : ''}</dl>
     ${r.replay ? `<p class="hint">A replay of ${esc(r.replay.source)}${r.replay.confirmed ? ', run after the scientist confirmed the differences' : ''}: ${esc((r.replay.differences || []).filter((d) => d.level !== 'info').map((d) => d.message).join(' ') || 'same packages and backends')}</p>` : ''}
-    ${rb.command ? `<div class="env-rebuild"><p class="hint">Rebuild this environment (in a terminal; replace &lt;dir&gt; with a new folder)${rb.commit ? ', then check out the BioManager Analyst commit it ran with' : ''}:</p>${cmd(rb.command)}${rb.checkout ? cmd(rb.checkout) : ''}</div>` : ''}
+    ${rb.command ? `<div class="env-rebuild"><p class="hint">Rebuild this environment (in a terminal; replace &lt;dir&gt; with a new folder)${rb.commit ? ', then check out the BioAnalyst commit it ran with' : ''}:</p>${cmd(rb.command)}${rb.checkout ? cmd(rb.checkout) : ''}</div>` : ''}
   </section>`;
 }
 
 // ------------------------------------------------------------------ a workflow package's environment (import preview)
 export function importEnvironmentHtml(e) {
   const sec = (body, note = '') => `<section class="wfe-group" id="gal-sec-env"><h3>Environment</h3><div class="wfe-list">${body}</div>${note ? `<p class="wfe-note">${note}</p>` : ''}</section>`;
-  if (!e) return sec('<p class="wfe-row wfe-help">The package does not say which environment it was made in (made before BioManager Analyst recorded environments): a replay cannot check its package versions.</p>');
+  if (!e) return sec('<p class="wfe-row wfe-help">The package does not say which environment it was made in (made before BioAnalyst recorded environments): a replay cannot check its package versions.</p>');
   const line = (label, value, help = '', bad = false) => `<div class="wfe-row"><div class="wfe-label"><span class="wfe-name-s">${esc(label)}</span>${help ? `<span class="wfe-help">${help}</span>` : ''}</div><span class="${bad ? 'env-bad' : 'st-text'}">${value}</span></div>`;
   const rows = [line('uv.lock', `<span class="mono">${esc(short(e.lock_sha256, 12))}</span>`, e.same_lock ? 'the same lock as this computer' : `this computer: ${esc(short(e.lock_here, 12))}`, !e.same_lock && !!e.lock_sha256)];
   for (const x of e.extras || []) rows.push(line(`Extra: ${x.name}`, x.present ? '✓ installed here' : 'missing here', '', !x.present));

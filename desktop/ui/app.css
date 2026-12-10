@@ -1,4 +1,4 @@
-/* BioManager Analyst. Local files only: no remote fonts, no CDN (the app's CSP allows only its own files).
+/* BioAnalyst. Local files only: no remote fonts, no CDN (the app's CSP allows only its own files).
    One of the BioManager family, so it wears BioManager's design (frontend/src/tailwind.css in gaspolymerase/biomanager):
    its teal over Apple's system greys, Geist, glass for what you steer with (the sidebar, bars, menus) over a softly
    tinted wallpaper, solid surfaces for content, capsule buttons. Colour still means something: teal (--action,

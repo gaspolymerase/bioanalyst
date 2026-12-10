@@ -27,8 +27,8 @@ from pathlib import Path
 CONFIG = "biomanager.json"
 SOURCE = "SOURCE.json"
 TOKEN_PREFIX = "bmt_"
-USER_AGENT = "BioManager-Analyst/0.1"
-APP = "BioManager Analyst"
+USER_AGENT = "BioAnalyst/0.1"
+APP = "BioAnalyst"
 TIMEOUT = 20
 MAX_PAGES = 20                       # 20 x 500 experiments is more than any lab keeps
 

@@ -45,7 +45,7 @@ export async function renderPublic(route) {
       <label class="switch pub-switch"><input type="checkbox" id="pub-enabled" ${P.enabled ? 'checked' : ''}> Public databases</label></header>
     ${P.enabled ? '' : '<div class="callout"><span class="bang">!</span><span class="grow">Public databases are switched off on this computer: nothing is searched or fetched.</span></div>'}
     <section class="pub-card pub-repro"><div class="pub-card-h">${icon('file-text', 18)}<b>Reproduce a paper</b></div>
-      <p class="hint">Give a DOI, PubMed ID, PMC ID or a link. BioManager Analyst reads the open-access methods for the analysis parameters (each with the sentence it comes from, for you to check), finds the data the paper points to, runs the analysis with those parameters and compares the result with the paper's.</p>
+      <p class="hint">Give a DOI, PubMed ID, PMC ID or a link. BioAnalyst reads the open-access methods for the analysis parameters (each with the sentence it comes from, for you to check), finds the data the paper points to, runs the analysis with those parameters and compares the result with the paper's.</p>
       <form id="pub-repro-form" class="pub-row"><input name="paper" type="text" placeholder="e.g. 10.1038/s41586-022-05060-x" aria-label="Paper DOI, PMID, PMCID or link" required>
         <button class="btn primary">Read the paper</button></form></section>
     <section class="pub-card"><div class="pub-card-h">${icon('search', 18)}<b>Search</b></div>
@@ -82,7 +82,7 @@ async function renderRecord(db, acc) {
         ${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${icon('external-link', 13)} open in ${esc(label(db))}</a>` : ''}</p></div></header>
     ${r.description ? `<p class="pub-desc">${esc(r.description)}</p>` : ''}
     ${r.doi ? `<p><a class="btn small" href="#/reproduce/${enc(r.doi)}">${icon('file-text', 14)}Reproduce the paper (doi:${esc(r.doi)})</a></p>` : ''}
-    ${r.access !== 'open' ? `<div class="callout"><span class="bang">!</span><span class="grow">${esc(r.access)} access: BioManager Analyst cannot fetch these files; request them from the database.</span></div>` : ''}
+    ${r.access !== 'open' ? `<div class="callout"><span class="bang">!</span><span class="grow">${esc(r.access)} access: BioAnalyst cannot fetch these files; request them from the database.</span></div>` : ''}
     <section class="pub-card"><div class="pub-card-h">${icon('folder', 18)}<b>Files</b> <span class="hint">${(r.files || []).length}, ${mb(total)}</span></div>
       ${(r.files || []).length ? `<table class="review-table pub-files"><thead><tr><th><input type="checkbox" id="pub-all" checked aria-label="all files"></th><th>File</th><th>Size</th><th>Fits</th><th></th></tr></thead><tbody>
         ${r.files.map((f, i) => `<tr><td><input type="checkbox" class="pub-f" value="${esc(f.dataset_id || f.name)}" data-size="${f.size || 0}" checked></td><td class="mono">${esc(f.name)}</td><td>${mb(f.size)}</td><td>${esc(f.assay || '')}</td><td class="hint">${esc(f.note || '')}</td></tr>`).join('')}</tbody></table>
@@ -130,18 +130,18 @@ function drawReproduce(id) {
             : `<input type="number" step="any" data-param="${esc(q.key)}" value="${v === null ? '' : esc(v)}" placeholder="leave out">`}
             ${(q.others || []).length ? `<div class="hint">also: ${esc(q.others.join(', '))}</div>` : ''}</td>
           <td><q>${esc(q.quote)}</q><div class="hint">${esc(q.section || '')}</div></td></tr>`; }).join('')}</tbody></table>`
-        : '<p class="hint">No parameters were read (no open methods, or none stated). The analysis uses BioManager Analyst\'s defaults unless you set them in Settings.</p>'}
+        : '<p class="hint">No parameters were read (no open methods, or none stated). The analysis uses BioAnalyst\'s defaults unless you set them in Settings.</p>'}
       ${(D.methods || []).length ? `<div class="pub-methods">${D.methods.filter((m) => m.what !== 'software').map((m) => `<span class="pub-chip ${m.supported === false ? 'differs' : 'same'}" title="${esc(m.quote)}">${m.supported === false ? '≠' : icon('check', 12)} ${esc(m.what)}: ${esc(m.value)}${m.supported === false ? ` — ${esc(m.note)}` : ''}</span>`).join('')}</div>` : ''}</section>
     <section class="pub-card"><div class="pub-card-h">${icon('folder', 18)}<b>Data the paper points to</b></div>
       ${(D.datasets || []).length ? `<div class="pub-dslist">${D.datasets.map((x) => `<label class="pub-ds ${x.error || x.access === 'controlled' ? 'off' : ''}"><input type="radio" name="pub-ds" value="${esc(`${x.db}:${x.accession}`)}" ${`${x.db}:${x.accession}` === ch.ds ? 'checked' : ''} ${x.error || x.access === 'controlled' ? 'disabled' : ''}>
           <span><b>${esc(label(x.db))}</b> ${esc(x.accession)} — ${esc(x.title || x.error || '')}<span class="hint"> ${esc([x.n_files != null ? `${x.n_files} files` : '', (x.fits || []).join(', '), x.access === 'controlled' ? 'controlled access' : ''].filter(Boolean).join(', '))}</span></span></label>`).join('')}</div>`
-        : '<p class="hint">The paper names no dataset BioManager Analyst can reach. Search for its data by accession on the Public data page.</p>'}
+        : '<p class="hint">The paper names no dataset BioAnalyst can reach. Search for its data by accession on the Public data page.</p>'}
       ${h5.length ? `<div class="fb-label">Files to analyze</div><table class="review-table pub-files"><tbody>${h5.map((f) => `<tr><td><input type="checkbox" class="pub-h5" value="${esc(f.dataset_id || f.name)}" ${(ch.files || []).includes(f.dataset_id || f.name) ? 'checked' : ''}></td><td>${esc(f.name.replace(/__[0-9a-f]{8}\.h5ad$/, ''))}</td><td>${mb(f.size)}</td><td class="hint">${esc(f.note || '')}</td></tr>`).join('')}</tbody></table>` : ''}</section>
     ${(D.claims || []).length ? `<details class="pub-card"><summary><b>Counts the paper states</b> <span class="hint">(${D.claims.length}; compared with the run where this dataset can show them)</span></summary>
       <ul class="pub-claims">${D.claims.slice(0, 30).map((c) => `<li><b>${Number(c.value).toLocaleString()} ${esc(c.what)}</b>${c.after_qc ? ' (after QC)' : ''} — <q>${esc(c.quote.slice(0, 220))}</q></li>`).join('')}</ul></details>` : ''}
     <section class="pub-card pub-run"><div class="pub-card-h">${icon('route', 18)}<b>Run</b></div>
       <div class="seg small" role="group" aria-label="How to run"><button type="button" data-mode="pipeline" class="${ch.mode === 'pipeline' ? 'on' : ''}">Paper pipeline (no model)</button><button type="button" data-mode="agent" class="${ch.mode === 'agent' ? 'on' : ''}">Agent (local model)</button></div>
-      <p class="hint">${ch.mode === 'pipeline' ? 'The analysis steps with the paper\'s parameters, in order, without a model; the cell types come from BioManager Analyst\'s marker reference.' : 'The local model runs the analysis with the parameters pinned and the paper\'s methods in its instructions; it can stop to ask you.'}
+      <p class="hint">${ch.mode === 'pipeline' ? 'The analysis steps with the paper\'s parameters, in order, without a model; the cell types come from BioAnalyst\'s marker reference.' : 'The local model runs the analysis with the parameters pinned and the paper\'s methods in its instructions; it can stop to ask you.'}
         Then the result is compared with the paper (parameters, the authors' cell types, counts) in the run's Results.</p>
       <div class="pub-row"><button class="btn primary" data-pub="run" ${chosen.length ? '' : 'disabled'}>Fetch ${chosen.length ? mb(bytes) : 'the data'} and run</button><span class="hint" id="pub-run-status"></span></div></section></div>`;
 }

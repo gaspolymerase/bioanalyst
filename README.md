@@ -1,10 +1,11 @@
-# BioManager Analyst
+# BioAnalyst
 
-BioManager Analyst analyses a lab's raw data on the lab's own machine, and is part of the
+BioAnalyst analyses a lab's raw data on the lab's own machine, and is part of the
 [BioManager](https://github.com/gaspolymerase/biomanager) family: BioManager keeps the lab's animals, experiments and
-notebook; the Analyst works out what the data say and sends the report back. A local open-weight model (Qwen, 35B,
+notebook; BioAnalyst works out what the data say and sends the report back. A local open-weight model (Qwen, 35B,
 4-bit, on one 32 GB GPU) decides which steps to run. It may report only numbers that a tested tool computed and stored,
-each with an ID that traces back to its inputs.
+each with an ID that traces back to its inputs. Its page on the web is to be
+[biomanager.org/bioanalyst](https://biomanager.org/bioanalyst), beside BioManager's.
 
 - **From BioManager.** Connect to your lab's BioManager (Settings › BioManager: its address and a token made in
   BioManager under Settings › AI assistant & tokens). The BioManager page lists the experiments you may see; **Analyse
@@ -25,7 +26,7 @@ each with an ID that traces back to its inputs.
 
 ## Where it comes from
 
-BioManager Analyst is a fork of [BenchAnalyst](https://github.com/gaspolymerase/benchanalyst), a CS 2680 (Harvard,
+BioAnalyst is a fork of [BenchAnalyst](https://github.com/gaspolymerase/benchanalyst), a CS 2680 (Harvard,
 fall 2026) final project, with its full history. The evaluation below, the registered protocol and the results bundle
 are BenchAnalyst's, measured on the evaluated tags (`versions/`); the fork changes the interface and adds the
 BioManager connection, not the analysis tools. The Python package is still `benchanalyst`, and each experiment's
@@ -75,7 +76,7 @@ The full record:
 uv sync --frozen --all-extras
 uv run --frozen python -m pytest -q                                      # no model needed
 uv run --frozen python eval/confirmatory_stats.py --from-scores results/2026-12-03-confirmatory-r2/stats/scores.csv
-uv run --frozen biomanager-analyst web                                   # http://127.0.0.1:8765/app/ (data in ~/.biomanager-analyst)
+uv run --frozen bioanalyst web                                   # http://127.0.0.1:8765/app/ (data in ~/.bioanalyst)
 ```
 
 For the model server, one analysis and its replay, re-running the benchmark, and the hardware and software versions,

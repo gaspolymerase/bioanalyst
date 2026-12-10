@@ -29,7 +29,7 @@ import { mountExperiment } from './experiment.js';   // the experiment page (hea
 import { mountEnvCard } from './envcard.js';          // the analysis environment card (experiment page, Raw data)
 
 // The app's name, in one place (REDESIGN.md §1): the UI shows it from here.
-export const APP_NAME = 'BioManager Analyst';
+export const APP_NAME = 'BioAnalyst';
 // In the desktop app (Tauri) the Rust shell owns the Python backend and tells us its URL and
 // token, and pushes "runs-changed" events from a file watcher on the runs folder. In a browser
 // (served by `benchanalyst web` at /app/) the same page talks to its own origin and polls.
@@ -1898,7 +1898,7 @@ const KIND = { local: 'This computer', server: 'Server / NAS share', cloud: 'Clo
 async function renderLibrary() {
   main().innerHTML = `<div class="page"><div class="page-head"><h1>Data library</h1>
     <div class="actions"><button class="btn" data-act="scan-all">Scan again</button></div></div>
-    <div class="page-meta">Experiments where your lab already keeps them: folders on this computer, a mounted server or NAS share, or a Dropbox, OneDrive, Google Drive or Box folder. Nothing is copied or moved; each experiment's analyses, log and methods are saved in a <code>BioManager Analyst</code> folder next to its data.</div>
+    <div class="page-meta">Experiments where your lab already keeps them: folders on this computer, a mounted server or NAS share, or a Dropbox, OneDrive, Google Drive or Box folder. Nothing is copied or moved; each experiment's analyses, log and methods are saved in a <code>BioAnalyst</code> folder next to its data.</div>
     <div id="lib-body"><p class="empty">Loading…</p></div></div>`;
   try {
     const lib = await api('/api/library');
@@ -2393,7 +2393,7 @@ Object.assign(ASSAY_LABELS, { calcium: 'Calcium imaging', multiplex: 'Multiplex 
   ihc3d: 'IHC or IF z-stacks', seahorse: 'Seahorse XF', plate: 'Plate reader' });
 async function renderProjects() {
   main().innerHTML = `<div class="page"><div class="page-head"><h1>Projects</h1></div>
-    <div class="page-meta">Give BioManager Analyst the folder a project lives in: on this computer, a mounted server or NAS share, or a cloud-sync folder.
+    <div class="page-meta">Give BioAnalyst the folder a project lives in: on this computer, a mounted server or NAS share, or a cloud-sync folder.
       It scans every subfolder, recognizes each experiment from its files (FCS, count matrices, qPCR exports, plate grids and maps, blot scans, IHC and fluorescence images),
       and keeps the analyses next to the data. Nothing is copied or moved.</div>
     <div id="proj-body"><p class="empty">Loading…</p></div></div>`;
@@ -2552,7 +2552,7 @@ function renderBackendWait() {
   if (b.status === 'failed') {
     main().innerHTML = `<div class="page"><div class="page-head"><h1>The analysis backend is not running</h1></div>
       <div class="error-box">${esc(b.error || 'It exited.')}</div>
-      <p>BioManager Analyst runs its Python analysis server from <code>${esc(b.venv || 'project/.venv')}</code>. If that environment is missing, create it:</p>
+      <p>BioAnalyst runs its Python analysis server from <code>${esc(b.venv || 'project/.venv')}</code>. If that environment is missing, create it:</p>
       <pre class="log">cd project\nuv venv .venv\nuv pip install --python .venv/bin/python -e '.[dev]'</pre>
       <p class="row"><button class="btn primary" data-act="restart">Start it again</button><a class="btn" href="#/settings">Settings</a><button class="btn" data-act="open-log">Open log</button></p></div>`;
   } else {
@@ -2678,8 +2678,7 @@ async function init() {
   document.title = APP_NAME;
   initAttention({ route: () => state.route, go, hrefOf: analysisHref, appName: APP_NAME });
   bindTreeFolders({ api, loadRuns, toast, renderTree, tree: () => state.tree });
-  // the family's name in its teal, the app's own word after it (as BioManager's rail shows its name)
-  $('#brand-name').innerHTML = 'BioManager <span class="family">Analyst</span>';
+  $('#brand-name').textContent = APP_NAME;           // in BioManager's teal, as its rail shows its own name
   fillIcons();
   applyTheme();
   applyRail();

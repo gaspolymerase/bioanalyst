@@ -21,7 +21,7 @@ from . import agent, pipelines
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="biomanager-analyst", description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(prog="bioanalyst", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     a = sub.add_parser("analyze", help="run the agent on a data directory")
@@ -32,7 +32,7 @@ def main(argv=None):
     a.add_argument("--max-turns", type=int)
     a.add_argument("--allow-remote", action="store_true",
                    help="permit a model endpoint outside this machine/network")
-    a.add_argument("--home", default="~/.biomanager-analyst",
+    a.add_argument("--home", default="~/.bioanalyst",
                    help="the app's data folder: the run's uv.lock is kept once under HOME/environments/")
 
     f = sub.add_parser("fixed-flow", help="no-model flow pipeline (valley thresholds on every channel)")
@@ -58,7 +58,7 @@ def main(argv=None):
     s.add_argument("--plant", default="")
 
     w = sub.add_parser("web", help="local web UI: upload, report, chat (binds 127.0.0.1)")
-    w.add_argument("--home", default="~/.biomanager-analyst")
+    w.add_argument("--home", default="~/.bioanalyst")
     w.add_argument("--port", type=int, default=8765)
     w.add_argument("--base-url")
     w.add_argument("--model")
@@ -71,7 +71,7 @@ def main(argv=None):
     k = sub.add_parser("kb", help="the lab knowledge base: ingest finished runs, list, conflicts")
     k.add_argument("action", choices=["ingest", "list", "conflicts"])
     k.add_argument("runs", nargs="*")
-    k.add_argument("--home", default="~/.biomanager-analyst")
+    k.add_argument("--home", default="~/.bioanalyst")
 
     c = sub.add_parser("check-endpoint", help="check the local model server answers")
     c.add_argument("--base-url")
@@ -82,7 +82,7 @@ def main(argv=None):
     db.add_argument("args", nargs="*", help="search: QUERY; show/fetch: DB ACCESSION; resolve: TEXT")
     db.add_argument("--db", help="comma-separated databases to search (default: all that search)")
     db.add_argument("--n", type=int, default=5)
-    db.add_argument("--to", default="~/.biomanager-analyst/public-data", help="fetch: the folder to put the dataset in")
+    db.add_argument("--to", default="~/.bioanalyst/public-data", help="fetch: the folder to put the dataset in")
     db.add_argument("--files", nargs="*", help="fetch: only these files (names, or CELLxGENE dataset ids)")
     db.add_argument("--max-gb", type=float, default=8.0)
 
@@ -91,7 +91,7 @@ def main(argv=None):
     rp.add_argument("--dataset", help="DB:ACCESSION to use (default: only list what the paper points to)")
     rp.add_argument("--files", nargs="*", help="files (or CELLxGENE dataset ids) of that dataset")
     rp.add_argument("--set", nargs="*", default=[], help="override a parameter: key=value (e.g. resolution=0.8)")
-    rp.add_argument("--to", default="~/.biomanager-analyst/public-data")
+    rp.add_argument("--to", default="~/.bioanalyst/public-data")
     rp.add_argument("--out", help="run folder (default: <to>/<dataset>/runs/<time>)")
     rp.add_argument("--max-gb", type=float, default=8.0)
 

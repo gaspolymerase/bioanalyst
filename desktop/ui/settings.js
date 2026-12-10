@@ -164,7 +164,7 @@ function labCatGroups() {
   const link = (href, text) => `<a class="st-link" href="${href}">${esc(text)}</a>`;
   const main = [
     row({ key: 'lab.home', label: 'Data folder', help: 'Analyses, uploads and the lab knowledge base. Shared with benchanalyst web.', search: 'data folder home directory', value: `<span class="st-text mono st-path">${esc(c.home || b.home || '')}</span>` }),
-    row({ key: 'lab.projects', label: 'Projects', help: 'Folders BioManager Analyst scans for experiments; nothing is copied or moved.', search: 'projects folders share nas', value: link('#/projects', 'Open') }),
+    row({ key: 'lab.projects', label: 'Projects', help: 'Folders BioAnalyst scans for experiments; nothing is copied or moved.', search: 'projects folders share nas', value: link('#/projects', 'Open') }),
     row({ key: 'lab.workflows', label: 'Saved workflows', help: 'Analysis plans the lab reuses.', search: 'workflows', value: link('#/workflows', 'Open') }),
     row({ key: 'lab.kb', label: 'Lab knowledge base', help: 'Finished analyses are filed here; the lab chat answers from it.', search: 'knowledge base chat experiments',
       value: link('#/chat', exps ? `${exps} experiment${exps > 1 ? 's' : ''}` : 'Lab chat') }),

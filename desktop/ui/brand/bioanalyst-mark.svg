@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-<title>BioManager Analyst</title>
+<title>BioAnalyst</title>
 <!-- BioManager's tile (its teal, as app/static/icon.svg) with BenchAnalyst's glyph: two strands and the enzyme -->
 <defs><linearGradient id="bma-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3ED3B6"/><stop offset="1" stop-color="#0A8776"/></linearGradient></defs>
 <rect width="32" height="32" rx="7.2" fill="url(#bma-g)"/>

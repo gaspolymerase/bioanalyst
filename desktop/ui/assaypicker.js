@@ -62,8 +62,8 @@ function why() {
   const o = P.opts, cur = assayMeta(P.picked);
   const det = o.detected ? assayMeta(o.detected).name : null;
   if (P.picked === o.detected) return esc(o.why || `Detected as ${cur.name}.`);
-  if (P.picked === 'other') return esc(`You chose something else: the AI plans from your sheet and writes a custom step where no tool fits${det ? `. BioManager Analyst detected ${det}` : ''}.`);
-  return esc(`You chose ${cur.name}.${det ? ` BioManager Analyst detected ${det}; changing it re-reads the files as ${cur.name} data.` : ' Analyses read the files as this assay.'}`);
+  if (P.picked === 'other') return esc(`You chose something else: the AI plans from your sheet and writes a custom step where no tool fits${det ? `. BioAnalyst detected ${det}` : ''}.`);
+  return esc(`You chose ${cur.name}.${det ? ` BioAnalyst detected ${det}; changing it re-reads the files as ${cur.name} data.` : ' Analyses read the files as this assay.'}`);
 }
 
 function draw(keepFocus) {
