@@ -35,3 +35,7 @@
 .qt-row select { flex: 1; min-width: 0; }
 .qt-res td.qt-changed { font-weight: 700; color: var(--action); }
 .qt-finding { margin: 4px 0; }
+.qt-table tr.qt-flag td { background: color-mix(in srgb, var(--sig-warn) 9%, transparent); }
+.qt-flagmark { color: var(--sig-warn); vertical-align: -2px; }
+.qt-flags { margin: 0 0 10px; padding-left: 18px; font-size: 12.5px; }
+.qt-flags li { margin: 3px 0; }

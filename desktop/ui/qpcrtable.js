@@ -92,6 +92,7 @@ function wells() {
 function render() {
   const el = document.querySelector('#qt-sheet');
   if (!el || !Q) return;
+  Q.flags = wobbly();
   const nEdit = Object.keys(Q.edits).length;
   el.innerHTML = `<div class="gw-head"><div class="adj-title"><span class="fb-kicker">qPCR</span><b>Well table</b>
       <span class="hint">${(Q.base.wells || []).length} wells, ${Q.base.targets.length} targets, ${Q.base.samples.length} samples</span></div>
@@ -126,9 +127,10 @@ function rowHtml(w) {
   const was = (f) => (f in e ? ` title="was ${esc(f === 'ct' ? (b.ct == null ? 'not detected' : num(b.ct)) : (b[f] ?? ''))}"` : '');
   const cls = (f) => (f in e ? 'qt-edited' : '');
   const ct = value(id, 'ct');
-  return `<tr data-well="${esc(id)}" class="${om ? 'qt-out' : ''} ${Q.sel.has(id) ? 'qt-sel' : ''}">
+  const flag = (Q.flags || []).find((f) => f.well === id);
+  return `<tr data-well="${esc(id)}" class="${om ? 'qt-out' : ''} ${Q.sel.has(id) ? 'qt-sel' : ''} ${flag ? 'qt-flag' : ''}">
     <td><input type="checkbox" data-qt-sel="${esc(id)}" ${Q.sel.has(id) ? 'checked' : ''} aria-label="Select ${esc(id)}"></td>
-    <td class="mono">${esc(id)}</td>
+    <td class="mono">${esc(id)}${flag ? ` <span class="qt-flagmark" title="${esc(`${flag.sample} / ${flag.target}: replicate SD ${flag.sd.toFixed(2)} Ct; this well (${num(flag.ct, 2)}) is furthest from the median (${num(flag.med, 2)})`)}">${icon('circle-alert', 12)}</span>` : ''}</td>
     <td><input type="text" class="${cls('sample')}" data-qt-cell="sample" value="${esc(value(id, 'sample') ?? '')}"${was('sample')} aria-label="${esc(id)} sample"></td>
     <td><input type="text" class="${cls('target')}" data-qt-cell="target" value="${esc(value(id, 'target') ?? '')}"${was('target')} aria-label="${esc(id)} target"></td>
     <td><select class="${cls('task')}" data-qt-cell="task" aria-label="${esc(id)} task"${was('task')}>${TASKS.map((t) => `<option ${t === value(id, 'task') ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
@@ -171,7 +173,9 @@ function panelHtml(nEdit) {
   const grp = (t.groups || []).length;
   const results = grp ? (t.groups || []) : (t.results || []);
   const rkey = (r) => (grp ? `${r.target}|${r.group}` : `${r.target}|${r.sample}`);
-  return `<div class="fb-label">Edits <span class="adj-status">${nEdit ? `${nEdit} well${nEdit === 1 ? '' : 's'}` : 'none'}</span></div>
+  Q.flags = wobbly();
+  const flags = Q.flags.length ? `<div class="fb-label">Replicates to check</div><ul class="qt-flags">${Q.flags.map((f) => `<li><b>${esc(f.sample)} / ${esc(f.target)}</b>: SD ${f.sd.toFixed(2)} Ct. <button type="button" class="linkish" data-qt-goto="${esc(f.well)}">${esc(f.well)}</button> (${num(f.ct, 2)}) is furthest from the median ${num(f.med, 2)}.</li>`).join('')}</ul>` : '';
+  return `<div class="fb-label">Edits <span class="adj-status">${nEdit ? `${nEdit} well${nEdit === 1 ? '' : 's'}` : 'none'}</span></div>${flags}
     ${has ? `<div class="fb-label">Reference genes</div><div class="qt-genes">${Q.base.targets.map((g) => `<label><input type="checkbox" data-qt-gene="${esc(g)}" ${e.genes.includes(g) ? 'checked' : ''}> ${esc(g)}</label>`).join('')}</div>
       ${values.length ? `<label class="gd-field qt-row">Calibrator <select data-qt-set="control">${values.map((v) => `<option ${v === e.control ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>` : ''}
       <label class="gd-field qt-row">Method <select data-qt-set="method">${['auto', 'livak', 'pfaffl', 'qbase'].map((m) => `<option value="${m}" ${m === e.method ? 'selected' : ''}>${{ auto: 'Auto (ΔΔCt unless an efficiency is off)', livak: 'ΔΔCt (Livak)', pfaffl: 'Pfaffl (efficiencies)', qbase: 'qbase+' }[m]}</option>`).join('')}</select></label>
@@ -192,6 +196,21 @@ function keyed(t) {
   return out;
 }
 const byHand = () => !!(window.BAManual && window.BAManual.isManual(Q.run));
+// replicate sets whose Ct SD is over the limit (0.3, qpcr.py REP_SD_WARN), and in each the well furthest from the
+// set's median: where a mislabelled or failed well usually is
+const REP_SD = 0.3;
+function wobbly() {
+  const t = Q.cur || Q.base, out = [];
+  for (const r of t.replicates || []) {
+    if (!(r.ct_sd > REP_SD)) continue;
+    const ws = (t.wells || []).filter((w) => String(w.sample) === String(r.sample) && String(w.target) === String(r.target) && w.ct != null && !w.excluded);
+    if (ws.length < 2) continue;
+    const cts = ws.map((w) => w.ct).sort((a, b) => a - b), med = cts[Math.floor(cts.length / 2)];
+    const far = ws.reduce((a, b) => (Math.abs(b.ct - med) > Math.abs(a.ct - med) ? b : a));
+    out.push({ sample: r.sample, target: r.target, sd: r.ct_sd, well: far.well, ct: far.ct, med });
+  }
+  return out;
+}
 
 // ------------------------------------------------------------------ the dry run
 function schedule() {
@@ -209,6 +228,8 @@ function schedule() {
     } catch (err) { if (Q && Q.seq === seq) { Q.err = String(err.message || err); Q.cur = Q.base; } }
     if (!Q || Q.seq !== seq) return;
     Q.busy = false; paintPanel();
+    const box = document.querySelector('#qt-sheet .qt-wells');
+    if (box && Q.view === 'table' && !(document.activeElement && box.contains(document.activeElement))) box.innerHTML = tableHtml();
   }, 450);
 }
 function paintPanel() {
@@ -293,8 +314,14 @@ document.addEventListener('click', (e) => {
   const open = e.target.closest && e.target.closest('#bench [data-qt="open"]');
   if (open) { e.stopPropagation(); openQpcrTable(B.ctx, B.run); return; }
   if (!Q || !e.target.closest || !e.target.closest('#qt-sheet, #qt-paste')) return;
-  const t = e.target.closest('[data-qt],[data-qt-view],[data-qt-pw]');
+  const t = e.target.closest('[data-qt],[data-qt-view],[data-qt-pw],[data-qt-goto]');
   if (!t) return;
+  if (t.dataset.qtGoto) {
+    Q.view = 'table'; Q.filter = ''; Q.search = ''; render();
+    const tr = document.querySelector(`#qt-sheet tr[data-well="${CSS.escape(t.dataset.qtGoto)}"]`);
+    if (tr) { tr.scrollIntoView({ block: 'center' }); tr.querySelector('[data-qt-cell="sample"]')?.focus(); }
+    return;
+  }
   if (t.dataset.qtView) { Q.view = t.dataset.qtView; return render(); }
   if (t.dataset.qtPw) { const id = t.dataset.qtPw; if (Q.sel.has(id)) Q.sel.delete(id); else Q.sel.add(id); return render(); }
   const a = t.dataset.qt;

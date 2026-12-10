@@ -181,7 +181,22 @@ def label_mapping_code(variable, column):
             "_top = _t.sort_values('n', ascending=False).drop_duplicates('leiden')\n"
             "_map = dict(zip(_top['leiden'], _top[_c]))\n"
             "_agree = int(_top['n'].sum()) / max(1, int(_a.n_obs))\n"
-            "print(_j.dumps({'mapping': _map, 'agreement': _agree, 'n_clusters': len(_map)}))")
+            "_sizes = {str(k): int(v) for k, v in _a.obs['leiden'].astype(str).value_counts().items()}\n"
+            "print(_j.dumps({'mapping': _map, 'agreement': _agree, 'n_clusters': len(_map), 'sizes': _sizes}))")
+
+
+def run_cluster_sizes(run_dir):
+    """{cluster: cells} of the analysis as stored (scrna/clusters/<k>/n_cells)."""
+    from .artifacts import ArtifactStore
+    run = Path(run_dir)
+    if not (run / "artifacts.json").exists():
+        return {}
+    out = {}
+    for aid, a in ArtifactStore.load(run).items.items():
+        m = re.match(r"^scrna/clusters/([^/]+)/n_cells$", aid)
+        if m and a.value is not None:
+            out[m.group(1)] = int(a.value)
+    return out
 
 
 def register(app, *, job_or_404):
@@ -247,7 +262,13 @@ def register(app, *, job_or_404):
         got = k.run(label_mapping_code(body.variable, body.column))
         if not got.get("ok"):
             raise HTTPException(400, (got.get("error") or "").strip().splitlines()[-1] if got.get("error") else "failed")
-        return json.loads(got["stdout"].strip().splitlines()[-1])
+        res = json.loads(got["stdout"].strip().splitlines()[-1])
+        stored = run_cluster_sizes(run)
+        if stored and res.pop("sizes", None) != stored:
+            raise HTTPException(409, "the notebook's clusters are not the analysis's (it was clustered again with other "
+                                     "values): each label goes on one of the analysis's clusters, so rerun the cells "
+                                     "with the analysis's values, or recluster the analysis itself (the scRNA board)")
+        return res
 
     @app.post("/api/manual/{jid}/scrna-labels")
     def manual_scrna_labels(jid: str, body: MappingBody):

@@ -46,9 +46,12 @@ def show(v):
         if isinstance(v, pd.Series):
             v = v.to_frame()
         if isinstance(v, pd.DataFrame):
+            import numpy as np
             df = v.head(ROWS_MAX)
             idx = [str(i) for i in df.index]
-            rows = [[str(x) for x in r] for r in df.astype(object).where(df.notna(), "").values.tolist()]
+            fmt = lambda x: "" if x is None or (isinstance(x, (float, np.floating)) and x != x) else (
+                f"{float(x):.6g}" if isinstance(x, (float, np.floating)) else str(x))
+            rows = [[fmt(x) for x in r] for r in df.astype(object).values.tolist()]
             return {"kind": "table", "columns": [str(c) for c in df.columns], "index": idx, "rows": rows,
                     "shape": list(v.shape)}
     except Exception:

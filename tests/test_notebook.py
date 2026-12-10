@@ -100,3 +100,15 @@ def test_ipynb_round_trip():
     back = wn.from_ipynb(nb)
     assert [(c["id"], c["type"], c["source"]) for c in back] == [(c["id"], c["type"], c["source"]) for c in cells]
     assert back[1]["outputs"] == cells[1]["outputs"]
+
+
+def test_labels_refuse_a_notebook_clustered_again(run):  # noqa: F811
+    c = run.c
+    nb = c.get(f"/api/runs/{run.jid}/notebook").json()
+    for x in nb["cells"]:
+        if x["type"] == "code":
+            c.post(f"/api/runs/{run.jid}/notebook/run", json={"id": x["id"], "code": x["source"]})
+    c.post(f"/api/runs/{run.jid}/notebook/run", json={"code": "import scanpy as sc\nsc.tl.leiden(adata, resolution=3.0, "
+                                                              "flavor='igraph', n_iterations=2)\nadata.obs['mine'] = 'x'"})
+    r = c.post(f"/api/runs/{run.jid}/notebook/labels", json={"column": "mine"})
+    assert r.status_code == 409 and "not the analysis's" in r.json()["detail"]
