@@ -1,0 +1,59 @@
+/* The code editor (editor.js, CodeMirror 6): the app's field look, its fonts and colours, light and dark. */
+.code-host { border: 1px solid var(--field-border); border-radius: var(--radius-control); background: var(--field-bg);
+  box-shadow: var(--field-shadow); overflow: hidden; min-height: 120px; }
+.code-host:hover { border-color: var(--field-border-hover); }
+.code-host:focus-within { border-color: var(--action); box-shadow: var(--focus-ring); }
+.code-host.code-short { min-height: 60px; }
+.code-host .cm-editor { height: 100%; font: 12.5px/1.55 var(--font-mono); color: var(--ink); background: transparent;
+  font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+.code-host .cm-editor.cm-focused { outline: none; }
+.code-host .cm-scroller { font-family: var(--font-mono); max-height: 60vh; overflow: auto; }
+.code-host.code-tall .cm-scroller { max-height: none; }
+.code-host .cm-content { padding: 8px 0; caret-color: var(--ink); }
+.code-host .cm-line { padding: 0 10px 0 6px; }
+.code-host .cm-gutters { background: color-mix(in srgb, var(--wash) 70%, transparent); color: var(--ink-2);
+  border-right: 1px solid var(--rule); }
+.code-host .cm-lineNumbers .cm-gutterElement { padding: 0 8px 0 10px; min-width: 2.4em; }
+.code-host .cm-activeLine { background: color-mix(in srgb, var(--strand-soft) 45%, transparent); }
+.code-host .cm-activeLineGutter { background: color-mix(in srgb, var(--strand-soft) 70%, transparent); color: var(--ink); }
+.code-host .cm-cursor { border-left-color: var(--ink); }
+.code-host .cm-selectionBackground, .code-host .cm-focused .cm-selectionBackground,
+.code-host .cm-content ::selection { background: color-mix(in srgb, var(--strand) 28%, transparent) !important; }
+.code-host .cm-matchingBracket { background: color-mix(in srgb, var(--strand) 25%, transparent); outline: none; }
+.code-host .cm-selectionMatch { background: color-mix(in srgb, var(--strand) 14%, transparent); }
+.code-host .cm-placeholder { color: var(--ink-2); }
+.code-host .cm-tooltip { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px;
+  box-shadow: var(--shadow-pop, 0 8px 24px rgb(0 0 0 / .15)); font: 12.5px var(--font-mono); }
+.code-host .cm-tooltip-autocomplete ul li[aria-selected] { background: var(--action); color: var(--on-action); }
+.code-host .cm-panels { background: var(--wash); color: var(--ink); border-color: var(--rule); }
+.code-host .cm-panels input, .code-host .cm-panels button { font: inherit; }
+.code-host .cm-searchMatch { background: color-mix(in srgb, var(--sig-warn) 22%, transparent); }
+/* Python tokens */
+.cmt-kw { color: #8A3FB8; }
+.cmt-str { color: #A0522D; }
+.cmt-num { color: #1F6FB2; }
+.cmt-com { color: var(--ink-2); font-style: italic; }
+.cmt-fn { color: #0B7468; }
+.cmt-def { color: #0B5E8F; font-weight: 600; }
+.cmt-cls { color: #9A6700; }
+.cmt-prop { color: #2F5E8E; }
+.cmt-self { color: #B0306A; }
+.cmt-op { color: var(--ink-2); }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .cmt-kw { color: #D19BF5; }
+  :root[data-theme="system"] .cmt-str { color: #F0B27A; }
+  :root[data-theme="system"] .cmt-num { color: #7CC4FA; }
+  :root[data-theme="system"] .cmt-fn { color: #5FD4BE; }
+  :root[data-theme="system"] .cmt-def { color: #8BD0FF; }
+  :root[data-theme="system"] .cmt-cls { color: #F2CC60; }
+  :root[data-theme="system"] .cmt-prop { color: #A5C8F0; }
+  :root[data-theme="system"] .cmt-self { color: #F28DBA; }
+}
+:root[data-theme="dark"] .cmt-kw { color: #D19BF5; }
+:root[data-theme="dark"] .cmt-str { color: #F0B27A; }
+:root[data-theme="dark"] .cmt-num { color: #7CC4FA; }
+:root[data-theme="dark"] .cmt-fn { color: #5FD4BE; }
+:root[data-theme="dark"] .cmt-def { color: #8BD0FF; }
+:root[data-theme="dark"] .cmt-cls { color: #F2CC60; }
+:root[data-theme="dark"] .cmt-prop { color: #A5C8F0; }
+:root[data-theme="dark"] .cmt-self { color: #F28DBA; }

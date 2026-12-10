@@ -158,3 +158,9 @@
 @media (max-width: 720px) {
   .man-steps { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* a custom step the scientist writes: the editor in the result pane, the dry run under it */
+.man-code { margin: 4px 0 14px; }
+.man-code .code-host { min-height: 320px; }
+.man-code-note { display: flex; gap: 6px; align-items: center; margin: 0; }
+.man-try-out:empty { display: none; }

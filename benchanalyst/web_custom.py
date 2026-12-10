@@ -8,6 +8,12 @@
     DELETE /api/custom-steps/approvals/{sha}        withdraw an approval
     GET    /api/workflows/{slug}/custom-steps       a workflow's custom steps, each with its approval on this machine
     GET    /api/custom-steps/sandbox                which sandbox layers this machine has (sandbox-exec or not)
+    GET    /api/runs/{jid}/custom-steps/inputs      what a step can read: data files, files the run wrote, stored
+                                                    tables ([{value, label}])
+    POST   /api/runs/{jid}/custom-steps/try         {name, code, inputs}: run the scientist's code once in the
+                                                    sandbox, store nothing ({inputs, dry_run, sha256})
+An edited step becomes a new version through POST /api/runs/{jid}/regate with {"kind": "custom_code", ...}
+(tools_custom.custom_code_hook); in an analysis built by hand the step itself changes (manual.py).
 """
 
 import json
@@ -23,6 +29,30 @@ from .artifacts import ArtifactStore
 
 SHA = re.compile(r"^[0-9a-f]{64}$")
 APPROVAL_NEEDED = "Custom code needs approval on this machine"
+
+
+class TryBody(BaseModel):
+    name: str = "my_step"
+    code: str = ""
+    inputs: list[str] = []
+
+
+def run_workspace(run_dir):
+    """A workspace over a finished analysis's folder, for reading its inputs (data files, its CSVs, its stored
+    tables); an analysis built by hand gives its live session's workspace."""
+    from . import manual
+    from . import tools as T
+    run = Path(run_dir)
+    if manual.is_manual(run):
+        return manual.get(run).ws
+    meta = _read(run / "meta.json", {}) or {}
+    if not meta.get("data_dir"):
+        raise HTTPException(409, "this analysis has no data folder recorded")
+    ws = T.Workspace(meta["data_dir"], run)
+    ws.store = ArtifactStore.load(run) if (run / "artifacts.json").exists() else ws.store
+    ws.settings = dict(meta.get("settings") or {})
+    ws.outputs = sorted(p.name for p in run.glob("*.csv"))
+    return ws
 
 
 class ApproveBody(BaseModel):
@@ -94,6 +124,19 @@ def register(app, *, home, job_or_404, workflows, shared_workflow_dirs, library)
     def custom_steps_of_run(jid: str):
         j = job_or_404(jid)
         return {"steps": run_steps(j.out_dir)}
+
+    @app.get("/api/runs/{jid}/custom-steps/inputs")
+    def custom_step_inputs(jid: str):
+        j = job_or_404(jid)
+        return {"inputs": cs.input_choices(run_workspace(j.out_dir))}
+
+    @app.post("/api/runs/{jid}/custom-steps/try")
+    def custom_step_try(jid: str, body: TryBody):
+        j = job_or_404(jid)
+        try:
+            return cs.try_code(run_workspace(j.out_dir), body.name, body.code, body.inputs)
+        except cs.CustomStepError as err:
+            raise HTTPException(400, str(err)) from None
 
     @app.get("/api/custom-steps/sandbox")
     def sandbox_layers():

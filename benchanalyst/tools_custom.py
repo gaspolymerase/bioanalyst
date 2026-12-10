@@ -30,5 +30,43 @@ def custom_step(ws, name, purpose, code, inputs=None):
 
 verifier.VERIFY_HOOKS.append(cs.verify_hook)
 
+
+# ------------------------------------------------------------------ the scientist edits a custom step's code
+# A finished analysis is never changed in place: "Edit the code" in a custom step's code view makes a new version
+# (POST /api/runs/{jid}/regate) with the change {"kind": "custom_code", "target": <step name>, "code": ...,
+# "inputs"?: [...], "purpose"?: ...}. The replay runs the step with that code, recorded as edited by the scientist.
+KIND = "custom_code"
+
+
+def custom_code_hook(ws, name, args, changes):
+    if name != "custom_step":
+        return None
+    try:
+        step = cs.clean_name(args.get("name"))
+    except cs.CustomStepError:
+        return None
+    mine = [c for c in changes if c.get("kind") == KIND and c.get("target") == step]
+    if not mine:
+        return None
+    c = mine[-1]
+    new = {**args, "code": str(c.get("code") or "")}
+    if c.get("inputs") is not None:
+        new["inputs"] = [str(x) for x in c["inputs"]]
+    if str(c.get("purpose") or "").strip():
+        new["purpose"] = str(c["purpose"]).strip()
+    ws.custom_authors = {**(getattr(ws, "custom_authors", None) or {}), step: "edited"}
+    from . import revise
+    return new, {revise._change_key(c)}
+
+
+def _register():
+    from . import revise
+    if custom_code_hook not in revise.CHANGE_HOOKS:
+        revise.CHANGE_HOOKS.append(custom_code_hook)
+    revise.CHANGE_TEXT[KIND] = lambda c: f"custom step {c.get('target')}: code edited by the scientist"
+
+
+_register()
+
 # extra packages for custom steps, with the scientist's approval (extensions.py)
 from . import tools_packages  # noqa: E402,F401

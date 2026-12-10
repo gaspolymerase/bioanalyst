@@ -88,3 +88,16 @@ button.cite.custom { border-bottom-style: dashed; }
 .pkg-facts dt { color: var(--ink-2); }
 .pkg-facts dd { margin: 0; overflow-wrap: anywhere; }
 .pkg-warn { display: flex; gap: 6px; align-items: flex-start; color: var(--sig-warn); font-size: 13px; }
+
+/* editing a step's code (Edit the code in the drawer; a new version) */
+.cs-edit-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.cs-edit-bar .hint { margin: 0; }
+.cs-editor { display: grid; gap: 8px; }
+.cs-lab { font-weight: 600; font-size: 13px; color: var(--ink); }
+.cs-editor input[type="text"] { width: 100%; }
+.cs-ed-inputs { border: 0; padding: 0; margin: 4px 0 0; display: grid; gap: 4px; font-size: 13px; }
+.cs-ed-inputs label { display: flex; gap: 8px; align-items: baseline; }
+.cs-try { margin-top: 6px; }
+.cs-try:empty { display: none; }
+.cs-failed { border-color: color-mix(in srgb, var(--sig-block) 40%, transparent); }
+.cs-drawer { width: min(860px, 96vw); }

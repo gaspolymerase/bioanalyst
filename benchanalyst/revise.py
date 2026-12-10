@@ -173,7 +173,11 @@ def _replay(src_run, out_dir, changes, skip=(), on_call=None, resume=None):
     cur = {"src": None, "actor": None}
 
     def run(name, args):
-        text, err = T.execute(ws, name, args)
+        ws.current_actor = cur["actor"]          # who decided this call, for tools that ask (custom_step.author_of)
+        try:
+            text, err = T.execute(ws, name, args)
+        finally:
+            ws.current_actor = None
         step[0] += 1
         who = {"src": cur["src"]} if cur["src"] is not None else {}
         if cur["actor"]:

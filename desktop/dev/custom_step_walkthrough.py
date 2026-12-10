@@ -11,8 +11,9 @@ model), check each step reached the server, and take the screenshots (scale 2).
    (cancelled); Accept stores the outputs and the agent finishes.
 2. Results: the report's values from the step carry a dagger and a dashed underline, and the report ends with
    "Custom steps (not validated)". A cited value opens with its code in the inspector.
-3. Analysis: the custom step is a step card with a "custom" badge; it opens its code (read-only, Copy), inputs,
-   outputs and figure in a drawer.
+3. Analysis: the bench's custom step opens its code (read-only, Copy), inputs, outputs and figure in a drawer; Edit
+   the code gives the editor, Try it a dry run, and Make a new version runs the edited code (recorded as the
+   scientist's).
 4. Save as workflow (through the API), then replay it without the model on the lab share's XF experiment: the app shows
    the code and asks to approve it on this computer first; approved, the replay finishes with the same numbers.
 Fails on any console error.
@@ -154,10 +155,12 @@ def main():
 
         # ------------------------------------------------------------ 3. the Analysis stage
         pg.goto(f"{base}/app/#/run/{rid}/analysis")
-        sc = pg.locator(".step-card[data-custom='mito_stress']")
-        expect(sc).to_be_visible(timeout=30000)
-        check(sc.locator(".cs-badge").inner_text().strip().lower() == "custom", "the step card has a custom badge")
-        shot(pg, "custom-analysis-light.png", "#step-cards")
+        step = pg.locator("#bench .bs-step[title*='custom_step']")
+        expect(step).to_be_visible(timeout=30000)
+        step.click()
+        sc = pg.locator("#bench [data-custom]")              # the bench's "Show the step's code"
+        expect(sc).to_be_visible(timeout=10000)
+        shot(pg, "custom-analysis-light.png", "#bench")
         sc.click()
         dr = pg.locator("#cs-drawer")
         expect(dr.locator(".cs-code")).to_be_visible(timeout=10000)
@@ -169,8 +172,28 @@ def main():
         expect(pg.locator("#backend-banner")).to_contain_text(re.compile("cop", re.I), timeout=5000)
         pg.wait_for_timeout(300)
         shot(pg, "custom-code-light.png")
+        # Edit the code: the editor, a dry run (nothing stored), then a new version with the scientist's code
+        dr.locator("[data-cs-act='edit']").click()
+        expect(dr.locator(".code-host .cm-editor")).to_be_visible(timeout=10000)
+        dr.locator(".cm-content").click()
+        pg.keyboard.press("Meta+End")
+        pg.keyboard.press("Enter")
+        pg.keyboard.type('results["n_wells"] = int(df["Well"].nunique())')
         pg.keyboard.press("Escape")
-        expect(dr).to_be_hidden()
+        dr.locator("[data-cs-act='try']").click()
+        expect(dr.locator(".cs-try")).to_contain_text("n_wells", timeout=30000)
+        shot(pg, "custom-edit-light.png")
+        dr.locator("[data-cs-act='new-version']").click()
+        pg.wait_for_url(re.compile(r"#/run/(?!" + re.escape(rid) + r")[^/]+/analysis"), timeout=30000)
+        new_id = re.search(r"#/run/([^/]+)/analysis", pg.url).group(1)
+        for _ in range(120):
+            if call(f"{base}/api/runs/{new_id}")["status"] in ("finished", "error", "stopped"):
+                break
+            time.sleep(0.5)
+        got = call(f"{base}/api/runs/{new_id}/custom-steps")["steps"][0]
+        check(got["reviewed"] == "edited by the scientist", "the new version runs the scientist's edited code")
+        check(any(v["id"].endswith("/n_wells") for v in got["values"]), "the edited code's new value is stored")
+        pg.goto(f"{base}/app/#/run/{rid}/analysis")
 
         # ------------------------------------------------------------ 4. a workflow replay asks for approval
         for w in call(f"{base}/api/workflows")["workflows"]:

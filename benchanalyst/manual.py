@@ -41,7 +41,9 @@ from . import whodecides as wd
 MANUAL = "manual.json"
 DROP_ON_IMPORT = {"finish", "verify", "ask_user", "list_files", "list_artifacts", "read_file", "propose_labels",
                   "propose_plan", "flow_tree"}
-NOT_BY_HAND = {"finish", "verify", "ask_user", "propose_labels", "propose_plan", "custom_step"}
+# custom_step is offered by hand: the scientist writes the code (a code editor, inputs, a dry run) and it is recorded
+# as written by them (custom_step.REVIEWED_BY), with no review card
+NOT_BY_HAND = {"finish", "verify", "ask_user", "propose_labels", "propose_plan"}
 GENERATED = ("artifacts", "artifacts.json", "findings.json", "recipe.json", "report.md", "METHODS.md", "reproduce.py",
              "critic.json", "final_figures", "environment.json")
 UNDO_MAX = 60
@@ -56,13 +58,14 @@ class ManualError(ValueError):
 # ------------------------------------------------------------------ the palette: every step, in bench words
 STAGES = (("load", "Load"), ("analysis", "Analyse"), ("setup", "Groups and exclusions"), ("stats", "Statistics"),
           ("output", "Write tables"))
-PALETTE_NAMES = {"flow_gate": "Gate a population", "flow_gate_2d": "Gate a population in 2-D",
+PALETTE_NAMES = {"custom_step": "Your own code (custom step)", "flow_gate": "Gate a population", "flow_gate_2d": "Gate a population in 2-D",
                  "flow_combine": "Combine populations", "flow_cluster": "Cluster a population",
                  "flow_remove": "Remove a population", "flow_metric": "Percent of a population",
                  "compare_groups": "Compare the groups", "write_metrics_csv": "Write the metrics table",
                  "write_values_csv": "Write a table of stored values", "write_elisa_csv": "Write the concentrations",
                  "flow_write_assignments": "Write each event's population"}
-HELP = {"flow_load": "Read the FCS files: events, channels and data checks per file.",
+HELP = {"custom_step": "Your own Python for what no built-in step computes: read the inputs, put numbers, tables or figures in results. Try it first; it runs in the sandbox.",
+        "flow_load": "Read the FCS files: events, channels and data checks per file.",
         "flow_declare_panel": "Say which stain is on each detector.",
         "flow_compensate": "Remove spillover between fluorescence channels with the files' matrix.",
         "flow_set_transform": "Show a channel on an asinh or log scale; cuts on it are on that scale.",
@@ -250,6 +253,9 @@ def data_choices(ws, op, key):
         pr = (ws.assays or {}).get("platereader")
         got += list(getattr(pr, "plates", {}) or {})
         return got
+    if op == "custom_step" and key == "inputs" and ws is not None:
+        from .custom_step import input_choices
+        return input_choices(ws)
     if key == "files" or key == "images":
         return _files(ws)
     return []
@@ -270,6 +276,8 @@ WIDE_TEXT = {"report", "reason", "purpose", "handling", "note"}
 
 
 def _widget(op, key, typ, choices):
+    if op == "custom_step" and key == "code":
+        return "code"
     if op == "flow_gate" and key == "rules":
         return "rules"
     if typ in ("polygon",) or (op == "flow_gate_2d" and key in ("polygon", "rectangle", "ellipse")):
@@ -297,9 +305,23 @@ def _map_keys(ws, op, key, labels=None):
     return []
 
 
+CUSTOM_TEMPLATE = """# Read an input: read_table gives a DataFrame (CSV, TSV, Excel); inputs["{file}"] is its path
+df = read_table("{file}")
+
+# Put what you compute in results: a number, {{sample: number}}, a DataFrame or a matplotlib figure
+results["rows"] = int(len(df))
+# units["rows"] = "wells"
+"""
+
+
 def _defaults_for(ws, op, labels=None, sheet=""):
     """Values a new step starts with, from the data and the labels (never a decision the scientist has to make)."""
     out = {}
+    if op == "custom_step":
+        tables = [f for f in (ws.file_names() if ws is not None else [])
+                  if f.lower().endswith((".csv", ".tsv", ".txt", ".xlsx", ".xls"))]
+        out.update({"name": "my_step", "inputs": tables[:1],
+                    "code": CUSTOM_TEMPLATE.format(file=tables[0] if tables else "data.csv")})
     if op == "flow_declare_panel" and ws is not None and ws.flow is not None and ws.flow.samples:
         first = next(iter(ws.flow.samples.values()))
         out["panel"] = {p: s for p, s in zip(first.pnn, first.pns) if s and not re.match(r"^(FSC|SSC|Time)", p, re.I)}
@@ -529,6 +551,15 @@ def look(ws, op, args):
     """Data hints for a form: for a flow cut, each channel's peaks and valleys inside the parent (per sample and the
     median valley), and its histogram drawn into a scratch folder (nothing is stored in the run)."""
     out = {"hints": [], "figures": []}
+    if ws is not None and op == "custom_step":
+        # the scientist's "Try it": the code runs once in the sandbox; nothing is stored or recorded
+        from .custom_step import CustomStepError, try_code
+        a = args or {}
+        try:
+            out["custom"] = try_code(ws, a.get("name") or "my_step", a.get("code"), a.get("inputs") or [])
+        except CustomStepError as e:
+            out["custom"] = {"error": str(e)}
+        return out
     if ws is None or ws.flow is None or op not in ("flow_gate",):
         return out
     from .artifacts import ArtifactStore
@@ -720,7 +751,11 @@ class Session:
         for i, st in enumerate(steps):
             if st["tool"] in SKIP_ON_REPLAY:
                 continue
-            text, err = T.execute(ws, st["tool"], st["args"])
+            ws.current_actor = st.get("actor") or "scientist"     # custom_step.author_of: whose code it is
+            try:
+                text, err = T.execute(ws, st["tool"], st["args"])
+            finally:
+                ws.current_actor = None
             if err and st["tool"] == "acknowledge":
                 # a finding the verifier raised at Finish: raise it again, then acknowledge it; one the steps no longer
                 # raise (an excluded sample, a changed cut) needs no acknowledging
@@ -848,7 +883,11 @@ class Session:
                                            "from_suggestion": from_suggestion})
             before = copy.deepcopy(self.steps)
             if at is None or self._index(at) >= len(self.steps):
-                text, err = T.execute(self.ws, tool, args)
+                self.ws.current_actor = actor or "scientist"      # custom_step.author_of: whose code it is
+                try:
+                    text, err = T.execute(self.ws, tool, args)
+                finally:
+                    self.ws.current_actor = None
                 if err:
                     self.doc["next"] -= 1
                     raise ManualError(text.replace("error: ", "", 1))

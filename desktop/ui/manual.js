@@ -14,6 +14,7 @@
 // The bench (bench.js) draws the steps; this module fills its hooks. formHtml / readForm are shared with the decide
 // card (whodecides.js), where the scientist sets a decision the AI holds for them.
 import { icon } from './icons.js';
+import { dryRunHtml } from './customstep.js';
 import { bench as B, hooks, reloadBench, redrawBench, choiceWord, fmt } from './bench.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -133,7 +134,7 @@ hooks.foot = () => {
 // ------------------------------------------------------------------ the centre: palette, a look at the data, findings
 hooks.result = (el, s) => {
   if (!isManual()) return false;
-  if (M.panel === 'palette' || (!s && !running())) { drawPalette(el); return true; }
+  if (M.panel === 'palette' || (!s && !running() && !(M.panel === 'form' && M.form))) { drawPalette(el); return true; }
   if (M.panel === 'form' && M.form) { drawLook(el); return true; }
   if (M.panel === 'finish') { drawFinishResult(el); return true; }
   if (!s) { el.innerHTML = '<p class="bench-empty">The AI is starting from your steps…</p>'; return true; }
@@ -177,11 +178,20 @@ function drawLook(el) {
       <p class="br-sum">${esc(F.form.help || '')}</p></div></div>
     <div class="br-body">
       ${F.form.kind_label ? `<p class="man-kind">${esc(F.form.kind_label)}: a decision${F.mode === 'manual' || !F.mode ? ' you make here' : ''}.</p>` : ''}
+      ${F.op === 'custom_step' ? `<div class="man-code"><div class="code-host code-tall" data-code-src="mf-code" aria-label="Code of the step"></div></div><div class="man-try-out" aria-live="polite">${customTryHtml(F)}</div>` : ''}
       ${figs.map((f) => `<figure class="br-fig"><img src="${esc(benchFile(f.path))}" alt="${esc(`${f.channel} in the parent population, every sample`)}"><figcaption>${esc(f.channel)} inside ${esc(lookParent())}, every sample: the data you cut on. Nothing is saved until you run the step.</figcaption></figure>`).join('')}
       ${hints.length ? `<div class="br-sec"><h3 class="ba-h">What the data show</h3><ul class="man-hints">${hints.map((h) => `<li>${h.error ? esc(h.error) : `<span><b>${esc(h.label || h.channel)}</b>: ${esc(h.text)}</span>${h.valley != null ? `<button type="button" class="btn small" data-man="use-valley" data-ch="${esc(h.channel)}" data-v="${h.valley}">Cut at ${esc(fmt(h.valley))}</button>` : ''}
         ${h.per_sample ? `<span class="hint">Per sample: ${esc(Object.entries(h.per_sample).map(([k, v]) => `${k} ${v.length ? v.map((x) => fmt(x)).join(', ') : 'no valley'}`).join('; '))}</span>` : ''}`}</li>`).join('')}</ul></div>`
-      : F.op === 'flow_gate' ? '<p class="hint">Choose the parent and a channel in the form: its histogram and valleys show here.</p>' : `<p class="man-what">${esc(lookWords(F))}</p>`}
+      : F.op === 'flow_gate' ? '<p class="hint">Choose the parent and a channel in the form: its histogram and valleys show here.</p>' : F.op === 'custom_step' ? '' : `<p class="man-what">${esc(lookWords(F))}</p>`}
     </div>`;
+}
+function customTryHtml(F) {
+  if (F.trying) return '<p class="hint">Running the code in the sandbox…</p>';
+  const c = F.look && F.look.custom;
+  if (!c) return `<div class="br-sec"><p class="man-what">Write the body of a Python function: read an input with <code>read_table("file.csv")</code> (or <code>inputs["file.csv"]</code>, its path) and put what you compute in <code>results</code>: a number, one number per sample (<code>{sample: value}</code>), a DataFrame or a matplotlib figure. <code>units["key"]</code> sets a unit.</p>
+    <p class="hint">Try it runs the code once in the sandbox (no network, no other programs, inputs read-only) and shows its outputs here; nothing is stored until you run the step. numpy (np), pandas (pd), scipy, stats and matplotlib (plt) are there.</p></div>`;
+  if (c.error) return `<div class="ba-err" role="alert">${esc(c.error)}</div>`;
+  return `<div class="br-sec"><h3 class="ba-h">Dry run <span class="hint">nothing stored yet</span></h3>${dryRunHtml(c.dry_run, B.run)}</div>`;
 }
 function lookParent() { const v = M.form && M.form.values; return (v && v.parent) === 'root' ? 'all events' : (v && v.parent) || 'all events'; }
 function lookWords(F) {
@@ -335,6 +345,7 @@ function control(p, id) {
       <button type="button" class="btn quiet small" data-man="rule-add">${icon('plus', 13)}Add a cut (AND)</button></div>`;
   }
   if (w === 'json') return `<textarea id="${id}" class="mono" data-f="${k}" data-w="json" rows="3" placeholder="As JSON">${esc(v == null ? '' : JSON.stringify(v))}</textarea>`;
+  if (w === 'code') return `<p class="hint man-code-note">${icon('code', 13)} In the editor in the middle. Shift-Enter tries it.</p><textarea id="${id}" data-f="${k}" data-w="code" hidden>${esc(v || '')}</textarea>`;   // the editor (editor.js) is in the result pane, on this textarea
   return `<input type="text" id="${id}" data-f="${k}" data-w="text" value="${esc(v ?? '')}" ${p.required ? 'required' : ''}>`;
 }
 export function formHtml(form, prefix = 'mf') {
@@ -417,6 +428,7 @@ function drawForm(el) {
       <form id="man-form" class="man-form-wrap" novalidate>${formHtml(F.form)}
         ${F.err ? `<p class="ba-err" role="alert">${esc(F.err)}</p>` : ''}
         <div class="ba-actions">${(F.mode || 'manual') === 'assisted' && !F.filled ? `<button type="button" class="btn" data-man="fill">${icon('message-square', 14)}Fill in the AI’s values</button>` : ''}
+          ${F.op === 'custom_step' ? `<button type="button" class="btn" data-man="try-code" title="Runs the code once in the sandbox; nothing is stored (Shift-Enter in the editor)">${icon('play', 14)}Try it</button>` : ''}
           <button type="submit" class="btn primary" ${M.busy ? 'disabled' : ''}>${F.sid ? 'Apply' : (F.mode === 'auto' ? 'Let the AI set it and run' : 'Run the step')}</button>
           <button type="button" class="btn" data-man="close-panel">Cancel</button></div>
         <p class="ba-foot">${F.sid ? 'Applying runs the analysis again from the files with these values. Undo takes it back.' : 'Running adds the step to the analysis and shows its result. Undo takes it back.'}</p></form></div>`;
@@ -496,6 +508,26 @@ function scheduleLook() {
     if (M.form === F) { const el = document.querySelector('#bench-result'); if (el) drawLook(el); }
   }, 350);
 }
+// a custom step the scientist writes: "Try it" runs the code once in the sandbox (POST /look), nothing is stored
+async function tryCode() {
+  const F = M.form;
+  const root = document.querySelector('#man-form');
+  if (!F || F.op !== 'custom_step' || !root) return;
+  const args = readForm(root, F.form);
+  F.values = { ...F.values, ...args };
+  F.trying = true; F.look = null;
+  const paint = () => {             // only the outputs: the editor keeps its cursor and scroll
+    const out = document.querySelector('#bench-result .man-try-out');
+    if (out) out.innerHTML = customTryHtml(F);
+    else { const el = document.querySelector('#bench-result'); if (el) drawLook(el); }
+  };
+  paint();
+  try { F.look = await api(`/api/manual/${enc(B.run)}/look`, { method: 'POST', json: { op: F.op, args } }); }
+  catch (e) { F.look = { custom: { error: String(e.message || e) } }; }
+  F.trying = false;
+  if (M.form === F) paint();
+}
+document.addEventListener('code-run', (e) => { if (e.target.closest('#bench-result .man-code') && M.form && M.form.op === 'custom_step') tryCode(); });
 async function runForm() {
   const F = M.form;
   const root = document.querySelector('#man-form');
@@ -611,6 +643,7 @@ document.addEventListener('click', async (e) => {
     drawForm(document.querySelector('#bench-adjust')); scheduleLook();
     return;
   }
+  if (a === 'try-code') { tryCode(); return; }
   if (a === 'form-mode') { M.form.mode = t.dataset.mode; drawForm(document.querySelector('#bench-adjust')); return; }
   if (a === 'use-valley') {
     const box = document.querySelector('#man-form .man-rules');

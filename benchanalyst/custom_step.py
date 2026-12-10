@@ -764,19 +764,37 @@ def review_request(ws, name, purpose, code, sha, ins, run, imports):
                     "the agent, which changes the code and shows it to you again. Reject: the step is not used."}
 
 
+# who wrote a step's code, when it was not the agent alone: the scientist's own step in an analysis built by hand
+# (manual.py), code the scientist edited in a new version (tools_custom.custom_code_hook), or the AI's step the
+# scientist confirmed. Such a step needs no review card: the scientist wrote or read it before it ran.
+REVIEWED_BY = {"scientist": "written by the scientist", "edited": "edited by the scientist",
+               "ai_confirmed": "written by the AI, confirmed by the scientist"}
+
+
+def author_of(ws, name):
+    """"edited" (this replay changes the step's code at the scientist's word), else the actor of the step being run
+    (manual.py and revise.py set ws.current_actor around each call), when it is one of REVIEWED_BY's."""
+    if name in (getattr(ws, "custom_authors", None) or {}):
+        return "edited"
+    who = getattr(ws, "current_actor", None)
+    return who if who in REVIEWED_BY else None
+
+
 def run_step(ws, name, purpose, code, inputs):
-    """The custom_step tool (tools_custom.py): policy, sandbox, review, storage."""
+    """The custom_step tool (tools_custom.py): policy, sandbox, review, storage. The lab's agent.custom_steps setting
+    governs the agent's code; a step the scientist wrote or edited runs whatever it says (their own code)."""
     from .findings import Finding
     from .tools import ToolError
     settings = getattr(ws, "settings", None) or {}
     mode = mode_of(settings)
-    if mode == "off":
-        raise ToolError(OFF_TEXT)
     st = state(ws)
     try:
         name = clean_name(name)
     except CustomStepError as e:
         raise ToolError(str(e)) from None
+    author = author_of(ws, name)
+    if mode == "off" and author is None:
+        raise ToolError(OFF_TEXT)
     if name in st.rejected:
         raise ToolError(f"the scientist rejected the custom step {name!r}: do not run it again; continue with the "
                         "built-in tools and say in the report that this step was rejected")
@@ -813,7 +831,9 @@ def run_step(ws, name, purpose, code, inputs):
         raise ToolError(f"custom step {name} failed in the sandbox, nothing was stored: {run.error_text()}. Fix the "
                         "code and call custom_step again (same name).")
     interactive = getattr(ws, "review_handler", None) is not None and getattr(ws, "interactive", False)
-    if mode == "ask" and interactive and sha not in st.approved:
+    if author is not None:
+        reviewed = REVIEWED_BY[author]
+    elif mode == "ask" and interactive and sha not in st.approved:
         from .tools_review import _ask
         request, response = _ask(ws, review_request(ws, name, purpose, code, sha, ins, run, run.imports))
         if response is None:
@@ -870,6 +890,42 @@ def run_step(ws, name, purpose, code, inputs):
     if found:
         res["findings"] = found
     return res
+
+
+def input_choices(ws):
+    """What a step can read, for the scientist's editor: [{value, label}] for each data file, each file this analysis
+    wrote and each stored table (as table:<id>)."""
+    out = [{"value": n, "label": f"{n} (data file)"} for n in ws.file_names()]
+    out += [{"value": n, "label": f"{n} (written by this analysis)"} for n in getattr(ws, "outputs", []) or []]
+    for aid, a in sorted((getattr(ws.store, "items", None) or {}).items()):
+        if a.kind == "table" and not str(aid).startswith("custom/"):
+            out.append({"value": f"table:{aid}", "label": f"{aid} (stored table)"})
+    return out
+
+
+def try_code(ws, name, code, inputs, timeout_s=None):
+    """Run code once in the sandbox and store nothing: the scientist's dry run of a step they write or edit. The
+    figures and tables go to <out>/custom/<name>/dry-run (replaced by the next try). Raises CustomStepError."""
+    from .tools import ToolError
+    name = clean_name(name)
+    code = str(code or "")
+    if not code.strip():
+        raise CustomStepError("the code is empty: fill results, e.g. results['mean'] = float(df['value'].mean())")
+    if len(code) > MAX_CODE_CHARS:
+        raise CustomStepError(f"the code is {len(code)} characters; keep a custom step under {MAX_CODE_CHARS}")
+    try:
+        ins = resolve_inputs(ws, inputs)
+    except ToolError as e:
+        raise CustomStepError(str(e)) from None
+    out = Path(ws.out_dir) / "custom" / name / "dry-run"
+    if out.exists():
+        shutil.rmtree(out)
+    from . import extensions as X
+    ext = X.for_workspace(ws)
+    run = run_in_sandbox(code, {i["name"]: i["path"] for i in ins}, out,
+                         timeout_s=timeout_s or timeout_of(getattr(ws, "settings", None)), extensions=ext)
+    return {"name": name, "sha256": sha256_text(code), "inputs": _public_inputs(ins), "imports": run.imports,
+            "dry_run": dry_run_view(ws.out_dir, run)}
 
 
 # ------------------------------------------------------------------ verifier, report

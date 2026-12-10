@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = (v) => (v === null || v === undefined || Number.isNaN(Number(v)) ? 'n/a' : Number(Number(v).toPrecision(4)).toString());
-const ctx = { api: null, toast: () => {}, fileUrl: (id, p) => p, reload: () => {} };
+const ctx = { api: null, toast: () => {}, fileUrl: (id, p) => p, reload: () => {}, go: () => {}, loadRuns: async () => {}, withEnvConfirm: (f) => f(false) };
 const CODES = new Map();        // code by element id, for the copy buttons
 let seq = 0;
 
@@ -71,12 +71,32 @@ export function customBadge(title = 'Code written during this analysis, not a va
   return `<span class="cs-badge" title="${esc(title)}">${icon('code', 11)}custom</span>`;
 }
 
+// a sandbox dry run's outputs: flagged texts first, figures, tables, values, printed output and sandbox notes
+export function dryRunHtml(dr, runId, fu = (p) => ctx.fileUrl(runId, p)) {
+  dr = dr || {};
+  if (!dr.ok) {
+    return `<div class="cs-callout cs-failed">${icon('circle-alert', 15)}<span><b>The code stopped.</b> Nothing is stored.</span></div>
+      <pre class="cs-out">${esc(dr.error || 'No error message.')}</pre>
+      ${dr.stdout_tail ? `<details class="cs-details" open><summary>Printed output</summary><pre class="cs-out">${esc(dr.stdout_tail)}</pre></details>` : ''}`;
+  }
+  const flagged = (dr.texts || []).filter((t) => /flag/i.test(t.key) && t.value && t.value !== 'none');
+  const libNotes = (dr.refusals || []).filter((x) => x.origin !== 'step');
+  const nothing = !(dr.figures || []).length && !(dr.tables || []).length && !(dr.numbers || []).length && !(dr.texts || []).length;
+  return `${flagged.length ? `<div class="cs-callout">${icon('circle-alert', 15)}<span>${flagged.map((t) => `<b>${esc(t.key)}:</b> ${esc(t.value)}`).join('<br>')}</span></div>` : ''}
+    ${nothing ? '<p class="cs-muted">The code ran but put nothing in <code>results</code>.</p>' : ''}
+    ${(dr.figures || []).map((f) => `<figure class="cs-fig"><img src="${esc(fu(f.file))}" alt="${esc(f.key)} from the dry run"><figcaption class="mono">${esc(f.key)}</figcaption></figure>`).join('')}
+    ${(dr.tables || []).map(tablePreview).join('')}
+    ${numbersTable(dr.numbers)}${dr.more_numbers ? `<p class="cs-muted">and ${dr.more_numbers} more values</p>` : ''}
+    ${(dr.texts || []).filter((t) => !flagged.includes(t)).map((t) => `<p><span class="mono">${esc(t.key)}</span>: ${esc(t.value)}</p>`).join('')}
+    ${dr.stdout_tail ? `<details class="cs-details"><summary>Printed output</summary><pre class="cs-out">${esc(dr.stdout_tail)}</pre></details>` : ''}
+    ${libNotes.length ? `<details class="cs-details"><summary>Sandbox notes (${libNotes.length})</summary><ul>${libNotes.map((x) => `<li>${esc(x.message)}</li>`).join('')}</ul></details>` : ''}
+    <p class="cs-muted">${esc(num(dr.wall_s))} s in the sandbox.</p>`;
+}
+
 // ------------------------------------------------------------------ the review card (checkpoint)
 export function customReviewCard(r, runId) {
   const dr = r.dry_run || {};
   const fu = (p) => ctx.fileUrl(runId, p);
-  const flagged = (dr.texts || []).filter((t) => /flag/i.test(t.key) && t.value && t.value !== 'none');
-  const libNotes = (dr.refusals || []).filter((x) => x.origin !== 'step');
   return `<div class="question review cs-review" role="alert" data-rid="${esc(r.id)}">
     <div class="who">${esc(r.title)}: the agent is waiting for you ${customBadge()}</div>
     <p class="cs-purpose">${esc(r.purpose)}</p>
@@ -87,13 +107,7 @@ export function customReviewCard(r, runId) {
         ${(r.imports || []).length ? `<p class="cs-muted">Imports: <span class="mono">${esc(r.imports.join(', '))}</span></p>` : ''}
         ${layersLine(dr.layers)}</section>
       <section class="cs-col"><h3>Dry run <span class="cs-muted">(${esc(num(dr.wall_s))} s; nothing stored yet)</span></h3>
-        ${flagged.length ? `<div class="cs-callout">${icon('circle-alert', 15)}<span>${flagged.map((t) => `<b>${esc(t.key)}:</b> ${esc(t.value)}`).join('<br>')}</span></div>` : ''}
-        ${(dr.figures || []).map((f) => `<figure class="cs-fig"><img src="${esc(fu(f.file))}" alt="${esc(f.key)} from the dry run"><figcaption class="mono">${esc(f.key)}</figcaption></figure>`).join('')}
-        ${(dr.tables || []).map(tablePreview).join('')}
-        ${numbersTable(dr.numbers)}${dr.more_numbers ? `<p class="cs-muted">and ${dr.more_numbers} more values</p>` : ''}
-        ${(dr.texts || []).filter((t) => !flagged.includes(t)).map((t) => `<p><span class="mono">${esc(t.key)}</span>: ${esc(t.value)}</p>`).join('')}
-        ${dr.stdout_tail ? `<details class="cs-details"><summary>Printed output</summary><pre class="cs-out">${esc(dr.stdout_tail)}</pre></details>` : ''}
-        ${libNotes.length ? `<details class="cs-details"><summary>Sandbox notes (${libNotes.length})</summary><ul>${libNotes.map((x) => `<li>${esc(x.message)}</li>`).join('')}</ul></details>` : ''}
+        ${dryRunHtml(dr, runId, fu)}
       </section></div>
     <div class="cs-actions">
       <button type="button" class="btn primary" data-cs-act="accept">${icon('check', 14)} Accept</button>
@@ -148,9 +162,13 @@ document.addEventListener('click', (e) => {
     }
     if (act === 'revise-cancel' || act === 'reject-cancel') { card.querySelector(`.cs-${act.split('-')[0]}`).hidden = true; return; }
   }
+  const bb = e.target.closest('#bench [data-custom]');          // the bench's "Show the step's code"
+  if (bb) { openCustomStep(ctx.runId(), bb.dataset.custom); return; }
   const sc = e.target.closest('.step-card[data-custom]');
   if (sc && !e.target.closest('button, a, input')) openCustomStep(ctx.runId(), sc.dataset.custom);
 });
+// a step's name as custom_step.clean_name keeps it ("Mito Stress" -> "mito_stress")
+export function stepName(name) { return String(name || '').trim().toLowerCase().replace(/ /g, '_').replace(/[^a-z0-9_.+-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40); }
 document.addEventListener('submit', (e) => {
   const f = e.target;
   if (!f.matches('.cs-revise, .cs-reject')) return;
@@ -164,7 +182,8 @@ document.addEventListener('submit', (e) => {
   sendDecision(card, 'reject', text);
 }, true);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && document.getElementById('cs-drawer')) closeDrawer();
+  // Escape in the code editor closes its completion list, never the drawer (and the edit with it)
+  if (e.key === 'Escape' && document.getElementById('cs-drawer') && !e.defaultPrevented && !e.target.closest?.('.cm-editor')) closeDrawer();
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.step-card[data-custom]')) { e.preventDefault(); openCustomStep(ctx.runId(), e.target.dataset.custom); }
 });
 
@@ -185,10 +204,15 @@ export async function openCustomStep(runId, name) {
   const body = dr.querySelector('.drawer-body');
   try {
     const got = await ctx.api(`/api/runs/${encodeURIComponent(runId)}/custom-steps`);
-    const s = (got.steps || []).find((x) => x.name === name);
+    const s = (got.steps || []).find((x) => x.name === name || x.name === stepName(name));
     if (!s) { body.innerHTML = '<p class="empty">This custom step is not in the analysis.</p>'; return; }
     const fu = (p) => ctx.fileUrl(runId, p);
-    body.innerHTML = `<p class="cs-purpose">${esc(s.purpose || '')}</p>
+    const manualRun = !!(window.BAManual && window.BAManual.isManual && window.BAManual.isManual(runId));
+    body.innerHTML = `<div class="cs-edit-bar">${manualRun
+      ? `<p class="hint">${icon('pencil', 13)} Built by hand: change this step in the bench (select it, then Change) to edit its code.</p>`
+      : `<button type="button" class="btn primary small" data-cs-act="edit" data-name="${esc(s.name)}">${icon('pencil', 14)}Edit the code</button>
+         <span class="hint">Your code runs as a new version of the analysis; this one stays as it is.</span>`}</div>
+      <p class="cs-purpose">${esc(s.purpose || '')}</p>
       <dl class="kv"><dt>Review</dt><dd>${esc(s.reviewed || (s.stored ? 'not recorded' : 'not stored'))}</dd>
         <dt>Code sha256</dt><dd class="mono">${esc(s.sha256 || '')}</dd>
         ${s.wall_s != null ? `<dt>Wall time</dt><dd>${esc(num(s.wall_s))} s</dd>` : ''}
@@ -204,8 +228,78 @@ export async function openCustomStep(runId, name) {
       ${(s.texts || []).map((t) => `<p><span class="mono">${esc(t.id)}</span>: ${esc(t.value)}</p>`).join('')}
       ${(s.attempts || []).length > 1 ? `<h3>Runs of this step</h3><ul class="cs-attempts">${s.attempts.map((a) => `<li><span class="mono">${esc(a.attempt)}</span> ${a.ok ? 'ran' : `failed: ${esc(a.error || '')}`} <span class="cs-muted">sha256 ${esc(String(a.sha256 || '').slice(0, 10))}…</span></li>`).join('')}</ul>` : ''}`;
     for (const el of body.querySelectorAll('[data-cs-table]')) loadTable(el, fu(el.dataset.csTable));
+    EDIT.step = s; EDIT.runId = runId;
   } catch (e) { body.innerHTML = `<div class="error-box">${esc(e.message)}</div>`; }
 }
+
+// ------------------------------------------------------------------ editing a step's code: a new version
+// The drawer turns into an editor (CodeMirror, editor.js) with the step's inputs to tick, "Try it" (a sandbox dry run,
+// nothing stored) and "Make a new version": POST /regate with {"kind": "custom_code", ...}; the replay runs this code,
+// recorded as edited by the scientist (tools_custom.custom_code_hook).
+const EDIT = { step: null, runId: null, choices: null };
+async function startEdit() {
+  const s = EDIT.step, runId = EDIT.runId;
+  const body = document.querySelector('#cs-drawer .drawer-body');
+  if (!s || !body) return;
+  let choices = [];
+  try { choices = (await ctx.api(`/api/runs/${encodeURIComponent(runId)}/custom-steps/inputs`)).inputs || []; } catch { choices = []; }
+  const mine = new Set((s.inputs || []).map((i) => (i.source === 'table' ? `table:${i.artifact}` : i.name)));
+  for (const v of mine) if (!choices.some((c) => c.value === v)) choices.unshift({ value: v, label: v });
+  body.innerHTML = `<form class="cs-editor" novalidate>
+      <label class="cs-lab" for="cs-ed-purpose">What it computes</label>
+      <input type="text" id="cs-ed-purpose" value="${esc(s.purpose || '')}">
+      <label class="cs-lab" for="cs-ed-code">Code <span class="cs-muted">(the body of a function that fills <code>results</code>; Shift-Enter tries it)</span></label>
+      <div class="code-host code-tall" data-code-src="cs-ed-code" aria-label="Code of ${esc(s.name)}"></div>
+      <textarea id="cs-ed-code" hidden>${esc(s.code || '')}</textarea>
+      <fieldset class="cs-ed-inputs"><legend class="cs-lab">Inputs</legend>
+        ${choices.length ? choices.map((c) => `<label><input type="checkbox" name="in" value="${esc(c.value)}" ${mine.has(c.value) ? 'checked' : ''}> ${esc(c.label)}</label>`).join('') : '<p class="cs-muted">No inputs to choose.</p>'}</fieldset>
+      <div class="cs-actions"><button type="button" class="btn" data-cs-act="try">${icon('play', 14)}Try it</button>
+        <button type="button" class="btn primary" data-cs-act="new-version">Make a new version</button>
+        <button type="button" class="btn quiet" data-cs-act="edit-cancel">Cancel</button></div>
+      <div class="cs-try" aria-live="polite"></div></form>`;
+}
+function editValues() {
+  const f = document.querySelector('#cs-drawer .cs-editor');
+  return { code: f.querySelector('#cs-ed-code').value, purpose: f.querySelector('#cs-ed-purpose').value.trim(),
+    inputs: [...f.querySelectorAll('input[name="in"]:checked')].map((x) => x.value) };
+}
+async function tryEdit() {
+  const out = document.querySelector('#cs-drawer .cs-try');
+  if (!out || !EDIT.step) return;
+  const v = editValues();
+  out.innerHTML = '<p class="cs-muted">Running in the sandbox…</p>';
+  try {
+    const got = await ctx.api(`/api/runs/${encodeURIComponent(EDIT.runId)}/custom-steps/try`, { method: 'POST', json: { name: EDIT.step.name, code: v.code, inputs: v.inputs } });
+    out.innerHTML = `<h3>Dry run <span class="cs-muted">(nothing stored)</span></h3>${dryRunHtml(got.dry_run, EDIT.runId)}`;
+  } catch (e) { out.innerHTML = `<div class="error-box">${esc(e.message || e)}</div>`; }
+}
+async function newVersion(btn) {
+  const s = EDIT.step;
+  if (!s) return;
+  const v = editValues();
+  if (!v.code.trim()) return ctx.toast('The code is empty.', true);
+  if (v.code === s.code && v.purpose === (s.purpose || '')) return ctx.toast('Change the code first.', true);
+  const change = { kind: 'custom_code', target: s.name, code: v.code, inputs: v.inputs, ...(v.purpose ? { purpose: v.purpose } : {}) };
+  btn.disabled = true;
+  try {
+    const r = await ctx.withEnvConfirm((allow) => ctx.api(`/api/runs/${encodeURIComponent(EDIT.runId)}/regate`,
+      { method: 'POST', json: { changes: [change], allow_env_change: allow, title: `${s.name}: code edited` } }));
+    ctx.toast('Making the new version with your code (no model)…');
+    closeDrawer();
+    await ctx.loadRuns();
+    ctx.go(`#/run/${encodeURIComponent(r.id)}/analysis`);
+  } catch (e) { btn.disabled = false; ctx.toast(String(e.message || e), true); }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('#cs-drawer [data-cs-act]');
+  if (!b) return;
+  const act = b.dataset.csAct;
+  if (act === 'edit') startEdit();
+  else if (act === 'try') tryEdit();
+  else if (act === 'new-version') newVersion(b);
+  else if (act === 'edit-cancel' && EDIT.step) openCustomStep(EDIT.runId, EDIT.step.name);
+});
+document.addEventListener('code-run', (e) => { if (e.target.closest('#cs-drawer')) tryEdit(); });
 async function loadTable(el, url) {
   try {
     const text = await (await fetch(url)).text();

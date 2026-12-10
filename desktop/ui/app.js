@@ -90,7 +90,7 @@ async function api(path, opts = {}) {
 }
 const fileUrl = (id, rel) => `${state.api}/runs/${encodeURIComponent(id)}/files/${rel.split('/').map(encodeURIComponent).join('/')}`;
 // custom analysis steps (customstep.js): its review card, code view and approvals call back into the app
-bindCustomStep({ api, fileUrl, toast: (m, bad) => toast(m, bad), reload: (id) => loadRun(id), runId: () => state.run && state.run.id });
+bindCustomStep({ api, fileUrl, toast: (m, bad) => toast(m, bad), reload: (id) => loadRun(id), runId: () => state.run && state.run.id, go, loadRuns, withEnvConfirm });
 bindPackageCard({ api, toast: (m, bad) => toast(m, bad), reload: (id) => loadRun(id), runId: () => state.run && state.run.id });
 
 function when(ts) {
