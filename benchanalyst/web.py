@@ -1873,6 +1873,8 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
 
     from . import flowboard                    # the flow working board and its dry run (flowboard.py)
     flowboard.register(app, job_or_404=job_or_404)
+    from . import web_notebook                 # the notebook: an analysis as code cells (notebook.js, kernel.py)
+    web_notebook.register(app, job_or_404=job_or_404)
     from . import web_qpcr                     # the qPCR well table (qpcrtable.js)
     web_qpcr.register(app, job_or_404=job_or_404)
     from . import web_custom                   # custom analysis steps: code view, approvals for replay
