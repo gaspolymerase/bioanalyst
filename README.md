@@ -14,6 +14,18 @@ each with an ID that traces back to its inputs. Its page on the web is to be
 - **Assays.** 15 assays, from the raw file to the figure: flow cytometry, ELISA, plate reader, qPCR, western blot,
   DNA gels, immunofluorescence, brightfield IHC, 3-D imaging, calcium imaging, scRNA-seq, bulk RNA-seq, proteomics,
   multiplex immunoassays, and survival or tumour-growth studies.
+- **By hand, without the AI.** Every step can be done or corrected by a person, on the Analysis screen:
+  - flow: the **gate workbench**, with the gate large and every sample beside it with its %, the gate's cells on
+    other channels, and new gates drawn as rectangles, polygons, ellipses, quadrants or ranges;
+  - qPCR: the **well table**, where each well's sample, target, task, quantity and Ct are edited or the well left out,
+    as a table or the plate, with paste from Excel and the noisiest replicate flagged;
+  - single cell: the **notebook**, the analysis as Python cells (CodeMirror, a kernel that keeps its variables)
+    to edit and run, saved as a Jupyter notebook, whose labels can go back to the analysis;
+  - any assay: a **custom step** written in a code editor and tried in the sandbox before it is kept, or the AI's
+    custom step edited into a new version.
+
+  Each tool shows the effect from a dry run before anything is applied, and records the change as a step argument
+  so a redo and `reproduce.py` carry it.
 - **Checks.** A verifier flags data problems and can refuse a sample; the scientist must acknowledge each finding. A
   citation checker rejects any number in the report that was not computed and stored.
 - **Replay.** Every analysis is a version with its steps, its methods text and its package lock. `reproduce.py`

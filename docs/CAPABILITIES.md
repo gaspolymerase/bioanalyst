@@ -400,6 +400,24 @@ folders that hold count tables or protein-search output (other runs keep their p
 
 ## 3. What the scientist can adjust (in the browser)
 
+**The hands-on tools (Analysis screen; no AI needed)**
+- Flow, the gate workbench (`adjust.js` full-window layout, `gatedraw.js`): the gate large and editable; every sample
+  as a small plot with the gate as it would be applied and its % (estimated while dragging, exact from a dry run);
+  the gate's cells (orange) among the parent's on other channel pairs; draw a new gate (rectangle, polygon, ellipse,
+  quadrant as four gates, 1-D range) inside any population and add it with its % of the parent. A finished analysis
+  gets a new version (change kind `add_gate`, placed before the first metric, test or table); one built by hand gets
+  a step. Rectangles and ellipses keep their shape when moved; one cut of a range gate moves alone.
+- qPCR, the well table (`qpcrtable.js`, `web_qpcr.py`): every well's sample, target, task, quantity and Ct, or left
+  out; table or plate; paste from Excel; set a field for selected wells; reference genes, calibrator, method,
+  efficiencies; fold changes from a dry run after each edit; the well furthest from the median of a replicate set
+  with SD > 0.3 Ct is flagged. Recorded as `qpcr_load(overrides=...)`, each edit listed in a finding.
+- Single cell, the notebook (`notebook.js`, `web_notebook.py`, `kernel.py`): the recorded steps as Python cells (they
+  redo the analysis exactly), `adata`, plots to start from; CodeMirror cells, Run all, Stop, Restart; outputs,
+  tables and figures under each cell; saved as `notebooks/analysis.ipynb`; Use labels gives each cluster its cells'
+  majority label from a column of `adata.obs` (refused if the notebook reclustered).
+- Custom steps: written by hand in an analysis built by hand (editor, inputs, Try it in the sandbox) and recorded as
+  written by the scientist; an AI-written step's code edited into a new version (change kind `custom_code`).
+
 **During an analysis**
 - Answer the agent's questions when the sheet is unclear.
 - Tell the agent something while it works ("t1 is the control", "exclude s3"): it reads the message before its next
