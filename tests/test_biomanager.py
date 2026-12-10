@@ -61,6 +61,9 @@ class FakeBioManager:
 
     def __init__(self):
         self.proposals = []
+        # where each experiment is kept (BioManager 2.16's folder): 2 in a folder of a folder, 3 in no project
+        self.folders = {2: {"id": 12, "name": "Pilot", "path": ["MC38 immunotherapy", "Aim 1", "Pilot"],
+                            "ids": [10, 11, 12], "project": {"id": 10, "name": "MC38 immunotherapy"}}, 3: None}
         fake = self
 
         class H(BaseHTTPRequestHandler):
@@ -94,15 +97,19 @@ class FakeBioManager:
                     return self.send(200, {"username": "alex", "name": "Alex Rivera", "role": "admin",
                                            "token": {"name": "Analyst", "scope": scope}})
                 if path == "/api/v1/experiments":
-                    lst = [{k: v for k, v in e.items() if k in ("id", "name", "database", "readout", "status", "owner",
-                                                                  "start_date", "end_date", "description", "updated_at")}
-                           for e in (TUMOUR, ELISA)]
+                    lst = [{**{k: v for k, v in e.items() if k in ("id", "name", "database", "readout", "status", "owner",
+                                                                     "start_date", "end_date", "description", "updated_at")},
+                            "folder": fake.folders.get(e["id"])} for e in (TUMOUR, ELISA)]
                     status = (self.path.split("status=")[1].split("&")[0] if "status=" in self.path else "all")
                     return self.send(200, {"data": [e for e in lst if status in ("all", e["status"])], "next": None})
                 if path.startswith("/api/v1/experiments/"):
                     eid = int(path.rsplit("/", 1)[1])
                     e = {2: TUMOUR, 3: ELISA}.get(eid)
-                    return self.send(200, e) if e else self.send(404, {"error": "No experiment 9."})
+                    return self.send(200, {**e, "folder": fake.folders.get(eid)}) if e else self.send(404, {"error": "No experiment 9."})
+                if path == "/api/v1/projects":
+                    return self.send(200, {"data": [{"id": 10, "name": "MC38 immunotherapy", "kind": "project", "depth": 0},
+                                                    {"id": 11, "name": "Aim 1", "kind": "folder", "depth": 1},
+                                                    {"id": 12, "name": "Pilot", "kind": "folder", "depth": 2}], "next": None})
                 return self.send(404, {"error": "Not found."})
 
             def do_POST(self):
@@ -285,3 +292,83 @@ def test_a_run_says_where_its_data_came_from(app, lab):
     (out / "report.md").write_text("# Results\n\nDone.\n")
     p = c2.post(f"/api/biomanager/runs/{jid}/send", json={}).json()
     assert p["status"] == "pending" and lab.proposals[-1]["changes"][0]["fields"]["body"].endswith("Done.\n")
+
+
+# ------------------------------------------------------------------ where BioManager keeps it: the sidebar's projects and folders
+
+def _connect(c, lab):
+    assert c.put("/api/biomanager", json={"url": lab.url, "token": TOKEN}).status_code == 200
+
+
+def _placed(c, key):
+    """(project name, [folder names from the top], ) of an analysis in the sidebar tree."""
+    t = c.get("/api/tree").json()
+    for p in t["projects"]:
+        for a in p["analyses"]:
+            if a["key"] == key:
+                folders = {f["id"]: f for f in p["folders"]}
+                names, f = [], folders.get(a["folder"])
+                while f:
+                    names.insert(0, f["name"])
+                    f = folders.get(f.get("parent"))
+                return p["name"], names
+    if any(a["key"] == key for a in t["inbox"]):
+        return None, []
+    raise AssertionError(f"{key} is not in the tree")
+
+
+def test_an_analysis_sits_where_biomanager_keeps_its_experiment(app, lab):
+    home, c = app
+    _connect(c, lab)
+    r = c.post("/api/biomanager/experiments/2/import").json()
+    key = f"exp:{r['library_experiment']}"
+    assert _placed(c, key) == ("MC38 immunotherapy", ["Aim 1", "Pilot"])
+    names = [a["name"] for p in c.get("/api/tree").json()["projects"] for a in p["analyses"] if a["key"] == key]
+    assert names == ["MC38 tumour growth: anti-PD-1"]                 # named as in BioManager, not by its folder
+    folder = Path(r["folder"])
+    assert "In BioManager it is kept in MC38 immunotherapy › Aim 1 › Pilot." in (folder / "experiment.md").read_text()
+    assert json.loads((folder / "SOURCE.json").read_text())["folder"]["ids"] == [10, 11, 12]
+    # one in no project stays in the BioManager project, as before
+    r3 = c.post("/api/biomanager/experiments/3/import").json()
+    assert _placed(c, f"exp:{r3['library_experiment']}") == ("BioManager", [])
+    assert [p["name"] for p in c.get("/api/biomanager/projects").json()["projects"]] == ["MC38 immunotherapy", "Aim 1", "Pilot"]
+
+
+def test_moved_in_biomanager_it_moves_in_the_sidebar_and_its_files_stay(app, lab):
+    home, c = app
+    _connect(c, lab)
+    r = c.post("/api/biomanager/experiments/2/import").json()
+    key, folder = f"exp:{r['library_experiment']}", Path(r["folder"])
+    lab.folders[2] = {"id": 20, "name": "Reviewer requests", "path": ["MC38 immunotherapy", "Reviewer requests"],
+                      "ids": [10, 20], "project": {"id": 10, "name": "MC38 immunotherapy"}}
+    c.get("/api/biomanager/experiments?status=all")                  # opening the list is enough
+    assert _placed(c, key) == ("MC38 immunotherapy", ["Reviewer requests"])
+    names = [f["name"] for p in c.get("/api/tree").json()["projects"] for f in p["folders"]]
+    assert "Aim 1" not in names and "Pilot" not in names             # folders left empty go
+    assert folder.is_dir() and (folder / "measurements.csv").exists()   # the files never move
+    lab.folders[2] = None                                            # out of every project
+    c.post("/api/biomanager/experiments/2/import")
+    assert _placed(c, key) == ("BioManager", [])
+    assert "MC38 immunotherapy" not in [p["name"] for p in c.get("/api/tree").json()["projects"]]
+
+
+def test_an_analysis_the_scientist_moved_stays_where_they_put_it(app, lab):
+    home, c = app
+    _connect(c, lab)
+    key = f"exp:{c.post('/api/biomanager/experiments/2/import').json()['library_experiment']}"
+    assert c.put("/api/tree/move", json={"key": key, "project_id": None}).status_code == 200   # to the Inbox
+    lab.folders[2] = {"id": 20, "name": "Reviewer requests", "path": ["MC38 immunotherapy", "Reviewer requests"],
+                      "ids": [10, 20], "project": {"id": 10, "name": "MC38 immunotherapy"}}
+    c.get("/api/biomanager/experiments?status=all")
+    c.post("/api/biomanager/experiments/2/import")
+    assert _placed(c, key) == (None, [])
+
+
+def test_deeper_folders_join_the_subfolder_s_name(tmp_path):
+    from benchanalyst.library import Library
+    from benchanalyst.projects import ProjectIndex
+    idx = ProjectIndex(tmp_path, Library(tmp_path))
+    d = idx.mirror("exp:x", "bm1", [("1", "Grant"), ("2", "Aim 1"), ("3", "Pilot"), ("4", "Day 7")])
+    f = d["folders"][d["folder_of"]["exp:x"]]
+    assert f["name"] == "Pilot › Day 7" and d["folders"][f["parent"]]["name"] == "Aim 1"
+    assert d["projects"][d["placement"]["exp:x"]]["name"] == "Grant"

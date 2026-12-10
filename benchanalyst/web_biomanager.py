@@ -8,14 +8,22 @@
     GET    /api/biomanager/experiments/{id}          one experiment's facts (groups, readout, reading days)
     POST   /api/biomanager/experiments/{id}/import   write it into <home>/biomanager/<id>-<name>/ (a library root)
                                                      and answer the library experiment to open
+    GET    /api/biomanager/projects                  the lab's projects and folders in BioManager
     GET    /api/biomanager/runs/{jid}                whether a run's data came from BioManager, and from which
     POST   /api/biomanager/runs/{jid}/send {title}   propose the run's report as a notebook page in BioManager
+
+An experiment brought in from BioManager is analysed where BioManager keeps it: the sidebar puts its analysis in a
+project named as BioManager's project, in folders named as BioManager's (projects.ProjectIndex.mirror). Its files
+stay in <home>/biomanager/<id>-<name>/ whatever folder it is in, so moving it in BioManager never moves a run's data;
+fetching it again, or opening this page's list, moves only its place in the sidebar.
 """
 
+import hashlib
 import json
 from pathlib import Path
 
 from . import biomanager as B
+from .projects import ProjectIndex
 
 
 def register(app, *, home, library, job_or_404):
@@ -24,6 +32,19 @@ def register(app, *, home, library, job_or_404):
 
     home = Path(home)
     root = home / "biomanager"
+    pindex = ProjectIndex(home, library)
+
+    def group_of(server):
+        """One lab's BioManager, in the sidebar index's ids."""
+        return "bm" + hashlib.sha1(B.normalise_url(server or "").encode()).hexdigest()[:8]
+
+    def tree_path(folder):
+        """[(id, name), ...] from an experiment's project down to its folder in BioManager."""
+        if not folder:
+            return []
+        names = [str(n) for n in folder.get("path") or []]
+        ids = [str(i) for i in folder.get("ids") or []] or names
+        return list(zip(ids, names))
 
     class ConnectBody(BaseModel):
         url: str
@@ -91,9 +112,22 @@ def register(app, *, home, library, job_or_404):
         except B.BioManagerError as e:
             fail(e)
         here = made_here()
+        placed = []
         for e in exps:
             e["here"] = here.get(int(e["id"]))
+            if e["here"] and e["here"].get("experiment") and "folder" in e:
+                placed.append((f"exp:{e['here']['experiment']}", tree_path(e.get("folder"))))
+        if placed:
+            pindex.mirror_many(placed, group_of(c.url))     # a move in BioManager shows in the sidebar
         return {"server": c.url, "experiments": exps}
+
+    @app.get("/api/biomanager/projects")
+    def biomanager_projects():
+        c = client()
+        try:
+            return {"server": c.url, "projects": c.projects()}
+        except B.BioManagerError as e:
+            fail(e)
 
     @app.get("/api/biomanager/experiments/{eid}")
     def biomanager_experiment(eid: int):
@@ -114,6 +148,8 @@ def register(app, *, home, library, job_or_404):
             fail(e)
         library.scan(r["id"] if r else None)
         e = library.experiment_for_path(got["folder"])
+        if e:
+            pindex.mirror(f"exp:{e['id']}", group_of(c.url), tree_path(got["experiment"].get("folder")))
         return {**got, "library_experiment": (e or {}).get("id")}
 
     def source_for(jid):

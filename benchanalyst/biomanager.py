@@ -216,6 +216,16 @@ class Client:
         e["url"] = self.page_url(f"/experiments/{int(eid)}")
         return e
 
+    def projects(self):
+        """The lab's projects and folders, each after the one it is in (BioManager 2.16 and later; an older
+        BioManager has none, and answers an empty list here)."""
+        try:
+            return self.get("/projects").get("data") or []
+        except BioManagerError as e:
+            if e.status == 404:
+                return []
+            raise
+
 
 def readout_label(raw):
     """The list's readout is BioManager's stored JSON string; its label (or key) is enough for a list."""
@@ -258,7 +268,14 @@ def summary(e):
             "reading_days": len(table.get("dates") or []), "dates": table.get("dates") or [],
             "measures": [{"label": m.get("label"), "unit": m.get("unit"), "days": len((m.get("table") or {}).get("dates") or [])}
                          for m in page.get("measures") or []],
-            "plan": e.get("plan") or page.get("plan") or "", "planned_test": page.get("planned_test_label") or ""}
+            "plan": e.get("plan") or page.get("plan") or "", "planned_test": page.get("planned_test_label") or "",
+            "folder": e.get("folder")}
+
+
+def folder_path(e):
+    """The names from an experiment's project down to its folder in BioManager ([] when it is in none)."""
+    f = (e or {}).get("folder") or {}
+    return [str(x) for x in f.get("path") or [] if str(x).strip()]
 
 
 # ------------------------------------------------------------------ an experiment as an analysis folder
@@ -319,6 +336,8 @@ def _sheet(e, page, files, client_url):
     who = f", run by {e.get('owner')}" if e.get("owner") else ""
     lines += [f"From BioManager ({client_url}), experiment {e.get('id')} in {page.get('db_label') or e.get('database')}"
               f"{who}; started {e.get('start_date') or '(no start date)'}, status {e.get('status')}.", ""]
+    if folder_path(e):
+        lines += [f"In BioManager it is kept in {' › '.join(folder_path(e))}.", ""]
     if e.get("description"):
         lines += [e["description"].strip(), ""]
     if (e.get("plan") or "").strip():
@@ -410,6 +429,7 @@ def import_experiment(client, eid, root):
     source = {"source": "biomanager", "server": client.url, "experiment": int(e["id"]), "name": e.get("name"),
               "database": e.get("database"), "owner": e.get("owner"), "status": e.get("status"),
               "readout": ro.get("key"), "url": e.get("url"), "updated_at": e.get("updated_at"),
+              "folder": e.get("folder"),
               "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "files": [n for n, _ in files], "rows": rows}
     (folder / SOURCE).write_text(json.dumps(source, indent=1))
     return {"folder": str(folder), "files": [n for n, _ in files], "rows": rows, "experiment": source}

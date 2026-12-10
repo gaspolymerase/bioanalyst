@@ -15,7 +15,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const enc = encodeURIComponent;
 const STATUSES = [['active', 'Active'], ['planned', 'Planned'], ['done', 'Done'], ['all', 'All']];
 const SCOPE = { read: 'Read only', propose: 'Read and propose', write: 'Read and change' };
-const S = { conn: null, list: null, server: '', status: 'active', q: '', exp: {}, run: new Map() };
+const S = { conn: null, list: null, server: '', status: 'active', q: '', project: '', exp: {}, run: new Map() };
+const where = (e) => ((e && e.folder && e.folder.path) || []);          // project › folder › …, as BioManager keeps it
 
 export async function connection(force) {
   if (!S.conn || force) S.conn = await BA().api('/api/biomanager');
@@ -61,6 +62,7 @@ export async function renderBioManager(route) {
     <section class="bm-card">${connectionHtml(conn)}</section>
     ${conn.connected ? `<section class="bm-card bm-list-card">
       <div class="bm-tools"><div class="seg small" role="group" aria-label="Which experiments">${STATUSES.map(([k, l]) => `<button type="button" data-bm-status="${k}" class="${S.status === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
+        <select id="bm-project" aria-label="Which project" hidden></select>
         <input type="search" id="bm-filter" placeholder="Filter by name, readout or person" aria-label="Filter experiments" value="${esc(S.q)}">
         <button type="button" class="icon-btn" data-bm="reload" aria-label="Ask BioManager again" title="Ask BioManager again">${icon('refresh-cw', 16)}</button></div>
       <div id="bm-list" class="bm-list"><p class="hint">Reading the experiments…</p></div></section>` : ''}
@@ -78,22 +80,49 @@ async function loadList() {
   drawList();
 }
 
-function drawList() {
-  const host = document.querySelector('#bm-list');
-  if (!host || !S.list) return;
-  const q = S.q.trim().toLowerCase();
-  const rows = S.list.filter((e) => !q || [e.name, e.readout, e.owner, e.database, e.description].join(' ').toLowerCase().includes(q));
-  if (!rows.length) {
-    host.innerHTML = `<p class="empty">${S.list.length ? 'No experiment matches.' : `No ${S.status === 'all' ? '' : `${esc(S.status)} `}experiments you may see in BioManager.`}</p>`;
-    return;
-  }
-  host.innerHTML = rows.map((e) => `<a class="bm-row" href="#/biomanager/${enc(e.id)}">
+// the project picker: the projects these experiments are kept in (BioManager 2.16 files experiments in projects)
+function drawProjects() {
+  const sel = document.querySelector('#bm-project');
+  if (!sel || !S.list) return;
+  const names = [...new Set(S.list.map((e) => where(e)[0]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  if (S.project && S.project !== '-' && !names.includes(S.project)) S.project = '';
+  sel.hidden = !names.length;
+  sel.innerHTML = `<option value="">All projects</option>${names.map((n) => `<option value="${esc(n)}" ${S.project === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}
+    <option value="-" ${S.project === '-' ? 'selected' : ''}>In no project</option>`;
+}
+
+function rowHtml(e) {
+  return `<a class="bm-row" href="#/biomanager/${enc(e.id)}">
       <span class="bm-row-ic">${icon(e.readout && /tumour/i.test(e.readout) ? 'assay-survival' : 'flask-conical', 16)}</span>
       <span class="bm-row-main"><span class="bm-row-t">${esc(e.name)}</span>
         <span class="bm-row-m">${[e.readout, e.owner, e.start_date ? `from ${day(e.start_date)}` : ''].filter(Boolean).map(esc).join(' · ')}</span></span>
       <span class="bm-status s-${esc(e.status)}">${esc(e.status)}</span>
       ${e.here ? `<span class="bm-here" title="Analysed here">${icon('check', 13)} Here</span>` : '<span class="bm-here none"></span>'}
-      ${icon('chevron-right', 16, 'bm-chev')}</a>`).join('');
+      ${icon('chevron-right', 16, 'bm-chev')}</a>`;
+}
+
+function drawList() {
+  const host = document.querySelector('#bm-list');
+  if (!host || !S.list) return;
+  drawProjects();
+  const q = S.q.trim().toLowerCase();
+  const rows = S.list.filter((e) => (!q || [e.name, e.readout, e.owner, e.database, e.description, ...where(e)].join(' ').toLowerCase().includes(q))
+    && (!S.project || (S.project === '-' ? !where(e).length : where(e)[0] === S.project)));
+  if (!rows.length) {
+    host.innerHTML = `<p class="empty">${S.list.length ? 'No experiment matches.' : `No ${S.status === 'all' ? '' : `${esc(S.status)} `}experiments you may see in BioManager.`}</p>`;
+    return;
+  }
+  // grouped by where BioManager keeps them: each project › folder, then those in no project
+  const groups = new Map();
+  rows.forEach((e) => {
+    const k = where(e).join(' › ');
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(e);
+  });
+  const keys = [...groups.keys()].sort((a, b) => (!a) - (!b) || a.localeCompare(b));
+  const anyFiled = keys.some(Boolean);
+  host.innerHTML = keys.map((k) => `${anyFiled ? `<div class="bm-group">${icon(k ? 'folder' : 'inbox', 14)}<span>${k ? esc(k) : 'In no project'}</span><span class="bm-group-n">${groups.get(k).length}</span></div>` : ''}
+    ${groups.get(k).map(rowHtml).join('')}`).join('');
 }
 
 // ------------------------------------------------------------------ one experiment
@@ -110,6 +139,7 @@ async function renderExperiment(id) {
     ['Groups', e.groups.length ? `<div class="bm-chips">${e.groups.map((g) => `<span class="bm-chip">${esc(g.name)} <b>${g.n}</b></span>`).join('')}</div>` : '<span class="hint">None</span>'],
     ['Readings', e.reading_days ? `${e.reading_days} day${e.reading_days === 1 ? '' : 's'}, ${esc(day(e.dates[0]))}${e.reading_days > 1 ? ` to ${esc(day(e.dates[e.dates.length - 1]))}` : ''}` : '<span class="hint">None recorded yet</span>'],
     ...(e.measures.length ? [['Other measures', e.measures.map((m) => `${esc(m.label)}${m.unit ? ` (${esc(m.unit)})` : ''}, ${m.days} day${m.days === 1 ? '' : 's'}`).join('<br>')]] : []),
+    ['Kept in', where(e).length ? `${icon('folder', 14)} ${where(e).map(esc).join(' › ')}` : '<span class="hint">No project in BioManager</span>'],
     ['In', `${esc(e.database || '')}, ${e.n_subjects} ${esc(e.noun)}`],
     ['Run by', esc(e.owner || '')],
     ['Started', esc(day(e.start_date))],
@@ -125,7 +155,7 @@ async function renderExperiment(id) {
       <section class="bm-card bm-act">
         <h2>${e.here ? 'Analysed here' : 'Analyse it here'}</h2>
         <p class="hint">${e.here ? `Fetched ${esc(String(e.here.fetched_at || '').replace('T', ' ').slice(0, 16))}. Fetch again to bring in readings added since; your analyses and notes stay.`
-          : 'BioAnalyst makes a folder for it with the readings (as measured), the animals and their groups, and a sheet describing the experiment. Then pick how to analyse it.'}</p>
+          : `BioAnalyst makes a folder for it with the readings (as measured), the animals and their groups, and a sheet describing the experiment${where(e).length ? `, and lists it in the sidebar under ${esc(where(e).join(' › '))}, as in BioManager` : ''}. Then pick how to analyse it.`}</p>
         <div class="actions">
           ${e.here && e.here.experiment ? `<a class="btn primary" href="#/exp/${enc(e.here.experiment)}">${icon('arrow-right', 15)} Open it here</a>
             <button type="button" class="btn" data-bm-import="${enc(e.id)}">${icon('refresh-cw', 15)} Fetch again</button>`
@@ -229,5 +259,10 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.id !== 'bm-filter') return;
   S.q = e.target.value;
+  drawList();
+});
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'bm-project') return;
+  S.project = e.target.value;
   drawList();
 });

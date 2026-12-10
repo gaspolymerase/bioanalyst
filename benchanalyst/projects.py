@@ -20,6 +20,14 @@ never rewritten, moved or deleted, and moving an analysis between projects or fo
         -> {"projects": [... each with "folders"], "inbox": [...], "inbox_folders": [...]}
     .move(key, project_id | None, folder_id=None), .reorder([project ids]), .rename(project_id, name)
     .add_folder(name, project_id | None, parent=None), .rename_folder(id, name), .delete_folder(id)
+    .mirror(key, group, path)   where another app (the lab's BioManager) keeps the analysis's experiment
+
+An analysis of an experiment brought in from BioManager goes where BioManager keeps that experiment: a project of the
+index named as BioManager's project (with no library root of its own: its folders all live in the BioManager root), and
+its folders and subfolders named as BioManager's. BioManager's folders can go deeper than one level of subfolders; the
+deeper ones are joined into the subfolder's name ("Pilot › Day 7"). Each is made the first time it is needed, renamed
+when BioManager's name changes, and dropped when nothing is in it any more. An analysis the scientist moved into a
+project of their own stays there.
 """
 
 import json
@@ -258,6 +266,82 @@ class ProjectIndex:
                 sub["parent"] = None
         self.save(d)
         return {"moved": moved, "to": up}
+
+    # -------------------------------------------------------------- where another app keeps it
+    def mirror(self, key, group, path, d=None):
+        """Put analysis `key` where another app keeps its experiment: `path` is [(id, name), ...] from that app's
+        project down to its folder (empty: in no project there, so back to its library root's project). `group`
+        names the app (one lab's BioManager), so its ids never meet another's. Returns the index; with `d` given,
+        changes that index without saving it (mirror_many saves once)."""
+        own = d is None
+        d = self.sync() if own else d
+        if key in d["placement"]:
+            cur = d["projects"].get(d["placement"][key])
+            if not (cur and cur.get("external") == group):
+                return d        # the scientist put it somewhere (a project of theirs, the Inbox): theirs to keep
+        if not path:
+            d["placement"].pop(key, None)
+            d["folder_of"].pop(key, None)
+        else:
+            (pid_ext, pname), rest = path[0], list(path[1:])
+            pid = f"ext-{group}-{pid_ext}"
+            p = d["projects"].get(pid)
+            if p is None:
+                order = max([q.get("sort_order", 0) for q in d["projects"].values()] + [-1]) + 1
+                p = d["projects"][pid] = {"id": pid, "name": str(pname), "created_at": time.time(),
+                                          "sort_order": order, "root_id": None, "external": group}
+            p["name"] = str(pname)
+            d["placement"][key] = pid
+            folder = None
+            if rest:
+                first_id, first_name = rest[0]
+                folder = self._external_folder(d, group, first_id, first_name, pid, None)
+                if len(rest) > 1:
+                    last_id = rest[-1][0]
+                    name = " › ".join(str(n) for _, n in rest[1:])
+                    folder = self._external_folder(d, group, last_id, name, pid, folder)
+            if folder:
+                d["folder_of"][key] = folder
+            else:
+                d["folder_of"].pop(key, None)
+        self._drop_empty_external(d, group)
+        if own:
+            self.save(d)
+        return d
+
+    def mirror_many(self, items, group):
+        """mirror() for [(key, path), ...], saved once."""
+        d = self.sync()
+        for key, path in items:
+            self.mirror(key, group, path, d)
+        self.save(d)
+        return d
+
+    @staticmethod
+    def _external_folder(d, group, ext_id, name, project_id, parent):
+        fid = f"ext-{group}-{ext_id}"
+        f = d["folders"].get(fid)
+        if f is None:
+            f = d["folders"][fid] = {"id": fid, "name": "", "project_id": project_id, "parent": parent,
+                                     "created_at": time.time(), "external": group}
+        f.update({"name": str(name)[:80] or "Folder", "project_id": project_id, "parent": parent})
+        return fid
+
+    @staticmethod
+    def _drop_empty_external(d, group):
+        """Projects and folders made for `group` that nothing is placed in any more go."""
+        used_folders = set(d["folder_of"].values())
+        for fid, f in list(d["folders"].items()):
+            if f.get("external") == group and fid not in used_folders and not any(
+                    g.get("parent") == fid and g_id in used_folders for g_id, g in d["folders"].items()):
+                del d["folders"][fid]
+        used = set(d["placement"].values())
+        for pid, p in list(d["projects"].items()):
+            if p.get("external") == group and pid not in used:
+                del d["projects"][pid]
+                for fid, f in list(d["folders"].items()):
+                    if f.get("project_id") == pid:
+                        del d["folders"][fid]
 
     def reorder(self, ids):
         d = self.sync()

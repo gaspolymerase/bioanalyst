@@ -38,6 +38,17 @@ NETWORK_FS = {"smbfs", "nfs", "nfs4", "afpfs", "webdav", "cifs", "smb3", "fuse.s
 _LOCK = threading.Lock()
 
 
+def _given_name(folder):
+    """The name a folder's experiment has in the app it was fetched from (SOURCE.json, written by biomanager.py), so
+    the sidebar says "MC38 tumour growth: anti-PD-1" rather than the folder's "2-MC38-tumour-growth-anti-PD-1"."""
+    try:
+        d = json.loads((Path(folder) / "SOURCE.json").read_text())
+    except (OSError, ValueError):
+        return None
+    name = d.get("name") if isinstance(d, dict) else None
+    return str(name).strip()[:200] or None if name else None
+
+
 def exp_id(path):
     return hashlib.sha1(str(Path(path).resolve()).encode()).hexdigest()[:12]
 
@@ -271,7 +282,8 @@ class Library:
                 desc["assays"] = list(dict.fromkeys(([first] if first else []) + rest))
                 rel = str(Path(dirpath).relative_to(base)) or "."
                 self.data["experiments"][eid] = {**old, "id": eid, "root": r["id"], "path": str(Path(dirpath)),
-                                                 "relpath": rel, "name": Path(dirpath).name if rel != "." else r["label"],
+                                                 "relpath": rel,
+                                                 "name": _given_name(dirpath) or (Path(dirpath).name if rel != "." else r["label"]),
                                                  **desc, "missing": False, "detected": det,
                                                  "modified": Path(dirpath).stat().st_mtime,
                                                  "first_seen": old.get("first_seen", time.time())}
