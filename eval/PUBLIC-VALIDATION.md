@@ -38,7 +38,7 @@ the converted inputs to `converted/` there, and writes small result tables to
 | colocalization | Colocalization Benchmark Source (CBS), 30 simulated images with known colocalization 0-0.9 | the known degree of colocalization | Pearson's r within 0.015 of the truth in all 30 (mean error 0.005, slope 0.99-1.00). Manders' M1/M2 rise with it (no truth value for them) |
 | 3-D nuclei (z-stacks) | BBBC024 synthetic 3-D HL60 nuclei, high SNR, 0% and 50% clustered (60 stacks, 1,200 nuclei) | ground-truth label stacks | count 600/600 and 599/600; F1 at IoU 0.5 1.000 and 0.999; mean IoU 0.87; volumes 4% small (median per stack), parameters fixed before running (section 5) |
 | survival | R survival 3.8-13 bundled data: lung, veteran, aml | R's printed output (saved test output, vignettes) | 49 of 49 values agree at R's precision: lung log-rank by sex 10.33 (R 10.3), Cox coefficient -0.5310 / HR 0.5880 (R -0.531 / 0.588), all 11 printed KM medians with CIs, Greenwood table within rounding, cox.zph on lung and veteran to every printed digit, concordance, aml log-rank (section 6) |
-| calcium imaging ROIs | Neurofinder 00.00 (two-photon GCaMP6s, 3,024 frames, 330 annotated cells) | manual ROI annotations | poor: recall 0.20, precision 0.39, F1 0.26 (centroids within 5 px; F1 0.15 at IoU 0.5); parameters fixed before running; a first run failed on 61 blank frames, fixed with a new check, no ROI parameter changed (section 7). Below dedicated tools (suite2p/CaImAn, not run) |
+| calcium imaging ROIs | Neurofinder 00.00 (two-photon GCaMP6s, 3,024 frames, 330 annotated cells) | manual ROI annotations | poor: recall 0.29, precision 0.44, F1 0.35 since 2026-12-11 (run 3; was 0.20, 0.39, 0.26) (centroids within 5 px; F1 0.17 at IoU 0.5); parameters fixed before running; a first run failed on 61 blank frames, fixed with a new check, no ROI parameter changed (section 7). Below dedicated tools (suite2p/CaImAn, not run) |
 | multiplex immunoassays | 41 public xPONENT exports (drLumi, CDC shinyMBA, bewell, SQA-Quantist), 2 Bio-Plex Manager exports, LEGENDplex FCS (beadplexr) | the vendor software's own concentrations; beadplexr's bead medians | 6,905 of 7,377 xPONENT samples (93.6%) within 20%, every vendor-censored sample also censored, our range narrower (fewer numbers, never more); Bio-Plex 502 of 502 within 10%; LEGENDplex bead medians 97.9% within 10%; LEGENDplex and MSD standard curves not validated (section 8) |
 | DNA gel sizing | GelGenie quantitation ladder gels (15 gels, Invitrogen 1 Kb Plus, Zenodo 14641949) | ladder sizes of inner lanes sized against the two edge ladders | median absolute error 1.3%, 91% of 2,077 bands within 10%; not held-out (matching rules changed while looking at gels 1 and 4); genotype calls and digests on synthetic gels only (section 9) |
 | bulk RNA-seq | RNAseq123 (GEO GSE63310, 9 samples, 3 cell types, 3 lanes); pasilla (7 samples) | the workflow's printed limma 4.0.0 / edgeR 5.0.0 output; the DESeq2 1.54.0 vignette's printed results | RNAseq123 identical: 16,624 genes kept by filterByExpr, all 9 TMM factors, voom span 0.401, every decideTests count of the 3 contrasts (eBayes and treat, lfc = 1) and the 2,782 shared genes. pasilla NB GLM: 1,171 vs 1,069 genes at padj < 0.1 (+9.5%), 938 vs 853 at 0.05; size factors identical, log2FC of 8 of 10 printed genes within 0.0002, SEs median -3% (lower dispersions for low-count genes) (section 10) |
@@ -869,6 +869,19 @@ data; we did not run them here (licences, see `docs/CAPABILITIES.md` section 2c)
 What this check does show: the reader, the cropping and memory-mapping path, motion correction on a real two-photon
 movie with dropped frames (after the fix), and that trace and event steps run on 3,024-frame movies in about 15 s per
 256 x 256 quadrant.
+
+**Run 3 (2026-12-11), a new correlation detector** (`claude-fixes`; `eval/CLAUDE-CALLER-NOTES.md` item 6). Seeds are
+peaks of a Laplacian of Gaussian on each pixel's partial correlation with a soma-sized disk (the surrounding ring's
+signal taken out), and ROIs are cut at 0.3 of their peak. It was developed on three quadrants (first 1,800 frames,
+not the benchmark's quadrant), so this run is not independent of the development data. Run 2's results are kept as
+`results/calcium_neurofinder_run2.*`. The mean-image arm did not change.
+
+| arm | annotated / found | centroid <= 5 px: TP, recall, precision, F1 | IoU >= 0.3: TP, recall, precision, F1 | IoU >= 0.5: TP, recall, precision, F1 | unflagged ROIs only (5 px): found, precision |
+|---|---|---|---|---|---|
+| correlation, run 3 | 317 / 213 | 93, 0.293, 0.437, 0.351 | 90, 0.284, 0.423, 0.340 | 46, 0.145, 0.216, 0.174 | 177, 0.492 |
+
+The unflagged ROIs now find 87 annotated cells (recall 0.274, against 0.095), because half-maximum cuts no longer
+leave most ROIs too small for the shape check. It is still a poor detector next to dedicated tools.
 
 **Limits of this check.** One data set, one indicator, training labels only (no test-set scoring). Event detection,
 ΔF/F, neuropil correction, stimulus responses, synchrony, bleaching and the other findings are checked only on synthetic
