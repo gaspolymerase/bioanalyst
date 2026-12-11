@@ -167,6 +167,21 @@ def parse_envelope(text):
                                                                      if isinstance(c, dict) and c.get("name")]}
 
 
+class CLIUsageLimit(RuntimeError):
+    """The CLI's plan limit was reached: the run stops here (infrastructure), never treated as the model's reply."""
+
+
+_LIMIT_RE = re.compile(r"\bhit your .{0,40}limit\b|usage limit|rate limit", re.I)
+
+
+def _cli_error(out, text):
+    """The CLI's own failure in its JSON output (is_error, or a plan-limit message given as the result), or None."""
+    msg = str((out or {}).get("result") or text or "")
+    if (out or {}).get("is_error") or (_LIMIT_RE.search(msg) and len(msg) < 300):
+        return msg.strip()[:300] or "is_error"
+    return None
+
+
 class CLIChatClient:
     """chat.completions.create(model, messages, tools, ...) answered by the claude or codex CLI."""
 
@@ -204,7 +219,11 @@ class CLIChatClient:
             try:
                 out = json.loads(p.stdout)
             except json.JSONDecodeError:
+                if _cli_error(None, p.stdout):
+                    raise CLIUsageLimit(f"claude -p: {_cli_error(None, p.stdout)}") from None
                 return p.stdout
+            if not isinstance(out.get("structured_output"), dict) and _cli_error(out, None):
+                raise CLIUsageLimit(f"claude -p: {_cli_error(out, None)}")
             if isinstance(out.get("structured_output"), dict):      # --json-schema: the envelope itself
                 return json.dumps(out["structured_output"])
             return out.get("result") or ""

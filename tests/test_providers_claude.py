@@ -3,6 +3,8 @@ built-in tools, no MCP, no settings, no saved session), the model and effort the
 enforced by --json-schema, and every tool given in full."""
 import json
 
+import pytest
+
 from benchanalyst import providers as P
 
 
@@ -36,3 +38,18 @@ def test_structured_replies_become_tool_calls():
     m = r.choices[0].message
     assert c.model == "claude-opus-5-5" and m.content == "loading"
     assert [(x.function.name, json.loads(x.function.arguments)) for x in m.tool_calls] == [("qpcr_load", {"files": ["a.csv"]})]
+
+
+def test_a_plan_limit_reply_stops_the_run_instead_of_reading_as_the_model(monkeypatch):
+    import subprocess
+    from benchanalyst import providers as P
+    c = P.CLIChatClient("claude")
+    msg = "You've hit your 5-hour limit · resets 1pm (America/New_York)"
+    out = json.dumps({"type": "result", "is_error": True, "result": msg})
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, stdout=out, stderr=""))
+    with pytest.raises(P.CLIUsageLimit, match="5-hour limit"):
+        c._run_cli("hello")
+    ok = json.dumps({"type": "result", "is_error": False, "result": "x",
+                     "structured_output": {"content": "the rate limit of the pump was set", "tool_calls": []}})
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=ok, stderr=""))
+    assert json.loads(c._run_cli("hello"))["content"].startswith("the rate limit")
