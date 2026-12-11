@@ -798,3 +798,17 @@ on held-out flow data".
     but the driver starts its next run at that same moment. So each SEA-AD rep 1 run that ended let a rep 2 or 3 start.
     All 54 SEA-AD runs ran, and the matrix finished at 20:08 with every cell at 3 runs, as first designed. The figure
     and the poster use all 3 runs. The script is fixed: with no wanted run left, the cap is 0.
+- 2026-12-11: **Claude 5.5 as the calling model, and tool fixes from its runs** (exploratory, development data;
+  branch `claude-fixes`, not merged; details and tables in `eval/CLAUDE-CALLER-NOTES.md`).
+  - **Why:** a task a strong caller still fails is the tool's problem, not the model's. Provider `claude` (the
+    `claude -p` CLI as a plain model call) and `eval/claude_matrix.py` ran the weakest Qwen4-matrix tasks with Sonnet
+    5.5 and Opus 5.5.
+  - **Changed scored behaviour:** multiplex standards off by 10^k are corrected (a finding says so) and one scalar
+    `serial` for analytes with their own tops is refused; the proteomics DE table carries `protein_ids`; the NB GLM
+    keeps floor-start dispersions at the bound as DESeq2 does (pasilla within 1% of DESeq2 1.52) and is `bulk_de`'s
+    default for groups of 4 or fewer; calcium seeds come from a soma-scale partial correlation and ROIs are cut at 0.3
+    of their peak; a `claude`/`codex` caller names scRNA clusters from their markers (the local model's rule is
+    unchanged); the citation checker accepts method constants (95% CI, 90-110%, FDR < 0.1).
+  - **Data used:** public tasks (development); Neurofinder 00.00's three quadrants outside the benchmark crop for
+    calcium (the crop checked once at the end); round 2's ten scRNA sets for the naming rule (seen). Round 3 was
+    read only to classify failures; no panel or threshold was fitted to it.
