@@ -30,6 +30,30 @@ LEAVES = {"local": False, "claude": True, "codex": True}
 NOTE = {"local": "Lab data stays on this computer or the lab network.",
         "claude": "Lab data leaves this computer: it is sent to Anthropic through Claude Code.",
         "codex": "Lab data leaves this computer: it is sent to OpenAI through Codex."}
+# the chat box's model and effort pickers (Claude Code only: the CLI's --model and --effort)
+CLAUDE_MODELS = (("claude-sonnet-5-5", "Sonnet 5.5", "Fast, and lighter on your plan's limits"),
+                 ("claude-opus-5-5", "Opus 5.5", "The most capable; uses more of your plan"))
+DEFAULT_CLAUDE_MODEL = CLAUDE_MODELS[0][0]
+EFFORTS = (("low", "Low", "Quickest, fewest tokens"), ("medium", "Medium", "Balanced"),
+           ("high", "High", "More thorough"), ("xhigh", "Extra high", "Hard analyses"),
+           ("max", "Max", "Slowest; uses the most of your plan"))
+
+
+def claude_model_of(cfg):
+    """The Claude model a run or chat uses: a claude-* model named in the config (the CLI's --model, the evaluation),
+    else the one picked in the chat box."""
+    m = str(getattr(cfg, "model", "") or "")
+    return m if m.startswith("claude") else (getattr(cfg, "claude_model", None) or DEFAULT_CLAUDE_MODEL)
+
+
+def client_for(cfg, timeout_s=None):
+    """The CLI client of the chosen provider, with the model and effort picked in the chat box (Claude Code)."""
+    claude = cfg.provider == "claude"
+    return CLIChatClient(cfg.provider, timeout_s=timeout_s or getattr(cfg, "request_timeout_s", 600),
+                         effort=getattr(cfg, "effort", None) if claude else None,
+                         model=claude_model_of(cfg) if claude else None)
+
+
 STATUS_WORDS = {"ready": "Ready", "signed_out": "Not signed in", "unreachable": "Unreachable"}
 TIMEOUT_S = 15
 
@@ -93,6 +117,11 @@ def detect(cfg, check_endpoint=None):
     for pid, fn in (("claude", claude_status), ("codex", codex_status)):
         st, detail = fn()
         out.append({"id": pid, "name": NAMES[pid], "status": st, "detail": detail})
+        if pid == "claude":
+            out[-1].update(models=[{"id": i, "name": n, "note": t} for i, n, t in CLAUDE_MODELS],
+                           model=claude_model_of(cfg),
+                           efforts=[{"id": i, "name": n, "note": t} for i, n, t in EFFORTS],
+                           effort=getattr(cfg, "effort", None))
     for p in out:
         p.update(status_word=STATUS_WORDS[p["status"]], leaves_computer=LEAVES[p["id"]], note=NOTE[p["id"]],
                  can_sign_in=p["id"] != "local" and p["status"] == "signed_out")
@@ -185,12 +214,13 @@ def _cli_error(out, text):
 class CLIChatClient:
     """chat.completions.create(model, messages, tools, ...) answered by the claude or codex CLI."""
 
-    def __init__(self, provider, timeout_s=600, runner=None, effort=None):
+    def __init__(self, provider, timeout_s=600, runner=None, effort=None, model=None):
         if provider not in ("claude", "codex"):
             raise ValueError(provider)
         self.provider, self.timeout_s = provider, timeout_s
         self.effort = effort or os.environ.get("BENCHANALYST_EFFORT") or None
-        self.model = None
+        self.fixed_model = model             # the model picked in the chat box: wins over the request's model name
+        self.model = model
         self.structured = True               # the reply's shape enforced by the CLI (claude only)
         self.runner = runner or self._run_cli
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
@@ -239,7 +269,7 @@ class CLIChatClient:
             os.unlink(last)
 
     def create(self, model=None, messages=(), tools=None, **kw):
-        if model:
+        if model and not self.fixed_model:
             self.model = model
         text = self.runner(_prompt(messages, tools))
         env = parse_envelope(text) if tools else {"content": text, "tool_calls": []}

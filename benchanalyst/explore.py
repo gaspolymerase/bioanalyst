@@ -495,8 +495,8 @@ def _write(ws, section, n_tests, turn):
 def model_client(cfg):
     """The client the run's own agent uses (agent.Agent): the provider's, else the local model's."""
     if getattr(cfg, "provider", "local") in ("claude", "codex"):
-        from .providers import CLIChatClient
-        return CLIChatClient(cfg.provider, timeout_s=cfg.request_timeout_s)
+        from .providers import client_for
+        return client_for(cfg)
     from openai import OpenAI
 
     from .agent import check_local

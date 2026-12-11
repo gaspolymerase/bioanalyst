@@ -991,7 +991,43 @@ function providerName() {
   const P = state.providers;
   if (!P) return (state.config && state.config.model) || 'Local model';
   const p = P.providers.find((x) => x.id === P.current) || P.providers[0];
+  if (p.id === 'claude' && p.models) return (p.models.find((m) => m.id === p.model) || p.models[0]).name;   // e.g. Sonnet 5.5
   return p.name;
+}
+// Claude Code's own model and effort (the CLI's --model and --effort): the chat box's pickers
+function claudeProvider() {
+  const P = state.providers;
+  return P && P.current === 'claude' ? P.providers.find((x) => x.id === 'claude') : null;
+}
+function effortName(c) {
+  const e = c && c.efforts && c.efforts.find((x) => x.id === c.effort);
+  return e ? e.name : 'Auto';
+}
+function effortButton() {
+  const c = claudeProvider();
+  if (!c || !c.efforts) return '';
+  return `<span class="mm-anchor"><button type="button" class="model-btn effort-btn" data-act="effort-menu" aria-haspopup="menu" title="Effort: how long the model thinks">${icon('zap', 15)}<span>${esc(effortName(c))}</span>${icon('chevron-down', 13)}</button></span>`;
+}
+function effortMenu() {
+  const c = claudeProvider();
+  if (!c) return '';
+  const rows = [{ id: '', name: 'Auto', note: "The model's own default" }, ...c.efforts];
+  return `<div class="model-menu effort-menu" id="effort-menu" role="menu" aria-label="Effort"><div class="mm-head">Effort</div>
+    ${rows.map((e) => { const on = (c.effort || '') === e.id; return `<div class="mm-row ${on ? 'on' : ''}" role="menuitemradio" aria-checked="${on}">
+      <button type="button" class="mm-pick mm-small" data-effort="${e.id || 'auto'}"><span class="mm-text"><b>${esc(e.name)}</b><span>${esc(e.note)}</span></span></button>
+      ${on ? `<span class="mm-check" aria-label="chosen">${icon('check', 16)}</span>` : ''}</div>`; }).join('')}
+    <p class="mm-keys">Higher effort thinks longer and uses more of your Claude plan.</p></div>`;
+}
+// after a pick: redraw the composer's model and effort buttons in place (the run page, the experiment page), or the
+// Settings page that lists the providers
+function rerenderComposer() {
+  if (state.route.view === 'settings') { renderSettings(); return; }
+  const btn = document.querySelector('#composer-wrap [data-act="model-menu"]');
+  if (!btn) return;
+  document.querySelector('#composer-wrap [data-act="effort-menu"]')?.closest('.mm-anchor')?.remove();
+  const anchor = btn.closest('.mm-anchor');
+  anchor.insertAdjacentHTML('afterend', modelButton() + effortButton());
+  anchor.remove();
 }
 function modelMenu() {
   const P = state.providers;
@@ -1002,15 +1038,41 @@ function modelMenu() {
         <span class="mm-icon">${icon(PROVIDER_ICON[p.id], 18)}</span><span class="mm-text"><b>${esc(p.name)}</b>
         <span>${esc(p.id === 'local' && p.status === 'ready' ? `${p.model}, port ${p.port}` : p.status_word)}</span>
         ${p.leaves_computer ? `<span class="mm-note">${icon('circle-alert', 12)} ${esc(p.note)}</span>` : ''}</span></button>
-      ${p.can_sign_in ? `<button type="button" class="btn small" data-signin="${p.id}">Sign in</button>` : p.id === P.current ? `<span class="mm-check" aria-label="chosen">${icon('check', 16)}</span>` : p.id === 'local' ? `<span class="mm-state">${p.status === 'ready' ? '● Ready' : '! ' + esc(p.status_word)}</span>` : ''}</div>`).join('')}
+      ${p.can_sign_in ? `<button type="button" class="btn small" data-signin="${p.id}">Sign in</button>` : p.id === P.current && !(p.models && p.status === 'ready') ? `<span class="mm-check" aria-label="chosen">${icon('check', 16)}</span>` : p.id === 'local' ? `<span class="mm-state">${p.status === 'ready' ? '● Ready' : '! ' + esc(p.status_word)}</span>` : ''}</div>
+      ${p.models && p.status === 'ready' ? `<div class="mm-sub" role="group" aria-label="${esc(p.name)} models">${p.models.map((m) => { const on = P.current === p.id && p.model === m.id; return `<div class="mm-row ${on ? 'on' : ''}" role="menuitemradio" aria-checked="${on}">
+        <button type="button" class="mm-pick mm-small" data-claude-model="${m.id}"><span class="mm-text"><b>${esc(m.name)}</b><span>${esc(m.note)}</span></span></button>
+        ${on ? `<span class="mm-check" aria-label="chosen">${icon('check', 16)}</span>` : ''}</div>`; }).join('')}</div>` : ''}`).join('')}
     <a class="mm-foot" href="#/settings/model">Add a local endpoint (Ollama, vLLM, SGLang)…</a>
     <p class="mm-keys">${esc(APP_NAME)} never stores a model's API keys.</p></div>`;
 }
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('[data-act="model-menu"],[data-provider],[data-signin]');
-  if (!t) { if (!e.target.closest('#model-menu')) $('#model-menu')?.remove(); return; }
+  const t = e.target.closest('[data-act="model-menu"],[data-provider],[data-signin],[data-act="effort-menu"],[data-claude-model],[data-effort]');
+  if (!t) {
+    if (!e.target.closest('#model-menu')) $('#model-menu')?.remove();
+    if (!e.target.closest('#effort-menu')) $('#effort-menu')?.remove();
+    return;
+  }
   e.stopPropagation();
   try {
+    if (t.dataset.act === 'effort-menu') {
+      $('#model-menu')?.remove();
+      if ($('#effort-menu')) { $('#effort-menu').remove(); return; }
+      t.parentElement.insertAdjacentHTML('beforeend', effortMenu());
+      return;
+    }
+    if (t.dataset.claudeModel || t.dataset.effort) {
+      const json = t.dataset.claudeModel ? { provider: 'claude', claude_model: t.dataset.claudeModel } : { effort: t.dataset.effort };
+      const cfgNow = await api('/api/config', { method: 'PUT', json });
+      state.config = { ...(state.config || {}), ...cfgNow };
+      const c = state.providers && state.providers.providers.find((x) => x.id === 'claude');
+      if (c) { c.model = cfgNow.claude_model; c.effort = cfgNow.effort; }
+      if (state.providers) state.providers.current = cfgNow.provider;
+      $('#model-menu')?.remove(); $('#effort-menu')?.remove();
+      toast(t.dataset.claudeModel ? `${providerName()} chosen for new questions, changes and analyses.` : `Effort: ${effortName(c)}.`);
+      rerenderComposer();
+      return;
+    }
+    if (t.dataset.act === 'model-menu') $('#effort-menu')?.remove();
     if (t.dataset.act === 'model-menu') {
       if ($('#model-menu')) { $('#model-menu').remove(); return; }
       t.parentElement.insertAdjacentHTML('beforeend', modelMenu());
@@ -1025,8 +1087,7 @@ document.addEventListener('click', async (e) => {
       state.providers.current = p.id;
       $('#model-menu')?.remove();
       toast(p.leaves_computer ? `${p.name} chosen. ${p.note}` : `${p.name} chosen. ${p.note}`);
-      if (state.route.view === 'run') renderComposer(state.run, stageOf(state.route, state.run));
-      else if (state.route.view === 'settings') renderSettings();
+      rerenderComposer();
     }
   } catch (err) { toast(String(err.message || err), true); }
 });
@@ -1106,7 +1167,7 @@ function renderComposer(d, stage) {
   const pending = (d.pending_messages || []).length;
   const tools = steer ? (pending ? `<span class="hint cmp-note">${pending} waiting, read before the next step</span>` : '')
     : `<button type="button" class="cmp-tool hist-chip ${state.historyOpen ? 'on' : ''}" data-act="history-toggle" aria-expanded="${!!state.historyOpen}" title="Questions and changes so far">${icon('clock', 15)}<span>History</span>${nHist ? `<span class="n">${nHist}</span>` : ''}</button>`;
-  const model = modelButton();
+  const model = modelButton() + effortButton();
   // questions work everywhere, checkpoints included (ask.js answers them); changes wait for a checkpoint's own buttons
   const short = (t) => (t.length > 48 ? `${t.slice(0, 47).trimEnd()}…` : t);
   mountComposer(wrap, { stage, stageName: STAGE_NAMES[stage], run: d.id, scope: { run: d.id }, mode: steer ? 'steer' : 'turn', disabled: false,
@@ -1177,6 +1238,7 @@ async function sendTurn(text, stage, mode = 'auto') {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('#run-details')) closeRunDetails();
   if (e.key === 'Escape' && $('#model-menu')) $('#model-menu').remove();
+  if (e.key === 'Escape' && $('#effort-menu')) $('#effort-menu').remove();
 });
 document.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-act="run-details"],[data-act="close-details"],[data-act="toggle-figpanel"],[data-act="history-toggle"],[data-act="undo"],[data-act="edit-stop"],[data-act^="proposal-"],[data-show],[data-suggest-msg],[data-restore],[data-act="open-history"]');
@@ -1951,7 +2013,7 @@ function renderExperiment(id, tab) {
       const name = { overview: 'Overview', runs: 'Analyses', log: 'Log', settings: 'Settings' }[t] || 'Overview';
       const wrap = $('#composer-wrap');
       if (wrap) mountComposer(wrap, { stage: 'overview', stageName: name, run: null, scope: { experiment: id }, mode: 'turn',
-        placeholder: 'Ask about this experiment, or change it', tools: '', model: modelButton() });
+        placeholder: 'Ask about this experiment, or change it', tools: '', model: modelButton() + effortButton() });
     } });
 }
 function expLog(x) {

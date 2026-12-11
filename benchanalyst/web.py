@@ -42,6 +42,7 @@ from . import report as report_mod
 from .artifacts import ArtifactStore, fmt_number
 from .chat import LabChat
 from . import methods as methods_mod
+from . import providers as prov_mod
 from . import settings as sett
 from . import workflow_pkg as wf_pkg
 from . import workflows as wf_mod
@@ -416,6 +417,8 @@ class ConfigBody(BaseModel):
     base_url: str | None = None
     model: str | None = None
     provider: str | None = None    # local | claude | codex
+    claude_model: str | None = None   # the chat box's model picker (Claude Code)
+    effort: str | None = None      # the chat box's effort picker: low | medium | high | xhigh | max, or "auto"
 
 
 class TurnBody(BaseModel):
@@ -477,6 +480,24 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
     from . import custom_step as custom_mod          # custom analysis steps: code approved here for replay
     custom_approvals = custom_mod.Approvals(home)
     cfg = cfg or agent_mod.AgentConfig()
+    model_file = Path(home) / "model.json"       # the chat box's picks (provider, Claude model, effort), kept across starts
+    try:
+        saved = json.loads(model_file.read_text()) if model_file.exists() else {}
+        if saved.get("provider") in ("local", "claude", "codex"):
+            cfg.provider = saved["provider"]
+        if saved.get("claude_model") in [m[0] for m in prov_mod.CLAUDE_MODELS]:
+            cfg.claude_model = saved["claude_model"]
+        if saved.get("effort") in [e[0] for e in prov_mod.EFFORTS]:
+            cfg.effort = saved["effort"]
+    except (OSError, ValueError):
+        pass
+
+    def save_model_choice():
+        try:
+            model_file.write_text(json.dumps({"provider": cfg.provider, "claude_model": cfg.claude_model,
+                                              "effort": cfg.effort}))
+        except OSError:
+            pass
 
     def lab_settings():
         return sett.load(home / "settings.json")
@@ -522,8 +543,8 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
         if client_factory:
             return client_factory()
         if cfg.provider in ("claude", "codex"):
-            from .providers import CLIChatClient
-            return CLIChatClient(cfg.provider)
+            from .providers import client_for
+            return client_for(cfg, timeout_s=600)
         return None
 
     def job_cfg(base_url=None, model=None):
@@ -680,12 +701,32 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
     @app.get("/api/config")
     def get_config():
         return {"base_url": cfg.base_url, "model": cfg.model, "home": str(home), "provider": cfg.provider,
+                "claude_model": prov_mod.claude_model_of(cfg), "effort": cfg.effort,
                 "max_turns": cfg.max_turns, "context_tokens": cfg.context_tokens,
                 "reserved_ports": sorted(agent_mod.RESERVED_PORTS)}
 
     @app.put("/api/config")
     def put_config(body: ConfigBody):
-        """Change the default model endpoint for new runs and chats (checked like any endpoint)."""
+        """Change the default model endpoint for new runs and chats (checked like any endpoint), and the chat box's
+        picks: the provider, Claude Code's model and its effort ("auto": the model's default)."""
+        picked = False
+        if body.claude_model is not None:
+            if body.claude_model not in [m[0] for m in prov_mod.CLAUDE_MODELS]:
+                raise HTTPException(400, f"claude_model is one of {[m[0] for m in prov_mod.CLAUDE_MODELS]}")
+            with lock:
+                if body.claude_model != cfg.claude_model:
+                    cfg.claude_model = body.claude_model
+                    chats.clear()
+            picked = True
+        if body.effort is not None:
+            eff = None if body.effort in ("", "auto") else body.effort
+            if eff is not None and eff not in [e[0] for e in prov_mod.EFFORTS]:
+                raise HTTPException(400, f"effort is auto or one of {[e[0] for e in prov_mod.EFFORTS]}")
+            with lock:
+                if eff != cfg.effort:
+                    cfg.effort = eff
+                    chats.clear()
+            picked = True
         if body.provider is not None:
             if body.provider not in ("local", "claude", "codex"):
                 raise HTTPException(400, "provider must be local, claude or codex")
@@ -693,6 +734,12 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
                 if body.provider != cfg.provider:
                     cfg.provider = body.provider
                     chats.clear()
+            picked = True
+        if picked:
+            save_model_choice()
+            pc = getattr(app.state, "provider_cache", None)
+            if pc is not None:
+                pc["v"] = None                     # the picker shows the new picks at once
             if body.base_url is None and body.model is None:
                 return get_config()
         new = job_cfg(body.base_url, body.model)
@@ -1937,7 +1984,6 @@ def _phase2_routes(app, *, home, cfg, jobs, library, pindex, run_dir, job_or_404
     from . import edits as edits_mod
     from . import figedits, figspec
     from . import figures as fig_mod
-    from . import providers as prov_mod
     from . import stages as stages_mod
     from . import stats as stats_mod
     from . import versions as versions_mod
@@ -2503,7 +2549,7 @@ def _phase2_routes(app, *, home, cfg, jobs, library, pindex, run_dir, job_or_404
         return submit(key, "Change the steps", "analysis", "revise", req)
 
     # ------------------------------------------------------------ the model picker (§4.2)
-    cache = {"t": 0, "v": None}
+    cache = app.state.provider_cache = {"t": 0, "v": None}
 
     @app.get("/api/providers")
     def providers(check: bool = False, fresh: bool = False):

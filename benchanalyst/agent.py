@@ -460,6 +460,8 @@ class AgentConfig:
     # the CLI and the evaluation keep the single loop.
     checkpoints: bool = False
     provider: str = "local"       # local | claude | codex (providers.py); the app never stores API keys
+    claude_model: str | None = None   # Claude Code's model, picked in the chat box (None: providers.DEFAULT_CLAUDE_MODEL)
+    effort: str | None = None     # Claude Code's --effort (low | medium | high | xhigh | max; None: the model's default)
     # who decides each kind of decision (whodecides.resolve): interactive web runs only. None (batch runs, the CLI,
     # the evaluation): no Decider, every call runs as the model made it, as before
     decide: dict = None
@@ -596,8 +598,8 @@ class Agent:
     def __init__(self, ws: T.Workspace, cfg: AgentConfig, client=None):
         self.ws, self.cfg = ws, cfg
         if client is None and cfg.provider in ("claude", "codex"):
-            from .providers import CLIChatClient
-            client = CLIChatClient(cfg.provider, timeout_s=cfg.request_timeout_s)
+            from .providers import client_for
+            client = client_for(cfg)
         if client is None:
             if not cfg.allow_remote:
                 check_local(cfg.base_url)

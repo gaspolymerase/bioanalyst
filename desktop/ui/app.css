@@ -745,6 +745,14 @@ details.methods-block[open] > summary .ic { transform: rotate(90deg); }
   max-height: 168px; font-size: 14px; line-height: 1.45; outline: none; color: var(--ink); }
 .composer textarea:focus-visible { outline: none; }
 .composer textarea:disabled { cursor: not-allowed; }
+/* a narrow composer (a side panel open): the input gets its own line and the buttons (context, attach, history,
+   model, effort, send) a row below it, so the model and effort pickers never squeeze the text to a few words */
+.composer { container: composer / inline-size; }
+@container composer (max-width: 640px) {
+  .cmp-row { flex-wrap: wrap; row-gap: 2px; }
+  .cmp-row > textarea { order: -1; flex: 1 0 100%; }
+  .cmp-row > .cmp-ctx { margin-right: auto; }
+}
 .cmp-tool { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; min-height: 34px; padding: 0 8px;
   border-radius: var(--radius-control); cursor: pointer; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
 .cmp-tool:hover, .cmp-tool.on { background: var(--wash); color: var(--ink); }
@@ -935,6 +943,11 @@ button.sc-param.editable:hover { background: var(--color-sand-200); }
 .mm-check { color: var(--strand); }
 .mm-foot { display: block; border-top: 1px solid var(--rule); margin: 6px 6px 0; padding: 10px 6px 4px; font-size: 13px; color: var(--action); text-decoration: none; }
 .mm-keys { font-size: 12px; color: var(--ink-2); margin: 2px 12px 4px; }
+/* Claude Code's models under its row, and the effort menu (the chat box's pickers) */
+.mm-sub { margin: 0 0 4px 46px; border-left: 1px solid var(--rule); padding-left: 6px; }
+.mm-pick.mm-small { min-height: 36px; padding: 5px 6px; }
+.mm-pick.mm-small .mm-text b { font-size: 13px; }
+.effort-menu { width: 280px; right: -8px; }
 .status-card { padding: 12px 14px 8px; }
 .status-card .sc-top { display: flex; align-items: center; gap: 10px; }
 .status-card .sc-top b { font-size: 14px; font-weight: 600; }

@@ -53,3 +53,32 @@ def test_a_plan_limit_reply_stops_the_run_instead_of_reading_as_the_model(monkey
                      "structured_output": {"content": "the rate limit of the pump was set", "tool_calls": []}})
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=ok, stderr=""))
     assert json.loads(c._run_cli("hello"))["content"].startswith("the rate limit")
+
+
+def test_chat_box_model_and_effort_reach_the_cli_and_stick(monkeypatch, tmp_path):
+    """The chat box's model and effort pickers: PUT /api/config, shown by /api/providers, passed to `claude -p`
+    (--model, --effort), kept across a restart; a claude-* model named in the config (the evaluation) still wins."""
+    from fastapi.testclient import TestClient
+    from benchanalyst.agent import AgentConfig
+    from benchanalyst.web import create_app
+    monkeypatch.setattr(P.shutil, "which", lambda name: None)
+    home = tmp_path / "home"
+    c = TestClient(create_app(home, AgentConfig()))
+    d = c.put("/api/config", json={"provider": "claude", "claude_model": "claude-opus-5-5", "effort": "high"}).json()
+    assert (d["provider"], d["claude_model"], d["effort"]) == ("claude", "claude-opus-5-5", "high")
+    cl = [p for p in c.get("/api/providers").json()["providers"] if p["id"] == "claude"][0]
+    assert cl["model"] == "claude-opus-5-5" and cl["effort"] == "high"
+    assert [m["id"] for m in cl["models"]] == ["claude-sonnet-5-5", "claude-opus-5-5"]
+    assert c.put("/api/config", json={"claude_model": "gpt-9"}).status_code == 400
+    assert c.put("/api/config", json={"effort": "extreme"}).status_code == 400
+    assert c.put("/api/config", json={"effort": "auto"}).json()["effort"] is None
+    c.put("/api/config", json={"effort": "low"})
+    c2 = TestClient(create_app(home, AgentConfig()))                       # a restart keeps the picks
+    d2 = c2.get("/api/config").json()
+    assert (d2["provider"], d2["claude_model"], d2["effort"]) == ("claude", "claude-opus-5-5", "low")
+    cmd = P.client_for(AgentConfig(provider="claude", claude_model="claude-opus-5-5", effort="low")).claude_command()
+    assert cmd[cmd.index("--model") + 1] == "claude-opus-5-5" and cmd[cmd.index("--effort") + 1] == "low"
+    cli = P.client_for(AgentConfig(provider="claude", model="claude-sonnet-5-5", claude_model="claude-opus-5-5"))
+    cli.runner = lambda prompt: '{"content": "", "tool_calls": []}'
+    cli.create(model="qwen3.6", messages=[{"role": "user", "content": "x"}])
+    assert cli.model == "claude-sonnet-5-5"                                # the request's local name never wins
