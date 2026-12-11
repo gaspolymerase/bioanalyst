@@ -782,7 +782,8 @@ def _robust_mom_disp(norm, cells, in3, min_disp=0.04):
 
 def nb_glm(C, X, offset, contrasts, cooks=True, size_factors=None, linear_mu=True):
     """A negative-binomial GLM per gene in DESeq2's manner: a rough moments dispersion, a first fit, gene-wise
-    dispersions maximizing the Cox-Reid adjusted profile likelihood (means fixed), a parametric trend in the mean
+    dispersions maximizing the Cox-Reid adjusted profile likelihood (means fixed; a gene whose rough estimate is at
+    the lower bound keeps it, as in DESeq2), a parametric trend in the mean
     (a0 + a1/mean; a lowess trend if that fit fails), a log-normal prior around the trend with the variance of the
     gene-wise estimates beyond sampling (at least 0.25), MAP dispersions (gene-wise kept for dispersion outliers
     > 2 SD above the trend), a final fit and Wald tests of each contrast (normal reference). Cook's distances
@@ -823,6 +824,10 @@ def nb_glm(C, X, offset, contrasts, cooks=True, size_factors=None, linear_mu=Tru
     apl = _apl_grid(C, mu_d, X, grid)
     gene_la = _refine(grid, apl, grid)
     gene_disp = np.exp(gene_la)
+    # DESeq2 starts its gene-wise line search at the rough estimate; one at the lower bound cannot move (the
+    # likelihood is flat in log dispersion there), so that gene keeps the bound and stays out of the trend fit and
+    # the prior's variance. Searching the whole grid instead pulls the trend down and makes the tests too liberal.
+    gene_disp = np.where(a0 <= 10 * MIN_DISP, MIN_DISP, gene_disp)
     use = gene_disp >= 100 * MIN_DISP
     trend = _parametric_trend(base_mean[use], gene_disp[use]) if use.sum() >= 10 else None
     if trend is not None:

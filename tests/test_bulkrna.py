@@ -357,7 +357,8 @@ def test_agent_run_end_to_end_with_methods_figures_and_reproduce(tmp_path):
     assert "The data folder holds bulk RNA-seq count tables" in system
     tools_offered = {t for t in json.dumps(client.seen[0]).split('"') if t.startswith(("bulk_", "prot_"))}
     txt = methods_markdown(run)
-    assert "Bulk RNA-seq" in txt and "limma-voom" in txt and "filterByExpr" in txt and "Law CW" in txt
+    # no method given and groups of 4 or fewer: the counts model, cited as DESeq2
+    assert "Bulk RNA-seq" in txt and "negative-binomial GLM" in txt and "filterByExpr" in txt and "Love MI" in txt
     meta_f = figures.build(run)
     ids = {p["id"] for p in meta_f["panels"]}
     assert {"bulk_pca", "bulk_correlation", "bulk_volcano_treated_vs_control", "bulk_ma_treated_vs_control",

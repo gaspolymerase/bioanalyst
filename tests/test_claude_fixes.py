@@ -1,7 +1,9 @@
 """Tool fixes from runs with Claude as the calling model (eval/claude_matrix.py, 2026-12-11): what still went wrong
 with a strong model calling the tools was the tools' own."""
 import json
+from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -111,3 +113,46 @@ def test_the_de_table_carries_the_tables_protein_ids(tmp_path):
     assert list(tab.columns[:3]) == ["feature", "protein_ids", "label"]
     assert set(tab["protein_ids"]) <= set(raw["Protein IDs"].astype(str))
     assert proteomics is not None
+
+
+# ---------------------------------------------------------------- the NB GLM agrees with DESeq2
+def test_nb_glm_reproduces_deseq2_on_simulated_counts():
+    """DESeq2 1.52 on a simulated table (tests/data/deseq2): the same dispersion trend, prior and calls. A gene whose
+    rough dispersion is at the lower bound keeps it, as in DESeq2, so it stays out of the trend fit."""
+    from benchanalyst.assays import omics_de as ode
+    d = Path(__file__).parent / "data" / "deseq2"
+    C = pd.read_csv(d / "sim_counts.csv", index_col=0)
+    C = C[C.sum(axis=1) >= 10]
+    ref = pd.read_csv(d / "sim_deseq2_results.csv", index_col=0).loc[C.index]
+    summ = pd.read_csv(d / "sim_deseq2_summary.csv", index_col=0)["value"]
+    Y = C.to_numpy(float)
+    sf = ode.size_factors(Y)
+    X = np.c_[np.ones(7), [0, 0, 0, 0, 1, 1, 1]]
+    tabs, info = ode.nb_glm(Y, X, np.log(sf), {"t": np.array([0.0, 1.0])}, size_factors=sf)
+    t = tabs["t"]
+    a0, a1 = (float(v) for v in info["dispersion_trend"].split(":")[1].replace("/ mean", "").split("+"))
+    assert a0 == pytest.approx(summ["a0"], rel=0.03) and a1 == pytest.approx(summ["a1"], rel=0.03)
+    assert info["prior_var_log_disp"] == pytest.approx(summ["prior_var"], rel=0.03)
+    ok = t["p"].notna().to_numpy() & ref["p"].notna().to_numpy()
+    assert np.median(t["se"].to_numpy()[ok] / ref["se"].to_numpy()[ok]) == pytest.approx(1, abs=0.01)
+    assert np.corrcoef(np.log10(t["p"].to_numpy()[ok]), np.log10(ref["p"].to_numpy()[ok]))[0, 1] > 0.999
+    padj, _, _ = ode.independent_filter_padj(t["p"].to_numpy(), t["base_mean"].to_numpy(), alpha=0.1)
+    assert abs(int(np.nansum(padj < 0.1)) - int(summ["padj01"])) <= 3
+
+
+def test_bulk_de_without_a_method_uses_the_counts_model_for_small_groups(tmp_path):
+    from benchanalyst.artifacts import ArtifactStore
+    from benchanalyst.assays import bulkrna
+    d = Path(__file__).parent / "data" / "deseq2"
+    C = pd.read_csv(d / "sim_counts.csv", index_col=0)
+    C.index.name = "gene_id"
+    C.to_csv(tmp_path / "counts.tsv", sep="\t")
+    s = bulkrna.BulkSession(ArtifactStore(tmp_path / "a"))
+    s.load(["counts.tsv"], resolve=lambda n: tmp_path / n)
+    cond = {c: {"condition": "treated" if c.startswith("t") else "control"} for c in C.columns}
+    s.filter("condition", conditions=cond)
+    s.normalize()
+    res = s.de("condition", "treated - control", conditions=cond, fdr=0.1)
+    assert res["method"].startswith("negative-binomial GLM") and s.ops[-1]["method"] == "nb_glm"
+    res = s.de("condition", "treated - control", conditions=cond, fdr=0.1, method="voom")
+    assert res["method"].startswith("limma-voom") and s.ops[-1]["method"] == "voom"

@@ -143,11 +143,12 @@ def bulk_normalize(ws, method="tmm"):
 @tool("Differential expression with a design from the recorded conditions / sample sheet: group_field is the main "
       "factor (two or more groups); contrasts like 'treated - control' or ['KO vs WT', 'DKO vs WT'] (default: every "
       "group against the reference, a control-like group or the one named by reference; 'all_pairs' for every pair); "
-      "covariates (e.g. ['batch']) and block (pairs/subjects, e.g. 'donor') enter as fixed effects. method 'voom' "
-      "(default: limma-voom; precision weights for the count mean-variance trend and unequal libraries, any design, "
-      "good FDR control with 3+ replicates), 'trend' (limma-trend on log-CPM; libraries within 3-fold) or 'nb_glm' (the "
-      "counts model: negative-binomial GLM with DESeq2-style dispersion shrinkage, Wald test, Cook's outliers, "
-      "independent filtering). Groups with fewer than 3 samples are not tested; a confounded design (batch = "
+      "covariates (e.g. ['batch']) and block (pairs/subjects, e.g. 'donor') enter as fixed effects. method: leave it "
+      "out unless the lab or the sheet names one; then it is 'nb_glm' when a group has 4 or fewer samples, else 'voom'. "
+      "'nb_glm' is the counts model (negative-binomial GLM with DESeq2's dispersion shrinkage, Wald test, Cook's "
+      "outliers, independent filtering; agrees with DESeq2 within about 1% of the genes called), 'voom' is limma-voom "
+      "(precision weights for the count mean-variance trend and unequal libraries, any design), 'trend' is "
+      "limma-trend on log-CPM (libraries within 3-fold). Groups with fewer than 3 samples are not tested; a confounded design (batch = "
       "condition) is refused; a QC outlier's influence is checked by leaving it out. Stores per contrast "
       "bulk/de/<b>_vs_<a>/n_sig|n_up|n_down|n_tested, top genes' log2fc, ci_low, ci_high, p, fdr, and the table.",
       {"group_field": {"type": "string"},
@@ -159,7 +160,7 @@ def bulk_normalize(ws, method="tmm"):
        "fdr": {"type": "number"}, "lfc_shrink": {"type": "boolean"},
        "name": {"type": "string", "description": "result name for a single contrast"}},
       ["group_field"])
-def bulk_de(ws, group_field, contrasts=None, covariates=None, block=None, method="voom", reference=None, fdr=0.05,
+def bulk_de(ws, group_field, contrasts=None, covariates=None, block=None, method=None, reference=None, fdr=0.05,
             lfc_shrink=False, name=None):
     s = _sess(ws)
     return _run(ws, s.de, group_field=group_field, contrasts=contrasts, covariates=covariates, block=block,

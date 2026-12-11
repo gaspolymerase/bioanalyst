@@ -379,8 +379,8 @@ SCHEMA = (
 # bulk RNA-seq and proteomics (tools_bulkrna.py, tools_proteomics.py)
 SCHEMA = SCHEMA + (
     Setting("bulkrna.de_method", "bulkrna", "Differential expression method",
-            "voom (limma-voom, the default), trend (limma-trend on log-CPM) or nb_glm (negative-binomial GLM, the "
-            "counts model).", "choice", None, choices=("voom", "trend", "nb_glm"), tool="bulk_de", arg="method",
+            "Unset: nb_glm (negative-binomial GLM, the counts model) when a group has 4 or fewer samples, voom "
+            "(limma-voom) otherwise. Or always voom, trend (limma-trend on log-CPM) or nb_glm.", "choice", None, choices=("voom", "trend", "nb_glm"), tool="bulk_de", arg="method",
             words=("de method", "differential expression method", "rna-seq method"),
             choice_words=_choice_words(("voom", "limma-voom", "voom|limma-voom|limma voom"),
                                        ("trend", "limma-trend", "limma-trend|limma trend|trend"),

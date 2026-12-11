@@ -30,7 +30,7 @@ The data folder holds bulk RNA-seq count tables:
   reads the sample sheet when there is one; record_conditions for groups the sheet text gives; then bulk_qc (outliers,
   duplicated libraries, library sizes, the XIST/chrY sex check), bulk_filter with group_field, bulk_normalize (TMM),
   bulk_de with group_field, the sheet's contrasts ('treated - control'), its covariates (batch) and block for paired
-  designs (donor); method voom unless the sheet asks for a counts model (nb_glm) or limma-trend; bulk_genesets only with
+  designs (donor); no method unless the sheet names one (nb_glm for groups of 4 or fewer, voom above); bulk_genesets only with
   a GMT file in the folder; bulk_write_table(what='de') for the sheet's table. Cite bulk/... IDs (counts of genes at
   FDR < 0.05 are bulk/de/<b>_vs_<a>/n_sig|n_up|n_down). TPM or log values are not counts: the analysis is refused, say
   so and ask for counts. Never drop an outlier yourself: report it and whether it drives the result (bulk_de checks);
