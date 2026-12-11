@@ -100,6 +100,8 @@ NP_FLUCT_RATIO = 2.0            # ... and the ROI fluctuating less than this man
 FOCUS_CHANGE_PCT = 30.0
 SHAPE_ECC = 0.92
 SHAPE_SOLIDITY = 0.75
+SOMA_CUT = 0.3                  # a correlation ROI is cut at this fraction of its seed's score (half-maximum left
+                                # three in ten ROIs under 40% of a soma's area on Neurofinder 00.00)
 RESPONDER_MIN_TRIALS_WILCOXON = 6
 
 
@@ -541,6 +543,7 @@ class Movie:
         self.shift_r = None
         self.valid = None
         self.mean_img = self.max_img = self.corr_img = None
+        self.soma_img = self._soma_key = None   # soma-scale correlation contrast (per diameter)
         self.labels = None
         self.rois = None                   # DataFrame
         self.diameter_px = None
@@ -1104,7 +1107,7 @@ class CalciumSession:
                          f"per-frame rigid shifts of {m.name}", {"tool": "calcium_motion_correct"})
         # mean image and the field mean after correction
         m.mean_trace = wk[:, valid].mean(1).astype(float) if valid.any() else m.mean_trace
-        m.corr_img = None                     # summary images are recomputed on the corrected movie
+        m.corr_img = m.soma_img = None        # summary images are recomputed on the corrected movie
         self._motion_findings(m)
         if self.figures:
             self._motion_figure(m)
@@ -1193,6 +1196,58 @@ class CalciumSession:
         m.corr_img = np.where(v, corr / np.maximum(cnt, 1), 0).astype(np.float32)
 
     # ------------------------------------------------------------- ROIs
+    def _soma_contrast(self, m, d):
+        """Each pixel's partial correlation with the mean of a soma-sized disk around it (radius d / 2), the signal
+        of the ring beyond (0.6-1.0 d, the neuropil) taken out of both: high on a cell body, whose pixels share
+        activity beyond what the neuropil carries. (Subtracting the ring's correlation instead lost cells that fire
+        with the population, such as stimulus responders, whose neuropil carries the same stimulus.) The movie is binned to at most 600 frames and high-passed in time (minus a running mean of
+        about 30 s), as for the correlation image; the sums run over chunks of frames."""
+        key = round(float(d), 2)
+        if m.soma_img is not None and m._soma_key == key:
+            return m.soma_img
+        from scipy.signal import fftconvolve
+        wk = m.work()
+        T, Y, X = wk.shape
+        v = m.valid
+        b = max(1, T // 600)
+        Tb = T // b
+        mv = np.empty((Tb, Y, X), np.float32)
+        for a in range(0, Tb, 64):
+            n = min(64, Tb - a)
+            mv[a:a + n] = wk[a * b:(a + n) * b].reshape(n, b, Y, X).mean(1) if b > 1 else wk[a:a + n]
+        rate_b = (m.frame_rate_hz / b) if m.frame_rate_hz else None
+        w = int(max(3, min(Tb // 4, round(30 * rate_b) if rate_b else Tb // 4)))
+        mv -= ndi.uniform_filter1d(mv, size=w, axis=0, mode="nearest")
+        mv -= mv.mean(0)
+        sd = mv.std(0)
+        mv /= np.where(sd > 0, sd, np.inf)[None]
+        mv *= v[None]
+
+        def ring(r0, r1):
+            R = int(math.ceil(r1))
+            yy, xx = np.mgrid[-R:R + 1, -R:R + 1]
+            r = np.hypot(yy, xx)
+            k = ((r > r0) & (r <= r1)).astype(np.float32)
+            return k / max(k.sum(), 1)
+        kd, kr = ring(0.5, d / 2)[None], ring(0.6 * d, d)[None]
+        acc = {k: np.zeros((Y, X)) for k in ("xy", "xz", "yz", "yy", "zz")}
+        for a in range(0, Tb, 64):
+            x = mv[a:a + 64]
+            y = fftconvolve(x, kd, mode="same", axes=(1, 2))
+            z = fftconvolve(x, kr, mode="same", axes=(1, 2))
+            acc["xy"] += (x * y).sum(0)
+            acc["xz"] += (x * z).sum(0)
+            acc["yz"] += (y * z).sum(0)
+            acc["yy"] += (y * y).sum(0)
+            acc["zz"] += (z * z).sum(0)
+        sy, sz = np.sqrt(np.maximum(acc["yy"], 1e-12)), np.sqrt(np.maximum(acc["zz"], 1e-12))
+        sx = math.sqrt(Tb)                       # each pixel is z-scored over Tb frames
+        r_xy, r_xz, r_yz = acc["xy"] / (sx * sy), acc["xz"] / (sx * sz), acc["yz"] / (sy * sz)
+        img = (r_xy - r_xz * r_yz) / np.sqrt(np.maximum((1 - r_xz ** 2) * (1 - r_yz ** 2), 1e-6))
+        m.soma_img = np.where(v, img, 0).astype(np.float32)
+        m._soma_key = key
+        return m.soma_img
+
     def detect_rois(self, method="correlation", cell_diameter_um=None, cell_diameter_px=None, threshold="auto",
                     label_file=None, grid_px=None, min_area_px=None, max_area_px=None, images=None):
         method = str(method or "correlation").lower()
@@ -1238,23 +1293,43 @@ class CalciumSession:
         thr_used = None
         m._elongated = set()
         if method in ("correlation", "mean"):
-            # the image (correlation or mean) lightly smoothed (S) minus its local background, a Gaussian blur of one
-            # cell diameter (B): cells are blobs that stand out from their surroundings, whatever the broad level
-            # (neuropil correlation, uneven loading); seeds are local maxima of S - B above median + k robust SD
-            score = (m.corr_img if method == "correlation" else m.mean_img).astype(float)
-            fill = float(np.median(score[v])) if v.any() else 0.0
-            score = np.where(v, score, fill)
-            S = ndi.gaussian_filter(score, max(0.6, d / 10))
-            Bg = ndi.gaussian_filter(score, d)
+            auto = str(threshold).lower() in ("auto", "", "none")
+            if method == "correlation":
+                # activity at the scale of a cell body: the soma-scale partial correlation (_soma_contrast) through
+                # a Laplacian of Gaussian matched to the diameter, in robust SD units (S); seeds are its local maxima
+                # above k. On Neurofinder 00.00's three quadrants outside the benchmark crop (1,800 frames) this found
+                # twice the annotated cells of the 8-neighbour correlation image at higher precision.
+                score = self._soma_contrast(m, d).astype(float)
+                fill = float(np.median(score[v])) if v.any() else 0.0
+                L = -ndi.gaussian_laplace(np.where(v, score, fill), d / (2 * math.sqrt(2)))
+                lv = L[v]
+                lmed, lsd = float(np.median(lv)), max(_mad_sd(lv), 1e-12)
+                S = (L - lmed) / lsd
+                Bg = np.zeros_like(S)
+                k = 3.5 if auto else float(threshold)
+                on = "soma-scale partial correlation (pixel with its disk, the surrounding ring taken out), Laplacian of Gaussian"
+                min_dist = 0.5 * d
+            else:
+                # the mean image lightly smoothed (S) minus its local background, a Gaussian blur of one cell
+                # diameter (B): cells are blobs that stand out from their surroundings, whatever the broad level
+                # (uneven loading); seeds are local maxima of S - B above median + k robust SD
+                score = m.mean_img.astype(float)
+                fill = float(np.median(score[v])) if v.any() else 0.0
+                score = np.where(v, score, fill)
+                S = ndi.gaussian_filter(score, max(0.6, d / 10))
+                Bg = ndi.gaussian_filter(score, d)
+                k = 3.0 if auto else float(threshold)
+                on = "mean image minus its local background (Gaussian, one cell diameter)"
+                min_dist = 0.4 * d
             D = S - Bg
             vals = D[v]
             med, sd = float(np.median(vals)), max(_mad_sd(vals), 1e-9)
-            k = 3.0 if str(threshold).lower() in ("auto", "", "none") else float(threshold)
             thr = med + k * sd
             thr_used = {"k_robust_sd": k, "level": round(thr, 5), "median": round(med, 5), "robust_sd": round(sd, 6),
-                        "on": f"{method} image minus its local background (Gaussian, one cell diameter)"}
+                        "on": on}
+            cut = SOMA_CUT if method == "correlation" else 0.5
             Dm = np.where(v, D, med)
-            pk = peak_local_max(Dm, min_distance=max(2, int(round(0.4 * d))), threshold_abs=thr,
+            pk = peak_local_max(Dm, min_distance=max(2, int(round(min_dist))), threshold_abs=thr,
                                 labels=v.astype(int), exclude_border=False)
             markers = np.zeros((Y, X), np.int32)
             for i, (yy, xx) in enumerate(pk, 1):
@@ -1272,8 +1347,8 @@ class CalciumSession:
                 reg = ws == i
                 if not reg.any():
                     continue
-                peak, base = float(S[py, px]), float(Bg[py, px])        # each ROI cut at its own half-maximum
-                half = reg & (Sm > base + 0.5 * (peak - base))
+                peak, base = float(S[py, px]), float(Bg[py, px])        # each ROI cut at its own level (half-maximum;
+                half = reg & (Sm > base + cut * (peak - base))           # lower on the smooth soma-scale score)
                 keep = half & ((yy - py) ** 2 + (xx - px) ** 2 <= rad ** 2)
                 cc, nc = ndi.label(keep)
                 if nc == 0 or cc[py, px] == 0:
@@ -1286,7 +1361,9 @@ class CalciumSession:
                 lab[keep & (lab == 0)] = k2
                 # a seed on an elongated structure (a dendrite or vessel cut to soma size by the radius limit): its
                 # own half-maximum region before the cut is much larger and long and thin
-                hc, _ = ndi.label(half)
+                # (on the soma-scale score the region is not limited to the seed's watershed basin: neighbouring seeds
+                # on one vessel split it into soma-sized basins)
+                hc, _ = ndi.label((Sm > base + cut * (peak - base)) & v if method == "correlation" else half)
                 if hc[py, px]:
                     full = hc == hc[py, px]
                     rp = regionprops(full.astype(np.uint8))[0]
@@ -1649,6 +1726,9 @@ class CalciumSession:
             self._drop("calcium.saturated_rois", [m.name])
         self._bleach(m)
         self._focus(m)
+        if baseline == "rolling" and m.frame_rate_hz:
+            self._num(f"{self._P(m)}/baseline_window_s", round(w / m.frame_rate_hz, 2), "s",
+                      f"rolling baseline window of {m.name}", "calcium_traces")
         res = {"movie": m.name, "rois": N, "rois_used": int(used.sum()), "removed": len(m.removed),
                "mode": mode, "neuropil_r": r if mode == "neuropil" else None, "baseline": baseline,
                "baseline_window_frames": w if baseline == "rolling" else None, "baseline_percentile": q,

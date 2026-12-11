@@ -121,10 +121,12 @@ def calcium_motion_correct(ws, images=None, reference_frames=None, max_shift_px=
                       max_shift_px=max_shift_px), ["movie", "max_shift_px", "n_residual_motion_frames"])
 
 
-@tool("Find regions of interest (cells) in the movies. method 'correlation' (default; active cells): seeds on the local "
-      "correlation image (each pixel's correlation with its neighbours), watershed, each ROI cut at its own "
-      "half-maximum within 0.75 cell diameters, size filter 0.25-2.5 x a disk of the diameter; 'mean': the same on the "
-      "mean image (dye-loaded or silent cells); 'labels': the scientist's label image or ImageJ ROI set (label_file); "
+@tool("Find regions of interest (cells) in the movies. method 'correlation' (default; active cells): seeds where a "
+      "soma-sized disk's pixels share activity beyond what the surrounding neuropil carries (each pixel's partial "
+      "correlation with its disk, the ring around taken out; a Laplacian of Gaussian matched to the diameter, peaks "
+      "above 3.5 robust SD), watershed, each ROI cut at 0.3 of its peak within 0.75 cell diameters, size filter "
+      "0.25-2.5 x a disk of the diameter; 'mean': local blobs on the mean image, cut at half-maximum (dye-loaded or "
+      "silent cells); 'labels': the scientist's label image or ImageJ ROI set (label_file); "
       "'grid' (grid_px tiles) or 'whole_field' for cultures with synchronous activity. Give the soma diameter "
       "(cell_diameter_um with a pixel size, else cell_diameter_px). Each ROI gets shape measures and flags (small, "
       "large, elongated, irregular, no_soma_in_mean_image). Findings: ROIs that are not cells (remove them with "
