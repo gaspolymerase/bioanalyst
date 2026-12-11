@@ -112,6 +112,16 @@ def sign_in(provider):
 
 
 # ------------------------------------------------------------------ the agent loop on a CLI
+CLI_SYSTEM = ("You are the model behind BioAnalyst's analysis agent. Each request holds the agent's tools and the "
+              "conversation so far. You call tools by listing them in the tool_calls array of your JSON reply: BioAnalyst "
+              "runs each one and sends you its result in the next request. That is the only way to run them here (there "
+              "is no native tool calling and no tool syntax in text). Reply with the JSON object only.")
+# the reply's shape, enforced by the CLI (--json-schema): content and tool_calls, each call a name and its arguments
+CLI_SCHEMA = json.dumps({"type": "object", "properties": {
+    "content": {"type": "string"},
+    "tool_calls": {"type": "array", "items": {"type": "object", "properties": {
+        "name": {"type": "string"}, "arguments": {"type": "object"}}, "required": ["name", "arguments"]}}},
+    "required": ["content", "tool_calls"]})
 ENVELOPE = """You are the model behind a tool-using agent. Reply with ONE JSON object and nothing else:
 {"content": "<short text for the scientist, may be empty>", "tool_calls": [{"name": "<tool>", "arguments": {...}}]}
 Use only the tools listed. Call at least one tool unless you have nothing left to do.
@@ -125,9 +135,15 @@ CONVERSATION (system, user, assistant and tool messages in order):
 
 
 def _prompt(messages, tools):
-    tl = "\n".join(f"- {t['function']['name']}: {t['function'].get('description', '')[:400]} "
-                   f"params={json.dumps(t['function'].get('parameters', {}).get('properties', {}))[:600]}"
-                   for t in tools or [])
+    # every tool in full: its whole description and parameter schema (the required ones named). Cutting them short
+    # (400 and 600 characters, before 2026-12-11) hid options and rules from the model, which then failed in ways that
+    # looked like the tools' fault.
+    def one(t):
+        f = t["function"]
+        ps = f.get("parameters") or {}
+        return (f"- {f['name']}: {f.get('description', '')}\n  parameters: {json.dumps(ps.get('properties', {}))}"
+                + (f"\n  required: {json.dumps(ps.get('required'))}" if ps.get("required") else ""))
+    tl = "\n".join(one(t) for t in tools or [])
     ms = []
     for m in messages:
         c = m.get("content") or ""
@@ -154,22 +170,44 @@ def parse_envelope(text):
 class CLIChatClient:
     """chat.completions.create(model, messages, tools, ...) answered by the claude or codex CLI."""
 
-    def __init__(self, provider, timeout_s=600, runner=None):
+    def __init__(self, provider, timeout_s=600, runner=None, effort=None):
         if provider not in ("claude", "codex"):
             raise ValueError(provider)
         self.provider, self.timeout_s = provider, timeout_s
+        self.effort = effort or os.environ.get("BENCHANALYST_EFFORT") or None
+        self.model = None
+        self.structured = True               # the reply's shape enforced by the CLI (claude only)
         self.runner = runner or self._run_cli
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
         self.models = SimpleNamespace(list=lambda: SimpleNamespace(data=[SimpleNamespace(id=provider)]))
 
+    def claude_command(self):
+        """`claude -p` as a plain model call: its own agent prompt replaced by the envelope's rule, no built-in tools
+        (it must not run commands on this computer), no MCP servers, no settings (so no hooks), no saved session; the
+        model named in the agent's config (claude-opus-5-5, claude-sonnet-5-5, ...) and an effort when given."""
+        cmd = [shutil.which("claude") or "claude", "-p", "--output-format", "json", "--setting-sources", "",
+               "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--system-prompt", CLI_SYSTEM]
+        if self.model and str(self.model).startswith("claude"):
+            cmd += ["--model", str(self.model)]
+        if self.effort:
+            cmd += ["--effort", str(self.effort)]
+        if self.structured:
+            cmd += ["--json-schema", CLI_SCHEMA]
+        return cmd
+
     def _run_cli(self, prompt):
         if self.provider == "claude":
-            p = subprocess.run([shutil.which("claude") or "claude", "-p", "--output-format", "json"], input=prompt,
-                               capture_output=True, text=True, timeout=self.timeout_s)
+            p = subprocess.run(self.claude_command(), input=prompt, capture_output=True, text=True,
+                               timeout=self.timeout_s, cwd=tempfile.gettempdir())
+            if p.returncode != 0 and not p.stdout.strip():
+                raise RuntimeError(f"claude -p failed ({p.returncode}): {p.stderr.strip()[:300]}")
             try:
-                return json.loads(p.stdout).get("result") or ""
+                out = json.loads(p.stdout)
             except json.JSONDecodeError:
                 return p.stdout
+            if isinstance(out.get("structured_output"), dict):      # --json-schema: the envelope itself
+                return json.dumps(out["structured_output"])
+            return out.get("result") or ""
         fd, last = tempfile.mkstemp(suffix=".txt")
         os.close(fd)
         try:
@@ -182,6 +220,8 @@ class CLIChatClient:
             os.unlink(last)
 
     def create(self, model=None, messages=(), tools=None, **kw):
+        if model:
+            self.model = model
         text = self.runner(_prompt(messages, tools))
         env = parse_envelope(text) if tools else {"content": text, "tool_calls": []}
         calls = [SimpleNamespace(id=f"cli{time.monotonic_ns()}_{i}", type="function",

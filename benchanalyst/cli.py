@@ -29,6 +29,9 @@ def main(argv=None):
     a.add_argument("--out", required=True)
     a.add_argument("--base-url")
     a.add_argument("--model")
+    a.add_argument("--provider", choices=("local", "claude", "codex"),
+                   help="the model's provider (providers.py): local endpoint, or the claude / codex CLI on this computer "
+                        "(lab data leaves it); with claude, --model names it, e.g. claude-opus-5-5 or claude-sonnet-5-5")
     a.add_argument("--max-turns", type=int)
     a.add_argument("--allow-remote", action="store_true",
                    help="permit a model endpoint outside this machine/network")
@@ -104,6 +107,8 @@ def main(argv=None):
             cfg.model = args.model
         if args.max_turns:
             cfg.max_turns = args.max_turns
+        if args.provider:
+            cfg.provider = args.provider
         cfg.allow_remote = args.allow_remote
         meta = agent.analyze(args.data, args.out, cfg)
         from . import environment as env_mod
