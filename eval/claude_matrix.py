@@ -30,6 +30,10 @@ OUT = Path(os.environ.get("CLAUDE_MATRIX_OUT", ROOT / "eval/results/claude-matri
 TASKS = [("public", "qpcr_livak2001"), ("public", "multiplex_drlumi"), ("public", "proteomics_hye"),
          ("public", "bulkrna_pasilla"), ("public", "calcium_neurofinder"), ("flow", "hsct"), ("elisa", "plate_03"),
          ("scrna", "r3_tonsil"), ("scrna", "r3_lung_tip_organoid"), ("scrna", "r3_prostate")]
+# development sets for scRNA changes (round 2, seen; PROTOCOL.md): run only when named with --tasks
+DEV = [("scrna", t) for t in ("r2_airway", "r2_crc_epithelial", "r2_eye_nonneuronal", "r2_forebrain_organoid",
+                              "r2_heart_infarct", "r2_kidney_normal", "r2_medulla_sensory", "r2_muscle_vascular",
+                              "r2_retina_adult", "r2_tendon_hamstring")]
 QWEN4 = {"qpcr_livak2001": 1.0, "multiplex_drlumi": 0.378, "proteomics_hye": 0.642, "bulkrna_pasilla": 0.659,
          "calcium_neurofinder": 0.222, "hsct": 0.756, "plate_03": 0.325, "r3_tonsil": 0.184,
          "r3_lung_tip_organoid": 0.214, "r3_prostate": 0.339}
@@ -94,7 +98,8 @@ def main():
     a = ap.parse_args()
     if a.cmd == "table":
         return table(a.tag)
-    todo = [(m, s, tk) for m in a.models for s, tk in TASKS if not a.tasks or tk in a.tasks]
+    todo = [(m, s, tk) for m in a.models for s, tk in TASKS + DEV
+            if (tk in a.tasks if a.tasks else (s, tk) in TASKS)]
     (OUT / a.tag).mkdir(parents=True, exist_ok=True)
     with cf.ThreadPoolExecutor(a.parallel) as ex:
         list(ex.map(lambda x: run_one(x[0], x[1], x[2], a.tag, a.effort), todo))
