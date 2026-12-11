@@ -23,6 +23,23 @@ from urllib.parse import urlparse
 
 from . import tools as T
 
+# scRNA naming: the local model takes the reference's suggestions (tuned on rounds 1-2 with Qwen); a frontier
+# caller (claude, codex) knows cell types and states the curated panels do not hold, so it names from the markers
+SCRNA_NAMING_REFERENCE = ("then scrna_annotate(accept_suggested=true), with mapping only for clusters\n"
+                          "  whose markers clearly say otherwise")
+SCRNA_NAMING_FRONTIER = (
+    "then name each cluster yourself from its markers: the suggestion comes\n"
+    "  from curated panels of common, mostly adult cell types and is one piece of evidence. Keep it where the markers\n"
+    "  fit; where the tissue holds types or states the panels lack (developing tissue and organoids, progenitor,\n"
+    "  maturation or activation states within a lineage, tissue-specific or rare types), give the precise standard\n"
+    "  (Cell Ontology) name in scrna_annotate's mapping, one per state, rather than a broad name that covers several;\n"
+    "  pass accept_suggested=true with mapping for the clusters you rename")
+
+
+def scrna_naming(provider):
+    return SCRNA_NAMING_FRONTIER if provider in ("claude", "codex") else SCRNA_NAMING_REFERENCE
+
+
 SYSTEM_PROMPT = """\
 You are BenchAnalyst, analyzing a wet-lab experiment's raw data files for a scientist.
 You cannot run code. You work only through the tools: they load the files, compute every
@@ -58,8 +75,7 @@ Rules:
   metadata alone (ask_user if it matters).
 - scRNA-seq: look at per-sample QC (scrna_qc_summary) before filtering; name clusters from
   their markers: scrna_markers suggests a cell type per cluster from canonical markers; split the clusters it
-  calls mixed (scrna_subcluster), then scrna_annotate(accept_suggested=true), with mapping only for clusters
-  whose markers clearly say otherwise (scrna_subtypes shows the subtype panel scores; scrna_celltypist adds
+  calls mixed (scrna_subcluster), {scrna_naming} (scrna_subtypes shows the subtype panel scores; scrna_celltypist adds
   CellTypist's vote as evidence, never as the label); in tumour samples, clusters whose cells carry a clear
   copy-number change are suggested as 'malignant cell' (scrna_cnv shows the changed arms and a heatmap): keep one
   'malignant cell' name for them rather than normal epithelial names; samples (donors, animals) are the replicates for differential expression
@@ -148,6 +164,7 @@ The report should cover: what was done (gating strategy or curve fit, with thres
 the requested results per sample, data-quality concerns, and what the numbers can and
 cannot support.
 """
+SYSTEM_PROMPT = SYSTEM_PROMPT.replace("{scrna_naming}", SCRNA_NAMING_REFERENCE)
 
 USER_TEMPLATE = """\
 The data directory holds these files: {files}
@@ -736,7 +753,7 @@ class Agent:
         from . import environment as env_mod
         pin_stop = env_mod.handle_pins(ws, interactive=cfg.interactive)
         from .settings import prompt_section
-        system = SYSTEM_PROMPT + prompt_section(ws.settings)
+        system = SYSTEM_PROMPT.replace(SCRNA_NAMING_REFERENCE, scrna_naming(cfg.provider)) + prompt_section(ws.settings)
         if cfg.interactive:
             off = " (the scientist turned this off in settings: skip it)"
             system += INTERACTIVE_NOTE.format(

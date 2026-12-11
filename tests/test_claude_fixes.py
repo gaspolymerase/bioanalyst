@@ -156,3 +156,13 @@ def test_bulk_de_without_a_method_uses_the_counts_model_for_small_groups(tmp_pat
     assert res["method"].startswith("negative-binomial GLM") and s.ops[-1]["method"] == "nb_glm"
     res = s.de("condition", "treated - control", conditions=cond, fdr=0.1, method="voom")
     assert res["method"].startswith("limma-voom") and s.ops[-1]["method"] == "voom"
+
+
+# ---------------------------------------------------------------- scRNA naming by the calling model
+def test_frontier_callers_name_scrna_clusters_from_markers():
+    from benchanalyst import agent as A
+    assert A.SYSTEM_PROMPT.count(A.SCRNA_NAMING_REFERENCE) == 1 and "{scrna_naming}" not in A.SYSTEM_PROMPT
+    assert A.scrna_naming("local") == A.SCRNA_NAMING_REFERENCE
+    for p in ("claude", "codex"):
+        s = A.SYSTEM_PROMPT.replace(A.SCRNA_NAMING_REFERENCE, A.scrna_naming(p))
+        assert "name each cluster yourself from its markers" in s and "only for clusters" not in s
