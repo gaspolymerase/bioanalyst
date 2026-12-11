@@ -154,7 +154,9 @@ def prot_genesets(ws, gmt, de=None, method="gsea", direction=None, fdr=0.05, min
                 max_size=max_size, resolve=ws.data_path)
 
 
-@tool("Write a proteomics table to a CSV: what='de' (one row per protein: label, log2fc, se, ci_low, ci_high, t, p, fdr, "
+@tool("Write a proteomics table to a CSV: what='de' (one row per protein group: feature (its majority protein IDs), "
+      "protein_ids (the table's Protein IDs: every protein of the group; the column to give when a sheet asks for the "
+      "protein IDs), label (the gene name, else the first ID: for reading, not an identifier), log2fc, se, ci_low, ci_high, t, p, fdr, "
       "observed values per group, single_peptide, imputation columns when imputed), 'proteins' (annotation and kept "
       "flag), 'intensities' (log2, imputed when imputation was chosen), 'qc', 'missingness', 'gsea', 'ora'. columns "
       "picks and renames: {output column: table column} or a list.",

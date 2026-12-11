@@ -780,6 +780,36 @@ def read_standards_table(path):
     return out
 
 
+def decimal_slips(df):
+    """Standards whose expected concentration in the export is off by a power of ten from the rest of their analyte's
+    dilution series (a lost decimal point: drLumi's xPONENT export reads 215625 for 215.625 pg/mL in several standards
+    of several analytes). Per analyte, log10(expected) is a straight line in the standard's number (Standard1, 2, ...);
+    the line is fitted robustly (median slope of neighbours, median offset), and a standard 1-4 decades off it, within
+    0.12 decade, is a slip. Returns {(analyte, label): (as read, corrected)}."""
+    out = {}
+    st = df[(df["kind"] == "standard") & np.isfinite(df["expected"]) & (df["expected"] > 0)]
+    for a, g in st.groupby("analyte"):
+        lab = {}
+        for label, e in zip(g["sample"], g["expected"]):
+            m = re.search(r"(\d+)\s*$", str(label))
+            if m:
+                lab.setdefault(str(label), (int(m.group(1)), float(e)))
+        if len(lab) < 5:
+            continue
+        items = sorted(lab.items(), key=lambda kv: kv[1][0])
+        idx = np.array([v[0] for _, v in items], float)
+        y = np.log10([v[1] for _, v in items])
+        if len(set(idx)) != len(idx):
+            continue
+        b = float(np.median(np.diff(y) / np.diff(idx)))
+        a0 = float(np.median(y - b * idx))
+        for (label, (_i, e)), ri in zip(items, y - (a0 + b * idx)):
+            k = int(round(ri))
+            if 1 <= abs(k) <= 4 and abs(ri - k) < 0.12:
+                out[(a, label)] = (e, e / 10 ** k)
+    return out
+
+
 def serial_standards(serial):
     """{"top": 10000 or {analyte: top}, "factor": 4, "levels": ["S1", "S2", ...] from the highest}: the expected
     concentrations of a serial dilution. Returns {label: conc} or {analyte: {label: conc}}."""
@@ -894,6 +924,19 @@ class MultiplexSession:
             df = p.df
             if lay_map and p.fmt != "legendplex":
                 df["sample"] = [lay_map.get(w, s) for w, s in zip(df["well"], df["sample"])]
+            if serial and not isinstance(serial.get("top"), dict):
+                # one series for every analyte: refused when the file has its own, different ones (it would give
+                # every analyte the first analyte's concentrations; the Qwen4 and Claude runs, eval/claude_matrix.py)
+                first = (list(serial.get("levels") or []) or [None])[0]
+                tops = {a: e for a, smp, e in zip(df["analyte"], df["sample"], df["expected"])
+                        if str(smp) == str(first) and np.isfinite(e) and e > 0}
+                if len({round(v, 6) for v in tops.values()}) > 1:
+                    ex = ", ".join(f"{a} {_r(v)}" for a, v in list(tops.items())[:4])
+                    raise MultiplexError(
+                        f"{p.name} has its own expected concentrations for each analyte ({first}: {ex}, ...); one "
+                        "serial top would give every analyte the same series. Leave serial out: the file's values are "
+                        "used, and a standard whose value lost its decimal point is corrected per analyte and "
+                        "reported. Or give top per analyte ({analyte: top}).")
             if exp_tab:
                 df["expected"] = [self._expected(exp_tab, a, s, e) for a, s, e in
                                   zip(df["analyte"], df["sample"], df["expected"])]
@@ -908,6 +951,13 @@ class MultiplexSession:
                 else:
                     kinds.append(classify(s))     # a 'standard' label without a value is left out of the fit
             df["kind"] = kinds
+            # the file's own expected concentrations: a standard off its series by a power of ten is corrected
+            p.decimal_fixes = []
+            if not (exp_tab or standards_file):
+                for (a, label), (was, now) in sorted(decimal_slips(df).items()):
+                    m = (df["analyte"] == a) & (df["sample"].astype(str) == label) & (df["kind"] == "standard")
+                    df.loc[m, "expected"] = now
+                    p.decimal_fixes.append({"analyte": a, "standard": label, "as_read": _r(was), "corrected": _r(now)})
             # dilution: the call's value replaces the file's
             fdil = df["dilution"].copy()
             if dilutions or dilution is not None:
@@ -1338,6 +1388,15 @@ class MultiplexSession:
                 return
             fs[key] = Finding(code, sev, msg, [analyte] if analyte else [], ev)
         multi = len(self.plates) > 1
+        for pn, p in self.plates.items():
+            fixes = getattr(p, "decimal_fixes", None) or []
+            if fixes:
+                add("multiplex.standard_decimal", "warn", None,
+                    f"{len(fixes)} standard concentration(s) in {pn} were off their analyte's dilution series by a "
+                    "power of ten (a lost decimal point in the export) and were corrected: "
+                    + "; ".join(f"{x['analyte']} {x['standard']} {x['as_read']} -> {x['corrected']}" for x in fixes[:12])
+                    + ("; ..." if len(fixes) > 12 else "") + ". Say so in the report.",
+                    {"plates": [pn], "fixes": fixes})
         for pn, p in self.plates.items():
             where = f" on {pn}" if multi else ""
             df = p.df[~p.df.well.isin(self._wells_out(pn))]

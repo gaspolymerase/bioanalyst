@@ -141,6 +141,8 @@ def read_protein_table(path, fmt=None, quantity=None):
         cont = _flag(df["Potential contaminant"]) if "Potential contaminant" in df else (
             _flag(df["Contaminant"]) if "Contaminant" in df else ids.astype(str).str.contains(CONTAM))
         ann = pd.DataFrame({"protein_ids": ids.astype(str), "gene": gene.replace("nan", ""),
+                            # the group's every protein, as the table's Protein IDs column (sheets ask for it by name)
+                            "all_protein_ids": (df["Protein IDs"] if "Protein IDs" in df else ids).astype(str),
                             "description": df["Protein names"].astype(str) if "Protein names" in df else "",
                             "peptides": pd.to_numeric(df.get("Razor + unique peptides", df.get("Peptides")),
                                                       errors="coerce"),
@@ -273,6 +275,8 @@ def read_protein_table(path, fmt=None, quantity=None):
     ann = ann.reset_index(drop=True)
     ann["gene"] = ann["gene"].fillna("").astype(str).str.split(";").str[0]
     ann["label"] = [g if g else str(i).split(";")[0] for g, i in zip(ann["gene"], ann["protein_ids"])]
+    if "all_protein_ids" not in ann:
+        ann["all_protein_ids"] = ann["protein_ids"]
     text = [" ".join(str(x) for x in row if isinstance(x, str)) for row in zip(
         ann["protein_ids"], ann["description"], ann.get("names", pd.Series("", index=ann.index)))]
     ann["species"] = [_species(t, o) for t, o in zip(text, ann.get("organism", pd.Series("", index=ann.index)))]
@@ -822,7 +826,9 @@ class ProtSession:
             res.loc[~enough, ["log2fc", "se", "ci_low", "ci_high", "t", "p"]] = np.nan
             res["fdr"] = ode.bh(res["p"].to_numpy())
             res.insert(0, "feature", feats)
-            res.insert(1, "label", labels)
+            res.insert(1, "protein_ids", self.annot.loc[Yobs.index, "all_protein_ids"].to_numpy()
+                       if "all_protein_ids" in self.annot else feats)
+            res.insert(2, "label", labels)
             res[f"n_obs_{b}"], res[f"n_obs_{a}"] = nb_obs, na_obs
             pep = self.annot.loc[Yobs.index, "peptides"].to_numpy()
             res["single_peptide"] = pep == 1
