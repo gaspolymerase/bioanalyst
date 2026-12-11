@@ -101,25 +101,29 @@ a task the strong model solves was the model's problem; a task it still fails is
    Better on 5, worse on 2 (by 0.013 at most), equal on 3. The run-to-run SD per set was about 0.02 in round 3,
    so this is a small gain, kept because the development ARI did not drop (the plan's rule).
 
-## After (all fixes, `claude-fixes` at 72cda89; one run per task)
+## After (all fixes, `claude-fixes` at 72cda89 plus the provider's limit check; one run per task)
 
 | task | Qwen4 | Sonnet before | Sonnet after | Opus before | Opus after |
 |---|---|---|---|---|---|
 | qPCR Livak 2001 | 1.0 | 0.993 | 0.993 | – | 0.993 |
 | Multiplex drLumi | 0.378 | 0.126 | **0.867** | 0.126 | **0.867** |
-| Proteomics HYE | 0.642 | 0 (failed) | **0.968** | 0.968 | not run* |
-| Bulk RNA-seq pasilla | 0.659 | 0.659 | **0.734** | 0.659 | not run* |
-| Calcium Neurofinder | 0.222 | 0.101 | **0.333** | 0.222 | not run* |
-| scRNA r3 prostate | 0.339 | 0.804 | 0.850 | 0.850 | not run* |
-| scRNA r3 tonsil | 0.184 | 0.280 | 0.280 | 0.288 | not run* |
-| scRNA r3 lung tip organoid | 0.214 | 0.059 | 0.059 | 0.072 | not run* |
+| Proteomics HYE | 0.642 | 0 (failed) | **0.968** | 0.968 | 0.968 |
+| Bulk RNA-seq pasilla | 0.659 | 0.659 | **0.734** | 0.659 | **0.734** |
+| Calcium Neurofinder | 0.222 | 0.101 | **0.333** | 0.222 | **0.333** |
+| scRNA r3 prostate | 0.339 | 0.804 | 0.850 | 0.850 | 0.763 |
+| scRNA r3 tonsil | 0.184 | 0.280 | 0.280 | 0.288 | **0.570** |
+| scRNA r3 lung tip organoid | 0.214 | 0.059 | 0.059 | 0.072 | 0.026 |
 
-\* The Claude CLI's 5-hour usage limit was reached partway through: the CLI answered "You've hit your 5-hour
-limit" as if it were the model's reply, and those runs ended with no tool call (infrastructure, not scored).
-
-- **Bulk RNA-seq** 0.734: Sonnet now calls 1,353 genes with library type in the model (DESeq2: 1,343). The rest of
+- **Bulk RNA-seq** 0.734 with both models: 1,353 genes with library type in the model (DESeq2: 1,343). The rest of
   the gap is the scorer's `~ condition` target (above).
-- **Calcium** 0.333: recall at 5 px; the benchmark quadrant's ROIs are now mostly cell-sized and unflagged.
-- **scRNA round 3:** unchanged for Sonnet. Even with the new rule it kept the panels' broad names ("type II
-  pneumocyte" for 15,237 organoid cells, one "B cell" for 21,791 tonsil cells), mapping only a few clusters. The
-  rule helped a little on round 2; the round-3 problem (states the panels do not hold) is still open.
+- **Calcium** 0.333 with both: 33 of 99 annotated cells within 5 px, precision 0.62.
+- **scRNA round 3** (seen; not used to fit anything): with the new naming rule Opus named the tonsil's states
+  (germinal-centre B 11,138, T follicular helper 2,840, memory B 1,065) and doubled its score; Sonnet still kept
+  one "B cell". On the lung organoid both kept the panels' "type II pneumocyte" (15,000-16,600 cells), so that
+  failure is still open. Prostate moved within run-to-run noise. One run each.
+- **The first Opus attempt** at six of these tasks hit the Claude CLI's 5-hour limit, and the CLI's limit message
+  was read as the model's reply. The provider now raises `CLIUsageLimit` instead; the void runs are kept apart
+  (`after-limit-void`) and were rerun after the reset.
+- **Cost:** one Opus run took about 2.5% of the plan's 5-hour window for a short task (bulk, calcium) and 6-12% for
+  an scRNA set; the six reruns took the window from 7% to 40%. Most input is the 137 tool descriptions (~44k
+  tokens) resent on every call.
