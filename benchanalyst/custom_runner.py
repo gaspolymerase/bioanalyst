@@ -445,11 +445,20 @@ def main(argv):
 
     in_dir = spec["in_dir"]
     inputs = {name: Path(in_dir) / fname for name, fname in (spec.get("inputs") or {}).items()}
+    shown = sorted(inputs)
+    # a stored table comes in as <id with / as __>.csv: the step may also read it by the name it was given as an input
+    # (table:qpcr/replicates) or by its artifact ID (qpcr/replicates)
+    for name in list(inputs):
+        if name.endswith(".csv") and "__" in name:
+            aid = name[:-4].replace("__", "/")
+            inputs.setdefault(f"table:{aid}", inputs[name])
+            inputs.setdefault(aid, inputs[name])
 
     def read_table(name, **kw):
-        """An input as a DataFrame: CSV, TSV/TXT or Excel, by its name in `inputs`."""
+        """An input as a DataFrame: CSV, TSV/TXT or Excel, by its name in `inputs` (a stored table also by
+        table:<id> or <id>)."""
         if name not in inputs:
-            raise KeyError(f"no input {name!r}; inputs are {sorted(inputs)}")
+            raise KeyError(f"no input {name!r}; inputs are {shown} (a stored table also as table:<id> or <id>)")
         p = inputs[name]
         suf = p.suffix.lower()
         if suf in (".xlsx", ".xlsm", ".xls"):

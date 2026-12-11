@@ -600,6 +600,8 @@ def resolve_inputs(ws, inputs):
         if not s:
             continue
         aid = s[6:] if s.startswith("table:") else s
+        if aid.endswith(".csv") and "__" in aid and _table_file(ws.store, aid[:-4].replace("__", "/")) is not None:
+            aid = aid[:-4].replace("__", "/")          # a stored table by the file name the step reads it as
         tf = _table_file(ws.store, aid) if "/" in aid or s.startswith("table:") else None
         if tf is not None and tf.is_file():
             name = aid.replace("/", "__") + ".csv"
@@ -614,7 +616,8 @@ def resolve_inputs(ws, inputs):
             p = ws.out_dir / Path(s).name
             if not (p.is_file() and Path(s).name in ws.outputs):
                 raise ToolError(f"no input {s!r}: give data files by name ({', '.join(ws.file_names()[:12])}), "
-                                "or stored tables by artifact ID (table:<id>)") from None
+                                "or stored tables by artifact ID (table:<id>; the code reads it as "
+                                "read_table('table:<id>'))") from None
             src = "output"
         if p.is_dir():
             raise ToolError(f"{s} is a folder; name the files")

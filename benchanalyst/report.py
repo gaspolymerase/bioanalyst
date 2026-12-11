@@ -63,6 +63,31 @@ def numbers_in(text):
     return {norm_num(m.group(0)) for m in LOOSE_NUM_RE.finditer(text or "")}
 
 
+# Conventional method constants a report states as such, not results: accepted only in their own context, so an
+# invented number elsewhere is still refused. (A strong calling model writes "the 95% CI" or "within 90-110%" as a
+# matter of course, and was refused for it: Claude-called runs, 2026-12-11.)
+_CI_AFTER = re.compile(r"^\s*%?\s*(CI|confidence|credible|prediction)\b", re.I)
+_THRESH_BEFORE = re.compile(r"(\bp|α|alpha|FDR|\bq|padj|adj(?:usted)?\.?\s*p|significance(?: level)?)\s*(?:value)?\s*"
+                            r"(?:<|≤|<=|=|of|at)\s*$", re.I)
+_R2_BEFORE = re.compile(r"R\s*(?:²|\^?2)\s*(?:>|≥|>=|of at least|at least)\s*$", re.I)
+_EFF_RANGE = re.compile(r"\b90\s*(?:%\s*)?(?:–|-|to)\s*110\s*%", re.I)
+
+
+def method_constant(v, before, after, raw=None):
+    """v (a number in the report) is a stated method constant: a confidence level, a significance threshold, an R²
+    acceptance cut-off, or the 90-110% qPCR efficiency range."""
+    if v in (80, 90, 95, 99, 99.9) and _CI_AFTER.match(after):
+        return True
+    if v in (0.1, 0.05, 0.01, 0.001, 0.25) and _THRESH_BEFORE.search(before):
+        return True
+    if v in (0.95, 0.98, 0.99) and _R2_BEFORE.search(before):
+        return True
+    if v in (90, 110) and _EFF_RANGE.search(before[-12:] + (raw or str(int(v))) + after[:6]) and \
+            re.search(r"efficien", before + after, re.I):
+        return True
+    return False
+
+
 def check(text, store: ArtifactStore, sheet_text="", seen=()):
     """Return a dict: cited ids, missing ids, unsupported numbers, matched hand-written numbers, and `custom`: the
     custom-step artifacts the report uses (accepted like any stored value, and tagged).
@@ -87,6 +112,8 @@ def check(text, store: ArtifactStore, sheet_text="", seen=()):
         if float(v).is_integer() and 0 <= v <= SMALL_COUNT and not m.group(2):
             continue
         if v in sheet_nums:
+            continue
+        if method_constant(v, bare[max(0, m.start() - 40): m.start()], bare[m.end(): m.end() + 30], raw):
             continue
         hit = _match(v, m.group(1), values)
         if hit:
