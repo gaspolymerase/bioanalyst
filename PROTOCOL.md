@@ -822,4 +822,6 @@ on held-out flow data".
   - **Web search (Claude caller, off unless asked):** `AgentConfig.web_search` / `analyze --web-search` /
     `claude_matrix.py run --web` give `claude -p` its WebSearch and WebFetch tools; each search and page opened is
     recorded in the reply. Off by default, so batch runs and every number above are without it; runs with it are a
-    separate condition under their own tag. In the app it is on unless the scientist turns it off.
+    separate condition under their own tag. In the app it is on unless the scientist turns it off. Seen check on
+    the lung organoid (round 3, tag `web`): Sonnet 0.108 (no search), Opus 0.037 (one search, for the dataset's own
+    labels; none found); both kept "type II pneumocyte" for most cells.

@@ -168,3 +168,9 @@ dropping the reply's words about the refusal. An end-to-end airway run with the 
 normally (0.487; it did not search). Web search stays off in batch runs and the evaluation (`AgentConfig` default);
 `analyze --web-search` and `claude_matrix.py run --web` make it a separate, tagged condition.
 
+**The lung organoid with the web on** (round 3, seen; tag `web`, one run each): it does not fix the naming. Sonnet
+0.108 (0.059 without) did not search and kept "type II pneumocyte" for 14,469 cells. Opus 0.037 (0.026 without)
+searched once, for the dataset itself ("... cellxgene cell types ... Lim Rawlins"), found no published label list,
+named the clusters from their markers and kept "type II pneumocyte" for 16,368 cells. That it went looking for the
+authors' labels is why the web stays off in the evaluation.
+
