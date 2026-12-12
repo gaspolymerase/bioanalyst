@@ -462,6 +462,9 @@ class AgentConfig:
     provider: str = "local"       # local | claude | codex (providers.py); the app never stores API keys
     claude_model: str | None = None   # Claude Code's model, picked in the chat box (None: providers.DEFAULT_CLAUDE_MODEL)
     effort: str | None = None     # Claude Code's --effort (low | medium | high | xhigh | max; None: the model's default)
+    # Claude Code may search the web (WebSearch, WebFetch) for published knowledge: the chat box's globe. Off by default,
+    # so batch runs and the evaluation never look anything up
+    web_search: bool = False
     # who decides each kind of decision (whodecides.resolve): interactive web runs only. None (batch runs, the CLI,
     # the evaluation): no Decider, every call runs as the model made it, as before
     decide: dict = None

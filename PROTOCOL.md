@@ -812,3 +812,14 @@ on held-out flow data".
   - **Data used:** public tasks (development); Neurofinder 00.00's three quadrants outside the benchmark crop for
     calcium (the crop checked once at the end); round 2's ten scRNA sets for the naming rule (seen). Round 3 was
     read only to classify failures; no panel or threshold was fitted to it.
+  - **Tried and dropped (not in the branch):** a "broad label" warning for frontier callers (a label on >= 25% of
+    the cells over >= 3 clusters, with the genes that set its clusters apart), aimed at the lung organoid's 19
+    "type II pneumocyte" clusters. Round 2 with Sonnet, one run per set: mean ARI 0.756 -> 0.737; tendon 0.810 ->
+    0.606 (Sonnet split the authors' fibroblasts into tenocytes), the other nine within 0.014. A narrower version
+    (only clusters that are cycling while the rest of the label is not) was checked by script on the same runs: it
+    would fire on CRC's cycling malignant clusters (the authors keep "malignant cell"; split, 0.734 -> 0.575) and one
+    forebrain cluster (no gain), so it was not run. Round 3 was not run with either.
+  - **Web search (Claude caller, off unless asked):** `AgentConfig.web_search` / `analyze --web-search` /
+    `claude_matrix.py run --web` give `claude -p` its WebSearch and WebFetch tools; each search and page opened is
+    recorded in the reply. Off by default, so batch runs and every number above are without it; runs with it are a
+    separate condition under their own tag. In the app it is on unless the scientist turns it off.

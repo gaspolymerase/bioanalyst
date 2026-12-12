@@ -419,6 +419,7 @@ class ConfigBody(BaseModel):
     provider: str | None = None    # local | claude | codex
     claude_model: str | None = None   # the chat box's model picker (Claude Code)
     effort: str | None = None      # the chat box's effort picker: low | medium | high | xhigh | max, or "auto"
+    web_search: bool | None = None   # the chat box's globe: Claude Code may look things up online
 
 
 class TurnBody(BaseModel):
@@ -489,13 +490,14 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
             cfg.claude_model = saved["claude_model"]
         if saved.get("effort") in [e[0] for e in prov_mod.EFFORTS]:
             cfg.effort = saved["effort"]
+        cfg.web_search = bool(saved.get("web_search", True))   # in the app on unless turned off
     except (OSError, ValueError):
         pass
 
     def save_model_choice():
         try:
             model_file.write_text(json.dumps({"provider": cfg.provider, "claude_model": cfg.claude_model,
-                                              "effort": cfg.effort}))
+                                              "effort": cfg.effort, "web_search": cfg.web_search}))
         except OSError:
             pass
 
@@ -701,7 +703,7 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
     @app.get("/api/config")
     def get_config():
         return {"base_url": cfg.base_url, "model": cfg.model, "home": str(home), "provider": cfg.provider,
-                "claude_model": prov_mod.claude_model_of(cfg), "effort": cfg.effort,
+                "claude_model": prov_mod.claude_model_of(cfg), "effort": cfg.effort, "web_search": cfg.web_search,
                 "max_turns": cfg.max_turns, "context_tokens": cfg.context_tokens,
                 "reserved_ports": sorted(agent_mod.RESERVED_PORTS)}
 
@@ -725,6 +727,12 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
             with lock:
                 if eff != cfg.effort:
                     cfg.effort = eff
+                    chats.clear()
+            picked = True
+        if body.web_search is not None:
+            with lock:
+                if bool(body.web_search) != cfg.web_search:
+                    cfg.web_search = bool(body.web_search)
                     chats.clear()
             picked = True
         if body.provider is not None:

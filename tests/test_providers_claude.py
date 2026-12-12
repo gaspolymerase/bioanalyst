@@ -82,3 +82,64 @@ def test_chat_box_model_and_effort_reach_the_cli_and_stick(monkeypatch, tmp_path
     cli.runner = lambda prompt: '{"content": "", "tool_calls": []}'
     cli.create(model="qwen3.6", messages=[{"role": "user", "content": "x"}])
     assert cli.model == "claude-sonnet-5-5"                                # the request's local name never wins
+
+
+def test_web_search_only_when_turned_on_and_what_was_looked_up_is_kept(monkeypatch, tmp_path):
+    """The chat box's globe: with it on, `claude -p` gets WebSearch and WebFetch (nothing else) and stream-json, and the
+    reply carries what was searched and opened. Off by default in AgentConfig (batch runs, the evaluation), on by
+    default in the app, kept across a restart."""
+    from fastapi.testclient import TestClient
+    from benchanalyst.agent import AgentConfig
+    from benchanalyst.web import create_app
+    off = P.client_for(AgentConfig(provider="claude")).claude_command()
+    assert off[off.index("--tools") + 1] == "" and "--allowedTools" not in off
+    on = P.client_for(AgentConfig(provider="claude", web_search=True))
+    cmd = on.claude_command()
+    assert cmd[cmd.index("--tools") + 1] == "WebSearch,WebFetch"
+    assert cmd[cmd.index("--allowedTools") + 1] == "WebSearch WebFetch"
+    assert cmd[cmd.index("--output-format") + 1] == "stream-json" and "--verbose" in cmd
+    assert cmd[cmd.index("--system-prompt") + 1] == P.CLI_SYSTEM + P.CLI_WEB
+    assert not P.CLIChatClient("codex", web=True).web                     # the codex CLI is not given the web
+    stream = "\n".join(json.dumps(e) for e in [
+        {"type": "system", "subtype": "init"},
+        {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "WebSearch",
+                                                       "input": {"query": "fetal lung tip progenitor markers"}}]}},
+        {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content":
+            'Links: [{"title":"eLife","url":"https://elifesciences.org/articles/26575"},{"title":"PMC","url":"https://pmc.ncbi.nlm.nih.gov/articles/PMC5555721"}]'}]}},
+        {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t2", "name": "WebFetch",
+                                                       "input": {"url": "https://elifesciences.org/articles/26575", "prompt": "markers"}}]}},
+        {"type": "result", "subtype": "success", "is_error": False,
+         "structured_output": {"content": "Tip progenitors are SOX9+ ETV5+.", "tool_calls": []}}])
+
+    class Done:
+        returncode, stdout, stderr = 0, stream, ""
+    monkeypatch.setattr(P.subprocess, "run", lambda *a, **k: Done)
+    tool = {"type": "function", "function": {"name": "scrna_markers", "description": "d", "parameters": {}}}
+    ann = {"type": "function", "function": {"name": "scrna_annotate", "description": "d", "parameters": {}}}
+    msg = on.create(messages=[{"role": "user", "content": "markers?"}], tools=[tool]).choices[0].message
+    assert msg.content.startswith("Tip progenitors are SOX9+ ETV5+.")
+    assert 'searched "fetal lung tip progenitor markers" (https://elifesciences.org/articles/26575' in msg.content
+    assert "opened https://elifesciences.org/articles/26575." in msg.content
+    assert on.last_web[0]["links"][1] == "https://pmc.ncbi.nlm.nih.gov/articles/PMC5555721"
+    # a listed tool called natively (the CLI refuses it) still runs, and the reply's words about the refusal go
+    native = "\n".join(json.dumps(e) for e in [
+        {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t3", "name": "scrna_markers",
+                                                       "input": {"arguments": '{"n": 10}'}},
+                                                      {"type": "tool_use", "id": "t4", "name": "scrna_annotate",
+                                                       "input": {"mapping": '{"3": "tip progenitor"}', "tissue": "{lung}"}}]}},
+        {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t3",
+                                                  "content": "<tool_use_error>Error: No such tool available</tool_use_error>"}]}},
+        {"type": "result", "subtype": "success", "structured_output": {"content": "The tool was not available, so nothing ran.", "tool_calls": []}}])
+    Done.stdout = native
+    msg = on.create(messages=[{"role": "user", "content": "markers?"}], tools=[tool, ann]).choices[0].message
+    assert [(c.function.name, json.loads(c.function.arguments)) for c in msg.tool_calls] == [
+        ("scrna_markers", {"n": 10}), ("scrna_annotate", {"mapping": {"3": "tip progenitor"}, "tissue": "{lung}"})]
+    assert "not available" not in (msg.content or "")
+    monkeypatch.setattr(P.shutil, "which", lambda name: None)
+    home = tmp_path / "home"
+    c = TestClient(create_app(home, AgentConfig()))
+    assert c.get("/api/config").json()["web_search"] is True               # the app lets Claude look things up
+    assert c.put("/api/config", json={"web_search": False}).json()["web_search"] is False
+    assert TestClient(create_app(home, AgentConfig())).get("/api/config").json()["web_search"] is False
+    cl = [p for p in c.get("/api/providers").json()["providers"] if p["id"] == "claude"][0]
+    assert cl["web_search"] is False

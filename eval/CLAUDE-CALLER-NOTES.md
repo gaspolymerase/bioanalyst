@@ -127,3 +127,44 @@ a task the strong model solves was the model's problem; a task it still fails is
 - **Cost:** one Opus run took about 2.5% of the plan's 5-hour window for a short task (bulk, calcium) and 6-12% for
   an scRNA set; the six reruns took the window from 7% to 40%. Most input is the 137 tool descriptions (~44k
   tokens) resent on every call.
+
+## Tried and dropped: a warning on broad labels
+
+The lung organoid failure (both models kept "type II pneumocyte" for 19 clusters) looked like the annotate result
+showing which clusters shared a name but nothing that told them apart. The attempt (commit kept as a patch only):
+for a label on >= 25% of the cells over >= 3 clusters, list per cluster the genes that set it apart and its share
+of cycling cells, and with a frontier caller raise `scrna.broad_label` ("name the states, or keep the name and say
+why"). Round 2, Sonnet, one run per set (`scrna-dev-after` -> `scrna-dev-after2`):
+
+| set | before | after |
+|---|---|---|
+| airway | 0.482 | 0.496 |
+| tendon | 0.810 | **0.606** |
+| retina | 0.678 | 0.672 |
+| muscle | 0.846 | 0.844 |
+| the other six | | unchanged |
+| **mean** | **0.756** | **0.737** |
+
+The warning fired on all ten. Sonnet acted on it twice: airway gained a goblet cluster; on tendon it named three
+fibroblast clusters "tenocyte" from THBS4, COMP and PRELP (sound biology, but the authors call all 3,468 cells
+fibroblast). Elsewhere it kept the name and said why (forebrain's "GABAergic neuron", retina's rods).
+
+The headroom is real: giving each cluster under a broad label the authors' majority name would lift airway to 0.62
+and forebrain to 0.73. But it depends on matching each author's level of detail, which a generic nudge cannot know. A
+narrower warning (only clusters cycling while the rest of the label is not) would fire on two sets by script: CRC's
+cycling malignant clusters, which the authors keep as "malignant cell" (split: 0.734 -> 0.575), and one forebrain
+cluster (no gain). Neither version is in the branch; round 3 was not run with them.
+
+## Web search for the Claude caller
+
+The scientist can let Claude look things up online (the chat box's globe; on in the app unless turned off). The
+CLI then gets WebSearch and WebFetch and nothing else, and runs with `--output-format stream-json`, so each search's
+words and links and each page opened are read from the CLI's own events, not from what the model says. They are
+added to the reply ("Looked up online: ..."), so they show in the chat and in the run's log.
+
+With tools of its own, Sonnet often calls BioAnalyst's tools natively too (3 of 3 probes). The CLI refuses those
+("No such tool available"), so the provider reads them from the stream and runs them as if listed in `tool_calls`,
+dropping the reply's words about the refusal. An end-to-end airway run with the web on (`scrna-dev-web`) finished
+normally (0.487; it did not search). Web search stays off in batch runs and the evaluation (`AgentConfig` default);
+`analyze --web-search` and `claude_matrix.py run --web` make it a separate, tagged condition.
+

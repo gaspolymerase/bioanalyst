@@ -44,14 +44,14 @@ def task_dir(s, t):
             "elisa": TASKS_ROOT / "data/task_elisa" / t, "scrna": TASKS_ROOT / f"data/task_scrna_{t}"}[s]
 
 
-def run_one(model, s, t, tag, effort=None):
+def run_one(model, s, t, tag, effort=None, web=False):
     run = OUT / tag / model / t
     if (run / "score.json").exists():
         return json.loads((run / "score.json").read_text())
     run.parent.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, PYTHONPATH=str(ROOT), **({"BENCHANALYST_EFFORT": effort} if effort else {}))
     cmd = [sys.executable, "-m", "benchanalyst.cli", "analyze", str(task_dir(s, t)), "--out", str(run),
-           "--provider", "claude", "--model", model, "--home", str(OUT / "home")]
+           "--provider", "claude", "--model", model, "--home", str(OUT / "home")] + (["--web-search"] if web else [])
     t0 = time.time()
     rc = None
     with open(OUT / tag / model / f"{t}.log", "w") as log:
@@ -93,6 +93,7 @@ def main():
     r.add_argument("--tag", default="before")
     r.add_argument("--effort")
     r.add_argument("--parallel", type=int, default=3)
+    r.add_argument("--web", action="store_true", help="let the model search the web (a separate condition: own --tag)")
     t = sub.add_parser("table")
     t.add_argument("--tag", default="before")
     a = ap.parse_args()
@@ -102,7 +103,7 @@ def main():
             if (tk in a.tasks if a.tasks else (s, tk) in TASKS)]
     (OUT / a.tag).mkdir(parents=True, exist_ok=True)
     with cf.ThreadPoolExecutor(a.parallel) as ex:
-        list(ex.map(lambda x: run_one(x[0], x[1], x[2], a.tag, a.effort), todo))
+        list(ex.map(lambda x: run_one(x[0], x[1], x[2], a.tag, a.effort, a.web), todo))
     table(a.tag)
 
 

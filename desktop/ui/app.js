@@ -1008,6 +1008,13 @@ function effortButton() {
   if (!c || !c.efforts) return '';
   return `<span class="mm-anchor"><button type="button" class="model-btn effort-btn" data-act="effort-menu" aria-haspopup="menu" title="Effort: how long the model thinks">${icon('zap', 15)}<span>${esc(effortName(c))}</span>${icon('chevron-down', 13)}</button></span>`;
 }
+// the globe: Claude Code may look things up online (markers, methods, names) and says what it looked up
+function webButton() {
+  const c = claudeProvider();
+  if (!c || c.web_search === undefined) return '';
+  const on = !!c.web_search;
+  return `<span class="mm-anchor"><button type="button" class="model-btn web-btn ${on ? 'on' : ''}" data-act="web-toggle" aria-pressed="${on}" title="${on ? 'Web search on: Claude can look up published knowledge online. Click to turn off.' : 'Web search off. Click to let Claude look up published knowledge online.'}">${icon('globe', 15)}<span>Web</span></button></span>`;
+}
 function effortMenu() {
   const c = claudeProvider();
   if (!c) return '';
@@ -1025,8 +1032,9 @@ function rerenderComposer() {
   const btn = document.querySelector('#composer-wrap [data-act="model-menu"]');
   if (!btn) return;
   document.querySelector('#composer-wrap [data-act="effort-menu"]')?.closest('.mm-anchor')?.remove();
+  document.querySelector('#composer-wrap [data-act="web-toggle"]')?.closest('.mm-anchor')?.remove();
   const anchor = btn.closest('.mm-anchor');
-  anchor.insertAdjacentHTML('afterend', modelButton() + effortButton());
+  anchor.insertAdjacentHTML('afterend', modelButton() + effortButton() + webButton());
   anchor.remove();
 }
 function modelMenu() {
@@ -1046,7 +1054,7 @@ function modelMenu() {
     <p class="mm-keys">${esc(APP_NAME)} never stores a model's API keys.</p></div>`;
 }
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('[data-act="model-menu"],[data-provider],[data-signin],[data-act="effort-menu"],[data-claude-model],[data-effort]');
+  const t = e.target.closest('[data-act="model-menu"],[data-provider],[data-signin],[data-act="effort-menu"],[data-claude-model],[data-effort],[data-act="web-toggle"]');
   if (!t) {
     if (!e.target.closest('#model-menu')) $('#model-menu')?.remove();
     if (!e.target.closest('#effort-menu')) $('#effort-menu')?.remove();
@@ -1058,6 +1066,16 @@ document.addEventListener('click', async (e) => {
       $('#model-menu')?.remove();
       if ($('#effort-menu')) { $('#effort-menu').remove(); return; }
       t.parentElement.insertAdjacentHTML('beforeend', effortMenu());
+      return;
+    }
+    if (t.dataset.act === 'web-toggle') {
+      const c = claudeProvider();
+      const cfgNow = await api('/api/config', { method: 'PUT', json: { web_search: !(c && c.web_search) } });
+      state.config = { ...(state.config || {}), ...cfgNow };
+      if (c) c.web_search = cfgNow.web_search;
+      $('#model-menu')?.remove(); $('#effort-menu')?.remove();
+      toast(cfgNow.web_search ? 'Web search on: Claude can look up markers, methods and names online, and says what it looked up.' : 'Web search off: Claude answers from its own knowledge and your data.');
+      rerenderComposer();
       return;
     }
     if (t.dataset.claudeModel || t.dataset.effort) {
@@ -1167,7 +1185,7 @@ function renderComposer(d, stage) {
   const pending = (d.pending_messages || []).length;
   const tools = steer ? (pending ? `<span class="hint cmp-note">${pending} waiting, read before the next step</span>` : '')
     : `<button type="button" class="cmp-tool hist-chip ${state.historyOpen ? 'on' : ''}" data-act="history-toggle" aria-expanded="${!!state.historyOpen}" title="Questions and changes so far">${icon('clock', 15)}<span>History</span>${nHist ? `<span class="n">${nHist}</span>` : ''}</button>`;
-  const model = modelButton() + effortButton();
+  const model = modelButton() + effortButton() + webButton();
   // questions work everywhere, checkpoints included (ask.js answers them); changes wait for a checkpoint's own buttons
   const short = (t) => (t.length > 48 ? `${t.slice(0, 47).trimEnd()}…` : t);
   mountComposer(wrap, { stage, stageName: STAGE_NAMES[stage], run: d.id, scope: { run: d.id }, mode: steer ? 'steer' : 'turn', disabled: false,
@@ -2013,7 +2031,7 @@ function renderExperiment(id, tab) {
       const name = { overview: 'Overview', runs: 'Analyses', log: 'Log', settings: 'Settings' }[t] || 'Overview';
       const wrap = $('#composer-wrap');
       if (wrap) mountComposer(wrap, { stage: 'overview', stageName: name, run: null, scope: { experiment: id }, mode: 'turn',
-        placeholder: 'Ask about this experiment, or change it', tools: '', model: modelButton() + effortButton() });
+        placeholder: 'Ask about this experiment, or change it', tools: '', model: modelButton() + effortButton() + webButton() });
     } });
 }
 function expLog(x) {

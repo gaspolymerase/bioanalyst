@@ -33,6 +33,8 @@ def main(argv=None):
                    help="the model's provider (providers.py): local endpoint, or the claude / codex CLI on this computer "
                         "(lab data leaves it); with claude, --model names it, e.g. claude-opus-5-5 or claude-sonnet-5-5")
     a.add_argument("--max-turns", type=int)
+    a.add_argument("--web-search", action="store_true",
+                   help="with --provider claude: the model may search the web for published knowledge (off by default)")
     a.add_argument("--allow-remote", action="store_true",
                    help="permit a model endpoint outside this machine/network")
     a.add_argument("--home", default="~/.bioanalyst",
@@ -109,6 +111,7 @@ def main(argv=None):
             cfg.max_turns = args.max_turns
         if args.provider:
             cfg.provider = args.provider
+        cfg.web_search = bool(args.web_search)
         cfg.allow_remote = args.allow_remote
         meta = agent.analyze(args.data, args.out, cfg)
         from . import environment as env_mod
