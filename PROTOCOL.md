@@ -799,7 +799,7 @@ on held-out flow data".
     All 54 SEA-AD runs ran, and the matrix finished at 20:08 with every cell at 3 runs, as first designed. The figure
     and the poster use all 3 runs. The script is fixed: with no wanted run left, the cap is 0.
 - 2026-12-11: **Claude 5.5 as the calling model, and tool fixes from its runs** (exploratory, development data;
-  branch `claude-fixes`, not merged; details and tables in `eval/CLAUDE-CALLER-NOTES.md`).
+  branch `claude-fixes`, merged into main 2026-12-11; details and tables in `eval/CLAUDE-CALLER-NOTES.md`).
   - **Why:** a task a strong caller still fails is the tool's problem, not the model's. Provider `claude` (the
     `claude -p` CLI as a plain model call) and `eval/claude_matrix.py` ran the weakest Qwen4-matrix tasks with Sonnet
     5.5 and Opus 5.5.
@@ -825,3 +825,11 @@ on held-out flow data".
     separate condition under their own tag. In the app it is on unless the scientist turns it off. Seen check on
     the lung organoid (round 3, tag `web`): Sonnet 0.108 (no search), Opus 0.037 (one search, for the dataset's own
     labels; none found); both kept "type II pneumocyte" for most cells.
+- 2026-12-12, 18:00: **Round 4 registered** (`eval/CONFIRMATORY-4.md`; confirmatory). BioAnalyst with Claude Sonnet 5.5
+  as its model against Claude Code with Sonnet 5.5, on 10 new CELLxGENE scRNA sets, 3 runs per set per arm.
+  - **H6:** BA's scRNA ARI is higher than CC's (one-sided exact Wilcoxon). Secondary: non-inferiority with a
+    margin of 0.10.
+  - **Both arms:** `--effort high`, no web search, no user settings, the CLI's auto-updater off.
+  - **Data:** round 3's rule, seed 20261212, round 3's collections excluded. Built into `~/Code/bioanalyst-data/round4/`.
+  - **Before the draw:** the code the file lists, a runner check on round 2's sets, then the tag `round4-ba`.
+  - **The user's cap:** no run starts once the 5-hour window is past 50%.
