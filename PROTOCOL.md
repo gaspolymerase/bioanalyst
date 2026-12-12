@@ -833,3 +833,35 @@ on held-out flow data".
   - **Data:** round 3's rule, seed 20261212, round 3's collections excluded. Built into `~/Code/bioanalyst-data/round4/`.
   - **Before the draw:** the code the file lists, a runner check on round 2's sets, then the tag `round4-ba`.
   - **The user's cap:** no run starts once the 5-hour window is past 50%.
+- 2026-12-12, 18:55: **Round 4: the code before the draw, and the runner check** (`eval/CONFIRMATORY-4.md`, steps 2;
+  development data only; nothing drawn).
+  - **Code:**
+    - `baselines/run_claude_code.sh` gains `CC_MODEL`, `CC_EFFORT` and `CC_ISOLATED`. With none set it is the
+      eval-v1.1 runner.
+    - `eval/draw_confirmatory.py --round 4`.
+    - `eval/build_round4.sh`.
+    - `eval/run_round4.py`. Before each pair of runs it reads the 5-hour window from the CLI's `rate_limit_event`,
+      with a one-word Haiku request.
+    - `eval/confirmatory_stats.py --data`.
+    - 36 tests pass. The `benchanalyst` package is unchanged.
+  - **CC's environment:** `~/Code/bioanalyst-data/round4/cc-venv`, from `uv.lock` without the project (Python 3.13.7,
+    scanpy 1.13.0). `benchanalyst` cannot be imported from it.
+  - **Runner check** (CC with Sonnet 5.5 at effort high, one run on each of round 2's 10 sets, CLI 2.1.339): passed.
+    - Every run's init event shows `claude-sonnet-5-5`, with no hook, none of the user's plugins and no MCP server.
+    - No WebSearch or WebFetch was offered or called.
+    - All 10 wrote both deliverables, with no error.
+    - Mean ARI 0.753. BA with Sonnet on the same sets (2026-12-11, the CLI's default effort) scored 0.756.
+      BA was better on 5 sets and CC on 5 (2 equal to three decimals).
+  - **"No plugin" in the check means the user's plugins.** The CLI's own built-in plugins (source `@builtin`:
+    cc-plugin-sec-default, -agents-md, -telemetry, -privacy, -plugin-authoring, -verbs, -easel) load whatever the
+    setting sources are. Round 3's runs had them too.
+  - **Found in rounds 2-3's CC runs; their results don't change:**
+    - Those runs loaded the user's plugins (biomanager, pdf-viewer, workflow-skills, productivity) and 38 MCP
+      servers, among them claude.ai connectors (PubMed, bioRxiv, Gmail, Google Drive). WebSearch was offered.
+    - In the 60 runs, no MCP, web, skill or agent tool was called.
+  - **Driver smoke (BA):** one BA run through `run_round4.py` (r2_kidney_normal, Sonnet, effort high): 173 s,
+    ARI 0.920.
+  - **Usage, measured:** the 10 CC runs and the BA run took the 5-hour window from 11% to 17%. A CC run with Sonnet
+    takes about 0.5%; a BA run takes about 2% (2026-12-11).
+    - Round 4's estimate: about 30 x 2% + 30 x 0.5% = 75%. That is about two windows at the 50% cap, not three.
+
