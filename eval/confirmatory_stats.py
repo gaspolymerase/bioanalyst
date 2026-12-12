@@ -7,6 +7,9 @@
 DIR is a results folder with scrna/<prefix>_<task>_r<rep>/ and seaad/<prefix>_<donor>_NEUN?_r<rep>/ run folders (the
 held-out, Claude Code and Biomni suites' layout). Writes scores.csv (run level), tasks.csv (task level), tests.json and
 a summary on stdout. `--selftest` checks the statistics on simulated data.
+
+`--data DIR` (added for round 4, eval/CONFIRMATORY-4.md) reads labels/<task>_celltypes.csv and task_scrna_<task>/ from
+DIR instead of the course data folder. Nothing else changes: the scoring and the statistics are as registered.
 """
 
 import argparse
@@ -210,9 +213,13 @@ def main():
     ap.add_argument("--donors", default="")
     ap.add_argument("--out")
     ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--data", help="the folder with labels/ and task_scrna_<task>/ (default: the course data folder)")
     ap.add_argument("--from-scores", help="a scores.csv written by an earlier run (results/<round>/stats/scores.csv): "
                     "redo the registered analysis from the run-level scores, without the run folders")
     a = ap.parse_args()
+    if a.data:
+        global D
+        D = Path(a.data).expanduser()
     if a.selftest:
         selftest()
         return

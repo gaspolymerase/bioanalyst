@@ -1,5 +1,6 @@
-"""Draw the confirmatory sets by the rules in eval/CONFIRMATORY.md (round 1), eval/CONFIRMATORY-2.md (round 2) and
-eval/CONFIRMATORY-3.md (round 3), each registered before this script ran for it. Metadata only.
+"""Draw the confirmatory sets by the rules in eval/CONFIRMATORY.md (round 1), eval/CONFIRMATORY-2.md (round 2),
+eval/CONFIRMATORY-3.md (round 3) and eval/CONFIRMATORY-4.md (round 4), each registered before this script ran for it.
+Metadata only.
 
     python eval/draw_confirmatory.py scrna            # round 1: prints the 10 datasets (JSON lines) and the passing count
     python eval/draw_confirmatory.py seaad QUANT.xlsx # round 1: prints the 12 donors (bucket checked)
@@ -8,11 +9,16 @@ eval/CONFIRMATORY-3.md (round 3), each registered before this script ran for it.
     python eval/draw_confirmatory.py --round 3 --write-exclusions # round 3: write the two exclusion lists; no draw
     python eval/draw_confirmatory.py --round 3 --dry-run          # round 3: counts and removed collections; no draw
     python eval/draw_confirmatory.py --round 3                    # round 3: the draw, once both lists are committed
+    python eval/draw_confirmatory.py --round 4 --write-exclusions # round 4: as round 3, with round 3's collections
+    python eval/draw_confirmatory.py --round 4 --dry-run          #   excluded too, seed 20261212 and its own two lists
+    python eval/draw_confirmatory.py --round 4                    #   (round4_*.txt); 10 drawn, or all if fewer pass
 
 Round 3 (scRNA only) reads the CellTypist training sources from benchanalyst/assays/celltypist_models.json (--models
 for the copy at another version) and the collections' publications from CELLxGENE's curation API (collections
 endpoint). It draws only when the two committed lists (round3_excluded_celltypist_dois.txt,
-round3_unresolved_studies.txt) still agree with the json and the API, and are committed unchanged.
+round3_unresolved_studies.txt) still agree with the json and the API, and are committed unchanged. Round 4 does the
+same with round4_excluded_celltypist_dois.txt and round4_unresolved_studies.txt. If fewer than 10 collections pass in
+round 4, all of them are drawn; with fewer than 6 it refuses (CONFIRMATORY-4.md: the round is not run).
 """
 
 import argparse
@@ -35,6 +41,8 @@ HERE = Path(__file__).resolve().parent
 MODELS = HERE.parent / "benchanalyst" / "assays" / "celltypist_models.json"
 DOI_FILE = HERE / "round3_excluded_celltypist_dois.txt"
 STUDIES_FILE = HERE / "round3_unresolved_studies.txt"
+DOI_FILE_R4 = HERE / "round4_excluded_celltypist_dois.txt"
+STUDIES_FILE_R4 = HERE / "round4_unresolved_studies.txt"
 USED_COLLECTIONS = {   # every scRNA set so far: 2026-11-04 (5) + development (1) + v1.2 (4) + v1.3 (4)
     "e5f58829-1a66-40b5-a624-9046778e74f5", "120e86b4-1195-48c5-845b-b98054105eec",
     "ab6823e0-506e-461b-b1f9-d30e69a01687", "22ccff12-9a18-4b01-ba10-302df57a01f8",
@@ -63,6 +71,14 @@ ROUND2_COLLECTIONS = {
     "d2684035-a36e-458e-96af-8e37930bfdf6", "939769a8-d8d2-4d01-abfc-55699893fd49",   # r2_tendon_hamstring, r2_eye_nonneuronal
     "6ff3401b-d72c-4940-a00c-3f0792397082", "1df8c90d-d299-4b2e-a54d-a5a80f36e780",   # r2_airway, r2_kidney_normal
 }
+# round 3's 10 sets (CONFIRMATORY-3-DATA.md, its collection column), in draw order
+ROUND3_COLLECTIONS = {
+    "2d42fb2f-e635-466e-a2f4-9ea34f2e0feb", "7651ac1a-f947-463a-9223-a9e408a41989",   # r3_lung_tip_organoid, r3_small_intestine_fetal
+    "b1fd6a09-eb76-44ca-822d-68318548094c", "9a71db9e-687f-41f0-b88e-544eb1314ef6",   # r3_skin_psoriasis, r3_liver_immune
+    "3a2af25b-2338-4266-aad3-aa8d07473f50", "9b02383a-9358-4f0f-9795-a891ec523bcc",   # r3_tonsil, r3_kidney_cortex
+    "e2a4a67f-6a18-431a-ab9c-6e77dd31cc80", "2902f08c-f83c-470e-a541-e463e25e5058",   # r3_prostate, r3_ovary
+    "48259aa8-f168-4bf5-b797-af8e88da6637", "59c9ecfe-c47d-4a6a-bab0-895cc0c1942b",   # r3_breast_immune, r3_ofc_nuclei
+}
 ROUND1_DONORS = ["H21.33.044", "H20.33.037", "H20.33.012", "H21.33.029", "H21.33.006", "H20.33.043",
                  "H21.33.011", "H20.33.039", "H21.33.021", "H21.33.004", "H20.33.034", "H21.33.031"]
 # the per-dataset scRNA filters: assay label prefixes (every assay must start with one), cells, minimum donors, types
@@ -73,7 +89,17 @@ ROUNDS = {   # round: scRNA seed, filters, collections excluded, SEA-AD donors t
     2: dict(seed=20261202, rule=RULE_R12, exclude=USED_COLLECTIONS | ROUND1_COLLECTIONS, after=ROUND1_DONORS),
     3: dict(seed=20261204, rule=RULE_R3, exclude=USED_COLLECTIONS | ROUND1_COLLECTIONS | ROUND2_COLLECTIONS,
             after=None),   # no SEA-AD in round 3; the CellTypist exclusions are applied by round3()
+    4: dict(seed=20261212, rule=RULE_R3,
+            exclude=USED_COLLECTIONS | ROUND1_COLLECTIONS | ROUND2_COLLECTIONS | ROUND3_COLLECTIONS,
+            after=None),   # CONFIRMATORY-4.md: round 3's rule and exclusions, round 3's sets excluded too
 }
+LISTED = (3, 4)          # the rounds with the CellTypist exclusion lists, the dry run and round3()
+MIN_SETS = {4: 6}        # round 4: all passing collections if fewer than 10, none (not run) if fewer than 6
+
+
+def lists(rnd):
+    """The two exclusion lists of a round (module globals, so tests can point them elsewhere)."""
+    return (DOI_FILE, STUDIES_FILE) if rnd == 3 else (DOI_FILE_R4, STUDIES_FILE_R4)
 # Round 3: the CellTypist training studies that have no DOI in celltypist_models.json, keyed by how their "study" text
 # starts, with the first author and year(s) each is matched on (CONFIRMATORY-3.md: "matches, by first author and
 # year"). A study the json gives no first author or year for has no key: the rule has nothing to match it on, and the
@@ -233,8 +259,9 @@ def source_only_dois(models, dois):
 
 
 def round3(data, collections, models, exclude=ROUNDS[3]["exclude"], rule=RULE_R3, table=UNRESOLVED):
-    """The round-3 pool and each exclusion step, without drawing. Steps run in the order of CONFIRMATORY-3.md:
-    collections used so far, CellTypist training-source DOIs, unresolved training studies by first author and year."""
+    """The round-3 (and round-4: pass its exclude) pool and each exclusion step, without drawing. Steps run in the
+    order of CONFIRMATORY-3.md: collections used so far, CellTypist training-source DOIs, unresolved training studies
+    by first author and year."""
     rows = passing(data, **rule)
     best = one_per_collection(rows)
     cols = {c["collection_id"]: c for c in collections}
@@ -274,18 +301,18 @@ def _col_line(c):
     return " | ".join([c["collection_id"], p["citation"] or "no publication", p["doi"] or "no DOI", c.get("name") or ""])
 
 
-def doi_text(dois, models, collections, models_path, today):
+def doi_text(dois, models, collections, models_path, today, rnd=3):
     src, bare = source_only_dois(models, dois)
     by_doi = {}
     for c in collections:
         by_doi.setdefault(publication(c)["doi"], []).append(c)
     out = [
-        "# Round 3 (eval/CONFIRMATORY-3.md), CellTypist exclusion by DOI: a dataset is excluded when its collection's",
+        f"# Round {rnd} (eval/CONFIRMATORY-{rnd}.md), CellTypist exclusion by DOI: a dataset is excluded when its collection's",
         "# publication DOI (CELLxGENE curation API, collections endpoint) is one of the DOIs below.",
         "# The DOIs are every training source with a DOI in benchanalyst/assays/celltypist_models.json",
         f"# ({len(models['models'])} models; sha256 {sha256(models_path)}).",
         "# One DOI per line (lower case; DOIs are compared without case), a tab, then the models trained on that study.",
-        f"# Written by `python eval/draw_confirmatory.py --round 3 --write-exclusions`, {today}.",
+        f"# Written by `python eval/draw_confirmatory.py --round {rnd} --write-exclusions`, {today}.",
     ]
     out += [f"{d}\t{', '.join(m)}" for d, m in dois.items()]
     out += ["#", "# For information only (outside the rule; nothing below is excluded):"]
@@ -299,9 +326,9 @@ def doi_text(dois, models, collections, models_path, today):
     return "\n".join(out) + "\n"
 
 
-def studies_text(studies, collections, models_path, today):
+def studies_text(studies, collections, models_path, today, rnd=3):
     out = [
-        "# Round 3 (eval/CONFIRMATORY-3.md), CellTypist exclusion by first author and year: a dataset is excluded when",
+        f"# Round {rnd} (eval/CONFIRMATORY-{rnd}.md), CellTypist exclusion by first author and year: a dataset is excluded when",
         "# its collection's publication matches, by first author and year, a CellTypist training study whose DOI is not",
         "# resolved in benchanalyst/assays/celltypist_models.json",
         f"# (sha256 {sha256(models_path)}).",
@@ -311,7 +338,7 @@ def studies_text(studies, collections, models_path, today):
         "# Per study: the study as the json gives it, its models, what it is matched on, and its matching collections.",
         "# The 'match:' lines are the exclusion (the draw stops if they no longer agree with the API). Lines starting",
         "# 'for information' are not excluded.",
-        f"# Written by `python eval/draw_confirmatory.py --round 3 --write-exclusions`, {today}.",
+        f"# Written by `python eval/draw_confirmatory.py --round {rnd} --write-exclusions`, {today}.",
     ]
     for s in studies:
         on = "; ".join(f"first author {a}, year {y}" for a, y in s["keys"]) or \
@@ -386,19 +413,20 @@ def uncommitted(paths):
     return bad
 
 
-def report(res, data, collections, models_path, out=None):
+def report(res, data, collections, models_path, out=None, rnd=3):
     """The dry run: counts before and after each exclusion and the collections each removed. Never draws."""
     out = out or sys.stdout
     cols, rows, best = res["cols"], res["rows"], res["best"]
     title = lambda cid: (cols.get(cid) or {}).get("name") or "(not in the collections endpoint)"   # noqa: E731
     w = lambda s="": print(s, file=out)   # noqa: E731
-    w(f"round 3 dry run: index {len(data)} datasets, collections endpoint {len(collections)} collections; "
+    w(f"round {rnd} dry run: index {len(data)} datasets, collections endpoint {len(collections)} collections; "
       f"celltypist_models.json sha256 {sha256(models_path)}")
     w(f"passing the dataset filters (Homo sapiens; every assay 10x 3' or 10x 5'; 3,000-40,000 cells; >= 3 donors; "
       f"8-30 cell types): {len(rows)} datasets in {len(best)} collections")
-    groups = [("earlier sets", USED_COLLECTIONS), ("round 1", ROUND1_COLLECTIONS), ("round 2", ROUND2_COLLECTIONS)]
+    groups = [("earlier sets", USED_COLLECTIONS), ("round 1", ROUND1_COLLECTIONS), ("round 2", ROUND2_COLLECTIONS),
+              ("round 3", ROUND3_COLLECTIONS)]
     names = {"used": "collections used so far (USED_COLLECTIONS: the 12 collections of the sets before round 1; "
-                     "round 1's 10; round 2's 10)",
+                     "round 1's 10; round 2's 10" + ("; round 3's 10)" if rnd == 4 else ")"),
              "doi": f"CellTypist training-source DOIs ({len(res['dois'])} DOIs)",
              "author_year": "unresolved CellTypist training studies, by first author and year"}
     for s in res["steps"]:
@@ -413,12 +441,14 @@ def report(res, data, collections, models_path, out=None):
                 why = "; ".join(st.split(" (")[0] for st in res["by_ay"][cid])
             w(f"    {cid}  {title(cid)}  [{why}]")
         if s["name"] == "used":
-            gone = sorted((USED_COLLECTIONS | ROUND1_COLLECTIONS | ROUND2_COLLECTIONS) - set(best))
+            gone = sorted(set(ROUNDS[rnd]["exclude"]) - set(best))
             if gone:
                 w(f"    (excluded collections with no dataset passing the filters: {len(gone)})")
     pool = res["pool"]
-    w(f"pool: {len(pool)} collections, one dataset each. The draw takes 10 of them with "
-      f"numpy.random.default_rng({ROUNDS[3]['seed']}); not run (--dry-run).")
+    n = draw_size(rnd, len(pool))
+    w(f"pool: {len(pool)} collections, one dataset each. The draw takes "
+      + (f"{n} of them" if n else f"none (fewer than {MIN_SETS.get(rnd)} pass: the round is not run)")
+      + f" with numpy.random.default_rng({ROUNDS[rnd]['seed']}); not run (--dry-run).")
     left = {r["collection_id"] for r in pool}
     nodoi = sorted(cid for cid in left if not publication(cols.get(cid, {}))["doi"])
     w(f"for information, kept: {len(nodoi)} pool collections have no publication DOI in CELLxGENE, so neither "
@@ -438,21 +468,29 @@ def report(res, data, collections, models_path, out=None):
                 w(f"for information, kept: {cid}  {title(cid)}  [source DOI of {', '.join(ns)}, not a training source]")
 
 
+def draw_size(rnd, pool):
+    """How many datasets a round draws from a pool of this size: round 3 always 10; round 4 10, or all if fewer pass,
+    and 0 (not run) below MIN_SETS."""
+    if rnd not in MIN_SETS:
+        return 10
+    return min(10, pool) if pool >= MIN_SETS[rnd] else 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("stage", nargs="?", default="scrna", choices=["scrna", "seaad"])
     ap.add_argument("quant", nargs="?", help="the SEA-AD quantification workbook (seaad only)")
     ap.add_argument("--round", type=int, choices=sorted(ROUNDS), default=1)
     ap.add_argument("--dry-run", action="store_true",
-                    help="round 3: counts before and after each exclusion and what each removed; no draw")
+                    help="rounds 3-4: counts before and after each exclusion and what each removed; no draw")
     ap.add_argument("--write-exclusions", action="store_true",
-                    help="round 3: write the two exclusion lists (commit them before the draw); no draw")
-    ap.add_argument("--models", default=str(MODELS), help="round 3: celltypist_models.json (default: this checkout's)")
+                    help="rounds 3-4: write the two exclusion lists (commit them before the draw); no draw")
+    ap.add_argument("--models", default=str(MODELS), help="rounds 3-4: celltypist_models.json (default: this checkout's)")
     a = ap.parse_args(argv)
     r = ROUNDS[a.round]
-    if a.round != 3:
+    if a.round not in LISTED:
         if a.dry_run or a.write_exclusions:
-            ap.error("--dry-run and --write-exclusions are for --round 3")
+            ap.error("--dry-run and --write-exclusions are for --round 3 and --round 4")
         if a.stage == "scrna":
             scrna(seed=r["seed"], exclude=r["exclude"], rule=r["rule"])
         else:
@@ -461,32 +499,37 @@ def main(argv=None):
             seaad(a.quant, after=r["after"])
         return
     if a.stage != "scrna":
-        ap.error("round 3 draws scRNA datasets only (CONFIRMATORY-3.md)")
+        ap.error(f"round {a.round} draws scRNA datasets only (CONFIRMATORY-{a.round}.md)")
+    doi_file, studies_file = lists(a.round)
     models = json.loads(Path(a.models).read_text())
     data, collections = fetch(INDEX), fetch(COLLECTIONS)
     res = round3(data, collections, models, exclude=r["exclude"], rule=r["rule"])
     if a.write_exclusions:
         today = datetime.date.today().isoformat()
-        DOI_FILE.write_text(doi_text(res["dois"], models, collections, a.models, today))
-        STUDIES_FILE.write_text(studies_text(res["studies"], collections, a.models, today))
-        print(f"wrote {DOI_FILE.name} ({len(res['dois'])} DOIs) and {STUDIES_FILE.name} "
+        doi_file.write_text(doi_text(res["dois"], models, collections, a.models, today, a.round))
+        studies_file.write_text(studies_text(res["studies"], collections, a.models, today, a.round))
+        print(f"wrote {doi_file.name} ({len(res['dois'])} DOIs) and {studies_file.name} "
               f"({len(res['studies'])} studies, {len(res['by_ay'])} matching collections)")
-    problems = check_lists(res, DOI_FILE, STUDIES_FILE)
+    problems = check_lists(res, doi_file, studies_file)
     if a.dry_run or a.write_exclusions:
         if a.dry_run:
-            report(res, data, collections, a.models)
-        bad = [] if problems else uncommitted([DOI_FILE, STUDIES_FILE])
+            report(res, data, collections, a.models, rnd=a.round)
+        bad = [] if problems else uncommitted([doi_file, studies_file])
         print("exclusion lists: " + ("; ".join(problems) if problems else
                                       "agree with the json and the API" +
                                       (f"; not committed yet: {', '.join(bad)}" if bad else "; committed")))
         return
-    bad = uncommitted([DOI_FILE, STUDIES_FILE])
+    bad = uncommitted([doi_file, studies_file])
     if problems or bad:
         sys.exit("refusing to draw: " + "; ".join(problems + [f"{b} is not committed unchanged" for b in bad]))
-    pick = draw(res["pool"], 10, r["seed"])
+    n = draw_size(a.round, len(res["pool"]))
+    if not n:
+        sys.exit(f"round {a.round} is not run: {len(res['pool'])} collections pass, fewer than {MIN_SETS[a.round]} "
+                 f"(CONFIRMATORY-{a.round}.md)")
+    pick = draw(res["pool"], n, r["seed"])
     s = res["steps"]
     print(f"index {len(data)}; passing {len(res['rows'])} datasets in {len(res['best'])} collections; "
-          + "; ".join(f"after {x['name']} {x['after']}" for x in s) + "; drawn 10", file=sys.stderr)
+          + "; ".join(f"after {x['name']} {x['after']}" for x in s) + f"; drawn {n}", file=sys.stderr)
     for x in pick:
         print(json.dumps(x))
 

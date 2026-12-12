@@ -304,6 +304,84 @@ def test_round3_has_no_seaad_and_rounds_1_2_have_no_dry_run():
         dc.main(["scrna", "--round", "2", "--dry-run"])
 
 
+# ---- round 4 (CONFIRMATORY-4.md): round 3's rule, round 3's collections excluded too, its own two lists ----
+
+R3 = sorted(dc.ROUND3_COLLECTIONS)[0]
+
+
+def test_round4_constants_and_round3_collections_match_the_data_record():
+    r4 = dc.ROUNDS[4]
+    assert r4["seed"] == 20261212 and r4["rule"] == dc.RULE_R3 and r4["after"] is None
+    assert r4["exclude"] == dc.ROUNDS[3]["exclude"] | dc.ROUND3_COLLECTIONS
+    rows = [ln.split("|") for ln in (ROOT / "eval" / "CONFIRMATORY-3-DATA.md").read_text().splitlines()
+            if ln.startswith("| r3_")]
+    assert len(rows) == 10 and {r[4].strip() for r in rows} == dc.ROUND3_COLLECTIONS   # the collection column
+    assert not dc.ROUND3_COLLECTIONS & dc.ROUNDS[3]["exclude"]
+    assert dc.lists(3) == (dc.DOI_FILE, dc.STUDIES_FILE)                              # round 3's lists unchanged
+    assert [p.name for p in dc.lists(4)] == ["round4_excluded_celltypist_dois.txt", "round4_unresolved_studies.txt"]
+
+
+def test_round4_draws_ten_or_all_and_none_below_six():
+    assert [dc.draw_size(4, n) for n in (24, 10, 9, 6, 5, 0)] == [10, 10, 9, 6, 0, 0]
+    assert dc.draw_size(3, 24) == 10
+
+
+def world4(n_clean=12):
+    data, cols = fake_world()
+    data = [d for d in data if not d["dataset_id"].startswith("p") or int(d["dataset_id"][1:]) < n_clean]
+    return data + [ds("r3-ds", R3)], cols + [col(R3, doi="10.9/r3", first="Three", year=2024)]
+
+
+@pytest.fixture
+def cli4(tmp_path, monkeypatch):
+    mp = tmp_path / "models.json"
+    mp.write_text(json.dumps(MODELS))
+    monkeypatch.setattr(dc, "DOI_FILE_R4", tmp_path / "dois4.txt")
+    monkeypatch.setattr(dc, "STUDIES_FILE_R4", tmp_path / "studies4.txt")
+    monkeypatch.setattr(dc, "DOI_FILE", tmp_path / "round3-must-not-be-touched.txt")
+
+    def run(*args, world=None):
+        data, cols = world or world4()
+        monkeypatch.setattr(dc, "fetch", lambda url: data if url == dc.INDEX else cols)
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            dc.main(["--round", "4", "--models", str(mp), *args])
+        return buf.getvalue()
+    return run
+
+
+def test_round4_dry_run_excludes_round3_and_never_draws(cli4, monkeypatch):
+    no_draw(monkeypatch)
+    out = cli4("--dry-run")
+    assert out.startswith("round 4 dry run") and "round 3's 10)" in out
+    assert "18 -> 16 collections (removed 2)" in out and f"{R3}" in out and "[round 3]" in out
+    assert "pool: 14 collections" in out and "takes 10 of them" in out and "default_rng(20261212)" in out
+    assert "dois4.txt is missing" in out and not dc.DOI_FILE.exists()
+
+
+def test_round4_writes_its_own_lists_and_draws_from_them(cli4, monkeypatch):
+    out = cli4("--write-exclusions")
+    assert dc.DOI_FILE_R4.exists() and dc.STUDIES_FILE_R4.exists() and not dc.DOI_FILE.exists()
+    assert "Round 4 (eval/CONFIRMATORY-4.md)" in dc.DOI_FILE_R4.read_text()
+    assert "--round 4 --write-exclusions" in dc.STUDIES_FILE_R4.read_text()
+    assert "agree with the json and the API" in out
+    with pytest.raises(SystemExit, match="refusing to draw.*not committed"):
+        cli4()
+    monkeypatch.setattr(dc, "uncommitted", lambda paths: [])
+    got = [json.loads(x) for x in cli4().splitlines()]
+    assert len(got) == 10 and not {r["collection_id"] for r in got} & {R2, R3, "c-doi", "c-v19", "c-fail"}
+
+
+def test_round4_draws_all_when_fewer_than_ten_and_refuses_below_six(cli4, monkeypatch):
+    cli4("--write-exclusions")
+    monkeypatch.setattr(dc, "uncommitted", lambda paths: [])
+    got = [json.loads(x) for x in cli4(world=world4(6)).splitlines()]                # pool: c-v21, c-nodoi, 6 clean
+    assert len(got) == 8 and len({r["collection_id"] for r in got}) == 8
+    with pytest.raises(SystemExit, match="round 4 is not run: 5 collections pass"):
+        cli4(world=world4(3))
+    assert "takes none (fewer than 6 pass" in cli4("--dry-run", world=world4(3))
+
+
 # ---- rounds 1 and 2 against the live index (metadata only), opt in ----
 
 ROUND1_VERSIONS = [   # CONFIRMATORY.md, in draw order
