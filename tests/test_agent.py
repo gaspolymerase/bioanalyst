@@ -212,3 +212,21 @@ def test_ablations(flow_dir, tmp_path):
     assert client.critic_prompts == []                          # no critic without the verifier
     with pytest.raises(ValueError):
         agent.analyze(flow_dir.path, tmp_path / "r2", AgentConfig(ablate=("no_tools",)), client=ScriptedClient([]))
+
+
+def test_a_model_that_does_not_answer_stops_the_run_with_what_to_do(flow_dir, tmp_path):
+    # Found by hand (2026-12-12): with no model server, Analyze stopped at once on "APIConnectionError: Connection
+    # error." and said nothing about what to do next.
+    import httpx
+    import openai
+
+    class Down:
+        class chat:
+            class completions:
+                @staticmethod
+                def create(**kw):
+                    raise openai.APIConnectionError(request=httpx.Request("POST", "http://127.0.0.1:31800/v1/x"))
+    meta = agent.analyze(flow_dir.path, tmp_path / "run", AgentConfig(max_turns=3), client=Down())
+    assert not meta["finished"]
+    assert meta["reason"].startswith("error: APIConnectionError")
+    assert "could not be reached" in meta["reason"] and "by hand" in meta["reason"]

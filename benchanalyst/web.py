@@ -532,6 +532,9 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
         resp = await call_next(request)
         if path.startswith("/app"):
             resp.headers["Content-Security-Policy"] = APP_CSP
+            # the interface's files are checked again on every load (their ETag makes that a 304): without it a
+            # browser keeps an updated BioAnalyst's old scripts by heuristic freshness (seen 2026-12-12)
+            resp.headers.setdefault("Cache-Control", "no-cache")
         resp.headers["X-Content-Type-Options"] = "nosniff"
         return resp
 

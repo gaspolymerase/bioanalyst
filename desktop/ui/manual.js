@@ -108,7 +108,7 @@ hooks.listEnd = () => {
 function drawFoot() { const f = document.querySelector('#bench-foot'); if (f && hooks.foot) f.innerHTML = hooks.foot(B); }
 hooks.foot = () => {
   if (!isManual()) {
-    const fin = B.ctx && B.ctx.run && B.ctx.run.status === 'finished';
+    const fin = B.ctx && B.ctx.run && ['finished', 'stopped', 'error'].includes(B.ctx.run.status);   // stopped too: carry on by hand
     return `${B.doc.assay === 'scrna' ? '<button type="button" class="btn quiet small" data-act="scrna-board">Cluster board</button>' : ''}
       <button type="button" class="btn quiet small" data-act="revise">Revise with the agent…</button>
       ${fin ? `<button type="button" class="btn quiet small" data-man="from-run" data-keep="1" title="A new version with these steps, which you continue by hand">Continue by hand…</button>` : ''}
@@ -250,7 +250,7 @@ hooks.adjustTop = (s) => (window.BAWho ? window.BAWho.stepControl(s) : '');
 hooks.adjustTail = (s) => {
   if (!s || s.op === 'output' && !isManual()) return '';
   if (!isManual()) {
-    const fin = B.ctx && B.ctx.run && B.ctx.run.status === 'finished';
+    const fin = B.ctx && B.ctx.run && ['finished', 'stopped', 'error'].includes(B.ctx.run.status);   // stopped too: carry on by hand
     return fin ? `<div class="ba-sec man-stepacts"><button type="button" class="btn small" data-man="from-run" data-upto="${esc(s.id)}" data-keep="1" title="A new version with the steps up to here, which you continue by hand">Continue by hand from here</button></div>` : '';
   }
   if (running()) return '';

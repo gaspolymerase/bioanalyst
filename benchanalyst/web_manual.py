@@ -328,7 +328,17 @@ def register(app, *, home, cfg, client, jobs, job_or_404, run_dir, job_cfg, new_
         meta0 = json.loads((src / "meta.json").read_text()) if (src / "meta.json").exists() else {}
         data = meta0.get("data_dir") or str(j.data_dir or "")
         title = body.title.strip() or j.title
-        jid, out, job = new_run(title, data, parent=body.run)
+        # a version of an experiment's analysis stays with the experiment, as the AI's new versions do (it went to
+        # the Inbox, 2026-12-12)
+        exp, target = new_version_target(j)
+        jid, out, job = new_run(title, data, parent=body.run, out_base=target)
+        if exp:
+            job.experiment = exp
+            try:
+                job.log = library.log(exp).run_logger(jid)
+            except Exception:  # noqa: BLE001 - the experiment's share is not mounted: no log entry
+                job.log = None
+            job.save()
         try:
             s, n = manual.from_run(src, out, upto=upto, title=title)
         except manual.ManualError as e:

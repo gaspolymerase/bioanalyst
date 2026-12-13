@@ -278,8 +278,8 @@ function syncRun(d) {
     if (was && !live) {
       const reason = (d.meta || {}).reason;
       if (d.status === 'finished') pushEvent({ kind: 'status', tone: 'ok', title: manual ? 'The AI handed back: its steps are in the bench' : 'The analysis finished', text: d.report_html ? 'The report is ready; every number in it links to where it came from.' : '', actions: [{ label: 'Open the results', stage: 'results' }] });
-      else if (d.status === 'error') pushEvent({ kind: 'status', tone: 'err', title: 'The analysis failed', text: d.error || '', actions: [{ label: 'Open the steps', stage: 'analysis' }] });
-      else pushEvent({ kind: 'status', title: reason === 'taken_over' ? 'You took over: the analysis continues by hand' : reason === 'stopped' ? 'You stopped the analysis' : 'The analysis stopped', text: reason && !['stopped', 'taken_over'].includes(reason) ? `Reason: ${String(reason).replace(/_/g, ' ')}.` : 'What it did so far is kept.', actions: [{ label: 'Open the steps', stage: 'analysis' }] });
+      else if (d.status === 'error') pushEvent({ kind: 'status', tone: 'err', title: 'The analysis failed', text: d.error || '', actions: [{ label: 'Open the steps', stage: 'analysis' }, ...(manual ? [] : [{ label: 'Continue by hand', byHand: d.id }])] });
+      else pushEvent({ kind: 'status', title: reason === 'taken_over' ? 'You took over: the analysis continues by hand' : reason === 'stopped' ? 'You stopped the analysis' : 'The analysis stopped', text: reason && !['stopped', 'taken_over'].includes(reason) ? `Reason: ${String(reason).replace(/_/g, ' ').replace(/\.?$/, '.')}` : 'What it did so far is kept.', actions: [{ label: 'Open the steps', stage: 'analysis' }, ...(manual || reason === 'taken_over' ? [] : [{ label: 'Continue by hand', byHand: d.id }])] });
     } else if (!was && live && manual) pushEvent({ kind: 'status', title: 'Handed over: the AI continues from here', text: 'Its steps appear in the bench, marked as the AI’s.' });
     S.status = d.status;
   }
@@ -670,6 +670,20 @@ async function onClick(e) {
     const ev = A.events.find((x) => x.id === t.dataset.evAct);
     const a = ev && ev.actions[+t.dataset.i];
     if (!a) return;
+    if (a.byHand) {
+      t.disabled = true;
+      try {
+        const headers = { 'content-type': 'application/json' };
+        const tok = A.deps.token && A.deps.token();
+        if (tok) headers['X-BenchAnalyst-Token'] = tok;
+        const r = await fetch(A.deps.base() + '/api/manual/from-run', { method: 'POST', headers, body: JSON.stringify({ run: a.byHand }) });
+        const x = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error((typeof x.detail === 'string' && x.detail) || `HTTP ${r.status}`);
+        A.deps.toast(`A new version with ${x.steps} step${x.steps === 1 ? '' : 's'}: carry on by hand.`);
+        location.hash = `#/run/${encodeURIComponent(x.id)}/analysis`;
+      } catch (err) { A.deps.toast(String(err.message || err), true); t.disabled = false; }
+      return;
+    }
     if (a.review && !a.stage) A.deps.openReview(ev);
     else if (a.stage) A.deps.go(a.stage);
     return;

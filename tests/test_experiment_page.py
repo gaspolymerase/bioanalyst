@@ -328,3 +328,20 @@ def test_a_by_hand_analysis_stays_with_its_experiment_after_a_restart(tmp_path, 
     tree = again.get("/api/tree").json()
     assert jid not in [r for a in tree["inbox"] for r in a["runs"]]
     assert jid in [r for p in tree["projects"] for a in p["analyses"] for r in a["runs"]]
+
+
+def test_continuing_an_experiments_analysis_by_hand_keeps_it_with_the_experiment(tmp_path, flow_dir):
+    # Found by hand on GDSC2 (2026-12-12): "Continue by hand" (and Take over) made the new version in the Inbox.
+    root = tmp_path / "share"
+    shutil.copytree(flow_dir.path, root / "flow")
+    c, exps, _ = _client(tmp_path, root)
+    eid = exps["flow"]
+    src = c.post(f"/api/library/experiments/{eid}/runs", json={"title": "AI", "mode": "auto"}).json()["id"]
+    _wait(c, src, lambda s: s["status"] in ("finished", "stopped", "error"))
+    r = c.post("/api/manual/from-run", json={"run": src}).json()
+    assert r["manual"] is True
+    rec = json.loads((root / "flow" / "BenchAnalyst" / "runs" / r["id"] / "job.json").read_text())
+    assert rec["experiment"] == eid and rec["parent"] == src
+    tree = c.get("/api/tree").json()
+    assert r["id"] not in [x for a in tree["inbox"] for x in a["runs"]]
+    assert r["id"] in [x for p in tree["projects"] for a in p["analyses"] for x in a["runs"]]
