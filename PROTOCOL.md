@@ -864,4 +864,9 @@ on held-out flow data".
   - **Usage, measured:** the 10 CC runs and the BA run took the 5-hour window from 11% to 17%. A CC run with Sonnet
     takes about 0.5%; a BA run takes about 2% (2026-12-11).
     - Round 4's estimate: about 30 x 2% + 30 x 0.5% = 75%. That is about two windows at the 50% cap, not three.
+- 2026-12-12, 19:05: **Round 4: the tag `round4-ba`** (`eval/CONFIRMATORY-4.md`, step 3) at 1c79270, before the draw.
+  - It holds the code for both arms: BioAnalyst, and Claude Code's runner and environment lock.
+  - It is BioAnalyst `main` at 33879dd (the registration) plus only the round-4 scripts above. No scored behaviour
+    changed between the registration and the tag.
+  - No code changes after the draw.
 
