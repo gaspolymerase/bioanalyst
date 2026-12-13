@@ -100,6 +100,8 @@ NP_FLUCT_RATIO = 2.0            # ... and the ROI fluctuating less than this man
 FOCUS_CHANGE_PCT = 30.0
 SHAPE_ECC = 0.92
 SHAPE_SOLIDITY = 0.75
+SEED_WEAK_K = 2.5               # seeds between this and the full level (3.5 robust SD) are kept only if the ROI shows
+WEAK_SEED_SNR = 10.0            # a real transient: peak of its high-passed mean trace above its median, in robust SD
 SOMA_CUT = 0.3                  # a correlation ROI is cut at this fraction of its seed's score (half-maximum left
                                 # three in ten ROIs under 40% of a soma's area on Neurofinder 00.00)
 RESPONDER_MIN_TRIALS_WILCOXON = 6
@@ -1248,6 +1250,13 @@ class CalciumSession:
         m._soma_key = key
         return m.soma_img
 
+    def _transient_snr(self, wk, mask, m):
+        tr = wk[:, mask].mean(1).astype(float)
+        T = len(tr)
+        w = int(max(3, min(T // 4, round(30 * m.frame_rate_hz) if m.frame_rate_hz else T // 4)))
+        hp = tr - ndi.uniform_filter1d(tr, size=w, mode="nearest")
+        return float((hp.max() - np.median(hp)) / max(_mad_sd(hp), 1e-9))
+
     def detect_rois(self, method="correlation", cell_diameter_um=None, cell_diameter_px=None, threshold="auto",
                     label_file=None, grid_px=None, min_area_px=None, max_area_px=None, images=None):
         method = str(method or "correlation").lower()
@@ -1308,7 +1317,7 @@ class CalciumSession:
                 Bg = np.zeros_like(S)
                 k = 3.5 if auto else float(threshold)
                 on = "soma-scale partial correlation (pixel with its disk, the surrounding ring taken out), Laplacian of Gaussian"
-                min_dist = 0.5 * d
+                min_dist = 0.3 * d
             else:
                 # the mean image lightly smoothed (S) minus its local background, a Gaussian blur of one cell
                 # diameter (B): cells are blobs that stand out from their surroundings, whatever the broad level
@@ -1324,7 +1333,8 @@ class CalciumSession:
             D = S - Bg
             vals = D[v]
             med, sd = float(np.median(vals)), max(_mad_sd(vals), 1e-9)
-            thr = med + k * sd
+            k_lo = SEED_WEAK_K if method == "correlation" and auto else k
+            thr = med + k_lo * sd
             thr_used = {"k_robust_sd": k, "level": round(thr, 5), "median": round(med, 5), "robust_sd": round(sd, 6),
                         "on": on}
             cut = SOMA_CUT if method == "correlation" else 0.5
@@ -1343,10 +1353,12 @@ class CalciumSession:
             elong = set()
             from skimage.measure import regionprops
             Sm = S
+            wk_t = m.work() if method == "correlation" else None
             for i, (py, px) in enumerate(pk, 1):
                 reg = ws == i
                 if not reg.any():
                     continue
+                weak = method == "correlation" and Dm[py, px] < med + k * sd
                 peak, base = float(S[py, px]), float(Bg[py, px])        # each ROI cut at its own level (half-maximum;
                 half = reg & (Sm > base + cut * (peak - base))           # lower on the smooth soma-scale score)
                 keep = half & ((yy - py) ** 2 + (xx - px) ** 2 <= rad ** 2)
@@ -1356,6 +1368,8 @@ class CalciumSession:
                 keep = ndi.binary_fill_holes(cc == cc[py, px])
                 a = int(keep.sum())
                 if a < amin or a > amax:
+                    continue
+                if weak and self._transient_snr(wk_t, keep, m) < WEAK_SEED_SNR:
                     continue
                 k2 += 1
                 lab[keep & (lab == 0)] = k2
