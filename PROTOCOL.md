@@ -921,3 +921,10 @@ on held-out flow data".
     4 subjects gated by hand (live, donor/host quadrants, Mac1 in each): 0.62 pp mean absolute error against the
     FlowCAP labels, worst 1.88 pp. 10x PBMC 3k: all 13 notebook cells run, a label renamed in code and sent back
     as the analysis's annotation.
+  - **The no-model public checks re-run on 0.1.1** (`eval/public_validation/`; their saved results dated from
+    2026-12-07, before the 2026-12-11 fixes, and are refreshed here). Bulk RNA-seq, pasilla: 1,058 genes at padj <
+    0.1 against DESeq2's 1,069 (was 1,171), 845 at 0.05 against 853 (was 938), dispersion prior variance 0.536 against
+    DESeq2's 0.535 (was 0.746). Multiplex, drLumi against xPONENT's own concentrations: standards in range 372/480
+    (was 344, the lost-decimal fix), values above the standards now flagged as such (70 that xPONENT calls >ULOQ),
+    within 20% 0.867 of 1,483 pairs (was 0.883 of 1,471), median ratio 1.020 (was 1.026). Proteomics (3 HYE
+    benchmarks) unchanged.
