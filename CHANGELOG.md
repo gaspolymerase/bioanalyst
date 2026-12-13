@@ -9,6 +9,8 @@
 - **Calcium imaging:** weaker cells are kept when their own trace shows a transient, and touching cells split more
   often: 35 of 99 annotated cells found on the Neurofinder benchmark crop (was 33), F1 0.311 -> 0.335 on the
   development quadrants. Still well below dedicated tools; a suite2p-style detector was tried and did not do better.
+- **Updating from 0.1.0:** run `uv sync --frozen --all-extras` again (the package's version changed; until then
+  Settings › About › Environment shows the difference) and rebuild the app.
 - **Multiplex** is unchanged from 0.1.0 (0.867 on drLumi with Claude calling the tools, from 0.126 before the
   lost-decimal fix).
 
