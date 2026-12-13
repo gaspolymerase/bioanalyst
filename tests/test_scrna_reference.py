@@ -90,6 +90,32 @@ def test_score_groups_picks_types_and_subtypes():
     assert r2["suggested"]["c"]["label"] == "epithelial cell"
 
 
+
+def test_fetal_lung_tip_progenitors_are_not_called_type_ii():
+    """Round 3's lung tip organoid (development since 2026-12-05): tip progenitors carry SFTPC like type II cells but
+    not the mature type II genes. Under epithelial cell -> type II pneumocyte -> lung tip progenitor cell the
+    suggestion goes down two levels; mature type II cells stay type II."""
+    epi = ["EPCAM", "KRT8", "KRT18", "CDH1"]
+    tip = ["SOX9", "ETV5", "TESC", "ID2", "SOX11"]
+    mature = ["PGC", "SFTPA1", "SFTPA2", "CEACAM6", "HOPX", "LAMP3", "SFTPB", "NAPSA", "SLC34A2", "ABCA3"]
+    genes = epi + ["SFTPC"] + tip + mature + [f"G{i}" for i in range(20)]
+    rng = np.random.default_rng(1)
+    n = 60
+    X = rng.poisson(0.05, (2 * n, len(genes))).astype(float)
+    col = {g: i for i, g in enumerate(genes)}
+    for g in epi + ["SFTPC"]:
+        X[:, col[g]] += rng.poisson(4, 2 * n)
+    for g in tip:
+        X[:n, col[g]] += rng.poisson(2, n)
+    for g in mature:
+        X[n:, col[g]] += rng.poisson(4, n)
+    groups = np.repeat(["tip", "at2"], n)
+    sug = score_groups(np.log1p(X), genes, groups, reference_for({"lung"}))["suggested"]
+    assert sug["tip"]["label"] == "lung tip progenitor cell"
+    assert sug["at2"]["label"] == "type II pneumocyte"
+    # outside the lung the type is not offered
+    assert "lung tip progenitor cell" not in reference_for(set())
+
 def test_markers_suggest_and_annotate_accepts(processed):
     data, info, s, root = processed
     res = s.markers(n=5)

@@ -24,7 +24,7 @@ cycling) or fine subtypes. `tissues` limits a type to data from matching tissues
 
 import os
 
-REFERENCE_VERSION = "2026-12-04"
+REFERENCE_VERSION = "2026-12-13"
 
 # tissue words -> tag used in `tissues` / `not_tissues` below (matched as substrings of the tissue text)
 TISSUE_WORDS = {
@@ -147,6 +147,12 @@ REFERENCE = {
                               tissues=("lung",)),
     "type II pneumocyte": dict(markers=["SFTPC", "SFTPB", "SFTPA1", "SFTPA2", "NAPSA", "ABCA3", "SLC34A2", "PGC"],
                                group="epithelial", tissues=("lung",)),
+    # fetal distal tip progenitors (Nikolic et al. 2017, eLife 6:e26575; Lim et al. 2023, Cell Stem Cell): SFTPC as
+    # in type II cells but without the mature type II genes, and SOX9, ETV5, TESC, ID2. A child of type II
+    # pneumocyte, so it applies only where a cluster already looks type II and lacks PGC, SFTPA1/2, CEACAM6, HOPX
+    "lung tip progenitor cell": dict(markers=["SOX9", "ETV5", "TESC", "ID2", "SOX11", "SFTPC"],
+                                     neg=["PGC", "SFTPA1", "SFTPA2", "CEACAM6", "HOPX", "LAMP3"], group="epithelial",
+                                     tissues=("lung",), parent="type II pneumocyte"),
     # intestine
     "enterocyte": dict(markers=["FABP2", "RBP2", "ALPI", "SI", "APOA4", "APOB", "MTTP", "FABP6"],
                        group="epithelial", tissues=("intestine",)),
@@ -363,10 +369,11 @@ def score_groups(X, var_names, groups, ref):
                 s = s.copy()
                 s[non_immune] = -np.inf
         best = s.idxmax()
-        if best in kids:
-            sp = pd.Series({k: spec[k][g] for k in kids[best]}).sort_values(ascending=False)
-            if sp.iloc[0] >= SPEC_MIN:
-                best = sp.index[0]
+        while best in kids:              # down the family while a child's own markers are up (epithelial cell ->
+            sp = pd.Series({k: spec[k][g] for k in kids[best]}).sort_values(ascending=False)   # type II -> tip)
+            if sp.iloc[0] < SPEC_MIN:
+                break
+            best = sp.index[0]
         other = s[[t for t in s.index if fam[t] != fam[best]]]
         other = other[np.isfinite(other)]
         nxt = other.idxmax() if len(other) else None

@@ -43,7 +43,10 @@ ROUND1 = ["c_brain_ms_oligo", "c_colon_development", "c_colorectum_stromal", "c_
 # confirmatory round 2 (results 2026-12-03); evaluated once as the less-biased check (eval/SCRNA-DIAGNOSIS-3.md)
 ROUND2 = ["r2_airway", "r2_crc_epithelial", "r2_eye_nonneuronal", "r2_forebrain_organoid", "r2_heart_infarct",
           "r2_kidney_normal", "r2_medulla_sensory", "r2_muscle_vascular", "r2_retina_adult", "r2_tendon_hamstring"]
-ALLOWED = DEV + CHECK + ROUND1 + ROUND2
+# confirmatory round 3 (results 2026-12-05), development data since then (PROTOCOL.md 2026-12-05)
+ROUND3 = ["r3_breast_immune", "r3_kidney_cortex", "r3_liver_immune", "r3_lung_tip_organoid", "r3_ofc_nuclei",
+          "r3_ovary", "r3_prostate", "r3_skin_psoriasis", "r3_small_intestine_fetal", "r3_tonsil"]
+ALLOWED = DEV + CHECK + ROUND1 + ROUND2 + ROUND3
 DATA = Path.home() / "Code/cs2680-scratch/benchanalyst-data"
 CT_MIN_VOTE = 0.6
 
