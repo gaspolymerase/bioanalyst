@@ -97,7 +97,8 @@ def test_a_model_server_failure_is_reported_as_the_error(flow_dir, tmp_path):
     st = _until(c, jid, lambda st: st["status"] in ("finished", "stopped", "error"))
     assert st["status"] == "stopped"                     # the agent stops and says why; the light shows it as an error
     row = _tree_row(c, jid)
-    assert row["status"] == "stopped" and row["error"] == "ConnectionError: Connection refused"
+    assert row["status"] == "stopped" and row["error"].startswith("ConnectionError: Connection refused. ")
+    assert "by hand" in row["error"]                    # and what to do: the model's settings, or carry on by hand
 
 
 def test_status_lights_logic_under_node():

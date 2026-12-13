@@ -997,7 +997,7 @@ class Agent:
             reason = f"error: {type(e).__name__}: {e}"
             if _unreachable(e):           # what to do, in the scientist's words (the app shows the reason)
                 from .ask import friendly_error
-                reason += f" {friendly_error(e)} Or continue this analysis by hand"
+                reason = reason.rstrip(". ") + f". {friendly_error(e)} Or continue this analysis by hand"
         meta = {"reason": reason, "finished": ws.finished_report is not None, "turns": turn,
                 "tool_calls": tool_calls, "tool_errors": errors,
                 "wall_s": round(time.monotonic() - t0, 1), **usage, "model": cfg.model,
