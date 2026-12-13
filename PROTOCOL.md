@@ -928,3 +928,5 @@ on held-out flow data".
     (was 344, the lost-decimal fix), values above the standards now flagged as such (70 that xPONENT calls >ULOQ),
     within 20% 0.867 of 1,483 pairs (was 0.883 of 1,471), median ratio 1.020 (was 1.026). Proteomics (3 HYE
     benchmarks) unchanged.
+  - **scRNA naming re-run on 0.1.1** (`eval/scrna_scripted.py`, no model, the same 40 development sets): mean ARI
+    0.673, every set identical to the pre-release run (lung tip organoid 0.329).
