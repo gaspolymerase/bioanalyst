@@ -904,3 +904,20 @@ on held-out flow data".
     the benchmark quadrant and crop checked once at the end: 35 of 99 on the crop (was 33). A suite2p-style detector
     was prototyped and dropped (dev F1 0.24-0.31). `eval/PUBLIC-VALIDATION.md`'s Neurofinder numbers (run 3) predate
     this change.
+- 2026-12-13, 11:45: **After 0.1.1: why calcium misses cells, and the release tried by hand again** (exploratory;
+  development data only; no code changed).
+  - **Which annotated cells fire at all:** on Neurofinder 00.00's three development quadrants (1,800 frames, the
+    benchmark quadrant not opened), each annotated cell's mean trace over its own pixels was scored by its largest
+    transient (high-passed against a 30 s running mean, in robust SD, as `_transient_snr`), against 450 random
+    soma-sized disks away from every annotation. Of 230 annotated cells, 68 rise above the disks' 95th percentile
+    (43 above the 99th). The detector finds 47 of those 68 and 38 of the 43, but only 21 of the 162 quiet cells. Most
+    misses are cells silent in these frames: no detector that looks for activity (suite2p's included) can see them;
+    only segmenting cell shapes in the mean image could (for example cellpose, which needs PyTorch; not tried).
+  - **Tried and dropped:** adding shape candidates from the mean image (donut or disk template, normalized
+    cross-correlation, 0.6 diameters from any ROI) to the detector's ROIs: dev F1 0.335 -> 0.349 at best (4 more
+    cells of 230, 3 of them in one quadrant), too small to keep.
+  - **By hand on public data, on main at 0e15f30 (0.1.1),** through the routes the screens use: Livak 2001 qPCR,
+    well A9 corrected in the well table: kidney c-myc 5.64-fold, ddCt -2.50 (published 5.6, -2.50). FlowCAP-I HSCT,
+    4 subjects gated by hand (live, donor/host quadrants, Mac1 in each): 0.62 pp mean absolute error against the
+    FlowCAP labels, worst 1.88 pp. 10x PBMC 3k: all 13 notebook cells run, a label renamed in code and sent back
+    as the analysis's annotation.
