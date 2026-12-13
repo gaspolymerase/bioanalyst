@@ -2,9 +2,10 @@
 
 BioAnalyst analyses a lab's raw data on the lab's own machine, and is part of the
 [BioManager](https://github.com/gaspolymerase/biomanager) family: BioManager keeps the lab's animals, experiments and
-notebook; BioAnalyst works out what the data say and sends the report back. A local open-weight model (Qwen, 35B,
-4-bit, on one 32 GB GPU) decides which steps to run. It may report only numbers that a tested tool computed and stored,
-each with an ID that traces back to its inputs. Its page on the web is to be
+notebook; BioAnalyst works out what the data say and sends the report back. A model decides which steps to run: by
+default a local open-weight model (Qwen, 35B, 4-bit, on one 32 GB GPU), or, if the scientist chooses it in Settings,
+Claude Code or Codex on this computer with their own sign-in. Whichever runs it, it may report only numbers that a
+tested tool computed and stored, each with an ID that traces back to its inputs. Its page on the web is to be
 [biomanager.org/bioanalyst](https://biomanager.org/bioanalyst), beside BioManager's.
 
 - **From BioManager.** Connect to your lab's BioManager (Settings › BioManager: its address and a token made in
@@ -30,8 +31,9 @@ each with an ID that traces back to its inputs. Its page on the web is to be
   citation checker rejects any number in the report that was not computed and stored.
 - **Replay.** Every analysis is a version with its steps, its methods text and its package lock. `reproduce.py`
   replays it without the model.
-- **Not leaving the lab.** Public model endpoints are refused. It talks only to your own BioManager, and sends it a
-  report only when you press Send; the token stays on this computer, readable by you only. Free-form code runs only as
+- **Not leaving the lab.** With the local model (the default), lab data stay on this computer or the lab network:
+  public model endpoints are refused. Choosing Claude Code or Codex sends the analysis to Anthropic or OpenAI, and the
+  app says so beside the choice. It talks only to your own BioManager, and sends it a report only when you press Send; the token stays on this computer, readable by you only. Free-form code runs only as
   a sandboxed custom step that the scientist reviews first, and its numbers are marked as not validated.
 - **One look.** The interface wears BioManager's design: its teal over Apple's system greys, Geist, a glass sidebar
   over a softly tinted wallpaper, capsule buttons, light and dark (`desktop/ui/family.css` and the tokens in `app.css`).
@@ -81,6 +83,14 @@ The full record:
 | `docs/poster/` | The poster and the scripts that draw its figures from `results/` |
 | `deploy/` | The model-server scripts (vLLM on a Slurm GPU node) and the client's endpoint settings |
 | `tests/` | The test suite, which uses a scripted stand-in for the model |
+
+## Install (version 0.1.0)
+
+BioAnalyst runs on macOS from this repository: the Python environment holds the analysis tools, and the desktop app
+(`desktop/`, Tauri) starts and supervises the analysis server. Building the app and where it looks for the
+environment are in [`desktop/README.md`](desktop/README.md); the app is unsigned, so macOS asks before its first
+open. Without the app, `bioanalyst web` serves the same interface in a browser. What changed in each version is in
+[`CHANGELOG.md`](CHANGELOG.md).
 
 ## Quick start
 

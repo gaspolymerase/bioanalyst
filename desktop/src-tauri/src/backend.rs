@@ -268,8 +268,8 @@ impl Supervisor {
         };
         let Some(venv) = venv else {
             return Ended::CannotStart(
-                "No Python environment with BioAnalyst found. Create project/.venv (see the README) \
-                 or set its path in Settings."
+                "No Python environment with BioAnalyst found. Run `uv sync --frozen --all-extras` in the \
+                 BioAnalyst folder (see the README), or set the environment's path in Settings."
                     .into(),
             );
         };

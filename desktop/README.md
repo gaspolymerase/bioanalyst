@@ -1,38 +1,40 @@
-# BenchAnalyst desktop
+# BioAnalyst desktop
 
-A macOS app (Tauri v2, Rust) around the BenchAnalyst analysis server. The Python package still
+A macOS app (Tauri v2, Rust) around the BioAnalyst analysis server. The Python package still
 computes every number; the app starts and supervises it, and gives it a proper interface:
 a sidebar of analyses, a run view (live agent steps, the agent's questions answered inline,
 findings and refused samples, the report with clickable citations, figures, files), per-run and
 lab chat with clickable knowledge-base citations, conflicts across experiments, and settings.
 
 Everything stays on the machine: the interface is local files (no CDN, fonts or analytics) under
-a strict Content-Security-Policy, the server binds 127.0.0.1 only, and BenchAnalyst still refuses
-model endpoints outside this machine or the lab network, and port 30000.
+a strict Content-Security-Policy, the server binds 127.0.0.1 only, and the local model must be on this machine or the
+lab network (other endpoints and port 30000 are refused). The one exception is the scientist's own choice: with Claude
+Code or Codex picked in Settings › Model, the analysis is sent to Anthropic or OpenAI through that CLI's own sign-in,
+and the app says so beside the choice.
 
 ## Build and run
 
-Once, from `project/`:
+Once, from the repository's root:
 
 ```sh
-uv sync --frozen --all-extras          # project/.venv with exactly the locked versions (or deploy/setup_env.sh)
+uv sync --frozen --all-extras          # .venv with exactly the locked versions (or deploy/setup_env.sh)
 cargo install tauri-cli --version "^2" --locked
 ```
 
-For an environment outside the repository, where the app also looks (`~/.benchanalyst/venv`):
+For an environment outside the repository, where the app also looks (`~/.bioanalyst/venv`):
 
 ```sh
-UV_PROJECT_ENVIRONMENT=~/.benchanalyst/venv uv sync --frozen --all-extras    # from project/
+UV_PROJECT_ENVIRONMENT=~/.bioanalyst/venv uv sync --frozen --all-extras    # from the repository's root
 ```
 
-Settings › About › Environment shows Python and BenchAnalyst, the lock's sha256 and whether the installed packages
+Settings › About › Environment shows Python and BioAnalyst, the lock's sha256 and whether the installed packages
 match it (with the differences), the extras and backends present, the CellTypist models found, and the `uv sync`
 command that fixes a mismatch (shown to copy; the app installs nothing).
 
-Then, from `project/desktop/src-tauri/`:
+Then, from `desktop/src-tauri/`:
 
 ```sh
-cargo tauri build      # -> target/release/bundle/macos/BenchAnalyst.app
+cargo tauri build      # -> target/release/bundle/macos/BioAnalyst.app
 cargo tauri dev        # a debug build with the same interface
 cargo clippy --all-targets -- -D warnings
 cargo test             # path checks, zip export, settings, log tail, health probe
@@ -42,16 +44,16 @@ No Node and no build step for the interface: `ui/` (`index.html`, `app.css`, `ap
 as it is.
 
 The app finds the Python environment in this order: `BENCHANALYST_VENV`, the path set in
-Settings, `project/.venv` (where the app was built, or above the .app), `~/.benchanalyst/venv`.
-Its data folder is `BENCHANALYST_HOME`, the Settings value, or `~/.benchanalyst`, the same
-default as `benchanalyst web`, so both see the same runs and lab knowledge base. Settings are in
-`~/Library/Application Support/edu.cs2680.benchanalyst/settings.json`; the server's log is
-`~/Library/Logs/edu.cs2680.benchanalyst/backend.log` (Settings shows its tail).
+Settings, `.venv` in the repository (where the app was built, or above the .app), `~/.bioanalyst/venv`.
+Its data folder is `BENCHANALYST_HOME`, the Settings value, or `~/.bioanalyst`, the same
+default as `bioanalyst web`, so both see the same runs and lab knowledge base. Settings are in
+`~/Library/Application Support/org.biomanager.bioanalyst/settings.json`; the server's log is
+`~/Library/Logs/org.biomanager.bioanalyst/backend.log` (Settings shows its tail).
 
 ## Architecture
 
 ```
-BenchAnalyst.app (Rust, Tauri v2)                       Python (project/.venv)
+BioAnalyst.app (Rust, Tauri v2)                         Python (.venv)       
 +-------------------------------------------+          +-------------------------------------+
 | webview: ui/ (HTML/CSS/JS, CSP 'self')    |  fetch   | benchanalyst web --port P            |
 |   fetch http://127.0.0.1:P/api/...  ------+--------->|   FastAPI (web.py), 127.0.0.1 only   |
@@ -164,7 +166,7 @@ header, what is working (a breathing `--strand` dot; queued: a hollow ring breat
 opened yet (a green check, remembered per run in localStorage), and what stopped (a red square, hollow when it
 stopped without an error). A run waiting at a review card, a decide card or an `ask_user` question reports
 `needs: {kind, id, title}` in `/api/runs` and `/api/tree`. Alerts (`ui/attention.js`): a toast stack at the top
-right, "(n) BenchAnalyst" and an amber dot on the favicon, a browser notification while the tab is in the
+right, "(n) BioAnalyst" and an amber dot on the favicon, a browser notification while the tab is in the
 background (permission asked once, from an in-app prompt), and in the app the Dock bounce and badge above.
 `dev/status_walkthrough.py` checks all of it on its own scripted server (`--serve`, port 8824).
 
@@ -187,4 +189,4 @@ in the app (`commands.rs`), uses the same folders; the run folder stays as it is
   the server exit by itself.
 - The app is unsigned (Gatekeeper asks on first open) and not notarized. Built and run on macOS
   only; the code has Linux/Windows branches that were not tried.
-- The Python environment is not bundled: the app needs `project/.venv` (or a configured venv).
+- The Python environment is not bundled: the app needs the repository's `.venv` (or a configured venv).
