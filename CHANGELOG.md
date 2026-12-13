@@ -1,0 +1,65 @@
+# Changelog
+
+## 0.1.0 (first version)
+
+BioAnalyst's first version: BenchAnalyst (CS 2680, fall 2026) forked into the BioManager family on 2026-12-09, with
+the hands-on tools, the model choice and the fixes below.
+
+### What it does
+
+- **15 assays, from the raw file to the figure:** flow cytometry, ELISA, plate reader, qPCR, western blot, DNA gels,
+  immunofluorescence, brightfield IHC, 3-D imaging, calcium imaging, scRNA-seq, bulk RNA-seq, proteomics, multiplex
+  immunoassays, and survival or tumour-growth studies. Every reported number is computed and stored by a tested tool
+  and cited by its ID; a verifier flags data problems and the scientist handles each finding.
+- **With BioManager:** reads a lab's experiments through its API with a `bmt_` token, and sends a report back as a
+  proposal that its owner approves in BioManager. Projects and folders mirror BioManager's.
+- **Who runs the analysis:** the local model (default; this machine or the lab network only), or Claude Code or
+  Codex with their own sign-in, chosen in Settings (the app says that lab data then leave the computer). With Claude,
+  the chat box has model (Sonnet 5.5, Opus 5.5) and effort pickers, and a Web toggle for published knowledge.
+- **By hand, without the AI** (or correcting what it drafted): the gate workbench (every sample beside the gate,
+  other views, new gates of any shape), the qPCR well table, the single-cell notebook (code cells you edit and run,
+  labels sent back to the analysis), and custom steps written in the code editor and tried in the sandbox first.
+  Each edit is a recorded step, so a redo and `reproduce.py` carry it.
+- **Replay:** every analysis is a version with its steps, methods text and package lock; `reproduce.py` replays it
+  without the model.
+- **Desktop app** for macOS (`desktop/`), or `bioanalyst web` in a browser.
+
+### Fixed or added before the release (2026-12-12)
+
+Found by trying the release by hand on public data (GDSC2 drug screen, DEL plate 2956):
+
+- **Write a stored table:** a new step that saves any stored table, a custom step's for one, as the file the sheet
+  asks for. Before, a custom step's results could only be written one typed cell reference at a time.
+- **The by-hand report** states each custom step's values (marked † and explained in "Custom steps (not
+  validated)"), its tables and figures, and the files written; its citations link to the stored values.
+- **No model running:** the stop says what to do, and the stopped analysis offers Continue by hand.
+- **Analyses stay with their experiment:** a by-hand analysis reopened after a restart, and a version continued by
+  hand or taken over, went to the Inbox.
+- **The output check** no longer reads file-name patterns in a sheet (`_reads.csv`, `*_map.csv`) as required outputs.
+- **Updates show at once:** the interface's files are revalidated on every load (an updated server ran with the
+  browser's old scripts).
+- **The name people read is BioAnalyst** everywhere, including the methods text that goes into a paper ("analyzed
+  in BioAnalyst"), findings and messages. Folder names (`BenchAnalyst/` inside each experiment), the Python package
+  and the workflow format are unchanged, so earlier analyses and workflow packages still open.
+
+### Install and update
+
+- `uv sync --frozen --all-extras` in the repository makes the environment (`.venv`); the app finds it there.
+- `cargo tauri build` in `desktop/src-tauri` makes `BioAnalyst.app` (unsigned: macOS asks before its first open).
+- **After updating the repository, rebuild the app:** its interface is built into the `.app`, while the analysis
+  server runs from the repository's environment, so an old app would show the old interface over the new server.
+
+### Known limitations
+
+- **Single-cell naming** trails Claude Code with a frontier model (round 3: ARI 0.477 vs 0.631). A registered round
+  4 (`eval/CONFIRMATORY-4.md`) compares BioAnalyst with Claude as its model against Claude Code; its results are not
+  in yet.
+- **Lung organoid cell types** (round 3's lung tip organoid) stay wrong with every model tried (ARI 0.03-0.11):
+  both Claude models keep "type II pneumocyte" for fetal progenitors.
+- **Calcium imaging ROIs** are below dedicated tools (Neurofinder 00.00: F1 0.35; suite2p/CaImAn not run).
+- **Flow cytometry from public databases:** no source works yet (FlowRepository's certificate had expired; ImmPort
+  needs a login). Local FCS files are unaffected.
+- **With Claude Code or Codex as the model,** each request carries every tool's description (about 44k tokens),
+  which uses more of a plan's limits than the analysis needs.
+- **The desktop app** is macOS only, unsigned and not notarized, and does not bundle Python.
+- Gaps carried over from BenchAnalyst are in [`TODO.md`](TODO.md).

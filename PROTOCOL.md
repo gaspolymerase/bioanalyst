@@ -881,3 +881,13 @@ on held-out flow data".
     its own `.venv` from `uv sync --frozen --all-extras`), Python run isolated. 10 task folders, no builder warnings.
     No expression value or label was looked at.
   - That worktree is the code both arms run (`run_round4.py --code`).
+- 2026-12-12, 21:15: **Release 0.1.0 preparation on branch `release-0.1`, after round 4's tag.** Round 4 runs the
+  code at `round4-ba` (its own worktree, `run_round4.py --code`), so none of this reaches its runs.
+  - Changes the agent sees: the prompts name it BioAnalyst (was BenchAnalyst); a new tool, `write_stored_table`
+    (a stored table, a custom step's for one, as the sheet's file); `outputs_check` skips file-name patterns
+    (`_reads.csv`, `*_map.csv`), the dual-luciferase bug of `eval/QWEN4-MATRIX-NOTES.md` item 4; a stop on an
+    unreachable model says what to do. None was tuned on any benchmark set; none is measured.
+  - Found by hand on GDSC2 (DEL, plate 2956, public data): a custom step written by hand (weighted 4PL, absolute
+    IC50) against GDSC's published fits: r 0.991 on log10 IC50 (32 drugs in range on both sides), median 1.15-fold,
+    94% within 2-fold, range calls consistent for 97% of 79. Not a benchmark: one plate, the fit written with the
+    published values available.
