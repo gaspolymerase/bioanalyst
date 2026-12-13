@@ -870,3 +870,14 @@ on held-out flow data".
     changed between the registration and the tag.
   - No code changes after the draw.
 
+- 2026-12-12, 20:17: **Round 4: the exclusion lists, the draw and the build** (`eval/CONFIRMATORY-4.md`, step 4;
+  `eval/CONFIRMATORY-4-DATA.md`).
+  - **Exclusion lists** committed before the draw (0badf6b). Their entries are the same as round 3's: 49 DOIs, and 7
+    studies without a DOI with one matching collection (Voigt 2019).
+  - **Draw** at 20:17 at 0badf6b. 2,306 datasets in the index; 157 passing in 72 collections; 30 after the used
+    collections, 25 after the DOIs, 24 after first author and year. 10 drawn with `default_rng(20261212)`. The draw,
+    its stderr and the dry run are kept outside the repo in `~/Code/bioanalyst-data/round4/`.
+  - **Build** at 20:23 with `eval/build_round4.sh` from a worktree at `round4-ba` (`~/Code/bioanalyst-data/round4/ba-code`,
+    its own `.venv` from `uv sync --frozen --all-extras`), Python run isolated. 10 task folders, no builder warnings.
+    No expression value or label was looked at.
+  - That worktree is the code both arms run (`run_round4.py --code`).
