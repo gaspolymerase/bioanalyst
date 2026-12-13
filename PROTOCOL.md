@@ -891,3 +891,16 @@ on held-out flow data".
     IC50) against GDSC's published fits: r 0.991 on log10 IC50 (32 drugs in range on both sides), median 1.15-fold,
     94% within 2-fold, range calls consistent for 97% of 79. Not a benchmark: one plate, the fit written with the
     published values available.
+- 2026-12-13, 07:30: **0.1.1: lung tip progenitors and calcium seeds (development data only).** Round 4 runs the code
+  at `round4-ba`, so neither reaches it.
+  - **scRNA reference** (`scrna_reference.py`, version 2026-12-13): a "lung tip progenitor cell" type (child of type II
+    pneumocyte; tip markers against the mature type II genes) and suggestions that go down more than one family
+    level. Designed from the literature's markers and checked against round 3's lung tip organoid author labels
+    (development since 2026-12-05). `eval/scrna_scripted.py` (no model) on all 40 development sets: the organoid
+    0.045 -> 0.329, the other 39 unchanged (mean 0.666 -> 0.673). Sonnet 5.5 calling the tools, one run: 0.059 ->
+    0.401.
+  - **Calcium** (`calcium.py`): weaker seeds kept when the ROI's trace shows a transient; seeds 0.3 diameters apart.
+    Developed on Neurofinder 00.00's three quadrants outside the benchmark crop (1,800 frames): F1 0.311 -> 0.335;
+    the benchmark quadrant and crop checked once at the end: 35 of 99 on the crop (was 33). A suite2p-style detector
+    was prototyped and dropped (dev F1 0.24-0.31). `eval/PUBLIC-VALIDATION.md`'s Neurofinder numbers (run 3) predate
+    this change.

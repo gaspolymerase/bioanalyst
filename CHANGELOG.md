@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.1
+
+- **Fetal lung cell types:** a new reference type, *lung tip progenitor cell*, for distal tip progenitors that carry
+  SFTPC like type II cells but not the mature type II genes. On round 3's lung tip organoid (development data) the
+  annotation went from 0.045 to 0.329 ARI with no model, and from 0.059 to 0.401 with Sonnet 5.5 calling the tools
+  (one run); the other 39 development sets are unchanged.
+- **Calcium imaging:** weaker cells are kept when their own trace shows a transient, and touching cells split more
+  often: 35 of 99 annotated cells found on the Neurofinder benchmark crop (was 33), F1 0.311 -> 0.335 on the
+  development quadrants. Still well below dedicated tools; a suite2p-style detector was tried and did not do better.
+- **Multiplex** is unchanged from 0.1.0 (0.867 on drLumi with Claude calling the tools, from 0.126 before the
+  lost-decimal fix).
+
 ## 0.1.0 (first version)
 
 BioAnalyst's first version: BenchAnalyst (CS 2680, fall 2026) forked into the BioManager family on 2026-12-09, with

@@ -174,3 +174,14 @@ searched once, for the dataset itself ("... cellxgene cell types ... Lim Rawlins
 named the clusters from their markers and kept "type II pneumocyte" for 16,368 cells. That it went looking for the
 authors' labels is why the web stays off in the evaluation.
 
+
+## 2026-12-13: the lung organoid fixed in the reference
+
+The organoid's clusters were clean all along: giving each cluster its majority author label scores 0.828. The loss was
+the names. Its tip progenitors (the authors' "epithelial cell of lung", 7,559 cells) carry SFTPC like type II cells but
+lack PGC, SFTPA1/2, CEACAM6 and HOPX, and the reference had nothing closer than type II pneumocyte. A "lung tip
+progenitor cell" type (SOX9, ETV5, TESC, ID2, SOX11, SFTPC; the mature type II genes as negatives), below type II
+pneumocyte, and suggestions that go down more than one family level: 0.045 -> 0.329 with no model (the other 39
+development sets unchanged), and Sonnet 5.5 0.059 -> 0.401 (one run, tag `tip-ref`). The remaining loss is tip
+clusters the reference sends elsewhere (basal cell, macrophage, monocyte, club cell) and the cycling type II cells,
+which the authors keep apart and the reference does not.
