@@ -1,0 +1,57 @@
+# Round 4 (eval/CONFIRMATORY-4.md), CellTypist exclusion by first author and year: a dataset is excluded when
+# its collection's publication matches, by first author and year, a CellTypist training study whose DOI is not
+# resolved in benchanalyst/assays/celltypist_models.json
+# (sha256 621f2923c51a9838cd40732a47f61871d4c88f593709deb7a6954ca1471bbbe4).
+# First author and year: the collection's publisher_metadata (first author's family name, or a consortium's
+# name; published_year) from CELLxGENE's curation API, collections endpoint (414 collections).
+# Names are compared without case, accents, spaces or hyphens.
+# Per study: the study as the json gives it, its models, what it is matched on, and its matching collections.
+# The 'match:' lines are the exclusion (the draw stops if they no longer agree with the API). Lines starting
+# 'for information' are not excluded.
+# Written by `python eval/draw_confirmatory.py --round 4 --write-exclusions`, 2026-12-12.
+
+study: Allen Institute 'Human MTG 10x (SEA-AD)' reference: 166,868 nuclei from 5 neurotypical post-mortem donors, 127 supertypes
+models: Adult_Human_MTG
+match on: nothing (no first author or year in the json, so the rule cannot match this study)
+match: none
+for information, collections whose title contains 'SEA-AD': 1ca90a2d-2943-483d-b678-b809bf464c30 | Gabitto et al. (2024) Nat Neurosci | 10.1038/s41593-024-01774-5 | SEA-AD: Seattle Alzheimer’s Disease Brain Cell Atlas
+note: Allen Institute reference data (Human MTG 10x, SEA-AD): no first author or year in the json
+
+study: Brazovskaja 2021/2024 (liver; Nat Commun 2024)
+models: Adult_Human_Vascular
+match on: first author Brazovskaja, year 2021; first author Brazovskaja, year 2024
+match: none
+note: both years the json gives (2021, and Nat Commun 2024)
+
+study: HCA Immune 2018 / Census of Immune Cells (bone marrow, cord blood)
+models: Immune_All_High, Immune_All_Low
+match on: nothing (no first author or year in the json, so the rule cannot match this study)
+match: none
+for information, collections whose title contains 'Census of Immune Cells': none
+note: a Human Cell Atlas data release (Census of Immune Cells: bone marrow, cord blood), not a paper: no first author to match on
+
+study: Natri 2023 (bioRxiv)
+models: Human_Lung_Atlas
+match on: first author Natri, year 2023
+match: none
+for information, same first author in another year (not matched): 07e12576-b41b-4350-adfc-059bfc4328ea | Natri et al. (2024) Nat Genet | 10.1038/s41588-024-01702-0 | Single-cell RNA-seq analysis of Interstitial Lung Disease (ILD) subtypes
+note: the json cites it as a 2023 bioRxiv preprint
+
+study: Unpublished: Jain_Misharin_2021, Nawijn (pooled with Vieira Braga 2019), Banovich/Kropski (pooled with Habermann 2020)
+models: Human_Lung_Atlas
+match on: first author Jain, year 2021; first author Misharin, year 2021
+match: none
+for information, collections with first author Nawijn or Banovich or Kropski (any year): none
+note: unpublished HLCA data. Jain_Misharin_2021 is matched on both names in its label, with its year. Nawijn and Banovich/Kropski have no year in the json; they are pooled with Vieira Braga 2019 and Habermann 2020, whose DOIs are in the DOI list
+
+study: Voigt 2019 (eye; which Voigt 2019 paper is not resolved: PNAS RPE/choroid 10.1073/pnas.1914143116 or Exp Eye Res fovea/periphery 10.1016/j.exer.2019.05.001)
+models: Immune_All_High, Immune_All_Low
+match on: first author Voigt, year 2019
+match: f8057c47-fcd8-4fcf-88b0-e2f930080f6e | Voigt et al. (2019) Proc. Natl. Acad. Sci. U.S.A. | 10.1073/pnas.1914143116 | Single-cell transcriptomics of the human retinal pigment epithelium and choroid in health and macular degeneration
+for information, same first author in another year (not matched): e9c73b68-e980-49c2-8d0d-1c9cab21507e | Voigt et al. (2021) Human Molecular Genetics | 10.1093/hmg/ddab140 | Human photoreceptor cells from different macular subregions have distinct transcriptional profiles
+note: the json leaves open which Voigt 2019 paper it is (PNAS RPE/choroid or Exp Eye Res fovea/periphery); first author and year cover either
+
+study: Winkler 2022 (brain vasculature, dbGaP phs002624)
+models: Adult_Human_Vascular
+match on: first author Winkler, year 2022
+match: none
