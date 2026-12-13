@@ -78,6 +78,17 @@ def test_required_outputs_parse_and_check(tmp_path):
     assert probs["predictions.csv"]["problem"] == "not written" and probs["summary.csv"]["missing_columns"] == ["layer"]
 
 
+def test_required_outputs_skip_file_name_patterns():
+    # The dual-luciferase sheet (eval/public_agent_suite.py): `_reads.csv` there is part of the input files' names,
+    # and was read as a required output, so the run could not finish (eval/QWEN4-MATRIX-NOTES.md, item 4).
+    sheet = ("Each `*_reads.csv` gives the raw luminescence per well, `*_map.csv` the construct in each well.\n\n"
+             "Write `readthrough.csv` with columns `plate,construct,readthrough_pct` (one row per construct pair and "
+             "plate; plate = the file prefix without `luc_` and `_reads.csv`, e.g. `figure_1a_rep_1`), and save "
+             "`<plate>_ratios.csv` for each plate.")
+    inputs = ["luc_figure_1a_rep_1_reads.csv", "luc_figure_1a_rep_1_map.csv"]
+    assert required_outputs(sheet, inputs) == {"readthrough.csv": ["plate", "construct", "readthrough_pct"]}
+
+
 # --------------------------------------------------------- review checkpoints
 def test_review_gates_adjust_and_rename(flow_dir, tmp_path):
     seen = []

@@ -16,17 +16,23 @@ OUTPUT_VERB = re.compile(r"\b(write|writes|written|save|saved|output|outputs|rep
                          re.I)
 
 
+def is_file_name(name):
+    """A name a file can have, not a pattern or a part of one: `_reads.csv` ("the file prefix without `luc_` and
+    `_reads.csv`"), `*_map.csv` and `<plate>.csv` describe input files and are never outputs."""
+    return name[:1].isalnum() and not re.search(r"[*?<>{}\[\]]", name)
+
+
 def required_outputs(sheet_text, input_names=()):
     """{file name: [column, ...]} the sheet asks to be written ([] when it names no columns).
     A file counts when an output verb comes shortly before it in the same sentence; files that are
-    already inputs (input_names) never count."""
+    already inputs (input_names), and file-name patterns or parts (is_file_name), never count."""
     text = sheet_text or ""
     inputs = {n.lower() for n in input_names}
     out = {}
     hits = list(FILE_RE.finditer(text))
     for i, m in enumerate(hits):
         name = m.group(1)
-        if name.lower() in inputs:
+        if name.lower() in inputs or not is_file_name(name):
             continue
         before = re.split(r"[.!?]\s|\n\s*\n|\n\s*\d+\.\s", text[max(0, m.start() - 160):m.start()])[-1]
         if not OUTPUT_VERB.search(before):
