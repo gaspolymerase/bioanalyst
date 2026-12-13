@@ -308,3 +308,23 @@ def test_every_family_answers_without_guessing(tmp_path, assay):
     d = _elisa(tmp_path / "x")
     facts = xo.glance(assay, xo.detection(d), d, ELISA_SHEET)
     assert facts and all(f["value"] for f in facts)
+
+
+def test_a_by_hand_analysis_stays_with_its_experiment_after_a_restart(tmp_path, flow_dir):
+    # Found by hand on GDSC2 (2026-12-12): reopened after the server restarted, a by-hand analysis started on an
+    # experiment page got a fresh job.json without its experiment and went to the Inbox.
+    root = tmp_path / "share"
+    shutil.copytree(flow_dir.path, root / "flow")
+    c, exps, _ = _client(tmp_path, root)
+    eid = exps["flow"]
+    jid = c.post(f"/api/library/experiments/{eid}/runs", json={"title": "by hand", "mode": "manual"}).json()["id"]
+    job_file = root / "flow" / "BenchAnalyst" / "runs" / jid / "job.json"
+    before = json.loads(job_file.read_text())
+    assert before["experiment"] == eid
+    again = TestClient(create_app(tmp_path / "home", AgentConfig(max_turns=6)))      # the server restarted
+    assert again.get(f"/api/manual/{jid}").status_code == 200
+    after = json.loads(job_file.read_text())
+    assert after["experiment"] == eid and after["started"] == before["started"]
+    tree = again.get("/api/tree").json()
+    assert jid not in [r for a in tree["inbox"] for r in a["runs"]]
+    assert jid in [r for p in tree["projects"] for a in p["analyses"] for r in a["runs"]]

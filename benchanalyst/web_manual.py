@@ -168,9 +168,28 @@ def register(app, *, home, cfg, client, jobs, job_or_404, run_dir, job_cfg, new_
     def attach(s, jid, job=None):
         s.labels_fn = lambda: p2.labels_for_run(jid)[0]
         j = jobs.get(jid)
-        if j is None:
-            j = job or Job(jid, s.data_dir, s.dir, s.doc.get("title") or jid, persist=True)
-            j.parent = s.doc.get("parent")
+        if j is None and job is not None:
+            j = job
+            j.parent = j.parent or s.doc.get("parent")
+        elif j is None:
+            # an analysis opened again after the server restarted: its job.json keeps the experiment it belongs to,
+            # the version it came from and when it started (a fresh record put it in the Inbox, 2026-12-12)
+            try:
+                rec = json.loads((s.dir / "job.json").read_text())
+            except (OSError, json.JSONDecodeError):
+                rec = {}
+            j = Job(jid, s.data_dir, s.dir, rec.get("title") or s.doc.get("title") or jid)   # writes nothing yet
+            j.parent = s.doc.get("parent") or rec.get("parent")
+            j.experiment = rec.get("experiment")
+            j.started = rec.get("started") or j.started
+            j.base_url, j.model = rec.get("base_url"), rec.get("model")
+            if j.experiment:
+                try:
+                    j.log = library.log(j.experiment).run_logger(jid)
+                except Exception:  # noqa: BLE001 - the experiment is gone or its share is not mounted: no log
+                    j.log = None
+            j.persist = True
+        if j is not jobs.get(jid):
             j.status = "finished" if (s.dir / "report.md").exists() else "open"
             jobs[jid] = j
         if j.data_dir is None:
