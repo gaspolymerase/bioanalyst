@@ -136,3 +136,74 @@ def test_a_new_step_starts_from_a_template_that_runs(tmp_path, seahorse):
     got = manual.look(s.ws, "custom_step", {"name": f["name"]["value"], "code": f["code"]["value"],
                                             "inputs": f["inputs"]["value"]})["custom"]
     assert got["dry_run"]["ok"] and any(n["key"] == "rows" for n in got["dry_run"]["numbers"])
+
+
+# ------------------------------------------------- a custom step's table as the file the sheet asks for
+OCR_TABLE = '''df = read_table("seahorse_mito_stress.csv")
+df = df[df["Group"] != "Background"]
+t = df.groupby("Well", as_index=False)["OCR"].mean().rename(columns={"Well": "well", "OCR": "mean_ocr"})
+t["first_letter"] = t["well"].str[0]
+results["ocr"] = t
+'''
+OCR_SHEET = "Write `ocr.csv` with columns `well,mean_ocr`."
+
+
+def test_a_custom_steps_table_is_written_as_the_file_the_sheet_asks_for(tmp_path, seahorse):
+    # Found by hand on GDSC2 (2026-12-12): a 4PL fit written as a custom step stored its IC50 table, and Finish then
+    # asked for ic50.csv, which only "a table of stored values" could write, one typed cell reference at a time.
+    import pandas as pd
+    from benchanalyst.outputs_check import check
+    s = manual.Session.create(tmp_path / "run", seahorse, title="t")
+    s.add("custom_step", {"name": "ocr", "purpose": "mean OCR per well", "code": OCR_TABLE, "inputs": [FILE]},
+          actor="scientist")
+    assert "write_stored_table" in {o["op"] for g in manual.palette() for st in g["stages"] for o in st["steps"]}
+    f = {p["key"]: p for p in manual.form_for(s.ws, "write_stored_table", sheet=OCR_SHEET)["params"]}
+    assert f["filename"]["value"] == "ocr.csv"
+    assert f["table"]["value"] == "custom/ocr/ocr" and "custom/ocr/ocr" in f["table"]["data_choices"]
+    assert f["columns"]["value"] == ["well", "mean_ocr"]
+    s.add("write_stored_table", {"filename": "ocr.csv", "table": "custom/ocr/ocr", "columns": ["well", "mean_ocr"]},
+          actor="scientist")
+    out = pd.read_csv(s.ws.out_dir / "ocr.csv")
+    stored = ArtifactStore.load(tmp_path / "run").get("custom/ocr/ocr")
+    full = pd.read_csv(tmp_path / "run" / stored.path)
+    assert list(out.columns) == ["well", "mean_ocr"] and len(out) == len(full) > 0
+    assert out.mean_ocr.tolist() == pytest.approx(full.mean_ocr.tolist())
+    assert not check(OCR_SHEET, s.ws.out_dir)
+    assert s.rebuild() is None and (s.ws.out_dir / "ocr.csv").is_file()
+
+
+def test_writing_a_stored_table_refuses_a_table_or_column_that_is_not_there(tmp_path, seahorse):
+    s = manual.Session.create(tmp_path / "run", seahorse, title="t")
+    s.add("custom_step", {"name": "ocr", "purpose": "p", "code": OCR_TABLE, "inputs": [FILE]}, actor="scientist")
+    txt, err = T.execute(s.ws, "write_stored_table", {"filename": "x.csv", "table": "custom/ocr/nope"})
+    assert err and "custom/ocr/ocr" in txt
+    txt, err = T.execute(s.ws, "write_stored_table", {"filename": "x.csv", "table": "custom/ocr/ocr",
+                                                      "columns": ["well", "ic50"]})
+    assert err and "ic50" in txt and "mean_ocr" in txt
+    txt, err = T.execute(s.ws, "write_stored_table", {"filename": "x.csv", "table": "[[custom/ocr/ocr]]"})
+    assert not err and "not validated" in txt
+
+
+def test_a_by_hand_report_states_the_custom_steps_values_and_links_them(tmp_path, seahorse):
+    # Found by hand on GDSC2 (2026-12-12): the report said only "the stored results are listed per step in the
+    # bench", and the app could not link its citations ("no matching agent trace"): Finish was not in the trajectory.
+    from benchanalyst import web
+    code = OCR_TABLE + 'results["wells"] = int(len(t))\nunits["wells"] = "wells"\n'
+    s = manual.Session.create(tmp_path / "run", seahorse, title="t")
+    s.add("custom_step", {"name": "ocr", "purpose": "Mean OCR per well. Background left out.", "code": code,
+                          "inputs": [FILE]}, actor="scientist")
+    s.add("write_stored_table", {"filename": "ocr.csv", "table": "custom/ocr/ocr"}, actor="scientist")
+    for f in s.ws.findings.items:                       # the scientist handles the custom-step note
+        s.ws.findings.acknowledged[s.ws.findings.key(f)] = "checked the code"
+    s.finish(force=True)
+    rep = (tmp_path / "run" / "report.md").read_text()
+    wells = ArtifactStore.load(tmp_path / "run").get("custom/ocr/wells").value
+    assert f"Custom step ocr (Mean OCR per well): wells {int(wells)} wells†" in rep
+    assert "Files written: `ocr.csv`" in rep and "## Custom steps (not validated)" in rep
+    raw = web.raw_report(tmp_path / "run")
+    assert raw and "[[custom/ocr/wells]]" in raw
+    html = web.cited_html(raw, rep, ArtifactStore.load(tmp_path / "run"))
+    assert html and 'data-cite="custom/ocr/wells"' in html
+    # a change opens the analysis again: the report and its finish call are gone until Finish
+    s.undo()
+    assert web.raw_report(tmp_path / "run") is None

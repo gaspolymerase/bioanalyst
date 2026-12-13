@@ -139,6 +139,7 @@ _reg("custom_step", "Custom step: {name}", "{count:custom/{name}/**} stored resu
      figures=["custom/{name}/*"], key=[K("custom/{name}/*", "result", "each")])
 _reg("write_metrics_csv", "Write the table", "{arg:filename}", kind="output", assay="flow")
 _reg("write_values_csv", "Write the table", "{arg:filename}", kind="output", assay="study")
+_reg("write_stored_table", "Write the table", "{arg:filename} from {arg:table}", kind="output", assay="study")
 _reg("write_elisa_csv", "Write the table", "{arg:filename}", kind="output", assay="elisa")
 _reg("flow_write_assignments", "Write each event's population", "{arg:filename}", kind="output", assay="flow")
 for _op in ("bulk_write_table", "calcium_write_table", "gel_write_table", "ihc_write_table", "ihc3d_write_table",

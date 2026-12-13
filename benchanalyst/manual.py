@@ -62,7 +62,7 @@ PALETTE_NAMES = {"custom_step": "Your own code (custom step)", "flow_gate": "Gat
                  "flow_combine": "Combine populations", "flow_cluster": "Cluster a population",
                  "flow_remove": "Remove a population", "flow_metric": "Percent of a population",
                  "compare_groups": "Compare the groups", "write_metrics_csv": "Write the metrics table",
-                 "write_values_csv": "Write a table of stored values", "write_elisa_csv": "Write the concentrations",
+                 "write_values_csv": "Write a table of stored values", "write_stored_table": "Write a stored table", "write_elisa_csv": "Write the concentrations",
                  "flow_write_assignments": "Write each event's population"}
 HELP = {"custom_step": "Your own Python for what no built-in step computes: read the inputs, put numbers, tables or figures in results. Try it first; it runs in the sandbox.",
         "flow_load": "Read the FCS files: events, channels and data checks per file.",
@@ -78,6 +78,7 @@ HELP = {"custom_step": "Your own Python for what no built-in step computes: read
         "exclude_samples": "Leave samples out of every result, with the reason.",
         "elisa_analyze": "Fit the standard curve and read each sample's concentration.",
         "write_metrics_csv": "Write the flow metrics per sample to a CSV.",
+        "write_stored_table": "Save a table a step stored (a custom step's, for one) as the file the sheet asks for.",
         "write_elisa_csv": "Write each sample's concentration and status to a CSV.",
         "acknowledge": "Say how a finding is handled.",
         "multiplex_compare_groups": "Compare each analyte's concentration between the groups: one test per analyte.",
@@ -215,6 +216,24 @@ def _groups(ws, field="group"):
     return sorted({str(c.get(field)) for c in ws.conditions.values() if c and c.get(field)})
 
 
+def stored_tables(ws):
+    """The IDs of the tables steps stored, in the order they were stored."""
+    if ws is None:
+        return []
+    return [i for i, a in ws.store.items.items() if a.kind == "table" and a.path]
+
+
+def stored_table_columns(ws, aid):
+    a = ws.store.get(aid) if ws is not None else None
+    if a is None or not a.path:
+        return []
+    import pandas as pd
+    try:
+        return list(pd.read_csv(Path(ws.store.run_dir) / a.path, nrows=0).columns)
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def data_choices(ws, op, key):
     """Choices filled from the data for one parameter: channels, samples, populations, stored values, files."""
     from .tools_study import known_samples
@@ -233,6 +252,8 @@ def data_choices(ws, op, key):
         return sorted(str(s) for s in known_samples(ws)) if ws is not None else []
     if key == "value_id":
         return per_sample_values(ws)
+    if op == "write_stored_table" and key == "table":
+        return stored_tables(ws)
     if key in ("group_field", "subject_field"):
         return _cond_fields(ws) or (["group"] if key == "group_field" else [])
     if op.startswith("qpcr_"):
@@ -343,7 +364,8 @@ def _defaults_for(ws, op, labels=None, sheet=""):
             out["name"] = parts[2] if metric.startswith("flow/metric/") and len(parts) > 2 else parts[-1]
     if op == "flow_compensate":
         out["matrix"] = "file"
-    if op in ("write_metrics_csv", "write_elisa_csv", "qpcr_write_table", "plate_write_table") or op.endswith("_write_table"):
+    if op in ("write_metrics_csv", "write_elisa_csv", "qpcr_write_table", "plate_write_table", "write_stored_table") or \
+            op.endswith("_write_table"):
         from .outputs_check import required_outputs
         try:
             wanted = required_outputs(sheet or "", ws.file_names() if ws is not None else [])
@@ -357,6 +379,17 @@ def _defaults_for(ws, op, labels=None, sheet=""):
                 cols = [c for c in cols if c not in ("subject", "sample")]
                 if mets:
                     out["columns"] = {c: (c if c in mets else mets[0]) for c in (cols or mets[:1])}
+    if op == "write_stored_table":
+        tables = stored_tables(ws)
+        if tables:
+            out["table"] = tables[-1]
+            if out.get("filename"):
+                stem = Path(out["filename"]).stem.lower()
+                out["table"] = next((t for t in tables if t.rsplit("/", 1)[-1].lower() == stem), tables[-1])
+            have = stored_table_columns(ws, out["table"])
+            sheet_cols = next(iter(wanted.values())) if wanted else []
+            if sheet_cols and all(c in have for c in sheet_cols):
+                out["columns"] = list(sheet_cols)
     if op == "write_elisa_csv" and ws is not None and ws.plates:
         out["plate"] = next(iter(ws.plates))
     return out
@@ -803,6 +836,7 @@ class Session:
             self.ws.finish_attempts = 0
         if self.doc.get("status") == "finished":
             self.doc["status"] = "open"
+        self.doc.pop("report_raw", None)
 
     # -------------------------------------------------------------- saving
     def write_trajectory(self):
@@ -817,6 +851,15 @@ class Session:
             if st.get("from_suggestion"):
                 t["from_suggestion"] = True
             lines += [json.dumps(a, default=str), json.dumps(t, default=str)]
+        if self.doc.get("status") == "finished" and self.doc.get("report_raw"):
+            # Finish as the scientist's last call, so the report's citations link to the stored values
+            # (web.raw_report reads the accepted finish call, as for an analysis the agent ran)
+            n, who = len(self.steps) + 1, {"actor": "scientist", "manual": True, "step": "finish"}
+            call = {"id": f"m{n}", "type": "function",
+                    "function": {"name": "finish", "arguments": json.dumps({"report": self.doc["report_raw"]})}}
+            lines += [json.dumps({"event": "assistant", "turn": n, "content": "", "tool_calls": [call], **who}),
+                      json.dumps({"event": "tool", "turn": n, "name": "finish", "is_error": False,
+                                  "result": "report accepted", **who})]
         p = self.dir / "trajectory.jsonl"
         tmp = p.with_name(".trajectory.jsonl.tmp")
         tmp.write_text("\n".join(lines) + ("\n" if lines else ""))
@@ -1149,10 +1192,44 @@ class Session:
                 st = _stats_raw(c.get("stats") or [])
                 if st:
                     lines.append(f"  {st}")
-        else:
+        custom = self._custom_results()
+        lines += custom
+        written = [o for o in dict.fromkeys(getattr(ws, "outputs", None) or [])]
+        if written:
+            lines.append("- Files written: " + ", ".join(f"`{o}`" for o in written) + ".")
+        if not cards and not custom:
             lines.append("The stored results are listed per step in the bench; no comparison or summary card applies.")
         lines += ["", "This report was built from the stored results without a model: each number is a stored value."]
         return "\n".join(lines) + "\n"
+
+    def _custom_results(self, limit=12):
+        """One line per custom step with stored results: its single values cited (so the report marks them † and adds
+        the custom-steps section), how many per-sample values it stored, and its tables and figures."""
+        ws = self.ws
+        lines = []
+        for st in getattr(ws, "custom_steps", None) or []:
+            ids = [i for i in st.get("outputs") or [] if ws.store.get(i) is not None]
+            if not ids:
+                continue
+            singles, per_sample, files = [], {}, []
+            for aid in ids:
+                a = ws.store.get(aid)
+                parts = aid.split("/")
+                if a.kind in ("table", "figure"):
+                    files.append(aid)
+                elif len(parts) == 3:
+                    singles.append(aid)
+                else:
+                    per_sample[parts[2]] = per_sample.get(parts[2], 0) + 1
+            purpose = re.split(r"\.\s", (st.get("purpose") or "").strip(), maxsplit=1)[0].rstrip(".")
+            if len(purpose) > 100:
+                purpose = purpose[:100].rsplit(" ", 1)[0].rstrip(",;:") + " …"
+            bits = [f"{a.split('/')[2].replace('_', ' ')} [[{a}]]" for a in singles[:limit]]
+            bits += [f"{k.replace('_', ' ')} for {n} samples (in the bench)" for k, n in per_sample.items()]
+            bits += [f"[[{a}]]" for a in files]
+            lines.append(f"- Custom step {st.get('name')}" + (f" ({purpose})" if purpose else "") + ": "
+                         + "; ".join(bits) + ".")
+        return lines
 
     def finish(self, force=False):
         """Write the report and the methods from the stored results, with no model. Open findings must be handled
@@ -1184,6 +1261,7 @@ class Session:
             self._sync_actors()
             self.ws.save_state()
             self.doc["status"] = "finished"
+            self.doc["report_raw"] = report
             m = self.meta()
             m["environment"] = env_mod.write_run_record(self.ws)
             _write(self.dir / MANUAL, self.doc)
@@ -1371,7 +1449,7 @@ def _stats_raw(parts):
 
 CONTINUE_NOTE = """
 
-This analysis was started by the scientist by hand in BenchAnalyst's bench. These steps are already done and their
+This analysis was started by the scientist by hand in BioAnalyst's bench. These steps are already done and their
 results are in the workspace (do not load the files again and do not redo them):
 {steps}
 They are given: keep them as they are. If a finding contradicts one of them, do not change it yourself: call ask_user

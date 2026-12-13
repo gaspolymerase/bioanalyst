@@ -611,6 +611,32 @@ def write_values_csv(ws, filename, rows):
     return {"wrote": p.name, "rows": len(out), "preview": out[:5]}
 
 
+
+@tool("Write a stored table (a custom step's table, or any table a step stored; list_artifacts shows them) as the file "
+      "the sheet asks for, with only the columns given (all when columns is empty). Its values are the stored ones: "
+      "use it when no assay write tool has the table.",
+      {"filename": {"type": "string"}, "table": {"type": "string", "description": "the stored table's ID"},
+       "columns": {"type": "array", "items": {"type": "string"},
+                   "description": "the table's columns to keep, in order (all when empty)"}}, ["filename", "table"])
+def write_stored_table(ws, filename, table, columns=None):
+    aid = str(table).strip().strip("[]").strip()
+    a = ws.store.get(aid)
+    if a is None or a.kind != "table" or not a.path:
+        tables = sorted(i for i, x in ws.store.items.items() if x.kind == "table")
+        raise ToolError(f"no stored table {aid!r}; the stored tables are {tables[:12] or 'none yet'}")
+    df = pd.read_csv(Path(ws.store.run_dir) / a.path)
+    if columns:
+        missing = [c for c in columns if c not in df.columns]
+        if missing:
+            raise ToolError(f"the table {aid} has no column {missing}; its columns are {list(df.columns)}")
+        df = df[list(columns)]
+    p = ws.out_path(filename)
+    df.to_csv(p, index=False)
+    ws.outputs.append(p.name)
+    custom = aid.startswith("custom/")
+    return {"wrote": p.name, "from": aid, "rows": int(len(df)), "columns": list(df.columns),
+            **({"note": "the values come from a custom step and are not validated"} if custom else {})}
+
 # ------------------------------------------------------------------- ELISA
 @tool("Analyze one ELISA plate: fit a 4PL standard curve, find the quantifiable range from "
       "standard recovery, back-calculate each sample (times its dilution) and flag samples outside "
@@ -938,7 +964,7 @@ def export_reproduction(ws):
     """Write reproduce.py: replays the recorded steps on the same files without the model."""
     ws.save_state()
     ws.store.save()          # artifacts.json even when nothing was stored (e.g. a rejected custom step), for the KB
-    script = f'''"""Reproduce this BenchAnalyst run without the model.
+    script = f'''"""Reproduce this BioAnalyst run without the model.
 
     python reproduce.py [DATA_DIR] [OUT_DIR] [--skip-custom] [--allow-env-change]
 
@@ -1018,7 +1044,7 @@ if assays.get("survival"):
 if recipe.get("custom_steps") and "--skip-custom" not in sys.argv:
     # custom steps (code written during the analysis, not validated): re-run in the sandbox with the recorded code,
     # which must match its recorded sha256; extra packages the scientist approved for them (EXTENSIONS) are rebuilt
-    # from their exact pins in BenchAnalyst's extensions environment, never in this Python's own
+    # from their exact pins in BioAnalyst's extensions environment, never in this Python's own
     EXTENSIONS = {_extensions_text(ws)}
     if EXTENSIONS:
         print("extra packages (approved for custom steps):", ", ".join(f"{{e['name']}}=={{e['version']}}" for e in EXTENSIONS))
