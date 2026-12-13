@@ -81,7 +81,7 @@ def _line(e):
     if k == "registered":
         return f"Folder `{e.get('path')}`; {e.get('summary', '')}"
     if k == "run_started":
-        return (f"{e.get('title', 'analysis')}{run}: model {e.get('model')}, BenchAnalyst {e.get('version')}"
+        return (f"{e.get('title', 'analysis')}{run}: model {e.get('model')}, BioAnalyst {e.get('version')}"
                 + (f", workflow {e['workflow']}" if e.get("workflow") else "")
                 + (f", settings {e['settings']}" if e.get("settings") else ""))
     if k in ("run_finished", "run_stopped"):
@@ -126,7 +126,7 @@ def _line(e):
 
 def render(events, name=""):
     lines = [f"# Experiment log{': ' + name if name else ''}", "",
-             "Written by BenchAnalyst as the work happens; entries are only added, never changed.", ""]
+             "Written by BioAnalyst as the work happens; entries are only added, never changed.", ""]
     day = None
     for e in events:
         d, hm = e["time"][:10], e["time"][11:16]

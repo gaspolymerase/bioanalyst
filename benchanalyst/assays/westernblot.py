@@ -1964,7 +1964,7 @@ def methods_text(recipe) -> str:
     if load:
         res = load.get("_resolved") or {}
         inv = sorted(n for n, r in res.items() if r.get("inverted"))
-        s.append(f"{len(load.get('files', []))} blot image(s) were analyzed in BenchAnalyst"
+        s.append(f"{len(load.get('files', []))} blot image(s) were analyzed in BioAnalyst"
                  + (f" (channel {load['channel']})" if load.get("channel") is not None else "") + "."
                  + (f" Images with dark bands on a light background ({', '.join(inv)}) were inverted against their "
                     "bit-depth ceiling so that intensity increases with signal." if inv else ""))

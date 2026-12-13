@@ -818,7 +818,7 @@ def compare(recorded, current=None, run_dir=None, home=None, recipe=None):
     inst_now = cur.get("installed") or {}
     if not recorded:
         items.append(_item("info", "no_record", "Environment", None, short(cur),
-                           "This analysis was made before BenchAnalyst recorded its environment: package versions cannot "
+                           "This analysis was made before BioAnalyst recorded its environment: package versions cannot "
                            "be compared."))
         rcp = recipe if recipe is not None else (_read_json(Path(run_dir) / "recipe.json", {}) if run_dir else {})
         items += _custom_step_items(rcp, inst_now)
@@ -843,13 +843,13 @@ def compare(recorded, current=None, run_dir=None, home=None, recipe=None):
     if isinstance(rb, dict):
         if rb.get("version") and rb["version"] != cb.get("version"):
             items.append(_item("warn", "package", "benchanalyst", rb["version"], cb.get("version"),
-                               f"BenchAnalyst was {rb['version']}; it is {cb.get('version')} now."))
+                               f"BioAnalyst was {rb['version']}; it is {cb.get('version')} now."))
         if rb.get("commit") and cb.get("commit") and rb["commit"] != cb["commit"]:
-            items.append(_item("info", "commit", "BenchAnalyst commit", rb["commit"][:12], cb["commit"][:12],
-                               f"BenchAnalyst's code is at commit {cb['commit'][:12]}; the analysis ran at "
+            items.append(_item("info", "commit", "BioAnalyst commit", rb["commit"][:12], cb["commit"][:12],
+                               f"BioAnalyst's code is at commit {cb['commit'][:12]}; the analysis ran at "
                                f"{rb['commit'][:12]} (check it out to replay with the same code)."))
     elif rb and rb != _code_id(cur):
-        items.append(_item("info", "commit", "BenchAnalyst", rb, _code_id(cur), f"BenchAnalyst was {rb}; it is "
+        items.append(_item("info", "commit", "BenchAnalyst", rb, _code_id(cur), f"BioAnalyst was {rb}; it is "
                            f"{_code_id(cur)} now."))
     # backends
     bu = rec.get("backends_used") or rec.get("backends") or {}
@@ -1019,7 +1019,7 @@ def note_line(check):
         if not s:
             return "not recorded"
         return (f"uv.lock {(s.get('lock_sha256') or 'none')[:12]}, installed set {(s.get('installed_sha256') or '')[:12]}"
-                + (f", BenchAnalyst {s.get('benchanalyst')}" if s.get("benchanalyst") else ""))
+                + (f", BioAnalyst {s.get('benchanalyst')}" if s.get("benchanalyst") else ""))
     head = f"Environment: the original ran with {env_words(rec)}; this version ran with {env_words(cur)}"
     warn = [i["message"] for i in check.get("items") or [] if i["level"] == "warn"]
     if check.get("level") == "same":
@@ -1059,7 +1059,7 @@ def pin_problems(pins, current=None):
             else:
                 out.append({"backend": backend, "setting": SETTING_OF[backend], "wanted": want, "have": have,
                             "message": f"{want.capitalize()} clustering is pinned, but this computer clusters with "
-                                       f"{str(have).capitalize()} (BenchAnalyst uses Leiden whenever igraph is "
+                                       f"{str(have).capitalize()} (BioAnalyst uses Leiden whenever igraph is "
                                        "installed): open the analysis where it ran, or remove the pin.",
                             "install": None, "fallback": str(have).capitalize()})
         elif backend == "ihc.segmentation":
@@ -1153,7 +1153,7 @@ def text(fp):
     b = fp["benchanalyst"]
     lines = [f"Python        {fp['python']['version']} ({fp['python']['implementation']}) at {fp['python']['prefix']}",
              f"Platform      {fp['platform']['system']} {fp['platform']['release']} {fp['platform']['machine']}",
-             f"BenchAnalyst  {b['version']}" + (f", commit {b['commit'][:12]}" if b.get("commit") else "")
+             f"BioAnalyst  {b['version']}" + (f", commit {b['commit'][:12]}" if b.get("commit") else "")
              + (" (uncommitted changes)" if b.get("dirty") else ""),
              f"uv.lock       {fp['lock'].get('sha256') or 'no lock'}" + (f"  {fp['lock']['path']}" if fp["lock"].get("path")
                                                                        else ""),

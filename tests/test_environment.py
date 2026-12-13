@@ -522,7 +522,7 @@ def test_cli_env_prints_the_fingerprint(capsys, tmp_path):
     assert fp["installed_sha256"] == env.fingerprint()["installed_sha256"]
     (tmp_path / "old").mkdir()
     assert cli.main(["env", "--check", str(tmp_path / "old")]) == 0       # no record: said, not refused
-    assert "before BenchAnalyst recorded its environment" in capsys.readouterr().out
+    assert "before BioAnalyst recorded its environment" in capsys.readouterr().out
 
 
 def test_settings_layout_places_the_clustering_pin():

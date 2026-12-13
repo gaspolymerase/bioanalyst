@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-UA = "BenchAnalyst/0.1 (local lab-data analysis; public-data connector)"
+UA = "BioAnalyst/0.1 (local lab-data analysis; public-data connector)"
 # public hosts the connectors may reach (a host matches when it is one of these or ends with "." + one of them)
 ALLOWED = (
     "ebi.ac.uk", "europepmc.org",                                    # Europe PMC, BioStudies, ArrayExpress, ENA, PRIDE, SCEA
@@ -71,7 +71,7 @@ def _check(url, redirect=False):
         raise NetError("public databases are switched off on this computer (Settings, or BENCHANALYST_OFFLINE)")
     p = urllib.parse.urlsplit(url)
     if p.scheme not in ("https", "http") or not _host_ok(url, redirect):
-        raise NetError(f"refused: {p.hostname or url} is not one of the public databases BenchAnalyst may reach")
+        raise NetError(f"refused: {p.hostname or url} is not one of the public databases BioAnalyst may reach")
 
 
 class _Redirects(urllib.request.HTTPRedirectHandler):

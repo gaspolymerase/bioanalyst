@@ -2606,7 +2606,7 @@ def methods_text(rec):
         if load.get("ratio_channels"):
             bits.append("ratio " + "/".join(map(str, load["ratio_channels"])))
         s.append(f"Calcium imaging movies ({len(load.get('files') or [])} file(s)"
-                 + (f"; {', '.join(bits)}" if bits else "") + ") were analysed in BenchAnalyst.")
+                 + (f"; {', '.join(bits)}" if bits else "") + ") were analysed in BioAnalyst.")
     if any(o["op"] == "motion_correct" for o in ops):
         s.append("Frames were corrected for rigid motion by subpixel phase cross-correlation (scikit-image "
                  "phase_cross_correlation, upsampling 10) of band-passed frames against a reference averaged over the "

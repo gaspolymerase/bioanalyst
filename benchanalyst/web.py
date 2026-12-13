@@ -1703,7 +1703,7 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
         if not a:
             return ""
         if a == "other":                       # the scientist said none of the assays fits (the assay picker)
-            return ("\n\nThe scientist says this experiment is none of the assays BenchAnalyst has tools for: plan "
+            return ("\n\nThe scientist says this experiment is none of the assays BioAnalyst has tools for: plan "
                     "from the sheet, and use a custom step where no tool fits.\n")
         how = "confirmed by the scientist" if e.get("assay_override") else \
             f"identified from the files, {(e.get('detected') or {}).get('confidence')} confidence"

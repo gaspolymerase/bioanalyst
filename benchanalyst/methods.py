@@ -475,7 +475,7 @@ def software_text(env_rec, soft):
         py = env_rec.get("python") or {}
         lk = (env_rec.get("lock") or {}).get("sha256")
         out = (" Software (versions recorded when the analysis ran): " + ", ".join(vers)
-               + (f"; BenchAnalyst commit {b['commit'][:12]}" if b.get("commit") else "")
+               + (f"; BioAnalyst commit {b['commit'][:12]}" if b.get("commit") else "")
                + (f"; Python {py.get('version')}" if py.get("version") else "") + ".")
         if lk:
             out += (f" The Python environment was installed from a uv lock file (uv.lock sha256 {lk[:16]}…; the "
@@ -498,7 +498,7 @@ def methods_markdown(run_dir):
     used, paras = set(), []
     if rec.get("flow"):
         used.add("flow")
-        paras.append(("Flow cytometry", "FCS files were read with FlowIO and analyzed in BenchAnalyst. "
+        paras.append(("Flow cytometry", "FCS files were read with FlowIO and analyzed in BioAnalyst. "
                       + flow_text(rec["flow"], reviews, excluded)))
     if rec.get("plates"):
         used.add("elisa")
@@ -587,11 +587,11 @@ def methods_markdown(run_dir):
     if who:
         chose = ("; each step was chosen by the scientist" + (f" or by a locally served language model ({model})"
                                                                if model else "")
-                 + ", as stated under Who decided, and BenchAnalyst's tools computed every reported value")
+                 + ", as stated under Who decided, and BioAnalyst's tools computed every reported value")
     else:
         chose = (f"; a locally served language model ({model}) chose the analysis steps and parameters through "
-                 "BenchAnalyst's tools, which computed every reported value" if model else "")
-    tail = ("The analysis was run with BenchAnalyst on the laboratory's own computer"
+                 "BioAnalyst's tools, which computed every reported value" if model else "")
+    tail = ("The analysis was run with BioAnalyst on the laboratory's own computer"
             + chose
             + ". Each reported number is linked to the stored result it came from, and the analysis can be "
             "re-run without the model from its recorded steps (reproduce.py)."
@@ -684,7 +684,7 @@ def methods_markdown(run_dir):
         refs += ["gottschalk", "findlay"]
     refs += [r for r in surv_refs if r not in refs]               # survival / tumour growth
     out = ["# Methods", "",
-           "_Written by BenchAnalyst from the recorded analysis steps; edit into your own words. Every parameter "
+           "_Written by BioAnalyst from the recorded analysis steps; edit into your own words. Every parameter "
            "below is the value that was used._", ""]
     for head, text in paras:
         if text:
@@ -756,12 +756,12 @@ def custom_text(steps):
     extra = ""
     if ext:
         extra = (" Extra packages approved by the scientist for these steps were installed from PyPI at exact versions "
-                 "into a separate extensions environment (not BenchAnalyst's own) that only custom steps import: "
+                 "into a separate extensions environment (not BioAnalyst's own) that only custom steps import: "
                  + ", ".join(f"{n} {e['version']}" + (f" ({e['license']}" if e.get("license") else " (")
                              + (f"{'; ' if e.get('license') else ''}RECORD sha256 {d['sha256'][:12]}…)" if d.get("sha256")
                                 else (")" if e.get("license") else "licence not recorded)"))
                              for n, (e, d) in ext.items()) + "; reproduce.py rebuilds the same set from these pins.")
-    return ("Quantities no BenchAnalyst tool covers were computed by custom analysis steps: short Python functions "
+    return ("Quantities no BioAnalyst tool covers were computed by custom analysis steps: short Python functions "
             "written during the analysis, run in a sandbox (no network, no other programs, no writes outside the "
             "step's folder) with " + ", ".join(f"{k} {v}" for k, v in (steps[-1].get("packages") or {}).items() if v)
             + ". They are not validated methods; their code is stored with every value they produced and is re-run by "

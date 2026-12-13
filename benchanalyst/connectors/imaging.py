@@ -151,7 +151,7 @@ class ImmPort(Connector):
                       date=s.get("actual_start_date") or s.get("initial_data_release_date"), access="login",
                       url=f"https://www.immport.org/shared/study/{sid}",
                       assays=[a.lower() for a in (s.get("assay_method_count") or {})][:6] if isinstance(s.get("assay_method_count"), dict) else [],
-                      extra={"note": "ImmPort files are downloaded with an ImmPort account (Aspera); BenchAnalyst shows "
+                      extra={"note": "ImmPort files are downloaded with an ImmPort account (Aspera); BioAnalyst shows "
                                      "the study and links to it"})
 
     def search(self, q, n=10):
@@ -183,7 +183,7 @@ class FlowRepository(Connector):
         try:
             http.get_text(f"https://flowrepository.org/id/{accession}", timeout=20, retries=0)
         except http.NetError as e:
-            why = ("its HTTPS certificate is not valid (expired when checked on 2026-12-03), so BenchAnalyst does not "
+            why = ("its HTTPS certificate is not valid (expired when checked on 2026-12-03), so BioAnalyst does not "
                    "connect to it" if "CERTIFICATE" in str(e).upper() else f"it did not answer ({e})")
             raise http.NetError(f"FlowRepository: {why}. Many FlowRepository sets are also on Zenodo or Figshare: search "
                                 "there for the accession or the paper.") from None

@@ -149,7 +149,7 @@ def _sheet(paper, dataset, info, params, methods):
         lines.append(f"- {p['label']}: **{p['value']}** — “{p['quote'][:300]}” ({p.get('section') or 'methods'})")
     unsupported = [m for m in methods if m.get("supported") is False]
     if unsupported:
-        lines += ["", "Methods the paper used that BenchAnalyst does differently:"]
+        lines += ["", "Methods the paper used that BioAnalyst does differently:"]
         lines += [f"- {m['value']}: {m['note']}" for m in unsupported]
     lines += ["", "## Outputs", "", "- cell_labels.csv: cell_id, cell_type",
               "- proportions.csv: one row per sample and cell type (sample, cell_type, pct_of_cells)", ""]
@@ -430,7 +430,7 @@ def markdown(r):
         lines.append(f"| {q['label']} | {q['paper']} | {q['used'] if q['used'] is not None else 'n/a'} | "
                      f"{'same' if q['same'] else 'differs'}{' (edited)' if q.get('edited') else ''} | “{q['quote'][:160]}” |")
     if r.get("methods_differ"):
-        lines += ["", "Methods the paper used that BenchAnalyst does differently:", ""]
+        lines += ["", "Methods the paper used that BioAnalyst does differently:", ""]
         lines += [f"- {m['value']}: {m['note']}" for m in r["methods_differ"]]
     for t in r["targets"]:
         if t["what"] == "author_labels":
@@ -457,5 +457,5 @@ def markdown(r):
         for t in whole:
             lines.append(f"| {t['what']} | {t['published']:,} | {t['reproduced'] if t['reproduced'] is not None else '—'} | {t['note'] or ''} |")
     lines += ["", "Bands used for the label agreement: close (ARI ≥ 0.7), partly (0.4-0.7), far (< 0.4); they are "
-              "BenchAnalyst's descriptive bands, not a test.", ""]
+              "BioAnalyst's descriptive bands, not a test.", ""]
     return "\n".join(lines)

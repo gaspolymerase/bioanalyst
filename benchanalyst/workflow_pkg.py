@@ -649,7 +649,7 @@ def thumbnail_png(wf, page):
     n = len(wf.get("steps") or [])
     ax.text(18, 260, assays, fontsize=13, fontweight="bold", color=_INK)
     ax.text(462, 260, f"{n} step{'s' if n != 1 else ''}", fontsize=11, color="#66666B", ha="right")
-    ax.text(18, 282, "BenchAnalyst workflow" + (" · with its figure page" if page else ""), fontsize=9, color=_MUTED)
+    ax.text(18, 282, "BioAnalyst workflow" + (" · with its figure page" if page else ""), fontsize=9, color=_MUTED)
     buf = io.BytesIO()
     fig.savefig(buf, format="png", dpi=150)
     return buf.getvalue()
@@ -889,8 +889,8 @@ def _check_workflow(w, refuse, note):
     if not isinstance(v, int) or v < 1:
         refuse("workflow.json: version is not a number")
     elif v > wf_mod.WF_VERSION:
-        refuse(f"the workflow is in a newer format (version {v}; this BenchAnalyst reads up to {wf_mod.WF_VERSION}): "
-               "update BenchAnalyst to import it")
+        refuse(f"the workflow is in a newer format (version {v}; this BioAnalyst reads up to {wf_mod.WF_VERSION}): "
+               "update BioAnalyst to import it")
     name = w.get("name")
     if not isinstance(name, str) or not name.strip():
         refuse("the workflow has no name")
@@ -909,7 +909,7 @@ def _check_workflow(w, refuse, note):
     else:
         bad = [a for a in assays if a not in ASSAYS]
         if bad:
-            refuse(f"assay{'s' if len(bad) > 1 else ''} not supported by this BenchAnalyst: {', '.join(bad[:5])}")
+            refuse(f"assay{'s' if len(bad) > 1 else ''} not supported by this BioAnalyst: {', '.join(bad[:5])}")
     steps = w.get("steps") or []
     if not isinstance(steps, list):
         refuse("workflow.json: steps is not a list")
@@ -968,7 +968,7 @@ def _check_workflow(w, refuse, note):
         else:
             out["backends"] = {k: v for k, v in bk.items() if k in BACKEND_VALUES and v in BACKEND_VALUES[k]}
             if len(out["backends"]) != len(bk):
-                note("Backend pins this BenchAnalyst does not know were left out")
+                note("Backend pins this BioAnalyst does not know were left out")
     # settings and parameters against the settings schema
     from . import settings as sett
     pins = w.get("settings") or {}
@@ -978,7 +978,7 @@ def _check_workflow(w, refuse, note):
     good = {}
     for k, val in pins.items():
         if k not in sett.BY_KEY:
-            note(f"The setting {k!r} is not known to this BenchAnalyst: it is left out")
+            note(f"The setting {k!r} is not known to this BioAnalyst: it is left out")
             continue
         try:
             cv = sett.coerce(k, val)
@@ -998,7 +998,7 @@ def _check_workflow(w, refuse, note):
             refuse("workflow.json: a parameter is not {key, kind (threshold or setting), value}")
             continue
         if p["kind"] == "setting" and p["key"] not in sett.BY_KEY:
-            note(f"The parameter {p['key']!r} is not a setting this BenchAnalyst knows: it is left out")
+            note(f"The parameter {p['key']!r} is not a setting this BioAnalyst knows: it is left out")
             continue
         if p["kind"] == "threshold" and not re.match(r"^gate:[^:]{1,80}:[^:]{1,80}$", p["key"]):
             refuse(f"parameter {p['key'][:60]!r}: a threshold key is gate:<name>:<channel>")
@@ -1081,7 +1081,7 @@ def inspect_package(data, file_name="package.bawf"):
         z = zipfile.ZipFile(io.BytesIO(data))
         infos = z.infolist()
     except (zipfile.BadZipFile, OSError, ValueError, NotImplementedError):
-        refuse("this is not a BenchAnalyst workflow package (not a zip file)")
+        refuse("this is not a BioAnalyst workflow package (not a zip file)")
         return res
     names = [i.filename for i in infos]
     if len(names) != len(set(names)):
@@ -1129,16 +1129,16 @@ def inspect_package(data, file_name="package.bawf"):
             refuse("manifest.json is not an object")
         return res
     if m.get("format") != FORMAT:
-        refuse("this is not a BenchAnalyst workflow package (its manifest names another format)")
+        refuse("this is not a BioAnalyst workflow package (its manifest names another format)")
         return res
     fv = m.get("format_version")
     if not isinstance(fv, int) or isinstance(fv, bool) or fv < 1:
         refuse("manifest.json: format_version is not a whole number")
         return res
     if fv > FORMAT_VERSION:
-        refuse(f"the package was made by a newer BenchAnalyst (package format {fv}; this one reads format "
-               f"{FORMAT_VERSION}{', BenchAnalyst ' + str(m.get('benchanalyst_version')) if m.get('benchanalyst_version') else ''}): "
-               "update BenchAnalyst to import it")
+        refuse(f"the package was made by a newer BioAnalyst (package format {fv}; this one reads format "
+               f"{FORMAT_VERSION}{', BioAnalyst ' + str(m.get('benchanalyst_version')) if m.get('benchanalyst_version') else ''}): "
+               "update BioAnalyst to import it")
         return res
     res["manifest"] = m
     # every file against its sha256 in the manifest
@@ -1204,19 +1204,19 @@ def inspect_package(data, file_name="package.bawf"):
         refuse("the manifest's list of tool operations does not match the workflow's recipe")
     bad = unknown_ops(ops)
     if bad:
-        refuse(f"the workflow uses tool operation{'s' if len(bad) > 1 else ''} this BenchAnalyst does not have: "
+        refuse(f"the workflow uses tool operation{'s' if len(bad) > 1 else ''} this BioAnalyst does not have: "
                f"{', '.join(bad[:6])}{' …' if len(bad) > 6 else ''}"
-               f" (made with BenchAnalyst {m.get('benchanalyst_version') or 'unknown'}, this is {__version__}): "
-               "update BenchAnalyst, or ask the author")
+               f" (made with BioAnalyst {m.get('benchanalyst_version') or 'unknown'}, this is {__version__}): "
+               "update BioAnalyst, or ask the author")
     if sorted((m.get("settings") or {}).items(), key=str) != sorted((json.loads(blobs["workflow.json"]).get("settings")
                                                                    or {}).items(), key=str):
         refuse("the manifest's pinned settings do not match the workflow's")
     mine, theirs = _version_tuple(__version__), _version_tuple(m.get("benchanalyst_version"))
     if theirs and mine and theirs > mine:
-        note(f"Made with a newer BenchAnalyst ({m.get('benchanalyst_version')}; this is {__version__}). Every tool "
-             "operation it uses is known here." if not bad else f"Made with a newer BenchAnalyst ({m.get('benchanalyst_version')}).")
+        note(f"Made with a newer BioAnalyst ({m.get('benchanalyst_version')}; this is {__version__}). Every tool "
+             "operation it uses is known here." if not bad else f"Made with a newer BioAnalyst ({m.get('benchanalyst_version')}).")
     elif theirs:
-        note(f"Made with BenchAnalyst {m.get('benchanalyst_version')}; this is {__version__}.")
+        note(f"Made with BioAnalyst {m.get('benchanalyst_version')}; this is {__version__}.")
     if ops and not bad:
         note(f"Uses {len(ops)} tool operation{'s, all' if len(ops) != 1 else ','} known here: {', '.join(ops)}.")
     env_here = environment_here(res.get("environment")) if not refusals else None

@@ -2407,7 +2407,7 @@ def methods_text(recipe) -> str:
                          + (", ".join(reads) if o.get("reads") else "one read")
                          + (f"; reader maximum {_g(top)}" if top is not None else "") + ")")
         s.append(f"Plate-reader data ({len(loads)} plate{'s' * (len(loads) > 1)}: " + "; ".join(parts) + ") were "
-                 "analyzed in BenchAnalyst. Wells reported as overflow or at the reader maximum were treated as "
+                 "analyzed in BioAnalyst. Wells reported as overflow or at the reader maximum were treated as "
                  "saturated and left out of all calculations.")
     if any(o["op"] in ("qc", "dose_response", "protein_quant", "reporter") for o in ops):
         s.append(f"Each plate was checked for assay quality: the Z'-factor from vehicle and positive-control wells "

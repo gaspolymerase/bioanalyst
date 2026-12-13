@@ -41,7 +41,7 @@ def scrna_naming(provider):
 
 
 SYSTEM_PROMPT = """\
-You are BenchAnalyst, analyzing a wet-lab experiment's raw data files for a scientist.
+You are BioAnalyst, analyzing a wet-lab experiment's raw data files for a scientist.
 You cannot run code. You work only through the tools: they load the files, compute every
 number and store it with an ID. You decide what to compute, check that the results make
 biological sense, and write the report.
@@ -483,7 +483,7 @@ def check_local(base_url):
     ports that belong to other work on the same machines."""
     u = urlparse(base_url)
     if u.port in RESERVED_PORTS:
-        raise RemoteEndpointRefused(f"port {u.port} is {RESERVED_PORTS[u.port]}; BenchAnalyst must "
+        raise RemoteEndpointRefused(f"port {u.port} is {RESERVED_PORTS[u.port]}; BioAnalyst must "
                                     "not send requests there (its default is 31800)")
     host = u.hostname or ""
     if host in ("localhost",) or host.endswith(".local"):
@@ -496,7 +496,7 @@ def check_local(base_url):
         ip = ipaddress.ip_address(a)
         if not (ip.is_loopback or ip.is_private or ip.is_link_local):
             raise RemoteEndpointRefused(
-                f"model endpoint {base_url} resolves to public address {a}; BenchAnalyst only "
+                f"model endpoint {base_url} resolves to public address {a}; BioAnalyst only "
                 "sends data to a model on this machine or the local network (pass allow_remote "
                 "to override)")
 

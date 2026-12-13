@@ -82,7 +82,7 @@ def gel_detect_lanes(ws, gel, n_lanes=None, lane_labels=None, lane_boundaries=No
 
 @tool("Fit the DNA ladder: its bands are matched to the vendor's sizes (ladder = the name in the sheet, e.g. "
       "'GeneRuler 1 kb Plus (Thermo)', '1 Kb Plus DNA Ladder (Invitrogen)', a catalog number; or sizes_bp for a custom "
-      "ladder or one whose sizes BenchAnalyst does not hold) and log10(bp) is fitted against migration (method 'pchip' "
+      "ladder or one whose sizes BioAnalyst does not hold) and log10(bp) is fitted against migration (method 'pchip' "
       "default, 'southern', 'piecewise_loglinear'; a global log-linear fit is the check). Give every ladder lane: with "
       "two (one at each side) sizes are corrected lane by lane for a smile or tilt. Reports bands matched, bands not "
       "seen, leave-one-out residuals (%) and R^2. top_band_bp = the size of the top ladder band visible, when bands ran "

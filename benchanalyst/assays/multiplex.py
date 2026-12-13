@@ -1806,7 +1806,7 @@ def methods_text(recipe):
     s = []
     fmts = sorted({FORMAT_NAMES.get(f, f) for o in loads for f in (o.get("_formats") or [o.get("fmt", "auto")])})
     s.append(f"Multiplex immunoassay data ({', '.join(fmts)}; files {', '.join(f for o in loads for f in o['files'][:6])}"
-             f"{' ...' if sum(len(o['files']) for o in loads) > 6 else ''}) were analyzed per analyte in BenchAnalyst.")
+             f"{' ...' if sum(len(o['files']) for o in loads) > 6 else ''}) were analyzed per analyte in BioAnalyst.")
     if any(o.get("panel") for o in loads):
         s.append("LEGENDplex beads were classified from the FCS files (read with FlowIO): bead groups A and B by a "
                  "Gaussian mixture on log10 forward and side scatter with one component per bead group and one for "

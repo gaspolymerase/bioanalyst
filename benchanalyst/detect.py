@@ -597,5 +597,5 @@ def draft_sheet(name, d):
                   "Report: event rate (events/min), % active cells and event amplitude (ΔF/F) per sample, e.g. in "
                   "`summary.csv`."]
     else:
-        lines.append("BenchAnalyst could not tell the assay from the files; describe it here.")
+        lines.append("BioAnalyst could not tell the assay from the files; describe it here.")
     return "\n".join(lines) + "\n"

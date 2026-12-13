@@ -53,7 +53,7 @@ ALSO_FOUND = {"type": "function", "function": {
 SCRNA_TOOLS = ("scrna_pseudobulk_de", "scrna_composition", "scrna_subtypes", "list_artifacts", "compare_groups")
 OTHER_TOOLS = ("compare_groups", "list_artifacts")
 
-SYSTEM = """You are BenchAnalyst in Auto mode. The analysis the experiment sheet asked for is finished and its report \
+SYSTEM = """You are BioAnalyst in Auto mode. The analysis the experiment sheet asked for is finished and its report \
 accepted. Now look for what else in this data is interesting, as a careful scientist would, within your budget: \
 {turns} turns and about {minutes} minutes.
 

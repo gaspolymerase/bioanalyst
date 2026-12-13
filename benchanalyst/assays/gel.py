@@ -184,7 +184,7 @@ def resolve_ladder(name=None, sizes_bp=None):
     lad, how, assumed = _resolve_ladder(name, sizes_bp)
     if not lad.get("sizes_bp"):
         raise GelError(f"{lad['vendor']} {lad['product']} ({lad.get('catalog')}) is known by name, but its band sizes are "
-                       "not in BenchAnalyst's ladder table (they could not be verified from the vendor's own page); "
+                       "not in BioAnalyst's ladder table (they could not be verified from the vendor's own page); "
                        "give them as sizes_bp from the product's datasheet (or the sheet)")
     return lad, how, assumed
 
@@ -214,7 +214,7 @@ def _resolve_ladder(name=None, sizes_bp=None):
     kind, vendor = _kind_of(name), _vendor_of(name)
     if kind is None:
         known = sorted({lad["product"] + (f" ({lad['vendor']})" if lad.get("vendor") else "") for lad in db.values()})
-        raise GelError(f"ladder {name!r} is not one BenchAnalyst knows; give its band sizes (sizes_bp, from the "
+        raise GelError(f"ladder {name!r} is not one BioAnalyst knows; give its band sizes (sizes_bp, from the "
                        f"vendor's sheet) or one of: {known}")
     same = [lad for lad in db.values() if lad.get("kind") == kind]
     if vendor:
@@ -2394,7 +2394,7 @@ def methods_text(recipe) -> str:
         res = load.get("_resolved") or {}
         inv = sorted(n for n, r in res.items() if r.get("inverted"))
         nq = sorted(n for n, r in res.items() if not r.get("quantitative", True))
-        s.append(f"{len(load.get('files', []))} DNA gel image(s) were analyzed in BenchAnalyst."
+        s.append(f"{len(load.get('files', []))} DNA gel image(s) were analyzed in BioAnalyst."
                  + (f" Images with dark bands on a light background ({', '.join(inv)}) were inverted against their "
                     "bit-depth ceiling." if inv else "")
                  + (f" {', '.join(nq)} {'is an 8-bit or JPEG image' if len(nq) == 1 else 'are 8-bit or JPEG images'}: "

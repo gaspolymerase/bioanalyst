@@ -17,7 +17,7 @@ from . import extensions as X
 from .tools import INTERACTIVE_TOOLS, ToolError, tool
 
 HELP = ("The agent asks to add this package for a custom step, because no built-in tool or allowed package covers the "
-        "analysis. Approve installs this exact version from PyPI into BenchAnalyst's separate extensions environment, "
+        "analysis. Approve installs this exact version from PyPI into BioAnalyst's separate extensions environment, "
         "never into the app's own; only custom steps can import it, and it is recorded with the analysis (version and "
         "hash), so a replay rebuilds the same set. Decline: the agent continues without it.")
 
@@ -88,7 +88,7 @@ def request_package(ws, name, version, reason):
                "version": version, "reason": reason, "pypi": info["url"], "license": info["license"],
                "summary": info["summary"], "requires_python": info["requires_python"], "files": info["files"][:4],
                "pypi_error": info["error"], "help": HELP,
-               "where": "BenchAnalyst's extensions environment (not the app's own), for custom steps only"}
+               "where": "BioAnalyst's extensions environment (not the app's own), for custom steps only"}
     _, response = _ask(ws, request)
     if response is None:
         raise ToolError("nobody answered the package request: continue without it, and say in the report what needs it")

@@ -280,7 +280,7 @@ def suggest_kinds(stage, flags):
     return k
 
 
-SYSTEM = """You are BenchAnalyst's assistant, beside a bench scientist who is looking at their data in the app, on \
+SYSTEM = """You are BioAnalyst's assistant, beside a bench scientist who is looking at their data in the app, on \
 the {stage} stage{state}. Answer their message from the context below (the experiment sheet, the files, the labels, \
 the analysis's steps, findings, stored values and report: whatever this stage shows). Answer in a few short \
 sentences or a short list, in bench words a biologist uses, never code names. Discuss the experiment freely, but \

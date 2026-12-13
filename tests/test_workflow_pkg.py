@@ -166,13 +166,13 @@ def test_import_checks_hashes_members_size_and_format():
     evil = _repack(data, extra={"../evil.py": b"import os"})
     assert any("does not have" in r for r in P.inspect_package(evil)["refusals"])
     newer = _repack(data, manifest={"format_version": 2, "benchanalyst_version": "9.0"})
-    assert any("newer BenchAnalyst" in r and "update" in r for r in P.inspect_package(newer)["refusals"])
-    assert P.inspect_package(b"not a zip")["refusals"] == ["this is not a BenchAnalyst workflow package (not a zip file)"]
+    assert any("newer BioAnalyst" in r and "update" in r for r in P.inspect_package(newer)["refusals"])
+    assert P.inspect_package(b"not a zip")["refusals"] == ["this is not a BioAnalyst workflow package (not a zip file)"]
     assert "at most" in P.inspect_package(b"0" * (P.MAX_PACKAGE + 1))["refusals"][0]
     bomb = _repack(data, extra={"figure_page.json": b"{" + b" " * (P.MEMBER_LIMITS["figure_page.json"] + 10) + b"}"})
     assert any("figure_page.json" in r for r in P.inspect_package(bomb)["refusals"])
     other = _repack(data, manifest={"format": "something-else"})
-    assert "not a BenchAnalyst workflow package" in P.inspect_package(other)["refusals"][0]
+    assert "not a BioAnalyst workflow package" in P.inspect_package(other)["refusals"][0]
     with pytest.raises(P.PackageRefused):
         P.import_package(W.Workflows("/nonexistent-home"), tampered)
 

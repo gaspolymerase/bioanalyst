@@ -152,7 +152,7 @@ def main(argv=None):
         app = create_app(args.home, cfg, cors_origins=args.cors_origin,
                          token=os.environ.get("BENCHANALYST_WEB_TOKEN") or None,
                          allowed_hosts={"127.0.0.1", "localhost"}, ui_dir=args.ui_dir)
-        print(f"BenchAnalyst web on http://127.0.0.1:{args.port}  (home {args.home}, model {cfg.model} at "
+        print(f"BioAnalyst web on http://127.0.0.1:{args.port}  (home {args.home}, model {cfg.model} at "
               f"{cfg.base_url})", flush=True)
         uvicorn.run(app, host="127.0.0.1", port=args.port)
         return 0

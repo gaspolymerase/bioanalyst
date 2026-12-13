@@ -1547,7 +1547,7 @@ def methods_text(recipe) -> str:
         s.append(f"Quantitative PCR results ({files}"
                  + (f", with plate map {Path(load['plate_map']).name}" if load.get("plate_map") else "")
                  + (", RDML format" if rdml else "")
-                 + ") were analyzed in BenchAnalyst following the MIQE guidelines; wells reported as undetermined "
+                 + ") were analyzed in BioAnalyst following the MIQE guidelines; wells reported as undetermined "
                    "were treated as not detected.")
         if load.get("ntc_samples"):
             s.append(f"Samples {', '.join(map(str, load['ntc_samples']))} were treated as no-template controls.")

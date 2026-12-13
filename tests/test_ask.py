@@ -75,7 +75,7 @@ class AskModel:
                 text = json.loads(messages[-1]["content"].split("Message: ", 1)[1])
                 r = {"kind": "question", "question": text, "change": "", "command": None}
             return reply(json.dumps(r) if isinstance(r, dict) else r)
-        assert sys.startswith("You are BenchAnalyst's assistant")
+        assert sys.startswith("You are BioAnalyst's assistant")
         text = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
         if kw.get("stream"):
             return as_stream(text, self.reasoning)
@@ -91,7 +91,7 @@ class Both:
 
     def create(self, model, messages, tools=None, **kw):
         if tools is None and str(messages[0]["content"]).startswith(("You sort one message",
-                                                                       "You are BenchAnalyst's assistant")):
+                                                                       "You are BioAnalyst's assistant")):
             return self.ask.create(model, messages, **kw)
         return self.agent.create(model, messages, tools=tools, **kw)
 

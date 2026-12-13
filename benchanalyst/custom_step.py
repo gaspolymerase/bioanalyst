@@ -89,7 +89,7 @@ FORBIDDEN_CALLS = {"os.system", "os.popen", "os.fork", "os.forkpty", "os.kill", 
                    "os.spawnve", "os.spawnvp", "os.spawnvpe", "os.symlink", "os.link"}
 THREAD_VARS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS",
                "NUMBA_NUM_THREADS")
-NOT_VALIDATED = ("These values come from code written during this analysis, not from a validated BenchAnalyst tool. "
+NOT_VALIDATED = ("These values come from code written during this analysis, not from a validated BioAnalyst tool. "
                  "Cite them as [[custom/<step>/<key>]]; the report gets a 'Custom steps (not validated)' section, and "
                  "the finding custom.not_validated must be acknowledged before finish.")
 OFF_TEXT = ("custom steps are turned off in this lab's settings (agent.custom_steps = off): use the built-in tools, "
@@ -941,7 +941,7 @@ def verify_hook(ws):
     names = sorted(s["name"] for s in steps)
     return [Finding("custom.not_validated", "info",
                     f"Results of the custom step{'s' if len(names) > 1 else ''} {', '.join(names)} come from code "
-                    "written during this analysis, not from a validated BenchAnalyst tool. They can be replayed "
+                    "written during this analysis, not from a validated BioAnalyst tool. They can be replayed "
                     "(code, inputs and package versions are stored) but were not validated; say so in the report "
                     "wherever they are used.", names,
                     {"code_sha256": {s["name"]: s["custom"]["sha256"] for s in steps}})]
@@ -967,7 +967,7 @@ def report_section(ws, cited):
     lines = ["## Custom steps (not validated)", "",
              "Values marked † come from code written during this analysis for data no built-in tool covers. The code "
              "ran in a sandbox (no network, no other programs, no writes outside its folder) and can be replayed "
-             "(reproduce.py), but it is not a validated BenchAnalyst method: check it before relying on these values.",
+             "(reproduce.py), but it is not a validated BioAnalyst method: check it before relying on these values.",
              ""]
     for name, ids in by_step.items():
         s = steps.get(name) or {}

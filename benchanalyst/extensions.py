@@ -112,7 +112,7 @@ def set_sha(pins):
 def _root(home=None):
     h = home_dir(home)
     if h is None:
-        raise ExtensionError("no BenchAnalyst home to keep extra packages in (they never go into the app's own "
+        raise ExtensionError("no BioAnalyst home to keep extra packages in (they never go into the app's own "
                              "environment)")
     return h / "environments" / "extensions"
 

@@ -105,7 +105,7 @@ class ENA(Connector):
                       description=clean(h.get("study_description"), 1200), date=h.get("first_public"),
                       organism=h.get("scientific_name"), assays=["reads"],
                       url=f"https://www.ebi.ac.uk/ena/browser/view/{accession}",
-                      extra={"note": "raw sequencing reads (FASTQ): BenchAnalyst analyzes count matrices, not reads"})
+                      extra={"note": "raw sequencing reads (FASTQ): BioAnalyst analyzes count matrices, not reads"})
 
     def files(self, accession):
         d = http.get_json("https://www.ebi.ac.uk/ena/portal/api/filereport",
@@ -141,7 +141,7 @@ class PRIDE(Connector):
                       pmid=str(refs[0].get("pubmedID")) if refs and isinstance(refs[0], dict) and refs[0].get("pubmedID") else None,
                       organism=", ".join(o.get("name", "") if isinstance(o, dict) else str(o) for o in (h.get("organisms") or [])[:2]) or None,
                       url=f"https://www.ebi.ac.uk/pride/archive/projects/{h.get('accession')}", assays=["proteomics"],
-                      extra={"note": "mass spectrometry: BenchAnalyst lists these files but does not analyze them"})
+                      extra={"note": "mass spectrometry: BioAnalyst lists these files but does not analyze them"})
 
     def search(self, q, n=10):
         d = http.get_json(f"{self.API}/search/projects", {"keyword": q, "pageSize": n})

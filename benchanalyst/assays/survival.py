@@ -1893,7 +1893,7 @@ def methods_text(recipe):
         res = load.get("_resolved") or {}
         c = res.get("coding") or {}
         files = ", ".join(load.get("files") or list((res.get("tables") or {}).keys())) or "the data tables"
-        s.append(f"Animal data ({files}) were analysed in BenchAnalyst.")
+        s.append(f"Animal data ({files}) were analysed in BioAnalyst.")
         if c:
             ev = ", ".join(map(str, c.get("event_values") or [])) or "none"
             ce = ", ".join(map(str, c.get("censor_values") or [])) or "none"

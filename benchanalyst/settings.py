@@ -371,7 +371,7 @@ SCHEMA = (
             unit="min", words=("exploration time", "explore time", "auto mode time")),
     Setting("agent.extra_packages", "agent", "Extra Python packages for custom steps",
             "Whether the agent may ask to add a Python package from PyPI for a custom step no built-in tool covers. "
-            "Ask: you approve each package (name, exact version, licence) before it is installed into BenchAnalyst's "
+            "Ask: you approve each package (name, exact version, licence) before it is installed into BioAnalyst's "
             "separate extensions environment, never the app's own. Off: never asked. Batch runs never add packages.",
             "choice", "ask", choices=("off", "ask"), words=("extra packages", "python packages", "pip packages"),
             choice_words=_choice_words(("off", "Off", "off|never"), ("ask", "Ask me", "ask|approve"))),

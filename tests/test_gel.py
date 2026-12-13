@@ -84,7 +84,7 @@ def test_ladder_table_resolution_and_sources():
         gm.resolve_ladder("1 kb Plus DNA Ladder (NEB, N3200)")
     with pytest.raises(GelError, match="sizes_bp"):
         gm.resolve_ladder("Low Molecular Weight DNA Ladder (NEB)")
-    with pytest.raises(GelError, match="not one BenchAnalyst knows"):
+    with pytest.raises(GelError, match="not one BioAnalyst knows"):
         gm.resolve_ladder("my homemade marker")
     lad, _, _ = gm.resolve_ladder("homemade", sizes_bp=[100, 300, 200, 500])
     assert lad["sizes_bp"] == [500, 300, 200, 100]
