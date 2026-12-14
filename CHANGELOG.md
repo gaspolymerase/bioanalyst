@@ -1,17 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
 
 - **Calcium imaging finds cells by their shape:** a new ROI method, `cellpose` (Cellpose-SAM, cellpose 4, on the mean
   and correlation images at the stated cell size), and the default `auto` uses it when cellpose and its model are on
   the computer (otherwise `correlation`, and a note says so). On the Neurofinder benchmark crop: 59 of 99 annotated
   cells found at precision 0.81 (F1 0.69), against 35 of 99 (F1 0.44); over the whole public movie F1 0.64 against
   0.37. It finds silent cells as well as active ones. Cellpose is installed outside the lock
-  (`uv pip install cellpose`); its model (about 1.2 GB) downloads once on first use, and the GPU is used when there
+  (`uv pip install "cellpose>=4"`); its model (about 1.2 GB) downloads once on first use, and the GPU is used when there
   is one (a 256 x 256 field in under a second; about two minutes on the CPU).
 - **"Active" means more than background:** an ROI is active when its largest event exceeds what 95% of soma-sized
   background sites in the same movie reach. Before, any event counted, and neuropil alone gave most empty sites one.
   Frames with residual motion, no signal or a dimmed field no longer set the baseline or produce events.
+- **Updating from 0.1.1:** run `uv sync --frozen --all-extras` again (the version changed), then, for the calcium
+  change, `uv pip install "cellpose>=4"` into the same environment (it is not part of the lock; without it calcium uses
+  the correlation detector as before, and says so).
 
 ## 0.1.1
 
