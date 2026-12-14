@@ -256,7 +256,7 @@ def test_methods_text_reads_versions_from_the_record(tmp_path):
 
 
 # ------------------------------------------------------------------ comparing environments
-def test_compare_levels_and_what_counts_as_result_affecting(monkeypatch):
+def test_compare_levels_and_what_counts_as_result_affecting(monkeypatch, tmp_path):
     cur = copy.deepcopy(env.fingerprint())
     base = copy.deepcopy(cur)
     base["tool_packages"] = {"numpy": cur["installed"]["numpy"], "scipy": cur["installed"]["scipy"],
@@ -294,6 +294,21 @@ def test_compare_levels_and_what_counts_as_result_affecting(monkeypatch):
     nocp = copy.deepcopy(cur)
     nocp["backends"]["ihc.cellpose"] = {"available": False, "version": None}
     assert env.compare(r, nocp)["level"] == "refuse"
+    # calcium cells found with Cellpose and cellpose missing: refused; another model file: result-affecting
+    r["backends_used"] = {"calcium.segmentation": {"value": "cellpose", "model_name": "cpsam_v2", "sha256": "b" * 64}}
+    chk = env.compare(r, nocp)
+    assert chk["level"] == "refuse" and chk["items"][0]["what"] == "Cell (ROI) detection"
+    assert "cellpose" in chk["items"][0]["install"]
+    mdir = tmp_path / "cp-models"
+    mdir.mkdir()
+    (mdir / "cpsam_v2").write_bytes(b"other weights")
+    monkeypatch.setenv("CELLPOSE_LOCAL_MODELS_PATH", str(mdir))
+    cp_here = copy.deepcopy(cur)
+    cp_here["backends"]["ihc.cellpose"] = {"available": True, "version": "4.2.1.1"}
+    chk = env.compare(r, cp_here)
+    assert chk["level"] == "warn" and chk["items"][0]["kind"] == "model"
+    r["backends_used"]["calcium.segmentation"]["sha256"] = hashlib.sha256(b"other weights").hexdigest()
+    assert env.compare(r, cp_here)["level"] == "same"
     # a CellTypist model missing, or another version of it: result-affecting
     r["backends_used"] = {"celltypist.model:M.pkl": {"model": "M.pkl", "version": "v2", "sha256": "a" * 64}}
     monkeypatch.setattr(env, "celltypist_models", lambda home=None: {})

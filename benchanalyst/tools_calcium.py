@@ -121,7 +121,11 @@ def calcium_motion_correct(ws, images=None, reference_frames=None, max_shift_px=
                       max_shift_px=max_shift_px), ["movie", "max_shift_px", "n_residual_motion_frames"])
 
 
-@tool("Find regions of interest (cells) in the movies. method 'correlation' (default; active cells): seeds where a "
+@tool("Find regions of interest (cells) in the movies. method 'auto' (default): 'cellpose' when cellpose 4 and its "
+      "model are on this computer, else 'correlation' (the method used is recorded). 'cellpose': Cellpose-SAM on the "
+      "mean and correlation images at the stated diameter; finds cells by shape, silent ones too (on Neurofinder "
+      "00.00 development data about twice the annotated cells of 'correlation', and more of the active ones); "
+      "downloads its model (about 1.2 GB) once if missing. 'correlation' (active cells): seeds where a "
       "soma-sized disk's pixels share activity beyond what the surrounding neuropil carries (each pixel's partial "
       "correlation with its disk, the ring around taken out; a Laplacian of Gaussian matched to the diameter, peaks "
       "above 3.5 robust SD), watershed, each ROI cut at 0.3 of its peak within 0.75 cell diameters, size filter "
@@ -132,13 +136,14 @@ def calcium_motion_correct(ws, images=None, reference_frames=None, max_shift_px=
       "large, elongated, irregular, no_soma_in_mean_image). Findings: ROIs that are not cells (remove them with "
       "calcium_traces remove_rois='flagged' or at review), no ROIs. Stores calcium/<movie>/rois and a figure of the "
       "ROIs on the mean and correlation images.",
-      {"method": {"type": "string", "enum": ["correlation", "mean", "labels", "grid", "whole_field"]},
+      {"method": {"type": "string", "enum": ["auto", "cellpose", "correlation", "mean", "labels", "grid",
+                                             "whole_field"]},
        "cell_diameter_um": {"type": "number"}, "cell_diameter_px": {"type": "number"},
        "threshold": {"type": "string", "description": "'auto' (median + 3 robust SD) or a number of robust SDs"},
        "label_file": {"type": "string", "description": "label image (TIFF/PNG/NPY) or ImageJ ROI set (.zip/.roi)"},
        "grid_px": {"type": "integer"}, "min_area_px": {"type": "number"}, "max_area_px": {"type": "number"},
        "images": IMAGES_DOC})
-def calcium_detect_rois(ws, method="correlation", cell_diameter_um=None, cell_diameter_px=None, threshold="auto",
+def calcium_detect_rois(ws, method="auto", cell_diameter_um=None, cell_diameter_px=None, threshold="auto",
                         label_file=None, grid_px=None, min_area_px=None, max_area_px=None, images=None):
     s = _sess(ws)
     if label_file:

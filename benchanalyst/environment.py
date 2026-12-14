@@ -505,7 +505,7 @@ def _normalize(name, detail):
         inst = installed()
         for p in BACKEND_PACKAGES.get(d["value"], ()):
             d.setdefault(p, inst.get(p))
-    elif name == "ihc.segmentation":
+    elif name in ("ihc.segmentation", "calcium.segmentation"):
         d.setdefault("value", str(d.get("method") or d.get("detail") or "").lower() or None)
         inst = installed()
         for p in BACKEND_PACKAGES.get(d["value"], ()):
@@ -525,6 +525,7 @@ def record_backend(target, name, detail):
     """Record that a tool chose a backend or loaded a model, so it lands in the run's environment.json. target is the
     Workspace, the ArtifactStore, an assay session (with .store) or the run folder. name is a stable key:
     "scrna.clustering" (detail: the method text scrna._cluster returns), "ihc.segmentation" ({"method": "cellpose"}),
+    "calcium.segmentation" ({"method": "cellpose", "model_name", "path"}; the weights' sha256 is added),
     "celltypist.model" ({"model": file name, "version", "source", "path"}; the file's sha256 is added). A run without a
     pin uses what is present: an info finding names the backend. Returns the stored detail."""
     try:
@@ -561,6 +562,11 @@ def _backend_finding(ws, name, d):
     elif name == "ihc.segmentation":
         pkg = d.get(v) or ""
         msg = f"Nuclei were segmented with {v} {pkg}".strip() + " (recorded with the analysis, environment.json)."
+    elif name == "calcium.segmentation":
+        msg = (f"Cells (ROIs) were found with Cellpose-SAM (cellpose {d.get('cellpose') or '?'}, model "
+               f"{d.get('model_name') or '?'}" + (f", sha256 {d['sha256'][:12]}…" if d.get("sha256") else "")
+               + ("; GPU" if d.get("gpu") else "; CPU") + "), recorded with the analysis (environment.json); a replay "
+               "where cellpose is missing is refused rather than finding other cells.")
     elif name == "celltypist.model":
         msg = (f"CellTypist model {d.get('model')} (version {d.get('version') or 'not stated'}"
                + (f", sha256 {d['sha256'][:12]}…" if d.get("sha256") else "") + ") was used; recorded with the analysis.")
@@ -879,6 +885,26 @@ def compare(recorded, current=None, run_dir=None, home=None, recipe=None):
                                    f"cannot segment the same way ({v} is not part of the locked environment: installing "
                                    "it makes the installed set differ from uv.lock).",
                                    install=outside_lock_command(v)))
+        elif name == "calcium.segmentation":
+            v = str(v or "").lower()
+            if v == "cellpose" and not (here.get("ihc.cellpose") or {}).get("available"):
+                items.append(_item("refuse", "backend", "Cell (ROI) detection", "cellpose", None,
+                                   "The analysis found cells with Cellpose-SAM; cellpose is not installed here, so the "
+                                   "replay cannot find the same cells (cellpose is not part of the locked environment: "
+                                   "installing it makes the installed set differ from uv.lock).",
+                                   install=outside_lock_command("cellpose")))
+            elif v == "cellpose" and isinstance(d, dict) and d.get("sha256"):
+                from .assays.calcium import cellpose_model_dir
+                mp = cellpose_model_dir() / str(d.get("model_name") or "cpsam_v2")
+                try:
+                    st = os.stat(mp)
+                    now_sha = _file_sha(str(mp), st.st_mtime_ns, st.st_size)
+                except OSError:
+                    now_sha = None
+                if now_sha and now_sha != d["sha256"]:
+                    items.append(_item("warn", "model", f"Cellpose model {d.get('model_name')}", d["sha256"][:12],
+                                       now_sha[:12], "The Cellpose model on this computer is not the file the "
+                                       "analysis used, so the cells found may differ."))
         elif name == "celltypist.model":
             model = d.get("model") if isinstance(d, dict) else v
             now = _model_now(model, home) if model else None

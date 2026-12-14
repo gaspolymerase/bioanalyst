@@ -29,7 +29,7 @@ PACKAGES = {"flow": ["flowio", "flowkit", "numpy", "scipy"], "elisa": ["numpy", 
             "westernblot": ["scikit-image", "numpy", "scipy", "tifffile"],
             "ihc3d": ["scikit-image", "numpy", "scipy", "tifffile"],
             "gel": ["scikit-image", "numpy", "scipy", "tifffile"],
-            "calcium": ["scikit-image", "numpy", "scipy", "tifffile"]}   # calcium imaging
+            "calcium": ["scikit-image", "numpy", "scipy", "tifffile", "cellpose"]}   # calcium imaging
 PACKAGES["survival"] = ["statsmodels", "numpy", "scipy", "pandas"]      # survival / tumour growth
 PACKAGES.update({"bulkrna": ["numpy", "scipy", "pandas", "statsmodels"], "proteomics": ["numpy", "scipy", "pandas",
                                                                                      "statsmodels", "scikit-learn"]})
@@ -56,6 +56,8 @@ REFERENCES = {
               "Anal Quant Cytol Histol. 2001;23:291-299.",
     "cellpose": "Stringer C, Wang T, Michaelos M, Pachitariu M. Cellpose: a generalist algorithm for cellular "
                 "segmentation. Nat Methods. 2021;18:100-106.",
+    "cellpose_sam": "Pachitariu M, Rariden M, Stringer C. Cellpose-SAM: superhuman generalization for cellular "
+                    "segmentation. bioRxiv. 2025. doi:10.1101/2025.04.28.651001.",
     "stardist": "Schmidt U, Weigert M, Broaddus C, Myers G. Cell detection with star-convex polygons. MICCAI 2018.",
     "costes": ("Costes SV, Daelemans D, Cho EH, Dobbin Z, Pavlakis G, Lockett S. Automatic and quantitative measurement "
                "of protein-protein colocalization in live cells. Biophys J. 2004;86:3993-4003."),
@@ -664,6 +666,8 @@ def methods_markdown(run_dir):
             refs.append("guizar")
         if any(o["op"] == "detect_rois" and o.get("method", "correlation") == "correlation" for o in cops):
             refs.append("smith_hausser")
+        if any(o["op"] == "detect_rois" and o.get("method") == "cellpose" for o in cops):
+            refs += [r for r in ("cellpose", "cellpose_sam") if r not in refs]
         if any(o["op"] == "stimulus" and o.get("test") in ("auto", "wilcoxon") for o in cops):
             refs.append("bh")
     if "qpcr" in used:

@@ -23,7 +23,11 @@ Pipeline (each step a session method and an agent tool):
    filter 0.25-2.5 x the area of a disk of the given diameter. 'mean': the same on the mean image (cells that are
    loaded but silent, dyes). (b) 'labels': a label image (TIFF/PNG/NPY of
    integer labels) or an ImageJ ROI set (.roi/.zip: polygon, freehand, traced, rectangle, oval). (c) 'grid' (square
-   tiles) and 'whole_field' (one ROI) for cultures with synchronous activity.
+   tiles) and 'whole_field' (one ROI) for cultures with synchronous activity. (d) 'cellpose': Cellpose-SAM
+   (cellpose 4, model cpsam_v2, installed outside the lock) on a two-channel image, the mean image and the
+   correlation image, rescaled to the stated diameter, cellpose's own thresholds; size filter 0.25-4 x the disk. It finds
+   cells by their shape, so silent cells too. 'auto' (the default) is 'cellpose' when cellpose and its model are on
+   this computer, else 'correlation'; the method used is recorded.
 3. traces: mean fluorescence per ROI and in a neuropil ring around it (from 2 px outside the ROI to one cell diameter
    further, without any ROI's pixels); F = F_roi - r * F_neuropil (r = neuropil_r, 0.7 by default). Ratio mode (two
    channels named 340/380, or ratio_channels): each channel's ROI trace minus that frame's background (5th
@@ -73,6 +77,7 @@ import pandas as pd
 from scipy import ndimage as ndi
 
 from ..artifacts import ArtifactStore, clean_id_part
+from ..environment import outside_lock_command, record_backend
 from ..findings import Finding
 from . import ihc_fluor as fl
 from .ihc import _maybe_json, _r, _sample_from_name, _stem
@@ -84,7 +89,11 @@ T_PATTERN = r"^(?P<movie>.+?)[_\-. ]?(?:t|frame|f)?(?P<t>\d{3,6})$"
 MAX_WORK_BYTES = 1.5e9          # float32 working copy of a movie (analysed channels) after crop and binning
 MIN_FRAMES = 20
 MIN_FRAME_FILES = 20            # one file per frame: at least this many files share a name
-METHODS = ("correlation", "mean", "labels", "grid", "whole_field")
+METHODS = ("correlation", "mean", "labels", "grid", "whole_field", "cellpose")
+CELLPOSE_MODEL = "cpsam_v2"     # cellpose 4's default Cellpose-SAM weights
+CELLPOSE_CELLPROB = 0.0         # cellpose's own cell-probability threshold. -1 found a few more annotated cells on
+                                # Neurofinder 00.00's development quadrants (F1 0.628 vs 0.613) but drew masks about
+                                # twice the cells' area on the synthetic movies (more neuropil in each trace; PROTOCOL.md)
 DEFAULT_DIAMETER_UM = 12.0
 DEFAULT_DIAMETER_PX = 10.0
 NEUROPIL_GAP_PX = 2
@@ -109,6 +118,57 @@ RESPONDER_MIN_TRIALS_WILCOXON = 6
 
 class CalciumError(ValueError):
     pass
+
+
+def cellpose_model_dir():
+    """Where cellpose 4 keeps its weights (its own rule: $CELLPOSE_LOCAL_MODELS_PATH, else ~/.cellpose/models)."""
+    import os
+    env = os.environ.get("CELLPOSE_LOCAL_MODELS_PATH")
+    return Path(env) if env else Path.home() / ".cellpose" / "models"
+
+
+def cellpose_missing():
+    """Why 'auto' does not use cellpose here (None when it does): the package, or its weights (about 1.2 GB, which
+    'auto' never downloads; method='cellpose' downloads them once from Hugging Face, mouseland/cellpose-sam)."""
+    import importlib.util
+    from importlib.metadata import PackageNotFoundError, version
+    if importlib.util.find_spec("cellpose") is None:
+        return f"cellpose is not installed ({outside_lock_command('cellpose')})."
+    try:
+        major = int(version("cellpose").split(".")[0])
+    except (PackageNotFoundError, ValueError):
+        major = 0
+    if major < 4:
+        return f"cellpose {version('cellpose')} is installed; Cellpose-SAM needs cellpose 4 or later."
+    if not (cellpose_model_dir() / CELLPOSE_MODEL).is_file():
+        return (f"cellpose is installed but its model {CELLPOSE_MODEL} is not downloaded (in {cellpose_model_dir()}); "
+                "method='cellpose' downloads it once (about 1.2 GB).")
+    return None
+
+
+def cellpose_ready():
+    return cellpose_missing() is None
+
+
+_CELLPOSE = {}
+
+
+def _cellpose_model():
+    """The Cellpose-SAM model, loaded once per process, on the GPU when there is one. Returns (model, gpu used)."""
+    if "model" not in _CELLPOSE:
+        try:
+            from cellpose import models
+        except ImportError:
+            raise CalciumError("method 'cellpose' needs cellpose 4, which is not installed here "
+                               f"({outside_lock_command('cellpose')}); use method='correlation'") from None
+        try:
+            local = cellpose_model_dir() / CELLPOSE_MODEL
+            mdl = models.CellposeModel(gpu=True, pretrained_model=str(local) if local.is_file() else CELLPOSE_MODEL)
+        except Exception as e:  # noqa: BLE001 - a download or device failure is the tool's error, said plainly
+            raise CalciumError(f"cellpose could not load its model {CELLPOSE_MODEL} ({e}); use method='correlation'") \
+                from None
+        _CELLPOSE["model"], _CELLPOSE["gpu"] = mdl, bool(getattr(mdl, "gpu", False))
+    return _CELLPOSE["model"], _CELLPOSE["gpu"]
 
 
 def _f(x):
@@ -1257,11 +1317,18 @@ class CalciumSession:
         hp = tr - ndi.uniform_filter1d(tr, size=w, mode="nearest")
         return float((hp.max() - np.median(hp)) / max(_mad_sd(hp), 1e-9))
 
-    def detect_rois(self, method="correlation", cell_diameter_um=None, cell_diameter_px=None, threshold="auto",
+    def detect_rois(self, method="auto", cell_diameter_um=None, cell_diameter_px=None, threshold="auto",
                     label_file=None, grid_px=None, min_area_px=None, max_area_px=None, images=None):
-        method = str(method or "correlation").lower()
+        method = str(method or "auto").lower()
+        if method == "auto":
+            method, why = ("cellpose", None) if cellpose_ready() else ("correlation", cellpose_missing())
+            if why:
+                self._add(Finding("calcium.no_cellpose", "info", f"ROIs were found from activity (correlation), so "
+                                  f"cells that do not fire in the movie are missed: {why}", [], {}))
+            else:
+                self._drop("calcium.no_cellpose", [])
         if method not in METHODS:
-            raise CalciumError(f"method is one of {METHODS}")
+            raise CalciumError(f"method is one of {METHODS} or 'auto'")
         if method == "labels" and not label_file:
             raise CalciumError("method 'labels' needs label_file (a label image, or an ImageJ ROI set .zip/.roi)")
         names = self._names(images)
@@ -1385,6 +1452,10 @@ class CalciumSession:
                             rp.axis_major_length / max(rp.axis_minor_length, 1e-6) > 3.0:
                         elong.add(k2)
             m._elongated = elong
+        elif method == "cellpose":
+            # cellpose draws each cell's own outline: the upper size limit is looser (4 x the disk's area), so an
+            # understated diameter does not drop real cells; the table still flags ROIs over 2 x as large
+            lab = self._cellpose_labels(m, d, amin, float(max_area) / m.spatial_bin ** 2 if max_area else 4.0 * exp_area)
         elif method == "labels":
             p = self._file(label_file)
             full = (m.src.height, m.src.width)
@@ -1435,7 +1506,7 @@ class CalciumSession:
                               "diameter, the threshold, or use the mean image or a grid.", [m.name], {}))
         else:
             self._drop("calcium.no_rois", [m.name])
-        if len(flagged) and method in ("correlation", "mean", "labels"):
+        if len(flagged) and method in ("correlation", "mean", "labels", "cellpose"):
             ex = flagged.head(8)
             self._add(Finding("calcium.rois_not_cells", "warn",
                               f"{m.name}: {len(flagged)} of {n} ROI(s) do not look like cell bodies (" + "; ".join(
@@ -1451,6 +1522,40 @@ class CalciumSession:
         return {"movie": m.name, "method": method, "cell_diameter_px": _r(d, 1), "rois": n,
                 "flagged_not_cells": {r.roi: r.flags for r in flagged.head(20).itertuples()},
                 "threshold": thr_used, "ids": {"table": f"{P}/rois", "count": f"{P}/rois_detected"}}
+
+    def _cellpose_labels(self, m, d, amin, amax):
+        """Cellpose-SAM on [mean image, correlation image] (pixels outside the motion-valid area set to each image's
+        median), rescaled so the stated diameter is cellpose's 30 px; masks outside the valid area are cut away and
+        the size filter applied as for the other methods. The GPU is used when there is one (Apple MPS or CUDA: on
+        Neurofinder 00.00 the masks agreed with the CPU's on 99.97% of pixels, in under 1 s instead of 108 s)."""
+        model, gpu = _cellpose_model()
+        v = m.valid
+        chans = []
+        for im in (m.mean_img, m.corr_img):
+            a = np.asarray(im, np.float32)
+            chans.append(np.where(v, a, float(np.median(a[v])) if v.any() else 0.0))
+        masks = model.eval(np.stack(chans, -1), channel_axis=-1, diameter=float(d),
+                           cellprob_threshold=CELLPOSE_CELLPROB, min_size=8)[0]
+        masks = np.asarray(masks, np.int32) * v
+        lab = np.zeros(masks.shape, np.int32)
+        k = 0
+        if masks.max() > 0:
+            area = np.bincount(masks.ravel())
+            for i in np.flatnonzero(area):
+                if i == 0 or not (amin <= area[i] <= amax):
+                    continue
+                k += 1
+                lab[masks == i] = k
+        from importlib.metadata import PackageNotFoundError, version
+        try:
+            cp_version = version("cellpose")
+        except PackageNotFoundError:
+            cp_version = None
+        record_backend(self.store, "calcium.segmentation", {
+            "method": "cellpose", "model_name": CELLPOSE_MODEL, "cellpose": cp_version,
+            "gpu": gpu, "cellprob_threshold": CELLPOSE_CELLPROB, "channels": "mean image, correlation image",
+            "path": str(cellpose_model_dir() / CELLPOSE_MODEL)})
+        return lab
 
     def _roi_table(self, m, method):
         from skimage.measure import regionprops
@@ -1473,7 +1578,7 @@ class CalciumSession:
             contrast = (roi_mean - ring_mean) / abs(ring_mean) if np.isfinite(ring_mean) and ring_mean != 0 else None
             ratio_ax = rp.axis_major_length / max(rp.axis_minor_length, 1e-6)
             flags = []
-            if method in ("correlation", "mean", "labels"):
+            if method in ("correlation", "mean", "labels", "cellpose"):
                 if rp.area < 0.4 * exp_area:
                     flags.append("small")
                 if rp.area > 2.0 * exp_area:
@@ -2638,6 +2743,12 @@ def methods_text(rec):
                      f"robust SD seeded a watershed, each ROI was cut at its own half-maximum within 0.75 cell "
                      f"diameters of its seed (expected diameter {dtxt}), and ROIs of 0.25-2.5 times the expected "
                      "area were kept.")
+        elif mth == "cellpose":
+            s.append("Regions of interest (ROIs) were segmented with Cellpose-SAM (cellpose 4, model "
+                     f"{CELLPOSE_MODEL}) on a two-channel image of the mean image and the local correlation image "
+                     "(mean correlation of each pixel's high-passed trace with its eight neighbours), rescaled to the "
+                     f"expected cell diameter ({dtxt}) with a cell-probability threshold of {CELLPOSE_CELLPROB:g}; "
+                     "ROIs of 0.25-4 times the expected area were kept.")
         elif mth == "mean":
             s.append(f"ROIs were detected on the mean image after a difference-of-Gaussians filter at the cell scale "
                      f"(expected diameter {dtxt}), by seeded watershed and half-maximum boundaries.")

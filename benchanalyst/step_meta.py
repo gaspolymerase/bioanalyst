@@ -355,8 +355,10 @@ _reg("calcium_motion_correct", "Correct motion", "largest shift {max:calcium/*/m
      key=[K("calcium/*/motion/max_shift_px", "largest shift", "max", "px")], figures=["calcium/*/fig/motion"])
 _reg("calcium_detect_rois", "Find the cells",
      "{sum:calcium/*/rois_detected} cells[, {sum:calcium/*/rois_flagged_not_cells} flagged as not cell-like]",
-     params=[P("method", "Detection", type="choice", choices=("correlation", "mean", "labels", "grid", "whole_field"),
-               does="correlation finds active cells; mean also finds silent, dye-loaded cells."),
+     params=[P("method", "Detection", type="choice",
+               choices=("auto", "cellpose", "correlation", "mean", "labels", "grid", "whole_field"),
+               does="cellpose finds cells by their shape, silent ones too (auto uses it when it is installed); "
+                    "correlation finds active cells; mean finds bright blobs on the mean image."),
              P("cell_diameter_um", "Cell diameter", "µm", min=2, max=60, step=0.5,
                does="The expected soma size: ROIs much smaller or larger than this are dropped.",
                goals=(("small cells|missed small|tiny", "down", "A smaller diameter keeps smaller cells."),

@@ -542,3 +542,80 @@ def test_agent_run_methods_and_reproduce(tmp_path):
     b = {x["id"]: x["value"] for x in json.loads((tmp_path / "rep" / "artifacts.json").read_text())
          if x["kind"] == "number" and x["id"].startswith("calcium/")}
     assert a and a == b
+
+
+# ------------------------------------------------------------------ Cellpose-SAM
+class _StubCellpose:
+    """Stands in for cellpose's CellposeModel: returns the true cells plus one too-small and one too-large mask, and
+    keeps what it was given."""
+
+    gpu = False
+
+    def __init__(self, masks):
+        self.masks, self.calls = masks, []
+
+    def eval(self, x, **kw):
+        self.calls.append((x, kw))
+        out = self.masks.copy()
+        out[1:3, 1:3] = out.max() + 1                      # 4 px: under 0.25 x a 10 px disk
+        out[-50:, -50:] = np.where(out[-50:, -50:] == 0, out.max() + 2, out[-50:, -50:])   # far over 4 x
+        return out, None, None
+
+
+def test_auto_without_cellpose_weights_uses_correlation_and_says_so(tmp_path):
+    mv, _ = make_movie(shape=(200, 64, 64), fps=10, n_cells=5, seed=4)
+    write_movie(tmp_path / "d", "fov1", mv, 10.0, 1.0)
+    s = _sess(tmp_path / "d", tmp_path / "run")
+    assert not ca.cellpose_ready()                       # conftest gives the tests an empty model folder
+    s.detect_rois(cell_diameter_um=10)
+    assert s.ops[-1]["method"] == "correlation"          # the method used, not 'auto', is what a replay reads
+    f = next(f for f in s.findings if f.code == "calcium.no_cellpose")
+    assert f.severity == "info" and ("not downloaded" in f.message or "not installed" in f.message)
+
+
+def test_cellpose_rois_from_mean_and_correlation_images(tmp_path, monkeypatch):
+    mv, tr = make_movie(shape=(300, 96, 96), fps=10, n_cells=8, seed=5)
+    write_movie(tmp_path / "d", "fov1", mv, 10.0, 1.0)
+    s = _sess(tmp_path / "d", tmp_path / "run")
+    s.motion_correct()
+    stub = _StubCellpose(tr["masks"])
+    monkeypatch.setattr(ca, "_cellpose_model", lambda: (stub, False))
+    monkeypatch.setattr(ca, "cellpose_ready", lambda: True)
+    monkeypatch.setattr(ca, "record_backend", lambda *a, **k: None)
+    r = s.detect_rois(cell_diameter_um=10)["movies"][0]
+    m = s.movies["fov1"]
+    x, kw = stub.calls[0]
+    assert x.shape == m.mean_img.shape + (2,) and kw["channel_axis"] == -1
+    assert np.allclose(x[..., 0][m.valid], m.mean_img[m.valid]) and np.allclose(x[..., 1][m.valid], m.corr_img[m.valid])
+    assert kw["diameter"] == pytest.approx(10.0) and kw["cellprob_threshold"] == ca.CELLPOSE_CELLPROB
+    assert s.ops[-1]["method"] == "cellpose" and r["method"] == "cellpose"
+    assert r["rois"] == len(np.unique(tr["masks"])) - 1                     # the two wrong-sized masks are dropped
+    assert not (m.labels[~m.valid]).any()
+    assert "Cellpose-SAM" in ca.methods_text(s.recipe()) and "calcium.no_cellpose" not in _codes(s)
+    s.traces()                                            # the rest of the analysis runs on these ROIs
+    assert len(m.rois) == r["rois"]
+
+
+def test_cellpose_explicit_without_the_package_is_a_clear_error(tmp_path, monkeypatch):
+    mv, _ = make_movie(shape=(120, 48, 48), fps=10, n_cells=3, seed=6)
+    write_movie(tmp_path / "d", "fov1", mv, 10.0, 1.0)
+    s = _sess(tmp_path / "d", tmp_path / "run")
+    monkeypatch.setitem(sys.modules, "cellpose", None)                     # import fails
+    monkeypatch.setattr(ca, "_CELLPOSE", {})
+    with pytest.raises(CalciumError, match="cellpose"):
+        s.detect_rois(method="cellpose", cell_diameter_um=10)
+
+
+@pytest.mark.skipif(not (Path(os.environ.get("BA_TEST_CELLPOSE_MODELS", "/nonexistent")) / "cpsam_v2").is_file(),
+                    reason="the Cellpose-SAM weights are not on this computer (BA_TEST_CELLPOSE_MODELS)")
+def test_cellpose_real_model_finds_the_synthetic_cells(main, monkeypatch, tmp_path):
+    monkeypatch.setenv("CELLPOSE_LOCAL_MODELS_PATH", os.environ["BA_TEST_CELLPOSE_MODELS"])
+    monkeypatch.setattr(ca, "_CELLPOSE", {})
+    _, tr, d = main
+    s = _sess(d, tmp_path / "run")
+    s.motion_correct()
+    s.detect_rois(cell_diameter_um=10)
+    m = s.movies["fov1"]
+    assert s.ops[-1]["method"] == "cellpose"
+    rec, prec, _ = roi_match(m.labels, _aligned_masks(tr, m), iou=0.3)
+    assert rec >= 0.8 and prec >= 0.7, (rec, prec)

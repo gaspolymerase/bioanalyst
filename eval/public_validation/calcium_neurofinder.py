@@ -26,10 +26,15 @@ Runs (2026-12-02):
   run 2  after adding the blank-frame check (frames replaced by the mean image and left out of rates; a new finding)
          and a guard against isolated registration failures. No ROI parameter changed. results/calcium_neurofinder.*
 
-Usage: PYTHONPATH=. python eval/public_validation/calcium_neurofinder.py [set ...]   (default: 00.00)
+  run 4  (2026-12-13) a third arm, method='cellpose' (Cellpose-SAM on the mean and correlation images, the stated 12 um;
+         PROTOCOL.md 2026-12-13): --methods correlation,mean,cellpose. Run folders go to $CALCIUM_RUNS when set.
+
+Usage: PYTHONPATH=. python eval/public_validation/calcium_neurofinder.py [--methods m1,m2] [set ...]
+(default: 00.00, correlation and mean)
 """
 
 import json
+import os
 import shutil
 import sys
 import time
@@ -50,6 +55,7 @@ ROOT = Path.home() / "Code" / "cs2680-scratch" / "public-calcium"
 URL = "https://s3.amazonaws.com/neuro.datasets/challenges/neurofinder/neurofinder.{s}.zip"
 DIAMETER_UM = 12.0
 QUAD = 256
+RUNS = Path(os.environ["CALCIUM_RUNS"]) if os.environ.get("CALCIUM_RUNS") else ROOT / "runs"
 
 
 def fetch_and_convert(s):
@@ -145,7 +151,7 @@ def run_set(s, methods=("correlation", "mean")):
         for y0 in range(0, Y, QUAD):
             for x0 in range(0, X, QUAD):
                 t0 = time.time()
-                run = ROOT / "runs" / f"{s}_{method}_{y0}_{x0}"
+                run = RUNS / f"{s}_{method}_{y0}_{x0}"
                 shutil.rmtree(run, ignore_errors=True)
                 sess = CalciumSession(ArtifactStore(run), movie.parent)
                 sess.figures = False
@@ -212,8 +218,12 @@ def summarize(df):
 
 
 if __name__ == "__main__":
-    sets = sys.argv[1:] or ["00.00"]
-    frames = [run_set(s) for s in sets]
+    args = sys.argv[1:]
+    methods = ("correlation", "mean")
+    if args[:1] == ["--methods"]:
+        methods, args = tuple(args[1].split(",")), args[2:]
+    sets = args or ["00.00"]
+    frames = [run_set(s, methods) for s in sets]
     df = pd.concat(frames, ignore_index=True)
     summ = summarize(df)
     print(json.dumps(summ, indent=1))

@@ -1,5 +1,6 @@
 import os
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,6 +13,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 # points to (a worktree shares the main checkout's venv)
 os.environ["PYTHONPATH"] = os.pathsep.join(x for x in (str(Path(__file__).resolve().parents[1]),
                                                        os.environ.get("PYTHONPATH")) if x)
+
+# calcium_detect_rois method 'auto' uses Cellpose-SAM when its weights are on this computer: the tests see an empty
+# model folder, so their results never depend on what a developer has downloaded. A developer's own folder, if set, is
+# kept in BA_TEST_CELLPOSE_MODELS for the test that runs the real model (skipped without it).
+if os.environ.get("CELLPOSE_LOCAL_MODELS_PATH") and "BA_TEST_CELLPOSE_MODELS" not in os.environ:
+    os.environ["BA_TEST_CELLPOSE_MODELS"] = os.environ["CELLPOSE_LOCAL_MODELS_PATH"]
+os.environ["CELLPOSE_LOCAL_MODELS_PATH"] = tempfile.mkdtemp(prefix="ba-test-cellpose-")
 
 CHANNELS = ["FL1-H", "FL2-H", "FL3-H"]
 STAINS = ["CD3 FITC", "CD19 PE", "PI"]

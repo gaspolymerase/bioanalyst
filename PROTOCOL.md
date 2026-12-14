@@ -930,3 +930,29 @@ on held-out flow data".
     benchmarks) unchanged.
   - **scRNA naming re-run on 0.1.1** (`eval/scrna_scripted.py`, no model, the same 40 development sets): mean ARI
     0.673, every set identical to the pre-release run (lung tip organoid 0.329).
+- 2026-12-13, 22:30: **Calcium ROIs with Cellpose-SAM: developed, then registered before one check on the benchmark
+  crop** (development on Neurofinder 00.00's three quadrants outside the benchmark crop, 1,800 frames; the benchmark
+  quadrant and crop not opened during it).
+  - **What changed:** `calcium_detect_rois` gets method `cellpose` (cellpose 4.2.1.1, model `cpsam_v2`, installed
+    outside the lock as for IHC) on a two-channel image, the mean image and the correlation image, rescaled to the
+    stated diameter, cellpose's own thresholds, size filter 0.25-4 x the disk. The default becomes `auto`: cellpose
+    when cellpose and its weights are on the computer, else `correlation` (an info finding says why); the method
+    used is what the recipe records, and a replay without cellpose is refused (environment.json keeps the weights'
+    sha256).
+  - **Development (all on the three dev quadrants, 230 annotated cells, 5 px centroid rule):** the 0.1.1 detector
+    F1 0.335 (recall 0.291, precision 0.394). Cellpose alone: mean + correlation image at the stated 12 um, cell
+    probability 0: F1 0.615 (0.539 / 0.717); the same at -1: 0.628, but masks 1.58 x the annotated cells' area
+    (0.0: 1.29 x) and on the synthetic test movie about twice the true cells, so 0 was kept. Mean image alone:
+    0.55-0.61; correlation image alone: 0.21-0.40; max image: under 0.33; adding the detector's ROIs (all, or only
+    unflagged) to cellpose's lowered F1 (0.50-0.58). Older weights `cpsam`: 0.53-0.57. Of the 68 cells active above
+    the background's 95th percentile, cellpose (prob. 0) finds 56 (detector 47); of the 43 above the 99th, 39 (38);
+    of the 162 quiet cells, 69 (21). Masks on the Mac GPU (MPS) and the CPU agree on 99.97% of pixels; the CPU takes
+    108 s a quadrant, the GPU under 1 s, so the GPU is used when present.
+  - **Registered check, before it is run** (one run, no parameter changed after it): the benchmark crop
+    (`nf0000_vS1_crop.ome.tif`, 256 x 256 px, first 1,800 frames, 99 annotated regions with their centroid in the
+    crop), through `module_calcium`'s pipeline (load at 7 Hz and 0.87 um/px, motion correction, ROIs at 12 um),
+    once with `correlation` (the comparator; 0.1.1 found 35 of the 99 there) and once with `cellpose`, scored as
+    `score_calcium` scores the task (5 px centroid, one-to-one). **Rule:** `auto` keeps cellpose as its first
+    choice only if cellpose's F1 on the crop is higher than correlation's; otherwise `auto` stays `correlation` and
+    `cellpose` is only available by name. Secondary, reported whatever it shows: `calcium_neurofinder.py` (all four
+    quadrants, all frames) with the three arms.
