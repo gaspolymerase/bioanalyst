@@ -180,6 +180,9 @@ def calcium_traces(ws, neuropil_r=0.7, baseline="rolling", baseline_window_s=30.
       "SDs of the noise above the median and above the preceding trough, at least min_duration_s (default 0.2 s) "
       "wide. Per event amplitude, rise 10-90%, decay half-time and tau; per ROI rate (events/min), median amplitude and "
       "SNR; per movie the fraction of active ROIs, mean event rate, amplitude, kinetics (only with a frame rate). "
+      "Active: the ROI's largest event exceeds what 95% of soma-sized background sites (away from every ROI, "
+      "analysed the same way) reach, since neuropil alone gives many of them an event (calcium/<movie>/"
+      "active_level_sigma); with too few sites or in ratio mode, at least one event (a finding says so). "
       "Findings: low SNR. Stores calcium/<movie>/event_rate_per_min_mean, fraction_active_pct, amplitude_dff_median, "
       "rise_s_median, decay_half_s_median, the event table and dF/F trace / heatmap figures.",
       {"threshold_mad": {"type": "number"}, "min_duration_s": {"type": "number"},

@@ -34,14 +34,19 @@ Pipeline (each step a session method and an agent tool):
    percentile of the field), R = F_340 / F_380.
 4. dF/F: F0 is a rolling percentile (baseline_percentile, default 10th) over baseline_window_s (default 30 s) of the
    trace after averaging blocks of frames (so the window spans about 40 blocks), interpolated back to every frame;
-   or the mean over a stated baseline_period. dF/F = (F - F0) / F0 (dR/R0 in ratio mode).
+   or the mean over a stated baseline_period. dF/F = (F - F0) / F0 (dR/R0 in ratio mode). Artifact frames (blank,
+   residual motion or failed registration, the whole field dimmed by more than 6 robust SD) do not set F0: for it
+   they are filled in from the good frames on either side; and no event may peak within 2 s of one.
 5. events: noise sigma = 1.4826 x MAD of the trace minus its running median (about 1 s; the larger of the raw and
    the lightly smoothed trace's); an event is a peak of the smoothed trace (Gaussian, 1 frame) more than
    threshold_mad x sigma above the median and above the trough before it (so a transient on the decay of the
    previous one is its own event), at least min_duration_s (0.2 s by default) wide at half its prominence. Per event:
    amplitude (dF/F above the median), prominence, and on the unsmoothed trace the 10-90% rise time, decay half-time
    and an exponential decay time constant. Per ROI: rate (events/min), median amplitude, SNR (median amplitude /
-   sigma); active ROIs have >= 1 event.
+   sigma). Active ROIs: the largest event, in noise sigma, exceeds what 95% of background sites reach (soma-sized
+   disks on a grid away from every ROI, with their own neuropil subtracted, analysed the same way; neuropil
+   fluctuations alone pass the event test on many of them). With fewer than 20 such sites (a dense field) or in
+   ratio mode, active = at least one event.
 6. stimulus: peri-stimulus dF/F per ROI and trial (pre_s before to post_s after each stimulus); response = mean over
    response_s after minus mean over pre_s before. Responders: one-sided Wilcoxon signed-rank test of post vs pre
    over trials with Benjamini-Hochberg FDR 5% across the ROIs of a movie (6 or more trials), or with fewer trials a
@@ -114,6 +119,12 @@ WEAK_SEED_SNR = 10.0            # a real transient: peak of its high-passed mean
 SOMA_CUT = 0.3                  # a correlation ROI is cut at this fraction of its seed's score (half-maximum left
                                 # three in ten ROIs under 40% of a soma's area on Neurofinder 00.00)
 RESPONDER_MIN_TRIALS_WILCOXON = 6
+ARTIFACT_MARGIN_S = 2.0         # no event peaks within this of an artifact frame (blank, residual motion, dimmed)
+DIM_FRAME_Z = 6.0               # a frame whose field mean is this many robust SD below the median is dimmed
+BG_SITES_MIN = 20               # background sites needed to calibrate the 'active' call (else: at least one event)
+BG_SITES_MAX = 200
+BG_ACTIVE_Q = 95.0              # an ROI is active when its largest event exceeds this percentile of the background
+                                # sites' largest events (soma-sized disks away from every ROI, analysed the same way)
 
 
 class CalciumError(ValueError):
@@ -1708,13 +1719,14 @@ class CalciumSession:
         Wr = sp.csr_matrix((vals, (rows, cols)), shape=(N, P_), dtype=np.float64)
         Wn = sp.csr_matrix((nvals, (nrows, ncols)), shape=(N, P_), dtype=np.float64)
 
-        def extract(movie):
-            F = np.zeros((T, N))
-            Fn = np.zeros((T, N))
+        def extract(movie, A=Wr, B=Wn):
+            n_ = A.shape[0]
+            F = np.zeros((T, n_))
+            Fn = np.zeros((T, n_))
             for a in range(0, T, 500):
                 blk = movie[a:a + 500].reshape(-1, P_).astype(np.float64)
-                F[a:a + 500] = (Wr @ blk.T).T
-                Fn[a:a + 500] = (Wn @ blk.T).T
+                F[a:a + 500] = (A @ blk.T).T
+                Fn[a:a + 500] = (B @ blk.T).T
             return F, Fn
         fps = m.frame_rate_hz
         if win_frames:
@@ -1738,22 +1750,55 @@ class CalciumSession:
             F, Fn = extract(wk)
             Fc = F - r * Fn
             mode = "neuropil"
-        if baseline == "period":
-            a, b = period
-            if fps:
-                fa, fb = int(round(a * fps)), int(round(b * fps))
+        # artifact frames (blank, residual motion, failed registration, the field dimmed) do not set the baseline:
+        # for it they are filled in from the good frames on either side (a dropout otherwise pulls the rolling
+        # percentile down for a whole window and inflates dF/F there)
+        art = self._artifact_frames(m, T)
+        tt = np.arange(T)
+
+        def for_baseline(Fc_):
+            if not art.any() or art.all():
+                return Fc_
+            out_ = Fc_.copy()
+            for i in range(out_.shape[1]):
+                out_[art, i] = np.interp(tt[art], tt[~art], Fc_[~art, i])
+            return out_
+
+        def to_dff(Fc_):
+            n_ = Fc_.shape[1]
+            Fb_ = for_baseline(Fc_)
+            if baseline == "period":
+                a, b = period
+                if fps:
+                    fa, fb = int(round(a * fps)), int(round(b * fps))
+                else:
+                    fa, fb = int(a), int(b)
+                fa, fb = max(0, fa), min(T, fb + 1)
+                if fb - fa < 3:
+                    raise CalciumError(f"{m.name}: baseline_period {period} covers fewer than 3 frames of {T}")
+                F0_ = np.repeat(np.nanmean(Fb_[fa:fb], 0)[None], T, 0)
             else:
-                fa, fb = int(a), int(b)
-            fa, fb = max(0, fa), min(T, fb + 1)
-            if fb - fa < 3:
-                raise CalciumError(f"{m.name}: baseline_period {period} covers fewer than 3 frames of {T}")
-            F0 = np.repeat(np.nanmean(Fc[fa:fb], 0)[None], T, 0)
-        else:
-            F0 = _rolling_percentile(Fc, w, q)
-        med_f0 = float(np.nanmedian(np.abs(F0))) if np.isfinite(F0).any() else 0.0
-        bad = (np.nanmin(F0, 0) <= max(1e-6, 0.01 * med_f0)) if N else np.zeros(0, bool)
-        dff = np.where(F0 > 0, (Fc - F0) / np.where(F0 > 0, F0, 1), np.nan)
-        dff[:, bad] = np.nan
+                F0_ = _rolling_percentile(Fb_, w, q)
+            med_f0 = float(np.nanmedian(np.abs(F0_))) if np.isfinite(F0_).any() else 0.0
+            bad_ = (np.nanmin(F0_, 0) <= max(1e-6, 0.01 * med_f0)) if n_ else np.zeros(0, bool)
+            dff_ = np.where(F0_ > 0, (Fc_ - F0_) / np.where(F0_ > 0, F0_, 1), np.nan)
+            dff_[:, bad_] = np.nan
+            return F0_, dff_, bad_
+
+        def noise_of(dff_):
+            return np.array([_mad_sd(dff_[:, i] - ndi.median_filter(
+                dff_[:, i], size=max(5, int(round((fps or 10) * 1.0))) | 1, mode="nearest"))
+                if np.isfinite(dff_[:, i]).all() else np.nan for i in range(dff_.shape[1])])
+        F0, dff, bad = to_dff(Fc)
+        # background sites (soma-sized disks away from every ROI), analysed as the ROIs are: what neuropil alone
+        # gives, for the 'active' call in calcium_events
+        bg = None
+        if mode == "neuropil":
+            Ws, Wsn = self._background_sites(m, lab, d, allc)
+            if Ws is not None and Ws.shape[0] >= BG_SITES_MIN:
+                Fs, Fns = extract(wk, Ws, Wsn)
+                _, dffs, _ = to_dff(Fs - r * Fns)
+                bg = {"dff": dffs, "noise": noise_of(dffs), "n": int(Ws.shape[0])}
         # neuropil contamination: correlation of the high-passed raw ROI and neuropil traces
         hw = max(5, int(round((fps or 10) * 10)))
         def hp(x):
@@ -1773,13 +1818,11 @@ class CalciumSession:
             for i in range(N):
                 pix = Wr[i].indices
                 satf[i] = sc[pix].max() if len(pix) else 0
-        noise = np.array([_mad_sd(dff[:, i] - ndi.median_filter(dff[:, i], size=max(5, int(round((fps or 10) * 1.0)))
-                                                                      | 1, mode="nearest"))
-                          if np.isfinite(dff[:, i]).all() else np.nan for i in range(N)])
+        noise = noise_of(dff)
         m.tr = {"F": F, "Fn": Fn, "Fc": Fc, "F0": F0, "dff": dff, "mode": mode, "r": r, "window_frames": w,
                 "percentile": q, "baseline": baseline, "period": period, "bad_baseline": bad, "np_corr": npc,
                 "np_corr_corrected": npc2, "np_ratio": npr, "sat_frames": satf, "noise": noise,
-                "neuropil_px": np.array(npx)}
+                "neuropil_px": np.array(npx), "bg": bg, "artifact_frames": int(art.sum())}
         m.ev = m.stim = m.sync = None
         used = self._used(m)
         rois = m.rois
@@ -1857,6 +1900,54 @@ class CalciumSession:
                "focus_change_pct": _r(m.qc.get("focus", {}).get("change_pct"), 1),
                "ids": {"rois": f"{P}/rois", "noise": f"{P}/noise_dff_median", "bleach": f"{P}/bleach_pct"}}
         return res
+
+    def _background_sites(self, m, lab, d, allc):
+        """Soma-sized disks (diameter d) on a grid one diameter apart, in the motion-valid area at least half a
+        diameter plus the neuropil gap from every ROI, each with a neuropil ring as an ROI's (2 px out, one diameter
+        wide, no ROI pixels). Returns sparse (disk, ring) averaging matrices, or (None, None)."""
+        import scipy.sparse as sp
+        Y, X = lab.shape
+        rad = d / 2
+        R = int(math.ceil(rad))
+        yy, xx = np.mgrid[-R:R + 1, -R:R + 1]
+        disk = np.hypot(yy, xx) <= rad
+        free = m.valid & ~ndi.binary_dilation(lab > 0, iterations=max(1, int(round(rad))) + NEUROPIL_GAP_PX)
+        fits = ndi.binary_erosion(free, structure=disk)
+        step = max(2, int(round(d)))
+        cand = [(y, x) for y in range(R, Y - R, step) for x in range(R, X - R, step) if fits[y, x]]
+        if not cand:
+            return None, None
+        if len(cand) > BG_SITES_MAX:
+            cand = [cand[int(i)] for i in np.linspace(0, len(cand) - 1, BG_SITES_MAX)]
+        w = max(3.0, d)
+        pad = R + NEUROPIL_GAP_PX + int(math.ceil(w)) + 1
+        ry_, rx_ = np.mgrid[-pad:pad + 1, -pad:pad + 1]
+        dist = np.hypot(ry_, rx_)
+        ring_k = (dist > rad + NEUROPIL_GAP_PX) & (dist <= rad + NEUROPIL_GAP_PX + w)
+        rows, cols, vals, nrows, ncols, nvals = [], [], [], [], [], []
+        k = 0
+        for (cy, cx) in cand:
+            dy, dx = np.nonzero(disk)
+            fy, fx = cy + dy - R, cx + dx - R
+            ky, kx = np.nonzero(ring_k)
+            gy, gx = cy + ky - pad, cx + kx - pad
+            ok = (gy >= 0) & (gy < Y) & (gx >= 0) & (gx < X)
+            gy, gx = gy[ok], gx[ok]
+            ok = m.valid[gy, gx] & ~allc[gy, gx]
+            gy, gx = gy[ok], gx[ok]
+            if len(gy) < 20:
+                continue
+            rows += [k] * len(fy)
+            cols += list(fy * X + fx)
+            vals += [1.0 / len(fy)] * len(fy)
+            nrows += [k] * len(gy)
+            ncols += list(gy * X + gx)
+            nvals += [1.0 / len(gy)] * len(gy)
+            k += 1
+        if not k:
+            return None, None
+        return (sp.csr_matrix((vals, (rows, cols)), shape=(k, Y * X)),
+                sp.csr_matrix((nvals, (nrows, ncols)), shape=(k, Y * X)))
 
     def _used(self, m):
         if m.rois is None or m.tr is None:
@@ -1941,6 +2032,23 @@ class CalciumSession:
                      min_duration_frames=min_duration_frames, images=images)
         return {"movies": out}
 
+    def _artifact_frames(self, m, T):
+        bad = np.zeros(T, bool)
+        for t in getattr(m, "blank_frames", None) or []:
+            if 0 <= t < T:
+                bad[t] = True
+        q = (getattr(m, "qc", None) or {}).get("motion") or {}
+        for t in set(q.get("residual_frames") or []) | set(q.get("failed_frames") or []):
+            if 0 <= t < T:
+                bad[t] = True
+        if m.valid is not None and m.valid.any() and T > 20:
+            fm = m.work()[:, m.valid].mean(1)
+            ok = ~bad
+            if ok.sum() > 10:
+                med, sd = float(np.median(fm[ok])), _mad_sd(fm[ok])
+                bad |= fm < med - DIM_FRAME_Z * sd
+        return bad
+
     def _events_one(self, m, k, min_s, min_f):
         from scipy.signal import find_peaks, peak_widths
         dff = m.tr["dff"]
@@ -1952,11 +2060,18 @@ class CalciumSession:
         rows = []
         per = []
         inev = np.zeros((T, N), bool)
-        for i in range(N):
-            y = dff[:, i]
-            if not used[i] or not np.isfinite(y).all():
-                per.append(None)
-                continue
+
+        # artifact frames (blank, residual motion or failed registration, the whole field dimmed) are flattened to the
+        # trace's median and no event may peak within ARTIFACT_MARGIN_S of them: around a dropout the shutter, focus
+        # and registration recover over seconds, which reads as events in ROIs and background sites alike
+        blank = self._artifact_frames(m, T)
+        margin = max(2, mind) + (int(round(ARTIFACT_MARGIN_S * fps)) if fps else 14)
+        near_blank = ndi.binary_dilation(blank, iterations=margin) if blank.any() else blank
+        m.tr["event_excluded_frames"] = int(near_blank.sum())
+
+        def detect(y, noise_i):
+            if blank.any():
+                y = np.where(blank, float(np.median(y[~blank])), y)
             ys = ndi.gaussian_filter1d(y, 1.0)
             sd = max(_mad_sd(ys - ndi.median_filter(ys, size=hp, mode="nearest")), 1e-9)
             b0 = float(np.median(ys))
@@ -1965,8 +2080,27 @@ class CalciumSession:
             # min_duration wide at half its prominence; it spans its width at 90% of the prominence
             # the thresholds use the larger of the smoothed trace's noise and the raw trace's noise, so that small
             # slow fluctuations (crosstalk from neighbours) in a very clean trace do not count as events
-            sd = max(sd, float(m.tr["noise"][i]) if np.isfinite(m.tr["noise"][i]) else 0.0)
+            sd = max(sd, float(noise_i) if np.isfinite(noise_i) else 0.0)
             pks, props = find_peaks(ys, height=b0 + k * sd, prominence=k * sd, width=mind, rel_height=0.5)
+            if len(pks) and near_blank.any():
+                keep = ~near_blank[pks]
+                pks, props = pks[keep], {key: v[keep] for key, v in props.items()}
+            top = float((ys[pks].max() - b0) / sd) if len(pks) else 0.0
+            return ys, sd, b0, pks, props, top
+        # the 'active' level: the BG_ACTIVE_Q percentile of the background sites' largest events (in their sigma)
+        bg = m.tr.get("bg")
+        level, bg_tops = None, None
+        if bg is not None:
+            bg_tops = np.array([detect(bg["dff"][:, j], bg["noise"][j])[5] for j in range(bg["dff"].shape[1])
+                                if np.isfinite(bg["dff"][:, j]).all()])
+            if len(bg_tops) >= BG_SITES_MIN:
+                level = max(k, float(np.percentile(bg_tops, BG_ACTIVE_Q)))
+        for i in range(N):
+            y = dff[:, i]
+            if not used[i] or not np.isfinite(y).all():
+                per.append(None)
+                continue
+            ys, sd, b0, pks, props, top = detect(y, m.tr["noise"][i])
             evs = []
             if len(pks):
                 w90 = peak_widths(ys, pks, rel_height=0.9, prominence_data=(props["prominences"], props["left_bases"],
@@ -2013,7 +2147,7 @@ class CalciumSession:
                                decay_half_s=_r(decay / fps if decay is not None else None, 3),
                                decay_tau_s=_r(tau / fps if tau is not None else None, 3))
                 rows.append(row)
-            per.append({"n": len(evs), "amp_med": float(np.median(amps)) if amps else None, "sd": sd})
+            per.append({"n": len(evs), "amp_med": float(np.median(amps)) if amps else None, "sd": sd, "top": top})
         cols = ["roi", "onset_frame", "peak_frame", "end_frame", "amplitude_dff", "prominence_dff", "snr", "rise_frames",
                 "decay_half_frames", "decay_tau_frames"] + (["onset_s", "rise_s", "decay_half_s", "decay_tau_s"]
                                                             if fps else [])
@@ -2027,7 +2161,9 @@ class CalciumSession:
         rois["amplitude_dff_median"] = [_r(p["amp_med"], 4) if p else None for p in per]
         rois["snr"] = [_r(p["amp_med"] / max(m.tr["noise"][i], 1e-9), 2) if p and p["amp_med"] is not None else None
                        for i, p in enumerate(per)]
-        rois["active"] = [bool(p and p["n"] > 0) for p in per]
+        rois["peak_sigma"] = [_r(p["top"], 2) if p else None for p in per]
+        rois["active"] = [bool(p and p["n"] > 0 and (level is None or p["top"] >= level)) for p in per]
+        m.tr["active_level"], m.tr["bg_tops"] = level, bg_tops
         if fps and len(ev):
             g = ev.groupby("roi")
             for c in ("rise_s", "decay_half_s", "decay_tau_s"):
@@ -2038,7 +2174,21 @@ class CalciumSession:
         T_ = "calcium_events"
         self._num(f"{P}/n_events", len(ev), "", f"calcium events in {m.name}", T_)
         self._num(f"{P}/fraction_active_pct", 100.0 * len(act) / n_used if n_used else None, "%",
-                  f"ROIs of {m.name} with at least one event", T_)
+                  f"ROIs of {m.name} whose largest event exceeds what {BG_ACTIVE_Q:g}% of background sites reach"
+                  if level is not None else f"ROIs of {m.name} with at least one event", T_)
+        if level is not None:
+            self._num(f"{P}/active_level_sigma", level, "noise SD", f"the largest event an ROI of {m.name} needs to "
+                      f"count as active: the {BG_ACTIVE_Q:g}th percentile over {len(bg_tops)} background sites", T_)
+            self._num(f"{P}/background_sites_with_events_pct", 100.0 * float((bg_tops >= k).mean()), "%",
+                      f"background sites of {m.name} (no cell) with at least one event at {k:g} SD", T_)
+            self._drop("calcium.active_uncalibrated", [m.name])
+        else:
+            self._add(Finding("calcium.active_uncalibrated", "info",
+                              f"{m.name}: 'active' means at least one event; it could not be checked against "
+                              "background sites (" + ("ratio mode" if m.tr.get("mode") == "ratio" else
+                                                      f"fewer than {BG_SITES_MIN} soma-sized places away from every "
+                                                      "ROI") + "), and neuropil fluctuations alone can pass the event "
+                              "test, so the fraction active may be overstated.", [m.name], {}))
         if dur_min:
             rates = pd.to_numeric(rois.event_rate_per_min[used], errors="coerce")
             self._num(f"{P}/event_rate_per_min_mean", _nanmean(rates), "events/min",
@@ -2073,6 +2223,7 @@ class CalciumSession:
             self._trace_figure(m)
             self._raster_figure(m)
         return {"movie": m.name, "events": len(ev), "rois_used": n_used, "active_rois": len(act),
+                "active_level_sigma": _r(level, 2), "frames_excluded_from_events": m.tr["event_excluded_frames"],
                 "fraction_active_pct": _r(100.0 * len(act) / n_used if n_used else None, 1),
                 "event_rate_per_min_mean": _r(_nanmean(pd.to_numeric(rois.event_rate_per_min[used], errors="coerce")), 3)
                 if dur_min else None,
@@ -2771,7 +2922,9 @@ def methods_text(rec):
                   f"outside the ROI to one cell diameter further, excluding other ROIs) subtracted with a coefficient "
                   f"of {r:g}; " if not ratio else "For each ROI the background-subtracted (5th percentile of the field) "
                   "fluorescence ratio of the two excitation wavelengths was computed; ")
-                 + f"the baseline F0 was {base}, and ΔF/F = (F − F0)/F0." + (
+                 + f"the baseline F0 was {base}, and ΔF/F = (F − F0)/F0; frames with residual motion, failed "
+                   "registration, no signal or a dimmed field were left out of the baseline (filled in from the "
+                   "neighbouring frames) and no event was accepted within 2 s of them." + (
                      f" ROIs removed: {tr['remove_rois']}." if tr.get("remove_rois") else ""))
     ev = next((o for o in reversed(ops) if o["op"] == "events"), None)
     if ev:
@@ -2781,7 +2934,10 @@ def methods_text(rec):
                  f"{ev.get('threshold_mad', 3):g} times the noise (1.4826 × median absolute deviation of the "
                  "high-passed trace) above both the trace median and the preceding trough, at least "
                  f"{dur} wide at half prominence; event amplitude, 10-90% rise time and decay half-time were measured "
-                 "per event, and ROIs with at least one event were counted as active.")
+                 "per event. An ROI was counted as active when its largest event exceeded the 95th percentile of the "
+                 "largest events of soma-sized background sites (disks on a grid away from every ROI, neuropil-"
+                 "corrected and analysed in the same way); where fewer than 20 such sites fitted, or in ratio mode, "
+                 "ROIs with at least one event were counted as active.")
     st = next((o for o in reversed(ops) if o["op"] == "stimulus"), None)
     if st:
         s.append(f"Stimulus-aligned responses were the mean ΔF/F after each stimulus minus the mean over "

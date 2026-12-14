@@ -38,7 +38,7 @@ the converted inputs to `converted/` there, and writes small result tables to
 | colocalization | Colocalization Benchmark Source (CBS), 30 simulated images with known colocalization 0-0.9 | the known degree of colocalization | Pearson's r within 0.015 of the truth in all 30 (mean error 0.005, slope 0.99-1.00). Manders' M1/M2 rise with it (no truth value for them) |
 | 3-D nuclei (z-stacks) | BBBC024 synthetic 3-D HL60 nuclei, high SNR, 0% and 50% clustered (60 stacks, 1,200 nuclei) | ground-truth label stacks | count 600/600 and 599/600; F1 at IoU 0.5 1.000 and 0.999; mean IoU 0.87; volumes 4% small (median per stack), parameters fixed before running (section 5) |
 | survival | R survival 3.8-13 bundled data: lung, veteran, aml | R's printed output (saved test output, vignettes) | 49 of 49 values agree at R's precision: lung log-rank by sex 10.33 (R 10.3), Cox coefficient -0.5310 / HR 0.5880 (R -0.531 / 0.588), all 11 printed KM medians with CIs, Greenwood table within rounding, cox.zph on lung and veteran to every printed digit, concordance, aml log-rank (section 6) |
-| calcium imaging ROIs | Neurofinder 00.00 (two-photon GCaMP6s, 3,024 frames, 330 annotated cells) | manual ROI annotations | poor: recall 0.29, precision 0.44, F1 0.35 since 2026-12-11 (run 3; was 0.20, 0.39, 0.26) (centroids within 5 px; F1 0.17 at IoU 0.5); parameters fixed before running; a first run failed on 61 blank frames, fixed with a new check, no ROI parameter changed (section 7). Below dedicated tools (suite2p/CaImAn, not run) |
+| calcium imaging ROIs | Neurofinder 00.00 (two-photon GCaMP6s, 3,024 frames, 330 annotated cells) | manual ROI annotations | with Cellpose-SAM (method `cellpose`, the default when cellpose is installed): recall 0.58, precision 0.71, F1 0.64 (run 4, 2026-12-13; F1 0.49 at IoU 0.5); without it (`correlation`): F1 0.37 (run 3 on 2026-12-11: 0.35; first runs 0.26) (centroids within 5 px); parameters fixed before running; a first run failed on 61 blank frames, fixed with a new check, no ROI parameter changed (section 7). Dedicated tools (suite2p/CaImAn) not run |
 | multiplex immunoassays | 41 public xPONENT exports (drLumi, CDC shinyMBA, bewell, SQA-Quantist), 2 Bio-Plex Manager exports, LEGENDplex FCS (beadplexr) | the vendor software's own concentrations; beadplexr's bead medians | 6,905 of 7,377 xPONENT samples (93.6%) within 20%, every vendor-censored sample also censored, our range narrower (fewer numbers, never more); Bio-Plex 502 of 502 within 10%; LEGENDplex bead medians 97.9% within 10%; LEGENDplex and MSD standard curves not validated (section 8) |
 | DNA gel sizing | GelGenie quantitation ladder gels (15 gels, Invitrogen 1 Kb Plus, Zenodo 14641949) | ladder sizes of inner lanes sized against the two edge ladders | median absolute error 1.3%, 91% of 2,077 bands within 10%; not held-out (matching rules changed while looking at gels 1 and 4); genotype calls and digests on synthetic gels only (section 9) |
 | bulk RNA-seq | RNAseq123 (GEO GSE63310, 9 samples, 3 cell types, 3 lanes); pasilla (7 samples) | the workflow's printed limma 4.0.0 / edgeR 5.0.0 output; the DESeq2 1.54.0 vignette's printed results | RNAseq123 identical: 16,624 genes kept by filterByExpr, all 9 TMM factors, voom span 0.401, every decideTests count of the 3 contrasts (eBayes and treat, lfc = 1) and the 2,782 shared genes. pasilla NB GLM: 1,171 vs 1,069 genes at padj < 0.1 (+9.5%), 938 vs 853 at 0.05; size factors identical, log2FC of 8 of 10 printed genes within 0.0002, SEs median -3% (lower dispersions for low-count genes) (section 10) |
@@ -882,6 +882,34 @@ not the benchmark's quadrant), so this run is not independent of the development
 
 The unflagged ROIs now find 87 annotated cells (recall 0.274, against 0.095), because half-maximum cuts no longer
 leave most ROIs too small for the shape check. It is still a poor detector next to dedicated tools.
+
+**Run 4 (2026-12-13), Cellpose-SAM** (`calcium-cellpose`; PROTOCOL.md 2026-12-13 22:30). A third arm, method
+`cellpose`: cellpose 4.2.1.1 with its `cpsam_v2` weights (installed outside the lock) on a two-channel image of the mean
+and correlation images at the stated 12 um, cellpose's own thresholds. Developed on the three quadrants outside the
+benchmark's (first 1,800 frames); the benchmark crop was then checked once under a registered rule (`auto` keeps
+cellpose only if it beats `correlation` there): 59 of 99 annotated cells found at precision 0.81, F1 0.686, against
+35 of 99 and F1 0.435 for `correlation`. This run covers all four quadrants and all frames, so it is not independent
+of the development data. `correlation` is now 0.371 (run 3: 0.351) because of the 0.1.1 change to its seeds. Run 3's
+results are kept as `results/calcium_neurofinder_run3.*`.
+
+| arm | annotated / found | centroid <= 5 px: TP, recall, precision, F1 | IoU >= 0.3: TP, recall, precision, F1 | IoU >= 0.5: TP, recall, precision, F1 | unflagged ROIs only (5 px): found, precision |
+|---|---|---|---|---|---|
+| cellpose, run 4 | 317 / 258 | 184, 0.580, 0.713, 0.640 | 181, 0.571, 0.702, 0.630 | 142, 0.448, 0.550, 0.494 | 223, 0.762 |
+| correlation, run 4 | 317 / 249 | 105, 0.331, 0.422, 0.371 | 102, 0.322, 0.410, 0.360 | 55, 0.174, 0.221, 0.194 | 200, 0.475 |
+| mean image, run 4 | 317 / 153 | 55, 0.174, 0.359, 0.234 | 47, 0.148, 0.307, 0.200 | 29, 0.091, 0.190, 0.123 | 68, 0.294 |
+
+Cellpose finds silent cells too (cells that never fire in these frames, most of the annotations), so the "active"
+call changed with it: it used to be "at least one event", which soma-sized disks with no cell in them passed 66-89%
+of the time on the development quadrants (neuropil fluctuations after subtraction). An ROI is now active when its
+largest event exceeds the 95th percentile of the largest events of background sites (soma-sized disks away from every
+ROI, analysed the same way). Cross-validated on the development quadrants (the level from half the sites, tested on
+the other half): 8.6% of background sites pass; 54 of 55 clearly active annotated cells are called active, 27 of 69
+quiet ones. On the benchmark crop 69% of cellpose's ROIs are active (98.6% under the old rule). The whole movie had
+shown 100% active in every quadrant under the old rule; with the new rule it showed how 61 dropped frames and the
+seconds around them inflated every baseline, so frames with residual motion, failed registration, no signal or a
+dimmed field are now left out of the baseline (filled from their neighbours) and no event may peak within 2 s of
+them. Active per quadrant over all frames (cellpose): 71, 46, 21 and 56%; the benchmark quadrant's 21% over all frames
+against 69% on its first 1,800 frames is not explained here (looking would mean developing on it).
 
 **Limits of this check.** One data set, one indicator, training labels only (no test-set scoring). Event detection,
 ΔF/F, neuropil correction, stimulus responses, synchrony, bleaching and the other findings are checked only on synthetic

@@ -130,6 +130,7 @@ def test_fura2_ratio_traces_follow_calcium(tmp_path):
             for i, j, _ in pairs]
     assert np.median(cors) > 0.8, cors                       # dR/R0 rises with calcium (340 up, 380 down)
     assert s.events()["movies"][0]["events"] > 0
+    assert "calcium.active_uncalibrated" in _codes(s)        # no background sites in ratio mode: said so
     assert "ratio" in ca.methods_text(s.recipe())
 
 
@@ -341,6 +342,12 @@ def test_blank_frames_are_flagged_and_do_not_break_registration(tmp_path):
     r = s.events()["movies"][0]
     assert r["events"] > 0 and not s._used(m).sum() == 0
     assert m.good_frames() == 280
+    # no event peaks in or within 2 s of the gap, and the gap does not set the baseline
+    assert r["frames_excluded_from_events"] >= 20 + 2 * 20
+    assert not ((m.ev.peak_frame >= 120 - 20) & (m.ev.peak_frame < 140 + 20)).any()
+    assert m.tr["artifact_frames"] >= 20
+    gap_free = np.r_[0:100, 160:300]
+    assert np.nanmin(m.tr["F0"][gap_free]) > 0.5 * np.nanmedian(m.tr["F0"][gap_free])
 
 
 def test_neuropil_contamination_flags_an_roi_on_neuropil(tmp_path):
@@ -619,3 +626,29 @@ def test_cellpose_real_model_finds_the_synthetic_cells(main, monkeypatch, tmp_pa
     assert s.ops[-1]["method"] == "cellpose"
     rec, prec, _ = roi_match(m.labels, _aligned_masks(tr, m), iou=0.3)
     assert rec >= 0.8 and prec >= 0.7, (rec, prec)
+
+
+def test_active_means_more_than_background_sites_reach(tmp_path, monkeypatch):
+    """Silent cells (half of them) are ROIs here (as cellpose finds them); 'active' is set against soma-sized
+    background sites, so the silent cells are not called active even when neuropil gives them an 'event'."""
+    mv, tr = make_movie(shape=(900, 160, 160), fps=10, n_cells=14, seed=11, silent_frac=0.5, neuropil_activity=0.8)
+    write_movie(tmp_path / "d", "fov1", mv, 10.0, 1.0)
+    s = _sess(tmp_path / "d", tmp_path / "run")
+    stub = _StubCellpose(tr["masks"])
+    stub.eval = lambda x, **kw: (tr["masks"].copy(), None, None)
+    monkeypatch.setattr(ca, "_cellpose_model", lambda: (stub, False))
+    monkeypatch.setattr(ca, "record_backend", lambda *a, **k: None)
+    s.detect_rois(method="cellpose", cell_diameter_um=10)
+    s.traces()
+    r = s.events()["movies"][0]
+    m = s.movies["fov1"]
+    assert m.tr["bg"]["n"] >= ca.BG_SITES_MIN and r["active_level_sigma"] >= 3.0
+    silent = tr["cells"].set_index("cell")["silent"] if "cell" in tr["cells"] else tr["cells"]["silent"]
+    act = dict(zip(m.rois.label, m.rois.active))
+    firing = [i + 1 for i, sl in enumerate(np.asarray(silent, bool)) if not sl and (i + 1) in act]
+    quiet = [i + 1 for i, sl in enumerate(np.asarray(silent, bool)) if sl and (i + 1) in act]
+    assert len(firing) >= 4 and len(quiet) >= 4
+    assert sum(act[i] for i in firing) >= len(firing) - 1
+    assert sum(act[i] for i in quiet) <= 1, {i: (act[i], m.rois.set_index("label").peak_sigma[i]) for i in quiet}
+    assert "calcium.active_uncalibrated" not in _codes(s)
+

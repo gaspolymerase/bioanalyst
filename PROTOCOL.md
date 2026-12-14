@@ -956,3 +956,31 @@ on held-out flow data".
     choice only if cellpose's F1 on the crop is higher than correlation's; otherwise `auto` stays `correlation` and
     `cellpose` is only available by name. Secondary, reported whatever it shows: `calcium_neurofinder.py` (all four
     quadrants, all frames) with the three arms.
+- 2026-12-13, 23:30: **The registered calcium check, and the 'active' call** (the check as registered at 22:30; then
+  exploratory work on development data).
+  - **Registered check, result:** on the benchmark crop, `correlation` found 62 ROIs, 35 of the 99 annotated cells
+    (recall 0.354, precision 0.565, F1 0.435; the same 35 as at the end of 0.1.1); `cellpose` 73 ROIs, 59 of 99
+    (0.596, 0.808, F1 0.686). By the rule, `auto` keeps cellpose as its first choice. Secondary
+    (`calcium_neurofinder.py`, all four quadrants, all 3,024 frames, not independent of development): cellpose F1
+    0.640 (IoU >= 0.5: 0.494), correlation 0.371 (0.194), mean image 0.234.
+  - **The 'active' call (development quadrants, 1,800 frames):** with cellpose's ROIs the crop was 98.6% active.
+    Soma-sized disks placed away from every annotated cell and ROI, analysed as ROIs, had at least one event 79 of
+    120 times (66-89% of the package's own background sites per quadrant): neuropil left after subtraction passes
+    the 3-SD event test. New rule: an ROI is active when its largest event (in its noise SD) exceeds the 95th
+    percentile of the largest events of background sites (disks one cell diameter wide on a grid, half a diameter
+    plus 2 px from any ROI, own neuropil ring, the same baseline and event test; at least 20 sites, else the old
+    rule with a finding; not in ratio mode). Cross-validated (level from half the sites, tested on the other half):
+    32 of 372 background sites pass (8.6%); clearly active annotated cells 54 of 55 called active, quiet ones 27 of
+    69 (before: 64 of 69); cellpose ROIs 108 of 173 active. Levels 7.8-9.2 SD across the three quadrants.
+  - **Artifact frames:** over all 3,024 frames the new rule called only 8% of q0_0's ROIs active: the background
+    sites' largest events sat around the 56 blank frames (2180-2237), where the rolling-percentile baseline dropped
+    and dF/F of dim background sites rose 10-150 SD. Frames with residual motion or failed registration (from motion
+    correction), blank frames and frames whose field mean is more than 6 robust SD below its median are now filled
+    in from the good frames on either side for the baseline, and no event may peak within 2 s of one. q0_0 over all
+    frames: level 59 -> 12.4 SD, 71% active (83% on its first 1,800 frames). Over all frames, cellpose's ROIs per
+    quadrant are 71, 46, 21 and 56% active; the benchmark quadrant's 21% (69% on the crop's 1,800 frames) is not
+    investigated, since that would be developing on it.
+  - **Synthetic movies:** cellpose (real weights) finds 15-16 of 16 cells; at cell probability -1 its masks were
+    about twice the cells' area and nine were dropped by the size filter, one reason 0 was kept; its size limit is
+    4 x the stated disk (2.5 x for the other methods), which changes nothing on Neurofinder (largest mask 177 px).
+    A movie with half its cells silent: the silent cells are not called active (test).
