@@ -41,7 +41,7 @@ Settings tab), or one run.
 | IHC/IF objects and channels (2-D) | the images above | `ihc_count_objects`: objects in any channel or stain plane, spots/puncta by Laplacian-of-Gaussian at a given diameter or blobs (plaques, cells, colonies) by threshold + watershed + size filter, in the field, the tissue or per segmented cell (objects per cell: mean, median, % with >= 1); `ihc_measure_objects`: per nucleus/cell/counted object area, perimeter, circularity, solidity, eccentricity, axes, Feret, and per channel mean, integrated intensity and CTCF (brightfield in OD); `ihc_split_channels`: channels / H, E, DAB OD planes to files with 8-bit previews | objects at the size limits (merged/fragmented), spots packed within 1.5 diameters (LoG undercounts), weak threshold split, no pixel size for densities, saturated objects | counts, densities, objects per cell, per-object tables, sample summaries |
 | DNA gels (genotyping, colony PCR, digests) | gel images: TIFF 8/16-bit (LZW too), PNG, JPG; either polarity | lanes (grid or the sheet's count and labels), bands with doublets split, ladder named in the sheet matched to the vendor's sizes, local fit (PCHIP, Southern or piecewise log-linear) with leave-one-out residuals and a log-linear check, two-ladder smile correction, sizes with uncertainties, genotype calls (WT / het / KO / no amplification / unexpected) with controls, digest checks (section 2f) | ladder not recognised or a poor fit, ladder lanes that do not line up, smile/tilt, tilted lanes, saturated bands, a band in the no-template control (block), a wrong positive control (block), unexpected bands, faint lanes, primer dimers excluded, lane count vs the sheet, alleles too close, 8-bit/JPEG | sizes in bp (>max/<min never extrapolated), calls per lane and sample, digest verdicts |
 | IHC/IF 3-D (z-stacks) | OME-TIFF / ImageJ hyperstacks (ZYX, ZCYX, ZYXC), or one TIFF per plane | per-plane QC and depth attenuation, max/mean/sum/EDF projections into the 2-D tools, 3-D nuclei (anisotropic smoothing, distance transform in µm, h-maxima, 3-D watershed, local half-maximum boundaries), volume/surface/sphericity/CTCF, positive calls, 3-D spots per nucleus (section 2b) | axes not stored and time series (refused), no voxel size or z step, anisotropy > 4, < 5 planes, duplicates, depth attenuation, saturated/out-of-focus planes, objects cut by the stack | counts and densities per mm³, % positive, volumes, spots per nucleus |
-| Calcium imaging | TIFF movies with a time axis (OME/ImageJ TYX, TCYX), ScanImage TIFFs, plain multi-page TIFFs, one file per frame | rigid motion correction (phase correlation), ROIs from the correlation or mean image, a label image / ImageJ ROI set, or a grid; neuropil-corrected ΔF/F (Fura-2 340/380 ratio), events, rise/decay, stimulus responders, synchrony and network bursts, per-sample summaries (section 2d) | no frame rate (no rates or kinetics), blank frames, large/abrupt or residual motion, photobleaching, focus drift, saturated ROIs, low SNR, neuropil contamination, ROIs that are not cells, movie too short for the baseline, duplicates, cells as replicates (refused) | event rates, % active, amplitudes, kinetics, responders, synchrony per movie and sample |
+| Calcium imaging | TIFF movies with a time axis (OME/ImageJ TYX, TCYX), ScanImage TIFFs, plain multi-page TIFFs, one file per frame | rigid motion correction (phase correlation), ROIs by Cellpose-SAM (if installed) or from the correlation or mean image, a label image / ImageJ ROI set, or a grid; neuropil-corrected ΔF/F (Fura-2 340/380 ratio), events, rise/decay, stimulus responders, synchrony and network bursts, per-sample summaries (section 2d) | no frame rate (no rates or kinetics), blank frames, large/abrupt or residual motion, photobleaching, focus drift, saturated ROIs, low SNR, neuropil contamination, ROIs that are not cells, movie too short for the baseline, duplicates, cells as replicates (refused) | event rates, % active, amplitudes, kinetics, responders, synchrony per movie and sample |
 | scRNA-seq | h5ad, 10x, loom, mtx | per-sample QC, Scrublet doublets, filtering, normalization, HVG, PCA, Leiden, ComBat batch correction, markers (Wilcoxon), annotation (mapping or marker sets), pseudobulk DE (limma-trend, NB GLM, Welch), composition | raw-count check, sample loss, sample-dominated clusters, low-confidence/mixed clusters, labels that contradict canonical markers (block), stale cluster mappings (refused), cells as replicates (refused) | cell labels, proportions, DE tables |
 | Bulk RNA-seq (count tables) | featureCounts, STAR ReadsPerGene, Salmon quant.sf / kallisto abundance (+ tx2gene from GTF/GFF3/table), RSEM, nf-core merged tables, genes x samples matrix | filterByExpr, TMM or median of ratios, QC (library sizes, detected genes, PCA, correlations, outliers), DE through the shared core (limma-voom default; limma-trend; NB GLM), any design from the sheet (groups, contrasts, pairs, covariates), 95% CIs, optional LFC shrinkage, GSEA/ORA on the lab's GMT (section 2g) | values that are not counts (TPM/CPM, log, non-integer), sex vs XIST/chrY, confounded or nearly confounded batch, < 3 replicates (no test), low libraries, duplicated libraries, Excel-mangled names, mixed identifiers, ambiguous STAR strandedness, an outlier that drives the result | DE tables, gene-set tables |
 | Proteomics (search results) | MaxQuant proteinGroups, DIA-NN pg_matrix / report.tsv / report.parquet, FragPipe combined_protein, Spectronaut reports, proteins x samples matrix | contaminant/decoy/site filtering, valid values per group, log2, normalization (none for MaxLFQ, else median), missingness (MNAR vs MAR), explicit imputation (none, down-shift, kNN) with a sensitivity rerun, TMT reference channel / plex centring, limma-trend through the shared core (section 2g) | contaminant/keratin share, a sample with few identifications, missingness confounded with group, hits that depend on imputed values, already log-transformed / normalized twice, one-peptide groups, confounded batch, < 3 replicates | DE tables |
@@ -199,7 +199,13 @@ calcium note reach the model only for such folders. Synthetic movies with plante
   of every ROI. Per-frame shifts are stored. Residual motion: frames whose fine structure (sign of a 1-4 px difference
   of Gaussians) suddenly stops agreeing with the reference's (calcium activity keeps that pattern; z motion and blur do
   not). Piecewise-rigid correction is not implemented.
-- **ROIs.** `correlation` (default): the local correlation image (Smith & Häusser 2010) minus its local background,
+- **ROIs.** `auto` (default): `cellpose` when cellpose 4 and its weights are on the computer, else `correlation` (an
+  info finding says why); the method used is recorded. `cellpose`: Cellpose-SAM (Pachitariu, Rariden & Stringer 2025;
+  weights `cpsam_v2`, downloaded once, about 1.2 GB) on a two-channel image of the mean and correlation images,
+  rescaled to the stated diameter, cellpose's own thresholds, size filter 0.25-4 x the disk; it finds cells by their
+  shape, so silent cells too; on the GPU when there is one (Apple MPS or CUDA). Cellpose is outside the lock (as for
+  IHC); a replay of an analysis that used it is refused without it, and a different weights file is a warning.
+  `correlation`: the local correlation image (Smith & Häusser 2010) minus its local background,
   seeds above median + 3 robust SD, watershed, each ROI cut at its own half-maximum within 0.75 cell diameters, size
   filter 0.25-2.5 x a disk of the given diameter (12 µm by default). `mean`: the same on the mean image (dye-loaded or
   silent cells). `labels`: a label image (TIFF/PNG/NPY) or an ImageJ ROI set (.roi/.zip: polygons, freehand, traced,
@@ -209,11 +215,15 @@ calcium note reach the model only for such folders. Synthetic movies with plante
 - **Traces.** Mean F per ROI minus r x the neuropil ring (2 px outside the ROI to one diameter further, no ROI pixels;
   r = 0.7, a setting); ratio mode for two channels named 340/380 (background = 5th percentile of the field). F0: a
   rolling percentile (10th over 30 s by default, on block-averaged traces) or the mean over a stated baseline period;
-  ΔF/F = (F − F0)/F0.
+  ΔF/F = (F − F0)/F0. Artifact frames (blank, residual motion, failed registration, the field dimmed by > 6 robust SD)
+  do not set F0: they are filled in from the good frames on either side for it.
 - **Events.** Noise = 1.4826 x MAD of the high-passed trace; events are peaks of the lightly smoothed ΔF/F at least 3
   noise SDs above the median and above the preceding trough, at least 0.2 s wide at half prominence (a transient on the
   decay of another counts as its own event); amplitude, prominence, 10-90% rise, decay half-time and tau (unsmoothed
-  trace); per ROI rate (events/min), SNR; % active ROIs per movie.
+  trace); per ROI rate (events/min), SNR; % active ROIs per movie. No event may peak within 2 s of an artifact frame.
+  Active: the ROI's largest event exceeds the 95th percentile of the largest events of background sites (soma-sized
+  disks on a grid away from every ROI, own neuropil ring, analysed the same way), because neuropil alone gives most
+  empty sites an event; with fewer than 20 sites or in ratio mode, at least one event, with a finding.
 - **Stimuli and synchrony.** Peri-stimulus ΔF/F per ROI; responders by a one-sided Wilcoxon signed-rank test over trials
   with Benjamini-Hochberg FDR across ROIs (6+ trials) or, with fewer trials, a trial-averaged response > 3 SD of the
   baseline; the test text is stored. Mean pairwise ΔF/F correlation (all pairs and pairs ≥ 2 diameters apart); network
@@ -233,9 +243,11 @@ calcium note reach the model only for such folders. Synthetic movies with plante
   ROI recall ≥ 0.85 at IoU 0.3, event counts within 25% (median) of the resolvable true transients, decay tau within
   40%, responders ≥ 85% agreement, bursts counted exactly, Fura-2 ratio traces following the planted calcium (median
   r > 0.8), each planted problem found and none where not planted.
-  Neurofinder 00.00 (manual ROI annotations): see `eval/PUBLIC-VALIDATION.md`, section 7. Recall there is low (0.20 at
-  5 px, precision 0.39): the method is simple.
-- **Licences.** suite2p (GPL-3) and CaImAn (GPL-2) are not used, so that BenchAnalyst can be distributed under its own
+  Neurofinder 00.00 (manual ROI annotations): see `eval/PUBLIC-VALIDATION.md`, section 7. With Cellpose-SAM recall
+  0.58, precision 0.71 at 5 px (F1 0.64); 59 of 99 annotated cells on the benchmark crop (F1 0.69). Without it
+  (`correlation`) F1 0.37.
+- **Licences.** cellpose and the Cellpose-SAM weights are BSD-3-Clause (PyPI; Hugging Face `mouseland/cellpose-sam`).
+  suite2p (GPL-3) and CaImAn (GPL-2) are not used, so that BenchAnalyst can be distributed under its own
   terms; both are better than this module at dense in vivo two-photon data (non-rigid registration, source separation
   of overlapping cells, deconvolution), and their outputs could be read instead in a later version.
 - **Not done.** Piecewise-rigid/non-rigid registration, spike inference/deconvolution, overlapping-ROI demixing (CNMF),
