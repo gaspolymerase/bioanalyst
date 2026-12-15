@@ -984,3 +984,43 @@ on held-out flow data".
     about twice the cells' area and nine were dropped by the size filter, one reason 0 was kept; its size limit is
     4 x the stated disk (2.5 x for the other methods), which changes nothing on Neurofinder (largest mask 177 px).
     A movie with half its cells silent: the silent cells are not called active (test).
+- 2026-12-14, 10:30-19:33: **Round 4: the runs** (`eval/CONFIRMATORY-4.md`, step 5). `eval/run_round4.py` at
+  `round4-ba`, on the laptop, both arms Claude Sonnet 5.5 at effort high, claude CLI 2.1.339 (autoupdate off).
+  - **Usage:** a pair of runs took about 3% of the 5-hour window. The driver waited once at the 50% cap
+    (15:59-18:42). The round took two windows, as estimated on 2026-12-12.
+  - **No run was stopped by the usage limit.** All 60 scored runs finished.
+  - **Deviation: the disk filled twice, and 8 runs were re-run as infrastructure failures.**
+    - **First stop, about 11:26-11:29:** BA and CC kidney r3 and breast r1. BA's runs exited 120 with empty logs;
+      CC's show "No space left on device". The driver then died writing its log.
+    - **Second stop, about 14:06-14:09:** BA and CC breast r3 and mesonephros r1. CC breast r3 exited 0 but wrote
+      neither deliverable, saying the disk was full. Mesonephros r1 failed at the start on both arms.
+    - **Cause:** the CC arm's own runs. Each Claude Code session saved intermediate `.h5ad` files, 0.2-13 GB a
+      run, in the scratch folder the CLI gives it (`/private/tmp/claude-501/s/<id>/scratchpad`), and nothing
+      removed them.
+    - **What was done:** the registration names only usage-limit stops as infrastructure failures; these were
+      treated the same way.
+      - The runs' folders, logs and `runs.jsonl` lines are kept unchanged in
+        `~/Code/bioanalyst-data/round4/runs/infra_failed_disk/`, with a README.
+      - Space was freed (the user freed most of it) and the driver restarted at 13:48 and 15:18. The stops came at
+        the front of the order, so the re-runs ran in their own slots, each pair's two arms together.
+      - None of the 8 had written `cell_labels.csv`.
+    - **CC kidney r2 met the full disk too** (its 6.8 GB intermediate could not be saved at 11:22). It went on, wrote
+      both deliverables and ended normally, so it is kept and scored (ARI 0.691).
+    - **The scratch folders were not deleted during the round.** The 32 ended CC runs' folders (107 GB by `du`) were
+      deleted after the last run, with the user's approval, and logged in `runs/scratch_cleanup.log`.
+  - **Deviation, minor:** the CLI version is written into CC's run folders only (`cli_version.txt`), not BA's as the
+    registration says. BA's runs used the same binary over the same hours; all 30 CC runs recorded 2.1.339.
+- 2026-12-14, 19:45: **Round 4 complete** (`eval/CONFIRMATORY-4-RESULTS.md`; `results/2026-12-14-confirmatory-r4/`).
+  **H6 not supported.** BA 0.615 vs CC 0.658, BA - CC -0.043 [-0.108, +0.016], BA better in 4 of 10, one-sided
+  Wilcoxon p 0.884.
+  - **Sensitivity:** paired t p 0.908. The mixed model's coefficient is -0.043, two-sided p 0.022, in CC's favour.
+  - **Non-inferiority (margin 0.10): not shown.** The lower CI end is -0.108.
+  - **Secondary:**
+    - completion 1.00 both;
+    - run SD median 0.016 vs 0.039 (p 0.49);
+    - wall time median 283 s vs 277 s.
+  - **Sensitivity, not registered:** with the 8 disk-stopped runs scored 0, the result is -0.032 [-0.130, +0.052],
+    p 0.884.
+  - **Post-hoc reading:** BA lost most on the embryonic gonad (-0.252) and thymic epithelium (-0.119). There it gave
+    one generic label ("epithelial cell", "medullary thymic epithelial cell") to author types that CC separated
+    (pre-granulosa, coelomic epithelium, AIRE+ and post-AIRE mTECs).
