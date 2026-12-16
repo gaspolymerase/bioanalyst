@@ -1,0 +1,1 @@
+round4-ba (1c79270); BA and CC both claude-sonnet-5-5 at effort high through the claude CLI 2.1.339 on the laptop; runs 2026-12-14 10:30-19:33 EST; analysis run with the round4-ba worktree's eval/confirmatory_stats.py and .venv (Python -I)

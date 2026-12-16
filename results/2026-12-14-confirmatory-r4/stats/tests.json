@@ -1,0 +1,51 @@
+{
+ "primary": [
+  {
+   "assay": "scrna",
+   "a": "BA",
+   "b": "SB",
+   "n_tasks": 10,
+   "mean_a": 0.61521,
+   "mean_b": 0.6583966666666667,
+   "mean_diff": -0.043186666666666665,
+   "ci95": [
+    -0.10809583333333334,
+    0.016317499999999947
+   ],
+   "a_better_tasks": 4,
+   "wilcoxon_p": 0.8837890625,
+   "t_p": 0.9078227813478725,
+   "alternative": "greater",
+   "mixed_coef": -0.0431866666666667,
+   "mixed_p_two_sided": 0.02241334593313507,
+   "holm_p": 0.8837890625,
+   "significant": false
+  },
+  null,
+  null,
+  null
+ ],
+ "vs_claude_code": [],
+ "secondary": [
+  {
+   "assay": "scrna",
+   "a": "BA",
+   "b": "SB",
+   "completion": {
+    "a": 1.0,
+    "b": 1.0,
+    "wilcoxon_p_two_sided": 1.0
+   },
+   "run_sd": {
+    "a_median": 0.016270706024518147,
+    "b_median": 0.038516963851490005,
+    "wilcoxon_p_two_sided": 0.4921875
+   }
+  },
+  {
+   "assay": "seaad",
+   "a": "BA",
+   "b": "SB"
+  }
+ ]
+}

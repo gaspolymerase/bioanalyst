@@ -149,6 +149,7 @@ whose history is not part of this release, so `versions/` holds each tag's code,
 | 1 | 2026-11-28 | eval-v1.3.1 | SB, CC runners at eval-v1.1; Biomni A1 0.0.8 | Qwen3.6-35B-A3B NVFP4, vLLM 0.31.0 | `eval/CONFIRMATORY-RESULTS.md` (not supported) |
 | 2 | 2026-12-02/03 | eval-v1.6 | same | same | `eval/CONFIRMATORY-2-RESULTS.md` (H1–H4 supported) |
 | 3 | 2026-12-04 | eval-v1.8-rc1 | CC only | same | `eval/CONFIRMATORY-3-RESULTS.md` (not supported) |
+| 4 | 2026-12-14 | BioAnalyst `round4-ba` | CC only, runner at `round4-ba` | Claude Sonnet 5.5 in both arms (claude CLI 2.1.339) | `eval/CONFIRMATORY-4-RESULTS.md` (not supported) |
 | Section 6 | 2026-12-06 | eval-v2.0 | SB eval-v1.1, Biomni 0.0.8 (CC imported) | Qwen4-35B-A3B NVFP4, vLLM 0.35.0rc1 nightly | `eval/QWEN4-MATRIX.md` (exploratory) |
 
 Rounds 1 and 2 predate `uv.lock`, which was added on 2026-12-03. It was frozen from the environment those versions
