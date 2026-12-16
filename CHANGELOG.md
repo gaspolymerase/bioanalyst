@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.1.3
+
+No change to the analysis code: this version adds round 4's results to the record.
+
+- **Round 4, registered: BioAnalyst with Claude against Claude Code, on cell types**
+  (`eval/CONFIRMATORY-4-RESULTS.md`).
+  - **Setup:** both arms ran Claude Sonnet 5.5 at effort high, without web search, 3 runs each on 10 fresh CELLxGENE
+    scRNA sets.
+  - **Result: H6 not supported.** BioAnalyst 0.615, Claude Code 0.658, difference −0.043 [−0.108, +0.016],
+    one-sided Wilcoxon p 0.884, BioAnalyst better on 4 of 10 sets. Non-inferiority (margin 0.10) was not shown,
+    by 0.008.
+  - **The narrowest gap of the four rounds.** Round 3, with the local model, was −0.154 on other sets.
+  - **Where it lost most** (embryonic gonad, thymic epithelium): BioAnalyst gave one generic name to cell types the
+    authors kept apart.
+  - **Deviations:** the disk filled twice during the runs, so 8 runs (4 per arm) were re-run as infrastructure
+    failures. Counting them as failures gives the same result.
+
+### Known limitations (changed)
+
+- **Single-cell naming** trails Claude Code even with the same Claude model (round 4: ARI 0.615 vs 0.658; round 3,
+  with the local model: 0.477 vs 0.631). It is weakest on developmental and specialised epithelia, where it falls
+  back to generic parent types.
+
 ## 0.1.2
 
 - **Calcium imaging finds cells by their shape:** a new ROI method, `cellpose` (Cellpose-SAM, cellpose 4, on the mean

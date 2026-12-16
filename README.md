@@ -43,7 +43,7 @@ tested tool computed and stored, each with an ID that traces back to its inputs.
 BioAnalyst is a fork of [BenchAnalyst](https://github.com/gaspolymerase/benchanalyst), a CS 2680 (Harvard,
 fall 2026) final project, with its full history. The evaluation below, the registered protocol and the results bundle
 are BenchAnalyst's, measured on the evaluated tags (`versions/`); the fork changes the interface and adds the
-BioManager connection, not the analysis tools. The Python package is still `benchanalyst`, and each experiment's
+BioManager connection, not the analysis tools. Round 4 is BioAnalyst's own, at the tag `round4-ba`. The Python package is still `benchanalyst`, and each experiment's
 results still go in a `BenchAnalyst/` folder beside its data.
 
 ## BenchAnalyst's main result
@@ -60,8 +60,11 @@ In a pre-registered comparison on fresh public data (round 2, eval-v1.6, 10 CELL
 
 Results that went against it:
 - **Round 1** (eval-v1.3.1) did not support the hypotheses.
-- **Cell types against Claude Code.** Claude Code on a frontier model led on cell types in all three rounds. Round 3
-  (eval-v1.8): 0.477 vs 0.631.
+- **Cell types against Claude Code.** Claude Code led on cell types in all four rounds:
+  - **Round 3** (eval-v1.8, the local model against Claude Code on Opus 5.5): 0.477 vs 0.631.
+  - **Round 4** (BioAnalyst at `round4-ba`, Claude Sonnet 5.5 in both arms): 0.615 vs 0.658, −0.043
+    [−0.108, +0.016], one-sided Wilcoxon p 0.884. With the same model, BioAnalyst was not better, and
+    non-inferiority (margin 0.10) was not shown.
 - **Imaging against Claude Code.** On SEA-AD imaging, the local model with tools was non-inferior to Claude Code in
   round 2.
 
