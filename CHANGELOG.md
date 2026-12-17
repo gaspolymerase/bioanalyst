@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
+
+The desktop app gets an installer, and analyses link to BioManager's records both ways.
 
 - **An installer for the desktop app.** `desktop/package.sh` builds `BioAnalyst.app` and a `.dmg` (about 27 MB)
   that hold no Python: they carry uv, the project and its `uv.lock`, and on the first start the app downloads Python
@@ -9,7 +11,7 @@
   removes the old project copy. Without the internet it says so in one sentence, with Try again; what was already
   downloaded is kept. An environment the scientist chose (Settings, `BENCHANALYST_VENV`, a project `.venv`) is used
   as before, and developer builds behave as before.
-- **Links to BioManager's records, both ways** (BioManager 2.17 and later; an older one works as before, unlinked).
+- **Links to BioManager's records, both ways** (BioManager 3.5 and later; an older one works as before, unlinked).
   - Fetching an experiment keeps where each animal, its cage or tank and each step are in BioManager. An analysis made
     from it lists them, each linked (**In BioManager** under the run's BioManager card), and its report links each animal
     it names (#40, "mouse 40", a table's animal column) to that animal's row there.
