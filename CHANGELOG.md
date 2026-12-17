@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **An installer for the desktop app.** `desktop/package.sh` builds `BioAnalyst.app` and a `.dmg` (about 27 MB)
+  that hold no Python: they carry uv, the project and its `uv.lock`, and on the first start the app downloads Python
+  3.13.7 and exactly the locked packages into `~/.bioanalyst/venv` (about 1 GB, a few minutes), showing each step and
+  uv's latest line. A later start whose kit is unchanged skips this; a new version re-syncs only what changed and
+  removes the old project copy. Without the internet it says so in one sentence, with Try again; what was already
+  downloaded is kept. An environment the scientist chose (Settings, `BENCHANALYST_VENV`, a project `.venv`) is used
+  as before, and developer builds behave as before.
+- **Installed copies record their commit.** The kit carries `BUILD_COMMIT.json`, so analyses made with the installed
+  app record the commit (and whether the build had uncommitted changes), as a git checkout does.
+- Still to do: Apple's signing and notarization (the app is signed ad hoc, so macOS asks before the first open), an
+  Intel build, and Cellpose (calcium ROIs) as a choice in the app (it is installed separately, as before).
+
 ## 0.1.3
 
 No change to the analysis code: this version adds round 4's results to the record.

@@ -289,11 +289,23 @@ def _gitdir(start):
     return None
 
 
+def build_stamp(start=PKG_DIR):
+    """BUILD_COMMIT.json beside the package: the commit an installed copy was built from (the desktop installer,
+    desktop/package.sh, writes it; a git checkout has none). {} when there is none."""
+    try:
+        d = json.loads((Path(start).parent / "BUILD_COMMIT.json").read_text())
+        return d if isinstance(d, dict) and d.get("commit") else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def git_commit(start=PKG_DIR):
-    """(commit, ref) of the checkout the package runs from, read from .git without a subprocess (None outside git)."""
+    """(commit, ref) of the checkout the package runs from, read from .git without a subprocess; outside git, the
+    installer's build stamp (None, None without one)."""
     g = _gitdir(Path(start))
     if g is None:
-        return None, None
+        st = build_stamp(start)
+        return st.get("commit"), st.get("ref")
     try:
         head = (g / "HEAD").read_text().strip()
         if not head.startswith("ref:"):
@@ -424,7 +436,8 @@ def fingerprint(refresh=False, home=None):
             "platform": {"system": platform.system(), "release": platform.release(), "machine": platform.machine(),
                          "platform": platform.platform()},
             "benchanalyst": {"version": __version__, "commit": commit, "ref": ref,
-                             "dirty": _dirty() if commit else None, "path": str(PKG_DIR)},
+                             "dirty": (_dirty() if _gitdir(PKG_DIR) else build_stamp().get("dirty")) if commit else None,
+                             "path": str(PKG_DIR)},
             "lock": ({"sha256": lock["sha256"], "path": lock["path"], "pyproject": lock["pyproject"],
                       "pyproject_sha256": lock["pyproject_sha256"]} if lock else
                      {"sha256": None, "path": None, "note": "no lock"}),

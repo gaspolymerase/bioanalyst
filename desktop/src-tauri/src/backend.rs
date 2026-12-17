@@ -9,6 +9,7 @@
 //! is also started with --parent-pid, so it exits by itself if this app is killed outright.
 
 use crate::settings::{self, Settings};
+use crate::setup::{self, Kit, Layout, Progress};
 use serde::Serialize;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -30,6 +31,8 @@ const APP_ORIGINS: [&str; 2] = ["tauri://localhost", "http://tauri.localhost"];
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
+    /// first start of an installer build: downloading Python and the analysis tools (`setup.rs`)
+    Installing,
     Starting,
     Ready,
     Restarting,
@@ -49,6 +52,10 @@ pub struct BackendInfo {
     pub home: String,
     pub log_path: String,
     pub restarts: u32,
+    /// while installing: the step and uv's latest line
+    pub setup: Option<Progress>,
+    /// an installer build (it sets up its own environment)
+    pub managed: bool,
 }
 
 struct Inner {
@@ -65,6 +72,7 @@ struct Inner {
     exited: Option<ExitStatus>,
     restart_requested: bool,
     shutting_down: bool,
+    setup: Option<Progress>,
 }
 
 pub struct Supervisor {
@@ -74,6 +82,9 @@ pub struct Supervisor {
     token: String,
     log_path: PathBuf,
     on_home: Box<dyn Fn(&Path) + Send + Sync>,
+    /// the installer's kit (None in a developer build)
+    kit: Option<Kit>,
+    layout: Layout,
 }
 
 impl Supervisor {
@@ -82,9 +93,11 @@ impl Supervisor {
         app: AppHandle,
         settings: Settings,
         log_path: PathBuf,
+        kit: Option<Kit>,
         on_home: impl Fn(&Path) + Send + Sync + 'static,
     ) -> Arc<Supervisor> {
         let home = settings::data_home(&settings);
+        let layout = Layout::under(&settings::home_dir());
         Arc::new(Supervisor {
             app,
             inner: Mutex::new(Inner {
@@ -92,7 +105,7 @@ impl Supervisor {
                 port: None,
                 pid: None,
                 error: None,
-                venv: settings::find_venv(&settings),
+                venv: resolve_venv(&settings, kit.as_ref()),
                 home,
                 settings,
                 restarts: 0,
@@ -100,11 +113,14 @@ impl Supervisor {
                 exited: None,
                 restart_requested: false,
                 shutting_down: false,
+                setup: None,
             }),
             cv: Condvar::new(),
             token: random_token(),
             log_path,
             on_home: Box::new(on_home),
+            kit,
+            layout,
         })
     }
 
@@ -128,6 +144,8 @@ impl Supervisor {
             home: g.home.display().to_string(),
             log_path: self.log_path.display().to_string(),
             restarts: g.restarts,
+            setup: g.setup.clone(),
+            managed: self.kit.is_some(),
         }
     }
 
@@ -182,7 +200,7 @@ impl Supervisor {
                     break;
                 }
                 g.restart_requested = false;
-                g.venv = settings::find_venv(&g.settings);
+                g.venv = resolve_venv(&g.settings, self.kit.as_ref());
                 g.home = settings::data_home(&g.settings);
             }
             let home = self.home();
@@ -266,6 +284,10 @@ impl Supervisor {
             let g = self.lock();
             (g.venv.clone(), g.settings.clone())
         };
+        if let Err(why) = self.ensure_setup(&venv) {
+            return Ended::CannotStart(why);
+        }
+        let venv = venv.or_else(|| self.kit.as_ref().map(|_| self.layout.venv.clone()));
         let Some(venv) = venv else {
             return Ended::CannotStart(
                 "No Python environment with BioAnalyst found. Run `uv sync --frozen --all-extras` in the \
@@ -447,8 +469,35 @@ impl Supervisor {
         }
     }
 
+    /// An installer build with no environment of the scientist's own: set up ~/.bioanalyst/venv from the kit when it
+    /// is missing or was made from another version's kit. Err is the sentence the interface shows.
+    fn ensure_setup(&self, own: &Option<PathBuf>) -> Result<(), String> {
+        let Some(kit) = &self.kit else { return Ok(()) };
+        if own.is_some() || setup::is_current(kit, &self.layout) {
+            return Ok(());
+        }
+        let log_path = self.log_path.clone();
+        let log = move |l: &str| log_line(&log_path, l);
+        let show = |p: Progress| {
+            {
+                let mut g = self.lock();
+                if g.shutting_down {
+                    return;
+                }
+                g.status = Status::Installing;
+                g.error = None;
+                g.setup = Some(p);
+            }
+            let _ = self.app.emit("backend-state", self.info());
+        };
+        let res = setup::install(kit, &self.layout, &log, &show);
+        self.lock().setup = None;
+        res
+    }
+
     /// Called when the app exits: stop the server and wait (briefly) until it is gone.
     pub fn shutdown(&self) {
+        setup::stop_running();
         let pid = {
             let mut g = self.lock();
             g.shutting_down = true;
@@ -459,6 +508,15 @@ impl Supervisor {
             self.stop_child(pid);
             log_line(&self.log_path, &format!("stopped pid {pid} (app exit)"));
         }
+    }
+}
+
+/// The scientist's or developer's own environment; in an installer build without one, None until the setup has made
+/// ~/.bioanalyst/venv (`run_once` fills it in); in a developer build, also ~/.bioanalyst/venv as before.
+fn resolve_venv(s: &Settings, kit: Option<&Kit>) -> Option<PathBuf> {
+    match kit {
+        Some(_) => settings::find_own_venv(s, false),
+        None => settings::find_venv(s),
     }
 }
 

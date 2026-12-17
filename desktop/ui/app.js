@@ -2629,6 +2629,14 @@ function applyBackend(info) {
 }
 function renderBackendWait() {
   const b = state.backend;
+  if (b.status === 'installing') { renderSetup(b); return; }
+  if (b.status === 'failed' && b.managed) {
+    main().innerHTML = `<div class="page setup-page"><div class="page-head"><h1>BioAnalyst could not finish setting up</h1></div>
+      <div class="error-box">${esc(b.error || 'The setup stopped.')}</div>
+      <p>The first start downloads Python and the analysis tools. What was already downloaded is kept, so trying again continues from there.</p>
+      <p class="row"><button class="btn primary" data-act="restart">Try again</button><button class="btn" data-act="open-log">Open log</button></p></div>`;
+    return;
+  }
   if (b.status === 'failed') {
     main().innerHTML = `<div class="page"><div class="page-head"><h1>The analysis backend is not running</h1></div>
       <div class="error-box">${esc(b.error || 'It exited.')}</div>
@@ -2638,6 +2646,26 @@ function renderBackendWait() {
   } else {
     main().innerHTML = `<div class="page"><div class="empty"><b>Starting the analysis backend…</b>${statusMark('running')} This takes a few seconds the first time.</div></div>`;
   }
+}
+
+// first start of the installed app: Python and the analysis tools are downloaded once (src-tauri/src/setup.rs)
+function renderSetup(b) {
+  const p = b.setup || { step: 1, steps: 3, title: 'Preparing', downloaded: 0 };
+  let el = document.getElementById('setup-progress');
+  if (!el) {
+    main().innerHTML = `<div class="page setup-page"><div class="page-head"><h1>Setting up BioAnalyst</h1></div>
+      <p class="setup-lede">The first start downloads Python and the analysis tools, about 1 GB, and takes a few minutes. It happens once; later starts take seconds. Your data is not uploaded.</p>
+      <ol id="setup-progress" class="setup-steps" aria-live="polite"></ol>
+      <p class="setup-line muted" id="setup-line"></p></div>`;
+    el = document.getElementById('setup-progress');
+  }
+  const names = ['Preparing', 'Python', 'Analysis tools'];
+  el.innerHTML = names.map((n, i) => {
+    const k = i + 1, st = k < p.step ? 'done' : k === p.step ? 'now' : 'todo';
+    const extra = k === 3 && k === p.step && p.downloaded ? ` <span class="muted">${p.downloaded} packages downloaded</span>` : '';
+    return `<li class="${st}">${st === 'now' ? '<span class="sl sl-running" aria-hidden="true"></span>' : ''}<b>${esc(k === p.step ? p.title : n)}</b>${extra}</li>`;
+  }).join('');
+  document.getElementById('setup-line').textContent = p.line || '';
 }
 
 // ------------------------------------------------------------------ live updates

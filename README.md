@@ -87,13 +87,21 @@ The full record:
 | `deploy/` | The model-server scripts (vLLM on a Slurm GPU node) and the client's endpoint settings |
 | `tests/` | The test suite, which uses a scripted stand-in for the model |
 
-## Install (version 0.1.0)
+## Install
 
-BioAnalyst runs on macOS from this repository: the Python environment holds the analysis tools, and the desktop app
-(`desktop/`, Tauri) starts and supervises the analysis server. Building the app and where it looks for the
-environment are in [`desktop/README.md`](desktop/README.md); the app is unsigned, so macOS asks before its first
-open. Without the app, `bioanalyst web` serves the same interface in a browser. What changed in each version is in
-[`CHANGELOG.md`](CHANGELOG.md).
+**The app (macOS, Apple silicon).** Open `BioAnalyst_<version>_arm64.dmg` and drag BioAnalyst to Applications. The app
+is not yet signed by Apple, so the first open is refused: open System Settings › Privacy & Security, press
+**Open Anyway** beside BioAnalyst, and confirm. The first start then downloads Python and the analysis tools, about
+1 GB, which takes a few minutes and needs the internet once; later starts take seconds and work offline. Everything
+it installs is in `~/.bioanalyst` (the environment, `venv/`; Python, `python/`) and uv's cache in
+`~/Library/Caches/org.biomanager.bioanalyst`. Installing a newer version brings the environment up to date on its
+first start, downloading only what changed. The installer is built with `desktop/package.sh`
+([`desktop/README.md`](desktop/README.md)).
+
+**From this repository.** The Python environment holds the analysis tools (`uv sync --frozen --all-extras`), and the
+desktop app (`desktop/`, Tauri) starts and supervises the analysis server; building it and where it looks for the
+environment are in [`desktop/README.md`](desktop/README.md). Without the app, `bioanalyst web` serves the same
+interface in a browser. What changed in each version is in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Quick start
 
