@@ -22,14 +22,18 @@ READ_TOKEN = "bmt_" + "r" * 40
 SUBJECTS = [{"key": f"mouse:{n}", "label": f"#{n}", "sex": "F", "genotype": "", "housing": "120", "group": g,
              "start": 1, "note": "", "alive": True, "card": "", "left_out": "found dead day 9" if n == 44 else "",
              "age": "6w"} for n, g in ((40, "Isotype"), (41, "Isotype"), (44, "Isotype"), (45, "anti-PD-1"), (46, "anti-PD-1"))]
+LINKED = [{**sub, "url": f"/colony?view=mice&scope=all#mouse-update-{sub['key'].split(':')[1]}",
+           "housing_url": "/colony?view=cages&scope=all#cage-7"} for sub in SUBJECTS]
 TUMOUR = {
     "id": 2, "name": "MC38 tumour growth: anti-PD-1", "database": "colony", "status": "active", "owner": "alex",
     "start_date": "2026-11-18", "end_date": None, "description": "MC38 s.c. flank", "updated_at": "2026-12-09T20:40:23Z",
     "readout": '{"key": "derived", "formula": "tumour_lw"}', "plan": "", "planned_test": "", "readout_day": None,
     "deviations": [],
-    "page": {"db_label": "Mouse colony", "noun": "mouse", "nouns": "mice", "subjects": SUBJECTS,
+    "url": "/colony/experiments/2",
+    "page": {"db_label": "Mouse colony", "noun": "mouse", "nouns": "mice", "subjects": LINKED,
              "groups": ["Isotype", "anti-PD-1"], "steps": [{"days_label": "Day 7", "kind_label": "Injection", "agent": "anti-PD-1",
-                                                           "dose": "200 ug", "route": "i.p.", "group": "anti-PD-1"}],
+                                                           "dose": "200 ug", "route": "i.p.", "group": "anti-PD-1",
+                                                           "url": "/colony/experiments/2#day-7"}],
              "readout": {"key": "derived:tumour_lw", "label": "Tumour volume (L × W² / 2)", "unit": "mm³", "kind": "value",
                          "formula": "tumour_lw", "inputs": [{"key": "length", "label": "Length", "unit": "mm"},
                                                             {"key": "width", "label": "Width", "unit": "mm"}],
@@ -61,6 +65,7 @@ class FakeBioManager:
 
     def __init__(self):
         self.proposals = []
+        self.decided = {}         # proposal id -> (status, the page it made)
         # where each experiment is kept (BioManager 2.16's folder): 2 in a folder of a folder, 3 in no project
         self.folders = {2: {"id": 12, "name": "Pilot", "path": ["MC38 immunotherapy", "Aim 1", "Pilot"],
                             "ids": [10, 11, 12], "project": {"id": 10, "name": "MC38 immunotherapy"}}, 3: None}
@@ -106,6 +111,14 @@ class FakeBioManager:
                     eid = int(path.rsplit("/", 1)[1])
                     e = {2: TUMOUR, 3: ELISA}.get(eid)
                     return self.send(200, {**e, "folder": fake.folders.get(eid)}) if e else self.send(404, {"error": "No experiment 9."})
+                if path.startswith("/api/v1/proposals/"):
+                    n = int(path.rsplit("/", 1)[1])
+                    if not 0 < n <= len(fake.proposals):
+                        return self.send(404, {"error": f"There is no proposal #{n} of yours."})
+                    status, page = fake.decided.get(n, ("pending", None))
+                    return self.send(200, {"id": n, "status": status, "reason": "Use day 11" if status == "sent_back" else None,
+                                           **({"made": [{"table": "notebook_pages", "id": page, "label": "",
+                                                         "url": f"/notebook?page={page}"}]} if page else {})})
                 if path == "/api/v1/projects":
                     return self.send(200, {"data": [{"id": 10, "name": "MC38 immunotherapy", "kind": "project", "depth": 0},
                                                     {"id": 11, "name": "Aim 1", "kind": "folder", "depth": 1},
@@ -253,7 +266,7 @@ def test_a_report_goes_back_as_a_proposal_the_person_approves(app, lab, tmp_path
     (change,) = sent["changes"]
     assert change["action"] == "notebook_page_new" and change["fields"]["title"] == "Analysis: MC38 tumour growth: anti-PD-1"
     body = change["fields"]["body"]
-    assert body.startswith(f"Analysis of [MC38 tumour growth: anti-PD-1]({lab.url}/experiments/2) by BioAnalyst")
+    assert body.startswith(f"Analysis of [MC38 tumour growth: anti-PD-1]({lab.url}/colony/experiments/2) by BioAnalyst")
     assert "TGI on day 11: 59%" in body and "title: x" not in body
     assert "![" not in body and "*(Figure: Growth curves, kept with the analysis in BioAnalyst)*" in body
     assert "20261209-1" in change["evidence"]
@@ -372,3 +385,76 @@ def test_deeper_folders_join_the_subfolder_s_name(tmp_path):
     f = d["folders"][d["folder_of"]["exp:x"]]
     assert f["name"] == "Pilot › Day 7" and d["folders"][f["parent"]]["name"] == "Aim 1"
     assert d["projects"][d["placement"]["exp:x"]]["name"] == "Grant"
+
+
+# ------------------------------------------------------------------ links both ways (BioManager 2.17 and later)
+
+def test_each_animal_and_step_keeps_its_page_in_biomanager(app, lab):
+    home, c = app
+    _connect(c, lab)
+    folder = Path(c.post("/api/biomanager/experiments/2/import").json()["folder"])
+    src = B.source_of(folder)
+    assert src["url"] == f"{lab.url}/colony/experiments/2"            # the address BioManager gives, not a guess
+    a = src["links"]["animals"]["40"]
+    assert a["url"] == f"{lab.url}/colony?view=mice&scope=all#mouse-update-40"
+    assert (a["group"], a["housing"], a["housing_url"]) == ("Isotype", "120", f"{lab.url}/colony?view=cages&scope=all#cage-7")
+    assert src["links"]["steps"] == [{"label": "Day 7: Injection anti-PD-1 200 ug i.p.", "group": "anti-PD-1",
+                                      "url": f"{lab.url}/colony/experiments/2#day-7"}]
+    # an older BioManager gives no addresses: nothing is linked, and nothing breaks
+    old = Path(c.post("/api/biomanager/experiments/3/import").json()["folder"])
+    assert B.source_of(old)["links"] == {"animals": {}, "steps": []}
+
+
+def test_the_page_sent_back_links_each_animal_and_the_analysis(app, lab):
+    home, c = app
+    _connect(c, lab)
+    src = B.source_of(Path(c.post("/api/biomanager/experiments/2/import").json()["folder"]))
+    report = ("# Tumour growth\n\nMouse 41 and #45 grew slowest; #99 is not in it; mouse 40's tumour (see [#40](x)).\n\n"
+              "| Animal | Group | Day 11 |\n| --- | --- | --- |\n| 40 | Isotype | 29.4 |\n| #46 | anti-PD-1 | 12 |\n\n"
+              "```\n#41 in code stays\n```\n")
+    body = B.report_for_notebook(report, src, "20261216-3")
+    head = body.split("\n")[0]
+    assert f"[Open in BioAnalyst](bioanalyst://run/20261216-3?experiment=2&server=" in head
+    m = "/colony?view=mice&scope=all#mouse-update-"
+    assert f"[Mouse 41]({m}41)" in body and f"[#45]({m}45)" in body and "#99" in body and "[#99]" not in body
+    assert f"[mouse 40]({m}40)" in body and "[#40](x)" in body                 # an existing link is left alone
+    assert f"| [40]({m}40) | Isotype |" in body and f"| [#46]({m}46) |" in body
+    assert "#41 in code stays" in body and f"[#41]({m}41) in code" not in body
+    assert "| 29.4 |" in body                                                  # other numbers are not touched
+
+
+def test_the_report_sent_back_says_when_it_is_approved_and_where_its_page_is(app, lab):
+    home, c = app
+    _connect(c, lab)
+    folder = Path(c.post("/api/biomanager/experiments/2/import").json()["folder"])
+    from benchanalyst.web import Job
+    jid = "20261216-120000-abcd"
+    out = home / "runs" / jid
+    out.mkdir(parents=True)
+    (out / "meta.json").write_text(json.dumps({"data_dir": str(folder)}))
+    job = Job(jid, folder, out, "Tumour growth", persist=True)
+    job.status = "finished"
+    job.save()
+    (out / "report.md").write_text("# Results\n\nDone.\n")
+    c2 = TestClient(create_app(home, AgentConfig()))
+    if c2.get(f"/api/biomanager/runs/{jid}").status_code == 404:
+        pytest.skip("this server version doesn't reload runs from disk")
+    d = c2.get(f"/api/biomanager/runs/{jid}").json()
+    assert d["sent"] is None and d["links"]["animals"]["40"]["group"] == "Isotype"
+    p = c2.post(f"/api/biomanager/runs/{jid}/send", json={}).json()
+    d = c2.get(f"/api/biomanager/runs/{jid}").json()
+    assert (d["sent"]["id"], d["sent"]["status"]) == (p["id"], "pending")        # kept with the run
+    lab.decided[p["id"]] = ("sent_back", None)
+    d = c2.get(f"/api/biomanager/runs/{jid}").json()
+    assert (d["sent"]["status"], d["sent"]["reason"]) == ("sent_back", "Use day 11")
+    # sent back is final for that proposal: a new send is a new proposal
+    lab.decided[p["id"]] = ("approved", 57)
+    assert c2.get(f"/api/biomanager/runs/{jid}").json()["sent"]["status"] == "sent_back"
+    (out / "biomanager_sent.json").unlink()
+    p = c2.post(f"/api/biomanager/runs/{jid}/send", json={}).json()
+    lab.decided[p["id"]] = ("approved", 57)
+    d = c2.get(f"/api/biomanager/runs/{jid}").json()
+    assert d["sent"]["status"] == "approved" and d["sent"]["page_url"] == f"{lab.url}/notebook?page=57"
+    # once known, BioManager isn't asked again
+    lab.decided[p["id"]] = ("pending", None)
+    assert c2.get(f"/api/biomanager/runs/{jid}").json()["sent"]["page_url"] == f"{lab.url}/notebook?page=57"

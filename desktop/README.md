@@ -139,6 +139,20 @@ What Rust does, and why it is there rather than in Python or JavaScript:
 
 The numerics (FlowKit/flowio, scanpy, the ELISA fit, IHC) and the agent loop are untouched.
 
+## Links (`src/links.rs`, `Info.plist`)
+
+`Info.plist` (merged into the bundle's by the Tauri bundler) registers the `bioanalyst` URL scheme. A notebook page sent
+back to BioManager carries `bioanalyst://run/<id>?experiment=<BioManager id>&server=<address>`; macOS hands it to the
+app as `RunEvent::Opened`, also when it starts the app for it. `links.rs` keeps the link (state managed before setup, so
+one that arrives first is not lost), emits `open-link` and brings the window forward; the interface takes the links
+with `take_links` once its server answers and opens each (`openLink` in `ui/biomanager.js`): the run when it was made
+here from that experiment of that BioManager (run ids are only unique on one computer), otherwise the experiment's
+folder here, or the experiment in the BioManager list. Checked with the bundled debug app: a link that started it
+opened the run; one sent to it while open, for a run made elsewhere, opened the experiment's folder.
+
+The window opens no second window (no new-window handler), so links with `target="_blank"` did nothing; `ui/app.js`
+now sends every http(s) link to `open_external`, which opens it in the default browser (http and https only).
+
 ## Backend changes (`benchanalyst/web.py`, `cli.py`)
 
 The existing API and the browser page at `/` are unchanged and still work (`benchanalyst web`).

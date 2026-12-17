@@ -192,10 +192,80 @@ export async function biomanagerCard(host, runId) {
   el.innerHTML = `<div class="bm-run-h">${icon('biomanager', 18)}<div class="grow"><b>From BioManager: <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a></b>
       <span class="hint">Send the report back as a new notebook page. It waits in BioManager for its owner to look at and approve; nothing there changes before.</span></div>
       ${r.sent ? '' : `<button type="button" class="btn primary" data-bm-send="${esc(runId)}" ${r.report ? '' : 'disabled title="Once the analysis has a report"'}>${icon('send', 15)} Send to BioManager</button>`}</div>
-    <p class="hint bm-run-status" id="bm-send-status">${r.sent ? sentHtml(r.sent) : ''}</p>`;
+    <p class="hint bm-run-status" id="bm-send-status">${r.sent ? sentHtml(r.sent) : ''}</p>${recordsHtml(r.links)}`;
   host.prepend(el);
+  linkReport(host, r.links);
 }
-const sentHtml = (p) => `Sent: proposal ${esc(p.id)}, ${esc(p.status)}. <a href="${esc(p.review_url)}" target="_blank" rel="noopener">${icon('external-link', 13)} Review it in BioManager</a>`;
+
+// What became of the report sent back (biomanager.refresh_sent asks BioManager while it waits)
+const sentHtml = (p) => {
+  const review = p.review_url ? ` <a href="${esc(p.review_url)}" target="_blank" rel="noopener">${icon('external-link', 13)} Review it in BioManager</a>` : '';
+  if (p.status === 'approved' && p.page_url) return `Approved: the report is a notebook page in BioManager. <a href="${esc(p.page_url)}" target="_blank" rel="noopener">${icon('external-link', 13)} Open the page</a>`;
+  if (p.status === 'approved') return `Approved in BioManager.${review}`;
+  if (p.status === 'sent_back') return `Sent back${p.reason ? `: “${esc(p.reason)}”` : ''}. Change the analysis and send it again.${review}`;
+  if (['discarded', 'expired', 'superseded'].includes(p.status)) return `Proposal ${esc(p.id)} was ${esc(p.status)} in BioManager.`;
+  return `Sent: proposal ${esc(p.id)}, waiting for its owner to approve it.${review}`;
+};
+
+// The experiment's records in BioManager, each linked to its page there (BioManager 2.17 and later)
+function recordsHtml(links) {
+  const animals = Object.entries((links && links.animals) || {});
+  const steps = (links && links.steps) || [];
+  if (!animals.length && !steps.length) return '';
+  const groups = new Map();
+  animals.forEach(([, a]) => { const g = a.group || 'No group'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(a); });
+  const a = (url, text, title) => `<a href="${esc(url)}" target="_blank" rel="noopener"${title ? ` title="${esc(title)}"` : ''}>${esc(text)}</a>`;
+  const rows = [...groups.entries()].map(([g, list]) => `<div class="bm-rec-row"><span class="bm-rec-k">${esc(g)}</span><span>${list.map((x) =>
+    a(x.url, x.label, x.housing ? `In ${x.housing}` : '') + (x.housing_url ? ` <span class="hint">(${a(x.housing_url, x.housing)})</span>` : '')).join(', ')}</span></div>`);
+  if (steps.length) rows.push(`<div class="bm-rec-row"><span class="bm-rec-k">Steps</span><span>${steps.map((st) => a(st.url, st.label + (st.group ? ` (${st.group})` : ''))).join('; ')}</span></div>`);
+  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  const what = [animals.length ? n(animals.length, 'animal', 'animals') : '', steps.length ? n(steps.length, 'step', 'steps') : ''].filter(Boolean).join(', ');
+  return `<details class="bm-records"><summary>In BioManager: ${what}</summary>${rows.join('')}</details>`;
+}
+
+// In the report: #40, "mouse 40" and a table's animal column link to the animal in BioManager (as the page sent
+// back does, biomanager.link_animals)
+const HEAD = /^(animal|animals|mouse|mice|fish|subject|subjects|animal id|mouse id|id)$/i;
+const NAMED = /(^|[^\w#\/])(#|(?:[Mm]ouse|[Aa]nimal|[Ff]ish) )(\d+)\b/g;
+function linkReport(host, links) {
+  const animals = (links && links.animals) || {};
+  if (!Object.keys(animals).length) return;
+  const link = (key, text) => { const x = document.createElement('a'); x.href = animals[key].url; x.target = '_blank'; x.rel = 'noopener'; x.className = 'bm-animal'; x.textContent = text; x.title = `${animals[key].label} in BioManager`; return x; };
+  host.querySelectorAll('article.report').forEach((rep) => {
+    if (rep.dataset.bmLinked) return;
+    rep.dataset.bmLinked = '1';
+    rep.querySelectorAll('table').forEach((t) => {
+      const heads = [...t.querySelectorAll('thead th, tr:first-child th')].map((th) => th.textContent.trim());
+      const col = heads.findIndex((h) => HEAD.test(h));
+      if (col < 0) return;
+      t.querySelectorAll('tbody tr').forEach((tr) => {
+        const td = tr.children[col];
+        const key = td && td.textContent.trim().replace(/^#/, '');
+        if (td && key in animals && !td.querySelector('a, button')) { const text = td.textContent.trim(); td.textContent = ''; td.append(link(key, text)); }
+      });
+    });
+    const walker = document.createTreeWalker(rep, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement.closest('a, button, code, pre, th, td') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach((n) => {
+      const text = n.nodeValue;
+      NAMED.lastIndex = 0;
+      if (!NAMED.test(text)) return;
+      NAMED.lastIndex = 0;
+      const frag = document.createDocumentFragment();
+      let at = 0, m, hit = false;
+      while ((m = NAMED.exec(text))) {
+        if (!(m[3] in animals)) continue;
+        const start = m.index + m[1].length;
+        frag.append(text.slice(at, start), link(m[3], m[2] + m[3]));
+        at = start + m[2].length + m[3].length; hit = true;
+      }
+      if (!hit) return;
+      frag.append(text.slice(at));
+      n.replaceWith(frag);
+    });
+  });
+}
 
 async function sendRun(runId, btn) {
   const st = document.querySelector('#bm-send-status');
@@ -266,3 +336,34 @@ document.addEventListener('change', (e) => {
   S.project = e.target.value;
   drawList();
 });
+
+// ------------------------------------------------------------------ bioanalyst:// links (src-tauri/src/links.rs)
+// A notebook page BioAnalyst sent to BioManager links back with bioanalyst://run/<id>?experiment=<id>&server=<url>.
+// Run ids are only unique on one computer, so the run opens only if it was made from that same experiment of that
+// same BioManager; otherwise the link opens the experiment's folder here, or the experiment in BioManager's list.
+const sameServer = (a, b) => String(a || '').replace(/\/+$/, '').toLowerCase() === String(b || '').replace(/\/+$/, '').toLowerCase();
+
+export async function openLink(link) {
+  let u;
+  try { u = new URL(link); } catch { return BA().toast('That BioAnalyst link could not be read.', true); }
+  const id = decodeURIComponent(u.pathname.replace(/^\/+/, ''));
+  const exp = u.searchParams.get('experiment');
+  const server = u.searchParams.get('server') || '';
+  if (u.hostname !== 'run' || !id) return BA().toast('That BioAnalyst link names nothing this version can open.', true);
+  try {
+    const r = await BA().api(`/api/biomanager/runs/${enc(id)}`);
+    if (!exp || (r.linked && String(r.experiment) === String(exp) && sameServer(r.server, server))) return BA().go(`#/run/${enc(id)}`);
+  } catch { /* no such analysis on this computer */ }
+  const elsewhere = 'That analysis was made on another computer';
+  const conn = await connection(true).catch(() => null);
+  if (!exp || !conn || !conn.connected || (server && !sameServer(conn.url, server))) {
+    return BA().toast(`${elsewhere}${server ? `, from the BioManager at ${server.replace(/^https?:\/\//, '')}` : ''}.`, true);
+  }
+  const e = await BA().api(`/api/biomanager/experiments/${enc(exp)}`).catch(() => null);
+  if (e && e.here && e.here.experiment) {
+    BA().go(`#/exp/${enc(e.here.experiment)}`);
+    return BA().toast(`${elsewhere}. This is the experiment's folder here.`);
+  }
+  BA().go(`#/biomanager/${enc(exp)}`);
+  return BA().toast(`${elsewhere}. Analyse the experiment here to make your own.`);
+}

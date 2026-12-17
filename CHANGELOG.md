@@ -9,6 +9,17 @@
   removes the old project copy. Without the internet it says so in one sentence, with Try again; what was already
   downloaded is kept. An environment the scientist chose (Settings, `BENCHANALYST_VENV`, a project `.venv`) is used
   as before, and developer builds behave as before.
+- **Links to BioManager's records, both ways** (BioManager 2.17 and later; an older one works as before, unlinked).
+  - Fetching an experiment keeps where each animal, its cage or tank and each step are in BioManager. An analysis made
+    from it lists them, each linked (**In BioManager** under the run's BioManager card), and its report links each animal
+    it names (#40, "mouse 40", a table's animal column) to that animal's row there.
+  - The page sent back links each animal the same way and starts with **Open in BioAnalyst**, a `bioanalyst://` link:
+    the app registers the scheme, and the link opens that analysis (on another computer, the experiment's folder there,
+    or the experiment in BioManager's list). BioManager shows it on the experiment's page and in its project's folder.
+  - A report sent back is kept with the run (`biomanager_sent.json`), so the card still says so after a restart, and it
+    asks BioManager what became of it: waiting, sent back (with the reason), or approved, with a link to the notebook
+    page it became.
+  - In the app, a link to a web page (BioManager's) opens in the default browser; before, those links did nothing.
 - **Installed copies record their commit.** The kit carries `BUILD_COMMIT.json`, so analyses made with the installed
   app record the commit (and whether the build had uncommitted changes), as a git checkout does.
 - Still to do: Apple's signing and notarization (the app is signed ad hoc, so macOS asks before the first open), an

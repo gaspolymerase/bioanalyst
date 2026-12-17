@@ -9,6 +9,11 @@ that person, with their permissions. This module talks to that API only, with th
     import_experiment(client, eid, root)                              a folder an analysis can read
     source_of(folder)                                                 the BioManager experiment a folder came from
     send_report(client, source, report_md, run_id, title)             a proposal: the person approves it in BioManager
+    Sent.load(out_dir) / refresh_sent(client, out_dir)                what became of it: approved, and its page
+
+Links both ways (BioManager 2.17 and later gives each record's page): fetching an experiment keeps where each animal,
+its cage or tank and each step are in BioManager (SOURCE.json "links"), so the report links them; the page sent back
+links each animal there and starts with a bioanalyst:// link (run_link) that opens this analysis in the app.
 
 Nothing changes in BioManager without its person: results go back as a proposal (POST /api/v1/proposals), which they
 review and approve there. The token is never written into a run, a log or the settings an analysis records.
@@ -130,6 +135,16 @@ class Client:
         """A BioManager page (for links a person opens), e.g. /experiments/2."""
         return self.url + path
 
+    def at(self, path):
+        """A page address BioManager gave (a path from its own root, which already holds any path the lab is
+        served under), as a full address; a full address stays as it is."""
+        if not path:
+            return ""
+        if "://" in path:
+            return path
+        p = urllib.parse.urlsplit(self.url)
+        return urllib.parse.urlunsplit((p.scheme, p.netloc, "", "", "")) + path
+
     def _call(self, method, path, params=None, body=None):
         url = f"{self.url}/api/v1{path}"
         if params:
@@ -213,7 +228,7 @@ class Client:
 
     def experiment(self, eid):
         e = self.get(f"/experiments/{int(eid)}")
-        e["url"] = self.page_url(f"/experiments/{int(eid)}")
+        e["url"] = self.at(e.get("url")) or self.page_url(f"/experiments/{int(eid)}")
         return e
 
     def projects(self):
@@ -426,13 +441,40 @@ def import_experiment(client, eid, root):
                                  "day 1, and any left out"))
 
     (folder / "experiment.md").write_text(_sheet(e, page, files, client.url))
+    links = record_links(client, page)
     source = {"source": "biomanager", "server": client.url, "experiment": int(e["id"]), "name": e.get("name"),
               "database": e.get("database"), "owner": e.get("owner"), "status": e.get("status"),
               "readout": ro.get("key"), "url": e.get("url"), "updated_at": e.get("updated_at"),
               "folder": e.get("folder"),
-              "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "files": [n for n, _ in files], "rows": rows}
+              "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "files": [n for n, _ in files], "rows": rows,
+              "links": links}
     (folder / SOURCE).write_text(json.dumps(source, indent=1))
     return {"folder": str(folder), "files": [n for n, _ in files], "rows": rows, "experiment": source}
+
+
+def record_links(client, page):
+    """Where each animal (by the ID the analysis files use: #40 is 40), its housing and each step are in BioManager,
+    as full addresses: {"animals": {"40": {"label", "group", "url", "housing", "housing_url"}}, "steps": [{"label",
+    "url"}]}. Empty where BioManager gives no address (before 2.17)."""
+    animals = {}
+    for sub in page.get("subjects") or []:
+        if not sub.get("url"):
+            continue
+        animals[_animal(sub.get("label"))] = {
+            "label": sub.get("label") or "", "group": sub.get("group") or "", "url": client.at(sub["url"]),
+            "housing": sub.get("housing") or "", "housing_url": client.at(sub.get("housing_url") or "")}
+    steps = []
+    for st in page.get("steps") or []:
+        if not st.get("url"):
+            continue
+        what = " ".join(b for b in (st.get("kind_label") or st.get("kind") or "", st.get("agent") or "",
+                                     st.get("dose") or "", st.get("route") or "") if b).strip()
+        when = str(st.get("days_label") or "")
+        if re.fullmatch(r"[\d\s,–-]+", when):                       # "3, 10" as BioManager writes several days
+            when = ("Day " if re.fullmatch(r"\d+", when.strip()) else "Days ") + when.strip()
+        steps.append({"label": f"{when}: {what}" if when else what, "group": st.get("group") or "",
+                      "url": client.at(st["url"])})
+    return {"animals": animals, "steps": steps}
 
 
 def source_of(folder):
@@ -452,15 +494,119 @@ _IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)]*)\)")
 _FRONT = re.compile(r"\A---\n.*?\n---\n", re.S)
 
 
+def run_link(source, run_id):
+    """bioanalyst://run/<id>?experiment=<id>&server=<address>: opens this analysis in the app (desktop/src-tauri/src/
+    links.rs). A run id is only unique on one computer, so the link names the experiment and the BioManager too."""
+    q = urllib.parse.urlencode({"experiment": int(source.get("experiment") or 0),
+                                "server": normalise_url(source.get("server") or "")})
+    return f"bioanalyst://run/{urllib.parse.quote(str(run_id), safe='')}?{q}"
+
+
+_CELL_HEAD = re.compile(r"^\s*(animal|animals|mouse|mice|fish|subject|subjects|animal id|mouse id|id)\s*$", re.I)
+_NAMED = re.compile(r"(?<![\w\[/#])(#|(?:[Mm]ouse|[Aa]nimal|[Ff]ish) )(\d+)\b(?!\]\()")
+
+
+def link_animals(md, animals, url_of=lambda a: a["url"]):
+    """Markdown with each animal BioManager has an address for linked to it: #40, "mouse 40" or "animal 40" in the
+    text, and the cells of a table's animal column. Code, existing links and other numbers are left alone."""
+    if not animals:
+        return md
+    out, in_code, animal_col = [], False, None
+    lines = (md or "").split("\n")
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith("```"):
+            in_code = not in_code
+            out.append(line)
+            continue
+        if in_code:
+            out.append(line)
+            continue
+        if line.lstrip().startswith("|"):
+            cells = line.strip().strip("|").split("|")
+            nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
+            if animal_col is None and re.match(r"^\|?\s*:?-{2,}", nxt):        # a header row
+                animal_col = next((k for k, c in enumerate(cells) if _CELL_HEAD.match(c)), -1)
+            elif animal_col is not None and animal_col >= 0 and animal_col < len(cells) \
+                    and not re.match(r"^\s*:?-{2,}", cells[0]):
+                key = cells[animal_col].strip().lstrip("#")
+                if key in animals and "](" not in cells[animal_col]:
+                    cells[animal_col] = f" [{cells[animal_col].strip()}]({url_of(animals[key])}) "
+                    line = "|" + "|".join(cells) + "|"
+        else:
+            animal_col = None
+        line = _NAMED.sub(lambda m: f"[{m.group(0)}]({url_of(animals[m.group(2)])})" if m.group(2) in animals
+                          else m.group(0), line)
+        out.append(line)
+    return "\n".join(out)
+
+
+def _path_only(url):
+    """A BioManager address as its path, for a link on one of its own pages (it opens in the app's own tab)."""
+    p = urllib.parse.urlsplit(url or "")
+    return urllib.parse.urlunsplit(("", "", p.path, p.query, p.fragment)) if p.netloc else (url or "")
+
+
 def report_for_notebook(report_md, source, run_id):
     """The report as a notebook page's Markdown: local figure files can't be shown in BioManager, so each becomes
-    a line naming it; a header says where the page came from."""
+    a line naming it; a header says where the page came from and links back to the analysis in the app; each animal
+    is linked to its row in BioManager."""
     body = _FRONT.sub("", report_md or "").strip()
     body = _IMAGE.sub(lambda m: f"*(Figure: {m.group(1) or Path(m.group(2)).name}, kept with the analysis in {APP})*",
                       body)
+    body = link_animals(body, ((source.get("links") or {}).get("animals") or {}), lambda a: _path_only(a["url"]))
     head = (f"Analysis of [{source.get('name')}]({source.get('url')}) by {APP} (run {run_id}). Every number below was "
-            "computed by a tested step of the analysis and can be traced to its inputs there.")
+            "computed by a tested step of the analysis and can be traced to its inputs there. "
+            f"[Open in {APP}]({run_link(source, run_id)}) (on the computer that made it).")
     return head + "\n\n" + body + "\n"
+
+
+SENT = "biomanager_sent.json"
+_OPEN = ("pending", "applying")
+
+
+class Sent:
+    """<run>/biomanager_sent.json: the proposal a run's report went back as, and what became of it."""
+
+    @staticmethod
+    def load(out_dir):
+        try:
+            d = json.loads((Path(out_dir) / SENT).read_text())
+        except (OSError, json.JSONDecodeError):
+            return None
+        return d if isinstance(d, dict) and d.get("id") else None
+
+    @staticmethod
+    def save(out_dir, proposal, server=None):
+        old = Sent.load(out_dir) or {}
+        d = {**old, **{k: proposal.get(k) for k in ("id", "status", "review_url", "reason", "page_url")
+                       if proposal.get(k) is not None}}
+        d.setdefault("sent_at", time.strftime("%Y-%m-%dT%H:%M:%S"))
+        if server:
+            d["server"] = normalise_url(server)
+        d["checked"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+        tmp = Path(out_dir) / (SENT + ".tmp")
+        tmp.write_text(json.dumps(d, indent=1))
+        tmp.replace(Path(out_dir) / SENT)
+        return d
+
+
+def refresh_sent(client, out_dir):
+    """Ask BioManager what became of the run's proposal while it waits (or is approved without its page known yet):
+    its status, the reason when it was sent back, and the page it made once approved (BioManager 2.17 and later).
+    Returns the record; a BioManager that can't be reached leaves it as it was."""
+    d = Sent.load(out_dir)
+    if not d or (d.get("status") not in _OPEN and not (d.get("status") == "approved" and not d.get("page_url"))):
+        return d
+    if d.get("server") and normalise_url(d["server"]) != client.url:
+        return d
+    try:
+        p = client.get(f"/proposals/{int(d['id'])}")
+    except BioManagerError:
+        return d
+    page = next((m.get("url") for m in p.get("made") or [] if m.get("table") == "notebook_pages" and m.get("url")),
+                None)
+    return Sent.save(out_dir, {"status": p.get("status"), "reason": p.get("reason"),
+                               "page_url": client.at(page) if page else None})
 
 
 def send_report(client, source, report_md, run_id, title=None):

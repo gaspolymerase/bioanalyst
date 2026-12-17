@@ -8,6 +8,7 @@
 mod attention;
 mod backend;
 mod commands;
+mod links;
 mod settings;
 mod setup;
 mod watch;
@@ -18,6 +19,8 @@ use tauri::{Manager, RunEvent};
 
 pub fn run() {
     let app = tauri::Builder::default()
+        // before setup: macOS hands over the link that started the app (links.rs) as early as it can
+        .manage(links::Pending::default())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             commands::backend_info,
@@ -34,6 +37,8 @@ pub fn run() {
             attention::request_attention,
             attention::bring_to_front,
             attention::set_attention_badge,
+            links::take_links,
+            links::open_external,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -68,10 +73,16 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building the BioAnalyst app");
 
-    app.run(|handle, event| {
-        if let RunEvent::Exit = event {
+    app.run(|handle, event| match event {
+        RunEvent::Exit => {
             // no orphaned analysis server: stop it before the process ends
             handle.state::<AppState>().backend.shutdown();
         }
+        // a bioanalyst:// link (links.rs), also when macOS started the app for it
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        RunEvent::Opened { urls } => {
+            links::opened(handle, urls.iter().map(|u| u.to_string()).collect());
+        }
+        _ => {}
     });
 }

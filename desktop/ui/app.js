@@ -10,7 +10,7 @@ import { mountBench, wantsBench } from './bench.js';   // the Analysis stage of 
 import './manual.js';                                  // building an analysis by hand in the bench (its hooks)
 import { decideCard, takeOverBar } from './whodecides.js';   // who decides: the decide card, taking over an AI run
 import { renderPublic, renderReproduce, reproductionCard } from './public.js';
-import { renderBioManager, biomanagerCard, connection as biomanagerConnection, markDot as biomanagerDot } from './biomanager.js';
+import { renderBioManager, biomanagerCard, connection as biomanagerConnection, markDot as biomanagerDot, openLink } from './biomanager.js';
 import { mountAdjustEffect } from './adjust.js';
 import { offerWorkflowSteps, renderWorkflowEditor, renderWorkflowList, runMenuButton, showSaveWorkflow } from './workflows.js';
 import { approveCustomCode, bindCustomStep, customBadge, customProvenanceHtml, customReviewCard, customWorkflowHint, isApprovalError } from './customstep.js';
@@ -2621,11 +2621,29 @@ function applyBackend(info) {
   if (info.status === 'ready' && was !== 'ready') {
     loadRuns().then(() => route()); refreshConflicts();
     biomanagerConnection(true).then(biomanagerDot).catch(() => {});      // the sidebar's BioManager dot
+    takeLinks();
   }
   else if (info.status !== 'ready') {
     if (was === 'ready') toast(info.status === 'failed' ? 'The analysis backend stopped.' : 'The analysis backend is restarting…', info.status === 'failed');
     if (state.route.view !== 'settings') renderBackendWait();
   }
+}
+// In the app, a link to a web page (BioManager's) opens in the default browser: the window opens no window of its own
+if (DESKTOP) {
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[href]');
+    if (!a || e.defaultPrevented || e.button !== 0) return;
+    const href = a.getAttribute('href') || '';
+    if (!/^https?:\/\//i.test(href) || (a.target !== '_blank' && new URL(href).origin === location.origin)) return;
+    e.preventDefault();
+    invoke('open_external', { url: href }).catch((err) => toast(String(err), true));
+  }, true);
+}
+// bioanalyst:// links macOS opened the app with (src-tauri/src/links.rs): shown once the analysis server answers
+async function takeLinks() {
+  if (!DESKTOP || state.backend.status !== 'ready') return;
+  const links = await invoke('take_links').catch(() => []);
+  for (const l of links) await openLink(l);
 }
 function renderBackendWait() {
   const b = state.backend;
@@ -2793,6 +2811,7 @@ async function init() {
   if (DESKTOP) {
     await TAURI.event.listen('backend-state', (e) => applyBackend(e.payload));
     await TAURI.event.listen('runs-changed', (e) => scheduleRefresh(e.payload && e.payload.ids));
+    await TAURI.event.listen('open-link', () => takeLinks());
     applyBackend(await invoke('backend_info'));
     if (state.backend.status !== 'ready') renderBackendWait();
   } else {
