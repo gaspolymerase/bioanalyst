@@ -547,3 +547,16 @@ def test_settings_layout_places_the_clustering_pin():
     with pytest.raises(sett.SettingError):
         sett.coerce("scrna.clustering", "kmeans")
     assert layout()["rows"]["scrna.clustering"]["advanced"] is True
+
+
+def test_an_installed_copy_reports_its_build_stamp(tmp_path):
+    """Outside git (the desktop installer's copy), the commit comes from BUILD_COMMIT.json beside the package."""
+    from benchanalyst import environment as E
+    pkg = tmp_path / "benchanalyst"
+    pkg.mkdir()
+    assert E.git_commit(pkg) == (None, None)
+    (tmp_path / "BUILD_COMMIT.json").write_text('{"commit": "' + "a" * 40 + '", "ref": "refs/tags/v9", "dirty": false}')
+    assert E.git_commit(pkg) == ("a" * 40, "refs/tags/v9")
+    assert E.build_stamp(pkg)["dirty"] is False
+    (tmp_path / "BUILD_COMMIT.json").write_text("not json")
+    assert E.git_commit(pkg) == (None, None)

@@ -1183,3 +1183,17 @@ button.sc-param.editable:hover { background: var(--color-sand-200); }
   .stat-cards { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .key-finding { font-size: 19px; }
 }
+
+/* first start of the installed app (renderSetup in app.js) */
+.setup-page { max-width: 620px; }
+.setup-lede { color: var(--ink-2); line-height: 1.55; margin: 10px 0 22px; }
+.setup-steps { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.setup-steps li { display: flex; align-items: center; gap: 10px; padding: 11px 2px; border-bottom: 1px solid var(--rule);
+  color: var(--ink-2); }
+.setup-steps li.now, .setup-steps li.done { color: var(--ink); }
+.setup-steps li.done::before { content: "✓"; color: var(--strand); width: 14px; text-align: center; }
+.setup-steps li.todo::before { content: ""; width: 14px; }
+.setup-steps li .sl { width: 14px; flex: none; }
+.setup-steps li b { font-weight: 550; }
+.setup-line { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; min-height: 1.4em; margin-top: 12px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

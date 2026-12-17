@@ -95,6 +95,16 @@ fn venv_python(venv: &Path) -> PathBuf {
 /// The Python environment, first that has a python: BENCHANALYST_VENV, the setting, the project's
 /// .venv (where this app was built from, or above the running executable), ~/.bioanalyst/venv.
 pub fn find_venv(s: &Settings) -> Option<PathBuf> {
+    find_own_venv(s, true).or_else(|| {
+        let v = home_dir().join(".bioanalyst").join("venv");
+        venv_python(&v).is_file().then_some(v)
+    })
+}
+
+/// An environment the scientist or a developer chose: BENCHANALYST_VENV, the setting, a project .venv above the
+/// running executable and, when `build_tree`, the .venv of the checkout this app was built from. An installer build
+/// passes false: it manages ~/.bioanalyst/venv itself (`setup.rs`) and must not pick up the build machine's checkout.
+pub fn find_own_venv(s: &Settings, build_tree: bool) -> Option<PathBuf> {
     let mut cands: Vec<PathBuf> = Vec::new();
     if let Ok(v) = std::env::var("BENCHANALYST_VENV") {
         if !v.is_empty() {
@@ -106,7 +116,11 @@ pub fn find_venv(s: &Settings) -> Option<PathBuf> {
     }
     // project/desktop/src-tauri -> project/.venv
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-    if let Some(project) = manifest.parent().and_then(Path::parent) {
+    if let Some(project) = manifest
+        .parent()
+        .and_then(Path::parent)
+        .filter(|_| build_tree)
+    {
         cands.push(project.join(".venv"));
     }
     if let Ok(exe) = std::env::current_exe() {
@@ -115,7 +129,6 @@ pub fn find_venv(s: &Settings) -> Option<PathBuf> {
             cands.push(dir.join("project").join(".venv"));
         }
     }
-    cands.push(home_dir().join(".bioanalyst").join("venv"));
     cands.into_iter().find(|v| venv_python(v).is_file())
 }
 

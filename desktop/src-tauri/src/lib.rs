@@ -9,6 +9,7 @@ mod attention;
 mod backend;
 mod commands;
 mod settings;
+mod setup;
 mod watch;
 
 use commands::AppState;
@@ -43,10 +44,17 @@ pub fn run() {
             let watcher = Arc::new(watch::RunsWatcher::new());
             let w = Arc::clone(&watcher);
             let h = handle.clone();
+            // an installer build carries a kit to set up Python on the first start (setup.rs)
+            let kit = app
+                .path()
+                .resource_dir()
+                .ok()
+                .and_then(|d| setup::Kit::find(&d));
             let sup = backend::Supervisor::new(
                 handle,
                 settings,
                 log_dir.join("backend.log"),
+                kit,
                 move |home| w.follow(&h, home),
             );
             sup.start();

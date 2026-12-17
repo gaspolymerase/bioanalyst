@@ -43,6 +43,37 @@ cargo test             # path checks, zip export, settings, log tail, health pro
 No Node and no build step for the interface: `ui/` (`index.html`, `app.css`, `app.js`) is served
 as it is.
 
+### The installer
+
+```sh
+desktop/package.sh     # -> src-tauri/target/release/bundle/macos/BioAnalyst.app and bundle/dmg/BioAnalyst_<v>_<arch>.dmg
+```
+
+`package.sh` checks that `uv.lock` matches `pyproject.toml` and that the app's version is the package's, then puts a
+kit in the app's resources (`tauri.installer.conf.json` adds it; `src-tauri/target/installer-kit/env/`): the `uv`
+binary (`UV_BIN`, default the one on PATH), the project as git lists it (`pyproject.toml`, `uv.lock`, `LICENSE`,
+`benchanalyst/`), `BUILD_COMMIT.json` (the commit, its ref, and whether those files had uncommitted changes) and
+`manifest.json` (version, the lock's sha256, the Python version: `BIOANALYST_PYTHON`, default 3.13.7). The app is
+signed ad hoc; the disk image is made with `hdiutil` (Tauri's own DMG step drives Finder with AppleScript, which
+needs an Automation permission).
+
+On a start with no environment of the scientist's own (BENCHANALYST_VENV, the setting, a `.venv` above the app), an
+installer build (`src/setup.rs`) compares `~/.bioanalyst/venv/setup.json` with its kit. When they differ it copies uv
+to `~/.bioanalyst/bin` (without the download's quarantine flag) and the project to `~/.bioanalyst/app/<version>-<lock>/`
+(uv builds the package there, so it must be writable; it is installed editable, so `environment.find_lock` finds the
+lock beside it), then runs `uv python install --no-bin <python>` and
+`uv sync --frozen --all-extras --python <python> --project …` with `UV_PROJECT_ENVIRONMENT=~/.bioanalyst/venv`,
+`UV_PYTHON_INSTALL_DIR=~/.bioanalyst/python`, `UV_PYTHON_PREFERENCE=only-managed`, `UV_NO_CONFIG=1` and uv's cache in
+`~/Library/Caches/org.biomanager.bioanalyst/uv`. Meanwhile the backend's status is `installing`, with the step and
+uv's latest line (`setup` in `backend_info`), which the interface shows (`renderSetup` in `ui/app.js`); every uv line
+goes to the backend log. `setup.json` is written last, so an interrupted setup runs again. Quitting the app stops uv.
+
+Checked (2026-12-16) by copying the app out of the disk image and starting it with `HOME` set to an empty folder:
+setup and first server answer in 22 s with uv's cache warm; a second start 5 s with no setup; a changed kit
+re-synced in 2 s and removed the old project copy; with the network blocked (a dead proxy) the setup stopped at
+Python with the offline sentence; Settings' environment check reported the installed set equal to `uv.lock`
+(107 packages).
+
 The app finds the Python environment in this order: `BENCHANALYST_VENV`, the path set in
 Settings, `.venv` in the repository (where the app was built, or above the .app), `~/.bioanalyst/venv`.
 Its data folder is `BENCHANALYST_HOME`, the Settings value, or `~/.bioanalyst`, the same
@@ -189,4 +220,5 @@ in the app (`commands.rs`), uses the same folders; the run folder stays as it is
   the server exit by itself.
 - The app is unsigned (Gatekeeper asks on first open) and not notarized. Built and run on macOS
   only; the code has Linux/Windows branches that were not tried.
-- The Python environment is not bundled: the app needs the repository's `.venv` (or a configured venv).
+- The installer holds no Python: its first start needs the internet (about 1 GB). Apple silicon only (no Intel or
+  universal build yet). Cellpose is not part of the installed environment.
