@@ -4,7 +4,7 @@ A local model decides what to run; the assay modules compute every number;
 the verifier and the citation checker keep the report tied to those numbers.
 """
 
-__version__ = "0.1.3"
+__version__ = "0.2.0"
 
 
 def _macos_font_listing():
