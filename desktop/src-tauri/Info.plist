@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged into the app's Info.plist by the Tauri bundler: bioanalyst:// links (from a BioManager notebook page)
+     open this app, which shows the analysis they name (src/links.rs). -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>org.biomanager.bioanalyst</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>bioanalyst</string>
+      </array>
+    </dict>
+  </array>
+</dict>
+</plist>

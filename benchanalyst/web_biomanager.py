@@ -9,7 +9,9 @@
     POST   /api/biomanager/experiments/{id}/import   write it into <home>/biomanager/<id>-<name>/ (a library root)
                                                      and answer the library experiment to open
     GET    /api/biomanager/projects                  the lab's projects and folders in BioManager
-    GET    /api/biomanager/runs/{jid}                whether a run's data came from BioManager, and from which
+    GET    /api/biomanager/runs/{jid}                whether a run's data came from BioManager, and from which; the
+                                                     links to its animals and steps there; the report sent back and
+                                                     what became of it (asked again while it waits)
     POST   /api/biomanager/runs/{jid}/send {title}   propose the run's report as a notebook page in BioManager
 
 An experiment brought in from BioManager is analysed where BioManager keeps it: the sidebar puts its analysis in a
@@ -176,8 +178,15 @@ def register(app, *, home, library, job_or_404):
         j, src = source_for(jid)
         if not src:
             return {"linked": False}
+        sent = B.Sent.load(j.out_dir)
+        if sent:
+            try:
+                sent = B.refresh_sent(B.Client.from_home(home), j.out_dir)
+            except B.BioManagerError:
+                pass                                    # not connected: what was known last
         return {"linked": True, "experiment": src.get("experiment"), "name": src.get("name"), "url": src.get("url"),
-                "server": src.get("server"), "report": (j.out_dir / "report.md").exists()}
+                "server": src.get("server"), "report": (j.out_dir / "report.md").exists(), "sent": sent,
+                "links": src.get("links") or {"animals": {}, "steps": []}}
 
     @app.post("/api/biomanager/runs/{jid}/send")
     def biomanager_send(jid: str, body: SendBody):
@@ -189,6 +198,9 @@ def register(app, *, home, library, job_or_404):
             raise HTTPException(409, "The analysis has no report yet: send it once it has finished.")
         c = client()
         try:
-            return B.send_report(c, src, report.read_text(), jid, title=body.title)
+            got = B.send_report(c, src, report.read_text(), jid, title=body.title)
         except B.BioManagerError as e:
             fail(e)
+        if got.get("id") and got.get("status") != "invalid":
+            B.Sent.save(j.out_dir, got, server=c.url)
+        return got

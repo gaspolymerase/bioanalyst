@@ -92,3 +92,11 @@
 /* an icon inside a line of text stays in the line */
 .bm a .ic, .bm-run-card a .ic, .bm-settings a .ic { display: inline-block; vertical-align: -2px; margin-right: 2px; }
 .bm .page-head h1 { flex: 0 1 auto; }
+
+/* the experiment's records in BioManager, under the run's card (recordsHtml) */
+.bm-records { margin-top: 10px; border-top: 1px solid var(--rule); padding-top: 8px; font-size: 13px; }
+.bm-records summary { cursor: pointer; color: var(--ink-2); }
+.bm-rec-row { display: flex; gap: 12px; padding: 5px 0; line-height: 1.5; }
+.bm-rec-k { flex: 0 0 110px; color: var(--ink-2); }
+.bm-records a, .report a.bm-animal { color: var(--action); text-decoration: none; }
+.bm-records a:hover, .report a.bm-animal:hover { text-decoration: underline; }
