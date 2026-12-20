@@ -207,7 +207,7 @@ const sentHtml = (p) => {
   return `Sent: proposal ${esc(p.id)}, waiting for its owner to approve it.${review}`;
 };
 
-// The experiment's records in BioManager, each linked to its page there (BioManager 3.5 and later)
+// The experiment's records in BioManager, each linked to its page there (BioManager 3.4.1 and later)
 function recordsHtml(links) {
   const animals = Object.entries((links && links.animals) || {});
   const steps = (links && links.steps) || [];

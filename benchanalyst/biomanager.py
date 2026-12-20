@@ -11,7 +11,7 @@ that person, with their permissions. This module talks to that API only, with th
     send_report(client, source, report_md, run_id, title)             a proposal: the person approves it in BioManager
     Sent.load(out_dir) / refresh_sent(client, out_dir)                what became of it: approved, and its page
 
-Links both ways (BioManager 3.5 and later gives each record's page): fetching an experiment keeps where each animal,
+Links both ways (BioManager 3.4.1 and later gives each record's page): fetching an experiment keeps where each animal,
 its cage or tank and each step are in BioManager (SOURCE.json "links"), so the report links them; the page sent back
 links each animal there and starts with a bioanalyst:// link (run_link) that opens this analysis in the app.
 
@@ -455,7 +455,7 @@ def import_experiment(client, eid, root):
 def record_links(client, page):
     """Where each animal (by the ID the analysis files use: #40 is 40), its housing and each step are in BioManager,
     as full addresses: {"animals": {"40": {"label", "group", "url", "housing", "housing_url"}}, "steps": [{"label",
-    "url"}]}. Empty where BioManager gives no address (before 3.5)."""
+    "url"}]}. Empty where BioManager gives no address (before 3.4.1)."""
     animals = {}
     for sub in page.get("subjects") or []:
         if not sub.get("url"):
@@ -592,7 +592,7 @@ class Sent:
 
 def refresh_sent(client, out_dir):
     """Ask BioManager what became of the run's proposal while it waits (or is approved without its page known yet):
-    its status, the reason when it was sent back, and the page it made once approved (BioManager 3.5 and later).
+    its status, the reason when it was sent back, and the page it made once approved (BioManager 3.4.1 and later).
     Returns the record; a BioManager that can't be reached leaves it as it was."""
     d = Sent.load(out_dir)
     if not d or (d.get("status") not in _OPEN and not (d.get("status") == "approved" and not d.get("page_url"))):
