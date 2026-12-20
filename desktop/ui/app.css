@@ -1,7 +1,7 @@
 /* BioAnalyst. Local files only: no remote fonts, no CDN (the app's CSP allows only its own files).
    One of the BioManager family, so it wears BioManager's design (frontend/src/tailwind.css in gaspolymerase/biomanager):
-   its teal over Apple's system greys, Geist, glass for what you steer with (the sidebar, bars, menus) over a softly
-   tinted wallpaper, solid surfaces for content, capsule buttons. Colour still means something: teal (--action,
+   its blue over Apple's system greys, Geist, glass for what you steer with (the sidebar, bars, menus) over a softly
+   tinted wallpaper, solid surfaces for content, capsule buttons. Colour still means something: blue (--action,
    --strand) you can act on, or is selected or active; Okabe-Ito data colours for data marks only; red and amber for
    findings. The tokens below are the only colours other files use. Light and dark: html[data-theme] is "light", "dark"
    or "system" (follows the OS). */
@@ -24,16 +24,16 @@
   --rule: #E5E5EA;         /* hairlines between panes and rows (systemGray5) */
   --ink: #1D1D1F;          /* text (label) */
   --ink-2: #66666B;        /* secondary text, icons (secondaryLabel, 4.5:1 on every grey here) */
-  --action: #0B7468;       /* links, focus, primary actions: BioManager's teal as text (4.5:1) */
-  --strand: #1FA890;       /* the active stage, the selected step, data selections, progress */
-  --strand-soft: #CFF0EA;  /* subtle fills of the same */
+  --action: #1F6AB5;       /* links, focus, primary actions: BioAnalyst's blue as text (5.5:1) */
+  --strand: #3E8FD6;       /* the active stage, the selected step, data selections, progress */
+  --strand-soft: #DCEBFA;  /* subtle fills of the same */
   --sig-block: #D70015;    /* blocking findings only */
   --sig-warn: #94500B;     /* warnings only (BioManager's warning, as text) */
   --sig-ok: #1C6B2F;       /* passed checks only */
   --on-action: #FFFFFF;
   --scrim: rgb(15 18 20 / .32);
-  /* BioManager's accent ramp, for the primary button's fill and the brand */
-  --brand-400: #3EB8A4; --brand-500: #1FA890; --brand-600: #17A38F; --brand-700: #0B7468;
+  /* BioAnalyst's blue ramp (its icon's #3E8FD6), for the primary button's fill and the brand */
+  --brand-400: #6AAEE6; --brand-500: #3483CF; --brand-600: #2A73C2; --brand-700: #1D5FA6;
   /* concentric radii: a control 8px inside a 16px card; menus 18; the sidebar's glass 26; buttons are capsules */
   --radius-control: 8px;
   --radius-pane: 16px;
@@ -53,7 +53,7 @@
   --glass-blur: blur(24px) saturate(1.9);
   --shadow-float: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px var(--glass-ring), 0 1px 1px rgba(15, 20, 40, .04),
     0 12px 32px rgba(30, 40, 70, .12);
-  --wall: radial-gradient(65% 60% at 6% 0%, rgba(94, 234, 212, .32), transparent 72%),
+  --wall: radial-gradient(65% 60% at 6% 0%, rgba(134, 203, 245, .34), transparent 72%),
           radial-gradient(60% 65% at 98% 6%, rgba(167, 139, 250, .28), transparent 72%),
           radial-gradient(65% 60% at 60% 108%, rgba(253, 186, 116, .26), transparent 72%),
           radial-gradient(50% 55% at 22% 78%, rgba(125, 211, 252, .2), transparent 72%);
@@ -73,16 +73,16 @@
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] {
     --paper: #0B0C10; --surface: #1F2027; --wash: #2C2C2E; --rule: #3A3A3C; --ink: #F5F5F7; --ink-2: #A4A4A9;
-    --action: #31BDA3; --strand: #2FC2A8; --strand-soft: #123B34; --sig-block: #FF6961; --sig-warn: #FFB340; --sig-ok: #4ADE80;
-    --on-action: #0A1F1B; --scrim: rgb(0 0 0 / .55);
-    --brand-600: #2FC2A8; --brand-700: #31BDA3;
+    --action: #7DB8F0; --strand: #5AA6EC; --strand-soft: #142B45; --sig-block: #FF6961; --sig-warn: #FFB340; --sig-ok: #4ADE80;
+    --on-action: #08182B; --scrim: rgb(0 0 0 / .55);
+    --brand-500: #4F9BE3; --brand-600: #4F9BE3; --brand-700: #7DB8F0;
     --glass-clear: rgba(30, 32, 40, .42); --glass-regular: rgba(30, 32, 40, .6); --glass-thick: rgba(22, 23, 29, .82);
     --glass-solid: rgba(58, 61, 74, .9); --glass-ring: rgba(255, 255, 255, .09); --glass-lo: rgba(0, 0, 0, .35);
     --glass-lift: 0 1px 1px rgba(0, 0, 0, .3), 0 14px 36px rgba(0, 0, 0, .55);
     --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 0 0 1px var(--glass-ring);
     --shadow-float: inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 0 0 1px var(--glass-ring), 0 1px 1px rgba(0, 0, 0, .3),
       0 14px 36px rgba(0, 0, 0, .55);
-    --wall: radial-gradient(65% 60% at 6% 0%, rgba(45, 212, 191, .16), transparent 72%),
+    --wall: radial-gradient(65% 60% at 6% 0%, rgba(62, 143, 214, .2), transparent 72%),
             radial-gradient(60% 65% at 98% 6%, rgba(129, 140, 248, .18), transparent 72%),
             radial-gradient(65% 60% at 60% 108%, rgba(244, 114, 182, .11), transparent 72%),
             radial-gradient(50% 55% at 22% 78%, rgba(56, 189, 248, .08), transparent 72%);
@@ -93,16 +93,16 @@
 }
 :root[data-theme="dark"] {
   --paper: #0B0C10; --surface: #1F2027; --wash: #2C2C2E; --rule: #3A3A3C; --ink: #F5F5F7; --ink-2: #A4A4A9;
-  --action: #31BDA3; --strand: #2FC2A8; --strand-soft: #123B34; --sig-block: #FF6961; --sig-warn: #FFB340; --sig-ok: #4ADE80;
-  --on-action: #0A1F1B; --scrim: rgb(0 0 0 / .55);
-  --brand-600: #2FC2A8; --brand-700: #31BDA3;
+  --action: #7DB8F0; --strand: #5AA6EC; --strand-soft: #142B45; --sig-block: #FF6961; --sig-warn: #FFB340; --sig-ok: #4ADE80;
+  --on-action: #08182B; --scrim: rgb(0 0 0 / .55);
+  --brand-500: #4F9BE3; --brand-600: #4F9BE3; --brand-700: #7DB8F0;
   --glass-clear: rgba(30, 32, 40, .42); --glass-regular: rgba(30, 32, 40, .6); --glass-thick: rgba(22, 23, 29, .82);
   --glass-solid: rgba(58, 61, 74, .9); --glass-ring: rgba(255, 255, 255, .09); --glass-lo: rgba(0, 0, 0, .35);
   --glass-lift: 0 1px 1px rgba(0, 0, 0, .3), 0 14px 36px rgba(0, 0, 0, .55);
   --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 0 0 1px var(--glass-ring);
   --shadow-float: inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 0 0 1px var(--glass-ring), 0 1px 1px rgba(0, 0, 0, .3),
     0 14px 36px rgba(0, 0, 0, .55);
-  --wall: radial-gradient(65% 60% at 6% 0%, rgba(45, 212, 191, .16), transparent 72%),
+  --wall: radial-gradient(65% 60% at 6% 0%, rgba(62, 143, 214, .2), transparent 72%),
           radial-gradient(60% 65% at 98% 6%, rgba(129, 140, 248, .18), transparent 72%),
           radial-gradient(65% 60% at 60% 108%, rgba(244, 114, 182, .11), transparent 72%),
           radial-gradient(50% 55% at 22% 78%, rgba(56, 189, 248, .08), transparent 72%);

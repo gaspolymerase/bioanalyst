@@ -33,7 +33,7 @@
 .cmt-str { color: #A0522D; }
 .cmt-num { color: #1F6FB2; }
 .cmt-com { color: var(--ink-2); font-style: italic; }
-.cmt-fn { color: #0B7468; }
+.cmt-fn { color: var(--action); }
 .cmt-def { color: #0B5E8F; font-weight: 600; }
 .cmt-cls { color: #9A6700; }
 .cmt-prop { color: #2F5E8E; }
