@@ -1,7 +1,8 @@
 //! bioanalyst:// links. A notebook page that BioAnalyst sent to BioManager carries a link such as
 //! `bioanalyst://run/20261216-3?experiment=2&server=https%3A%2F%2Flab.example.org`; Info.plist registers the scheme,
 //! macOS hands the link to the app (RunEvent::Opened, also when it starts the app for it), and the interface opens
-//! the analysis it names (`openLink` in ui/biomanager.js). Links wait here until the interface takes them, so one
+//! the analysis it names (`openLink` in ui/biomanager.js). BioManager's Analyse in BioAnalyst sends
+//! `bioanalyst://experiment/2?server=…`, which opens that experiment's page here. Links wait here until the interface takes them, so one
 //! that arrives before the window has loaded is not lost.
 
 use std::sync::Mutex;

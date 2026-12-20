@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
+BioManager's experiment pages open their experiment here, and BioAnalyst is a public download.
+
+- **Analyse in BioAnalyst, from BioManager.** BioManager's experiment page (3.6 and later) opens the experiment here
+  with a `bioanalyst://experiment/<id>?server=…` link: its page, with **Analyse here**. Before BioAnalyst is connected
+  to that BioManager, the link shows the connect form with the address filled in, and the experiment opens once you
+  connect; connected to another BioManager, it says which.
 - **A public download.** The repository is public, and the disk image has one name for every version,
   `BioAnalyst-macOS-AppleSilicon.dmg`, so `releases/latest/download/` (linked from README and biomanager.org/bioanalyst)
   always gets the newest.
