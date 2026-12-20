@@ -89,13 +89,15 @@ The full record:
 
 ## Install
 
-**The app (macOS, Apple silicon).** Open `BioAnalyst_<version>_arm64.dmg` and drag BioAnalyst to Applications. The app
+**The app (macOS, Apple silicon).** [Download BioAnalyst](https://github.com/gaspolymerase/bioanalyst/releases/latest/download/BioAnalyst-macOS-AppleSilicon.dmg)
+(about 27 MB), open it and drag BioAnalyst to Applications. The app
 is not yet signed by Apple, so the first open is refused: open System Settings › Privacy & Security, press
 **Open Anyway** beside BioAnalyst, and confirm. The first start then downloads Python and the analysis tools, about
 1 GB, which takes a few minutes and needs the internet once; later starts take seconds and work offline. Everything
 it installs is in `~/.bioanalyst` (the environment, `venv/`; Python, `python/`) and uv's cache in
 `~/Library/Caches/org.biomanager.bioanalyst`. Installing a newer version brings the environment up to date on its
-first start, downloading only what changed. The installer is built with `desktop/package.sh`
+first start, downloading only what changed. It analyses with a local model (an open-weight model on one 32 GB GPU, on this computer or the lab's) or with
+Claude Code or Codex signed in on this computer. The installer is built with `desktop/package.sh`
 ([`desktop/README.md`](desktop/README.md)).
 
 **From this repository.** The Python environment holds the analysis tools (`uv sync --frozen --all-extras`), and the

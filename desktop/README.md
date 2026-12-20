@@ -46,7 +46,7 @@ as it is.
 ### The installer
 
 ```sh
-desktop/package.sh     # -> src-tauri/target/release/bundle/macos/BioAnalyst.app and bundle/dmg/BioAnalyst_<v>_<arch>.dmg
+desktop/package.sh     # -> src-tauri/target/release/bundle/macos/BioAnalyst.app and bundle/dmg/BioAnalyst-macOS-AppleSilicon.dmg
 ```
 
 `package.sh` checks that `uv.lock` matches `pyproject.toml` and that the app's version is the package's, then puts a
@@ -56,6 +56,11 @@ binary (`UV_BIN`, default the one on PATH), the project as git lists it (`pyproj
 `manifest.json` (version, the lock's sha256, the Python version: `BIOANALYST_PYTHON`, default 3.13.7). The app is
 signed ad hoc; the disk image is made with `hdiutil` (Tauri's own DMG step drives Finder with AppleScript, which
 needs an Automation permission).
+
+The disk image's name has no version (`BioAnalyst-macOS-AppleSilicon.dmg`, `-Intel` on an Intel Mac), so
+`releases/latest/download/BioAnalyst-macOS-AppleSilicon.dmg` always gets the newest; biomanager.org/bioanalyst links
+to it. Release it from the tag's clean checkout (the kit records the commit): `gh release create v<version>
+--verify-tag --notes-file <CHANGELOG's section> <the dmg>`.
 
 On a start with no environment of the scientist's own (BENCHANALYST_VENV, the setting, a `.venv` above the app), an
 installer build (`src/setup.rs`) compares `~/.bioanalyst/venv/setup.json` with its kit. When they differ it copies uv
