@@ -105,7 +105,7 @@ def prefill(run_dir, title=None):
         cells.append(_cell("code", "# The clusters (and the cell types, once named) on the UMAP\n"
                                    "if 'X_umap' not in adata.obsm:\n    sc.tl.umap(adata)\n"
                                    "sc.pl.umap(adata, color=[c for c in ('ba_cell_type', 'leiden') if c in adata.obs], "
-                                   "ncols=2, show=False)"))
+                                   "ncols=2, wspace=0.55, show=False)"))
         cells.append(_cell("code", "# Genes you want to see per cluster: change the list\n"
                                    "genes = ['CD3E', 'MS4A1', 'LYZ', 'NKG7', 'PPBP']\n"
                                    "sc.pl.dotplot(adata, [g for g in genes if g in adata.var_names], groupby='leiden', "
