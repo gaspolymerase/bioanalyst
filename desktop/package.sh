@@ -58,8 +58,9 @@ codesign --verify --deep --strict "$app"
 
 # the disk image: the app and a link to Applications (made here: Tauri's DMG step drives Finder with AppleScript,
 # which needs a logged-in session and an Automation permission)
-arch=$(uname -m)
-dmg="$tauri/target/release/bundle/dmg/BioAnalyst_${version}_${arch}.dmg"
+# one name for every version, so releases/latest/download/<name> always gets the newest (the website links to it)
+case $(uname -m) in arm64) chip=AppleSilicon ;; *) chip=Intel ;; esac
+dmg="$tauri/target/release/bundle/dmg/BioAnalyst-macOS-$chip.dmg"
 stage="$tauri/target/installer-dmg"
 rm -rf "$stage" "$dmg"
 mkdir -p "$stage" "$(dirname "$dmg")"

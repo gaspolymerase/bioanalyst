@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **A public download.** The repository is public, and the disk image has one name for every version,
+  `BioAnalyst-macOS-AppleSilicon.dmg`, so `releases/latest/download/` (linked from README and biomanager.org/bioanalyst)
+  always gets the newest.
+
 ## 0.2.0
 
 The desktop app gets an installer, and analyses link to BioManager's records both ways.
