@@ -29,11 +29,11 @@
 .v3d-plane { position: absolute; left: 8px; right: 8px; bottom: 6px; width: calc(100% - 16px); height: 14px; margin: 0; -webkit-appearance: none;
   appearance: none; background: transparent; cursor: pointer; }
 .v3d-plane::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: rgb(255 255 255 / .35); }
-.v3d-plane::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4.5px; border-radius: 50%; background: #2FC2A8;
+.v3d-plane::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4.5px; border-radius: 50%; background: var(--strand);
   box-shadow: 0 0 0 2px rgb(0 0 0 / .5); }
 .v3d-plane::-moz-range-track { height: 3px; border-radius: 2px; background: rgb(255 255 255 / .35); }
-.v3d-plane::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #2FC2A8; }
-.v3d-plane:focus-visible { outline: 2px solid #2FC2A8; outline-offset: 1px; }
+.v3d-plane::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--strand); }
+.v3d-plane:focus-visible { outline: 2px solid var(--strand); outline-offset: 1px; }
 .v3d-mipwrap { display: grid; justify-items: center; gap: 8px; padding: 8px; }
 .v3d-mipax { background: rgb(255 255 255 / .1); }
 .v3d-mipax button { color: #E6F0FA; }

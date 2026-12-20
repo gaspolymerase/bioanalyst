@@ -2804,7 +2804,7 @@ async function init() {
   document.title = APP_NAME;
   initAttention({ route: () => state.route, go, hrefOf: analysisHref, appName: APP_NAME });
   bindTreeFolders({ api, loadRuns, toast, renderTree, tree: () => state.tree });
-  $('#brand-name').textContent = APP_NAME;           // in BioManager's teal, as its rail shows its own name
+  $('#brand-name').textContent = APP_NAME;           // in BioAnalyst's blue, as BioManager's rail shows its own name
   fillIcons();
   applyTheme();
   applyRail();

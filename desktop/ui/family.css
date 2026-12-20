@@ -116,7 +116,7 @@ dialog { border-radius: var(--radius-float); }
 /* bars that stay put while the page scrolls under them: frosted, as BioManager's */
 .lb-dock { background: var(--glass-thick); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
 
-/* every primary action in BioManager's filled teal capsule, wherever its component drew it */
+/* every primary action in BioAnalyst's filled blue capsule, wherever its component drew it */
 .bench .btn.primary, .lb-btn.primary, .question .btn.primary, .ask-strip .btn.primary {
   border: 1px solid transparent; border-radius: var(--radius-pill); color: var(--on-action);
   background: linear-gradient(color-mix(in srgb, var(--brand-500) 88%, #FFFFFF), var(--brand-600));

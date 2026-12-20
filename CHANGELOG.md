@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.2
+
+BioAnalyst in its own blue.
+
+- **Blue, as its icon.** The app's colour is BioAnalyst's blue (the icon's `#3E8FD6`) instead of BioManager's teal:
+  links, the primary buttons, the selected step, data selections and progress, in light and dark. Links and buttons
+  keep at least 4.5:1 contrast. The sidebar and the window's tab show the blue BioAnalyst tile.
+- **The notebook's UMAP cell leaves room for each panel's legend**, so cell-type names no longer run into the next
+  panel.
+
 ## 0.2.1
 
 BioManager's experiment pages open their experiment here, and BioAnalyst is a public download.

@@ -1,6 +1,6 @@
 [project]
 name = "benchanalyst"
-version = "0.2.1"
+version = "0.2.2"
 description = "BioAnalyst: analyse a lab's raw data with a local model, from its BioManager; every reported number comes from a computed artifact."
 requires-python = ">=3.10"
 dependencies = [
