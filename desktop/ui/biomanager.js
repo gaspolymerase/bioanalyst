@@ -15,7 +15,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const enc = encodeURIComponent;
 const STATUSES = [['active', 'Active'], ['planned', 'Planned'], ['done', 'Done'], ['all', 'All']];
 const SCOPE = { read: 'Read only', propose: 'Read and propose', write: 'Read and change' };
-const S = { conn: null, list: null, server: '', status: 'active', q: '', project: '', exp: {}, run: new Map() };
+const S = { conn: null, list: null, server: '', status: 'active', q: '', project: '', exp: {}, run: new Map(),
+  pending: null };   // an experiment link waiting for a connection to its BioManager: { id, server }
 const where = (e) => ((e && e.folder && e.folder.path) || []);          // project › folder › …, as BioManager keeps it
 
 export async function connection(force) {
@@ -39,7 +40,7 @@ export function connectionHtml(conn) {
       <li>In BioManager, open <b>Settings › AI assistant &amp; tokens</b> and make a token. Choose <b>Read and propose</b>: it reads what you may see and can send results back for you to approve. Copy it; BioManager shows it once.</li>
       <li>Paste it here with the address you open BioManager at.</li></ol>
     <label class="bm-field"><span>BioManager address</span>
-      <input name="url" type="url" inputmode="url" placeholder="http://127.0.0.1:5000, or your lab's address" required value="${esc((conn && conn.url) || '')}"></label>
+      <input name="url" type="url" inputmode="url" placeholder="http://127.0.0.1:5000, or your lab's address" required value="${esc((conn && conn.url) || (S.pending && S.pending.server) || '')}"></label>
     <label class="bm-field"><span>Token</span>
       <input name="token" type="password" placeholder="bmt_…" autocomplete="off" spellcheck="false" required></label>
     <div class="bm-form-foot"><button class="btn primary">Connect</button><span class="hint" id="bm-connect-status"></span></div>
@@ -299,6 +300,9 @@ document.addEventListener('submit', async (e) => {
     S.conn = await BA().api('/api/biomanager', { method: 'PUT', json: { url: f.url.value, token: f.token.value } });
     BA().toast(`Connected to BioManager as ${(S.conn.user && (S.conn.user.name || S.conn.user.username)) || 'you'}.`);
     markDot(S.conn);
+    const waiting = S.pending;
+    S.pending = null;
+    if (waiting && (!waiting.server || sameServer(S.conn.url, waiting.server))) return BA().go(`#/biomanager/${enc(waiting.id)}`);
     if (BA().state.route.view === 'settings') BA().go('#/settings/biomanager'); else renderBioManager({});
   } catch (err) { st.textContent = err.message; btn.disabled = false; }
 });
@@ -343,12 +347,32 @@ document.addEventListener('change', (e) => {
 // same BioManager; otherwise the link opens the experiment's folder here, or the experiment in BioManager's list.
 const sameServer = (a, b) => String(a || '').replace(/\/+$/, '').toLowerCase() === String(b || '').replace(/\/+$/, '').toLowerCase();
 
+const hostOf = (url) => String(url || '').replace(/^https?:\/\//, '').replace(/\/+$/, '');
+
+// bioanalyst://experiment/<id>?server=<BioManager's address>: BioManager's Analyse in BioAnalyst. It opens the
+// experiment's page here (Analyse here); before BioAnalyst is connected to that BioManager, the connect form, with the
+// address filled in, and the experiment once connected.
+async function openExperiment(id, server) {
+  const conn = await connection(true).catch(() => null);
+  if (!conn || !conn.connected) {
+    S.pending = { id, server };
+    BA().go('#/biomanager');
+    return BA().toast(`Connect BioAnalyst to ${server ? `the BioManager at ${hostOf(server)}` : 'your BioManager'} once, and the experiment opens.`);
+  }
+  if (server && !sameServer(conn.url, server)) {
+    BA().go('#/biomanager');
+    return BA().toast(`That experiment is in the BioManager at ${hostOf(server)}, and BioAnalyst is connected to ${hostOf(conn.url)}. Disconnect, then connect to the other to open it.`, true);
+  }
+  return BA().go(`#/biomanager/${enc(id)}`);
+}
+
 export async function openLink(link) {
   let u;
   try { u = new URL(link); } catch { return BA().toast('That BioAnalyst link could not be read.', true); }
   const id = decodeURIComponent(u.pathname.replace(/^\/+/, ''));
   const exp = u.searchParams.get('experiment');
   const server = u.searchParams.get('server') || '';
+  if (u.hostname === 'experiment' && id) return openExperiment(id, server);
   if (u.hostname !== 'run' || !id) return BA().toast('That BioAnalyst link names nothing this version can open.', true);
   try {
     const r = await BA().api(`/api/biomanager/runs/${enc(id)}`);
