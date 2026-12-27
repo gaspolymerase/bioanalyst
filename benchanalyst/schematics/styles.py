@@ -2,7 +2,7 @@
 
 A style is a set of tokens. The glyphs (glyphs.py) and the layouts never name a colour or a width; they ask the style
 for a role ("receptor", "nucleus", "activate") or a token ("stroke", "radius"). Changing the style redraws the same
-figure in another look, which is what makes one spec usable for a talk, a paper and a cover.
+figure in another look, which is what makes one spec usable for a talk, a paper and a poster.
 
     STYLES                       the built-in styles, in the order the picker shows them
     get(key | dict) -> Style     a style by key, or a user style (a dict of tokens over a base)
@@ -53,7 +53,7 @@ class Style:
     tint: float = 0.0                    # 0-1: mix the role colour with the background (tint mode)
     outline: str = "darker"              # darker (the fill, darker) | ink | none
     shadow: bool = False
-    highlight: bool = False              # a soft specular highlight on round glyphs (covers, 3-D looks)
+    highlight: bool = False              # a soft specular highlight on round glyphs (3-D looks)
     arrow_head: str = "filled"           # filled | open | chevron
     arrow_size: float = 4.0              # pt
     curve: float = 0.35                  # 0 straight .. 1 very curved relation arrows
@@ -132,12 +132,12 @@ STYLES = {
         stroke=0.6, line=0.6, radius=2, fill="none", outline="ink", arrow_head="filled", arrow_size=3.4, curve=0.25,
         compartment_fill=0.0, palette=_LINE),
     "soft3d": Style(
-        "soft3d", "Soft 3-D", "Shaded volumes and soft shadows, like a commercial icon set: posters and covers",
+        "soft3d", "Soft 3-D", "Shaded volumes and soft shadows, like a commercial icon set: posters and talks",
         bg="#FFFFFF", font_size=8, title_size=10, stroke=0.0, line=1.0, radius=6, fill="gradient", outline="none",
         shadow=True, highlight=True, arrow_head="chevron", arrow_size=5, curve=0.45, compartment_fill=0.14,
         palette=_CELL),
     "dark": Style(
-        "dark", "Dark", "Glowing colours on a near-black ground: talks and covers",
+        "dark", "Dark", "Glowing colours on a near-black ground: talks",
         bg="#0E1116", ink="#ECEFF3", muted="#9AA4B0", rule="#2A313B", font_size=8, title_size=10, stroke=0.6,
         line=0.9, radius=5, fill="gradient", outline="darker", highlight=True, arrow_head="filled", arrow_size=4.5,
         curve=0.4, compartment_fill=0.16, palette=_DARK),

@@ -19,7 +19,7 @@ import re
 from dataclasses import dataclass, field
 
 from . import styles as S
-from .svg import f, esc
+from .svg import esc, f
 
 CATEGORIES = {
     "molecules": "Molecules",
@@ -152,7 +152,7 @@ class Pen:
                         f'fill="{color or S.text_on(self.color, self.st)}">{esc(s)}</text>')
 
     def shine(self, cx, cy, rx, ry):
-        if self.st.highlight:
+        if self.st.highlight and not self.doc.flat:
             self.out.append(f'<ellipse cx="{f(self.X(cx))}" cy="{f(self.Y(cy))}" rx="{f(self.sx(rx))}" '
                             f'ry="{f(self.sy(ry))}" fill="#FFFFFF" fill-opacity="0.35"/>')
 
@@ -270,64 +270,129 @@ def _ribosome(p):
 
 @glyph("cas9", "molecules", "Cas9 with guide RNA", 26, 22, "enzyme", aliases=("crispr", "cas", "cas9 rnp", "cas12"))
 def _cas9(p):
-    p.path("M14,56 C10,28 34,10 58,12 C84,14 96,38 90,62 C84,86 52,94 32,86 C20,80 16,70 14,56 Z")
-    p.stroke("M30,62 C40,48 56,74 66,56 C72,46 82,46 88,36 C92,28 96,22 99,20", _c(p, "rna"), w=p.st.line * 1.3)
-    p.shine(40, 28, 12, 7)
+    # two lobes (recognition above, nuclease below) round a channel where the guide RNA meets the DNA
+    p.path("M10,58 C6,36 20,16 42,14 C56,13 62,22 60,34 C58,42 48,44 40,46 C30,48 26,52 26,60 Z", p.paint(p.tone(.22)))
+    p.path("M26,60 C26,50 34,46 46,46 C62,46 70,36 70,24 C70,14 82,12 88,22 C98,38 96,64 82,80 C66,96 32,96 18,82 "
+           "C12,76 10,68 10,58 Z")
+    p.stroke("M2,62 C20,62 30,54 44,54 C58,54 66,62 98,62", _c(p, "dna") if p.st.fill != "none" else p.st.ink,
+             w=max(.6, p.st.line * 1.2))
+    p.stroke("M44,54 C40,40 52,30 62,34 C70,37 74,30 72,20", _c(p, "rna") if p.st.fill != "none" else p.st.ink,
+             w=max(.6, p.st.line * 1.4))
+    p.shine(34, 26, 10, 6)
 
 
 # ================================================================== membrane proteins
+# One geometry for everything that spans the membrane (the corpus's modular receptors, Cell Rep PMC12302909;
+# channels as half-pills, Neuron PMC11602199): the bilayer the cell layout draws covers y = 35-65 of the glyph, so the
+# transmembrane part spans that band, what is outside sits above 33 and what is inside below 67.
+TM = (33, 67)
+
+
+def _tm_helix(p, x, w=9):
+    p.rect(x - w / 2, TM[0] - 2, w, TM[1] - TM[0] + 4, 30, p.paint(p.tone(-.05), "linear"))
+
+
+def _ig(p, cx, cy, rx=17, ry=7.5, t=0.0):
+    """An Ig-like domain: a bead with a fold line (the corpus draws them as rounded beads or crescents)."""
+    p.ell(cx, cy, rx, ry, p.paint(p.tone(t)))
+    p.stroke(f"M{cx - rx * .5},{cy + ry * .15} C{cx - rx * .2},{cy - ry * .45} {cx + rx * .2},{cy + ry * .45} "
+             f"{cx + rx * .5},{cy - ry * .15}", S.darker(p.color, .3) if p.st.fill != "none" else p.st.ink,
+             w=max(.3, p.st.line * .5))
+
+
+def _kinase_lobes(p, cx, y0, w=44, t=-.14, color=None):
+    """A kinase domain under the membrane: a small N-lobe over a larger C-lobe."""
+    col = color or p.tone(t)
+    p.ell(cx, y0 + 7, w * .34, 7, p.paint(S.lighter(col, .12)))
+    p.path(f"M{cx - w / 2},{y0 + 18} C{cx - w / 2},{y0 + 10} {cx + w / 2},{y0 + 10} {cx + w / 2},{y0 + 18} "
+           f"L{cx + w / 2},{y0 + 22} C{cx + w / 2},{y0 + 34} {cx - w / 2},{y0 + 34} {cx - w / 2},{y0 + 22} Z", p.paint(col))
+
+
 @glyph("receptor", "membrane", "Receptor", 18, 40, "receptor", membrane=True,
-       aliases=("cell surface receptor", "rtk", "receptor tyrosine kinase", "tlr", "cytokine receptor"))
+       aliases=("cell surface receptor", "rtk", "receptor tyrosine kinase", "tlr", "single pass receptor"))
 def _receptor(p):
-    p.ell(50, 12, 34, 11)
-    p.ell(50, 31, 30, 10, p.paint(p.tone(.15)))
-    p.rect(42, 38, 16, 26, 3)
-    p.path("M30,64 L70,64 C80,64 82,74 80,82 C76,96 24,96 20,82 C18,74 20,64 30,64 Z", p.paint(p.tone(-.12)))
+    _ig(p, 50, 7, 30, 6.5, .2)
+    _ig(p, 50, 20.5, 30, 6.5, .1)
+    p.rect(44, 26, 12, 9, 20, p.paint(p.tone(.05), "linear"))
+    _tm_helix(p, 50, 12)
+    _kinase_lobes(p, 50, 66, w=80)
+    p.shine(40, 5, 10, 2.5)
 
 
 @glyph("receptor_dimer", "membrane", "Receptor dimer", 30, 40, "receptor", membrane=True,
-       aliases=("dimeric receptor", "egfr"))
+       aliases=("dimeric receptor", "egfr", "rtk dimer", "active rtk"))
 def _rdimer(p):
-    for dx, t in ((-21, .15), (21, 0)):
-        p.ell(50 + dx, 13, 20, 11, p.paint(p.tone(t)))
-        p.ell(50 + dx, 31, 17, 9, p.paint(p.tone(t + .12)))
-        p.rect(45 + dx, 38, 10, 26, 2)
-        p.path(f"M{36 + dx},64 L{64 + dx},64 C{72 + dx},64 {72 + dx},90 {60 + dx},92 L{40 + dx},92 "
-               f"C{28 + dx},90 {28 + dx},64 {36 + dx},64 Z", p.paint(p.tone(-.12)))
+    for cx, t in ((27, .12), (73, 0)):
+        _ig(p, cx, 7, 20, 6.5, t + .1)
+        _ig(p, cx, 20.5, 20, 6.5, t)
+        p.rect(cx - 4, 26, 8, 9, 20, p.paint(p.tone(t), "linear"))
+        _tm_helix(p, cx, 8)
+        _kinase_lobes(p, cx, 66, w=46, t=t - .14)
+    p.shine(22, 5, 6, 2.5)
+
+
+@glyph("cytokine_receptor", "membrane", "Cytokine receptor (with JAK)", 22, 40, "receptor", membrane=True,
+       aliases=("type i cytokine receptor", "gp130", "il receptor", "interleukin receptor", "jak stat receptor"))
+def _cytokine_receptor(p):
+    # fibronectin type III modules (rounded rectangles), one helix, and a JAK bound under the membrane
+    p.rect(26, 2, 40, 12, 30, p.paint(p.tone(.18), "linear"))
+    p.rect(30, 16, 36, 12, 30, p.paint(p.tone(.08), "linear"))
+    p.rect(44, 28, 9, 6, 20, p.paint(p.tone(.05), "linear"))
+    _tm_helix(p, 48.5, 9)
+    p.rect(44, 67, 9, 8, 20, p.paint(p.tone(-.05), "linear"))
+    jak = _c(p, "kinase") if p.st.fill != "none" else p.color
+    p.path("M48,74 C30,72 18,80 20,88 C22,97 44,99 54,94 C64,90 66,78 58,75 C55,74 52,74 48,74 Z", p.paint(jak))
 
 
 @glyph("gpcr", "membrane", "GPCR (7TM)", 34, 36, "receptor", membrane=True,
-       aliases=("g protein coupled receptor", "7tm", "seven transmembrane"))
+       aliases=("g protein coupled receptor", "7tm", "seven transmembrane", "frizzled"))
 def _gpcr(p):
-    xs = [8 + i * 14 for i in range(7)]
-    loop = "M4,6 C4,0 10,0 12,6"
-    del loop
+    xs = [9 + i * 13.66 for i in range(7)]
+    loop_col = S.darker(p.color, .25) if p.st.fill != "none" else p.st.ink
+    lw = max(.7, p.st.line * 1.25)
+    for i in range(6):                       # loops: out above (between 1-2, 3-4, 5-6), in below
+        x, x2 = xs[i], xs[i + 1]
+        if i % 2 == 0:
+            y = 66
+            p.stroke(f"M{x},{y} C{x},{y + 16} {x2},{y + 16} {x2},{y}", loop_col, w=lw)
+        else:
+            y = 34
+            p.stroke(f"M{x},{y} C{x},{y - 16} {x2},{y - 16} {x2},{y}", loop_col, w=lw)
+    p.stroke(f"M{xs[0]},30 C{xs[0]},18 {xs[0] + 6},10 {xs[0] + 2},2", loop_col, w=lw)       # N terminus outside
+    p.stroke(f"M{xs[6]},70 C{xs[6]},84 {xs[6] - 8},90 {xs[6] - 16},96", loop_col, w=lw)    # C terminus inside
     for i, x in enumerate(xs):
-        if i < 6:
-            top = i % 2 == 0
-            y = 26 if top else 74
-            p.stroke(f"M{x + 3},{y} C{x + 3},{y - 18 if top else y + 18} {x + 11},{y - 18 if top else y + 18} "
-                     f"{x + 11},{y}", w=max(p.st.line, .6))
-    for x in xs:
-        p.rect(x - 5, 24, 10, 52, 4)
-    p.stroke("M3,28 C0,14 6,4 12,2", w=max(p.st.line, .6))
-    p.stroke(f"M{xs[-1] + 3},74 C{xs[-1] + 6},88 {xs[-1] - 4},96 {xs[-1] - 10},98", w=max(p.st.line, .6))
+        p.rect(x - 5.2, 27, 10.4, 46, 50, p.paint(p.tone(.12 if i % 2 else 0), "linear"))
+
+
+@glyph("g_protein", "membrane", "G protein (heterotrimer)", 26, 18, "kinase",
+       aliases=("heterotrimeric g protein", "gαβγ", "gnaq", "gαs", "gαi", "galpha"))
+def _gprotein(p):
+    p.path("M6,52 C4,24 28,10 46,16 C60,20 60,40 52,52 C46,62 50,80 38,88 C22,96 8,80 6,52 Z")
+    p.ell(70, 46, 20, 26, p.paint(_c(p, "accent_2") if p.st.fill != "none" else p.color))
+    p.ell(88, 20, 10, 12, p.paint(S.lighter(_c(p, "accent_2"), .2) if p.st.fill != "none" else p.color))
+    for x, y, t, c in ((28, 50, "α", p.color), (70, 48, "β", _c(p, "accent_2")), (88, 21, "γ", _c(p, "accent_2"))):
+        p.text(x, y, t, size=min(p.w, p.h) * (.3 if t != "γ" else .2), weight="normal",
+               color=S.text_on(c, p.st) if p.st.fill != "none" else p.st.ink)
 
 
 @glyph("channel", "membrane", "Ion channel", 22, 34, "receptor", membrane=True,
-       aliases=("ion channel", "pore", "transient receptor potential", "trp"))
+       aliases=("ion channel", "pore", "transient receptor potential", "trp", "nav", "kv", "piezo"))
 def _channel(p):
-    p.path("M4,14 C4,6 38,6 40,14 L40,86 C40,94 4,94 4,86 Z")
-    p.path("M96,14 C96,6 62,6 60,14 L60,86 C60,94 96,94 96,86 Z", p.paint(p.tone(-.1)))
-    p.shine(18, 24, 8, 10)
+    # the back subunit, then two front half-pills whose inner edges narrow to the selectivity filter
+    p.rect(30, 14, 40, 72, 20, p.paint(p.tone(.3), "linear"))
+    p.path("M6,22 C6,10 40,8 44,18 L44,40 C40,46 40,54 44,60 L44,82 C40,92 6,90 6,78 Z")
+    p.path("M94,22 C94,10 60,8 56,18 L56,40 C60,46 60,54 56,60 L56,82 C60,92 94,90 94,78 Z", p.paint(p.tone(-.1)))
+    p.shine(20, 22, 7, 6)
 
 
 @glyph("transporter", "membrane", "Transporter", 22, 34, "receptor", membrane=True,
-       aliases=("pump", "carrier", "abc transporter", "solute carrier", "slc"))
+       aliases=("pump", "carrier", "abc transporter", "solute carrier", "slc", "symporter", "antiporter"))
 def _transporter(p):
-    p.rect(8, 10, 84, 80, 18)
-    p.stroke("M50,22 L50,74", S.text_on(p.color, p.st), w=p.st.line * 1.2)
-    p.path("M42,68 L50,82 L58,68 Z", f'fill="{S.text_on(p.color, p.st)}"')
+    # two halves round a cavity open to the outside (the rocker-switch picture), its substrate inside
+    p.path("M14,12 L40,12 L49,86 L14,86 C8,86 6,82 6,76 L6,22 C6,16 8,12 14,12 Z")
+    p.path("M86,12 L60,12 L51,86 L86,86 C92,86 94,82 94,76 L94,22 C94,16 92,12 86,12 Z", p.paint(p.tone(-.1)))
+    p.circ(50, 30, 7, p.paint(_c(p, "small_molecule") if p.st.fill != "none" else p.st.bg))
+    p.shine(18, 22, 6, 6)
 
 
 @glyph("membrane", "membrane", "Lipid bilayer", 60, 16, "membrane", aliases=("bilayer", "plasma membrane"))
@@ -348,16 +413,46 @@ def _membrane(p):
 # ================================================================== nucleic acids
 @glyph("dna", "nucleic", "DNA", 44, 16, "dna", aliases=("double helix", "genome", "chromatin dna", "dsdna"))
 def _dna(p):
-    a, b = [], []
-    for i in range(0, 101, 4):
-        a.append(f"{i},{50 + 36 * math.sin(i / 100 * 2 * math.pi * 2)}")
-        b.append(f"{i},{50 - 36 * math.sin(i / 100 * 2 * math.pi * 2)}")
-    for i in range(6, 100, 8):
-        y1 = 50 + 36 * math.sin(i / 100 * 4 * math.pi)
-        p.stroke(f"M{i},{y1} L{i},{100 - y1}", S.lighter(p.color, .2) if p.st.fill != "none" else p.st.ink,
-                 w=max(.35, p.st.line * .6))
-    p.stroke("M" + " L".join(a), p.color if p.st.fill != "none" else p.st.ink, w=p.st.line * 1.8)
-    p.stroke("M" + " L".join(b), S.darker(p.color, .25) if p.st.fill != "none" else p.st.ink, w=p.st.line * 1.8)
+    # two strands, two turns: the back strand paler, base pairs between them, the front strand drawn over its crossings
+    turns, amp = 2.0, 34
+    ink = p.st.fill == "none"
+    ca = p.st.ink if ink else p.color
+    cb = p.st.ink if ink else S.darker(p.color, .3)
+    wv = max(.8, p.st.line * 2.1)
+
+    def y(i, s_):
+        return 50 + s_ * amp * math.sin(i / 100 * 2 * math.pi * turns)
+    for i in range(5, 100, 6):
+        if abs(math.sin(i / 100 * 2 * math.pi * turns)) < .25:
+            continue
+        p.stroke(f"M{i},{y(i, 1)} L{i},{50}", S.lighter(ca, .35) if not ink else p.st.muted, w=max(.5, p.st.line * .9))
+        p.stroke(f"M{i},{50} L{i},{y(i, -1)}", S.lighter(cb, .35) if not ink else p.st.muted, w=max(.5, p.st.line * .9))
+
+    def seg(i0, i1, s_):
+        return "M" + " L".join(f"{i},{y(i, s_)}" for i in [i0 + (i1 - i0) * k / 12 for k in range(13)])
+    half = 100 / turns / 2
+    n = int(round(100 / half))
+    for j in range(n):                       # back halves first
+        i0, i1 = j * half, (j + 1) * half
+        back = 1 if j % 2 else -1
+        p.stroke(seg(i0, i1, back), S.lighter(ca if back == 1 else cb, .3) if not ink else p.st.muted, w=wv * .85)
+    for j in range(n):
+        i0, i1 = j * half, (j + 1) * half
+        front = -1 if j % 2 else 1
+        p.stroke(seg(i0, i1, front), ca if front == 1 else cb, w=wv)
+
+
+@glyph("gene", "nucleic", "Gene on DNA", 44, 18, "dna",
+       aliases=("gene locus", "target gene", "promoter and gene", "transcription unit", "genomic locus"))
+def _gene_dna(p):
+    # how the corpus puts a gene in a model (Cell Rep PMC12003058): the DNA as a line, the gene as a box, and a bent
+    # arrow at its start
+    ink = p.st.ink
+    p.stroke("M0,64 L100,64", ink, w=max(.6, p.st.line * 1.1))
+    col = p.color
+    p.rect(34, 44, 52, 40, 10, p.paint(col, "linear"))
+    p.stroke("M24,64 L24,18 L44,18", ink, w=max(.6, p.st.line * 1.2))
+    p.path("M42,9 L52,18 L42,27 Z", f'fill="{ink}"')
 
 
 @glyph("rna", "nucleic", "RNA", 40, 10, "rna", aliases=("ssrna", "transcript", "lncrna", "mirna", "sirna"))
@@ -400,12 +495,17 @@ def _chromosome(p):
     p.circ(50, 46, 9, p.paint(p.tone(-.3)))
 
 
-@glyph("nucleosome", "nucleic", "Nucleosome", 22, 20, "protein", aliases=("histone", "chromatin"))
+@glyph("nucleosome", "nucleic", "Nucleosome", 22, 20, "protein", aliases=("histone", "chromatin", "histone octamer"))
 def _nucleosome(p):
-    p.ell(50, 50, 30, 34)
-    p.stroke("M2,80 C20,90 30,10 50,14 C70,18 78,86 50,86 C30,86 34,22 60,20 C80,18 88,60 98,40", _c(p, "dna"),
-             w=p.st.line * 1.5)
-    p.shine(40, 34, 10, 10)
+    # the histone core as a short cylinder with DNA wrapped round it, the wrap's front pass over the core
+    dna = _c(p, "dna") if p.st.fill != "none" else p.st.ink
+    w = p.st.line * 1.8
+    p.stroke("M0,40 C6,40 12,36 18,34", dna, w=w)                          # in from the left, behind
+    p.path("M18,30 C18,18 82,18 82,30 L82,70 C82,82 18,82 18,70 Z", p.paint(p.tone(-.05), "linear"))
+    p.ell(50, 30, 32, 11, p.paint(p.tone(.18)))
+    p.stroke("M18,36 C30,52 70,54 82,44", dna, w=w)                        # two passes round the front
+    p.stroke("M18,56 C30,72 70,74 82,64", dna, w=w)
+    p.stroke("M82,64 C90,62 94,60 100,60", dna, w=w)                       # out to the right
 
 
 # ================================================================== modifications (badges)
@@ -1057,111 +1157,133 @@ def _hist(p):
 
 
 # ================================================================== genetic parts (SBOL Visual)
+# One geometry for every part (the corpus's rule: one height for all parts in a row): the DNA baseline runs at
+# y = 60; box parts (coding sequence, engineered region, operator) span 38-82, centred on it; marks that stand on
+# the DNA (promoter, terminator, RBS, primer, guide) rise from it to at most y = 10. A layout that puts a label in a
+# part centres it on BASE (and, for a coding sequence, on the body left of the head: cds_head()).
+BASE = 60
+BOX = (38, 82)
+
+
 def _bl(p):
-    """The DNA baseline through the middle of a genetic part."""
-    p.stroke("M0,70 L100,70", p.st.ink, w=max(.5, p.st.line))
+    """The DNA baseline through a genetic part."""
+    p.stroke(f"M0,{BASE} L100,{BASE}", p.st.ink, w=max(.5, p.st.line))
+
+
+def cds_head(w, h):
+    """The arrowhead length (pt) of a coding sequence w x h pt: a fixed angle, whatever the part's width."""
+    body = h * (BOX[1] - BOX[0]) / 100
+    return min(w * .3, body * .62)
+
+
+def _ink(p):
+    return p.color if p.st.fill != "none" else p.st.ink
 
 
 @glyph("promoter", "genetic", "Promoter", 14, 22, "accent", baseline=True, aliases=("pro", "p", "cag", "cmv", "ef1a"))
 def _promoter(p):
     _bl(p)
-    c = p.color if p.st.fill != "none" else p.st.ink
-    p.stroke("M14,70 L14,22 L78,22", c, w=max(.7, p.st.line * 1.3))
-    p.path("M74,8 L96,22 L74,36 Z", f'fill="{c}"')
+    c = _ink(p)
+    p.stroke(f"M16,{BASE} L16,18 L74,18", c, w=max(.7, p.st.line * 1.3))
+    p.path("M70,6 L94,18 L70,30 Z", f'fill="{c}"')
 
 
 @glyph("cds", "genetic", "Coding sequence", 40, 22, "protein", baseline=True,
-       aliases=("coding sequence", "orf", "gene", "open reading frame", "transgene"))
+       aliases=("coding sequence", "orf", "open reading frame", "transgene"))
 def _cds(p):
-    p.path("M0,50 L72,50 L100,70 L72,90 L0,90 Z")
+    head = cds_head(p.w, p.h) * 100 / p.w
+    y0, y1 = BOX
+    p.path(f"M0,{y0} L{100 - head},{y0} L100,{BASE} L{100 - head},{y1} L0,{y1} Z")
 
 
 @glyph("rbs", "genetic", "Ribosome binding site", 12, 22, "highlight", baseline=True,
        aliases=("ribosome binding site", "kozak", "shine dalgarno"))
 def _rbs(p):
     _bl(p)
-    p.path("M10,70 C10,36 90,36 90,70 Z")
+    p.path(f"M12,{BASE} C12,22 88,22 88,{BASE} Z")
 
 
 @glyph("terminator", "genetic", "Terminator", 12, 22, "inhibit", baseline=True, aliases=("term", "stop", "t"))
 def _terminator(p):
     _bl(p)
-    c = p.color if p.st.fill != "none" else p.st.ink
-    p.stroke("M50,70 L50,26 M14,26 L86,26", c, w=max(.7, p.st.line * 1.4))
+    c = _ink(p)
+    p.stroke(f"M50,{BASE} L50,20 M16,20 L84,20", c, w=max(.7, p.st.line * 1.4))
 
 
 @glyph("operator", "genetic", "Operator", 12, 22, "tf", baseline=True, aliases=("operator site", "binding site", "tre", "uas"))
 def _operator(p):
-    p.rect(14, 52, 72, 36, 0)
+    p.rect(12, 44, 76, 32, 0)
     _bl(p)
 
 
 @glyph("insulator", "genetic", "Insulator", 14, 22, "neutral", baseline=True, aliases=("boundary element",))
 def _insulator(p):
-    p.rect(6, 46, 88, 48, 0, f'fill="none" stroke="{p.st.ink}" stroke-width="{f(max(.5, p.st.line))}"')
-    p.rect(22, 58, 56, 24, 0)
+    p.rect(6, BOX[0], 88, BOX[1] - BOX[0], 0, f'fill="{p.st.bg}" stroke="{p.st.ink}" stroke-width="{f(max(.5, p.st.line))}"')
+    p.rect(24, 50, 52, 20, 0)
     _bl(p)
 
 
 @glyph("origin", "genetic", "Origin of replication", 14, 22, "neutral", baseline=True, aliases=("ori", "origin"))
 def _origin(p):
     _bl(p)
-    p.circ(50, 70, 36)
+    p.circ(50, BASE, 30)
 
 
 @glyph("primer_binding", "genetic", "Primer binding site", 14, 22, "accent_2", baseline=True, aliases=("primer", "pbs"))
 def _primer(p):
     _bl(p)
-    c = p.color if p.st.fill != "none" else p.st.ink
-    p.stroke("M8,56 L92,56 L74,42", c, w=max(.6, p.st.line * 1.2))
+    p.stroke(f"M8,{BASE - 14} L90,{BASE - 14} L72,{BASE - 28}", _ink(p), w=max(.6, p.st.line * 1.2))
 
 
 @glyph("restriction_site", "genetic", "Restriction site", 10, 22, "neutral", baseline=True,
        aliases=("cut site", "ecori", "bamhi", "restriction enzyme site"))
 def _restriction(p):
     _bl(p)
-    p.stroke("M50,40 L50,100", p.st.ink, w=max(.6, p.st.line * 1.2))
+    p.stroke(f"M50,{BASE - 24} L50,{BASE + 24}", p.st.ink, w=max(.6, p.st.line * 1.2))
 
 
 @glyph("recombination_site", "genetic", "Recombination site", 12, 22, "highlight", baseline=True,
        aliases=("loxp", "frt", "lox", "attb", "attp", "recombinase site"))
 def _recomb(p):
     _bl(p)
-    p.path("M16,50 L86,70 L16,90 Z")
+    p.path(f"M18,{BOX[0]} L84,{BASE} L18,{BOX[1]} Z")
 
 
 @glyph("polyA", "genetic", "PolyA site", 16, 22, "neutral", baseline=True, aliases=("polya", "poly a", "pa", "bgh pa", "sv40 pa"))
 def _polya(p):
     _bl(p)
-    p.out.append(f'<text x="{f(p.X(50))}" y="{f(p.Y(62))}" font-family="{esc(p.st.font)}" font-size="{f(p.h * .24)}" '
+    size = min(p.h * .26, p.w * .3)
+    p.out.append(f'<text x="{f(p.X(50))}" y="{f(p.Y(BASE - 8))}" font-family="{esc(p.st.font)}" font-size="{f(size)}" '
                  f'font-weight="bold" text-anchor="middle" fill="{p.st.ink}">AAA</text>')
 
 
 @glyph("itr", "genetic", "ITR / LTR", 12, 22, "neutral", baseline=True, aliases=("ltr", "inverted terminal repeat", "long terminal repeat"))
 def _itr(p):
     _bl(p)
-    p.path("M20,70 L20,40 C20,30 80,30 80,40 L80,70 Z", p.paint(S.mix(p.color, p.st.bg, .3)))
+    p.path(f"M22,{BASE} L22,30 C22,18 78,18 78,30 L78,{BASE} Z", p.paint(S.mix(p.color, p.st.bg, .3)))
 
 
 @glyph("engineered_region", "genetic", "Engineered region", 30, 22, "neutral", baseline=True,
-       aliases=("region", "cassette", "insert", "element"))
+       aliases=("region", "cassette", "insert", "element", "p2a", "t2a", "ires", "linker"))
 def _engineered(p):
-    p.rect(0, 50, 100, 40, 0, f'fill="{S.mix(p.color, p.st.bg, .5)}" stroke="{p.st.ink}" stroke-width="{f(max(.5, p.st.line))}"')
+    p.rect(0, BOX[0], 100, BOX[1] - BOX[0], 0,
+           f'fill="{S.mix(p.color, p.st.bg, .55) if p.st.fill != "none" else p.st.bg}" stroke="{S.darker(p.color, .3) if p.st.fill != "none" else p.st.ink}" '
+           f'stroke-width="{f(max(.5, p.st.stroke))}"')
 
 
 @glyph("utr", "genetic", "UTR", 12, 22, "neutral", baseline=True, aliases=("5' utr", "3' utr", "untranslated region", "wpre"))
 def _utr(p):
-    p.rect(0, 58, 100, 24, 0)
+    p.rect(0, 47, 100, 26, 0)
     _bl(p)
 
 
 @glyph("sgrna_site", "genetic", "sgRNA target", 14, 22, "rna", baseline=True, aliases=("guide", "grna", "sgrna", "protospacer", "pam"))
 def _sgrna(p):
     _bl(p)
-    c = p.color if p.st.fill != "none" else p.st.ink
-    p.stroke("M8,48 L82,48", c, w=max(.8, p.st.line * 1.6))
-    p.path("M78,38 L96,48 L78,58 Z", f'fill="{c}"')
-    p.stroke("M50,56 L50,84", p.st.ink, w=max(.5, p.st.line), dash="1.5 1.5")
+    c = _ink(p)
+    p.stroke(f"M8,{BASE - 22} L80,{BASE - 22}", c, w=max(.8, p.st.line * 1.6))
+    p.path(f"M76,{BASE - 32} L96,{BASE - 22} L76,{BASE - 12} Z", f'fill="{c}"')
+    p.stroke(f"M50,{BASE - 14} L50,{BASE + 16}", p.st.ink, w=max(.5, p.st.line), dash="1.5 1.5")
 
 
 # ================================================================== symbols
@@ -1266,7 +1388,7 @@ def draw(doc, name, x, y, w=None, h=None, color=None, eid=None, params=None, lab
     g.draw(pen)
     body = pen.svg()
     filt = ""
-    if doc.style.shadow and g.category not in ("genetic", "symbols", "states", "readouts", "nucleic"):
+    if doc.style.shadow and not doc.flat and g.category not in ("genetic", "symbols", "states", "readouts", "nucleic"):
         filt = f' filter="{doc.shadow_filter()}"'
     rot = (params or {}).get("rotate")
     tr = f' transform="rotate({f(rot)} {f(x)} {f(y)})"' if rot else ""

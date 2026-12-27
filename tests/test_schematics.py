@@ -3,6 +3,7 @@ editable SVG (ids, layers, the spec carried inside it), hand moves kept across r
 icons made safe, the store's undo, drafting with a model that needs a second try, and the web endpoints."""
 
 import io
+import math
 import re
 from types import SimpleNamespace
 
@@ -15,9 +16,8 @@ from benchanalyst.schematics import assets as A
 from benchanalyst.schematics import draft as D
 from benchanalyst.schematics import example as X
 from benchanalyst.schematics import glyphs as G
-from benchanalyst.schematics import render
+from benchanalyst.schematics import render, store
 from benchanalyst.schematics import spec as P
-from benchanalyst.schematics import store
 from benchanalyst.schematics import styles as S
 from benchanalyst.schematics import templates as T
 from benchanalyst.schematics.svg import spec_from_svg
@@ -71,7 +71,7 @@ def test_relations_to_nothing_are_left_out_with_a_note():
 def test_guide_is_short_and_lists_the_vocabulary():
     g = P.guide()
     assert len(g) < 12000                        # fits a small local model's context with room to answer
-    for word in ("experiment", "sequence", "model", "cover", "activates", "promoter"):
+    for word in ("experiment", "sequence", "model", "concept", "activates", "promoter"):
         assert word in g
 
 
@@ -87,8 +87,7 @@ def test_every_template_draws_cleanly(tid):
     assert r["problems"] == []
     assert r["svg"].startswith("<?xml") or r["svg"].startswith("<svg")
     assert r["w_mm"] > 0
-    if r["spec"]["kind"] != "cover":             # a cover is the page; figures fit under a journal's 247 mm
-        assert r["h_mm"] <= 247
+    assert r["h_mm"] <= 247                      # a figure fits under a journal's 247 mm
 
 
 @pytest.mark.parametrize("style", list(S.STYLES))
@@ -307,7 +306,7 @@ def test_web_draft_uses_the_model_and_says_when_there_is_none(web, monkeypatch):
     r = c.post("/api/schematics/draft", json={"description": "A activates B"}).json()
     assert r["spec"]["relations"][0]["type"] == "activates"
     holder["client"] = None
-    from benchanalyst import web_schematics  # noqa: F401
+    from benchanalyst import web_schematics
     r = c.post("/api/schematics/draft", json={"description": "x"})
     assert r.status_code in (409, 502, 503)
 
@@ -337,11 +336,11 @@ def test_feedback_in_a_flow_loops_around_the_row():
         "relations": [{"from": "a", "to": "b", "type": "expresses"}, {"from": "b", "to": "c", "type": "converts"},
                       {"from": "c", "to": "a", "type": "inhibits"}]}
     r = render(spec)
-    back = re.search(r'<g id="([^"]+)" class="sc-el sc-relation"[^>]*data-from="c"[^>]*>\s*<path d="M([\d.]+),([\d.]+) '
-                     r'C[\d.]+,([\d.]+)', r["svg"])
+    back = re.search(r'<g id="([^"]+)" class="sc-el sc-relation"[^>]*data-from="c"[^>]*>\s*<path d="([^"]+)"', r["svg"])
     assert back, "the feedback relation is drawn"
-    y0, yc = float(back.group(3)), float(back.group(4))
-    assert abs(yc - y0) > 10                         # it leaves the row, not straight back through b
+    ys = [float(y) for y in re.findall(r"[ML][\d.]+,([\d.]+)", back.group(2))]
+    assert max(ys) - ys[0] > 10                      # it leaves the row, not straight back through b
+    assert " C" not in back.group(2)                 # at right angles, as the journals draw it
 
 
 def test_arrows_stop_at_labels():
@@ -350,3 +349,124 @@ def test_arrows_stop_at_labels():
     label = (-20, 10, 20, 20)                        # the target's label, under its glyph
     q0, q1 = ends_clear_of_labels(p0, p1, None, label)
     assert q1[1] > 20 and seg_rect(q0, q1, label) is None
+
+
+# ------------------------------------------------------------------ the design study's rules
+def _rel_paths(svg):
+    return re.findall(r'class="sc-el sc-relation"[^>]*>\s*<path d="([^"]+)"', svg)
+
+
+def test_models_route_at_right_angles_unless_asked_for_curves():
+    spec = T.get("model-mtor")["spec"]
+    paths = _rel_paths(render(spec)["svg"])
+    assert paths and not any(" C" in d for d in paths)
+    for d in paths:                                  # every run is horizontal or vertical (corners rounded by a few pt)
+        pts = [tuple(map(float, m)) for m in re.findall(r"[ML]([\d.]+),([\d.]+)", d)]
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            assert min(abs(x1 - x0), abs(y1 - y0)) < 8.5 or math.dist((x0, y0), (x1, y1)) < 9
+    curved = render(dict(spec, routing="curved"))["svg"]
+    assert any(" C" in d or " Q" in d for d in _rel_paths(curved))
+
+
+def test_ortho_route_goes_round_what_is_in_the_way():
+    from benchanalyst.schematics.layouts.common import _poly_cost, ortho_route
+    a, b = {"x": 0, "y": 0, "w": 20, "h": 20}, {"x": 100, "y": 100, "w": 20, "h": 20}
+    block = (40, -20, 60, 120)                       # a wall between them, open nowhere: crossing is unavoidable
+    pts = ortho_route(a, b)
+    assert all(abs(p[0] - q[0]) < 1e-6 or abs(p[1] - q[1]) < 1e-6 for p, q in zip(pts, pts[1:]))
+    side = (-15, 40, 15, 60)                          # something right under a: the route leaves sideways instead
+    pts = ortho_route(a, b, [side])
+    assert _poly_cost(pts, [side]) == 0
+    assert _poly_cost(ortho_route(a, b, [block]), [block]) > 0
+
+
+def test_a_dna_entity_that_is_expressed_is_drawn_as_a_gene():
+    r = render(P.EXAMPLES["model"])
+    assert 'data-glyph="gene"' in r["svg"]
+
+
+def test_construct_labels_are_centred_in_their_boxes():
+    spec = {"kind": "sequence", "tracks": [{"type": "construct", "parts": [
+        {"type": "promoter", "label": "CAG"}, {"type": "cds", "label": "mScarlet"}, {"type": "terminator"}]}]}
+    r = render(spec)
+    box = r["boxes"]["track1-cds"] if "track1-cds" in r["boxes"] else next(
+        v for v in r["boxes"].values() if v.get("glyph") == "cds")
+    lbl = re.search(r'<text class="sc-label" id="lbl-[^"]*cds[^"]*" x="([\d.]+)" y="([\d.]+)"', r["svg"])
+    assert lbl
+    x, y = float(lbl.group(1)), float(lbl.group(2))
+    from benchanalyst.schematics.glyphs import BASE, BOX, cds_head
+    body_mid = box["x"] + (box["w"] - cds_head(box["w"], box["h"])) / 2
+    assert abs(x - body_mid) < 1                      # centred on the body, not on the body plus its head
+    size = S.get(None).font_size
+    mid = box["y"] + box["h"] * BASE / 100
+    assert abs((y - size * .35) - mid) < .6           # and on the DNA line, which runs through the box's middle
+    assert abs(mid - (box["y"] + box["h"] * (BOX[0] + BOX[1]) / 200)) < .01
+    assert "<radialGradient" not in r["svg"] and "<linearGradient" not in r["svg"]    # maps are flat
+
+
+def test_fusion_track_abuts_boxes_as_wide_as_their_names():
+    spec = {"kind": "sequence", "tracks": [{"type": "expression construct", "parts": [
+        "His6", "TEV", {"label": "Cas9", "kind": "protein"}, "mCherry"]}]}
+    clean, _ = P.normalize(spec)
+    t = clean["tracks"][0]
+    assert t["type"] == "fusion"
+    assert [p["kind"] for p in t["parts"]] == ["tag", "site", "protein", "fp"]
+    r = render(spec)
+    rects = [(float(a), float(b)) for a, b in re.findall(
+        r'class="sc-el sc-part"[^>]*><rect x="([\d.]+)" y="[\d.]+" width="([\d.]+)"', r["svg"])]
+    assert len(rects) == 4
+    for (x0, w0), (x1, _) in zip(rects, rects[1:]):
+        assert abs(x0 + w0 - x1) < .05               # no gaps between the boxes
+
+
+def test_gene_track_numbers_exons_and_draws_lox_sites_and_regions():
+    spec = {"kind": "sequence", "tracks": [{"type": "gene", "label": "Lgr5", "length": 9000, "numbered": True,
+        "exons": [[0, 400, "utr"], [400, 900], {"start": 2500, "end": 2800, "style": "deleted"}, [7200, 9000]],
+        "sites": [{"at": 1600, "kind": "loxP"}, {"at": 3600, "kind": "lox"}, {"at": 650, "label": "R212*",
+                   "kind": "mutation"}],
+        "regions": [{"start": 1600, "end": 3600, "label": "floxed"}]}]}
+    clean, _ = P.normalize(spec)
+    t = clean["tracks"][0]
+    assert [s_["kind"] for s_ in t["sites"]][:2] == ["loxp", "loxp"]
+    assert t["exons"][2]["style"] == "deleted" and t["regions"][0]["label"] == "floxed"
+    r = render(spec)
+    assert r["problems"] == []
+    assert r["svg"].count('data-type="loxp"') == 2
+    assert 'class="sc-el sc-region"' in r["svg"] and ">floxed<" in r["svg"]
+    assert re.search(r'stroke-dasharray', re.search(r'id="lgr5-exon3".*?</g>', r["svg"], re.DOTALL).group(0))
+    assert ">2<" in r["svg"] and ">3<" in r["svg"]  # coding exons numbered in their boxes
+
+
+def test_concept_from_titles_alone_is_a_chain_with_cards():
+    spec, _notes = P.normalize({"type": "graphical abstract", "stages": [
+        {"title": "Model", "glyph": "mouse"}, {"title": "Treatment", "glyph": "drug"},
+        {"title": "Finding", "glyph": "stem_cell", "caption": "Cells re-enter the cycle"}],
+        "conclusion": "It works"})
+    assert spec["kind"] == "concept" and P.validate(spec) == []
+    assert [(l_["from"], l_["to"]) for l_ in spec["links"]] == [("model", "treatment"), ("treatment", "finding")]
+    r = render(spec)
+    assert r["svg"].count('class="sc-el sc-stage"') == 3
+    assert 'id="conclusion"' in r["svg"]
+    assert not any(" C" in d for d in re.findall(r'class="sc-el sc-relation"[^>]*>\s*<path d="([^"]+)"', r["svg"]))
+
+
+def test_concept_links_by_title_and_phases_frame_their_stages():
+    spec = T.get("concept-study")["spec"]
+    clean, _ = P.normalize(spec)
+    assert len(clean["links"]) == 5 and len(clean["phases"]) == 2
+    r = render(spec)
+    assert r["problems"] == [] and r["svg"].count('class="sc-el sc-phase"') == 2
+    disc = r["boxes"][clean["phases"][0]["id"]]
+    for sid in clean["phases"][0]["stages"]:
+        b = r["boxes"][sid]
+        assert disc["x"] <= b["x"] and b["x"] + b["w"] <= disc["x"] + disc["w"]
+    tpl = {"kind": "concept", "stages": ["A", "B"], "links": [{"from": "A", "to": "Z"}]}
+    clean, notes = P.normalize(tpl)
+    assert clean["links"] == [] and any("not a stage" in n for n in notes)
+
+
+def test_covers_are_gone():
+    assert "cover" not in P.KINDS and not any(k.startswith("cover") for k in P.SIZES)
+    assert not any(t["kind"] == "cover" for t in T.TEMPLATES)
+    spec, _ = P.normalize({"kind": "cover", "hero": {"glyph": "cell"}})
+    assert spec["kind"] in P.KINDS

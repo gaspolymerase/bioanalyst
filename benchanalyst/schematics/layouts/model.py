@@ -14,14 +14,43 @@ from .. import glyphs as G
 from .. import styles as S
 from ..spec import COMPARTMENTS, RELATIONS
 from ..svg import esc, f, measure, wrap
-from .common import (MARGIN, Ctx, badge_row, clip_to_box, ends_clear_of_labels, glyph_size, is_gene_label,
-                     legend, pack_1d, rel_key_items, relation)
+from .common import (
+    MARGIN,
+    Ctx,
+    badge_row,
+    clip_to_box,
+    elbow,
+    ends_clear_of_labels,
+    glyph_size,
+    is_gene_label,
+    legend,
+    ortho_route,
+    pack_1d,
+    rel_key_items,
+    relation,
+    u_route,
+)
 
 OUTSIDE_ROLES = {"ligand", "small_molecule", "drug", "pathogen", "antibody"}
 TEXT_GLYPHS = {"box", "text"}
 
 
+def _genes_on_dna(spec):
+    """A DNA entity that is expressed (or expresses), or that a transcription factor acts on, is a gene: drawn as the
+    corpus draws one, a box on the DNA line with a bent arrow (Cell Rep PMC12003058), not as a free-floating helix."""
+    tfs = {e["id"] for e in spec.get("entities", []) if e["glyph"] == "tf"}
+    expr = {r[k] for r in spec.get("relations", []) if r.get("type") == "expresses" for k in ("from", "to")}
+    expr |= {r["to"] for r in spec.get("relations", []) if r["from"] in tfs}
+    if not any(e["glyph"] == "dna" and e["id"] in expr for e in spec.get("entities", [])):
+        return spec
+    spec = dict(spec)
+    spec["entities"] = [dict(e, glyph="gene") if e["glyph"] == "dna" and e["id"] in expr else e
+                        for e in spec["entities"]]
+    return spec
+
+
 def layout(doc, spec, W):
+    spec = _genes_on_dna(spec)
     ctx = Ctx(doc, spec)
     if spec.get("layout") == "flow" or not spec.get("compartments") and not any(
             G.GLYPHS.get(e["glyph"], G.GLYPHS["protein"]).membrane for e in spec["entities"]):
@@ -72,7 +101,7 @@ def _node_size(ctx, e, k, box_w=None):
         w = max(measure(l, st.font_size) for l in lines) + 12
         return w * s, (len(lines) * st.font_size * 1.2 + 9) * s
     w, h = glyph_size(e["glyph"], k * s)
-    if e["glyph"] == "dna":
+    if e["glyph"] in ("dna", "gene"):
         w *= 1.2
     if e.get("count", 1) > 1:
         w += (e["count"] - 1) * w * .45
@@ -100,7 +129,7 @@ def _draw_entity(ctx, e, n, label_pos="below"):
         label_pos = None
     else:
         gw, gh = glyph_size(e["glyph"], n["k"])
-        if e["glyph"] == "dna":
+        if e["glyph"] in ("dna", "gene"):
             gw *= 1.2
         cnt = e.get("count", 1)
         for i in range(cnt):
@@ -360,30 +389,57 @@ def _cell(ctx, W):
     doc.h = H
 
 
+def _route_box(ctx, n):
+    """The box a connector must leave from: the glyph, with its label when the label sits under it."""
+    box = {"x": n["x"], "y": n["y"], "w": n["w"] + (8 if n["e"].get("highlight") else 0),
+           "h": n["h"] + (8 if n["e"].get("highlight") else 0)}
+    q = _label_rect(ctx, n, n.get("side"))
+    if q and n.get("side") == "below":
+        top, bot = box["y"] - box["h"] / 2, q[3] + 1
+        box["y"], box["h"] = (top + bot) / 2, bot - top
+    return box
+
+
 def _draw_relations(ctx, rels, nodes, back):
     doc = ctx.doc
+    curved = ctx.spec.get("routing") == "curved"
+    drawn = []
+    # the straight ones first: they have the fewest choices
+    rels = sorted(rels, key=lambda r: (r["from"] in nodes and r["to"] in nodes and
+                                       abs(nodes[r["from"]]["x"] - nodes[r["to"]]["x"]) > 4 and
+                                       abs(nodes[r["from"]]["y"] - nodes[r["to"]]["y"]) > 4))
     for r in rels:
         if r["from"] not in nodes or r["to"] not in nodes:
             continue
         a, b = nodes[r["from"]], nodes[r["to"]]
+        head = RELATIONS.get(r["type"], ("solid", "arrow", ""))[1]
+        ra, rb = _label_rect(ctx, a, a.get("side")), _label_rect(ctx, b, b.get("side"))
+        avoid = []
+        for j, n in nodes.items():
+            q = _label_rect(ctx, n, n.get("side"))
+            if j in (r["from"], r["to"]):
+                if q and n.get("side") != "below":
+                    avoid.append(q)
+                continue
+            avoid.append((n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["x"] + n["w"] / 2, n["y"] + n["h"] / 2))
+            if q:
+                avoid.append(q)
+        lbl = ctx.label(r["id"], r.get("label", ""))
+        if not curved:
+            pts = ortho_route(_route_box(ctx, a), _route_box(ctx, b), avoid, head_pad=2.5 if head != "none" else 1.5,
+                              prefer="v" if a["band"] != b["band"] else "h", lines=drawn)
+            drawn.extend(zip(pts, pts[1:]))
+            doc.add("relations", relation(doc, r, a, b, RELATIONS, eid=r["id"], route=("poly", pts), avoid=avoid,
+                                          label=lbl))
+            continue
         bend = ctx.st.curve * (1.6 if (r["from"], r["to"]) in back else 1)
         if abs(a["x"] - b["x"]) < 6:
             bend *= .25
-        head = RELATIONS.get(r["type"], ("solid", "arrow", ""))[1]
         p0 = clip_to_box(a["x"], a["y"], a["w"], a["h"], b["x"], b["y"])
         p1 = clip_to_box(b["x"], b["y"], b["w"], b["h"], a["x"], a["y"], pad=2.5 if head != "none" else 1.5)
-        ra, rb = _label_rect(ctx, a, a.get("side")), _label_rect(ctx, b, b.get("side"))
         ends = ends_clear_of_labels(p0, p1, ra, rb)
-        avoid = [q for q in (ra, rb) if q]
-        for j, n in nodes.items():
-            if j in (r["from"], r["to"]):
-                continue
-            avoid.append((n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["x"] + n["w"] / 2, n["y"] + n["h"] / 2))
-            q = _label_rect(ctx, n, n.get("side"))
-            if q:
-                avoid.append(q)
         doc.add("relations", relation(doc, r, a, b, RELATIONS, bend=bend, eid=r["id"], ends=ends, avoid=avoid,
-                                      label=ctx.label(r["id"], r.get("label", ""))))
+                                      label=lbl))
 
 
 def _key(ctx, rels, H, W):
@@ -406,6 +462,7 @@ def _flow(ctx, W):
     rels = [r for r in spec["relations"] if not ctx.hidden(r["id"])]
     rank, back = _ranks(ents, rels)
     down = spec.get("direction") == "down"
+    curved = spec.get("routing") == "curved"
     R = max(rank.values(), default=0) + 1
     box_w = 96 * k
     for _ in range(6):       # shrink text boxes and glyphs until the columns fit the page
@@ -474,11 +531,12 @@ def _flow(ctx, W):
             pos = pack_1d(desired, [size[i] for i in col], 12 * k, lo, hi)
             for i, p in zip(col, pos):
                 cross[i] = p
+    lh_max = max((n["lh"] for n in nodes.values()), default=0)
     for i, n in nodes.items():
         if down:
             x, y = cross[i], main[i] - n["lh"] / 2
-        else:
-            x, y = main[i], cross[i] - n["lh"] / 2
+        else:       # glyph centres on one line when their columns line up, whatever the height of each label
+            x, y = main[i], cross[i] - lh_max / 2
         n["x"], n["y"] = ctx.at(i, x, y)
     # feedback (a relation back along the flow): a loop out above or below the row, clear of what lies between
     loops = {}
@@ -549,16 +607,6 @@ def _flow(ctx, W):
             continue
         a, b = nodes[r["from"]], nodes[r["to"]]
         fwd = (r["from"], r["to"]) not in back and rank[r["to"]] > rank[r["from"]]
-        if fwd and not down:
-            p0, p1 = (a["x"] + a["w"] / 2 + 2, a["y"]), (b["x"] - b["w"] / 2 - 3, b["y"])
-            route = (p0, p1, (1, 0), (1, 0))
-        elif fwd and down:
-            p0, p1 = (a["x"], a["y"] + a["h"] / 2 + a["lh"] + 1), (b["x"], b["y"] - b["h"] / 2 - 3)
-            route = (p0, p1, (0, 1), (0, 1))
-        elif r["id"] in loops:
-            route = ("arc", *loops[r["id"]])
-        else:
-            route = None
         avoid = []
         for j, n in nodes.items():
             lab = (n["x"] - n["lw"] / 2, n["y"] + n["h"] / 2 + 1, n["x"] + n["lw"] / 2, n["y"] + n["h"] / 2 + n["lh"])
@@ -566,6 +614,27 @@ def _flow(ctx, W):
                 avoid.append(lab)
             if j not in (r["from"], r["to"]):
                 avoid.append((n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["x"] + n["w"] / 2, n["y"] + n["h"] / 2))
+        head = RELATIONS.get(r["type"], ("solid", "arrow", ""))[1]
+        hp = 3 if head != "none" else 1.5
+        if fwd and not down:
+            p0, p1 = (a["x"] + a["w"] / 2 + 2, a["y"]), (b["x"] - b["w"] / 2 - hp, b["y"])
+            lo, hi = max(a["y"], b["y"]) - min(a["h"], b["h"]) / 2 + 2, min(a["y"], b["y"]) + min(a["h"], b["h"]) / 2 - 2
+            if lo <= hi:      # their glyphs overlap in height: one straight line, no jog
+                yy = min(max((a["y"] + b["y"]) / 2, lo), hi)
+                p0, p1 = (p0[0], yy), (p1[0], yy)
+            route = ("poly", elbow(p0, p1, "h")) if not curved else (p0, p1, (1, 0), (1, 0))
+        elif fwd and down:
+            p0, p1 = (a["x"], a["y"] + a["h"] / 2 + a["lh"] + 1), (b["x"], b["y"] - b["h"] / 2 - hp)
+            route = ("poly", elbow(p0, p1, "v")) if not curved else (p0, p1, (0, 1), (0, 1))
+        elif r["id"] in loops:
+            p0, p1, depth = loops[r["id"]]
+            route = ("poly", u_route(p0, p1, max(p0[1], p1[1]) + .75 * depth if depth > 0 else
+                                     min(p0[1], p1[1]) + .75 * depth)) if not curved else ("arc", p0, p1, depth)
+        elif not curved:
+            bx = lambda n: {"x": n["x"], "y": n["y"] + n["lh"] / 2, "w": n["w"], "h": n["h"] + n["lh"]}
+            route = ("poly", ortho_route(bx(a), bx(b), avoid, head_pad=hp))
+        else:
+            route = None
         doc.add("relations", relation(doc, r, a, b, RELATIONS, eid=r["id"], route=route, avoid=avoid,
                                       bend=st.curve * (2.2 if route is None else .6),
                                       label=ctx.label(r["id"], r.get("label", ""))))

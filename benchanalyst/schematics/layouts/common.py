@@ -54,7 +54,7 @@ def glyph_size(name, k=1.0):
     return g.w * k, g.h * k
 
 
-GENE_GLYPHS = {"dna", "chromosome", "nucleosome", "plasmid", "mrna", "rna"}
+GENE_GLYPHS = {"gene", "dna", "chromosome", "nucleosome", "plasmid", "mrna", "rna"}
 
 
 def is_gene_label(glyph):
@@ -162,6 +162,31 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
     if r.get("color"):
         col = S.resolve_color(r["color"], st, "activate")
     dash = st.dash if (line == "dashed" or r.get("hypothesis")) else None
+    if route is not None and route[0] == "poly":       # right angles with rounded corners
+        pts = route[1]
+        m = "" if head == "none" else f' marker-end="{doc.marker(head, col)}"'
+        out = [f'<path d="{poly_path(pts, max(2.5, st.radius))}" {doc.line_paint(col, st.line, dash)}{m}/>']
+        (mx, my), horiz = longest_run(pts)
+        if r.get("hypothesis"):
+            out.append(G.draw(doc, "question", mx, my, 8, 8, color=st.color("accent")))
+        lbl = label if label is not None else r.get("label")
+        if lbl:
+            gap = 8 if r.get("hypothesis") else 3.5
+            tw, th = measure(lbl, st.small_size), st.small_size * 1.2
+            if horiz:
+                spots = [((mx, my - gap - th * .15, "middle"), (mx - tw / 2, my - gap - th, mx + tw / 2, my - gap)),
+                         ((mx, my + gap + th * .55, "middle"), (mx - tw / 2, my + gap, mx + tw / 2, my + gap + th))]
+            else:
+                spots = [((mx + gap, my, "start"), (mx + gap, my - th / 2, mx + gap + tw, my + th / 2)),
+                         ((mx - gap, my, "end"), (mx - gap - tw, my - th / 2, mx - gap, my + th / 2))]
+            if avoid:
+                spots.sort(key=lambda sp: sum(_overlap(sp[1], q) for q in avoid))
+            (lx, ly, anc), _ = spots[0]
+            out.append(doc.text(lx, ly, lbl, size=st.small_size, anchor=anc, color=st.muted, italic=True,
+                                cls="sc-rel-label"))
+        ida = f' id="{esc(eid)}"' if eid else ""
+        return (f'<g{ida} class="sc-el sc-relation" data-kind="relation" data-type="{r["type"]}" '
+                f'data-from="{esc(r.get("from", ""))}" data-to="{esc(r.get("to", ""))}">{"".join(out)}</g>')
     arc = None
     d0 = d1 = None
     if route is not None and route[0] == "arc":
@@ -211,6 +236,239 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
     ida = f' id="{esc(eid)}"' if eid else ""
     return (f'<g{ida} class="sc-el sc-relation" data-kind="relation" data-type="{r["type"]}" '
             f'data-from="{esc(r.get("from", ""))}" data-to="{esc(r.get("to", ""))}">{"".join(out)}</g>')
+
+
+# ------------------------------------------------------------------ orthogonal routing
+# What 119 figures from Cell, Nature, Science and their sister journals do (docs/SCHEMATICS-DESIGN-STUDY.md):
+# connectors run straight or at right angles with small rounded corners; a split is a spine with branches (a bus or
+# bracket), never a fan of S-curves; curves are kept for loops and feedback.
+def _clean(pts, eps=.01):
+    out = []
+    for p in pts:
+        if out and math.dist(out[-1], p) < eps:
+            continue
+        out.append(p)
+    i = 1
+    while i < len(out) - 1:            # drop points in the middle of a straight run
+        (ax, ay), (bx, by), (cx, cy) = out[i - 1], out[i], out[i + 1]
+        if abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) < eps:
+            out.pop(i)
+        else:
+            i += 1
+    return out
+
+
+def poly_path(pts, r=3.0):
+    """An SVG path through pts with every corner rounded by r (less where a run is short)."""
+    pts = _clean(pts)
+    if not pts:
+        return ""
+    d = [f"M{f(pts[0][0])},{f(pts[0][1])}"]
+    for i in range(1, len(pts) - 1):
+        a, b, c = pts[i - 1], pts[i], pts[i + 1]
+        la, lc = math.dist(a, b), math.dist(b, c)
+        rr = min(r, la / 2, lc / 2)
+        if rr < .3:
+            d.append(f"L{f(b[0])},{f(b[1])}")
+            continue
+        pin = (b[0] + (a[0] - b[0]) / la * rr, b[1] + (a[1] - b[1]) / la * rr)
+        pout = (b[0] + (c[0] - b[0]) / lc * rr, b[1] + (c[1] - b[1]) / lc * rr)
+        d.append(f"L{f(pin[0])},{f(pin[1])} Q{f(b[0])},{f(b[1])} {f(pout[0])},{f(pout[1])}")
+    d.append(f"L{f(pts[-1][0])},{f(pts[-1][1])}")
+    return " ".join(d)
+
+
+def poly_at(pts, t):
+    """The point a fraction t along a polyline, and whether that run is horizontal."""
+    pts = _clean(pts)
+    segs = [(a, b, math.dist(a, b)) for a, b in zip(pts, pts[1:])]
+    total = sum(s[2] for s in segs) or 1
+    want = total * t
+    for a, b, L in segs:
+        if want <= L or (a, b, L) == segs[-1]:
+            u = want / L if L else 0
+            return (a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u), abs(b[1] - a[1]) <= abs(b[0] - a[0])
+        want -= L
+    return pts[-1], True
+
+
+def longest_run(pts):
+    """The middle of a polyline's longest run, and whether it is horizontal (for a connector's label)."""
+    pts = _clean(pts)
+    a, b = max(zip(pts, pts[1:]), key=lambda s: math.dist(*s))
+    return ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), abs(b[1] - a[1]) <= abs(b[0] - a[0])
+
+
+def elbow(p0, p1, first="h", at=None):
+    """Right-angled points from p0 to p1. first="h": across to x=at (default halfway), down/up, across;
+    first="v": down to y=at, across, down. Straight when p0 and p1 line up."""
+    (x0, y0), (x1, y1) = p0, p1
+    if first == "h":
+        if abs(y1 - y0) < .5:
+            return [p0, (x1, y0)]
+        m = (x0 + x1) / 2 if at is None else at
+        return [p0, (m, y0), (m, y1), p1]
+    if abs(x1 - x0) < .5:
+        return [p0, (x0, y1)]
+    m = (y0 + y1) / 2 if at is None else at
+    return [p0, (x0, m), (x1, m), p1]
+
+
+def _poly_cost(pts, avoid, pad=1.5):
+    """How badly a right-angled route runs through other elements: crossings weighted by length inside."""
+    c = 0.0
+    for p, q in zip(pts, pts[1:]):
+        L = math.dist(p, q)
+        if L < .1:
+            continue
+        for r in avoid:
+            hit = seg_rect(p, q, (r[0] - pad, r[1] - pad, r[2] + pad, r[3] + pad))
+            if hit:
+                c += 1 + (hit[1] - hit[0]) * L / 10
+    return c
+
+
+def _lines_cost(pts, lines, pad=2.0):
+    """How much a route runs along or across routes already drawn: a crossing costs a little, running on top of
+    one costs by the length shared."""
+    c = 0.0
+    for p, q in zip(pts, pts[1:]):
+        L = math.dist(p, q)
+        if L < .1:
+            continue
+        for u, v in lines:
+            r = (min(u[0], v[0]) - pad, min(u[1], v[1]) - pad, max(u[0], v[0]) + pad, max(u[1], v[1]) + pad)
+            hit = seg_rect(p, q, r)
+            if hit:
+                c += .5 + (hit[1] - hit[0]) * L / 5
+    return c
+
+
+def ortho_route(a, b, avoid=(), head_pad=2.5, lane=None, prefer=None, lines=()):
+    """Right-angled points from box a to box b (each {x, y, w, h}, centred): straight when they share a column
+    or a row, else the one of V-H-V, H-V-H, V-H and H-V that crosses least of avoid (rects x0, y0, x1, y1) and of
+    lines (routes already drawn, [(p, q)] segments), leaving and entering at the middle of a side or a little off
+    it, with fewer corners and a shorter run breaking ties. lane: the y of a V-H-V's horizontal run, else halfway.
+    prefer: "v" or "h" to favour leaving a vertically or sideways. Returns the points."""
+    ax0, ax1, ay0, ay1 = a["x"] - a["w"] / 2, a["x"] + a["w"] / 2, a["y"] - a["h"] / 2, a["y"] + a["h"] / 2
+    bx0, bx1, by0, by1 = b["x"] - b["w"] / 2, b["x"] + b["w"] / 2, b["y"] - b["h"] / 2, b["y"] + b["h"] / 2
+    s0, s1 = 1.5, head_pad
+    cands = []
+    down = b["y"] > a["y"]
+    right = b["x"] > a["x"]
+    offs = (0, -.22, .22)
+    # a shared column: straight down or up
+    lo, hi = max(ax0, bx0) + 3, min(ax1, bx1) - 3
+    if lo <= hi and (by0 > ay1 or ay0 > by1):
+        for x in sorted({min(max((a["x"] + b["x"]) / 2, lo), hi), lo, hi}, key=lambda x: abs(x - (lo + hi) / 2)):
+            cands.append(([(x, ay1 + s0), (x, by0 - s1)] if down else [(x, ay0 - s0), (x, by1 + s1)], 0,
+                          .25 * (abs(x - (lo + hi) / 2) > .5)))
+    lo, hi = max(ay0, by0) + 2, min(ay1, by1) - 2
+    if lo <= hi and (bx0 > ax1 or ax0 > bx1):
+        y = min(max((a["y"] + b["y"]) / 2, lo), hi)
+        cands.append(([(ax1 + s0, y), (bx0 - s1, y)] if right else [(ax0 - s0, y), (bx1 + s1, y)], 0, 0))
+    for oa in offs:
+        for ob in offs:
+            off = .15 * ((oa != 0) + (ob != 0))
+            xa, xb = a["x"] + oa * a["w"], b["x"] + ob * b["w"]
+            ya, yb = a["y"] + oa * a["h"], b["y"] + ob * b["h"]
+            if by0 > ay1 + 4 or ay0 > by1 + 4:                   # V-H-V through the gap between them
+                p0 = (xa, ay1 + s0) if down else (xa, ay0 - s0)
+                p1 = (xb, by0 - s1) if down else (xb, by1 + s1)
+                for m in ([lane] if lane is not None else [(p0[1] + p1[1]) / 2, p0[1] + (p1[1] - p0[1]) * .3,
+                                                           p0[1] + (p1[1] - p0[1]) * .7]):
+                    cands.append(([p0, (p0[0], m), (p1[0], m), p1], 2, off))
+            if bx0 > ax1 + 4 or ax0 > bx1 + 4:                   # H-V-H through the gap between them
+                p0 = (ax1 + s0, ya) if right else (ax0 - s0, ya)
+                p1 = (bx0 - s1, yb) if right else (bx1 + s1, yb)
+                for m in ((p0[0] + p1[0]) / 2, p0[0] + (p1[0] - p0[0]) * .3, p0[0] + (p1[0] - p0[0]) * .7):
+                    cands.append(([p0, (m, p0[1]), (m, p1[1]), p1], 2, off))
+            # L shapes: down (or up) out of a and into b's side; or out of a's side and down into b
+            if (bx0 > xa + 2 or bx1 < xa - 2) and (yb > ay1 + 4 or yb < ay0 - 4):
+                p0 = (xa, ay1 + s0) if yb > a["y"] else (xa, ay0 - s0)
+                p1 = (bx0 - s1, yb) if bx0 > xa else (bx1 + s1, yb)
+                cands.append(([p0, (p0[0], p1[1]), p1], 1, off))
+            if (by0 > ya + 2 or by1 < ya - 2) and (xb > ax1 + 4 or xb < ax0 - 4):
+                p0 = (ax1 + s0, ya) if xb > a["x"] else (ax0 - s0, ya)
+                p1 = (xb, by0 - s1) if by0 > ya else (xb, by1 + s1)
+                cands.append(([p0, (p1[0], p0[1]), p1], 1, off))
+    if not cands:                                            # overlapping boxes: a short straight stub
+        return [(a["x"], a["y"]), (b["x"], b["y"])]
+
+    def score(c):
+        pts, corners, off = c
+        first_v = abs(pts[1][0] - pts[0][0]) < .5
+        bias = 0 if prefer is None or (prefer == "v") == first_v else .4
+        length = sum(math.dist(p, q) for p, q in zip(pts, pts[1:]))
+        return _poly_cost(pts, avoid) * 3 + _lines_cost(pts, lines) * 2 + corners * .45 + bias + off + length / 400
+    return min(cands, key=score)[0]
+
+
+def u_route(p0, p1, level, head_pad=0.0):
+    """A U from p0 out to the horizontal line y=level and back to p1 (feedback under or over a row)."""
+    return [p0, (p0[0], level), (p1[0], level), (p1[0], p1[1] + (head_pad if level > p1[1] else -head_pad))]
+
+
+def bus(doc, src, dsts, spine, color=None, w=None, head=None, axis="h", dash=None, r=2.5):
+    """One source to many targets (or, with src a list and dsts one point, many to one) along a spine:
+    axis "h": the source runs across to x=spine, a vertical spine joins the targets' rows, and a branch runs
+    across into each target. Returns svg."""
+    st = doc.style
+    col = color or st.muted
+    w = w if w is not None else st.line
+    m = f' marker-end="{doc.marker(head, col)}"' if head else ""
+    paint = doc.line_paint(col, w, dash)
+    out = []
+    fan_in = isinstance(src, list)
+    many = src if fan_in else dsts
+    one = dsts if fan_in else src
+    if axis == "h":
+        ys = [p[1] for p in many] + [one[1]]
+        out.append(f'<path d="M{f(spine)},{f(min(ys))} L{f(spine)},{f(max(ys))}" {paint}/>')
+        if fan_in:
+            for p in many:
+                out.append(f'<path d="M{f(p[0])},{f(p[1])} L{f(spine)},{f(p[1])}" {paint}/>')
+            out.append(f'<path d="M{f(spine)},{f(one[1])} L{f(one[0])},{f(one[1])}" {paint}{m}/>')
+        else:
+            out.append(f'<path d="M{f(one[0])},{f(one[1])} L{f(spine)},{f(one[1])}" {paint}/>')
+            for p in many:
+                out.append(f'<path d="M{f(spine)},{f(p[1])} L{f(p[0])},{f(p[1])}" {paint}{m}/>')
+    else:
+        xs = [p[0] for p in many] + [one[0]]
+        out.append(f'<path d="M{f(min(xs))},{f(spine)} L{f(max(xs))},{f(spine)}" {paint}/>')
+        if fan_in:
+            for p in many:
+                out.append(f'<path d="M{f(p[0])},{f(p[1])} L{f(p[0])},{f(spine)}" {paint}/>')
+            out.append(f'<path d="M{f(one[0])},{f(spine)} L{f(one[0])},{f(one[1])}" {paint}{m}/>')
+        else:
+            out.append(f'<path d="M{f(one[0])},{f(one[1])} L{f(one[0])},{f(spine)}" {paint}/>')
+            for p in many:
+                out.append(f'<path d="M{f(p[0])},{f(spine)} L{f(p[0])},{f(p[1])}" {paint}{m}/>')
+    del r
+    return "".join(out)
+
+
+def bracket(doc, x, y0, y1, side="left", tick=4.0, color=None, w=None):
+    """A square bracket from y0 to y1 at x, its ticks pointing right (side="left") or left. Returns svg."""
+    st = doc.style
+    s = 1 if side == "left" else -1
+    return (f'<path d="M{f(x + s * tick)},{f(y0)} L{f(x)},{f(y0)} L{f(x)},{f(y1)} L{f(x + s * tick)},{f(y1)}" '
+            f'{doc.line_paint(color or st.muted, w if w is not None else st.line)}/>')
+
+
+def hbracket(doc, x0, x1, y, below=True, tick=3.0, color=None, w=None):
+    """A bracket under (below=True) or over a span x0..x1, its ticks pointing at the span. Returns svg."""
+    st = doc.style
+    s = -1 if below else 1
+    return (f'<path d="M{f(x0)},{f(y + s * tick)} L{f(x0)},{f(y)} L{f(x1)},{f(y)} L{f(x1)},{f(y + s * tick)}" '
+            f'{doc.line_paint(color or st.muted, w if w is not None else max(.5, st.line * .8))}/>')
+
+
+def fit_glyph(name, box):
+    """A glyph's (w, h) scaled to fit a square box, keeping its proportions: icons in one row share one size."""
+    g = G.find(name) or G.GLYPHS["protein"]
+    s = box / max(g.w, g.h)
+    return g.w * s, g.h * s
 
 
 def legend(doc, items, x, y, max_w):

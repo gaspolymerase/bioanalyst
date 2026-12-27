@@ -36,13 +36,13 @@ def render(spec, style=None, *, check=True):
         elif kind == "sequence":
             from .layouts import sequence as L
         else:
-            from .layouts import cover as L
+            from .layouts import concept as L
         L.layout(doc, clean, W)
     except Exception as e:   # a layout bug must not take the editor down: say so on the page
         problems.append({"path": kind, "message": f"the layout failed: {type(e).__name__}: {e}",
                          "fix": "simplify the spec, or report this"})
         doc.add("error", doc.text(W / 2, H0 / 2, f"Layout failed: {e}", color=st.color("inhibit")))
-    if h_mm and kind != "cover":
+    if h_mm:
         doc.h = max(doc.h, h_mm * PT_PER_MM) if clean.get("size", {}).get("h_mm") else doc.h
     if clean.get("show_title") and clean.get("title"):
         doc.add("title", f'<g id="title" class="sc-el sc-title" data-kind="title">'

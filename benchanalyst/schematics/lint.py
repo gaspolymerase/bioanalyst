@@ -68,12 +68,12 @@ def check(doc, spec, w_mm, h_mm):
     sizes = [t[5] for t in doc.texts]
     if sizes:
         lo, hi = min(sizes), max(sizes)
-        out.append({"id": "text_size", "level": "fail" if lo < MIN_PT else ("warn" if hi > MAX_PT + 3 and spec["kind"] != "cover" else "ok"),
+        out.append({"id": "text_size", "level": "fail" if lo < MIN_PT else ("warn" if hi > MAX_PT + 3 else "ok"),
                     "text": f"Text {lo:g}-{hi:g} pt at print size (journals ask for 5-7 pt; 5 pt at least)"})
     lw = [st.line, st.stroke] if st.stroke > 0 else [st.line]
     out.append({"id": "line_weight", "level": "fail" if min(lw) < MIN_LINE else "ok",
                 "text": f"Thinnest line {min(lw):g} pt (at least {MIN_LINE} pt prints)"})
-    if spec["kind"] != "cover" and h_mm > MAX_H_MM:
+    if h_mm > MAX_H_MM:
         out.append({"id": "height", "level": "warn",
                     "text": f"{h_mm:.0f} mm tall: more than a journal page ({MAX_H_MM} mm); split it into panels"})
     used = _used_colors(spec, st)
@@ -104,9 +104,10 @@ def check(doc, spec, w_mm, h_mm):
             out.append({"id": "density", "level": "warn", "text": f"{n} entities: a working model reads best with 5-15"})
         if any(r.get("hypothesis") for r in spec.get("relations", [])):
             out.append({"id": "hypothesis", "level": "ok", "text": "Hypothesised steps are dashed and keyed"})
-    if spec["kind"] == "cover":
-        out.append({"id": "cover_text", "level": "ok",
-                    "text": "No text on the art: the journal sets the masthead and cover lines in the kept-clear zones"})
+    if spec["kind"] == "concept":
+        n = len(spec.get("stages", []))
+        if n > 7:
+            out.append({"id": "density", "level": "warn", "text": f"{n} stages: a concept reads best with 3-6"})
     return out
 
 
@@ -120,7 +121,7 @@ def _used_colors(spec, st):
     elif spec["kind"] == "sequence":
         for t in spec.get("tracks", []):
             for p in t.get("parts", []):
-                g = G.find(p["type"])
+                g = G.find(p.get("type") or "")
                 cols.add(S.resolve_color(p.get("color"), st, g.role if g else "neutral"))
             for d in t.get("domains", []):
                 if d.get("color"):

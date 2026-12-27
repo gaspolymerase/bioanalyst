@@ -130,6 +130,7 @@ class Doc:
         self.boxes = {}                      # element id -> {x, y, w, h, kind, label}
         self.texts = []                      # (id, x, y, w, h, size) for overlap and size checks
         self.moved = set()                   # ids whose hand moves the layout applied itself
+        self.flat = False                    # True: gradients drawn as flat colour (maps, where shading reads as noise)
         self._n = 0
 
     # layers ---------------------------------------------------------------
@@ -186,6 +187,8 @@ class Doc:
         """fill/stroke attributes for a shape of this colour in the style's fill mode."""
         st = self.style
         mode = st.fill
+        if mode == "gradient" and self.flat:
+            mode = "flat"
         if mode == "none":
             fill = "none" if fill_alpha is None else st.bg
         elif mode == "gradient":

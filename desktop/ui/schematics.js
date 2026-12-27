@@ -1,5 +1,5 @@
 // Schematics (benchanalyst/schematics/, web_schematics.py): experiment designs, gene and protein maps, working models
-// and journal covers, drawn from a spec (the figure's logic) by the server's layouts, in a style the scientist picks.
+// and concept figures, drawn from a spec (the figure's logic) by the server's layouts, in a style the scientist picks.
 //
 // #/schematics            start from a template, describe it to the lab's model, rebuild from an example figure, or
 //                         open a saved one (or an SVG exported from here: its spec travels inside)
@@ -15,8 +15,8 @@ const BA = () => window.BA;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const enc = encodeURIComponent;
 const $ = (s, r = document) => r.querySelector(s);
-const KIND_NAME = { experiment: 'Experiment design', sequence: 'Gene, protein and construct maps', model: 'Working models', cover: 'Journal covers' };
-const KIND_SHORT = { experiment: 'Experiment', sequence: 'Sequence map', model: 'Working model', cover: 'Cover' };
+const KIND_NAME = { experiment: 'Experiment design', sequence: 'Gene, protein and construct maps', model: 'Working models', concept: 'Concepts and graphical abstracts' };
+const KIND_SHORT = { experiment: 'Experiment', sequence: 'Sequence map', model: 'Working model', concept: 'Concept' };
 const STATES = [['phospho', 'P'], ['ubiquitin', 'Ub'], ['acetyl', 'Ac'], ['methyl', 'Me']];
 const PT_PER_MM = 72 / 25.4;
 
@@ -37,7 +37,7 @@ function clone(o) { return JSON.parse(JSON.stringify(o)); }
 export async function renderSchematicsList() {
   const { main, api } = BA();
   main().innerHTML = `<div class="page sch-page"><div class="page-head"><h1>Schematics</h1></div>
-    <div class="page-meta">Experiment designs, gene and protein maps, working models and journal covers. Each is drawn from its logic (what is in it and how the parts relate), so it restyles in one click and every element stays editable, here and in Illustrator, Inkscape or Figma.</div>
+    <div class="page-meta">Experiment designs, gene and protein maps, working models, and concept figures (claims, graphical abstracts, study overviews). Each is drawn from its logic (what is in it and how the parts relate), so it restyles in one click and every element stays editable, here and in Illustrator, Inkscape or Figma.</div>
     <div class="sch-start">
       <section class="sch-card sch-describe"><h3>${icon('message-square', 16)} Describe it</h3>
         <textarea id="sch-desc" rows="4" placeholder="e.g. C57BL/6 mice, vehicle or drug X daily from day 7 to 21 after MC38 tumour injection; harvest on day 21 for flow cytometry and scRNA-seq"></textarea>
@@ -66,7 +66,7 @@ export async function renderSchematicsList() {
   for (const t of sys.templates) (by[t.kind] = by[t.kind] || []).push(t);
   $('#sch-templates').innerHTML = Object.keys(KIND_NAME).filter((k) => by[k]).map((k) => `<h2 class="sch-h">${esc(KIND_NAME[k])}</h2>
     <div class="sch-grid">${by[k].map((t) => `<button class="sch-tile" data-template="${esc(t.id)}">
-      <span class="sch-thumb ${k === 'cover' ? 'tall' : ''}" data-thumb-template="${esc(t.id)}"></span><b>${esc(t.name)}</b><span class="hint">${esc(t.use)}</span></button>`).join('')}</div>`).join('');
+      <span class="sch-thumb" data-thumb-template="${esc(t.id)}"></span><b>${esc(t.name)}</b><span class="hint">${esc(t.use)}</span></button>`).join('')}</div>`).join('');
   loadThumbs();
 }
 
@@ -410,8 +410,11 @@ function addGlyph(name, pt) {
     const comp = Object.entries(E.res.boxes).filter(([, b]) => b.kind === 'compartment' && pt.y >= b.y && pt.y <= b.y + b.h)
       .sort((a, b) => a[1].h - b[1].h)[0];
     E.spec.entities.push({ id, label, glyph: name, in: comp ? comp[0] : null });
-  } else if (E.spec.kind === 'cover') {
-    (E.spec.motifs = E.spec.motifs || []).push({ glyph: name, count: 12 });
+  } else if (E.spec.kind === 'concept') {
+    const stages = (E.spec.stages = E.spec.stages || []);
+    const last = stages[stages.length - 1];
+    stages.push({ id, title: label, glyphs: [name], caption: '', items: [] });
+    if (last) (E.spec.links = E.spec.links || []).push({ from: last.id, to: id, label: '', type: 'activates' });
   } else {
     (E.spec.extras = E.spec.extras || []).push({ id, glyph: name, label: '', x: +(pt.x / PT_PER_MM).toFixed(1), y: +(pt.y / PT_PER_MM).toFixed(1) });
   }
@@ -556,8 +559,8 @@ function renderTab() {
   });
 }
 
-const FIELD_ORDER = ['label', 'glyph', 'type', 'in', 'color', 'detail', 'n', 't', 't_end', 'start', 'end', 'at', 'length', 'kind', 'strand', 'count', 'scale', 'state', 'knockout', 'highlight', 'hypothesis', 'split'];
-const FIELD_NAME = { label: 'Label', glyph: 'Element', type: 'Type', in: 'Compartment', color: 'Colour', detail: 'Detail', n: 'n', t: 'Time', t_end: 'Until', start: 'Start', end: 'End', at: 'Position', length: 'Length', kind: 'Kind', strand: 'Strand', count: 'Copies', scale: 'Size', knockout: 'Knocked out', highlight: 'Highlight', hypothesis: 'Hypothesised (dashed)', split: 'Split' };
+const FIELD_ORDER = ['label', 'title', 'caption', 'glyph', 'type', 'in', 'color', 'detail', 'n', 't', 't_end', 'start', 'end', 'at', 'length', 'kind', 'strand', 'count', 'scale', 'state', 'knockout', 'highlight', 'hypothesis', 'arrow'];
+const FIELD_NAME = { label: 'Label', title: 'Title', caption: 'Caption', glyph: 'Element', type: 'Type', in: 'Compartment', color: 'Colour', detail: 'Detail', n: 'n', t: 'Time', t_end: 'Until', start: 'Start', end: 'End', at: 'Position', length: 'Length', kind: 'Kind', strand: 'Strand', count: 'Copies', scale: 'Size', knockout: 'Knocked out', highlight: 'Highlight', hypothesis: 'Hypothesised (dashed)', arrow: 'Arrow label' };
 
 function fieldHtml(k, v, obj) {
   const name = FIELD_NAME[k] || k;
@@ -657,7 +660,7 @@ async function loadStyleThumbs() {
 function tabDescribe() {
   const d = E.lastDraft;
   return `<p class="hint">Say what to change, in words: the lab's model edits the spec, the layout redraws it, your moves and styles stay.</p>
-    <textarea id="sch-change" rows="5" placeholder="${E.spec.kind === 'model' ? 'e.g. add SOCS3 protein in the cytoplasm inhibiting JAK1; mark STAT3 dimerisation as hypothesised' : E.spec.kind === 'experiment' ? 'e.g. add a third group with drug X plus anti-PD-1, and a blood draw on day 14' : E.spec.kind === 'sequence' ? 'e.g. add an NLS at residues 305-322 and the R248Q mutation' : 'e.g. make it lighter and add more DNA in the background'}"></textarea>
+    <textarea id="sch-change" rows="5" placeholder="${E.spec.kind === 'model' ? 'e.g. add SOCS3 protein in the cytoplasm inhibiting JAK1; mark STAT3 dimerisation as hypothesised' : E.spec.kind === 'experiment' ? 'e.g. add a third group with drug X plus anti-PD-1, and a blood draw on day 14' : E.spec.kind === 'sequence' ? 'e.g. add an NLS at residues 305-322 and the R248Q mutation' : 'e.g. add a validation stage after integration, and frame the first three stages as Discovery'}"></textarea>
     <div class="sch-row"><span class="grow"></span><button class="btn primary" data-act="describe">Change it</button></div>
     ${d ? `<div class="sch-sub">Last change</div><p class="hint">${d.attempts} attempt${d.attempts > 1 ? 's' : ''}${d.notes.length ? ' · ' + d.notes.map(esc).join(' · ') : ''}</p>${d.problems.map((p) => `<div class="callout">${esc(p.message)}</div>`).join('')}` : ''}`;
 }

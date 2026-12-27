@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-Schematics: experiment designs, gene and protein maps, working models and journal covers, drawn from their logic.
+Schematics: experiment designs, gene and protein maps, working models and concept figures, drawn from their logic
+and from how the journals draw them.
 
 - **A figure is a spec, not a drawing.** You (or any model) say what is in it and how the parts relate. Layout engines
   place everything, so the figure restyles in one click and every element stays a named, editable SVG group with real
@@ -16,6 +17,20 @@ Schematics: experiment designs, gene and protein maps, working models and journa
   height.
 - **Describe it.** The model writes or changes the spec from a sentence. Its reply is repaired and checked, and sent
   back once with the problems listed, so small local models work.
+- **Drawn by the journals' rules.** The layouts follow a study of 119 schematic figures from 95 Cell, Nature,
+  Science-family papers (`docs/SCHEMATICS-DESIGN-STUDY.md`, each rule cited by PMCID):
+  - connectors run straight or at right angles; splits run along a spine; curves are kept for feedback, or on
+    request;
+  - construct labels are centred in their boxes, every part is one height on one baseline, and maps are flat;
+  - fusion constructs are drawn as abutting boxes;
+  - gene maps carry numbered exons, loxP/FRT triangles, mutations and region brackets;
+  - protein maps carry boundary numbers;
+  - receptors, GPCRs, G proteins, channels and transporters are redrawn domain by domain; a target gene sits on
+    its DNA line;
+  - experiment timelines have periods in lanes, axis breaks, sampling-dot rows and bracketed readouts.
+- **Concept figures** replace the plain concept flow: stage cards with header, icon and caption, boxed labels on
+  the arrows, phases in dashed frames and a take-home line.
+- **Journal covers were removed.** Generated motif art was not good enough to use.
 - **Reading an example's content with a vision model (Qwen4) is built but switched off** until its server is set up
   (`BIOANALYST_SCHEMATIC_VISION=1`).
 

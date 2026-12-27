@@ -132,9 +132,7 @@ def analyze(image_bytes):
     except Exception:   # noqa: BLE001
         grid = None
     aspect = round(H / W, 3)
-    if aspect > 1.15 and density > .5:
-        kind = "cover"
-    elif aspect < .42:
+    if aspect < .42:
         kind = "experiment" if len(palette) >= 2 else "sequence"
     else:
         kind = "model"

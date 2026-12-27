@@ -3,9 +3,17 @@
 Schematics draws four kinds of scientific figure from their logic:
 
 - **Experiment designs**: subjects, groups, a timeline or numbered steps, and readouts.
-- **Gene, protein and construct maps**: SBOL Visual parts, exons, domains, sites and residues.
-- **Working models**: compartments, entities and typed relations, or a concept flow.
-- **Journal covers**: a hero, depth-of-field motifs, a mood, and the masthead zone kept clear.
+- **Gene, protein and construct maps**: SBOL Visual parts on one baseline, fusion constructs as abutting boxes,
+  numbered exons with loxP/FRT sites, guides and mutations, protein domains with boundary numbers and region
+  brackets, and residues.
+- **Working models**: compartments with membrane proteins drawn domain by domain, genes on a DNA line, typed
+  relations at right angles; or a plain flow.
+- **Concept figures**: a claim, a graphical abstract or a study overview as stage cards (header, icon, caption)
+  joined by labelled arrows, with splits along a spine, phases in dashed frames and a take-home line.
+
+Every rule the layouts follow comes from a study of 119 figures in 95 papers from Cell, Nature and Science and
+their sister journals; [SCHEMATICS-DESIGN-STUDY.md](SCHEMATICS-DESIGN-STUDY.md) lists each rule with the papers it
+came from. Journal covers were dropped: generated scatter art could not reach the bar of a commissioned cover.
 
 Open it from the sidebar (**Schematics**), or use it from Python:
 
@@ -19,7 +27,8 @@ open("model.svg", "w").write(r["svg"])
 
 **A figure is a spec, not a drawing.** The spec is a small JSON object that says what is in the figure and how the
 parts relate. It holds no coordinates. Deterministic layout engines place everything: compartment bands, a layered
-graph, a timeline that is linear or "not to scale", tracks with a scale bar, and Poisson-disc depth for covers. So:
+graph with right-angled routing, a timeline that is linear or "not to scale", tracks with a scale bar, and stage
+cards in columns. So:
 
 - **One click restyles everything.** A style is a set of tokens: font, sizes, line weights, fills, outline, shadow,
   arrowheads and curvature, plus a palette keyed by biological role (receptor, kinase, nucleus …).
@@ -40,8 +49,8 @@ graph, a timeline that is linear or "not to scale", tracks with a scale bar, and
 - overlapping labels;
 - height within a page (247 mm).
 
-Page sizes follow journal column widths: Nature 89/120/183 mm, Cell Press 85/174 mm, Science 57/121 mm. Cover and
-graphical-abstract sizes are marked "(confirm)" until checked against the journal's current author guidelines.
+Page sizes follow journal column widths: Nature 89/120/183 mm, Cell Press 85/174 mm, Science 57/121 mm. The
+graphical-abstract size is marked "(confirm)" until checked against the journal's current author guidelines.
 
 ## Styles
 
@@ -51,8 +60,8 @@ graphical-abstract sizes are marked "(confirm)" until checked against the journa
 | `nature` | journal figures | white, flat, Helvetica-like, 0.5 pt lines |
 | `cell` | graphical abstracts | soft tints, rounded shapes, gentle gradients |
 | `line` | line art | ink outlines only: for a journal that prints in black and white, or as a base to colour by hand |
-| `soft3d` | slides, covers | gradients, highlights and soft shadows |
-| `dark` | talks, covers | dark ground, luminous fills |
+| `soft3d` | slides, posters | gradients, highlights and soft shadows |
+| `dark` | talks | dark ground, luminous fills |
 
 The `conjecture` style is *inferred*. It comes from Anthropic's public brand palette (warm off-white `#FAF9F5`, ink
 `#141413`, clay `#D97757`, muted greens and blues) and the restraint of its research figures. The Claude Conjectures
@@ -65,7 +74,10 @@ Lab styles are saved under `<home>/schematic_styles/` and appear next to the bui
 
 No hand-drawn library. Elements are **parametric**: about 130 glyphs drawn in code on a 100 × 100 grid. They cover:
 
-- molecules, membrane proteins, DNA and RNA, modifications;
+- molecules; membrane proteins drawn as the journals draw them (a receptor as Ig domains, one TM helix and kinase
+  lobes; a cytokine receptor with its JAK; a GPCR as seven cylinders; a G protein as three lobes; a channel as
+  half-pills round a pore; a transporter with its cavity), all sharing one transmembrane band; DNA, a gene on its
+  DNA line, a nucleosome, RNA, modifications;
 - cells, organelles, microbes, model organisms, organs;
 - lab equipment and readouts;
 - SBOL Visual genetic parts and symbols.
