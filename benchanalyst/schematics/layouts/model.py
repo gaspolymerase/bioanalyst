@@ -14,8 +14,8 @@ from .. import glyphs as G
 from .. import styles as S
 from ..spec import COMPARTMENTS, RELATIONS
 from ..svg import esc, f, measure, wrap
-from .common import (MARGIN, Ctx, badge_row, glyph_size, is_gene_label, legend, pack_1d, rel_key_items,
-                     relation)
+from .common import (MARGIN, Ctx, badge_row, clip_to_box, ends_clear_of_labels, glyph_size, is_gene_label,
+                     legend, pack_1d, rel_key_items, relation)
 
 OUTSIDE_ROLES = {"ligand", "small_molecule", "drug", "pathogen", "antibody"}
 TEXT_GLYPHS = {"box", "text"}
@@ -131,8 +131,28 @@ def _draw_entity(ctx, e, n, label_pos="below"):
 
 def _label_xy(n, pos, st):
     if pos == "right":
-        return n["x"] + n["w"] / 2 + 3, n.get("label_y", n["y"])
-    return n["x"], n["y"] + n["h"] / 2 + 2
+        ring = 6 if n["e"].get("highlight") else 0       # clear of the highlight ring
+        return n["x"] + n["w"] / 2 + 3 + ring, n.get("label_y", n["y"])
+    return n["x"], n["y"] + n["h"] / 2 + 2 + (3 if n["e"].get("highlight") else 0)
+
+
+def _label_rect(ctx, n, pos):
+    """The box an entity's label takes (x0, y0, x1, y1), as _draw_entity sets it; None without one."""
+    e, st = n["e"], ctx.st
+    lbl = ctx.label(e["id"], e["label"])
+    if not pos or not lbl or e["glyph"] in TEXT_GLYPHS or ctx.hidden(f"lbl-{e['id']}"):
+        return None
+    lx, ly = _label_xy(n, pos, st)
+    o = ctx.o(f"lbl-{e['id']}")
+    lx += o.get("dx", 0) or 0
+    ly += o.get("dy", 0) or 0
+    bold = st.label_weight == "bold"
+    lines = wrap(lbl, 70 if pos == "right" else max(60, n["w"] * 1.8), st.font_size, bold)
+    tw = max(measure(t, st.font_size, bold) for t in lines)
+    th = len(lines) * st.font_size * 1.18
+    if pos == "right":
+        return lx, ly - th / 2, lx + tw, ly + th / 2
+    return lx - tw / 2, ly, lx + tw / 2, ly + th
 
 
 def _label_h(ctx, e, w, pos="below"):
@@ -349,7 +369,20 @@ def _draw_relations(ctx, rels, nodes, back):
         bend = ctx.st.curve * (1.6 if (r["from"], r["to"]) in back else 1)
         if abs(a["x"] - b["x"]) < 6:
             bend *= .25
-        doc.add("relations", relation(doc, r, a, b, RELATIONS, bend=bend, eid=r["id"],
+        head = RELATIONS.get(r["type"], ("solid", "arrow", ""))[1]
+        p0 = clip_to_box(a["x"], a["y"], a["w"], a["h"], b["x"], b["y"])
+        p1 = clip_to_box(b["x"], b["y"], b["w"], b["h"], a["x"], a["y"], pad=2.5 if head != "none" else 1.5)
+        ra, rb = _label_rect(ctx, a, a.get("side")), _label_rect(ctx, b, b.get("side"))
+        ends = ends_clear_of_labels(p0, p1, ra, rb)
+        avoid = [q for q in (ra, rb) if q]
+        for j, n in nodes.items():
+            if j in (r["from"], r["to"]):
+                continue
+            avoid.append((n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["x"] + n["w"] / 2, n["y"] + n["h"] / 2))
+            q = _label_rect(ctx, n, n.get("side"))
+            if q:
+                avoid.append(q)
+        doc.add("relations", relation(doc, r, a, b, RELATIONS, bend=bend, eid=r["id"], ends=ends, avoid=avoid,
                                       label=ctx.label(r["id"], r.get("label", ""))))
 
 
@@ -396,12 +429,22 @@ def _flow(ctx, W):
     if not down:
         colw = [max(nodes[i]["lw"] for i in col) if col else 0 for col in by_rank]
         total = sum(colw)
-        gapx = max(18 * k, (W - 2 * MARGIN - total) / max(R, 1))
-        main, cur = {}, MARGIN + gapx / 2
+        # a gap holds the label of each forward relation across it (from rank r to r + 1)
+        need_gap = [18 * k] * max(R - 1, 0)
+        for rr in rels:
+            a_, b_ = rr["from"], rr["to"]
+            if a_ in rank and b_ in rank and rank[b_] == rank[a_] + 1 and (a_, b_) not in back:
+                lab = ctx.label(rr["id"], rr.get("label", ""))
+                if lab:
+                    edge = (nodes[a_]["lw"] - nodes[a_]["w"]) / 2 + (nodes[b_]["lw"] - nodes[b_]["w"]) / 2
+                    need_gap[rank[a_]] = max(need_gap[rank[a_]], measure(lab, st.small_size) + 14 - edge)
+        spare = W - 2 * MARGIN - total - sum(need_gap)
+        extra = max(0, spare) / max(R, 1)
+        main, cur = {}, MARGIN + extra / 2
         for r, col in enumerate(by_rank):
             for i in col:
                 main[i] = cur + colw[r] / 2
-            cur += colw[r] + gapx
+            cur += colw[r] + (need_gap[r] if r < R - 1 else 0) + extra
         size = {i: nodes[i]["h"] + nodes[i]["lh"] for i in nodes}
     else:
         rowh = [max(nodes[i]["h"] + nodes[i]["lh"] for i in row) if row else 0 for row in by_rank]
@@ -437,7 +480,48 @@ def _flow(ctx, W):
         else:
             x, y = main[i], cross[i] - n["lh"] / 2
         n["x"], n["y"] = ctx.at(i, x, y)
+    # feedback (a relation back along the flow): a loop out above or below the row, clear of what lies between
+    loops = {}
+    if not down:
+        def top_(n):
+            return n["y"] - n["h"] / 2 - (5 if n["e"].get("state") else 0)
+
+        def bot_(n):
+            return n["y"] + n["h"] / 2 + n["lh"]
+        for r in rels:
+            if r["from"] not in nodes or r["to"] not in nodes:
+                continue
+            fwd = (r["from"], r["to"]) not in back and rank[r["to"]] > rank[r["from"]]
+            if fwd:
+                continue
+            a, b = nodes[r["from"]], nodes[r["to"]]
+            xl, xr = sorted((a["x"], b["x"]))
+            between = [n for i, n in nodes.items() if i not in (r["from"], r["to"]) and xl - n["w"] / 2 < n["x"] < xr + n["w"] / 2]
+            row = (a["y"] + b["y"]) / 2
+            above_block = [n for n in between if n["y"] < row - 4]
+            below_block = [n for n in between if n["y"] > row + 4]
+            side = "above" if len(above_block) < len(below_block) else "below"
+            if side == "below":
+                p0 = (a["x"], bot_(a) + 1)
+                p1 = (b["x"], bot_(b) + 3)
+                floor = max([bot_(n) for n in between] + [p0[1], p1[1]])
+                depth = (floor + 12 * k - max(p0[1], p1[1])) / .75
+            else:
+                p0 = (a["x"], top_(a) - 1)
+                p1 = (b["x"], top_(b) - 3)
+                ceil = min([top_(n) for n in between] + [p0[1], p1[1]])
+                depth = -(min(p0[1], p1[1]) - ceil + 12 * k) / .75
+            loops[r["id"]] = [p0, p1, depth]
+        low = min([min(p0[1], p1[1]) + .75 * d for p0, p1, d in loops.values()] + [top])
+        if low < top:                     # loops over the row: move everything down to make room
+            dy = top - low + (st.small_size + 4)
+            for n in nodes.values():
+                n["y"] += dy
+            for lp in loops.values():
+                lp[0] = (lp[0][0], lp[0][1] + dy)
+                lp[1] = (lp[1][0], lp[1][1] + dy)
     ymax = max((n["y"] + n["h"] / 2 + n["lh"] for n in nodes.values()), default=top + 40)
+    ymax = max([ymax] + [max(p0[1], p1[1]) + .75 * d + st.small_size + 6 for p0, p1, d in loops.values() if d > 0])
     H = ymax + MARGIN + 4
 
     # optional groups (entities' "in"): soft hulls behind
@@ -471,9 +555,18 @@ def _flow(ctx, W):
         elif fwd and down:
             p0, p1 = (a["x"], a["y"] + a["h"] / 2 + a["lh"] + 1), (b["x"], b["y"] - b["h"] / 2 - 3)
             route = (p0, p1, (0, 1), (0, 1))
+        elif r["id"] in loops:
+            route = ("arc", *loops[r["id"]])
         else:
             route = None
-        doc.add("relations", relation(doc, r, a, b, RELATIONS, eid=r["id"], route=route,
+        avoid = []
+        for j, n in nodes.items():
+            lab = (n["x"] - n["lw"] / 2, n["y"] + n["h"] / 2 + 1, n["x"] + n["lw"] / 2, n["y"] + n["h"] / 2 + n["lh"])
+            if n["lh"]:
+                avoid.append(lab)
+            if j not in (r["from"], r["to"]):
+                avoid.append((n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["x"] + n["w"] / 2, n["y"] + n["h"] / 2))
+        doc.add("relations", relation(doc, r, a, b, RELATIONS, eid=r["id"], route=route, avoid=avoid,
                                       bend=st.curve * (2.2 if route is None else .6),
                                       label=ctx.label(r["id"], r.get("label", ""))))
     for i, n in nodes.items():

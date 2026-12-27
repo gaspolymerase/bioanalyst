@@ -295,7 +295,10 @@ def _protein(ctx, t, x0, x1, y, k):
         else:
             body = (f'<rect x="{f(xa)}" y="{f(mid - dh / 2)}" width="{f(xb - xa)}" height="{f(dh)}" '
                     f'rx="{f(min(st.radius, dh / 3))}" {doc.paint(col, "linear")}/>')
-        if a is None:
+        if a is None and d.get("style") == "hatched":     # over the hatching: ink with a halo of the pale fill
+            body += doc.text((xa + xb) / 2, mid, lbl, size=st.small_size + .5, color=st.ink, eid=f"lbl-{d['id']}",
+                             halo=S.mix(col, st.bg, .82), weight="bold" if st.key in ("cell", "soft3d") else None)
+        elif a is None:
             txt = S.text_on(col, st) if st.fill != "none" else st.ink
             body += doc.text((xa + xb) / 2, mid, lbl, size=st.small_size + .5, color=txt, eid=f"lbl-{d['id']}",
                              weight="bold" if st.key in ("cell", "soft3d") else None)

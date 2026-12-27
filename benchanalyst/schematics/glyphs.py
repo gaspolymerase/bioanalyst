@@ -523,7 +523,9 @@ def _organoid(p):
     for x, y in k:
         p.circ(x, y, 13)
         p.circ(50 + (x - 50) * 1.02, 50 + (y - 50) * 1.02, 5, p.paint(_c(p, "nucleus")))
-    p.circ(50, 50, 20, f'fill="{p.st.bg}" stroke="{S.darker(p.color, .3)}" stroke-width="{f(p.st.stroke)}"')
+    # the lumen: a pale wash of the cells' colour, not a hole in the page
+    p.circ(50, 50, 20, f'fill="{S.mix(p.color, "#FFFFFF", .4)}" fill-opacity=".55" '
+                       f'stroke="{S.darker(p.color, .3)}" stroke-width="{f(p.st.stroke)}"')
 
 
 # ================================================================== immune cells

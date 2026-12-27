@@ -16,6 +16,7 @@ from .common import Ctx
 
 ROUND_CELLS = {"cell", "t_cell", "b_cell", "nk_cell", "stem_cell", "cancer_cell", "neutrophil", "cell_blob", "yeast",
                "exosome", "vesicle", "organoid"}
+HOLLOW = {"organoid", "vesicle", "exosome"}   # round, but nothing stands on their rim: a lumen or a membrane sac
 SURFACE = {"receptor", "receptor_dimer", "gpcr", "channel", "transporter", "antibody", "glyco", "protein"}
 FOCAL = {"right": (.64, .58), "left": (.36, .58), "center": (.5, .55), "low": (.5, .7)}
 
@@ -25,7 +26,7 @@ def _bg(doc, mood, W, H, fx, fy):
     if mood == "dark":
         c0, c1 = S.mix(st.color("accent_2"), "#05070A", .72), "#05070A"
     elif mood == "warm":
-        c0, c1 = S.mix(st.color("accent"), "#FFF8F0", .82), S.mix(st.color("accent"), "#3A2418", .2)
+        c0, c1 = S.mix(st.color("accent"), "#FFF8F0", .86), S.mix(st.color("accent"), "#3A2418", .55)
     elif mood == "cool":
         c0, c1 = S.mix(st.color("accent_2"), "#F5FAFF", .85), S.mix(st.color("accent_2"), "#0E2236", .35)
     else:
@@ -123,8 +124,12 @@ def layout(doc, spec, W):
                 mx, my = (x + a) / 2 + (b - y) * .15, (y + b) / 2 - (a - x) * .15
                 lines.append(f'<path d="M{f(x)},{f(y)} Q{f(mx)},{f(my)} {f(a)},{f(b)}" fill="none" stroke="{col}" '
                              f'stroke-width="{f(W * .0012)}" stroke-opacity=".45"/>')
-            lines.append(f'<path d="M{f(x)},{f(y)} Q{f((x + hx) / 2)},{f((y + hy) / 2 - H * .03)} {f(hx)},{f(hy)}" '
-                         f'fill="none" stroke="{col}" stroke-width="{f(W * .0009)}" stroke-opacity=".25"/>' if i % 3 == 0 else "")
+            if i % 3 == 0:          # a thread to the hero, ending at its rim (never across a lumen or a face)
+                dd = math.hypot(x - hx, y - hy) or 1
+                rim = .5 * min(hw, hh)
+                ex, ey = hx + (x - hx) / dd * rim, hy + (y - hy) / dd * rim
+                lines.append(f'<path d="M{f(x)},{f(y)} Q{f((x + ex) / 2)},{f((y + ey) / 2 - H * .03)} {f(ex)},{f(ey)}" '
+                             f'fill="none" stroke="{col}" stroke-width="{f(W * .0009)}" stroke-opacity=".25"/>')
         doc.add("connections", f'<g id="connections" class="sc-el" data-kind="connections">{"".join(lines)}</g>')
     doc.add("mid", f'<g id="motifs-mid" class="sc-el sc-motifs" data-kind="motifs" data-depth="mid">{"".join(layers["mid"])}</g>')
     # the hero, with a glow behind
@@ -148,7 +153,7 @@ def layout(doc, spec, W):
             ox, oy = math.cos(a) * hw * .45, math.sin(a) * hh * .45
             s_ = .62
         parts.append(G.draw(doc, hg.name, hx + ox, hy + oy, hw * s_, hh * s_, color=hcol))
-        if hg.name in ROUND_CELLS and hero.get("decorate", True):
+        if hg.name in ROUND_CELLS and hg.name not in HOLLOW and hero.get("decorate", True):
             # surface molecules around the rim, pointing outward: what makes a cell read as a cover subject
             sg = next((G.find(m["glyph"]) for m in motifs if m["glyph"] in SURFACE), None) or G.GLYPHS["receptor"]
             nrim = 22

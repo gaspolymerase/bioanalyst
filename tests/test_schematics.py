@@ -320,3 +320,33 @@ def test_web_vision_reads_an_example_once_switched_on(web, monkeypatch):
     assert [e["id"] for e in r["spec"]["entities"]] == ["a", "b"] and r["problems"] == []
     parts = m.sent[0][1]["content"]
     assert any(p.get("type") == "image_url" and p["image_url"]["url"].startswith("data:image/") for p in parts)
+
+
+# ------------------------------------------------------------------ found by drawing new examples
+def test_a_long_hyphenated_name_wraps_instead_of_running_off():
+    from benchanalyst.schematics.svg import measure, wrap
+    lines = wrap("pLV-EF1a-mScarlet-P2A-H2B-GFP", 90, 7, True)
+    assert len(lines) > 1 and "".join(lines) == "pLV-EF1a-mScarlet-P2A-H2B-GFP"
+    assert all(measure(t, 7, True) <= 90 for t in lines)
+
+
+def test_feedback_in_a_flow_loops_around_the_row():
+    spec = {"kind": "model", "layout": "flow", "entities": [
+        {"id": "a", "label": "CLOCK", "glyph": "tf"}, {"id": "b", "label": "Per", "glyph": "dna"},
+        {"id": "c", "label": "PER-CRY", "glyph": "protein_complex"}],
+        "relations": [{"from": "a", "to": "b", "type": "expresses"}, {"from": "b", "to": "c", "type": "converts"},
+                      {"from": "c", "to": "a", "type": "inhibits"}]}
+    r = render(spec)
+    back = re.search(r'<g id="([^"]+)" class="sc-el sc-relation"[^>]*data-from="c"[^>]*>\s*<path d="M([\d.]+),([\d.]+) '
+                     r'C[\d.]+,([\d.]+)', r["svg"])
+    assert back, "the feedback relation is drawn"
+    y0, yc = float(back.group(3)), float(back.group(4))
+    assert abs(yc - y0) > 10                         # it leaves the row, not straight back through b
+
+
+def test_arrows_stop_at_labels():
+    from benchanalyst.schematics.layouts.common import ends_clear_of_labels, seg_rect
+    p0, p1 = (0, 100), (0, 0)
+    label = (-20, 10, 20, 20)                        # the target's label, under its glyph
+    q0, q1 = ends_clear_of_labels(p0, p1, None, label)
+    assert q1[1] > 20 and seg_rect(q0, q1, label) is None

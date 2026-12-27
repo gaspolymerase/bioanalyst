@@ -67,11 +67,40 @@ def measure(text, size, bold=False):
     return sum(w.get(ch, avg if ord(ch) < 0x2E80 else 1.0) for ch in str(text)) * size
 
 
+def _pieces(word, max_w, size, bold):
+    """A word too long for a line, cut after its hyphens, slashes or underscores (pLV-EF1a-mScarlet-…), or failing
+    that between letters."""
+    if measure(word, size, bold) <= max_w:
+        return [word]
+    parts = [p for p in re.split(r"(?<=[-/_])", word) if p]
+    out, cur = [], ""
+    for p in parts:
+        if cur and measure(cur + p, size, bold) > max_w:
+            out.append(cur)
+            cur = p
+        else:
+            cur += p
+    out.append(cur)
+    fixed = []
+    for p in out:                     # a piece still too long (no break points): by letters
+        while measure(p, size, bold) > max_w and len(p) > 1:
+            i = len(p) - 1
+            while i > 1 and measure(p[:i], size, bold) > max_w:
+                i -= 1
+            fixed.append(p[:i])
+            p = p[i:]
+        fixed.append(p)
+    return fixed
+
+
 def wrap(text, max_w, size, bold=False):
-    """Lines of at most max_w pt, broken at spaces (an explicit newline always breaks)."""
+    """Lines of at most max_w pt, broken at spaces (an explicit newline always breaks); a single word longer than a
+    line is cut after its hyphens or slashes."""
     out = []
     for para in str(text).split("\n"):
-        words, line = para.split(" "), ""
+        words, line = [], ""
+        for w in para.split(" "):
+            words.extend(_pieces(w, max_w, size, bold))
         for w in words:
             t = (line + " " + w).strip()
             if line and measure(t, size, bold) > max_w:
@@ -188,7 +217,7 @@ class Doc:
 
     # text -----------------------------------------------------------------
     def text(self, x, y, s, size=None, anchor="middle", weight=None, color=None, eid=None, family=None,
-             italic=False, max_w=None, baseline="middle", cls="sc-label", lh=1.18):
+             italic=False, max_w=None, baseline="middle", cls="sc-label", lh=1.18, halo=None):
         """Text at (x, y): y is the block's middle (baseline='middle') or its first baseline ('alphabetic')."""
         st = self.style
         size = size or st.font_size
@@ -207,6 +236,9 @@ class Doc:
             attrs += f' font-weight="{weight}"'
         if italic:
             attrs += ' font-style="italic"'
+        if halo:                        # a soft outline behind the letters, for text over a pattern or a line
+            attrs += (f' stroke="{halo}" stroke-width="{f(size * .3)}" stroke-linejoin="round" '
+                      f'paint-order="stroke"')
         idattr = f' id="{esc(eid)}"' if eid else ""
         if n == 1:
             body = esc(lines[0])
