@@ -1,0 +1,169 @@
+{
+ "task": "flow_schorling2026",
+ "paper": "Schorling AL, Salvador A, Rifes P, et al., Kirkeby A. APCDD1 shows high specificity for ventral midbrain dopaminergic progenitors in a cell surface marker benchmarking study. npj Parkinson's Disease (2026)",
+ "doi": "10.1038/s41531-026-01467-9",
+ "year": 2026,
+ "assay": "flow cytometry",
+ "label": "module_auto",
+ "accuracy": 0.5882,
+ "quantities": [
+  {
+   "quantity": "% APCDD1+ of live singlets, KL10",
+   "reference": 99.480857,
+   "got": 99.4,
+   "diff": -0.08085699999999463,
+   "ok": true,
+   "source": "py_flow/regional_spec_kolf/regional_spec_kolf.ipynb cell 19 output (authors' FlowCal analysis)",
+   "info_facsdiva_manual": 92.8
+  },
+  {
+   "quantity": "% APCDD1+ of live singlets, KL11",
+   "reference": 86.455271,
+   "got": 85.5,
+   "diff": -0.9552709999999962,
+   "ok": true,
+   "source": "py_flow/regional_spec_kolf/regional_spec_kolf.ipynb cell 19 output (authors' FlowCal analysis)",
+   "info_facsdiva_manual": 52.3
+  },
+  {
+   "quantity": "% APCDD1+ of live singlets, NKN134",
+   "reference": 97.952773,
+   "got": 97.46,
+   "diff": -0.4927729999999997,
+   "ok": true,
+   "source": "py_flow/regional_spec_kolf/regional_spec_kolf.ipynb cell 19 output (authors' FlowCal analysis)",
+   "info_facsdiva_manual": 81.1
+  },
+  {
+   "quantity": "% APCDD1+ of live singlets, BH35",
+   "reference": 0.86711,
+   "got": 0.66,
+   "diff": -0.20711000000000002,
+   "ok": true,
+   "source": "py_flow/regional_spec_kolf/regional_spec_kolf.ipynb cell 19 output (authors' FlowCal analysis)",
+   "info_facsdiva_manual": 0.1
+  },
+  {
+   "quantity": "% APCDD1+ of live singlets, BH36",
+   "reference": 0.660132,
+   "got": 0.56,
+   "diff": -0.100132,
+   "ok": true,
+   "source": "py_flow/regional_spec_kolf/regional_spec_kolf.ipynb cell 19 output (authors' FlowCal analysis)",
+   "info_facsdiva_manual": 0.0
+  },
+  {
+   "quantity": "% APCDD1+ of live singlets, BH37",
+   "reference": 0.821777,
+   "got": 0.84,
+   "diff": 0.01822299999999999,
+   "ok": true,
+   "source": "py_flow/regional_spec_kolf/regional_spec_kolf.ipynb cell 19 output (authors' FlowCal analysis)",
+   "info_facsdiva_manual": 0.1
+  },
+  {
+   "quantity": "% APCDD1+ of live singlets, TT6",
+   "reference": 0.638729,
+   "got": 0.85,
+   "diff": 0.211271,
+   "ok": true,
+   "source": "py_flow/regional_spec_kolf/regional_spec_kolf.ipynb cell 19 output (authors' FlowCal analysis)",
+   "info_facsdiva_manual": 0.0
+  },
+  {
+   "quantity": "% APCDD1+ of live singlets, louise",
+   "reference": 0.228441,
+   "got": 0.36,
+   "diff": 0.13155899999999998,
+   "ok": true,
+   "source": "py_flow/regional_spec_kolf/regional_spec_kolf.ipynb cell 19 output (authors' FlowCal analysis)",
+   "info_facsdiva_manual": 0.0
+  },
+  {
+   "quantity": "% live of single cells, KL10",
+   "reference": 92.036631,
+   "got": 96.3,
+   "diff": 4.263368999999997,
+   "ok": false,
+   "source": "py_flow/regional_spec_kolf/regional_spec_kolf.ipynb cell 19 output (authors' FlowCal analysis)",
+   "info_facsdiva_manual": 95.5
+  },
+  {
+   "quantity": "% live of single cells, KL11",
+   "reference": 93.098729,
+   "got": 97.18,
+   "diff": 4.081271000000001,
+   "ok": false,
+   "source": "py_flow/regional_spec_kolf/regional_spec_kolf.ipynb cell 19 output (authors' FlowCal analysis)",
+   "info_facsdiva_manual": 96.3
+  },
+  {
+   "quantity": "% live of single cells, NKN134",
+   "reference": 91.315529,
+   "got": 97.23,
+   "diff": 5.914471000000006,
+   "ok": false,
+   "source": "py_flow/regional_spec_kolf/regional_spec_kolf.ipynb cell 19 output (authors' FlowCal analysis)",
+   "info_facsdiva_manual": 95.0
+  },
+  {
+   "quantity": "% live of single cells, BH35",
+   "reference": 96.422322,
+   "got": 94.66,
+   "diff": -1.7623219999999975,
+   "ok": true,
+   "source": "py_flow/regional_spec_kolf/regional_spec_kolf.ipynb cell 19 output (authors' FlowCal analysis)",
+   "info_facsdiva_manual": 98.0
+  },
+  {
+   "quantity": "% live of single cells, BH36",
+   "reference": 94.624267,
+   "got": 89.02,
+   "diff": -5.604267000000007,
+   "ok": false,
+   "source": "py_flow/regional_spec_kolf/regional_spec_kolf.ipynb cell 19 output (authors' FlowCal analysis)",
+   "info_facsdiva_manual": 97.5
+  },
+  {
+   "quantity": "% live of single cells, BH37",
+   "reference": 93.193567,
+   "got": 87.65,
+   "diff": -5.543566999999996,
+   "ok": false,
+   "source": "py_flow/regional_spec_kolf/regional_spec_kolf.ipynb cell 19 output (authors' FlowCal analysis)",
+   "info_facsdiva_manual": 96.1
+  },
+  {
+   "quantity": "% live of single cells, TT6",
+   "reference": 96.715383,
+   "got": 93.2,
+   "diff": -3.515383,
+   "ok": false,
+   "source": "py_flow/regional_spec_kolf/regional_spec_kolf.ipynb cell 19 output (authors' FlowCal analysis)",
+   "info_facsdiva_manual": 98.2
+  },
+  {
+   "quantity": "% live of single cells, louise",
+   "reference": 93.988191,
+   "got": 90.7,
+   "diff": -3.2881909999999976,
+   "ok": false,
+   "source": "py_flow/regional_spec_kolf/regional_spec_kolf.ipynb cell 19 output (authors' FlowCal analysis)",
+   "info_facsdiva_manual": 95.9
+  },
+  {
+   "quantity": "APC-A cut-off (FMO mean + 3 SD)",
+   "reference": 74.99261283874512,
+   "got": 85.60118014090392,
+   "rel_err": 0.14146149734734753,
+   "ok": true,
+   "source": "py_flow/regional_spec_kolf/regional_spec_kolf.ipynb cell 13 output"
+  }
+ ],
+ "comparison_csv": {
+  "mean_pct_cvm": 94.12,
+  "mean_pct_dfb": 0.654,
+  "p_value": 0.0021470093833514305
+ },
+ "notes": "Reference = the authors' published FlowCal analysis (FMO mean+3SD cut-off). The authors' manual FACSDiva gate statistics are shown per row as info_facsdiva_manual (not scored): their APCDD1 gate is stricter (KL11 52% vs 86%). The authors' density2d SSC-singlet gate (97% densest) has no BioAnalyst equivalent and the module run omits it."
+}

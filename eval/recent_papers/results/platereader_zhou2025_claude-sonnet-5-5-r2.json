@@ -1,0 +1,107 @@
+{
+ "task": "platereader_zhou2025",
+ "paper": "Zhou J, Liu S, Deng J, He L, Jiang B. PLoS One 20(8):e0329272 (2025)",
+ "doi": "10.1371/journal.pone.0329272",
+ "year": 2025,
+ "assay": "plate reader: CCK-8 viability dose-response (IC50)",
+ "accuracy": 0.4167,
+ "quantities": [
+  {
+   "quantity": "IC50 5-8F 24h CDDP (uM)",
+   "reference": 28.41,
+   "got": 29.167460795480583,
+   "rel_err": 0.0267,
+   "ok": true,
+   "source": "Results p.5 text + Fig 1B legend"
+  },
+  {
+   "quantity": "IC50 5-8F 24h CDDP+3MA (uM)",
+   "reference": 6.148,
+   "got": 5.578593788628902,
+   "rel_err": 0.0926,
+   "ok": true,
+   "source": "Results p.5 text + Fig 1B legend"
+  },
+  {
+   "quantity": "IC50 6-10B 24h CDDP (uM)",
+   "reference": 25.03,
+   "got": 17.535739091235868,
+   "rel_err": 0.2994,
+   "ok": false,
+   "source": "Results p.5 text + Fig 1D legend"
+  },
+  {
+   "quantity": "IC50 6-10B 24h CDDP+3MA (uM)",
+   "reference": 10.61,
+   "got": 6.2089220941366365,
+   "rel_err": 0.4148,
+   "ok": false,
+   "source": "Results p.5 text + Fig 1D legend"
+  },
+  {
+   "quantity": "IC50 5-8F 48h CDDP (uM)",
+   "reference": 18.42,
+   "got": 23.673808159376424,
+   "rel_err": 0.2852,
+   "ok": false,
+   "source": "S1 Fig B legend"
+  },
+  {
+   "quantity": "IC50 5-8F 48h CDDP+3MA (uM)",
+   "reference": 3.186,
+   "got": 3.927352896572393,
+   "rel_err": 0.2327,
+   "ok": false,
+   "source": "S1 Fig B legend"
+  },
+  {
+   "quantity": "IC50 6-10B 48h CDDP (uM)",
+   "reference": 7.186,
+   "got": 8.98970005307102,
+   "rel_err": 0.251,
+   "ok": false,
+   "source": "S1 Fig D legend"
+  },
+  {
+   "quantity": "IC50 6-10B 48h CDDP+3MA (uM)",
+   "reference": 2.573,
+   "got": 2.020702528170311,
+   "rel_err": 0.2147,
+   "ok": false,
+   "source": "S1 Fig D legend"
+  },
+  {
+   "quantity": "IC50 fold shift CDDP/(CDDP+3MA) 5-8F 24h",
+   "reference": 4.621,
+   "got": 5.2285,
+   "rel_err": 0.1315,
+   "ok": true,
+   "source": "ratio of the published IC50s (Fig 1B/1D, S1 Fig B/D)"
+  },
+  {
+   "quantity": "IC50 fold shift CDDP/(CDDP+3MA) 5-8F 48h",
+   "reference": 5.7815,
+   "got": 6.0279,
+   "rel_err": 0.0426,
+   "ok": true,
+   "source": "ratio of the published IC50s (Fig 1B/1D, S1 Fig B/D)"
+  },
+  {
+   "quantity": "IC50 fold shift CDDP/(CDDP+3MA) 6-10B 24h",
+   "reference": 2.3591,
+   "got": 2.8243,
+   "rel_err": 0.1972,
+   "ok": true,
+   "source": "ratio of the published IC50s (Fig 1B/1D, S1 Fig B/D)"
+  },
+  {
+   "quantity": "IC50 fold shift CDDP/(CDDP+3MA) 6-10B 48h",
+   "reference": 2.7928,
+   "got": 4.4488,
+   "rel_err": 0.5929,
+   "ok": false,
+   "source": "ratio of the published IC50s (Fig 1B/1D, S1 Fig B/D)"
+  }
+ ],
+ "notes": "Raw OD450 triplicates from the authors' S1 Data; no blank wells exist. OK = within 20% of the published IC50 (or fold shift)."
+}

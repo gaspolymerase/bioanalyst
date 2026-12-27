@@ -1,0 +1,35 @@
+{
+ "task": "gel_hua2024",
+ "paper": "Hua X, Zhao C, Tian J, Wang J, Miao X, Zheng G, Wu M, Ye M, Liu Y, Zhou Y. eLife 13:e98238 (2024)",
+ "doi": "10.7554/eLife.98238",
+ "year": 2024,
+ "assay": "DNA gel electrophoresis: genotyping band sizing",
+ "accuracy": 0.3333,
+ "quantities": [
+  {
+   "quantity": "WT product size (bp)",
+   "reference": 482.0,
+   "got": 822.4,
+   "rel_err": 0.7062,
+   "ok": false,
+   "source": "Fig 1-figure supplement 2I band label (lane 2)"
+  },
+  {
+   "quantity": "Ctnnb1_mut product size (bp)",
+   "reference": 696.0,
+   "got": 1041.8,
+   "rel_err": 0.4968,
+   "ok": false,
+   "source": "Fig 1-figure supplement 2I band label (lane 3)"
+  },
+  {
+   "quantity": "ordering: size(WT) < size(Ctnnb1_mut)",
+   "reference": "WT < mut",
+   "got": "WT 822.4 vs mut 1041.8",
+   "diff": null,
+   "ok": true,
+   "source": "Fig 1-figure supplement 2I (WT 482 bp < mutant 696 bp)"
+  }
+ ],
+ "notes": "Raw unedited genotyping gel from the authors' source data; the paper names no ladder, so the module was given GeneRuler 100 bp a priori. OK = sizes within 15% of the labelled bp, ordering = WT migrates further than the mutant. module findings: {'gel.non_quantitative': 1, 'gel.ladder_ambiguous': 1, 'gel.primer_dimer_excluded': 1, 'gel.out_of_range_band': 1}"
+}

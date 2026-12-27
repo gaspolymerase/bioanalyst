@@ -1,0 +1,304 @@
+{
+ "task": "bulk_cosi2025",
+ "paper": "Cosi V et al. An antisense oligomer conjugate with unpredicted bactericidal activity against Fusobacterium nucleatum. mBio 2025",
+ "doi": "10.1128/mbio.00524-25",
+ "year": 2025,
+ "assay": "bulk RNA-seq",
+ "accuracy": 0.6132,
+ "accuracy_formula": "mean over 12 contrasts of the F1 of signed DE calls (|log2FC|>1.5, FDR<=0.01) vs the authors' edgeR tables (empty vs empty = 1)",
+ "quantities": [
+  {
+   "quantity": "FNN23 PNA79_30m_vs_H2O_30m: up/down at |lfc|>1.5, FDR<=0.01",
+   "reference": [
+    18,
+    0
+   ],
+   "got": [
+    1,
+    0
+   ],
+   "diff": -17,
+   "rel_err": 0.9444,
+   "f1_signed_calls": 0.1053,
+   "lfc_pearson_r": 0.9851,
+   "lfc_median_abs_diff": 0.3155,
+   "genes_tested": [
+    2117,
+    4151
+   ],
+   "ok": false,
+   "source": "authors' edgeR QL table analysis/DE_raw_data (repo jakobjung/fuso_PNA_rnaseq)"
+  },
+  {
+   "quantity": "FNN23 PNA79_30m_vs_PNAscr_30m: up/down at |lfc|>1.5, FDR<=0.01",
+   "reference": [
+    0,
+    0
+   ],
+   "got": [
+    0,
+    0
+   ],
+   "diff": 0,
+   "rel_err": null,
+   "f1_signed_calls": 1.0,
+   "lfc_pearson_r": 0.9672,
+   "lfc_median_abs_diff": 0.3292,
+   "genes_tested": [
+    2117,
+    4151
+   ],
+   "ok": true,
+   "source": "authors' edgeR QL table analysis/DE_raw_data (repo jakobjung/fuso_PNA_rnaseq)"
+  },
+  {
+   "quantity": "FNN23 PNAscr_30m_vs_H2O_30m: up/down at |lfc|>1.5, FDR<=0.01",
+   "reference": [
+    18,
+    0
+   ],
+   "got": [
+    2,
+    0
+   ],
+   "diff": -16,
+   "rel_err": 0.8889,
+   "f1_signed_calls": 0.2,
+   "lfc_pearson_r": 0.9949,
+   "lfc_median_abs_diff": 0.0293,
+   "genes_tested": [
+    2117,
+    4151
+   ],
+   "ok": false,
+   "source": "authors' edgeR QL table analysis/DE_raw_data (repo jakobjung/fuso_PNA_rnaseq)"
+  },
+  {
+   "quantity": "FNN23 PNA79_16h_vs_H2O_16h: up/down at |lfc|>1.5, FDR<=0.01",
+   "reference": [
+    76,
+    62
+   ],
+   "got": [
+    25,
+    28
+   ],
+   "diff": -85,
+   "rel_err": 0.6159,
+   "f1_signed_calls": 0.5445,
+   "lfc_pearson_r": 0.9917,
+   "lfc_median_abs_diff": 0.0634,
+   "genes_tested": [
+    2117,
+    4151
+   ],
+   "ok": false,
+   "source": "authors' edgeR QL table analysis/DE_raw_data (repo jakobjung/fuso_PNA_rnaseq)"
+  },
+  {
+   "quantity": "FNN23 PNA79_16h_vs_PNAscr_16h: up/down at |lfc|>1.5, FDR<=0.01",
+   "reference": [
+    16,
+    66
+   ],
+   "got": [
+    1492,
+    7
+   ],
+   "diff": 1417,
+   "rel_err": 17.2805,
+   "f1_signed_calls": 0.0291,
+   "lfc_pearson_r": 0.9971,
+   "lfc_median_abs_diff": 1.9903,
+   "genes_tested": [
+    2117,
+    4151
+   ],
+   "ok": false,
+   "source": "authors' edgeR QL table analysis/DE_raw_data (repo jakobjung/fuso_PNA_rnaseq)"
+  },
+  {
+   "quantity": "FNN23 PNAscr_16h_vs_H2O_16h: up/down at |lfc|>1.5, FDR<=0.01",
+   "reference": [
+    76,
+    43
+   ],
+   "got": [
+    0,
+    1391
+   ],
+   "diff": 1272,
+   "rel_err": 10.6891,
+   "f1_signed_calls": 0.057,
+   "lfc_pearson_r": 0.994,
+   "lfc_median_abs_diff": 1.995,
+   "genes_tested": [
+    2117,
+    4151
+   ],
+   "ok": false,
+   "source": "authors' edgeR QL table analysis/DE_raw_data (repo jakobjung/fuso_PNA_rnaseq)"
+  },
+  {
+   "quantity": "FNV PNA79_30m_vs_H2O_30m: up/down at |lfc|>1.5, FDR<=0.01",
+   "reference": [
+    0,
+    0
+   ],
+   "got": [
+    0,
+    0
+   ],
+   "diff": 0,
+   "rel_err": null,
+   "f1_signed_calls": 1.0,
+   "lfc_pearson_r": 0.9997,
+   "lfc_median_abs_diff": 0.0146,
+   "genes_tested": [
+    2038,
+    4151
+   ],
+   "ok": true,
+   "source": "authors' edgeR QL table analysis/DE_raw_data (repo jakobjung/fuso_PNA_rnaseq)"
+  },
+  {
+   "quantity": "FNV PNA79_30m_vs_PNAscr_30m: up/down at |lfc|>1.5, FDR<=0.01",
+   "reference": [
+    0,
+    0
+   ],
+   "got": [
+    0,
+    0
+   ],
+   "diff": 0,
+   "rel_err": null,
+   "f1_signed_calls": 1.0,
+   "lfc_pearson_r": 0.9998,
+   "lfc_median_abs_diff": 0.0155,
+   "genes_tested": [
+    2038,
+    4151
+   ],
+   "ok": true,
+   "source": "authors' edgeR QL table analysis/DE_raw_data (repo jakobjung/fuso_PNA_rnaseq)"
+  },
+  {
+   "quantity": "FNV PNAscr_30m_vs_H2O_30m: up/down at |lfc|>1.5, FDR<=0.01",
+   "reference": [
+    1,
+    0
+   ],
+   "got": [
+    1,
+    0
+   ],
+   "diff": 0,
+   "rel_err": 0.0,
+   "f1_signed_calls": 1.0,
+   "lfc_pearson_r": 0.9998,
+   "lfc_median_abs_diff": 0.0045,
+   "genes_tested": [
+    2038,
+    4151
+   ],
+   "ok": true,
+   "source": "authors' edgeR QL table analysis/DE_raw_data (repo jakobjung/fuso_PNA_rnaseq)"
+  },
+  {
+   "quantity": "FNV PNA79_16h_vs_H2O_16h: up/down at |lfc|>1.5, FDR<=0.01",
+   "reference": [
+    0,
+    31
+   ],
+   "got": [
+    0,
+    38
+   ],
+   "diff": 7,
+   "rel_err": 0.2258,
+   "f1_signed_calls": 0.8986,
+   "lfc_pearson_r": 0.7038,
+   "lfc_median_abs_diff": 0.0667,
+   "genes_tested": [
+    2038,
+    4151
+   ],
+   "ok": true,
+   "source": "authors' edgeR QL table analysis/DE_raw_data (repo jakobjung/fuso_PNA_rnaseq)"
+  },
+  {
+   "quantity": "FNV PNA79_16h_vs_PNAscr_16h: up/down at |lfc|>1.5, FDR<=0.01",
+   "reference": [
+    0,
+    4
+   ],
+   "got": [
+    0,
+    5
+   ],
+   "diff": 1,
+   "rel_err": 0.25,
+   "f1_signed_calls": 0.6667,
+   "lfc_pearson_r": 0.7604,
+   "lfc_median_abs_diff": 0.0128,
+   "genes_tested": [
+    2038,
+    4151
+   ],
+   "ok": false,
+   "source": "authors' edgeR QL table analysis/DE_raw_data (repo jakobjung/fuso_PNA_rnaseq)"
+  },
+  {
+   "quantity": "FNV PNAscr_16h_vs_H2O_16h: up/down at |lfc|>1.5, FDR<=0.01",
+   "reference": [
+    12,
+    39
+   ],
+   "got": [
+    7,
+    47
+   ],
+   "diff": 3,
+   "rel_err": 0.0588,
+   "f1_signed_calls": 0.8571,
+   "lfc_pearson_r": 0.7265,
+   "lfc_median_abs_diff": 0.0792,
+   "genes_tested": [
+    2038,
+    4151
+   ],
+   "ok": true,
+   "source": "authors' edgeR QL table analysis/DE_raw_data (repo jakobjung/fuso_PNA_rnaseq)"
+  },
+  {
+   "quantity": "paper text: FNN23 PNA79_16h_vs_PNAscr_16h total",
+   "reference": 82,
+   "got": 1499,
+   "diff": 1417,
+   "rel_err": 17.2805,
+   "ok": false,
+   "source": "Results: 'a total of 82 differentially expressed transcripts' (FNN23, FUS79 vs PNAscr, 16 h)"
+  },
+  {
+   "quantity": "paper text: FNV PNA79_16h_vs_PNAscr_16h up",
+   "reference": 0,
+   "got": 0,
+   "diff": 0,
+   "rel_err": null,
+   "ok": true,
+   "source": "Results: 'FNV displays no significantly upregulated transcripts upon FUS79 treatment compared with the PNAscr after 16 h'"
+  },
+  {
+   "quantity": "paper text: FNN23 PNA79_30m_vs_PNAscr_30m total",
+   "reference": 0,
+   "got": 0,
+   "diff": 0,
+   "rel_err": null,
+   "ok": true,
+   "source": "Results: 'FUS79 and PNAscr do not induce significant changes (log2 fold change < -1.5 or > 1.5 with an adjusted false discovery rate of <= 0.01) after 30 min in FNN23'"
+  }
+ ],
+ "notes": [],
+ "run_dir": "/tmp/claude-0/s/571551301729/scratchpad/rp/runs/claude-sonnet-5-5/bulk_cosi2025/r1"
+}
