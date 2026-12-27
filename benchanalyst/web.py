@@ -1296,6 +1296,9 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
         r["urls"] = {k: f"/runs/{jid}/files/{fig_mod.OUT}/{v}" for k, v in r["files"].items()}
         return r
 
+    from . import web_schematics                # schematics: experiment designs, maps, working models, covers
+    web_schematics.register(app, home=home, cfg=cfg, client=client)
+
     from . import web_figures                   # presets, layouts, match an example figure, lab styles
     web_figures.register(app, job_or_404=job_or_404, final_figures=final_figures, editor_state=editor_state, home=home,
                          shared_style_dirs=lambda: [Path(r["path"]) / "BenchAnalyst" / "figure_styles"

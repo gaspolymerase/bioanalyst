@@ -27,6 +27,7 @@ import { outputListHtml } from './outputs.js';                 // an analysis's 
 import { bindTreeFolders, folderAddButton, groupInner, rowMenuButton } from './treefolders.js';   // folders in the sidebar tree
 import { mountExperiment } from './experiment.js';   // the experiment page (header, at a glance, start, files)
 import { mountEnvCard } from './envcard.js';          // the analysis environment card (experiment page, Raw data)
+import { renderSchematicEditor, renderSchematicsList } from './schematics.js';   // schematics: designs, maps, models, covers
 
 // The app's name, in one place (REDESIGN.md §1): the UI shows it from here.
 export const APP_NAME = 'BioAnalyst';
@@ -142,6 +143,7 @@ function parseRoute() {
   if (p[0] === 'reproduce' && p[1]) return { view: 'reproduce', id: p[1] };
   if (p[0] === 'history' && p[1]) return { view: 'history', id: p[1] };
   if (p[0] === 'settings') return { view: 'settings', tab: p[1] || '' };
+  if (p[0] === 'schematics') return p[1] ? { view: 'schematic', id: p[1] } : { view: 'schematics' };   // schematics.js
   if (['new', 'chat', 'conflicts', 'library', 'workflows'].includes(p[0])) return { view: p[0] };
   return { view: '' };
 }
@@ -175,6 +177,8 @@ async function route() {
   if (r.view === 'workflow') return renderWorkflowEditor(r.id);
   if (r.view === 'import') return renderImportPreview(r.id);
   if (r.view === 'history') return renderHistoryPage(r.id);
+  if (r.view === 'schematics') return renderSchematicsList();               // schematics.js
+  if (r.view === 'schematic') return renderSchematicEditor(r.id);
   // default: the newest analysis, or the new-analysis form
   if (state.runs.length) return go(`#/run/${encodeURIComponent(state.runs[0].id)}`);
   return go('#/new');
@@ -187,6 +191,7 @@ function markNav() {
   $('#nav-workflows').classList.toggle('on', r.view === 'workflows' || r.view === 'workflow' || r.view === 'import');
   $('#nav-public')?.classList.toggle('on', r.view === 'public' || r.view === 'reproduce');
   $('#nav-biomanager')?.classList.toggle('on', r.view === 'biomanager');
+  $('#nav-schematics')?.classList.toggle('on', r.view === 'schematics' || r.view === 'schematic');
   renderRunList();
 }
 

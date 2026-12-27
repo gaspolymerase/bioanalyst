@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+Schematics: experiment designs, gene and protein maps, working models and journal covers, drawn from their logic.
+
+- **A figure is a spec, not a drawing.** You (or any model) say what is in it and how the parts relate. Layout engines
+  place everything, so the figure restyles in one click and every element stays a named, editable SVG group with real
+  text. Drags, relabels and recolours are kept across relayouts. The exported SVG carries its spec and opens again
+  fully editable. See `docs/SCHEMATICS.md`.
+- **Six styles** (conjecture, journal, graphical abstract, line art, soft 3-D, dark), plus lab styles measured from a
+  figure you drop in.
+- **About 130 parametric elements**, including SBOL Visual genetic parts. Openly licensed SVG icons can be imported;
+  they are sanitized and credited automatically.
+- **Journal checks** on every render: text size, line weight, colours, deuteranopia, contrast, label overlap and page
+  height.
+- **Describe it.** The model writes or changes the spec from a sentence. Its reply is repaired and checked, and sent
+  back once with the problems listed, so small local models work.
+- **Reading an example's content with a vision model (Qwen4) is built but switched off** until its server is set up
+  (`BIOANALYST_SCHEMATIC_VISION=1`).
+
 ## 0.2.2
 
 BioAnalyst in its own blue.

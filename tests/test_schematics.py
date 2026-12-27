@@ -1,0 +1,322 @@
+"""Schematics (docs/SCHEMATICS.md): the spec a model writes and its repair, every template drawn in every style, the
+editable SVG (ids, layers, the spec carried inside it), hand moves kept across restyles, the journal checks, imported
+icons made safe, the store's undo, drafting with a model that needs a second try, and the web endpoints."""
+
+import io
+import re
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from benchanalyst.agent import AgentConfig
+from benchanalyst.schematics import assets as A
+from benchanalyst.schematics import draft as D
+from benchanalyst.schematics import example as X
+from benchanalyst.schematics import glyphs as G
+from benchanalyst.schematics import render
+from benchanalyst.schematics import spec as P
+from benchanalyst.schematics import store
+from benchanalyst.schematics import styles as S
+from benchanalyst.schematics import templates as T
+from benchanalyst.schematics.svg import spec_from_svg
+
+
+# ------------------------------------------------------------------ the spec
+def test_normalize_repairs_what_models_write():
+    raw = """<think>let me plan</think>
+```json
+{"type": "pathway", "title": "IL-6", "style": "BioRender-like",
+ "nodes": [{"id": "il6", "name": "IL-6", "type": "ligand", "location": "outside"},
+           {"id": "r", "name": "gp130", "type": "receptor", "location": "plasma membrane"},
+           {"id": "g", "name": "Socs3", "type": "gene", "location": "nucleus"},],
+ "edges": [{"source": "il6", "target": "r", "type": "binding"},
+           {"source": "r", "target": "g", "type": "induces"}],
+}
+```"""
+    spec, notes = P.normalize(P.parse_json(raw))
+    assert spec["kind"] == "model"
+    assert spec["style"] == "soft3d"
+    assert {e["id"] for e in spec["entities"]} == {"il6", "r", "g"}
+    rels = {(r["from"], r["to"]): r["type"] for r in spec["relations"]}
+    assert rels[("il6", "r")] == "binds"
+    assert ("r", "g") in rels
+    assert P.validate(spec) == []
+    assert notes                                 # it says what it changed
+
+
+def test_unknown_glyph_goes_to_the_nearest_and_says_so():
+    spec, notes = P.normalize({"kind": "model", "entities": [{"label": "ERK", "glyph": "kinse"}]})
+    assert spec["entities"][0]["glyph"] == "kinase"
+    assert any("kinse" in n for n in notes)
+
+
+EMPTY_MODEL = {"kind": "model", "title": "Nothing yet", "entities": []}
+
+
+def test_validate_names_the_path_and_the_fix():
+    spec, _ = P.normalize(EMPTY_MODEL)
+    probs = P.validate(spec)
+    assert probs and all({"path", "message", "fix"} <= set(p) for p in probs)
+    assert probs[0]["path"] == "entities" and '"entities"' in probs[0]["fix"]
+
+
+def test_relations_to_nothing_are_left_out_with_a_note():
+    spec, notes = P.normalize({"kind": "model", "entities": [{"id": "a", "label": "A"}],
+                               "relations": [{"from": "a", "to": "zz", "type": "activates"}]})
+    assert spec["relations"] == [] and any("zz" in n for n in notes)
+
+
+def test_guide_is_short_and_lists_the_vocabulary():
+    g = P.guide()
+    assert len(g) < 12000                        # fits a small local model's context with room to answer
+    for word in ("experiment", "sequence", "model", "cover", "activates", "promoter"):
+        assert word in g
+
+
+def test_lab_style_keys_survive_normalize():
+    spec, _ = P.normalize({"kind": "model", "style": "lab-our-look", "entities": [{"label": "A"}]})
+    assert spec["style"] == "lab-our-look"
+
+
+# ------------------------------------------------------------------ drawing
+@pytest.mark.parametrize("tid", [t["id"] for t in T.public()])
+def test_every_template_draws_cleanly(tid):
+    r = render(T.get(tid)["spec"])
+    assert r["problems"] == []
+    assert r["svg"].startswith("<?xml") or r["svg"].startswith("<svg")
+    assert r["w_mm"] > 0
+    if r["spec"]["kind"] != "cover":             # a cover is the page; figures fit under a journal's 247 mm
+        assert r["h_mm"] <= 247
+
+
+@pytest.mark.parametrize("style", list(S.STYLES))
+def test_every_style_draws_every_kind(style):
+    for kind, ex in P.EXAMPLES.items():
+        r = render(ex, style)
+        assert r["problems"] == [], (kind, r["problems"])
+        assert r["style"] == style
+
+
+def test_svg_is_editable_and_carries_its_spec():
+    spec = T.get("model-il6")["spec"]
+    r = render(spec)
+    svg = r["svg"]
+    assert 'inkscape:groupmode="layer"' in svg
+    assert "<text" in svg                          # real text, not outlines
+    ids = set(re.findall(r'<g id="([^"]+)" class="sc-el', svg))
+    assert {e["id"] for e in r["spec"]["entities"]} <= ids
+    back = spec_from_svg(svg)
+    assert back["entities"] == r["spec"]["entities"]
+    assert back["relations"] == r["spec"]["relations"]
+
+
+def test_hand_moves_and_labels_survive_a_restyle():
+    spec = dict(T.get("model-il6")["spec"])
+    first = render(spec)["spec"]
+    eid = first["entities"][0]["id"]
+    first["overrides"] = {eid: {"dx": 12, "dy": -4, "label": "Interleukin-6"}}
+    a = render(first, "conjecture")
+    b = render(first, "dark")
+    for r in (a, b):
+        assert "Interleukin-6" in r["svg"]
+        assert r["spec"]["overrides"][eid]["dx"] == 12
+
+
+def test_overrides_a_layout_does_not_read_still_move_the_element():
+    spec = render(T.get("seq-aav")["spec"])["spec"]
+    target = next(iter(render(spec)["boxes"]))
+    spec["overrides"] = {target: {"dx": 30}}
+    assert render(spec)["boxes"][target]["x"] != render({**spec, "overrides": {}})["boxes"][target]["x"]
+
+
+def test_a_broken_spec_is_a_problem_not_a_crash():
+    r = render(EMPTY_MODEL)
+    assert r["svg"]
+    assert r["problems"]
+
+
+def test_glyph_library_covers_the_kinds_and_sbol():
+    names = set(G.GLYPHS)
+    assert len(names) >= 100
+    for n in ("promoter", "cds", "rbs", "terminator", "operator", "origin", "receptor", "mouse", "well_plate", "dna"):
+        assert n in names
+    assert G.nearest("transcription factor") == "tf"
+
+
+# ------------------------------------------------------------------ journal checks
+def test_checks_pass_on_a_template_and_catch_small_text():
+    ok = render(T.get("model-il6")["spec"])
+    assert all(c["level"] != "fail" for c in ok["checks"])
+    small = render(T.get("model-il6")["spec"], {"base": "conjecture", "font_size": 3.5})
+    assert any(c["level"] == "fail" and "pt" in c["text"] for c in small["checks"])
+
+
+def test_colour_blind_check_flags_red_against_green():
+    spec, _ = P.normalize({"kind": "model", "entities": [{"label": "A", "color": "#D62728"},
+                                                          {"label": "B", "color": "#2CA02C"}]})
+    r = render(spec)
+    assert any("deuteranop" in c["text"].lower() and c["level"] != "ok" for c in r["checks"])
+
+
+# ------------------------------------------------------------------ the example image (engine A) and vision (held)
+def _figure_png(bg=(14, 18, 24), colours=((90, 140, 220), (240, 160, 60), (200, 80, 80))):
+    from PIL import Image
+    a = np.zeros((300, 480, 3), np.uint8)
+    a[:] = bg
+    for i, c in enumerate(colours):
+        a[100:180, 40 + i * 140:140 + i * 140] = c
+    b = io.BytesIO()
+    Image.fromarray(a).save(b, "PNG")
+    return b.getvalue()
+
+
+def test_example_card_reads_a_dark_figure_and_holds_vision():
+    card = X.analyze(_figure_png())
+    assert card["style"]["base"] == "dark"
+    assert card["vision"]["status"] == "held"
+    st = X.style_from_card(card, "Our dark")
+    assert st["key"] == "lab-our-dark"
+    bg = st["bg"]
+    for hexv in st["palette"].values():          # every role colour stands off the page
+        assert S.contrast(hexv, bg) >= 1.7
+    render(T.get("model-il6")["spec"], st)       # a measured style draws
+
+
+# ------------------------------------------------------------------ imported icons
+EVIL = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10">
+<script>alert(1)</script><circle cx="5" cy="5" r="4" onclick="steal()" fill="red"/>
+<image xlink:href="https://evil.example/x.png"/><foreignObject><div>x</div></foreignObject></svg>"""
+
+
+def test_imports_are_sanitized_and_credited(tmp_path):
+    clean, _viewbox = A.sanitize(EVIL)
+    for bad in ("<script", "onclick", "evil.example", "foreignObject"):
+        assert bad not in clean
+    assert "<circle" in clean
+    A.import_svg(tmp_path, EVIL, "My cell", "My cell", "CC-BY-4.0", author="A. Person", url="https://example.org")
+    names = [e["name"] for e in A.entries(tmp_path)]
+    assert names == ["x_my_cell"]
+    spec, _ = P.normalize({"kind": "model", "entities": [{"label": "Cell", "glyph": "x_my_cell"}]})
+    assert any("A. Person" in a for a in A.attributions(spec, tmp_path))
+
+
+def test_import_refuses_an_unknown_licence(tmp_path):
+    with pytest.raises(ValueError):
+        A.import_svg(tmp_path, EVIL, "x", "x", "all rights reserved")
+
+
+# ------------------------------------------------------------------ the store
+def test_store_saves_and_undoes(tmp_path):
+    slug = store.create(tmp_path, T.get("exp-invivo")["spec"])
+    s = store.get(tmp_path, slug)["spec"]
+    store.save(tmp_path, slug, {**s, "title": "Changed"})
+    assert store.get(tmp_path, slug)["spec"]["title"] == "Changed"
+    store.undo(tmp_path, slug)
+    assert store.get(tmp_path, slug)["spec"]["title"] == s["title"]
+    assert [x["slug"] for x in store.list_all(tmp_path)] == [slug]
+    store.delete(tmp_path, slug)
+    assert store.list_all(tmp_path) == []
+
+
+# ------------------------------------------------------------------ drafting with any model
+class FakeModel:
+    """Replies in turn; records what it was sent."""
+
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.sent = []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def _create(self, **kw):
+        self.sent.append(kw["messages"])
+        text = self.replies.pop(0)
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text))])
+
+
+BAD = '{"kind": "model", "entities": []}'
+GOOD = ('Sure! {"kind": "model", "entities": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}], '
+        '"relations": [{"from": "a", "to": "b", "type": "activates"}]}')
+
+
+def test_draft_retries_with_the_problems_listed():
+    m = FakeModel([BAD, GOOD])
+    out = D.draft(m, "any", "A activates B")
+    assert out["problems"] == [] and out["attempts"] == 2
+    assert "problems" in m.sent[1][-1]["content"]
+    assert m.sent[0][0]["role"] == "system"
+
+
+def test_draft_keeps_the_best_try_when_none_is_clean():
+    m = FakeModel([BAD, "not json at all"])
+    out = D.draft(m, "any", "A activates B")
+    assert out["spec"]["kind"] == "model" and out["problems"] and out["attempts"] == 1
+
+
+# ------------------------------------------------------------------ web
+@pytest.fixture
+def web(tmp_path):
+    from benchanalyst.web import create_app
+    holder = {"client": None}
+    app = create_app(tmp_path / "home", AgentConfig(), client_factory=lambda: holder["client"])
+    return TestClient(app), holder
+
+
+def test_web_flow(web):
+    c, _ = web
+    sysr = c.get("/api/schematics/system").json()
+    assert len(sysr["glyphs"]) >= 100 and sysr["vision"] is False
+    assert c.get("/api/schematics/template-spec/model-il6").json()["spec"]["kind"] == "model"
+    assert c.get("/api/schematics/template-spec/nope").status_code == 404
+    slug = c.post("/api/schematics", json={"template": "model-il6"}).json()["slug"]
+    rec = c.get(f"/api/schematics/{slug}").json()
+    c.put(f"/api/schematics/{slug}", json={"spec": {**rec["spec"], "style": "dark"}})
+    assert c.get(f"/api/schematics/{slug}").json()["spec"]["style"] == "dark"
+    c.post(f"/api/schematics/{slug}/undo")
+    assert c.get(f"/api/schematics/{slug}").json()["spec"]["style"] != "dark"
+    ex = c.get(f"/api/schematics/{slug}/export.svg")
+    assert ex.status_code == 200 and "attachment" in ex.headers["content-disposition"]
+    back = c.post("/api/schematics/open-svg", json={"svg": ex.text})
+    assert back.status_code == 200 and back.json()["spec"]["entities"] == rec["spec"]["entities"]
+    assert c.post("/api/schematics/open-svg", json={"svg": "<svg/>"}).status_code == 400
+    r = c.post("/api/schematics/render", json={"spec": rec["spec"]}).json()
+    assert r["svg"] and "checks" in r
+    assert c.get("/api/schematics/glyph/kinase.svg").status_code == 200
+
+
+def test_web_example_lab_style_and_held_vision(web):
+    c, _ = web
+    card = c.post("/api/schematics/example", content=_figure_png(), headers={"content-type": "image/png"}).json()
+    assert card["vision"]["status"] == "held"
+    v = c.post("/api/schematics/example/vision", content=_figure_png(), headers={"content-type": "image/png"})
+    assert v.status_code == 409
+    st = c.post("/api/schematics/styles", json={"card": card, "name": "Ours"}).json()
+    assert st["key"].startswith("lab-")
+    spec = {**T.get("model-il6")["spec"], "style": st["key"]}
+    r = c.post("/api/schematics/render", json={"spec": spec}).json()
+    assert r["spec"]["style"] == st["key"] and not r["problems"]
+    slug = c.post("/api/schematics", json={"spec": spec}).json()["slug"]
+    svg = c.get(f"/api/schematics/{slug}/export.svg").text
+    assert isinstance(spec_from_svg(svg)["style"], dict)    # the lab style travels inside the file
+
+
+def test_web_draft_uses_the_model_and_says_when_there_is_none(web, monkeypatch):
+    c, holder = web
+    holder["client"] = FakeModel([GOOD])
+    r = c.post("/api/schematics/draft", json={"description": "A activates B"}).json()
+    assert r["spec"]["relations"][0]["type"] == "activates"
+    holder["client"] = None
+    from benchanalyst import web_schematics  # noqa: F401
+    r = c.post("/api/schematics/draft", json={"description": "x"})
+    assert r.status_code in (409, 502, 503)
+
+
+def test_web_vision_reads_an_example_once_switched_on(web, monkeypatch):
+    c, holder = web
+    monkeypatch.setenv("BIOANALYST_SCHEMATIC_VISION", "1")
+    holder["client"] = m = FakeModel([GOOD])
+    r = c.post("/api/schematics/example/vision", content=_figure_png(), headers={"content-type": "image/png"}).json()
+    assert [e["id"] for e in r["spec"]["entities"]] == ["a", "b"] and r["problems"] == []
+    parts = m.sent[0][1]["content"]
+    assert any(p.get("type") == "image_url" and p["image_url"]["url"].startswith("data:image/") for p in parts)

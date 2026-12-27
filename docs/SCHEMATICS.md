@@ -1,0 +1,171 @@
+# Schematics
+
+Schematics draws four kinds of scientific figure from their logic:
+
+- **Experiment designs**: subjects, groups, a timeline or numbered steps, and readouts.
+- **Gene, protein and construct maps**: SBOL Visual parts, exons, domains, sites and residues.
+- **Working models**: compartments, entities and typed relations, or a concept flow.
+- **Journal covers**: a hero, depth-of-field motifs, a mood, and the masthead zone kept clear.
+
+Open it from the sidebar (**Schematics**), or use it from Python:
+
+```python
+from benchanalyst.schematics import render
+r = render({"kind": "model", "entities": [...], "relations": [...]}, style="cell")
+open("model.svg", "w").write(r["svg"])
+```
+
+## How it is built
+
+**A figure is a spec, not a drawing.** The spec is a small JSON object that says what is in the figure and how the
+parts relate. It holds no coordinates. Deterministic layout engines place everything: compartment bands, a layered
+graph, a timeline that is linear or "not to scale", tracks with a scale bar, and Poisson-disc depth for covers. So:
+
+- **One click restyles everything.** A style is a set of tokens: font, sizes, line weights, fills, outline, shadow,
+  arrowheads and curvature, plus a palette keyed by biological role (receptor, kinase, nucleus …).
+- **Every element stays editable.** In the SVG, each element is `<g id="…" class="sc-el" data-kind="…">` with real
+  `<text>`, grouped in named Inkscape layers. Illustrator, Inkscape and Figma open it as separate pieces.
+- **Hand edits survive.** Dragging, relabelling, recolouring or hiding an element writes `overrides[id]`. These are
+  re-applied after every relayout and restyle.
+- **The file reopens editable.** The exported SVG carries its spec in `<metadata id="bioanalyst-schematic">`. "Open
+  an exported SVG" restores it, including lab styles, whose tokens travel inside the file.
+
+**Checks against journal rules** run on every render:
+
+- text 5–7 pt at print size;
+- lines at least 0.25 pt;
+- the number of colours;
+- colours kept apart under a deuteranopia simulation (Machado 2009, ΔE in CIELAB);
+- text contrast;
+- overlapping labels;
+- height within a page (247 mm).
+
+Page sizes follow journal column widths: Nature 89/120/183 mm, Cell Press 85/174 mm, Science 57/121 mm. Cover and
+graphical-abstract sizes are marked "(confirm)" until checked against the journal's current author guidelines.
+
+## Styles
+
+| key | for | look |
+|---|---|---|
+| `conjecture` | default | warm paper, flat fills, hairline ink, sentence case: the restraint of Anthropic's published research figures |
+| `nature` | journal figures | white, flat, Helvetica-like, 0.5 pt lines |
+| `cell` | graphical abstracts | soft tints, rounded shapes, gentle gradients |
+| `line` | line art | ink outlines only: for a journal that prints in black and white, or as a base to colour by hand |
+| `soft3d` | slides, covers | gradients, highlights and soft shadows |
+| `dark` | talks, covers | dark ground, luminous fills |
+
+The `conjecture` style is *inferred*. It comes from Anthropic's public brand palette (warm off-white `#FAF9F5`, ink
+`#141413`, clay `#D97757`, muted greens and blues) and the restraint of its research figures. The Claude Conjectures
+pages could not be fetched from the build environment, so nothing was measured from them. To match them exactly, drop
+a screenshot of a figure onto **From an example** and save the result as a lab style.
+
+Lab styles are saved under `<home>/schematic_styles/` and appear next to the built-in ones.
+
+## Do we need a BioRender-style asset library?
+
+No hand-drawn library. Elements are **parametric**: about 130 glyphs drawn in code on a 100 × 100 grid. They cover:
+
+- molecules, membrane proteins, DNA and RNA, modifications;
+- cells, organelles, microbes, model organisms, organs;
+- lab equipment and readouts;
+- SBOL Visual genetic parts and symbols.
+
+Because they are code, they:
+
+- take any style's colours, outline and shading;
+- keep a constant line weight at any size, since there are no scaling transforms;
+- never carry a licence.
+
+A drawn library would need thousands of images, each in six styles, under licences that usually forbid export into a
+paper.
+
+For what code draws poorly (a specific organ, a sequencer model), **import** SVGs under a known licence:
+CC0, public domain, CC-BY 3.0/4.0, CC-BY-SA 4.0, MIT, CC-BY-NC 4.0 (its credit line warns that it may not suit a
+journal's licence), or your own drawing. Sources include Bioicons, Reactome icons, Servier Medical Art
+(CC-BY 4.0), NIAID BioArt and SciDraw.
+
+- The import is sanitized: scripts, `on*` handlers, external links and `foreignObject` are removed.
+- It is stored under `<home>/schematic_assets/` with its licence, author and URL.
+- Its credit line appears in the Checks tab whenever a figure uses it.
+
+## Any model can write the spec
+
+The model never draws; it writes the spec, which keeps the job small enough for a local model.
+
+- `spec.guide(kind)` is the whole prompt, about 1.6k tokens: kinds, fields, element names, relation types and one
+  example per kind.
+- `spec.normalize(raw)` accepts what models actually write:
+  - code fences, `<think>` blocks and trailing commas;
+  - synonyms ("pathway", nodes and edges, "binding");
+  - the nearest element name for a misspelt one;
+  - relations to unknown ids dropped.
+
+  It says what it changed.
+- `spec.validate(spec)` returns what is still wrong as `{path, message, fix}`.
+- `draft.draft(client, model, description)` sends the guide, and if problems remain, sends them back once. It keeps
+  the best attempt.
+
+The **Describe** tab edits the current figure the same way: the model gets the current spec and returns it changed,
+with the same ids, so hand moves are kept.
+
+## From an example
+
+Drop, paste or choose a figure on **From an example** (list page) or in the **Example** tab (editor).
+
+**Engine A: reading the look (on).** This runs without a model. It measures:
+
+- the background (the most common border colour);
+- ink and palette (k-means in CIELAB);
+- outline weight, shading and gradients;
+- density, aspect and panel grid.
+
+From these it guesses the kind and the closest style. The measured colours are mapped onto roles; colours too close to
+the background are left out. Save the result as a lab style, start a figure in it, or apply it to the open figure.
+Only these numbers are kept, never the image.
+
+**Engine B: reading the content (held).** This reads elements, labels and arrows with the vision model, Qwen4, and
+writes a spec from the picture. It is built and tested, but **switched off** until the vision server is set up. To turn
+it on:
+
+1. Serve Qwen4 **with** its vision tower. The command in `QWEN4-SERVING.md` passes `--language-model-only`, which turns
+   image input off: drop that flag for this server.
+2. Set `BIOANALYST_SCHEMATIC_VISION=1` in the environment of `bioanalyst web`, or set `schematic_vision = True` on
+   the config. `vision_model` names a separate model if it is not the main one.
+
+The image goes only to a model on this machine or local network, unless `allow_remote` is set.
+
+## API
+
+| | |
+|---|---|
+| `GET /api/schematics/system` | styles, lab styles, glyphs, categories, relations, sizes, templates, whether vision is on |
+| `GET /api/schematics/glyph/{name}.svg?style=&w=` | one element, for the library |
+| `POST /api/schematics/render` `{spec, style?}` | svg, normalized spec, notes, problems, checks, boxes, size |
+| `GET /api/schematics/template-spec/{id}` | a template's spec |
+| `GET` / `POST /api/schematics` `{spec \| template}` | the saved schematics / a new one |
+| `GET` / `PUT` / `DELETE /api/schematics/{slug}`, `POST …/undo`, `GET …/export.svg` | one schematic (50 steps of undo) |
+| `POST /api/schematics/open-svg` `{svg}` | the spec inside an exported SVG |
+| `POST /api/schematics/draft` `{description, kind?, current?}` | the model writes or changes a spec |
+| `POST /api/schematics/example` (image body) | the look of an example figure |
+| `POST /api/schematics/example/vision` (image body) | its content as a spec (409 while vision is held) |
+| `GET` / `POST /api/schematics/styles`, `DELETE …/{key}` | lab styles |
+| `GET` / `POST /api/schematics/assets`, `DELETE …/{name}` | imported, licensed icons |
+
+## Files
+
+`benchanalyst/schematics/`:
+
+- `styles.py`: tokens, roles, colour helpers.
+- `svg.py`: the SVG writer, text metrics from Helvetica AFM, metadata.
+- `glyphs.py`: the parametric elements.
+- `spec.py`: schema, normalize, validate, guide.
+- `layouts/`: one engine per kind.
+- `render.py`, `lint.py` (checks), `templates.py`.
+- `example.py`: engines A and B.
+- `draft.py`, `assets.py`, `store.py`.
+
+Elsewhere:
+
+- `benchanalyst/web_schematics.py`: the endpoints.
+- `desktop/ui/schematics.js` and `schematics.css`: the page and the editor.
+- `tests/test_schematics.py`: the tests.

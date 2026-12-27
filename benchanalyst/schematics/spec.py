@@ -1,0 +1,722 @@
+"""The schematic spec: the figure's logic as data, small enough for any model to write and any person to edit.
+
+A spec says WHAT is in the figure (subjects, groups and timepoints; constructs, exons and domains; compartments,
+molecules and how they act on each other; a cover's subject and motifs) and never WHERE: the layouts (layouts/*.py)
+place everything. What a person moves or relabels by hand is kept apart in "overrides", keyed by element id, so the
+logic can change and the hand edits survive a re-layout.
+
+Four kinds:
+
+    experiment   who (subjects, groups), what happens when (a timeline or a chain of steps), and what is measured
+    sequence     tracks: genetic constructs (SBOL Visual parts), genes (exons, introns, sites), proteins (domains,
+                 sites, mutations) and residue sequences
+    model        a working model: compartments (extracellular, membrane, cytoplasm, nucleus ...), entities and their
+                 relations (activates, inhibits, binds, translocates ...), with hypothesised steps dashed
+    cover        a journal cover: a hero subject, motifs at several depths, a mood, with the masthead kept clear
+
+Common fields: kind, title, style (a style key or tokens), size ({"preset"} or {"w_mm", "h_mm"}), extras (free
+glyphs: [{id, glyph, label, x, y, w}] in mm from the top left), notes ([{id, text, x, y, size}]), overrides
+({element id: {dx, dy, label, color, hidden, scale}}, dx/dy in pt).
+
+    normalize(raw) -> (spec, notes)     parse a model's reply (JSON in prose, fences, trailing commas, synonyms),
+                                        fill ids and defaults, map unknown glyphs to the nearest; notes say what changed
+    validate(spec) -> [problem]         what is still wrong, each {path, message, fix}: [] when the spec renders as meant
+    guide(kind=None) -> str             the spec, for a model's system prompt (short enough for a local 27B model)
+    SIZES                               the page sizes, with where each number comes from
+"""
+
+import copy
+import json
+import re
+
+from . import glyphs as G
+from . import styles as S
+
+KINDS = ("experiment", "sequence", "model", "cover")
+
+# page sizes in mm. Widths are the journals' column widths; covers and graphical abstracts are as the journals' artist
+# pages gave them when written (verified: False: confirm on the journal's current guide before submitting).
+SIZES = {
+    "single": {"w_mm": 89, "name": "One column (Nature, 89 mm)", "verified": True},
+    "onehalf": {"w_mm": 120, "name": "1.5 columns (Nature, 120 mm)", "verified": True},
+    "double": {"w_mm": 183, "name": "Two columns (Nature, 183 mm)", "verified": True},
+    "cell_single": {"w_mm": 85, "name": "One column (Cell Press, 85 mm)", "verified": True},
+    "cell_double": {"w_mm": 174, "name": "Two columns (Cell Press, 174 mm)", "verified": True},
+    "science_single": {"w_mm": 57, "name": "One column (Science, 5.7 cm)", "verified": True},
+    "science_double": {"w_mm": 121, "name": "Two columns (Science, 12.1 cm)", "verified": True},
+    "abstract": {"w_mm": 140, "h_mm": 140, "name": "Graphical abstract (square)", "verified": False},
+    "slide": {"w_mm": 254, "h_mm": 142.9, "name": "Slide (16:9)", "verified": True},
+    "poster_panel": {"w_mm": 280, "name": "Poster panel (280 mm)", "verified": True},
+    "cover_cell": {"w_mm": 213, "h_mm": 276, "name": "Cover, Cell Press (8.375 x 10.875 in)", "verified": False},
+    "cover_nature": {"w_mm": 210, "h_mm": 276, "name": "Cover, Nature (210 x 276 mm)", "verified": False},
+    "cover_science": {"w_mm": 210, "h_mm": 276, "name": "Cover, Science (8.25 x 10.875 in)", "verified": False},
+    "cover_square": {"w_mm": 200, "h_mm": 200, "name": "Square cover / social card", "verified": True},
+}
+DEFAULT_SIZE = {"experiment": "double", "sequence": "double", "model": "onehalf", "cover": "cover_cell"}
+
+RELATIONS = {
+    # type: (line, head, meaning)
+    "activates": ("solid", "arrow", "A activates or leads to B"),
+    "inhibits": ("solid", "tbar", "A inhibits or represses B"),
+    "binds": ("solid", "dot", "A binds B (a complex forms)"),
+    "phosphorylates": ("solid", "arrow", "A phosphorylates B (B shows a P)"),
+    "ubiquitinates": ("solid", "arrow", "A ubiquitinates B (B shows Ub)"),
+    "cleaves": ("solid", "arrow", "A cleaves B"),
+    "catalyzes": ("solid", "circle", "A catalyses a reaction of B"),
+    "converts": ("solid", "arrow", "A is converted into B"),
+    "translocates": ("dashed", "arrow", "A moves to B's place (e.g. into the nucleus)"),
+    "secretes": ("solid", "arrow", "A releases B"),
+    "expresses": ("solid", "arrow", "gene A makes RNA or protein B"),
+    "recruits": ("solid", "arrow", "A brings B to it"),
+    "degrades": ("solid", "tbar", "A degrades B"),
+    "associates": ("solid", "none", "A and B are associated (no direction)"),
+}
+REL_ALIASES = {
+    "activate": "activates", "activation": "activates", "stimulates": "activates", "induces": "activates",
+    "promotes": "activates", "upregulates": "activates", "increases": "activates", "leads to": "activates",
+    "causes": "activates", "arrow": "activates", "->": "activates", "positive": "activates", "signals": "activates",
+    "inhibit": "inhibits", "inhibition": "inhibits", "represses": "inhibits", "blocks": "inhibits",
+    "suppresses": "inhibits", "downregulates": "inhibits", "decreases": "inhibits", "negative": "inhibits",
+    "-|": "inhibits", "antagonizes": "inhibits", "bind": "binds", "binding": "binds", "interacts": "binds",
+    "complexes with": "binds", "phosphorylation": "phosphorylates", "phosphorylate": "phosphorylates",
+    "ubiquitination": "ubiquitinates", "cleave": "cleaves", "cleavage": "cleaves", "catalysis": "catalyzes",
+    "catalyses": "catalyzes", "conversion": "converts", "becomes": "converts", "produces": "converts",
+    "translocation": "translocates", "moves": "translocates", "enters": "translocates", "imports": "translocates",
+    "secretion": "secretes", "releases": "secretes", "transcribes": "expresses", "transcription": "expresses",
+    "translates": "expresses", "encodes": "expresses", "expression": "expresses", "recruitment": "recruits",
+    "degradation": "degrades", "association": "associates", "correlates": "associates", "line": "associates",
+}
+
+COMPARTMENTS = {
+    # type: (band order, role of the fill, label)
+    "extracellular": (0, "neutral", "Extracellular"),
+    "membrane": (1, "membrane", "Plasma membrane"),
+    "cytoplasm": (2, "cell", "Cytoplasm"),
+    "mitochondrion": (3, "mitochondrion", "Mitochondrion"),
+    "er": (3, "organelle", "Endoplasmic reticulum"),
+    "golgi": (3, "organelle", "Golgi"),
+    "endosome": (3, "organelle", "Endosome"),
+    "lysosome": (3, "accent", "Lysosome"),
+    "nucleus": (4, "nucleus", "Nucleus"),
+    "cell": (2, "cell", "Cell"),
+    "region": (2, "neutral", ""),
+}
+COMP_ALIASES = {"outside": "extracellular", "extracellular space": "extracellular", "ecm": "extracellular",
+                "plasma membrane": "membrane", "cell membrane": "membrane", "pm": "membrane", "cytosol": "cytoplasm",
+                "intracellular": "cytoplasm", "nuclear": "nucleus", "mitochondria": "mitochondrion",
+                "endoplasmic reticulum": "er"}
+
+TRACKS = ("construct", "gene", "protein", "residues")
+TRACK_ALIASES = {"plasmid": "construct", "vector": "construct", "cassette": "construct", "genetic": "construct",
+                 "locus": "gene", "transcript": "gene", "exons": "gene", "domain": "protein", "domains": "protein",
+                 "sequence": "residues", "aa": "residues", "dna sequence": "residues", "alignment": "residues"}
+SITE_KINDS = ("mutation", "ptm", "binding", "cleavage", "guide", "primer", "snp", "deletion", "insertion", "label")
+
+EVENT_KINDS = ("point", "period")
+
+_ID = re.compile(r"[^A-Za-z0-9_\-]+")
+
+
+def slug(s, fallback="x"):
+    s = _ID.sub("-", str(s or "").strip()).strip("-").lower()
+    return s[:40] or fallback
+
+
+# ------------------------------------------------------------------ parsing a model's reply
+def parse_json(text):
+    """The first JSON object in text: fences, <think> blocks, trailing commas, // comments and smart quotes
+    are tolerated (what local models emit)."""
+    if isinstance(text, dict):
+        return text
+    t = str(text or "")
+    t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
+    m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", t, re.S)
+    if m:
+        t = m.group(1)
+    start = t.find("{")
+    if start < 0:
+        raise ValueError("no JSON object in the reply")
+    depth, end, ins, escp = 0, None, False, False
+    for i in range(start, len(t)):
+        ch = t[i]
+        if ins:
+            if escp:
+                escp = False
+            elif ch == "\\":
+                escp = True
+            elif ch == '"':
+                ins = False
+            continue
+        if ch == '"':
+            ins = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                end = i + 1
+                break
+    body = t[start:end] if end else t[start:]
+    body = body.replace("\u201c", '"').replace("\u201d", '"').replace("\u2018", "'").replace("\u2019", "'")
+    body = re.sub(r"//[^\n\"]*\n", "\n", body)
+    body = re.sub(r",\s*([}\]])", r"\1", body)
+    try:
+        return json.loads(body)
+    except ValueError:
+        if end is None:   # cut off: close what is open
+            opens = body.count("{") - body.count("}")
+            arr = body.count("[") - body.count("]")
+            return json.loads(body + "]" * max(arr, 0) + "}" * max(opens, 0))
+        body2 = re.sub(r"'([^'\n]*)'", r'"\1"', body)
+        return json.loads(body2)
+
+
+# ------------------------------------------------------------------ normalizing
+def _list(v):
+    if v is None:
+        return []
+    if isinstance(v, list):
+        return v
+    if isinstance(v, dict):    # {"id": {...}} -> [{"id": id, ...}]
+        return [{"id": k, **(x if isinstance(x, dict) else {"label": x})} for k, x in v.items()]
+    return [v]
+
+
+def _num(v, default=None):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        if isinstance(v, str):
+            m = re.search(r"-?\d+(?:\.\d+)?", v)
+            if m:
+                return float(m.group())
+        return default
+
+
+class _Ids:
+    def __init__(self):
+        self.used = set()
+
+    def take(self, want, prefix):
+        base = slug(want, prefix) if want else prefix
+        i, cand = 1, base
+        while cand in self.used:
+            i += 1
+            cand = f"{base}-{i}"
+        self.used.add(cand)
+        return cand
+
+
+def _glyph(name, notes, where, default="protein"):
+    if not name:
+        return default
+    g = G.find(name)
+    if g:
+        return g.name
+    n = G.nearest(name, default)
+    notes.append(f"{where}: no element named '{name}', drawn as '{n}'")
+    return n
+
+
+def _kind_of(raw):
+    k = str(raw.get("kind") or raw.get("type") or "").lower().strip()
+    k = {"design": "experiment", "experimental design": "experiment", "timeline": "experiment",
+         "workflow": "experiment", "protocol": "experiment", "construct": "sequence", "gene": "sequence",
+         "protein": "sequence", "genetic": "sequence", "map": "sequence", "mechanism": "model",
+         "working model": "model", "pathway": "model", "signaling": "model", "signalling": "model",
+         "graphical abstract": "model", "abstract": "model", "journal cover": "cover", "art": "cover"}.get(k, k)
+    if k in KINDS:
+        return k
+    if raw.get("tracks") or raw.get("parts"):
+        return "sequence"
+    if raw.get("entities") or raw.get("relations") or raw.get("nodes") or raw.get("edges"):
+        return "model"
+    if raw.get("timeline") or raw.get("steps") or raw.get("groups") or raw.get("readouts"):
+        return "experiment"
+    if raw.get("hero") or raw.get("motifs"):
+        return "cover"
+    return "model"
+
+
+def normalize(raw):
+    """A clean spec from a model's or a person's spec, with notes on what was changed."""
+    notes = []
+    raw = copy.deepcopy(parse_json(raw)) if not isinstance(raw, dict) else copy.deepcopy(raw)
+    if "spec" in raw and isinstance(raw["spec"], dict) and "kind" not in raw:
+        raw = raw["spec"]
+    kind = _kind_of(raw)
+    ids = _Ids()
+    out = {"kind": kind, "title": str(raw.get("title") or "").strip()}
+    for k in ("caption", "show_title"):
+        if k in raw:
+            out[k] = raw[k]
+    st = raw.get("style")
+    if isinstance(st, str) and st not in S.STYLES and not st.startswith("lab-"):   # lab-: a saved lab style
+        m = {"nature": "nature", "journal": "nature", "clean": "nature", "flat": "nature", "cell": "cell",
+             "graphical": "cell", "line": "line", "outline": "line", "mono": "line", "3d": "soft3d",
+             "biorender": "soft3d", "dark": "dark", "anthropic": "conjecture", "minimal": "conjecture"}
+        st2 = next((v for k2, v in m.items() if k2 in st.lower()), S.DEFAULT)
+        notes.append(f"style: no style '{st}', using '{st2}'")
+        st = st2
+    out["style"] = st or S.DEFAULT
+    size = raw.get("size") or {}
+    if isinstance(size, str):
+        size = {"preset": size}
+    preset = size.get("preset")
+    if preset and preset not in SIZES:
+        notes.append(f"size: no preset '{preset}', using '{DEFAULT_SIZE[kind]}'")
+        preset = None
+    out["size"] = {"preset": preset or (None if size.get("w_mm") else DEFAULT_SIZE[kind])}
+    for k in ("w_mm", "h_mm"):
+        if _num(size.get(k)):
+            out["size"][k] = _num(size.get(k))
+    getattr(_Norm, kind)(raw, out, ids, notes)
+    out["extras"] = []
+    for i, e in enumerate(_list(raw.get("extras"))):
+        if isinstance(e, str):
+            e = {"glyph": e}
+        out["extras"].append({"id": ids.take(e.get("id") or e.get("glyph"), "extra"),
+                              "glyph": _glyph(e.get("glyph") or e.get("type"), notes, f"extras[{i}]"),
+                              "label": str(e.get("label") or ""), "x": _num(e.get("x"), 10),
+                              "y": _num(e.get("y"), 10), "w": _num(e.get("w")), "color": e.get("color"),
+                              "rotate": _num(e.get("rotate"))})
+    out["notes"] = []
+    for i, n in enumerate(_list(raw.get("notes"))):
+        if isinstance(n, str):
+            n = {"text": n}
+        out["notes"].append({"id": ids.take(n.get("id"), "note"), "text": str(n.get("text") or ""),
+                             "x": _num(n.get("x"), 5), "y": _num(n.get("y"), 5 + 6 * i), "size": _num(n.get("size")),
+                             "color": n.get("color"), "weight": n.get("weight")})
+    ov = raw.get("overrides") or {}
+    out["overrides"] = {str(k): {kk: vv for kk, vv in v.items()
+                                 if kk in ("dx", "dy", "label", "color", "hidden", "scale", "glyph", "size")}
+                        for k, v in ov.items() if isinstance(v, dict)}
+    return out, notes
+
+
+class _Norm:
+    @staticmethod
+    def experiment(raw, out, ids, notes):
+        subj = raw.get("subjects") or raw.get("subject") or raw.get("model_system") or {}
+        if isinstance(subj, list):
+            subj = subj[0] if subj else {}
+        if isinstance(subj, str):
+            subj = {"label": subj}
+        out["subjects"] = {"glyph": _glyph(subj.get("glyph") or subj.get("organism") or subj.get("label") or "mouse",
+                                           [], "subjects", "mouse"),
+                           "label": str(subj.get("label") or ""), "n": str(subj.get("n") or "")} if subj else None
+        out["groups"] = []
+        for i, g in enumerate(_list(raw.get("groups") or raw.get("arms") or raw.get("conditions"))):
+            if isinstance(g, str):
+                g = {"label": g}
+            out["groups"].append({"id": ids.take(g.get("id") or g.get("label"), f"group{i + 1}"),
+                                  "label": str(g.get("label") or g.get("name") or g.get("id") or f"Group {i + 1}"),
+                                  "color": g.get("color"), "n": str(g.get("n") or ""),
+                                  "detail": str(g.get("detail") or g.get("treatment") or "")})
+        gids = {g["id"] for g in out["groups"]}
+        tl = raw.get("timeline") or {}
+        if isinstance(tl, list):
+            tl = {"events": tl}
+        events = []
+        for i, e in enumerate(_list(tl.get("events") or raw.get("events"))):
+            if isinstance(e, str):
+                e = {"label": e, "t": i}
+            t0 = _num(e.get("t", e.get("time", e.get("day", e.get("start")))), float(i))
+            t1 = _num(e.get("t_end", e.get("end", e.get("until"))))
+            ev = {"id": ids.take(e.get("id") or e.get("label"), f"ev{i + 1}"), "t": t0,
+                  "label": str(e.get("label") or e.get("name") or ""),
+                  "kind": "period" if t1 is not None and t1 > t0 else "point",
+                  "glyph": _glyph(e.get("glyph") or e.get("icon"), notes, f"events[{i}]", "") if (e.get("glyph") or e.get("icon")) else "",
+                  "groups": [g for g in _list(e.get("groups")) if g in gids], "detail": str(e.get("detail") or ""),
+                  "color": e.get("color")}
+            if ev["kind"] == "period":
+                ev["t_end"] = t1
+            events.append(ev)
+        events.sort(key=lambda e: e["t"])
+        out["timeline"] = {"unit": str(tl.get("unit") or "day"), "events": events,
+                           "label_format": str(tl.get("label_format") or "")} if events else None
+        out["steps"] = []
+        for i, s_ in enumerate(_list(raw.get("steps") or raw.get("workflow") or raw.get("procedure"))):
+            if isinstance(s_, str):
+                s_ = {"label": s_}
+            out["steps"].append({"id": ids.take(s_.get("id") or s_.get("label"), f"step{i + 1}"),
+                                 "label": str(s_.get("label") or s_.get("name") or ""),
+                                 "glyph": _glyph(s_.get("glyph") or s_.get("icon") or s_.get("label"), [],
+                                                 f"steps[{i}]", "tube"),
+                                 "detail": str(s_.get("detail") or s_.get("note") or ""),
+                                 "split": bool(s_.get("split"))})
+        out["readouts"] = []
+        for i, r in enumerate(_list(raw.get("readouts") or raw.get("assays") or raw.get("measurements"))):
+            if isinstance(r, str):
+                r = {"label": r}
+            out["readouts"].append({"id": ids.take(r.get("id") or r.get("label"), f"readout{i + 1}"),
+                                    "label": str(r.get("label") or r.get("name") or ""),
+                                    "glyph": _glyph(r.get("glyph") or r.get("icon") or r.get("label"), [],
+                                                    f"readouts[{i}]", "bar_chart"),
+                                    "detail": str(r.get("detail") or "")})
+
+    @staticmethod
+    def sequence(raw, out, ids, notes):
+        tracks = _list(raw.get("tracks"))
+        if not tracks and raw.get("parts"):
+            tracks = [{"type": "construct", "parts": raw.get("parts"), "label": raw.get("title", "")}]
+        out["tracks"] = []
+        for i, t in enumerate(tracks):
+            if not isinstance(t, dict):
+                continue
+            ty = str(t.get("type") or "").lower()
+            ty = TRACK_ALIASES.get(ty, ty)
+            if ty not in TRACKS:
+                ty = "construct" if t.get("parts") else "protein" if t.get("domains") else \
+                    "gene" if t.get("exons") else "residues" if t.get("sequence") else "construct"
+                notes.append(f"tracks[{i}]: type set to '{ty}'")
+            tid = ids.take(t.get("id") or t.get("label") or ty, f"track{i + 1}")
+            tr = {"id": tid, "type": ty, "label": str(t.get("label") or t.get("name") or "")}
+            if ty == "construct":
+                tr["parts"] = []
+                tr["scale"] = "bp" if t.get("scale") == "bp" else "glyph"
+                tr["circular"] = bool(t.get("circular"))
+                for j, p in enumerate(_list(t.get("parts"))):
+                    if isinstance(p, str):
+                        p = {"type": p}
+                    g = G.find(p.get("type") or p.get("glyph") or "")
+                    if not g or g.category != "genetic":
+                        cand = G.nearest(p.get("type") or p.get("glyph") or p.get("label") or "", "cds")
+                        g2 = G.GLYPHS[cand] if G.GLYPHS[cand].category == "genetic" else G.GLYPHS["cds"]
+                        if p.get("type"):
+                            notes.append(f"tracks[{i}].parts[{j}]: '{p.get('type')}' drawn as '{g2.name}'")
+                        g = g2
+                    tr["parts"].append({"id": ids.take(p.get("id") or f"{tid}-{g.name}", f"{tid}-p{j + 1}"),
+                                        "type": g.name, "label": str(p.get("label") or p.get("name") or ""),
+                                        "color": p.get("color"), "bp": _num(p.get("bp") or p.get("length")),
+                                        "strand": "-" if str(p.get("strand") or "+") in ("-", "reverse", "rev") else "+"})
+            elif ty == "gene":
+                L = _num(t.get("length")) or 0
+                ex = []
+                for e in _list(t.get("exons")):
+                    if isinstance(e, dict):
+                        a, b = _num(e.get("start")), _num(e.get("end"))
+                        kind_ = "utr" if str(e.get("kind", "")).lower() in ("utr", "noncoding", "5utr", "3utr") else "coding"
+                    elif isinstance(e, (list, tuple)) and len(e) >= 2:
+                        a, b, kind_ = _num(e[0]), _num(e[1]), (str(e[2]) if len(e) > 2 else "coding")
+                    else:
+                        continue
+                    if a is not None and b is not None and b > a:
+                        ex.append({"start": a, "end": b, "kind": "utr" if kind_ == "utr" else "coding"})
+                ex.sort(key=lambda e: e["start"])
+                tr.update({"length": max(L, max((e["end"] for e in ex), default=0)), "exons": ex,
+                           "strand": "-" if str(t.get("strand") or "+") in ("-", "reverse") else "+",
+                           "unit": str(t.get("unit") or "bp")})
+                tr["sites"] = _sites(t.get("sites") or t.get("features"), tid, ids)
+            elif ty == "protein":
+                L = _num(t.get("length")) or 0
+                doms = []
+                for j, d in enumerate(_list(t.get("domains"))):
+                    if not isinstance(d, dict):
+                        continue
+                    a, b = _num(d.get("start")), _num(d.get("end"))
+                    if a is None or b is None or b <= a:
+                        notes.append(f"tracks[{i}].domains[{j}]: start/end missing, left out")
+                        continue
+                    doms.append({"id": ids.take(d.get("id") or f"{tid}-{d.get('label', 'd')}", f"{tid}-d{j + 1}"),
+                                 "start": a, "end": b, "label": str(d.get("label") or d.get("name") or ""),
+                                 "color": d.get("color"), "style": "hatched" if str(d.get("style", "")) in
+                                 ("hatched", "disordered", "idr") else "solid"})
+                tr.update({"length": max(L, max((d["end"] for d in doms), default=0)), "domains": doms,
+                           "unit": "aa"})
+                tr["sites"] = _sites(t.get("sites") or t.get("mutations") or t.get("features"), tid, ids)
+            else:
+                seq = re.sub(r"\s+", "", str(t.get("sequence") or ""))
+                tr.update({"sequence": seq[:400], "start": int(_num(t.get("start"), 1)),
+                           "highlights": [{"start": int(_num(h.get("start"), 1)), "end": int(_num(h.get("end"), 1)),
+                                           "label": str(h.get("label") or ""), "color": h.get("color")}
+                                          for h in _list(t.get("highlights")) if isinstance(h, dict)]})
+                if len(seq) > 400:
+                    notes.append(f"tracks[{i}]: sequence cut to 400 residues")
+            out["tracks"].append(tr)
+
+    @staticmethod
+    def model(raw, out, ids, notes):
+        comps = []
+        seen = set()
+        for i, c in enumerate(_list(raw.get("compartments"))):
+            if isinstance(c, str):
+                c = {"type": c}
+            ty = str(c.get("type") or c.get("id") or "").lower()
+            ty = COMP_ALIASES.get(ty, ty)
+            if ty not in COMPARTMENTS:
+                ty = "region"
+            cid = c.get("id") or ty
+            cid = ids.take(cid, ty) if cid in seen or cid in ids.used else (ids.used.add(slug(cid)) or slug(cid))
+            seen.add(cid)
+            comps.append({"id": cid, "type": ty, "label": str(c.get("label") if c.get("label") is not None
+                                                             else COMPARTMENTS[ty][2]),
+                          "color": c.get("color")})
+        ents = []
+        alias = {}
+        for i, e in enumerate(_list(raw.get("entities") or raw.get("nodes"))):
+            if isinstance(e, str):
+                e = {"label": e}
+            want = e.get("id") or e.get("label") or e.get("name")
+            eid = ids.take(want, f"e{i + 1}")
+            for k in (e.get("id"), e.get("label"), e.get("name")):
+                if k:
+                    alias[str(k)] = eid
+                    alias[str(k).lower()] = eid
+            gname = e.get("glyph") or e.get("shape") or e.get("type") or e.get("kind")
+            if str(gname or "").lower() in ("box", "statement", "concept", "process", "phenotype", "outcome", "node"):
+                g = "box"
+            elif str(gname or "").lower() in ("text", "label", "plain"):
+                g = "text"
+            else:
+                g = _glyph(gname, notes, f"entities[{i}]", "protein")
+            where = e.get("in") or e.get("compartment") or e.get("location")
+            if where:
+                w = str(where)
+                match = next((c["id"] for c in comps if c["id"] == w or c["type"] == COMP_ALIASES.get(w.lower(), w.lower())), None)
+                if not match:
+                    ty = COMP_ALIASES.get(w.lower(), w.lower())
+                    if ty in COMPARTMENTS:
+                        comps.append({"id": ids.take(ty, ty), "type": ty, "label": COMPARTMENTS[ty][2], "color": None})
+                        match = comps[-1]["id"]
+                        notes.append(f"entities[{i}]: compartment '{w}' added")
+                where = match
+            if not where and g in G.GLYPHS and G.GLYPHS[g].membrane:
+                where = next((c["id"] for c in comps if c["type"] == "membrane"), None)
+            state = e.get("state") or e.get("states") or e.get("modifications") or []
+            if isinstance(state, str):
+                state = [s_.strip() for s_ in re.split(r"[,+ ]+", state) if s_.strip()]
+            ents.append({"id": eid, "label": str(e.get("label") or e.get("name") or e.get("id") or ""),
+                         "glyph": g, "in": where, "color": e.get("color"),
+                         "state": [_state(s_) for s_ in state if _state(s_)],
+                         "knockout": bool(e.get("knockout") or e.get("ko")),
+                         "highlight": bool(e.get("highlight")), "hypothesis": bool(e.get("hypothesis")),
+                         "count": max(1, min(4, int(_num(e.get("count"), 1)))),
+                         "detail": str(e.get("detail") or "")})
+        rels = []
+        for i, r in enumerate(_list(raw.get("relations") or raw.get("edges") or raw.get("interactions"))):
+            if not isinstance(r, dict):
+                continue
+            a = alias.get(str(r.get("from") or r.get("source"))) or alias.get(str(r.get("from") or r.get("source")).lower())
+            b = alias.get(str(r.get("to") or r.get("target"))) or alias.get(str(r.get("to") or r.get("target")).lower())
+            if not a or not b:
+                notes.append(f"relations[{i}]: '{r.get('from') or r.get('source')}' or "
+                             f"'{r.get('to') or r.get('target')}' is not an entity, left out")
+                continue
+            ty = str(r.get("type") or r.get("kind") or r.get("relation") or "activates").lower().strip()
+            ty = REL_ALIASES.get(ty, ty)
+            if ty not in RELATIONS:
+                notes.append(f"relations[{i}]: type '{ty}' drawn as 'activates'")
+                ty = "activates"
+            rels.append({"id": ids.take(r.get("id") or f"rel-{a}-{b}", "rel"), "from": a, "to": b, "type": ty,
+                         "label": str(r.get("label") or ""),
+                         "hypothesis": bool(r.get("hypothesis") or r.get("hypothetical") or r.get("predicted")
+                                            or r.get("dashed") or str(r.get("evidence", "")).lower() in
+                                            ("hypothesis", "predicted", "proposed", "conjecture"))})
+        lay = str(raw.get("layout") or "").lower()
+        if lay not in ("cell", "flow", "cells"):
+            lay = "cell" if comps else "flow"
+        if lay == "cell" and not comps:
+            lay = "flow"
+        out.update({"layout": lay, "compartments": comps, "entities": ents, "relations": rels,
+                    "direction": "down" if str(raw.get("direction", "")).lower() in ("down", "tb", "vertical") else "right"})
+
+    @staticmethod
+    def cover(raw, out, ids, notes):
+        hero = raw.get("hero") or raw.get("subject") or {}
+        if isinstance(hero, str):
+            hero = {"glyph": hero}
+        out["hero"] = {"glyph": _glyph(hero.get("glyph") or hero.get("label") or "cell", notes, "hero", "cell"),
+                       "scale": max(.2, min(.9, _num(hero.get("scale"), .5))), "color": hero.get("color"),
+                       "count": max(1, min(5, int(_num(hero.get("count"), 1))))}
+        out["motifs"] = []
+        for i, m in enumerate(_list(raw.get("motifs"))):
+            if isinstance(m, str):
+                m = {"glyph": m}
+            out["motifs"].append({"glyph": _glyph(m.get("glyph") or m.get("label"), notes, f"motifs[{i}]", "protein"),
+                                  "count": max(1, min(160, int(_num(m.get("count"), 24)))), "color": m.get("color")})
+        mood = str(raw.get("mood") or "dark").lower()
+        out["mood"] = mood if mood in ("dark", "light", "warm", "cool") else "dark"
+        out["focal"] = str(raw.get("focal") or "right") if str(raw.get("focal") or "right") in \
+            ("left", "right", "center", "low") else "right"
+        out["seed"] = int(_num(raw.get("seed"), 7))
+        out["connections"] = bool(raw.get("connections", True))
+        out["journal"] = str(raw.get("journal") or "")
+        out["show_guides"] = bool(raw.get("show_guides", False))
+        out["headline"] = str(raw.get("headline") or "")
+
+
+def _state(s):
+    k = str(s).strip().lower()
+    return {"p": "phospho", "phospho": "phospho", "phosphorylated": "phospho", "ub": "ubiquitin",
+            "ubiquitin": "ubiquitin", "ubiquitinated": "ubiquitin", "ac": "acetyl", "acetyl": "acetyl",
+            "acetylated": "acetyl", "me": "methyl", "methyl": "methyl", "methylated": "methyl",
+            "glyco": "glyco", "glycosylated": "glyco", "active": "active", "inactive": "inactive"}.get(k)
+
+
+def _sites(raw, tid, ids):
+    out = []
+    for j, s in enumerate(_list(raw)):
+        if not isinstance(s, dict):
+            continue
+        at = _num(s.get("at") or s.get("position") or s.get("pos") or s.get("start"))
+        if at is None:
+            continue
+        k = str(s.get("kind") or s.get("type") or "label").lower()
+        k = {"phospho": "ptm", "phosphorylation": "ptm", "modification": "ptm", "sgrna": "guide", "grna": "guide",
+             "variant": "mutation", "point mutation": "mutation", "missense": "mutation", "del": "deletion",
+             "ins": "insertion"}.get(k, k)
+        out.append({"id": ids.take(s.get("id") or f"{tid}-{s.get('label', 'site')}", f"{tid}-s{j + 1}"),
+                    "at": at, "end": _num(s.get("end")), "label": str(s.get("label") or ""),
+                    "kind": k if k in SITE_KINDS else "label", "color": s.get("color")})
+    return out
+
+
+# ------------------------------------------------------------------ validating
+def validate(spec):
+    """Problems that remain after normalize: [{path, message, fix}]. [] means it renders as meant."""
+    p = []
+
+    def add(path, msg, fix):
+        p.append({"path": path, "message": msg, "fix": fix})
+
+    k = spec.get("kind")
+    if k not in KINDS:
+        add("kind", f"kind must be one of {', '.join(KINDS)}", "set kind")
+        return p
+    if k == "experiment":
+        if not spec.get("timeline") and not spec.get("steps"):
+            add("timeline", "an experiment needs a timeline (events with times) or steps",
+                'add "timeline": {"unit": "day", "events": [{"t": 0, "label": "..."}]} or "steps": [...]')
+        for g in spec.get("groups", []):
+            if not g["label"]:
+                add(f"groups.{g['id']}", "a group has no label", "give each group a label")
+    elif k == "sequence":
+        if not spec.get("tracks"):
+            add("tracks", "a sequence figure needs at least one track", 'add "tracks": [{"type": "construct", ...}]')
+        for t in spec.get("tracks", []):
+            if t["type"] == "construct" and not t.get("parts"):
+                add(f"tracks.{t['id']}", "a construct has no parts", 'add "parts": [{"type": "promoter"}, ...]')
+            if t["type"] in ("gene", "protein") and not t.get("length"):
+                add(f"tracks.{t['id']}", f"a {t['type']} track needs a length",
+                    'add "length" (bp for genes, aa for proteins)')
+            if t["type"] == "protein":
+                for d in t.get("domains", []):
+                    if d["end"] > t["length"]:
+                        add(f"tracks.{t['id']}.{d['id']}", "a domain ends after the protein", "check start/end")
+            if t["type"] == "residues" and not t.get("sequence"):
+                add(f"tracks.{t['id']}", "a residues track needs a sequence", 'add "sequence"')
+    elif k == "model":
+        if not spec.get("entities"):
+            add("entities", "a model needs entities", 'add "entities": [{"id": "A", "label": "...", "glyph": "protein"}]')
+        if len(spec.get("entities", [])) > 24:
+            add("entities", "more than 24 entities: a working model reads best with 5-15",
+                "split it into panels or drop minor players")
+        ids_ = {e["id"] for e in spec.get("entities", [])}
+        for r in spec.get("relations", []):
+            if r["from"] not in ids_ or r["to"] not in ids_:
+                add(f"relations.{r['id']}", "a relation names an entity that does not exist", "fix from/to")
+    elif k == "cover":
+        if not spec.get("hero"):
+            add("hero", "a cover needs a hero subject", 'add "hero": {"glyph": "cell"}')
+    return p
+
+
+# ------------------------------------------------------------------ the guide for models
+def _glyph_list(cats=None):
+    by = {}
+    for g in G.GLYPHS.values():
+        if cats and g.category not in cats:
+            continue
+        by.setdefault(g.category, []).append(g.name)
+    return "\n".join(f"  {G.CATEGORIES.get(c, c)}: {', '.join(v)}" for c, v in by.items())
+
+
+EXAMPLES = {
+    "experiment": {
+        "kind": "experiment", "title": "Drug X in a syngeneic tumour model",
+        "subjects": {"glyph": "mouse", "label": "C57BL/6J, female, 8 weeks", "n": "n = 10 per group"},
+        "groups": [{"id": "veh", "label": "Vehicle"}, {"id": "drug", "label": "Drug X, 10 mg/kg"}],
+        "timeline": {"unit": "day", "events": [
+            {"t": 0, "label": "MC38 cells s.c.", "glyph": "syringe"},
+            {"t": 7, "t_end": 21, "label": "Treatment i.p., daily"},
+            {"t": 21, "label": "Harvest", "glyph": "scissors"}]},
+        "readouts": [{"label": "Tumour volume", "glyph": "line_plot"}, {"label": "Flow cytometry", "glyph": "flow_cytometer"},
+                     {"label": "scRNA-seq", "glyph": "umap"}]},
+    "sequence": {
+        "kind": "sequence", "title": "Reporter construct and protein",
+        "tracks": [
+            {"type": "construct", "label": "AAV-CAG-EGFP", "parts": [
+                {"type": "itr"}, {"type": "promoter", "label": "CAG"}, {"type": "cds", "label": "EGFP", "color": "green"},
+                {"type": "utr", "label": "WPRE"}, {"type": "polyA", "label": "bGH pA"}, {"type": "itr"}]},
+            {"type": "protein", "label": "p53", "length": 393, "domains": [
+                {"start": 1, "end": 61, "label": "TAD"}, {"start": 94, "end": 292, "label": "DNA-binding"},
+                {"start": 325, "end": 356, "label": "Tet"}],
+             "sites": [{"at": 175, "label": "R175H", "kind": "mutation"}, {"at": 15, "label": "pS15", "kind": "ptm"}]}]},
+    "model": {
+        "kind": "model", "title": "IL-6 signalling", "layout": "cell",
+        "compartments": [{"type": "extracellular"}, {"type": "membrane"}, {"type": "cytoplasm"}, {"type": "nucleus"}],
+        "entities": [
+            {"id": "IL6", "label": "IL-6", "glyph": "cytokine", "in": "extracellular"},
+            {"id": "R", "label": "gp130", "glyph": "receptor_dimer", "in": "membrane"},
+            {"id": "JAK", "label": "JAK1", "glyph": "kinase", "in": "cytoplasm"},
+            {"id": "STAT", "label": "STAT3", "glyph": "tf", "in": "cytoplasm", "state": ["P"]},
+            {"id": "SOCS", "label": "Socs3", "glyph": "dna", "in": "nucleus"}],
+        "relations": [
+            {"from": "IL6", "to": "R", "type": "binds"}, {"from": "R", "to": "JAK", "type": "activates"},
+            {"from": "JAK", "to": "STAT", "type": "phosphorylates"}, {"from": "STAT", "to": "SOCS", "type": "translocates"},
+            {"from": "SOCS", "to": "JAK", "type": "inhibits", "hypothesis": True}]},
+    "cover": {
+        "kind": "cover", "title": "Cover", "hero": {"glyph": "t_cell", "scale": 0.5},
+        "motifs": [{"glyph": "cancer_cell", "count": 14}, {"glyph": "antibody", "count": 30}, {"glyph": "cytokine", "count": 40}],
+        "mood": "dark", "focal": "right", "seed": 3, "size": {"preset": "cover_cell"}},
+}
+
+
+def guide(kind=None):
+    """The spec for a model's system prompt. With a kind, only that kind's part and example."""
+    kinds = [kind] if kind in KINDS else list(KINDS)
+    parts = ["""You write scientific schematics as ONE JSON object (no prose, no code fences). Say WHAT is in the
+figure; never give coordinates: the layout engine places everything. Use only the element names listed. Keep
+labels short (1-4 words); gene names italic is handled by the renderer. Mark anything proposed but not shown
+by data as "hypothesis": true (drawn dashed with a question mark).
+
+Common fields: "kind", "title", "style" (one of: """ + ", ".join(S.STYLES) + """), "size": {"preset": one of """
+                 + ", ".join(SIZES) + "}."]
+    if "experiment" in kinds:
+        parts.append("""
+kind "experiment": "subjects" {glyph, label, n}; "groups" [{id, label, detail?}]; either "timeline"
+{"unit": "day"|"week"|"hour"|"min", "events": [{t, t_end? (a period), label, glyph?, groups? [group ids]}]} or
+"steps" [{label, glyph, detail?}] (an in-vitro workflow, left to right); "readouts" [{label, glyph}].""")
+    if "sequence" in kinds:
+        parts.append("""
+kind "sequence": "tracks" [...], each one of
+  {"type": "construct", label, parts: [{type: promoter|rbs|cds|terminator|operator|insulator|origin|
+     primer_binding|restriction_site|recombination_site|polyA|itr|utr|sgrna_site|engineered_region, label?,
+     color?, strand? "+"|"-"}]}
+  {"type": "gene", label, length (bp), strand, exons: [[start, end, "coding"|"utr"], ...],
+     sites: [{at, label, kind: guide|primer|mutation|snp|deletion}]}
+  {"type": "protein", label, length (aa), domains: [{start, end, label, style? "hatched" for disordered}],
+     sites: [{at, label, kind: mutation|ptm|binding|cleavage}]}
+  {"type": "residues", label, sequence, start, highlights: [{start, end, label}]}""")
+    if "model" in kinds:
+        parts.append("""
+kind "model" (a working model): "layout": "cell" (compartments as bands, top to bottom) or "flow" (a plain
+left-to-right chain); "compartments" [{type: extracellular|membrane|cytoplasm|mitochondrion|er|golgi|
+endosome|lysosome|nucleus, label?}] in order outside to inside; "entities" [{id, label, glyph, in (a
+compartment), state? ["P","Ub","Ac","Me"], knockout?, highlight?, count? 1-4}]. glyph "box" is a statement
+in a rounded box and "text" plain text: use them for concepts, phenotypes and outcomes; "relations" [{from, to, type:
+""" + "|".join(RELATIONS) + """, label?, hypothesis?}]. Membrane proteins (receptor, gpcr, channel,
+transporter) go "in": "membrane". 5-15 entities read best.""")
+    if "cover" in kinds:
+        parts.append("""
+kind "cover" (journal cover art, no text): "hero" {glyph, scale 0.2-0.9, count 1-5}; "motifs" [{glyph,
+count}] scattered at three depths; "mood": dark|light|warm|cool; "focal": left|right|center|low; "seed" (an
+integer: another arrangement); "connections": true|false (thin curves between motifs).""")
+    cats = None
+    if kinds == ["sequence"]:
+        cats = {"genetic"}
+    parts.append("\nElement names (glyph):\n" + _glyph_list(cats))
+    parts.append("\nExample" + ("s" if len(kinds) > 1 else "") + ":\n" +
+                 "\n".join(json.dumps(EXAMPLES[k], separators=(",", ":")) for k in kinds))
+    return "\n".join(parts)

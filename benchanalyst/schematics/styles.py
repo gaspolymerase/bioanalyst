@@ -1,0 +1,237 @@
+"""Schematic styles: every colour, line weight, corner, font and arrowhead a schematic uses, as data.
+
+A style is a set of tokens. The glyphs (glyphs.py) and the layouts never name a colour or a width; they ask the style
+for a role ("receptor", "nucleus", "activate") or a token ("stroke", "radius"). Changing the style redraws the same
+figure in another look, which is what makes one spec usable for a talk, a paper and a cover.
+
+    STYLES                       the built-in styles, in the order the picker shows them
+    get(key | dict) -> Style     a style by key, or a user style (a dict of tokens over a base)
+    public() -> [ {key, name, use, tokens} ]
+
+Roles (the palette keys every style fills): protein, receptor, ligand, kinase, enzyme, tf, antibody, gene, dna, rna,
+small_molecule, drug, lipid, cell, cell_2, cell_3, nucleus, organelle, mitochondrion, membrane, pathogen, organism,
+tissue, equipment, liquid, accent, accent_2, activate, inhibit, neutral, highlight.
+
+Sources: the journal styles follow what the journals' own figure guides ask (sans-serif 5-7 pt, lines at least
+0.25-0.5 pt, colour-blind-safe colours, no shadows in data figures); "Conjecture" is inferred from Anthropic's public
+brand palette (ivory paper, slate ink, a clay accent, sage, sky and olive secondaries) and the flat, sparse look of
+its research pages. It was not measured from the Conjectures figures themselves (they could not be fetched here):
+drop one of them on the Schematics page's Example tab to measure it, and save the result as a lab style.
+"""
+
+from dataclasses import dataclass, field
+
+ROLES = ("protein", "receptor", "ligand", "kinase", "enzyme", "tf", "antibody", "gene", "dna", "rna",
+         "small_molecule", "drug", "lipid", "cell", "cell_2", "cell_3", "nucleus", "organelle", "mitochondrion",
+         "membrane", "pathogen", "organism", "tissue", "equipment", "liquid", "accent", "accent_2", "activate",
+         "inhibit", "neutral", "highlight")
+
+SANS = "Helvetica Neue, Helvetica, Arial, sans-serif"
+
+
+@dataclass
+class Style:
+    key: str
+    name: str
+    use: str
+    bg: str = "#FFFFFF"
+    ink: str = "#1A1A1A"                 # text, outlines
+    muted: str = "#6B6B6B"               # secondary text, axes, leader lines
+    rule: str = "#D9D9D9"                # hairlines, compartment fills' edges
+    font: str = SANS
+    title_font: str = SANS
+    font_size: float = 7.0               # pt: the label size (journals: 5-7 pt at print size)
+    title_size: float = 9.0
+    small_size: float = 6.0
+    label_weight: str = "normal"
+    title_weight: str = "bold"
+    case: str = "sentence"               # sentence | upper | as_is (labels only; gene and protein names never change)
+    stroke: float = 0.75                 # pt: glyph outlines
+    line: float = 0.75                   # pt: arrows, connectors
+    radius: float = 3.0                  # pt: box corners
+    fill: str = "tint"                   # flat | tint | gradient | none (outline only)
+    tint: float = 0.0                    # 0-1: mix the role colour with the background (tint mode)
+    outline: str = "darker"              # darker (the fill, darker) | ink | none
+    shadow: bool = False
+    highlight: bool = False              # a soft specular highlight on round glyphs (covers, 3-D looks)
+    arrow_head: str = "filled"           # filled | open | chevron
+    arrow_size: float = 4.0              # pt
+    curve: float = 0.35                  # 0 straight .. 1 very curved relation arrows
+    dash: str = "3 2"                    # hypothesised / predicted steps
+    compartment_fill: float = 0.08       # how strongly compartments are tinted
+    palette: dict = field(default_factory=dict)
+
+    def color(self, role, default=None):
+        return self.palette.get(role) or self.palette.get(default or "neutral") or self.ink
+
+    def tokens(self):
+        return {k: getattr(self, k) for k in self.__dataclass_fields__ if k not in ("key", "name", "use")}
+
+
+# ------------------------------------------------------------------ the palettes
+_OKABE = {"orange": "#E69F00", "sky": "#56B4E9", "green": "#009E73", "yellow": "#F0E442", "blue": "#0072B2",
+          "vermillion": "#D55E00", "purple": "#CC79A7"}
+
+_JOURNAL = {
+    "protein": "#4C8BC5", "receptor": "#2F6EA8", "ligand": "#E0A030", "kinase": "#6A5BAE", "enzyme": "#3E9C8C",
+    "tf": "#C4573A", "antibody": "#7A7A7A", "gene": "#3D3D3D", "dna": "#4C8BC5", "rna": "#C4573A",
+    "small_molecule": "#E0A030", "drug": "#C4573A", "lipid": "#E7C98F", "cell": "#9CC3E4", "cell_2": "#F2B880",
+    "cell_3": "#A8D5A2", "nucleus": "#C9B6E4", "organelle": "#B9D7B0", "mitochondrion": "#E99B83",
+    "membrane": "#E7C98F", "pathogen": "#7FB069", "organism": "#BDBDBD", "tissue": "#F3C6C1",
+    "equipment": "#A9B4BF", "liquid": "#9CC3E4", "accent": "#C4573A", "accent_2": "#2F6EA8", "activate": "#1A1A1A",
+    "inhibit": "#C4573A", "neutral": "#9A9A9A", "highlight": "#F0C419"}
+
+_CONJECTURE = {   # Anthropic's public brand colours: ivory, slate, clay (book cloth), kraft, manilla, sage, sky, olive
+    "protein": "#6A9BCC", "receptor": "#5A7FA6", "ligand": "#D97757", "kinase": "#5E8C88", "enzyme": "#788C5D",
+    "tf": "#CC785C", "antibody": "#87867F", "gene": "#3D3D3A", "dna": "#6A9BCC", "rna": "#D97757",
+    "small_molecule": "#D4A27F", "drug": "#D97757", "lipid": "#EBDBBC", "cell": "#E8E6DC", "cell_2": "#EBDBBC",
+    "cell_3": "#DDE3D1", "nucleus": "#E3DACC", "organelle": "#C9D3BC", "mitochondrion": "#E2B59A",
+    "membrane": "#D4A27F", "pathogen": "#788C5D", "organism": "#B0AEA5", "tissue": "#E9C6B6",
+    "equipment": "#B0AEA5", "liquid": "#BCD1E6", "accent": "#D97757", "accent_2": "#6A9BCC", "activate": "#3D3D3A",
+    "inhibit": "#BF4D43", "neutral": "#B0AEA5", "highlight": "#D97757"}
+
+_CELL = {   # brighter and rounder, as Cell Press graphical abstracts tend to be
+    "protein": "#3C8DD6", "receptor": "#1F5FA8", "ligand": "#F5A623", "kinase": "#7B4FC9", "enzyme": "#14A38B",
+    "tf": "#E5533D", "antibody": "#6C7A89", "gene": "#2B2B2B", "dna": "#3C8DD6", "rna": "#E5533D",
+    "small_molecule": "#F5A623", "drug": "#E5533D", "lipid": "#F7D58B", "cell": "#BFE0F7", "cell_2": "#FFD3A8",
+    "cell_3": "#C3EBC0", "nucleus": "#D9C7F2", "organelle": "#BEE3B4", "mitochondrion": "#F6A18A",
+    "membrane": "#F7C873", "pathogen": "#6CC24A", "organism": "#C7C7C7", "tissue": "#F9C9C3",
+    "equipment": "#9FB2C4", "liquid": "#9ED2F5", "accent": "#E5533D", "accent_2": "#1F5FA8", "activate": "#2B2B2B",
+    "inhibit": "#E5533D", "neutral": "#9AA5B1", "highlight": "#FFC93C"}
+
+_LINE = {k: "#1A1A1A" for k in ROLES}
+_LINE.update({"accent": "#D55E00", "inhibit": "#D55E00", "highlight": "#D55E00", "neutral": "#8A8A8A"})
+
+_DARK = {
+    "protein": "#7FB8F0", "receptor": "#5B9BE0", "ligand": "#FFC15E", "kinase": "#B39DF2", "enzyme": "#5ED1B8",
+    "tf": "#FF8A6B", "antibody": "#B8C1CC", "gene": "#E8E8E8", "dna": "#7FB8F0", "rna": "#FF8A6B",
+    "small_molecule": "#FFC15E", "drug": "#FF8A6B", "lipid": "#E9C77B", "cell": "#2F4C6E", "cell_2": "#6E4A2F",
+    "cell_3": "#2F6E4A", "nucleus": "#4E3F74", "organelle": "#3F6E4E", "mitochondrion": "#8A4636",
+    "membrane": "#C9A253", "pathogen": "#8BD86A", "organism": "#8C96A3", "tissue": "#7A4A55",
+    "equipment": "#6F7F90", "liquid": "#4F86B8", "accent": "#FF8A6B", "accent_2": "#7FB8F0", "activate": "#E8E8E8",
+    "inhibit": "#FF6B6B", "neutral": "#8C96A3", "highlight": "#FFD166"}
+
+STYLES = {
+    "conjecture": Style(
+        "conjecture", "Conjecture", "Flat and sparse on warm paper, one clay accent; labels set beside the elements",
+        bg="#FAF9F5", ink="#141413", muted="#73726C", rule="#DEDCD1",
+        font="Inter, Helvetica Neue, Arial, sans-serif", title_font="Georgia, 'Times New Roman', serif",
+        font_size=7.5, title_size=11, title_weight="normal", stroke=0.6, line=0.75, radius=4, fill="flat",
+        outline="darker", arrow_head="open", arrow_size=4.5, curve=0.45, dash="2.5 2.5", compartment_fill=0.0,
+        palette=_CONJECTURE),
+    "nature": Style(
+        "nature", "Journal (clean)", "Flat colour, thin outlines, Helvetica 7 pt: a two-column paper's schematic",
+        font_size=7, title_size=8, stroke=0.5, line=0.6, radius=2.5, fill="flat", outline="darker",
+        arrow_head="filled", arrow_size=3.6, curve=0.3, compartment_fill=0.07, palette=_JOURNAL),
+    "cell": Style(
+        "cell", "Graphical abstract", "Rounder and brighter with soft shading, larger labels: graphical abstracts, talks",
+        font_size=8, title_size=10, stroke=1.0, line=1.1, radius=6, fill="gradient", outline="darker",
+        highlight=True, arrow_head="filled", arrow_size=5.0, curve=0.4, compartment_fill=0.12, palette=_CELL),
+    "line": Style(
+        "line", "Line art", "Black outlines without fills and one accent colour: print, methods figures, patents",
+        stroke=0.6, line=0.6, radius=2, fill="none", outline="ink", arrow_head="filled", arrow_size=3.4, curve=0.25,
+        compartment_fill=0.0, palette=_LINE),
+    "soft3d": Style(
+        "soft3d", "Soft 3-D", "Shaded volumes and soft shadows, like a commercial icon set: posters and covers",
+        bg="#FFFFFF", font_size=8, title_size=10, stroke=0.0, line=1.0, radius=6, fill="gradient", outline="none",
+        shadow=True, highlight=True, arrow_head="chevron", arrow_size=5, curve=0.45, compartment_fill=0.14,
+        palette=_CELL),
+    "dark": Style(
+        "dark", "Dark", "Glowing colours on a near-black ground: talks and covers",
+        bg="#0E1116", ink="#ECEFF3", muted="#9AA4B0", rule="#2A313B", font_size=8, title_size=10, stroke=0.6,
+        line=0.9, radius=5, fill="gradient", outline="darker", highlight=True, arrow_head="filled", arrow_size=4.5,
+        curve=0.4, compartment_fill=0.16, palette=_DARK),
+}
+
+DEFAULT = "conjecture"
+
+
+def get(style=None):
+    """A Style: a key of STYLES, a Style, or a user style dict {"base": key, "name", ..tokens, "palette": {...}}."""
+    if isinstance(style, Style):
+        return style
+    if not style:
+        return STYLES[DEFAULT]
+    if isinstance(style, str):
+        return STYLES.get(style) or STYLES[DEFAULT]
+    base = STYLES.get(style.get("base") or DEFAULT) or STYLES[DEFAULT]
+    tok = base.tokens()
+    for k, v in style.items():
+        if k == "palette" and isinstance(v, dict):
+            tok["palette"] = {**base.palette, **{r: c for r, c in v.items() if _is_hex(c)}}
+        elif k in tok and v is not None and type(v) in (str, int, float, bool):
+            tok[k] = type(tok[k])(v) if isinstance(tok[k], (int, float)) and not isinstance(tok[k], bool) else v
+    return Style(style.get("key") or "custom", style.get("name") or "Custom", style.get("use") or "", **tok)
+
+
+def public():
+    return [{"key": s.key, "name": s.name, "use": s.use, "tokens": s.tokens()} for s in STYLES.values()]
+
+
+# ------------------------------------------------------------------ colour arithmetic
+def _is_hex(c):
+    return isinstance(c, str) and len(c) == 7 and c[0] == "#" and all(ch in "0123456789abcdefABCDEF" for ch in c[1:])
+
+
+def rgb(c):
+    c = c.lstrip("#")
+    return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def hexc(r, g, b):
+    return "#%02X%02X%02X" % tuple(max(0, min(255, round(v))) for v in (r, g, b))
+
+
+def mix(a, b, t):
+    """a mixed toward b by t (0: a, 1: b)."""
+    ra, rb = rgb(a), rgb(b)
+    return hexc(*(x + (y - x) * t for x, y in zip(ra, rb)))
+
+
+def darker(c, t=0.35):
+    return mix(c, "#000000", t)
+
+
+def lighter(c, t=0.35):
+    return mix(c, "#FFFFFF", t)
+
+
+def luminance(c):
+    def ch(v):
+        v /= 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (ch(v) for v in rgb(c))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(a, b):
+    la, lb = sorted((luminance(a), luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def text_on(fill, style):
+    """Ink or the background colour, whichever reads better on this fill."""
+    return style.ink if contrast(style.ink, fill) >= contrast(style.bg, fill) else style.bg
+
+
+NAMED = {"red": "#D55E00", "orange": "#E69F00", "yellow": "#F0E442", "green": "#009E73", "teal": "#3E9C8C",
+         "blue": "#0072B2", "sky": "#56B4E9", "purple": "#7B5EA7", "pink": "#CC79A7", "grey": "#8A8A8A",
+         "gray": "#8A8A8A", "black": "#1A1A1A", "white": "#FFFFFF", "brown": "#8C6D46", "gfp": "#3DAA4A",
+         "egfp": "#3DAA4A", "mcherry": "#D7263D", "rfp": "#D7263D", "tdtomato": "#E4572E", "yfp": "#E8C547",
+         "cfp": "#3FA7D6", "bfp": "#3F5BD6", "clay": "#D97757", "sage": "#788C5D", "olive": "#8A8B4A"}
+
+
+def resolve_color(c, style, role="neutral"):
+    """A colour from a spec: '#hex', a name ('green', 'GFP'), a role ('receptor') or None (the role's)."""
+    if not c:
+        return style.color(role)
+    if _is_hex(c):
+        return c.upper()
+    k = str(c).strip().lower()
+    if k in style.palette:
+        return style.palette[k]
+    if k in NAMED:
+        return NAMED[k]
+    if len(k) == 4 and k[0] == "#":
+        return ("#" + "".join(ch * 2 for ch in k[1:])).upper()
+    return style.color(role)

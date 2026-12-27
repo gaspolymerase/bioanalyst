@@ -1,0 +1,119 @@
+"""Spec -> SVG: normalize the spec, pick the style and the page width, run the kind's layout, add the free elements
+(extras, notes), then check the result against the journals' rules (lint.py).
+
+    render(spec, style=None, *, check=True) -> {"svg", "spec", "notes", "problems", "checks", "boxes",
+                                                "w_mm", "h_mm", "style"}
+"""
+
+from . import glyphs as G
+from . import styles as S
+from .spec import SIZES, normalize, validate
+from .svg import PT_PER_MM, Doc, esc
+
+
+def _width_mm(spec):
+    size = spec.get("size") or {}
+    if size.get("w_mm"):
+        return float(size["w_mm"]), size.get("h_mm")
+    p = SIZES.get(size.get("preset") or "") or SIZES["double"]
+    return float(p["w_mm"]), p.get("h_mm")
+
+
+def render(spec, style=None, *, check=True):
+    clean, notes = normalize(spec)
+    st = S.get(style or clean.get("style"))
+    w_mm, h_mm = _width_mm(clean)
+    W = w_mm * PT_PER_MM
+    H0 = (h_mm or w_mm * .6) * PT_PER_MM
+    doc = Doc(st, W, H0)
+    problems = validate(clean)
+    kind = clean["kind"]
+    try:
+        if kind == "model":
+            from .layouts import model as L
+        elif kind == "experiment":
+            from .layouts import experiment as L
+        elif kind == "sequence":
+            from .layouts import sequence as L
+        else:
+            from .layouts import cover as L
+        L.layout(doc, clean, W)
+    except Exception as e:   # a layout bug must not take the editor down: say so on the page
+        problems.append({"path": kind, "message": f"the layout failed: {type(e).__name__}: {e}",
+                         "fix": "simplify the spec, or report this"})
+        doc.add("error", doc.text(W / 2, H0 / 2, f"Layout failed: {e}", color=st.color("inhibit")))
+    if h_mm and kind != "cover":
+        doc.h = max(doc.h, h_mm * PT_PER_MM) if clean.get("size", {}).get("h_mm") else doc.h
+    if clean.get("show_title") and clean.get("title"):
+        doc.add("title", f'<g id="title" class="sc-el sc-title" data-kind="title">'
+                f'{doc.text(8, 6 + st.title_size, clean["title"], size=st.title_size, anchor="start", weight=st.title_weight, family=st.title_font, baseline="alphabetic", eid="title-text")}</g>')
+    _free(doc, clean)
+    out_h_mm = doc.h / PT_PER_MM
+    svg = _apply_moves(doc.render(spec=clean, title=clean.get("title") or None, w_mm=w_mm), clean, doc)
+    res = {"svg": svg, "spec": clean, "notes": notes, "problems": problems, "boxes": doc.boxes,
+           "w_mm": round(w_mm, 2), "h_mm": round(out_h_mm, 2), "style": st.key, "w_pt": round(W, 2),
+           "h_pt": round(doc.h, 2)}
+    if check:
+        from . import lint
+        res["checks"] = lint.check(doc, clean, w_mm, out_h_mm)
+    return res
+
+
+def _apply_moves(svg, spec, doc):
+    """Hand moves of elements whose layout does not place them by id (a domain, an exon, a compartment ...):
+    a translate on the element itself, so any element can be dragged."""
+    import re
+    for eid, o in (spec.get("overrides") or {}).items():
+        if eid in doc.moved or not (o.get("dx") or o.get("dy")):
+            continue
+        if any(e["id"] == eid for e in spec.get("extras") or []) or any(n["id"] == eid for n in spec.get("notes") or []):
+            continue
+        dx, dy = float(o.get("dx") or 0), float(o.get("dy") or 0)
+        pat = re.compile(r'<(g|text|rect|path|ellipse|circle)\b([^>]*?)\sid="' + re.escape(eid) + r'"')
+        m = pat.search(svg)
+        if not m:
+            continue
+        tag = m.group(0)
+        if "transform=" in tag:
+            continue
+        svg = svg[:m.end()] + f' transform="translate({dx:.2f} {dy:.2f})"' + svg[m.end():]
+        if eid in doc.boxes:
+            doc.boxes[eid]["x"] = round(doc.boxes[eid]["x"] + dx, 2)
+            doc.boxes[eid]["y"] = round(doc.boxes[eid]["y"] + dy, 2)
+    return svg
+
+
+def _free(doc, spec):
+    """Extras (free glyphs) and notes (free text), placed in mm from the top left, over everything else."""
+    st = doc.style
+    ov = spec.get("overrides") or {}
+    for e in spec.get("extras") or []:
+        o = ov.get(e["id"]) or {}
+        if o.get("hidden"):
+            continue
+        g = G.find(o.get("glyph") or e["glyph"]) or G.GLYPHS["protein"]
+        k = float(o.get("scale") or 1)
+        w = (e["w"] * PT_PER_MM if e.get("w") else g.w * 1.2) * k
+        h = w * g.h / g.w
+        x = e["x"] * PT_PER_MM + float(o.get("dx") or 0)
+        y = e["y"] * PT_PER_MM + float(o.get("dy") or 0)
+        col = S.resolve_color(o.get("color") or e.get("color"), st, g.role)
+        lbl = o.get("label", e.get("label") or "")
+        body = G.draw(doc, g.name, x, y, w, h, color=col, params={"rotate": e.get("rotate")} if e.get("rotate") else None)
+        if lbl:
+            body += doc.text(x, y + h / 2 + st.font_size, lbl, eid=f"lbl-{e['id']}")
+        doc.add("extras", f'<g id="{esc(e["id"])}" class="sc-el sc-extra" data-kind="extra" data-glyph="{g.name}" '
+                          f'data-label="{esc(lbl)}">{body}</g>')
+        doc.box(e["id"], x - w / 2, y - h / 2, w, h, kind="extra", label=lbl, glyph=g.name)
+    for n in spec.get("notes") or []:
+        o = ov.get(n["id"]) or {}
+        if o.get("hidden"):
+            continue
+        x = n["x"] * PT_PER_MM + float(o.get("dx") or 0)
+        y = n["y"] * PT_PER_MM + float(o.get("dy") or 0)
+        size = float(o.get("size") or n.get("size") or st.font_size)
+        col = S.resolve_color(o.get("color") or n.get("color"), st, "neutral") if (o.get("color") or n.get("color")) else st.ink
+        t = doc.text(x, y, o.get("label", n["text"]), size=size, anchor="start", color=col, weight=n.get("weight"),
+                     baseline="alphabetic", eid=f"{n['id']}-text")
+        doc.add("notes", f'<g id="{esc(n["id"])}" class="sc-el sc-note" data-kind="note">{t}</g>')
+        doc.box(n["id"], x, y - size, max(20, len(n["text"]) * size * .5), size * 1.3, kind="note", label=n["text"])
