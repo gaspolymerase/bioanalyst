@@ -11,7 +11,7 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
   fully editable. See `docs/SCHEMATICS.md`.
 - **Seven styles** (conjecture, nature, cell, science, line art, soft 3-D, dark), plus lab styles measured from a
   figure you drop in.
-- **About 220 parametric elements**, including SBOL Visual genetic parts. Openly licensed SVG icons can be imported;
+- **About 250 parametric elements**, including SBOL Visual genetic parts. Openly licensed SVG icons can be imported;
   they are sanitized and credited automatically.
 - **Journal checks** on every render: text size, line weight, colours, deuteranopia, contrast, label overlap and page
   height.
@@ -51,7 +51,14 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
     clear of cells, arrows and the frame;
   - abstract items can be a meter on a scale, a box of words, or a complex as its named parts docked together; a
     panel can hold a sequence map under its drawings;
-  - sequence maps hold up in a 57 mm column, and a fusion can stand on end through a membrane.
+  - sequence maps hold up in a 57 mm column, and a fusion can stand on end through a membrane;
+  - an experiment can be a workflow that feeds a timeline, or several timelines stacked (two studies), with
+    step headings on bars, named outputs and line-art icons; in a lane timeline the early times spread over
+    the lanes' words;
+  - a model writes a transporter's side reactions on the transporter, lets a relation end on another relation,
+    gathers sources with a brace, numbers steps, and docks a binder under its receptor;
+  - a receptor's loop can be posed, with labelled sites and a ligand in the pocket, so a state series can carry
+    its result in the part that moves; an entity takes a `size`.
 - **Sub- and superscripts** in any label (`T_{FH}`, `Ca^{2+}`), and wrapping that never cuts a name.
 - **New elements**, among them plant stages, a plain round cell, a culture tube, a building, a hospital
   and a train.

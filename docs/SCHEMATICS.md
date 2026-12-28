@@ -114,7 +114,20 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     `crispr_array` with named repeats, or any part made `length: "short"`.
 - **Model.** Relations take a `color` and `dashed`; an entity can be a bare word (`glyph: "text"`).
   - `layout: "closed"` draws one cell as a closed outline with transporters on its wall and a region beside it.
+    What is linked to a wall protein sits next to that wall; an entity with `outside: true` lies outside it.
+  - A membrane protein's side reactions are written on it, not as entities: `exchange` (ADP to ATP on its inner
+    face) and `pumps` (an ion through the wall).
+  - A relation can end on another relation (`to: {"relation": [from, to]}`: a regulator of that step), several
+    sources can be gathered by a brace into one arrow (`from: [a, b]`), and a relation takes a `step` number.
   - `layout: "states"` draws the same scene once per state, with what changes in each and the result under it.
+    `membrane: "short"` draws only a short piece of bilayer round the membrane proteins; what binds a membrane
+    protein from inside is drawn docked under it.
+  - An entity takes `size` (the thing the figure is about, drawn larger), `marks` (a sign at an end of a
+    filament) and `pose`: on a `gpcr`, the long inner loop swung out, folded close or swung left, with a
+    labelled site on the core and one at the loop's tip, the other poses faint behind, and a ligand in the
+    pocket. A state can change the pose, so the part that moves carries the result.
+  - A compartment `{"type": "cell", "envelope": "none", "color": ...}` is a tinted region with no outline (a
+    condensate, a domain).
   - `cycles` put entities on a ring; a flow can sit in a `container`.
 - **Concept.** `arrangement: "cycle"` (stages on a ring round a centre); a stage can carry a `pictogram` (people
   as data, coloured by part) and a `stat` (a number set large); links take `dashed`. In a cycle a long drawing
