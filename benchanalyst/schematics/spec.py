@@ -479,20 +479,140 @@ class _Norm:
         out["subjects"] = {"glyph": _glyph(subj.get("glyph") or subj.get("organism") or subj.get("label") or "mouse",
                                            [], "subjects", "mouse"),
                            "label": str(subj.get("label") or ""), "n": str(subj.get("n") or "")} if subj else None
-        out["groups"] = []
-        for i, g in enumerate(_list(raw.get("groups") or raw.get("arms") or raw.get("conditions"))):
-            if isinstance(g, str):
-                g = {"label": g}
-            out["groups"].append({"id": ids.take(g.get("id") or g.get("label"), f"group{i + 1}"),
-                                  "label": str(g.get("label") or g.get("name") or g.get("id") or f"Group {i + 1}"),
-                                  "color": g.get("color"), "n": str(g.get("n") or ""),
-                                  "detail": str(g.get("detail") or g.get("treatment") or "")})
-        gids = {g["id"] for g in out["groups"]}
+        chain = []                                 # a subject drawn as a chain of named parts (a receptor's domains)
+        for i, p_ in enumerate(_list(subj.get("parts") or subj.get("domains") or subj.get("chain")) if subj else []):
+            if not isinstance(p_, dict):
+                p_ = {"label": str(p_)}
+            lab = str(p_.get("label") or p_.get("name") or "")
+            mem = p_.get("membrane", p_.get("tm", p_.get("transmembrane")))
+            chain.append({"id": ids.take(p_.get("id") or lab, f"part{i + 1}"), "label": lab, "color": p_.get("color"),
+                          "membrane": bool(mem) and str(mem).lower() not in ("false", "no", "0")})
+        if chain:
+            out["subjects"]["parts"] = chain[:12]
+            if len(chain) > 12:
+                notes.append("subjects.parts: more than 12 parts, the rest left out")
+        out["groups"] = _Norm._experiment_groups(raw.get("groups") or raw.get("arms") or raw.get("conditions"), ids)
+        many = [t for t in _list(raw.get("timelines") or raw.get("studies")) if isinstance(t, (dict, list))]
         tl = raw.get("timeline") or {}
+        if isinstance(tl, list) and tl and all(isinstance(t, dict) and ("events" in t or "ticks" in t) for t in tl):
+            many, tl = many or tl, {}              # "timeline": [two timelines] means "timelines"
+        if len(many) == 1 and not tl:
+            many, tl = [], many[0]
         if isinstance(tl, list):
             tl = {"events": tl}
+        out["timeline"] = None
+        if many:
+            if tl:
+                notes.append("timeline: left out, the figure draws its timelines")
+            lines = []
+            for i, t_ in enumerate(many):
+                t_ = {"events": t_} if isinstance(t_, list) else t_
+                own = t_.get("groups") or t_.get("arms")
+                if own:
+                    gs_ = _Norm._experiment_groups(own, ids)
+                elif i == 0 or not out["groups"]:
+                    gs_ = out["groups"]
+                else:                              # shared groups: each timeline draws its own copy of the rows
+                    gs_ = [dict(g, id=ids.take(f"{g['id']}-{i + 1}", f"group{i + 1}")) for g in out["groups"]]
+                gref = {}
+                for g, g0 in zip(gs_, out["groups"] if not own else gs_):
+                    for key in (g0["id"], g0["label"], g["id"], g["label"]):
+                        gref.setdefault(str(key), g["id"])
+                one = _Norm._experiment_timeline(t_, [], gref, ids, notes, f"timelines[{i}]")
+                if not one:
+                    notes.append(f"timelines[{i}]: no events and no ticks, left out")
+                    continue
+                one["id"] = ids.take(t_.get("id") or t_.get("title") or t_.get("label"), f"timeline{i + 1}")
+                if raw.get("lanes") and gs_:
+                    one["lanes"] = True
+                one["groups"] = gs_
+                lines.append(one)
+            out["groups"] = []
+            if lines:
+                out["timelines"] = lines[:6]
+        else:
+            gref = {}
+            for g in out["groups"]:
+                gref.setdefault(g["id"], g["id"])
+            for g in out["groups"]:
+                gref.setdefault(g["label"], g["id"])
+            out["timeline"] = _Norm._experiment_timeline(tl, raw.get("events"), gref, ids, notes, "timeline")
+            if out["timeline"] and raw.get("lanes"):
+                out["timeline"]["lanes"] = True
+        _Norm._experiment_steps(raw, out, ids, notes)
+        v = raw.get("arrows", raw.get("flow_arrow", raw.get("arrow_style")))
+        if v is not None:
+            a_ = _Norm.EXP_ARROWS.get(str(v).lower().strip())
+            if a_:
+                out["arrows"] = a_
+            else:
+                notes.append(f"arrows: no arrow form '{v}' (block or line), using the style's")
+        v = next((raw[k_] for k_ in ("numbering", "numbers", "step_numbers", "numbered") if k_ in raw), None)
+        if v is not None:
+            n_ = _Norm.EXP_NUMBERING.get(v if isinstance(v, bool) else str(v).lower().strip())
+            if n_:
+                out["numbering"] = n_
+            else:
+                notes.append(f"numbering: no form '{v}' (circle, badge, plain or none), using the style's")
+        v = raw.get("headings", raw.get("step_headings", raw.get("heading")))
+        if v is not None:
+            h_ = _Norm.EXP_HEADINGS.get(v if isinstance(v, bool) else str(v).lower().strip())
+            if h_:
+                out["headings"] = h_
+            else:
+                notes.append(f"headings: no form '{v}' (bar, plain or caption), using caption")
+        v = raw.get("workflow_at", raw.get("steps_at", raw.get("workflow_side")))
+        if v is not None:
+            w_ = {"left": "left", "before": "left", "beside": "left", "above": "above", "top": "above",
+                  "over": "above"}.get(str(v).lower().strip())
+            if w_:
+                out["workflow_at"] = w_
+            else:
+                notes.append(f"workflow_at: no place '{v}' (left or above), chosen by the layout")
+        v = raw.get("icons", raw.get("icon_style"))
+        if v is not None:
+            if str(v).lower().strip() in ("line", "lines", "line art", "lineart", "outline", "outlines", "mono"):
+                out["icons"] = "line"
+            elif str(v).lower().strip() not in ("style", "default", "filled", "colour", "color"):
+                notes.append(f"icons: no icon form '{v}' (line), drawn in the style's own")
+        n_tl = len(out.get("timelines") or []) or (1 if out.get("timeline") else 0)
+        out["readouts"] = []
+        for i, r in enumerate(_list(raw.get("readouts") or raw.get("assays") or raw.get("measurements"))):
+            if isinstance(r, str):
+                r = {"label": r}
+            times = [_num(t) for t in _list(r.get("t") if r.get("t") is not None else r.get("times") or r.get("at"))]
+            out["readouts"].append({"id": ids.take(r.get("id") or r.get("label"), f"readout{i + 1}"),
+                                    "label": str(r.get("label") or r.get("name") or ""),
+                                    "glyph": _glyph(r.get("glyph") or r.get("icon") or r.get("label"), [],
+                                                    f"readouts[{i}]", "bar_chart"),
+                                    "detail": str(r.get("detail") or ""), "color": r.get("color"),
+                                    "t": sorted({t for t in times if t is not None}) if n_tl else []})
+            which = _num(r.get("timeline"))        # with several timelines: the one (1, 2 ...) its times are on
+            if which and 1 < which <= n_tl:
+                out["readouts"][-1]["timeline"] = int(which)
+
+    @staticmethod
+    def _experiment_groups(raw_groups, ids):
+        out = []
+        for i, g in enumerate(_list(raw_groups)):
+            if isinstance(g, str):
+                g = {"label": g}
+            if not isinstance(g, dict):
+                continue
+            out.append({"id": ids.take(g.get("id") or g.get("label"), f"group{i + 1}"),
+                        "label": str(g.get("label") or g.get("name") or g.get("id") or f"Group {i + 1}"),
+                        "color": g.get("color"), "n": str(g.get("n") or ""),
+                        "detail": str(g.get("detail") or g.get("treatment") or "")})
+        return out
+
+    @staticmethod
+    def _experiment_timeline(tl, fallback, gref, ids, notes, where):
+        """One timeline in its stored form, or None when it has neither events nor ticks. gref: the group each
+        name an event may use (an id or a label) stands for."""
+        def _uniq(xs):
+            return [x for i_, x in enumerate(xs) if x not in xs[:i_]]
         events, ticks_in = [], []
-        for i, e in enumerate(_list(tl.get("events") or raw.get("events"))):
+        for i, e in enumerate(_list(tl.get("events") or fallback)):
             if isinstance(e, str):
                 e = {"label": e, "t": i}
             t0 = _num(e.get("t", e.get("time", e.get("day", e.get("start")))), float(i))
@@ -500,8 +620,10 @@ class _Norm:
             ev = {"id": ids.take(e.get("id") or e.get("label"), f"ev{i + 1}"), "t": t0,
                   "label": str(e.get("label") or e.get("name") or ""),
                   "kind": "period" if t1 is not None and t1 > t0 else "point",
-                  "glyph": _glyph(e.get("glyph") or e.get("icon"), notes, f"events[{i}]", "") if (e.get("glyph") or e.get("icon")) else "",
-                  "groups": [g for g in _list(e.get("groups")) if g in gids], "detail": str(e.get("detail") or ""),
+                  "glyph": _glyph(e.get("glyph") or e.get("icon"), notes, f"{where}.events[{i}]", "")
+                  if (e.get("glyph") or e.get("icon")) else "",
+                  "groups": _uniq([gref[str(g)] for g in _list(e.get("groups", e.get("group")))
+                                    if str(g) in gref]), "detail": str(e.get("detail") or ""),
                   "color": e.get("color")}
             mk = str(e.get("marker") or e.get("mark") or "").lower()
             if mk in ("up", "down", "dot", "diamond", "none"):
@@ -524,7 +646,7 @@ class _Norm:
         for x in _list(tk) + ticks_in:
             t_ = _num(x.get("t", x.get("time", x.get("at")))) if isinstance(x, dict) else _num(x)
             if t_ is None:
-                notes.append(f"timeline.ticks: '{x}' has no time, left out")
+                notes.append(f"{where}.ticks: '{x}' has no time, left out")
                 continue
             lab = str(x.get("label") or x.get("text") or "") if isinstance(x, dict) else ""
             if t_ in seen_t and not lab:
@@ -539,48 +661,36 @@ class _Norm:
             a_ = _num(p_.get("t", p_.get("start", p_.get("from"))))
             b_ = _num(p_.get("t_end", p_.get("end", p_.get("to", p_.get("until")))))
             if a_ is None or b_ is None or b_ <= a_:
-                notes.append(f"timeline.phases[{i}]: a phase needs t and a later t_end, left out")
+                notes.append(f"{where}.phases[{i}]: a phase needs t and a later t_end, left out")
                 continue
             phases.append({"id": ids.take(p_.get("id") or p_.get("label"), f"phase{i + 1}"), "t": a_, "t_end": b_,
                            "label": str(p_.get("label") or p_.get("name") or ""), "color": p_.get("color")})
-        out["timeline"] = {"unit": str(tl.get("unit") or "day"), "events": events,
-                           "label_format": str(tl.get("label_format") or "")} if events or ticks else None
-        if out["timeline"]:
-            if ticks:
-                out["timeline"]["ticks"] = ticks
-            if phases:
-                out["timeline"]["phases"] = phases
-            as_ = str(tl.get("events_as") or tl.get("style") or tl.get("draw") or "").lower()
-            if tl.get("boxes") or as_ in ("box", "boxes"):
-                out["timeline"]["boxes"] = True
-            if tl.get("lanes") or raw.get("lanes") or str(tl.get("rows") or "").lower() in ("lane", "lanes"):
-                out["timeline"]["lanes"] = True
-        _Norm._experiment_steps(raw, out, ids, notes)
-        v = raw.get("arrows", raw.get("flow_arrow", raw.get("arrow_style")))
-        if v is not None:
-            a_ = _Norm.EXP_ARROWS.get(str(v).lower().strip())
-            if a_:
-                out["arrows"] = a_
-            else:
-                notes.append(f"arrows: no arrow form '{v}' (block or line), using the style's")
-        v = next((raw[k_] for k_ in ("numbering", "numbers", "step_numbers", "numbered") if k_ in raw), None)
-        if v is not None:
-            n_ = _Norm.EXP_NUMBERING.get(v if isinstance(v, bool) else str(v).lower().strip())
-            if n_:
-                out["numbering"] = n_
-            else:
-                notes.append(f"numbering: no form '{v}' (circle, badge, plain or none), using the style's")
-        out["readouts"] = []
-        for i, r in enumerate(_list(raw.get("readouts") or raw.get("assays") or raw.get("measurements"))):
-            if isinstance(r, str):
-                r = {"label": r}
-            times = [_num(t) for t in _list(r.get("t") if r.get("t") is not None else r.get("times") or r.get("at"))]
-            out["readouts"].append({"id": ids.take(r.get("id") or r.get("label"), f"readout{i + 1}"),
-                                    "label": str(r.get("label") or r.get("name") or ""),
-                                    "glyph": _glyph(r.get("glyph") or r.get("icon") or r.get("label"), [],
-                                                    f"readouts[{i}]", "bar_chart"),
-                                    "detail": str(r.get("detail") or ""), "color": r.get("color"),
-                                    "t": sorted({t for t in times if t is not None}) if out.get("timeline") else []})
+        if not events and not ticks:
+            return None
+        res = {"unit": str(tl.get("unit") or "day"), "events": events,
+               "label_format": str(tl.get("label_format") or "")}
+        if ticks:
+            res["ticks"] = ticks
+        if phases:
+            res["phases"] = phases
+        as_ = str(tl.get("events_as") or tl.get("style") or tl.get("draw") or "").lower()
+        if tl.get("boxes") or as_ in ("box", "boxes"):
+            res["boxes"] = True
+        if tl.get("lanes") or str(tl.get("rows") or "").lower() in ("lane", "lanes"):
+            res["lanes"] = True
+        for key, names in (("title", ("title", "label", "name")), ("axis_label", ("axis_label", "axis", "unit_label"))):
+            v = next((tl[n_] for n_ in names if isinstance(tl.get(n_), str) and tl[n_].strip()), None)
+            if v:
+                res[key] = v.strip()
+        br = tl.get("breaks", tl.get("break", tl.get("axis_breaks")))
+        if br is False or (isinstance(br, str) and br.lower().strip() in ("none", "no", "off", "false")):
+            res["breaks"] = False                  # no break marks at all
+        elif br is not None and br is not True:
+            got = [_num(x.get("after", x.get("t")) if isinstance(x, dict) else x) for x in _list(br)]
+            if any(x is None for x in got):
+                notes.append(f"{where}.breaks: a break is the time of the tick it follows; the others left out")
+            res["breaks"] = sorted({x for x in got if x is not None})
+        return res
 
     EXP_SIDE = {"above": "above", "top": "above", "up": "above", "over": "above", "below": "below",
                 "bottom": "below", "down": "below", "under": "below", "left": "left", "right": "right"}
@@ -590,6 +700,10 @@ class _Norm:
                      "off": "none", "none": "none", "circle": "circle", "circled": "circle", "circles": "circle",
                      "badge": "badge", "badges": "badge", "disc": "badge", "filled": "badge", "plain": "plain",
                      "number": "plain", "numbers": "plain", "text": "plain"}
+    EXP_HEADINGS = {True: "bar", False: "caption", "bar": "bar", "bars": "bar", "grey": "bar", "gray": "bar",
+                    "band": "bar", "true": "bar", "plain": "plain", "above": "plain", "top": "plain", "text": "plain",
+                    "caption": "caption", "captions": "caption", "under": "caption", "below": "caption",
+                    "none": "caption", "false": "caption"}
     EXP_JOIN = {"fan": "fan", "arrows": "fan", "converge": "fan", "bus": "bus", "tree": "bus", "elbow": "bus",
                 "bracket": "bracket", "brace": "bracket"}
 
@@ -615,6 +729,15 @@ class _Norm:
                    "arrow": str(s_.get("arrow") or s_.get("via") or "")}
             if source:
                 st_["source"] = True
+            if s_.get("color") or s_.get("colour"):
+                st_["color"] = s_.get("color") or s_.get("colour")
+            outs = [str(o_.get("label") or "") if isinstance(o_, dict) else str(o_)
+                    for o_ in _list(s_.get("outputs") or s_.get("outlets") or s_.get("fractions"))]
+            outs = [o_ for o_ in outs if o_.strip()]
+            if outs and glyph:
+                st_["outputs"] = outs[:5]         # names written at the icon's outlets; they are not steps
+            elif outs:
+                notes.append(f"{where}.outputs: a step without an icon has no outlets to name, left out")
             j = _Norm.EXP_JOIN.get(str(s_.get("join") or s_.get("merge") or "").lower())
             if j:
                 st_["join"] = j
@@ -2044,12 +2167,15 @@ def validate(spec):
         add("kind", f"kind must be one of {', '.join(KINDS)}", "set kind")
         return p
     if k == "experiment":
-        if not spec.get("timeline") and not spec.get("steps"):
+        if not spec.get("timeline") and not spec.get("timelines") and not spec.get("steps"):
             add("timeline", "an experiment needs a timeline (events with times) or steps",
                 'add "timeline": {"unit": "day", "events": [{"t": 0, "label": "..."}]} or "steps": [...]')
-        for g in spec.get("groups", []):
+        for g in spec.get("groups", []) + [g for t in spec.get("timelines") or [] for g in t.get("groups", [])]:
             if not g["label"]:
                 add(f"groups.{g['id']}", "a group has no label", "give each group a label")
+        if spec.get("subjects") and spec["subjects"].get("parts") and \
+                not any(p_["label"] for p_ in spec["subjects"]["parts"]):
+            add("subjects.parts", "the parts of the subject have no names", 'give each part a "label"')
     elif k == "sequence":
         if not spec.get("tracks"):
             add("tracks", "a sequence figure needs at least one track", 'add "tracks": [{"type": "construct", ...}]')
@@ -2255,7 +2381,23 @@ arms that each go on with their own steps (the next step joins them again); or g
 arrow ("bus": right angles; left out: arrows that fan in). "brackets"? [{steps: [ids], label, side?
 below|above|left|right}] gather steps under one label. "arrows"? "block"|"line" and "numbering"?
 "circle"|"badge"|"plain"|"none" (or "numbers": true|false) override the style: most styles join steps with thin
-arrows and leave them unnumbered. "readouts" [{label, glyph}].""")
+arrows and leave them unnumbered. "readouts" [{label, glyph}].
+More for a workflow: "headings": "bar"|"plain" writes each step's label ABOVE its icon (bar: on a pale grey bar,
+as stage headings) and keeps "detail" under it ("caption", the default: both under). A step takes "color" (its
+icon's colour, e.g. two plasmids told apart) and "outputs": ["HSC", "B cell"] (names written at the icon's
+outlets, small; they are not steps). "icons": "line" draws every icon of the figure as black line art.
+More for a timeline: an event with t and t_end is a box or bar from its start tick to its end tick; with "boxes"
+the boxes of one side sit in one row, butted where they meet, and a point event's box is centred on its tick.
+"breaks": [-14] puts an axis break (//) after the tick at that time (gaps drawn much shorter than they are get
+one anyway; "breaks": false for none). "axis_label": "Study week" names the axis at its start.
+Several parts in one figure: give "steps" (or "sources") AND a "timeline" and the workflow is drawn first, its
+last step (or its arms) arriving at the start of the axis ("workflow_at": "left"|"above"; left out: by size).
+"timelines": [{"title": "Study 1", unit, events, ticks, groups? [...], lanes? ...}, {"title": "Study 2", ...}]
+stacks timelines, each with its own title, axis and group rows (top-level "groups" are repeated under each
+timeline that names none; an event's "groups" may use group ids or labels).
+A subject as a chain of parts: "subjects": {"label": "Receptor", "parts": [{"label": "Binder", "color": "teal"},
+{"label": "TM", "membrane": true}, {"label": "Signal"}]} draws the parts stacked top to bottom, each named at
+its right, with the membrane as two dashed lines at the part marked "membrane".""")
     if "sequence" in kinds:
         parts.append("""
 kind "sequence": "tracks" [...], each one of

@@ -146,6 +146,23 @@ def check(doc, spec, w_mm, h_mm):
         if len(spec.get("steps", [])) > 10:
             out.append({"id": "density", "level": "warn",
                         "text": f"{len(spec['steps'])} steps: a workflow reads best with 3-8"})
+        lines = spec.get("timelines") or []
+        if len(lines) > 4:
+            out.append({"id": "density", "level": "warn",
+                        "text": f"{len(lines)} timelines in one figure: more than four are hard to compare; "
+                                "split the figure"})
+        ev = sorted((b for b in doc.boxes.values() if b.get("kind") == "event"), key=lambda b: (b["y"], b["x"]))
+        hit = sum(1 for i, p in enumerate(ev) for q in ev[i + 1:]
+                  if abs(p["y"] - q["y"]) < .5 and abs(p["h"] - q["h"]) < .5 and p["w"] > 8 and q["w"] > 8
+                  and min(p["x"] + p["w"], q["x"] + q["w"]) - max(p["x"], q["x"]) > 1.5)
+        if hit and any((t.get("boxes") for t in lines + [spec.get("timeline") or {}])):
+            out.append({"id": "event_boxes", "level": "warn",
+                        "text": f"{hit} pair{'s' if hit > 1 else ''} of timeline boxes overlap: shorten their "
+                                "labels or put one on the other side of the axis"})
+        parts = (spec.get("subjects") or {}).get("parts") or []
+        if len(parts) > 8:
+            out.append({"id": "density", "level": "warn",
+                        "text": f"The subject has {len(parts)} parts: name the six or so that matter"})
     if spec["kind"] == "concept":
         n = len(spec.get("stages", []))
         if n > 7:
@@ -243,7 +260,7 @@ def _used_colors(spec, st):
                 if d.get("color"):
                     cols.add(S.resolve_color(d["color"], st))
     elif spec["kind"] == "experiment":
-        for g in spec.get("groups", []):
+        for g in spec.get("groups", []) + [g for t in spec.get("timelines") or [] for g in t.get("groups", [])]:
             if g.get("color"):
                 cols.add(S.resolve_color(g["color"], st))
     elif spec["kind"] == "argument":
