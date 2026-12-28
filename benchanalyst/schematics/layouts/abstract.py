@@ -1264,7 +1264,7 @@ class _Abstract:
                 for j, (ax_, ay_) in enumerate((c.get("at") or [])[:c["count"]]):
                     px, py = x0 + ax_ * w, y0 + ay_ * h
                     fixed.append((px, py, ci, s_fix, j + 1))
-                    r_ = s_fix * c["size"] * .6
+                    r_ = s_fix * c["size"] * (.6 if not c.get("emits") else 1.25)     # (and its cloud of dots)
                     holes.append((px - r_, py - r_, px + r_, py + r_))
             if not n:
                 continue
@@ -1394,7 +1394,28 @@ class _Abstract:
             own_c = c["colors"][m["k"] - 1] if m["k"] <= len(c.get("colors") or []) else c.get("color")
             m["col"] = col = self.ctx.color(m["eid"], own_c, gg.role)
             out.append(G.draw(doc, gg.name, m["x"], m["y"], gg.w * u, gg.h * u, eid=m["eid"],
-                              cls="sc-el sc-glyph", color=col))
+                              cls="sc-el sc-glyph", color=col, params=c.get("pose")))
+            if c.get("emits"):           # what the member secretes or sheds: small dots scattered round it
+                em = c["emits"]
+                ec = self.ctx.color(m["eid"] + "-emits", em.get("color"), "accent")
+                seed = sum(ord(ch) for ch in m["eid"]) * .37
+                rd = max(1.0 * K.k, min(m["r"] * .085, 2.2 * K.k))
+                dots = []
+                for q in range(em["count"]):
+                    ang = seed + q * 2.39996
+                    rad = m["r"] * (1.3 + .75 * ((q * .618 + seed) % 1))
+                    dx_, dy_ = m["x"] + rad * math.cos(ang), m["y"] + rad * math.sin(ang)
+                    dots.append(f'<circle cx="{f(dx_)}" cy="{f(dy_)}" '
+                                f'r="{f(rd)}" fill="{ec if st.fill != "none" else st.bg}" '
+                                f'stroke="{S.darker(ec, .3) if st.fill != "none" else st.ink}" '
+                                f'stroke-width="{f(K.line * .45)}"/>')
+                lab_ = ""
+                if em.get("label"):
+                    lab_ = doc.text(m["x"], m["y"] + m["r"] * 2.15 + K.sub * .6, em["label"], size=K.sub,
+                                    color=st.ink, eid=f'lbl-{m["eid"]}-emits')
+                out.append(f'<g id="{esc(m["eid"])}-emits" class="sc-el sc-emits" data-kind="emits" '
+                           f'data-label="{esc(em.get("label") or "")}">{"".join(dots)}{lab_}</g>')
+                m["r"] *= 2.05           # labels and arrows keep clear of the cloud
             places.setdefault(m["ci"], []).append((m["x"], m["y"], m["r"]))
         # what a label must keep clear of: the members, the arrows, the labels already set
         taken, trail = list(holes), []

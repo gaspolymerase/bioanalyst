@@ -525,3 +525,20 @@ def test_gene_states_show_which_genes_are_on_and_a_pale_row_colour_is_kept():
     assert not line["problems"] and "fill-opacity" not in re.search(r'<g id="a".*?</g>', line["svg"], re.S).group(0)
     import xml.dom.minidom
     xml.dom.minidom.parseString(line["svg"])
+
+
+def test_a_scene_member_can_emit_dots_and_take_a_pose():
+    from benchanalyst.schematics.render import render
+    r = render({"kind": "abstract", "style": "cell", "arrangement": "flow", "legend": False,
+                "panels": [{"title": "Niche", "items": [{"id": "sc", "scene": "tissue", "label": "", "contents": [
+                    {"glyph": "macrophage", "label": "Macrophage", "at": [.35, .5],
+                     "secretes": {"color": "#D0345E", "label": "Cytokine", "count": 10}},
+                    {"glyph": "late_blastocyst", "label": "Embryo", "at": [.8, .4], "pose": {"epi": "#FFD400"}},
+                    {"glyph": "bacterium", "label": "Bacteria", "count": 3}]}]}]})
+    assert not r["problems"], r["problems"]
+    g = re.search(r'<g id="sc-1-1-emits".*?</g>', r["svg"], re.S).group(0)
+    assert g.count("<circle") == 10 and ">Cytokine<" in g
+    assert "#FFD400" in r["svg"] or "#ffd400" in r["svg"]
+    b = r["boxes"]["sc"]                    # every dot is inside the scene's frame
+    for cx, cy in re.findall(r'cx="([\d.]+)" cy="([\d.]+)"', g):
+        assert b["x"] <= float(cx) <= b["x"] + b["w"] and b["y"] <= float(cy) <= b["y"] + b["h"]

@@ -2081,7 +2081,13 @@ def _scene(it, notes, where):
             at = [at]                    # where a member sits in the frame: [x, y] from 0 to 1, or one pair each
         at = [[max(0.0, min(1.0, float(q[0]))), max(0.0, min(1.0, float(q[1])))] for q in _list(at)
               if isinstance(q, (list, tuple)) and len(q) == 2 and all(isinstance(v, (int, float)) for v in q)][:40]
+        em = c.get("emits") or c.get("secretes") or c.get("releases") or c.get("dots")
+        if em:                           # small dots round each member: what it secretes or sheds
+            em = em if isinstance(em, dict) else {"color": em} if isinstance(em, str) else {}
+            em = {"color": em.get("color"), "label": str(em.get("label") or em.get("name") or ""),
+                  "count": max(3, min(24, int(_num(em.get("count") or em.get("n"), 9) or 9)))}
         contents.append({"glyph": _glyph(g_raw, notes, where, "round_cell") if g_raw else "round_cell",
+                         "emits": em or None, "pose": _pose(c),
                          "count": max(1, min(40, int(_num(c.get("count") or c.get("n"),
                                                           len(names) or len(cols) or len(at) or 1) or 1))),
                          "names": names, "named": mode if mode in ("once", "each", "none") else None,
@@ -2700,7 +2706,8 @@ an item may instead be a small scene: {"scene": vessel|tissue|dish|circle|cell|r
 legend each kind is named once in place; "named": each|once|none says otherwise), colors? [one per member: a
 ramp of shades], callouts? ["BCR"] (a part of one member named on a short leader), names? ["A", "B"] (a letter
 beside each one: people in a room), at? [[x, y], ...] (where each member sits in the frame, 0 to 1 from its top
-left: use it when the composition matters; the rest are scattered)}] (scattered inside), "icon"? (scene
+left: use it when the composition matters; the rest are scattered), emits? {color, count, label} (small dots
+round each member: what it secretes or sheds), pose?}] (scattered inside), "icon"? (scene
 "room": a place's sign on its top edge,
 house|train|building|hospital), "links"? [{from, to (labels of contents), label? "(1)", dashed?, type?
 "inhibits", touching? true (the two drawn in contact, no arrow)}] (arrows between the kinds inside; linked
