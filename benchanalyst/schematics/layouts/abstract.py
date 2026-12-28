@@ -44,6 +44,7 @@ PANEL_ROLES = ("accent_2", "accent", "cell_3", "highlight", "kinase", "tissue")
 MARKS = {"up": ("up", "enzyme"), "down": ("down", "inhibit"), "up2": ("up", "enzyme"), "down2": ("down", "inhibit"),
          "x": ("knockout", "inhibit"),
          "check": ("check", "enzyme"), "block": ("blocked", "inhibit"), "?": ("question", "accent")}
+WIDE = {"gene_states"}        # long drawings that carry small words: sized up so the words can be read
 SMALL = {"ligand", "ion", "cytokine", "small_molecule", "drug", "peptide", "phospho", "ubiquitin", "acetyl", "methyl",
          "glyco", "vesicle", "exosome", "lipid", "up", "down", "check", "knockout", "question", "blocked"}
 
@@ -471,8 +472,10 @@ class _Abstract:
             h = hs[r]
             rc = (self.spec.get("grid_row_colors") or [])[r:r + 1]
             if rc and rc[0] and not line:
+                wc = S.resolve_color(rc[0], st, "highlight")       # (a colour given pale is the wash as it is)
+                wc = wc if S.luminance(wc) > .45 and st.key != "dark" else S.mix(wc, st.bg, wash_t)
                 out.append(f'<rect class="sc-row-wash" x="{f(x0)}" y="{f(y)}" width="{f(x1 - x0)}" height="{f(h)}" '
-                           f'fill="{S.mix(S.resolve_color(rc[0], st, "highlight"), st.bg, wash_t)}"/>')
+                           f'fill="{wc}"/>')
             if r and self.spec.get("panel_style") != "plain":
                 out.append(f'<path d="M{f(x0)},{f(y)} L{f(x1)},{f(y)}" {doc.line_paint(rule, K.line * .6)}/>')
             if names[r]:
@@ -867,7 +870,7 @@ class _Abstract:
             lines = wrap(it["words"], max(20 * self.K.k, box_w - 2 * self.K.pad), self.K.lab)
             return (max(measure(l_, self.K.lab) for l_ in lines) + 2 * self.K.pad,
                     len(lines) * self.K.lab * 1.2 + self.K.pad * 1.3)
-        cap = .55 if g.name in SMALL else 1.0
+        cap = .55 if g.name in SMALL else 1.7 if g.name in WIDE else 1.0
         big = it.get("size") or 1        # the panel's subject, drawn larger than the rest ("size": 2)
         s = min(box_w / g.w, box_h / g.h, self.glyph_max * big / math.sqrt(g.w * g.h)) * cap \
             * self.ctx.scale(it["id"])

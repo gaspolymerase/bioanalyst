@@ -328,8 +328,20 @@ def _pose(e):
         raw = {"loop": raw}
     if not isinstance(raw, dict):
         return {}
-    return {str(k_)[:24]: (v_ if isinstance(v_, (bool, int, float)) else str(v_)[:40])
-            for k_, v_ in list(raw.items())[:8] if isinstance(v_, (bool, int, float, str)) and k_ != "rotate"}
+    def plain(v_):
+        return v_ if isinstance(v_, (bool, int, float)) else str(v_)[:40]
+    out = {}
+    for k_, v_ in list(raw.items())[:8]:
+        if k_ == "rotate":
+            continue
+        if isinstance(v_, (bool, int, float, str)):
+            out[str(k_)[:24]] = plain(v_)
+        elif isinstance(v_, (list, tuple)):          # a short list of plain values (the states of several genes)
+            out[str(k_)[:24]] = [plain(x) for x in v_[:8] if isinstance(x, (bool, int, float, str))]
+        elif isinstance(v_, dict):                   # a colour for each named part
+            out[str(k_)[:24]] = {str(a)[:24]: plain(b) for a, b in list(v_.items())[:8]
+                                 if isinstance(b, (bool, int, float, str))}
+    return {k_: v_ for k_, v_ in out.items() if v_ not in ([], {})}
 
 
 def _entity_reactions(e, notes, at):

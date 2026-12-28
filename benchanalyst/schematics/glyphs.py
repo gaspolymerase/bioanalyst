@@ -698,6 +698,71 @@ def _gene_dna(p):
     p.path("M42,9 L52,18 L42,27 Z", f'fill="{ink}"')
 
 
+@glyph("gene_states", "nucleic", "Genes switched on or off", 56, 20, "dna",
+       aliases=("gene on off", "on off genes", "gene switch", "gene state", "transcription on off",
+                "genes on and off", "promoter state"))
+def _gene_states(p):
+    """One DNA line with a gene or more on it, each switched on (a green glow round its promoter, "ON") or off
+    (a red glow, "OFF" in grey italics). pose: "genes": ["on", "off"] (one entry a gene, in order; the first
+    gene is drawn short and the later ones long, as a short and a long gene are told apart), "strong": the
+    number of a gene whose glow is larger, "lesion": true (a small burst on the last gene's body), "on" and
+    "off": the two colours."""
+    p.space(300, 100)
+    ink = p.st.ink
+    raw = p.p.get("genes") or p.p.get("states") or ["on", "off"]
+    if isinstance(raw, str):
+        raw = [x for x in re.split(r"[\s,;/]+", raw) if x]
+    states = [str(x).strip().lower() in ("on", "1", "true", "yes", "active", "up") or x is True
+              for x in list(raw)[:4]] or [True, False]
+    n = len(states)
+    line = p.st.fill == "none"
+    on_c, off_c = _pc(p, "on", "activate"), _pc(p, "off", "inhibit")
+    if not isinstance(p.p.get("on"), str):
+        on_c = "#3FAE49"
+    if not isinstance(p.p.get("off"), str):
+        off_c = "#D2315C"
+    body = "#6E6E6E" if not line else p.st.bg
+    w = _thin(p, 1.3)
+    widths = [34 if i == 0 and n > 1 else 70 for i in range(n)]          # body lengths: short, then long
+    gap = 46
+    total = sum(widths) + gap * n
+    x = (300 - total) / 2 + gap * .7
+    y = 66
+    p.stroke(f"M{x - gap * .7},{y} L{x - gap * .7 + total + 6},{y}", "#8A8A8A" if not line else ink, w=w)
+    try:
+        strong = int(p.p.get("strong") or 0)
+    except (TypeError, ValueError):
+        strong = 0
+    tsz = max(3.6, min(p.sx(22), p.st.small_size * .95))
+    for i, (on, bw) in enumerate(zip(states, widths)):
+        col = on_c if on else off_c
+        if not line:                     # the glow: two flat discs, the outer one fainter
+            r = 26 * (1.45 if strong == i + 1 else 1)
+            for rr, a in ((r, .22), (r * .68, .38)):
+                p.out.append(f'<ellipse cx="{f(p.X(x + 4))}" cy="{f(p.Y(y - 8))}" rx="{f(p.sx(rr))}" '
+                             f'ry="{f(p.sx(rr))}" fill="{col}" fill-opacity="{a}"/>')
+        box = f'fill="{body}" stroke="none"' if not line else p.doc.line_paint(ink, w * .7).replace(
+            'fill="none"', f'fill="{body}"')
+        p.out.append(f'<rect x="{f(p.X(x))}" y="{f(p.Y(y - 7))}" width="{f(p.sx(bw))}" height="{f(p.sy(14))}" '
+                     f'{box}/>')
+        p.stroke(f"M{x + 2},{y - 7} L{x + 2},{y - 30} L{x + 17},{y - 30}", ink, w=w)
+        p.path(f"M{x + 15},{y - 37} L{x + 25},{y - 30} L{x + 15},{y - 23} Z", f'fill="{ink}"')
+        p.out.append(f'<text x="{f(p.X(x + 29))}" y="{f(p.Y(y - 30) + tsz * .35)}" font-family="{esc(p.st.font)}" '
+                     f'font-size="{f(tsz * (1.25 if strong == i + 1 else 1))}" text-anchor="start" '
+                     + (f'font-weight="bold" fill="{ink}">ON' if on else
+                        f'font-style="italic" fill="{p.st.muted}">OFF') + '</text>')
+        if p.p.get("lesion") and i == n - 1:          # damage on the last gene's body: a small burst
+            cx, cy = x + bw * .82, y
+            pts = []
+            for k_ in range(16):
+                a_ = math.pi * k_ / 8
+                rr = 10 if k_ % 2 == 0 else 5.5
+                pts.append(f"{cx + rr * math.cos(a_):.1f},{cy + rr * math.sin(a_):.1f}")
+            p.path("M" + " L".join(pts) + " Z", f'fill="{p.st.bg if line else "#B45FD6"}" '
+                                                 f'stroke="{ink if line else "#8A3FB0"}" stroke-width="{f(w * .5)}"')
+        x += bw + gap
+
+
 @glyph("rna", "nucleic", "RNA", 40, 10, "rna", aliases=("ssrna", "transcript", "lncrna", "mirna", "sirna"))
 def _rna(p):
     pts = [f"{i},{50 + 34 * math.sin(i / 100 * 2 * math.pi * 2.2)}" for i in range(0, 101, 3)]

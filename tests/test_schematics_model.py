@@ -565,8 +565,8 @@ def test_a_receptor_pose_carries_the_result_and_an_entity_can_be_sized():
     plain = render(dict(spec, entities=[dict(spec["entities"][0], size=1)]))
     p0 = next(b for i, b in plain["boxes"].items() if i.endswith("--r") and b.get("kind") == "entity")
     assert b0["w"] > p0["w"] * 1.3
-    # a pose is plain values only, and an element that knows none of them draws as before
-    odd = render({"kind": "model", "entities": [{"id": "a", "label": "A", "pose": {"loop": "wide", "x": [1, 2]}},
+    # a pose is plain values (or a short list or a dict of them), and an element that knows none of them draws as before
+    odd = render({"kind": "model", "entities": [{"id": "a", "label": "A", "pose": {"loop": "wide", "x": [[1, 2]]}},
                                                 {"id": "b", "label": "B"}],
                   "relations": [{"from": "a", "to": "b", "type": "activates"}]})
     assert not odd["problems"] and odd["spec"]["entities"][0]["pose"] == {"loop": "wide"}

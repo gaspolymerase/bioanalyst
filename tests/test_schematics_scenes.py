@@ -501,3 +501,27 @@ def test_badges_on_links_and_groups_and_a_map_shared_by_the_panels():
     assert u and min(b["y"] for b in u) > max(r["boxes"]["wt"]["y"] + r["boxes"]["wt"]["h"] - 1,
                                               r["boxes"]["vlp"]["y"] + r["boxes"]["vlp"]["h"] - 1)
     assert max(b["x"] + b["w"] for b in u) - min(b["x"] for b in u) > r["w_pt"] * .6     # across both panels
+
+
+def test_gene_states_show_which_genes_are_on_and_a_pale_row_colour_is_kept():
+    from benchanalyst.schematics.render import render
+
+    def grid(style):
+        return render({"kind": "abstract", "style": style, "arrangement": "grid", "legend": False,
+                       "rows": [{"label": "Shutdown", "color": "#BDD3EA"}, {"label": "Restart"}],
+                       "panels": [{"title": "Wild type", "items": [
+                           {"id": "a", "glyph": "gene_states", "label": "",
+                            "pose": {"genes": ["off", "off"], "lesion": True}},
+                           {"id": "b", "glyph": "gene on off", "label": "", "pose": {"genes": ["on", "on"]}}]}]})
+    r = grid("cell")
+    assert not r["problems"], r["problems"]
+    assert r["spec"]["panels"][0]["items"][0]["pose"]["genes"] == ["off", "off"]      # a short list is a pose value
+    assert r["spec"]["panels"][0]["items"][1]["glyph"] == "gene_states"
+    a = re.search(r'<g id="a".*?</g>', r["svg"], re.S).group(0)
+    b = re.search(r'<g id="b".*?</g>', r["svg"], re.S).group(0)
+    assert a.count(">OFF<") == 2 and ">ON<" not in a and b.count(">ON<") == 2
+    assert 'fill="#BDD3EA"' in r["svg"]                  # the pale colour asked for is the wash, not a paler one
+    line = grid("line")
+    assert not line["problems"] and "fill-opacity" not in re.search(r'<g id="a".*?</g>', line["svg"], re.S).group(0)
+    import xml.dom.minidom
+    xml.dom.minidom.parseString(line["svg"])
