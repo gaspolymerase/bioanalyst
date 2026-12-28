@@ -175,7 +175,7 @@ STYLES = {
         "panel beside the data",
         ink="#111111", muted="#666666", rule="#D9D9D9", font_size=6.5, title_size=7.5, small_size=5.8, stroke=0.45,
         line=0.55, radius=2, fill="flat", outline="darker", arrow_head="filled", arrow_size=3.2, curve=0.2,
-        flow_arrow="block", step_number="circle", panel_case="upper", compartment_fill=0.06, card="outline",
+        flow_arrow="line", step_number="none", panel_case="upper", compartment_fill=0.06, card="outline",
         palette=_SCIENCE),
     "line": Style(
         "line", "Line art", "Black outlines without fills and one accent colour: print, methods figures, patents",

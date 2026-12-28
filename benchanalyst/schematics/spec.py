@@ -339,7 +339,7 @@ class _Norm:
         tl = raw.get("timeline") or {}
         if isinstance(tl, list):
             tl = {"events": tl}
-        events = []
+        events, ticks_in = [], []
         for i, e in enumerate(_list(tl.get("events") or raw.get("events"))):
             if isinstance(e, str):
                 e = {"label": e, "t": i}
@@ -354,22 +354,70 @@ class _Norm:
             mk = str(e.get("marker") or e.get("mark") or "").lower()
             if mk in ("up", "down", "dot", "diamond", "none"):
                 ev["marker"] = mk
+            side = _Norm.EXP_SIDE.get(str(e.get("side") or e.get("position") or "").lower())
+            if side in ("above", "below"):
+                ev["side"] = side
             if ev["kind"] == "period":
                 ev["t_end"] = t1
+            if ev["kind"] == "point" and not ev["label"] and not ev["glyph"] and not ev["groups"]:
+                ticks_in.append({"t": t0})         # an event with nothing to show is a bare tick
+                ids.used.discard(ev["id"])
+                continue
             events.append(ev)
         events.sort(key=lambda e: e["t"])
+        tk = tl.get("ticks") if tl.get("ticks") is not None else tl.get("tick_labels")
+        if isinstance(tk, dict):
+            tk = [{"t": k_, "label": v_} for k_, v_ in tk.items()]
+        ticks, seen_t = [], set()
+        for x in _list(tk) + ticks_in:
+            t_ = _num(x.get("t", x.get("time", x.get("at")))) if isinstance(x, dict) else _num(x)
+            if t_ is None:
+                notes.append(f"timeline.ticks: '{x}' has no time, left out")
+                continue
+            lab = str(x.get("label") or x.get("text") or "") if isinstance(x, dict) else ""
+            if t_ in seen_t and not lab:
+                continue
+            seen_t.add(t_)
+            ticks.append({"t": t_, "label": lab})
+        ticks.sort(key=lambda x: x["t"])
+        phases = []
+        for i, p_ in enumerate(_list(tl.get("phases") or tl.get("phase_band"))):
+            if not isinstance(p_, dict):
+                continue
+            a_ = _num(p_.get("t", p_.get("start", p_.get("from"))))
+            b_ = _num(p_.get("t_end", p_.get("end", p_.get("to", p_.get("until")))))
+            if a_ is None or b_ is None or b_ <= a_:
+                notes.append(f"timeline.phases[{i}]: a phase needs t and a later t_end, left out")
+                continue
+            phases.append({"id": ids.take(p_.get("id") or p_.get("label"), f"phase{i + 1}"), "t": a_, "t_end": b_,
+                           "label": str(p_.get("label") or p_.get("name") or ""), "color": p_.get("color")})
         out["timeline"] = {"unit": str(tl.get("unit") or "day"), "events": events,
-                           "label_format": str(tl.get("label_format") or "")} if events else None
-        out["steps"] = []
-        for i, s_ in enumerate(_list(raw.get("steps") or raw.get("workflow") or raw.get("procedure"))):
-            if isinstance(s_, str):
-                s_ = {"label": s_}
-            out["steps"].append({"id": ids.take(s_.get("id") or s_.get("label"), f"step{i + 1}"),
-                                 "label": str(s_.get("label") or s_.get("name") or ""),
-                                 "glyph": _glyph(s_.get("glyph") or s_.get("icon") or s_.get("label"), [],
-                                                 f"steps[{i}]", "tube"),
-                                 "detail": str(s_.get("detail") or s_.get("note") or ""),
-                                 "arrow": str(s_.get("arrow") or s_.get("via") or "")})
+                           "label_format": str(tl.get("label_format") or "")} if events or ticks else None
+        if out["timeline"]:
+            if ticks:
+                out["timeline"]["ticks"] = ticks
+            if phases:
+                out["timeline"]["phases"] = phases
+            as_ = str(tl.get("events_as") or tl.get("style") or tl.get("draw") or "").lower()
+            if tl.get("boxes") or as_ in ("box", "boxes"):
+                out["timeline"]["boxes"] = True
+            if tl.get("lanes") or raw.get("lanes") or str(tl.get("rows") or "").lower() in ("lane", "lanes"):
+                out["timeline"]["lanes"] = True
+        _Norm._experiment_steps(raw, out, ids, notes)
+        v = raw.get("arrows", raw.get("flow_arrow", raw.get("arrow_style")))
+        if v is not None:
+            a_ = _Norm.EXP_ARROWS.get(str(v).lower().strip())
+            if a_:
+                out["arrows"] = a_
+            else:
+                notes.append(f"arrows: no arrow form '{v}' (block or line), using the style's")
+        v = next((raw[k_] for k_ in ("numbering", "numbers", "step_numbers", "numbered") if k_ in raw), None)
+        if v is not None:
+            n_ = _Norm.EXP_NUMBERING.get(v if isinstance(v, bool) else str(v).lower().strip())
+            if n_:
+                out["numbering"] = n_
+            else:
+                notes.append(f"numbering: no form '{v}' (circle, badge, plain or none), using the style's")
         out["readouts"] = []
         for i, r in enumerate(_list(raw.get("readouts") or raw.get("assays") or raw.get("measurements"))):
             if isinstance(r, str):
@@ -381,6 +429,125 @@ class _Norm:
                                                     f"readouts[{i}]", "bar_chart"),
                                     "detail": str(r.get("detail") or ""), "color": r.get("color"),
                                     "t": sorted({t for t in times if t is not None}) if out.get("timeline") else []})
+
+    EXP_SIDE = {"above": "above", "top": "above", "up": "above", "over": "above", "below": "below",
+                "bottom": "below", "down": "below", "under": "below", "left": "left", "right": "right"}
+    EXP_ARROWS = {"block": "block", "blocks": "block", "thick": "block", "fat": "block", "line": "line",
+                  "lines": "line", "thin": "line", "hairline": "line", "plain": "line"}
+    EXP_NUMBERING = {True: "on", False: "none", "true": "on", "yes": "on", "on": "on", "false": "none", "no": "none",
+                     "off": "none", "none": "none", "circle": "circle", "circled": "circle", "circles": "circle",
+                     "badge": "badge", "badges": "badge", "disc": "badge", "filled": "badge", "plain": "plain",
+                     "number": "plain", "numbers": "plain", "text": "plain"}
+    EXP_JOIN = {"fan": "fan", "arrows": "fan", "converge": "fan", "bus": "bus", "tree": "bus", "elbow": "bus",
+                "bracket": "bracket", "brace": "bracket"}
+
+    @staticmethod
+    def _experiment_steps(raw, out, ids, notes):
+        """The steps of a workflow in one form. A plain list is a chain. "sources" (inputs that converge on the
+        first step), a step's "branches" (arms that each go on with their own steps; the step after them joins
+        the arms again) and a step's "from" are all stored the same way: every step then carries "from": [the
+        ids of the steps whose arrows come into it] ([] for a step nothing comes into)."""
+        steps, ref, graph = [], {}, []
+
+        def one(s_, where, source=False):
+            if not isinstance(s_, dict):
+                s_ = {"label": str(s_)}
+            label = str(s_.get("label") or s_.get("name") or "")
+            g = s_.get("glyph", s_.get("icon"))
+            if g is False or str(g or "").lower() in ("none", "text", "no") or (source and not g):
+                glyph = ""                        # words alone, no icon
+            else:
+                glyph = _glyph(g or label, [], where, "tube")
+            st_ = {"id": ids.take(s_.get("id") or label, f"step{len(steps) + 1}"), "label": label, "glyph": glyph,
+                   "detail": str(s_.get("detail") or s_.get("note") or s_.get("n") or ""),
+                   "arrow": str(s_.get("arrow") or s_.get("via") or "")}
+            if source:
+                st_["source"] = True
+            j = _Norm.EXP_JOIN.get(str(s_.get("join") or s_.get("merge") or "").lower())
+            if j:
+                st_["join"] = j
+            steps.append(st_)
+            for key in (s_.get("id"), label, st_["id"]):
+                if key and str(key) not in ref:
+                    ref[str(key)] = st_["id"]
+            return st_, s_
+
+        prev = []
+        for i, s_ in enumerate(_list(raw.get("sources") or raw.get("inputs"))):
+            st_, _ = one(s_, f"sources[{i}]", source=True)
+            st_["_from"] = []
+            prev.append(st_["id"])
+            graph.append(1)
+        for i, s_ in enumerate(_list(raw.get("steps") or raw.get("workflow") or raw.get("procedure"))):
+            st_, rs = one(s_, f"steps[{i}]")
+            fr = next((rs[k_] for k_ in ("from", "after", "inputs") if rs.get(k_) is not None), None)
+            if fr is not None:
+                st_["_raw"] = _list(fr) if not isinstance(fr, dict) else [fr]
+                graph.append(1)
+            else:
+                st_["_from"] = list(prev)
+            prev = [st_["id"]]
+            arms = rs.get("branches") or rs.get("arms")
+            if arms:
+                ends = []
+                for bi, b in enumerate(arms if isinstance(arms, list) else [arms]):
+                    named = isinstance(b, dict) and isinstance(b.get("steps"), list)
+                    chain = b["steps"] if named else (b if isinstance(b, list) else [b])
+                    p_ = st_["id"]
+                    for ci, c in enumerate(chain):
+                        c_, _ = one(c, f"steps[{i}].branches[{bi}]")
+                        c_["_from"] = [p_]
+                        if named and ci == 0 and b.get("label") and not c_["arrow"]:
+                            c_["arrow"] = str(b["label"])
+                        p_ = c_["id"]
+                    ends.append(p_)
+                prev = ends
+                graph.append(1)
+        into = {}                                  # accepted arrows, to refuse one that would close a loop
+
+        def reaches(a, b, seen=()):
+            return a == b or any(reaches(x, b, seen + (a,)) for x in into.get(a, []) if x not in seen)
+
+        for st_ in steps:
+            fr, labels = st_.pop("_from", None), {}
+            if "_raw" in st_:
+                fr = []
+                for x in st_.pop("_raw"):
+                    name = x.get("id", x.get("step", x.get("from"))) if isinstance(x, dict) else x
+                    sid = ref.get(str(name))
+                    if not sid or sid == st_["id"]:
+                        notes.append(f"steps.{st_['id']}.from: no step '{name}', left out")
+                        continue
+                    if isinstance(x, dict) and (x.get("label") or x.get("arrow")):
+                        labels[sid] = str(x.get("label") or x.get("arrow"))
+                    if sid not in fr:
+                        fr.append(sid)
+            ok = []
+            for sid in fr or []:
+                if reaches(sid, st_["id"]):
+                    notes.append(f"steps.{st_['id']}.from: '{sid}' comes after this step, left out")
+                else:
+                    ok.append(sid)
+            into[st_["id"]] = ok
+            if graph:
+                st_["from"] = ok
+                if labels:
+                    st_["from_labels"] = {k_: v_ for k_, v_ in labels.items() if k_ in ok}
+        out["steps"] = steps
+        brackets = []
+        for i, b in enumerate(_list(raw.get("brackets") or raw.get("braces"))):
+            if not isinstance(b, dict):
+                continue
+            names = _list(b.get("steps") or b.get("over") or b.get("items") or b.get("ids"))
+            members = [ref[str(x)] for x in names if str(x) in ref]
+            if not members:
+                notes.append(f"brackets[{i}]: names no step, left out")
+                continue
+            side = _Norm.EXP_SIDE.get(str(b.get("side") or "").lower(), "below")
+            brackets.append({"id": ids.take(b.get("id"), f"bracket{i + 1}"), "steps": members,
+                             "label": str(b.get("label") or b.get("text") or ""), "side": side})
+        if brackets:
+            out["brackets"] = brackets
 
     @staticmethod
     def sequence(raw, out, ids, notes):
@@ -1309,8 +1476,20 @@ Common fields: "kind", "title", "style" (one of: """ + ", ".join(S.STYLES) + """
 kind "experiment": "subjects" {glyph, label, n}; "groups" [{id, label, detail?}]; either "timeline"
 {"unit": "day"|"week"|"hour"|"min", "events": [{t, t_end? (a period), label, glyph?, groups? [group ids: the
 event is drawn in those groups' rows, e.g. a dose with its amount as the label], marker? up|down|dot|diamond,
-color?}]} or
-"steps" [{label, glyph, detail?}] (an in-vitro workflow, left to right); "readouts" [{label, glyph}].""")
+color?, side? above|below}], "ticks"? [times shown with no event: 7, 14 or {t, label: "Screening"} to name a
+tick], "boxes"? true (events as small tinted boxes alternately above and below the axis, each with a leader to
+its tick and its own colour; "side" places one), "lanes"? true (each group's row as a long outlined lane on the
+axis holding its marks, the group's detail written at its start), "phases"? [{t, t_end, label}] (a band of
+chevrons over the axis: the phases of a protocol)} or
+"steps" [{id?, label, glyph ("none": words alone), detail?, arrow? (a caption on the arrow into it)}] (a
+workflow, left to right; a long chain wraps into rows). Steps can converge and branch: "sources" [{label,
+detail?, glyph?}] are inputs whose arrows meet on the first step; a step's "branches": [[steps], [steps]] are
+arms that each go on with their own steps (the next step joins them again); or give any step "from": [ids] (or
+[{id, label}] to caption each arrow). "join": "bracket" on a step gathers its inputs with a bracket and one
+arrow ("bus": right angles; left out: arrows that fan in). "brackets"? [{steps: [ids], label, side?
+below|above|left|right}] gather steps under one label. "arrows"? "block"|"line" and "numbering"?
+"circle"|"badge"|"plain"|"none" (or "numbers": true|false) override the style: most styles join steps with thin
+arrows and leave them unnumbered. "readouts" [{label, glyph}].""")
     if "sequence" in kinds:
         parts.append("""
 kind "sequence": "tracks" [...], each one of
