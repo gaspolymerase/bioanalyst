@@ -77,16 +77,59 @@ cards in columns. So:
 Page sizes follow journal column widths: Nature 89/120/183 mm, Cell Press 85/174 mm, Science 57/121 mm. The
 graphical-abstract size is marked "(confirm)" until checked against the journal's current author guidelines.
 
+## What a spec can say, kind by kind
+
+The full list is what a model is given: `spec.guide(kind)`. The parts added from the three-journal study:
+
+- **Any label** takes `_{sub}` and `^{sup}` ("T_{FH} cell", "Ca^{2+}"). Words wrap whole; a long ordinary word is
+  hyphenated, a name or symbol never.
+- **Experiment.** Workflow icons are sized from the page, with short equal arrows.
+  - `sources` converge on the first step; a step's `branches` are parallel arms that rejoin; any step can name its
+    inputs with `from`. `brackets` group steps under a name.
+  - `arrows: "block"|"line"` and `numbering: "circle"|"badge"|"plain"|"none"` override the style.
+  - A timeline takes free `ticks`, `boxes: true` (events as boxes above or below the axis), `lanes: true` (a lane
+    per group), `phases` (a chevron band), and events drawn in their groups' rows with a dose `marker`.
+- **Sequence.** Domains and parts are flat squares that touch (`segments: "spaced"` brings the gaps back).
+  - Sites fan out on angled leaders, above or below, with a `marker` and a `group` bracket; a deletion is a dashed
+    gap, an insertion opens to its `cassette`.
+  - A `genome` track with a `ruler`; protein `numbers` above or below and `termini`; brackets on constructs
+    (`regions` from part to part).
+  - Tracks can share a line (`row`) and one track can be the zoom of part of another (`zoom_of`); a `drawing` track
+    places one element (a stem loop under its gene).
+- **Model.** Relations take a `color` and `dashed`; an entity can be a bare word (`glyph: "text"`).
+  - `layout: "closed"` draws one cell as a closed outline with transporters on its wall and a region beside it.
+  - `layout: "states"` draws the same scene once per state, with what changes in each and the result under it.
+  - `cycles` put entities on a ring; a flow can sit in a `container`.
+- **Concept.** `arrangement: "cycle"` (stages on a ring round a centre); a stage can carry a `pictogram` (people
+  as data, coloured by part) and a `stat` (a number set large); links take `dashed`.
+- **Abstract.**
+  - An item can be a `scene`: a vessel, tissue, dish, circle, cell or room with kinds of cells (or people)
+    scattered in it, a lining, two zones, a cell split into two states, letters beside individuals (`names`), and
+    arrows between the kinds inside (`links`). The scatter is seeded by the item's id, so it never moves between
+    renders, and every cell in it is its own element.
+  - `arrangement: "grid"` (conditions by readouts, cells holding a drawing, "+++" or a mark); `strip` (a
+    mechanism across the top); `tracks` (long coloured arrows in lanes under a timeline); `per_row` for a flow.
+  - Links: a loop from an item to itself, a pair of opposite links, `blocked` inside compare panels; compare rows
+    with numbers draw as bars.
+  - In `nature` and `science` an abstract takes the height its content needs and its panels are joined by thin
+    arrows; a zoom is a small square, two hairlines and a thin frame.
+
 ## Styles
 
 | key | for | look |
 |---|---|---|
 | `conjecture` | default | white, flat fills in four hues (orange, blue, warm grey, yellow), one dark-grey outline, Inter, nothing bold but a panel letter: measured from the Claude Conjectures figures |
-| `nature` | journal figures | white, flat, Helvetica-like, 0.5 pt lines |
-| `cell` | graphical abstracts | soft tints, rounded shapes, gentle gradients |
+| `nature` | Nature figures | white, flat colours, one black hairline for outlines and arrows, regular 7 pt labels, lower-case panel letters; things are held by nothing (no cards, no step numbers) |
+| `cell` | Cell graphical abstracts | a tinted ground, tinted cards with coloured titles, soft gradients with a darker-tone outline, badge numbers, block arrows between panels |
+| `science` | Science figures | white, pastel fills with one saturated accent, white boxes with a thin keyline and bold black titles, thin arrows, no step numbers unless asked, capital panel letters |
 | `line` | line art | ink outlines only: for a journal that prints in black and white, or as a base to colour by hand |
 | `soft3d` | slides, posters | gradients, highlights and soft shadows |
 | `dark` | talks | dark ground, luminous fills |
+
+`nature`, `cell` and `science` are each measured from 50 papers of that journal (see "Cell, Nature and Science,
+each studied on its own" in `SCHEMATICS-DESIGN-STUDY.md`). They differ in manner, not only in colour: a style's
+`card` token says how things are held (`tint` for Cell, `outline` for Science, `plain` for Nature), and the layouts
+follow it.
 
 The `conjecture` style is measured from the 270 figures of the Claude Conjectures catalog (see "Claude Conjectures"
 in `SCHEMATICS-DESIGN-STUDY.md`). Its sizes are the figures' own at half scale: their 15-unit labels are 7.5 pt here.
@@ -124,7 +167,7 @@ Because they are code, they:
 - keep a constant line weight at any size, since there are no scaling transforms;
 - never carry a licence.
 
-A drawn library would need thousands of images, each in six styles, under licences that usually forbid export into a
+A drawn library would need thousands of images, each in seven styles, under licences that usually forbid export into a
 paper.
 
 For what code draws poorly (a specific organ, a sequencer model), **import** SVGs under a known licence:

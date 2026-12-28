@@ -260,19 +260,31 @@ Found while re-drawing ten figures per journal (the test loop below) and from th
 three studies:
 
 - **A state series** (Nature, 12 of 50: PMC9385479, PMC9556331, PMC10033409): the same object redrawn in
-  successive states on one baseline, only the changed part moving or changing colour.
+  successive states on one baseline, only the changed part moving or changing colour. Now `model` with
+  `layout: "states"`.
 - **A cycle** (Nature, 4; Cell, about 4): stages on a ring. Now `concept` with `arrangement: "cycle"`.
 - **A grid of drawings and scores** (Cell, about 6: PMC8733787, PMC8769922; Nature PMC7095142): conditions by
   readouts, cells holding a pictogram, "+++" or a mark. Now `abstract` with `arrangement: "grid"`.
 - **Lanes on one time axis** (Science, 5 of the second 26; PMC11022498): one ticked axis shared by several group
-  rows, each carrying dose marks. Events with `groups` and a `marker` now draw in their rows.
+  rows, each carrying dose marks. Events with `groups` and a `marker` now draw in their rows, and
+  `timeline.lanes` gives each group a lane.
 - **A scene** (Cell: the reused motif, such as a vessel in every panel, PMC9240327): a frame with kinds of cells
   scattered in it. Now an `abstract` item with `scene`.
 - **People as data** (Science: PMC9835930, PMC7164555, PMC7857410): a block of figures coloured by state, and a
   number set large (PMC9799368). Now `pictogram` and `stat` on a `concept` stage.
 - **Reversible steps** (Nature, 6): two half-headed arrows. Now the relation type `reversible`.
 - **Domain bars that butt against each other** with numbers above (Nature PMC9581776; Cell PMC9135795), and site
-  call-outs on angled leaders.
+  call-outs on angled leaders. Now the way every sequence map is drawn.
+- **One closed cell** with transporters on its wall, a pathway inside and a host tissue beside it (Nature PMC8636270). Now
+  `model` with `layout: "closed"`.
+- **Sources that converge and arms that branch** in a workflow, and brackets that name a group of steps (Nature PMC9402440,
+  PMC11922769; Science PMC10026561). Now `sources`, `branches`, `from` and `brackets` in `experiment`.
+- **A map and its enlargement** joined by two lines, and two loci side by side (Nature PMC9581776). Now `zoom_of` and `row`
+  on sequence tracks.
+- **One drawing with its steps inside** (Nature PMC12058521: a germinal centre in two zones with numbered dashed arrows
+  between its cells). Now `links` between the contents of a `scene`.
+- **Rooms of named people** (Science PMC7164555: who met whom, place by place, day by day). Now a `scene` of kind
+  `room` with `names` on its contents.
 
 Still out of reach: interlocking custom protein shapes with chemistry inside (PMC9492545), a cartoon registered
 over its own micrograph, kinetic schemes with equations as part of the drawing (PMC9021019), and a posable part of

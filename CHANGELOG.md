@@ -9,9 +9,9 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
   place everything, so the figure restyles in one click and every element stays a named, editable SVG group with real
   text. Drags, relabels and recolours are kept across relayouts. The exported SVG carries its spec and opens again
   fully editable. See `docs/SCHEMATICS.md`.
-- **Six styles** (conjecture, journal, graphical abstract, line art, soft 3-D, dark), plus lab styles measured from a
+- **Seven styles** (conjecture, nature, cell, science, line art, soft 3-D, dark), plus lab styles measured from a
   figure you drop in.
-- **About 140 parametric elements**, including SBOL Visual genetic parts. Openly licensed SVG icons can be imported;
+- **About 220 parametric elements**, including SBOL Visual genetic parts. Openly licensed SVG icons can be imported;
   they are sanitized and credited automatically.
 - **Journal checks** on every render: text size, line weight, colours, deuteranopia, contrast, label overlap and page
   height.
@@ -28,6 +28,24 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
   - receptors, GPCRs, G proteins, channels and transporters are redrawn domain by domain; a target gene sits on
     its DNA line;
   - experiment timelines have periods in lanes, axis breaks, sampling-dot rows and bracketed readouts.
+- **Three journal styles, each measured from 50 papers of that journal**: `cell`, `nature` and `science` (new).
+  They differ in manner, not only in colour: Cell holds things in tinted cards with coloured titles, Science in
+  white boxes with a thin keyline, Nature in nothing at all. Figures in the `nature` style look different from
+  before. Each style was then tested by re-drawing ten published figures of its journal and comparing
+  (`docs/SCHEMATICS-DESIGN-STUDY.md`).
+- **Layouts those journals use, found by that comparison:**
+  - experiment: sources that converge, arms that branch and rejoin, brackets over steps, icons sized from the
+    page; timelines with free ticks, boxed events above and below, a lane per group, dose marks, a phase band;
+  - sequence: flat domains that touch, site labels fanned on leaders, deletions and insertions, a genome track
+    with a ruler, two maps on one line, one map as the zoom of another;
+  - model: one closed cell with transporters on its wall, a series of states, rings, coloured and dashed
+    relations;
+  - concept: stages on a ring, people as data, a number set large;
+  - abstract: scenes (cells in a vessel, a tissue in two zones, a cell in two states, rooms of named people, with
+    arrows between the kinds inside), a grid of drawings and scores, a mechanism strip, tracks under a timeline.
+- **Sub- and superscripts** in any label (`T_{FH}`, `Ca^{2+}`), and wrapping that never cuts a name.
+- **New elements**, among them plant stages, a plain round cell, a culture tube, a building, a hospital
+  and a train.
 - **Concept figures** replace the plain concept flow: stage cards with header, icon and caption, boxed labels on
   the arrows, phases in dashed frames and a take-home line.
 - **Graphical abstracts**, a fifth kind: Cell's square first-page working model, laid out from a study of 78
