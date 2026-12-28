@@ -299,3 +299,239 @@ def test_a_flow_inside_a_cell_outline():
         _clean(r)
         ph, box = r["boxes"]["inducer"], r["boxes"]["container"]
         assert ph["x"] + ph["w"] <= box["x"] + 1
+
+
+# ------------------------------------------------------------------ round 3: side reactions, placement, manner
+PUMPS = {"kind": "model", "layout": "closed", "size": {"preset": "double"}, "legend": False,
+         "compartments": [{"type": "cell", "label": "", "envelope": "double"}, {"type": "membrane", "label": ""},
+                          {"id": "host", "type": "region", "label": "Host tissue", "beside": "right"}],
+         "entities": [
+             {"id": "atpase", "label": "ATPase", "glyph": "transporter", "in": "membrane", "side": "left",
+              "exchange": [{"in": "ADP", "out": "ATP"}], "pumps": {"label": "H^{+}", "direction": "in"}},
+             {"id": "nqr", "label": "NQR", "glyph": "transporter", "in": "membrane", "side": "left",
+              "exchange": ["NADH > NAD^{+}", {"from": "Q", "to": "QH_{2}"}], "pumps": "Na^{+}"},
+             {"id": "perm", "label": "Permease", "glyph": "transporter", "in": "membrane", "side": "right"},
+             {"id": "exp", "label": "Exporter", "glyph": "transporter", "in": "membrane", "side": "right"},
+             {"id": "sugar", "label": "Sugar", "glyph": "text", "in": "host"},
+             {"id": "glc", "label": "Glucose", "glyph": "text"}, {"id": "pyr", "label": "Pyruvate", "glyph": "text"},
+             {"id": "acoa", "label": "Acetyl-CoA", "glyph": "text"},
+             {"id": "aa", "label": "Amino acids", "glyph": "text"},
+             {"id": "amm", "label": "NH_{4}^{+}", "glyph": "text"},
+             {"id": "reg", "label": "Regulator", "glyph": "text"},
+             {"id": "stress", "label": "Stress response", "glyph": "box"}],
+         "relations": [{"from": "sugar", "to": "perm", "type": "converts"},
+                       {"from": "perm", "to": "glc", "type": "converts"},
+                       {"from": "glc", "to": "pyr", "type": "converts"},
+                       {"from": "pyr", "to": "acoa", "type": "converts"},
+                       {"id": "make", "from": ["glc", "pyr"], "to": "aa", "type": "converts"},
+                       {"id": "fix", "from": "amm", "to": "aa", "type": "converts", "label": "assimilation"},
+                       {"from": "aa", "to": "exp", "type": "converts"},
+                       {"from": "reg", "to": {"relation": ["amm", "aa"]}, "type": "inhibits"}]}
+
+
+def test_wall_transporters_carry_their_side_reactions():
+    s, notes = normalize(PUMPS)
+    e = {x["id"]: x for x in s["entities"]}
+    assert e["atpase"]["exchange"] == [{"in": "ADP", "out": "ATP"}]
+    assert e["atpase"]["pumps"] == [{"label": "H^{+}", "direction": "in"}]
+    assert e["nqr"]["exchange"] == [{"in": "NADH", "out": "NAD^{+}"}, {"in": "Q", "out": "QH_{2}"}]
+    assert e["nqr"]["pumps"] == [{"label": "Na^{+}", "direction": "out"}]
+    for st in STYLES:
+        r = render(PUMPS, st)
+        assert not r["problems"], r["problems"]
+        assert not [c for c in r["checks"] if c["id"] in ("clipped", "overlap", "side_reactions", "text_size")
+                    and c["level"] != "ok"], r["checks"]
+        for i in ("atpase-exchange1", "atpase-pump1", "nqr-exchange1", "nqr-exchange2", "nqr-pump1"):
+            assert f'<g id="{i}" class="sc-el sc-' in r["svg"] and i in r["boxes"]
+        cell = r["boxes"]["cell"]
+        a, n = r["boxes"]["atpase"], r["boxes"]["nqr"]
+        assert r["boxes"]["atpase-exchange1"]["x"] > a["x"] + a["w"] - 1          # inside the wall
+        assert r["boxes"]["atpase-pump1"]["x"] < a["x"] and r["boxes"]["atpase-pump1"]["x"] >= 0   # outside it
+        # two side reactions on one transporter need room along the wall: the next one keeps clear
+        lo, hi = sorted((a, n), key=lambda b: b["y"])
+        assert hi["y"] - (lo["y"] + lo["h"]) > 8
+        assert cell["y"] + cell["h"] <= r["h_pt"] and r["h_mm"] < 150
+        small = re.findall(r'<text class="[^"]*sc-side-label"[^>]*font-size="([\d.]+)"', r["svg"])
+        size = styles.get(st).font_size
+        assert small and all(5 <= float(v) <= size * .8 for v in small)
+
+
+def test_a_closed_cell_places_things_by_the_wall_they_are_linked_to():
+    for st in STYLES:
+        r = render(PUMPS, st)
+        b = {i: _centre(v) for i, v in r["boxes"].items()}
+        cell = r["boxes"]["cell"]
+        mid = cell["x"] + cell["w"] / 2
+        assert b["glc"][0] > mid and b["aa"][0] > mid                 # tied to the right wall: next to it
+        assert b["acoa"][0] < b["pyr"][0] <= b["glc"][0] + 1         # the chain runs inward from that wall
+        assert abs(b["glc"][1] - b["perm"][1]) < abs(b["glc"][1] - b["exp"][1])
+        assert b["sugar"][0] > cell["x"] + cell["w"]                  # outside, beside its transporter
+        assert abs(b["sugar"][1] - b["perm"][1]) < cell["h"] * .35
+    spec = dict(PUMPS, compartments=PUMPS["compartments"][:2], entities=[
+        dict(e, **({"outside": True, "in": None} if e["id"] == "sugar" else {})) for e in PUMPS["entities"]])
+    r = render(spec, "nature")
+    assert not r["problems"]
+    cell, sugar, perm = r["boxes"]["cell"], _centre(r["boxes"]["sugar"]), _centre(r["boxes"]["perm"])
+    assert sugar[0] > cell["x"] + cell["w"] and abs(sugar[1] - perm[1]) < 12
+
+
+def test_a_relation_ends_on_a_relation_and_a_brace_gathers_sources():
+    s, notes = normalize(PUMPS)
+    rel = {r["id"]: r for r in s["relations"]}
+    on = next(r for r in s["relations"] if r.get("to_relation"))
+    assert on["to"] == "fix" and on["from"] == "reg"
+    assert rel["make"]["from_all"] == ["glc", "pyr"] and rel["make"]["join"] == "brace"
+    s2, notes2 = normalize(dict(PUMPS, relations=PUMPS["relations"][:-1] + [
+        {"from": "reg", "to": {"relation": ["amm", "zz"]}, "type": "inhibits"}]))
+    assert not any(r.get("to_relation") for r in s2["relations"]) and any("left out" in n for n in notes2)
+    for st in STYLES:
+        r = render(PUMPS, st)
+        assert not r["problems"]
+        g = re.search(rf'<g id="{on["id"]}".*?</g>', r["svg"], re.S).group(0)
+        nums = [float(v) for v in re.findall(r"-?\d+\.?\d*", re.search(r' d="([^"]+)"', g).group(1))]
+        end = nums[-2:]
+        a, b = _centre(r["boxes"]["amm"]), _centre(r["boxes"]["aa"])
+        lo = (min(a[0], b[0]) - 4, min(a[1], b[1]) - 30)
+        hi = (max(a[0], b[0]) + 4, max(a[1], b[1]) + 30)
+        assert lo[0] <= end[0] <= hi[0] and lo[1] <= end[1] <= hi[1]         # between the two, on their line
+        assert '<g id="make-join" class="sc-el sc-join"' in r["svg"]
+        assert abs(_centre(r["boxes"]["glc"])[0] - _centre(r["boxes"]["pyr"])[0]) < 2     # gathered: one column
+    flow = {"kind": "model", "layout": "flow",
+            "entities": [{"id": "a", "label": "Wnt"}, {"id": "b", "label": "Notch"}, {"id": "c", "label": "Fate"},
+                         {"id": "d", "label": "Dkk1"}],
+            "relations": [{"id": "ab", "from": ["a", "b"], "to": "c", "type": "activates", "join": "junction"},
+                          {"from": "d", "to": "ab", "type": "inhibits"}]}
+    for st in STYLES:
+        r = render(flow, st)
+        _clean(r)
+        assert 'data-join="junction"' in r["svg"] and r["svg"].count('class="sc-el sc-relation"') == 2
+
+
+def test_the_plain_manner_keeps_black_for_text_and_arrows():
+    spec = {"kind": "model", "layout": "closed", "legend": False,
+            "compartments": [{"type": "cell", "label": "", "envelope": "double"}, {"type": "membrane", "label": ""}],
+            "entities": [{"id": "t", "label": "Importer", "glyph": "transporter", "in": "membrane", "side": "left"},
+                         {"id": "a", "label": "Auxin", "glyph": "text"}, {"id": "b", "label": "ARF", "glyph": "text"},
+                         {"id": "m", "label": "Clock", "glyph": "box"}],
+            "relations": [{"id": "ta", "from": "t", "to": "a", "type": "converts", "label": "uptake"},
+                          {"id": "ab", "from": "a", "to": "b", "type": "inhibits"}]}
+    r = render(spec, "nature")
+    _clean(r)
+    st = styles.get("nature")
+    lab = re.search(r'<text[^>]*id="lbl-ta"[^>]*>', r["svg"]).group(0)
+    assert f'font-size="{st.font_size:g}"' in lab and "italic" not in lab and st.muted not in lab
+    bar = re.search(r'<g id="ab".*?</g>', r["svg"], re.S).group(0)
+    assert f'stroke="{st.ink}"' in bar                                     # an inhibition bar is black ...
+    red = render(dict(spec, relations=[spec["relations"][0], dict(spec["relations"][1], color="#BE1E2D")]), "nature")
+    assert 'stroke="#BE1E2D"' in re.search(r'<g id="ab".*?</g>', red["svg"], re.S).group(0)   # ... unless coloured
+    box = re.search(r'<g id="m".*?</g>', r["svg"], re.S).group(0)
+    grey = re.search(r'stroke="(#[0-9A-F]{6})"', box).group(1)
+    assert f'fill="{st.bg}"' in box and grey not in (st.ink, st.muted) and styles.luminance(grey) > .4
+    wall = re.search(r'<g id="cell".*?</g>', r["svg"], re.S).group(0)
+    assert f'stroke="{grey}"' in wall and f'stroke="{grey}"' in re.search(r'<g id="t".*?</g>', r["svg"], re.S).group(0)
+    other = render(spec, "cell")                                           # elsewhere the small grey italic stays
+    assert "italic" in re.search(r'<text[^>]*id="lbl-ta"[^>]*>', other["svg"]).group(0)
+
+
+def test_states_draw_few_things_large_with_a_short_membrane_and_a_docked_binder():
+    spec = {"kind": "model", "layout": "states", "size": {"preset": "double"}, "legend": False, "membrane": "short",
+            "compartments": [{"type": "extracellular", "label": ""}, {"type": "membrane", "label": ""},
+                             {"type": "cytoplasm", "label": ""}],
+            "entities": [{"id": "fzd", "label": "", "glyph": "gpcr", "in": "membrane"}],
+            "states": [{"title": "Resting", "result": {"text": "Reporter off", "color": "#1C75BC"}},
+                       {"title": "Bound", "add": [{"id": "dvl", "label": "Dishevelled", "glyph": "peptide",
+                                                   "in": "cytoplasm"}],
+                        "relations": [{"from": "dvl", "to": "fzd", "type": "binds"}],
+                        "result": {"text": "Reporter on", "color": "#BE1E2D"}}],
+            "transitions": "reversible"}
+    s, _ = normalize(spec)
+    assert s["membrane"] == "short"
+    for st in STYLES:
+        r = render(spec, st)
+        _clean(r)
+        rec, dvl = r["boxes"]["state2--fzd"], r["boxes"]["state2--dvl"]
+        assert rec["w"] > r["w_pt"] * .10                                  # a receptor about an eighth of the width
+        assert abs(_centre(rec)[0] - _centre(dvl)[0]) < 1                  # docked: under it, touching, no stem
+        assert rec["y"] + rec["h"] * .7 < dvl["y"] + 1 <= rec["y"] + rec["h"] + 1
+        assert "state2--rel-dvl-fzd" not in r["boxes"] and 'id="state2--rel-dvl-fzd"' not in r["svg"]
+        assert 'class="sc-bilayer"' in r["svg"]
+        state = r["boxes"]["state2"]
+        assert abs(_centre(rec)[0] - _centre(state)[0]) < state["w"] * .12    # the drawing in the middle of its state
+    r = render(spec, "nature")
+    res = next(t for t in re.finditer(r'<text[^>]*id="result-state2"[^>]*>', r["svg"]))
+    y = float(re.search(r' y="([\d.]+)"', res.group(0)).group(1))
+    dvl = r["boxes"]["state2--dvl"]
+    assert y - (dvl["y"] + dvl["h"]) < 30                                  # the result close under the drawing
+
+
+def test_a_tinted_region_without_an_outline_holds_a_model_in_a_panel():
+    model = {"kind": "model", "layout": "closed", "legend": False,
+             "compartments": [{"type": "cell", "label": "", "envelope": "none", "color": "#CFE7DB"}],
+             "entities": [{"id": "in", "label": "Monomer", "glyph": "ligand", "outside": True},
+                          {"id": "seed", "label": "Seed", "glyph": "ligand"},
+                          {"id": "fil", "label": "Filament", "glyph": "actin",
+                           "marks": [{"at": "start", "text": "-"}, {"at": "end", "text": "+"}]},
+                          {"id": "out", "label": "Fragment", "glyph": "ligand", "outside": True}],
+             "relations": [{"from": "in", "to": "seed", "type": "recruits", "label": "I"},
+                           {"from": "seed", "to": "fil", "type": "activates"},
+                           {"from": "fil", "to": "out", "type": "converts", "label": "II"}]}
+    s, _ = normalize(model)
+    assert s["compartments"][0]["envelope"] == "none" and s["entities"][2]["marks"][1] == {"at": "end", "text": "+"}
+    for w in (60, 110, 170):
+        r = render(dict(model, size={"w_mm": w}), "nature")
+        assert not r["problems"]
+        assert not [c for c in r["checks"] if c["id"] in ("clipped", "text_size") and c["level"] != "ok"], r["checks"]
+        cell = re.search(r'<g id="cell".*?</g>', r["svg"], re.S).group(0)
+        assert 'fill="#CFE7DB"' in cell and 'stroke="none"' in cell
+        box = r["boxes"]["cell"]
+        ein, eout, seed = (_centre(r["boxes"][i]) for i in ("in", "out", "seed"))
+        assert ein[0] < box["x"] and eout[0] > box["x"] + box["w"] and box["x"] < seed[0] < box["x"] + box["w"]
+        assert box["w"] < r["w_pt"] * .8 and '<g id="fil-mark2" class="sc-el sc-mark"' in r["svg"]
+    panel = {"kind": "abstract", "arrangement": "flow", "size": {"preset": "double"},
+             "panels": [{"id": "p", "title": "Mechanism", "model": model}]}
+    for st in ("nature", "science"):
+        r = render(panel, st)
+        assert not r["problems"]
+        assert not [c for c in r["checks"] if c["id"] == "text_size" and c["level"] == "fail"], r["checks"]
+        assert 'id="p--cell"' in r["svg"]
+
+
+def test_relations_carry_step_numbers_and_a_chromosome_is_a_closed_loop():
+    spec = {"kind": "model", "layout": "flow", "container": {"label": "Bacterium", "glyph": "bacterium"},
+            "entities": [{"id": "rna", "label": "Reporter mRNA", "glyph": "rna"},
+                         {"id": "nuc", "label": "Nuclease", "glyph": "enzyme"},
+                         {"id": "chr", "label": "lacZ", "glyph": "chromosome loop"},
+                         {"id": "out", "label": "Expression", "glyph": "box"}],
+            "relations": [{"id": "s1", "from": "rna", "to": "nuc", "type": "activates", "step": 1},
+                          {"id": "s2", "from": "nuc", "to": "chr", "type": "activates", "step": 2},
+                          {"id": "s3", "from": "chr", "to": "out", "type": "expresses", "step": "3"}]}
+    s, notes = normalize(spec)
+    assert [r["step"] for r in s["relations"]] == ["1", "2", "3"] and s["entities"][2]["glyph"] == "chromosome_loop"
+    for st in STYLES:
+        r = render(spec, st)
+        _clean(r)
+        for i in ("s1", "s2", "s3"):
+            g = re.search(rf'<g id="step-{i}" class="sc-el sc-step".*?</g>', r["svg"], re.S).group(0)
+            assert "<circle" in g                                    # ringed, whatever the style does in a workflow
+            a, b = r["boxes"][s["relations"][int(i[1]) - 1]["from"]], r["boxes"][f"step-{i}"]
+            assert b["x"] >= a["x"] + a["w"] - 1 and b["x"] - (a["x"] + a["w"]) < 14     # at the start of the arrow
+        assert 'data-glyph="chromosome_loop"' in r["svg"]
+        plain = render(dict(spec, numbering="plain"), st)
+        assert "<circle" not in re.search(r'<g id="step-s1".*?</g>', plain["svg"], re.S).group(0)
+        assert 'id="step-s1"' not in render(dict(spec, numbering="none"), st)["svg"]
+
+
+def test_a_band_membrane_protein_carries_its_side_reactions_too():
+    spec = {"kind": "model", "layout": "cell",
+            "compartments": ["extracellular", "membrane", "cytoplasm"],
+            "entities": [{"id": "pump", "label": "Pump", "glyph": "transporter", "in": "membrane",
+                          "exchange": [{"in": "ATP", "out": "ADP"}], "pumps": {"label": "Ca^{2+}", "direction": "out"}},
+                         {"id": "k", "label": "Kinase", "glyph": "kinase", "in": "cytoplasm"}],
+            "relations": [{"from": "pump", "to": "k", "type": "activates"}]}
+    for st in STYLES:
+        r = render(spec, st)
+        _clean(r)
+        p, ex, pm = r["boxes"]["pump"], r["boxes"]["pump-exchange1"], r["boxes"]["pump-pump1"]
+        assert ex["y"] + ex["h"] / 2 > p["y"] + p["h"] - 1 and pm["y"] + pm["h"] / 2 < p["y"] + 1
+        assert r["boxes"]["k"]["y"] > ex["y"] + ex["h"] / 2          # the cytoplasm starts under them
+    assert "exchange" in guide("model") and "pumps" in guide("model") and "chromosome_loop" in guide("model")

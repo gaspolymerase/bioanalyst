@@ -185,14 +185,18 @@ def _unit(a, b):
 
 
 def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None, ends=None, avoid=None,
-             label_ids=False, label_avoid=None):
+             label_ids=False, label_avoid=None, label_size=None, label_italic=True, label_color=None, geom=None):
     """An arrow from box a to box b ({x, y, w, h} centred), drawn in the relation's line and head. route is
     (p0, p1, d0, d1) for a cubic, or ("arc", p0, p1, depth) for a loop out to one side and back; ends replaces
     the clipped end points of the plain bow. avoid: rects (x0, y0, x1, y1) of other elements and labels: a plain
     bow takes the side that crosses fewest of them, and the relation's label the place along it that overlaps
     least. The relation's own "color" (a palette role or a hex) paints the line, the head and the label; "dashed"
     dashes the line without calling it proposed. label_ids: the label's text gets the id lbl-<eid>.
-    label_avoid: more rects that only the label keeps clear of (the labels of relations already drawn)."""
+    label_avoid: more rects that only the label keeps clear of (the labels of relations already drawn).
+    label_size, label_italic, label_color: how the label is set (default: small grey italic; a coloured relation's
+    label keeps the relation's colour). geom: a dict that is filled with where the line runs: "start" and "end"
+    (its two ends), "u0" (its direction at the start), "mid" (its middle) and "horiz" (whether it runs across
+    there), for what is drawn onto the line afterwards (a step number, a relation that ends on this one)."""
     st = doc.style
     lab_avoid = list(avoid or []) + list(label_avoid or [])
     line, head, _ = reltypes.get(r["type"], ("solid", "arrow", ""))
@@ -200,7 +204,8 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
     if r.get("color"):
         col = S.resolve_color(r["color"], st, "activate")
     dash = st.dash if (line == "dashed" or r.get("hypothesis") or r.get("dashed")) else None
-    lab_col = col if r.get("color") else st.muted      # a coloured relation carries its label in its colour
+    lab_col = col if r.get("color") else (label_color or st.muted)   # a coloured relation's label is in its colour
+    lsz = label_size or st.small_size
     if route is not None and route[0] == "poly":       # right angles with rounded corners
         pts = route[1]
         m = "" if head == "none" else f' marker-end="{doc.marker(head, col)}"'
@@ -210,12 +215,15 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
         else:
             out = [f'<path d="{poly_path(pts, max(2.5, st.radius))}" {doc.line_paint(col, st.line, dash)}{m}/>']
         (mx, my), horiz = longest_run(pts)
+        if geom is not None and len(pts) > 1:
+            pm, ph = poly_at(pts, .5)
+            geom.update(start=pts[0], end=pts[-1], u0=_unit(pts[0], pts[1]), mid=pm, horiz=ph)
         if r.get("hypothesis"):
             out.append(G.draw(doc, "question", mx, my, 8, 8, color=st.color("accent")))
         lbl = label if label is not None else r.get("label")
         if lbl:
             gap = 8 if r.get("hypothesis") else (5.5 if head == "equil" else 3.5)
-            tw, th = measure(lbl, st.small_size), st.small_size * 1.2
+            tw, th = measure(lbl, lsz), lsz * 1.2
             if horiz:
                 spots = [((mx, my - gap - th * .15, "middle"), (mx - tw / 2, my - gap - th, mx + tw / 2, my - gap)),
                          ((mx, my + gap + th * .55, "middle"), (mx - tw / 2, my + gap, mx + tw / 2, my + gap + th))]
@@ -227,7 +235,7 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
             (lx, ly, anc), spot = spots[0]
             if label_avoid is not None:
                 label_avoid.append(spot)
-            out.append(doc.text(lx, ly, lbl, size=st.small_size, anchor=anc, color=lab_col, italic=True,
+            out.append(doc.text(lx, ly, lbl, size=lsz, anchor=anc, color=lab_col, italic=label_italic,
                                 cls="sc-rel-label", eid=f"lbl-{eid}" if eid and label_ids else None))
         ida = f' id="{esc(eid)}"' if eid else ""
         return (f'<g{ida} class="sc-el sc-relation" data-kind="relation" data-type="{r["type"]}" '
@@ -254,6 +262,10 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
             if h < best[0]:
                 best, d, pt = (h, i), dd, pp
     mid = pt(.5)
+    if geom is not None:
+        q0, q1 = pt(.45), pt(.55)
+        geom.update(start=pt(0), end=pt(1), u0=_unit(pt(0), pt(.04)), mid=mid,
+                    horiz=abs(q1[0] - q0[0]) >= abs(q1[1] - q0[1]))
     m = "" if head == "none" else f' marker-end="{doc.marker(head, col)}"'
     w = st.line * (1.0 if not r.get("hypothesis") else .9)
     if head == "equil":
@@ -266,7 +278,7 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
     if lbl:
         across = abs(p1[0] - p0[0]) >= abs(p1[1] - p0[1])
         below = arc is not None and arc > 0
-        tw, th = measure(lbl, st.small_size), st.small_size * 1.2
+        tw, th = measure(lbl, lsz), lsz * 1.2
         gap = 8 if r.get("hypothesis") else (6 if head == "equil" else 4)
 
         def span(x):         # the highest and lowest point of the line under a label centred at x
@@ -279,7 +291,7 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
                 y0 = y1 = y
                 if label_avoid is not None and span(x):       # a sloping line: clear of all of it, not of one point
                     y0, y1 = span(x)
-                ly = (y1 + st.small_size + 3) if below != flip else (y0 - gap)
+                ly = (y1 + lsz + 3) if below != flip else (y0 - gap)
                 return (x, ly, "middle"), (x - tw / 2, ly - th / 2, x + tw / 2, ly + th / 2)
             return (x + gap, y, "start"), (x + gap, y - th / 2, x + gap + tw, y + th / 2)
         spots = [place(t) for t in (.5, .4, .6, .3, .7)]
@@ -290,7 +302,7 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
         (lx, ly, anc), spot = spots[0]
         if label_avoid is not None:
             label_avoid.append(spot)
-        out.append(doc.text(lx, ly, lbl, size=st.small_size, anchor=anc, color=lab_col, italic=True,
+        out.append(doc.text(lx, ly, lbl, size=lsz, anchor=anc, color=lab_col, italic=label_italic,
                             cls="sc-rel-label", eid=f"lbl-{eid}" if eid and label_ids else None))
     ida = f' id="{esc(eid)}"' if eid else ""
     return (f'<g{ida} class="sc-el sc-relation" data-kind="relation" data-type="{r["type"]}" '
@@ -523,6 +535,29 @@ def hbracket(doc, x0, x1, y, below=True, tick=3.0, color=None, w=None):
     s = -1 if below else 1
     return (f'<path d="M{f(x0)},{f(y + s * tick)} L{f(x0)},{f(y)} L{f(x1)},{f(y)} L{f(x1)},{f(y + s * tick)}" '
             f'{doc.line_paint(color or st.muted, w if w is not None else max(.5, st.line * .8))}/>')
+
+
+def brace(doc, p0, p1, depth, color=None, w=None):
+    """A curly brace along the span p0 to p1 (a horizontal or an upright span), its point depth away from the
+    span (negative: on the other side). Returns (svg, the point's (x, y))."""
+    st = doc.style
+    (x0, y0), (x1, y1) = p0, p1
+    d = depth / 2
+    if abs(x1 - x0) >= abs(y1 - y0):
+        xm, y = (x0 + x1) / 2, (y0 + y1) / 2
+        q = min(abs(d), abs(x1 - x0) / 4) * (1 if x1 >= x0 else -1)
+        path = (f"M{f(x0)},{f(y)} Q{f(x0)},{f(y + d)} {f(x0 + q)},{f(y + d)} L{f(xm - q)},{f(y + d)} "
+                f"Q{f(xm)},{f(y + d)} {f(xm)},{f(y + 2 * d)} Q{f(xm)},{f(y + d)} {f(xm + q)},{f(y + d)} "
+                f"L{f(x1 - q)},{f(y + d)} Q{f(x1)},{f(y + d)} {f(x1)},{f(y)}")
+        tip = (xm, y + 2 * d)
+    else:
+        ym, x = (y0 + y1) / 2, (x0 + x1) / 2
+        q = min(abs(d), abs(y1 - y0) / 4) * (1 if y1 >= y0 else -1)
+        path = (f"M{f(x)},{f(y0)} Q{f(x + d)},{f(y0)} {f(x + d)},{f(y0 + q)} L{f(x + d)},{f(ym - q)} "
+                f"Q{f(x + d)},{f(ym)} {f(x + 2 * d)},{f(ym)} Q{f(x + d)},{f(ym)} {f(x + d)},{f(ym + q)} "
+                f"L{f(x + d)},{f(y1 - q)} Q{f(x + d)},{f(y1)} {f(x)},{f(y1)}")
+        tip = (x + 2 * d, ym)
+    return f'<path d="{path}" {doc.line_paint(color or st.ink, w if w is not None else st.line)}/>', tip
 
 
 def callout_room(calls, size, max_w=None):

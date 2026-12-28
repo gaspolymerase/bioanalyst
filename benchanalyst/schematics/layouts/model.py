@@ -23,6 +23,8 @@ from .common import (
     Ctx,
     _equil,
     badge_row,
+    brace,
+    bus,
     clip_to_box,
     elbow,
     ends_clear_of_labels,
@@ -33,6 +35,7 @@ from .common import (
     pack_1d,
     rel_key_items,
     relation,
+    step_badge,
     u_route,
 )
 
@@ -119,6 +122,84 @@ def _kk(ctx, W):
     return ctx.spec.get("_k") or _k(W)
 
 
+def _soft(st):
+    """The light grey of walls, wall proteins and module boxes where black is kept for text and arrows."""
+    return S.mix(st.ink, st.bg, .675)
+
+
+def _special(r):
+    """A relation that is not one line between two entities: it ends on another relation, or gathers sources."""
+    return bool(r.get("to_relation") or r.get("from_all"))
+
+
+def _lay_rels(rels):
+    """The relations as the placement reads them: one that ends on another relation stands before that relation's
+    product, and one with several sources is a relation from each of them."""
+    by = {r["id"]: r for r in rels}
+    out = []
+    for r in rels:
+        if r.get("to_relation"):
+            t = by.get(r["to"])
+            if t is not None and not t.get("to_relation"):
+                out.append(dict(r, to=t["to"]))
+                if t["from"] != r["from"] and not t.get("from_all"):
+                    out.append(dict(r, to=t["from"]))
+        elif r.get("from_all"):
+            out.extend(dict(r, **{"from": i}) for i in r["from_all"])
+        else:
+            out.append(r)
+    return out
+
+
+def _keyed(rels, nodes):
+    """The relations drawn (both ends present), for the key."""
+    return [r for r in rels if r["from"] in nodes and (r["to"] in nodes or r.get("to_relation"))]
+
+
+def _lab_kw(ctx):
+    """How a relation's label is set: in the plain manner black regular type at label size, elsewhere the small
+    grey italic."""
+    st = ctx.st
+    if st.card == "plain":
+        return {"label_size": st.font_size, "label_italic": False, "label_color": st.ink}
+    return {}
+
+
+def _lab_size(ctx):
+    return ctx.st.font_size if ctx.st.card == "plain" else ctx.st.small_size
+
+
+def _step(ctx, r, g):
+    """A relation's step number at the start of its line: ringed, on a filled disc, or plain."""
+    doc, st = ctx.doc, ctx.st
+    n = r.get("step")
+    mode = ctx.spec.get("numbering") or (st.step_number if st.step_number != "none" else "circle")
+    sid = f"step-{r['id']}"
+    if not n or mode == "none" or ctx.hidden(sid) or not g.get("start"):
+        return
+    rad = max(4.0, st.font_size * .62)
+    (x0, y0), (ux, uy) = g["start"], g["u0"]
+    cx, cy = ctx.at(sid, x0 + ux * (rad + 1), y0 + uy * (rad + 1))
+    if mode == "plain":
+        cx, cy = cx + uy * rad * 1.2, cy - abs(ux) * rad * 1.2
+        body = doc.text(cx, cy, str(n), size=st.font_size, weight="bold", eid=f"lbl-{sid}")
+    else:
+        body = step_badge(doc, cx, cy, n, r=rad, filled=mode == "badge")
+    doc.add("relations", f'<g id="{esc(sid)}" class="sc-el sc-step" data-kind="step" data-label="{esc(str(n))}">'
+                         f'{body}</g>')
+    doc.box(sid, cx - rad, cy - rad, 2 * rad, 2 * rad, kind="step", label=str(n))
+
+
+def _emit(ctx, r, a, b, geoms, **kw):
+    """Draw one relation in the manner of the style, keep where its line runs, and number it when it is a step."""
+    g = {}
+    ctx.doc.add("relations", relation(ctx.doc, r, a, b, RELATIONS, eid=r["id"], geom=g, label_ids=True,
+                                      label=ctx.label(r["id"], r.get("label", "")), **_lab_kw(ctx), **kw))
+    if g:
+        geoms[r["id"]] = g
+        _step(ctx, r, g)
+
+
 def _node_size(ctx, e, k, box_w=None):
     st = ctx.st
     s = ctx.scale(e["id"])
@@ -150,6 +231,8 @@ def _draw_entity(ctx, e, n, label_pos="below"):
         fill = S.mix(color, st.bg, .78) if e.get("color") or st.fill != "none" else st.bg
         stroke = S.darker(color, .3) if e["glyph"] == "box" else "none"
         sw = max(st.stroke, .5)
+        if st.card == "plain" and not e.get("color") and not ctx.o(eid).get("color"):
+            fill, stroke = st.bg, _soft(st)      # a module in the plain manner: white, a light grey hairline
         dash = ""
         if e.get("hypothesis"):      # proposed, not seen: a dashed, heavier outline round a paler fill
             dash = f' stroke-dasharray="{st.dash}"'
@@ -174,6 +257,8 @@ def _draw_entity(ctx, e, n, label_pos="below"):
                                 color=color if i % 2 == 0 else S.darker(color, .12)))
         if e.get("callouts"):
             parts.append(callouts(doc, e["callouts"], x, y, gw, gh, eid, size=st.font_size * .85))
+        if e.get("marks"):
+            parts.append(_marks(ctx, e, x, y, gw * (1 + (cnt - 1) * .45), gh))
     if e.get("highlight"):
         parts.append(f'<ellipse cx="{f(x)}" cy="{f(y)}" rx="{f(w / 2 + 4)}" ry="{f(h / 2 + 4)}" fill="none" '
                      f'stroke="{st.color("highlight")}" stroke-width="{f(st.line * 1.6)}"/>')
@@ -192,6 +277,21 @@ def _draw_entity(ctx, e, n, label_pos="below"):
     ida = esc(eid)
     return (f'<g id="{ida}" class="sc-el sc-entity" data-kind="entity" data-glyph="{e["glyph"]}" '
             f'data-label="{esc(lbl)}">{"".join(parts)}</g>{lab}')
+
+
+def _marks(ctx, e, x, y, w, h):
+    """Small signs at the ends of an element (the plus and minus ends of a filament, a cut site on a bar)."""
+    doc, st = ctx.doc, ctx.st
+    size = max(5.0, st.font_size * .9)
+    out = []
+    for j, m in enumerate(e["marks"]):
+        dx, dy, anc = {"start": (-w / 2 - 1.5, 0, "end"), "end": (w / 2 + 1.5, 0, "start"),
+                       "top": (0, -h / 2 - size * .6, "middle"), "bottom": (0, h / 2 + size * .6, "middle")}[m["at"]]
+        mid = f"{e['id']}-mark{j + 1}"
+        mx, my = ctx.at(mid, x + dx, y + dy)
+        out.append(f'<g id="{esc(mid)}" class="sc-el sc-mark" data-kind="mark" data-label="{esc(m["text"])}">'
+                   + doc.text(mx, my, m["text"], size=size, anchor=anc, eid=f"lbl-{mid}") + '</g>')
+    return "".join(out)
 
 
 def _label_xy(n, pos, st):
@@ -249,7 +349,7 @@ def _cell(ctx, W):
     k = _kk(ctx, W)
     all_ents = [e for e in spec["entities"] if not ctx.hidden(e["id"])]
     all_rels = [r for r in spec["relations"] if not ctx.hidden(r["id"])]
-    ents, rels, rings = _collapse_rings(ctx, all_ents, all_rels, k)
+    ents, rels, rings = _collapse_rings(ctx, all_ents, _lay_rels(all_rels), k)
     comps = list(spec["compartments"])
     types = {c["type"] for c in comps}
     has_mem = "membrane" in types or any(G.GLYPHS.get(e["glyph"], G.GLYPHS["protein"]).membrane for e in ents)
@@ -287,6 +387,27 @@ def _cell(ctx, W):
         lw = w + (4 + min(max(measure(l, st.font_size) for l in wrap(lab, 70, st.font_size)), 70) if lab else 0)
         nodes[e["id"]] = {"w": w, "h": h, "k": k * ctx.scale(e["id"]), "band": where[e["id"]], "e": e, "lw": lw,
                           "off": (lw - w) / 2}
+    # what binds a membrane protein from inside the cell is docked under it, touching: no stem between the two
+    dock = {}
+    pairs = [(r["from"], r["to"]) for r in all_rels if r["type"] == "binds" and not _special(r)]
+    for a_, b_ in list(spec.get("_dock") or []) + pairs + [(q, p_) for p_, q in pairs]:
+        if a_ in nodes and b_ in nodes and a_ not in dock and b_ not in dock.values() and b_ not in dock \
+                and cid[where[b_]]["type"] == "membrane" and cid[where[a_]]["type"] == "cytoplasm" \
+                and nodes[a_]["e"]["glyph"] not in TEXT_GLYPHS:
+            dock[a_] = b_
+    ctx.docked = {(a_, b_) for a_, b_ in dock.items()} | {(b_, a_) for a_, b_ in dock.items()}
+    # the side reactions of the membrane's proteins: under them (inside) and over them (outside)
+    react = {}
+    for i, n in nodes.items():
+        if cid[where[i]]["type"] == "membrane" and (n["e"].get("exchange") or n["e"].get("pumps")):
+            nbs = [j for r in rels for j in ((r["to"],) if r["from"] == i else (r["from"],) if r["to"] == i else ())]
+            ins = [j for j in nbs if j in where and COMPARTMENTS[cid[where[j]]["type"]][0]
+                   > COMPARTMENTS["membrane"][0]]
+            shapes, along, inw, outw = _reactions(ctx, n["e"], "top", n["h"] / 2, n["w"] / 2, bool(ins),
+                                                  len(ins) < len(nbs))
+            react[i] = shapes
+            n["react_in"], n["react_out"] = inw, outw
+            n["lw"] = max(n["lw"], along)
     named = spec.get("_comp_labels") is not False and any(ctx.label(c["id"], c.get("label") or "") for c in comps)
     x0, x1 = MARGIN + (34 * k if named or "_k" not in spec else 8), W - MARGIN - 8
     maxr = max(rank.values(), default=0) or 1
@@ -297,12 +418,13 @@ def _cell(ctx, W):
     # rows within a band when its entities do not fit side by side
     rows_of = {}
     for c in comps:
-        mem = [i for i in nodes if nodes[i]["band"] == c["id"]]
+        mem = [i for i in nodes if nodes[i]["band"] == c["id"] and i not in dock]
         need = sum(nodes[i]["lw"] + gap for i in mem)
         nrows = 1 if c["type"] == "membrane" else max(1, math.ceil(need / max(1, (x1 - x0) * .92)))
         mem.sort(key=lambda i: (rank[i], i))
         rows_of[c["id"]] = [[i for j, i in enumerate(mem) if j % nrows == r] for r in range(nrows)]
     for _ in range(10):
+        xs.update({a_: xs[b_] for a_, b_ in dock.items()})
         for c in comps:
             for row in rows_of[c["id"]]:
                 if not row:
@@ -316,15 +438,22 @@ def _cell(ctx, W):
                 for i, p in zip(row, pos):
                     xs[i] = p - nodes[i]["off"]
 
+    xs.update({a_: xs[b_] for a_, b_ in dock.items()})
     if "_k" in spec and nodes:        # a state of a series: the scene centred in its column
-        shift = (x0 + x1) / 2 - (min(xs[i] - nodes[i]["w"] / 2 for i in nodes)
-                                 + max(xs[i] - nodes[i]["w"] / 2 + nodes[i]["lw"] for i in nodes)) / 2
+        left = min(xs[i] - nodes[i]["w"] / 2 for i in nodes)
+        shift = (x0 + x1) / 2 - (left + max(xs[i] - nodes[i]["w"] / 2 + nodes[i]["lw"] for i in nodes)) / 2
+        if dock or spec.get("membrane") == "short":       # the drawing itself in the middle of the column, moved
+            shift = (x0 + x1) / 2 - (left + max(xs[i] + nodes[i]["w"] / 2 for i in nodes)) / 2   # left only as
+            over = max(xs[i] + nodes[i]["w"] / 2 + 3 + (_name_w(ctx, nodes[i]) if i not in dock else 0)
+                       for i in nodes) + shift - x1                                        # far
+            if over > 0:                                                                   # as its names need
+                shift -= min(over, max(0, left + shift - x0))
         xs = {i: v + shift for i, v in xs.items()}
     # labels beside the glyph, unless a relation leaves toward a neighbour on that side: then below it
     side = {}
     for i in nodes:
         right = [j for j in nb.get(i, []) if j in nodes and nodes[j]["band"] == nodes[i]["band"] and xs[j] > xs[i]]
-        side[i] = "below" if right and cid[nodes[i]["band"]]["type"] != "membrane" else "right"
+        side[i] = "below" if (right and cid[nodes[i]["band"]]["type"] != "membrane") or i in dock else "right"
         nodes[i]["side"] = side[i]
     # a crowded membrane: names go under their proteins, wrapped narrow, every other one a line lower where two
     # neighbours would still collide
@@ -362,8 +491,15 @@ def _cell(ctx, W):
 
     # vertical: band by band
     T = 12 * k                                     # bilayer thickness
-    mem_over = max([nodes[i]["h"] / 2 - T / 2 for i in nodes if cid[nodes[i]["band"]]["type"] == "membrane"] + [0])
-    mem_up = mem_over
+    under = {b_: nodes[a_]["h"] + (_label_h(ctx, nodes[a_]["e"], nodes[a_]["w"]) + 3 if side[a_] == "below" else 0)
+             for a_, b_ in dock.items()}
+    mem_ids = [i for i in nodes if cid[nodes[i]["band"]]["type"] == "membrane"]
+    mem_over = max([nodes[i]["h"] / 2 - T / 2 + under.get(i, 0) + nodes[i].get("react_in", 0) for i in mem_ids]
+                   + [0])
+    mem_up = max([nodes[i]["h"] / 2 - T / 2 + nodes[i].get("react_out", 0) for i in mem_ids] + [0])
+    for i in mem_ids:
+        if nodes[i].get("react_in") and side[i] == "below":
+            nodes[i]["lab_dy"] = nodes[i].get("lab_dy", 0) + nodes[i]["react_in"]
     mem_over += mem_lab + (7 if mem_lab else 0)        # the names under the proteins, and room for an arrow below
     y = MARGIN + (st.title_size * 2 if spec.get("show_title") and spec.get("title") else 0)
     bands = {}
@@ -396,7 +532,7 @@ def _cell(ctx, W):
                 nodes[i]["y"] = y + rh / 2
             y += rh + lh + 8
         if not any(rows):
-            y += 14
+            y += 14 if "_k" not in spec or st.card != "plain" else 2
         if c["type"] == "extracellular" and has_mem:
             y += max(0, mem_up - 4)
         y += 8 if inset else 2
@@ -405,11 +541,15 @@ def _cell(ctx, W):
             y += 6
     H = y + MARGIN
 
+    for a_, b_ in dock.items():
+        nodes[a_]["y"] = nodes[b_]["y"] + nodes[b_]["h"] * _FOOT.get(nodes[b_]["e"]["glyph"], .47) \
+            + nodes[a_]["h"] / 2
+        nodes[a_]["band"] = nodes[b_]["band"]
     for i in nodes:
         nodes[i]["x"], nodes[i]["y"] = ctx.at(i, xs[i], nodes[i]["y"])
         if "label_y" in nodes[i]:
             nodes[i]["label_y"] += ctx.o(i).get("dy", 0) or 0
-    _expand_rings(ctx, nodes, rings, all_ents, all_rels, k)
+    _expand_rings(ctx, nodes, rings, all_ents, rels, k)
     rels = all_rels
 
     # draw the compartments
@@ -424,8 +564,13 @@ def _cell(ctx, W):
         lab_size = st.small_size
         parts = []
         if c["type"] == "membrane":
-            parts.append(G.draw(doc, "membrane", W / 2, (t + b) / 2, W - 2 * MARGIN, T,
-                                color=colr if c.get("color") else None))
+            on = [nodes[i] for i in mem_ids if i not in ctx.ghost]
+            if spec.get("membrane") == "short" and on:      # a short piece of bilayer either side of its proteins
+                parts.append(_bilayer(doc, min(n["x"] - n["w"] / 2 for n in on), max(n["x"] + n["w"] / 2 for n in on),
+                                      (t + b) / 2, T, colr if c.get("color") else st.color("membrane")))
+            else:
+                parts.append(G.draw(doc, "membrane", W / 2, (t + b) / 2, W - 2 * MARGIN, T,
+                                    color=colr if c.get("color") else None))
             if cl:
                 parts.append(doc.text(lab_x, t - 3, cl, size=lab_size, anchor="start", color=st.muted,
                                       eid=f"lbl-{c['id']}", cls="sc-label sc-comp-label"))
@@ -473,16 +618,50 @@ def _cell(ctx, W):
         n["x0"] = n["x"]
         e = n["e"]
         doc.add("entities", _draw_entity(ctx, e, n, n["side"]))
+        if react.get(i):
+            doc.add("entities", _draw_reactions(ctx, i, n["x"], n["y"], "top", react[i]))
         doc.box(i, n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["w"], n["h"], kind="entity", label=e["label"],
                 glyph=e["glyph"])
-    H = _key(ctx, [r for r in rels if r["from"] in nodes and r["to"] in nodes], H, W)
+    H = _key(ctx, _keyed(rels, nodes), H, W)
     doc.h = H
+
+
+_FOOT = {"gpcr": .3}        # where a membrane protein's body ends below its centre, as a part of its height
+
+
+def _name_w(ctx, n):
+    """The width of an entity's name as it is set beside the glyph (0 for a text entity or no name)."""
+    lab = ctx.label(n["e"]["id"], n["e"]["label"]) if n["e"]["glyph"] not in TEXT_GLYPHS else ""
+    return max(measure(t_, ctx.st.font_size) for t_ in wrap(lab, 70, ctx.st.font_size)) if lab else 0
+
+
+def _bilayer(doc, x0, x1, cy, T, colr, each=2):
+    """A short piece of lipid bilayer T thick from x0 to x1 and `each` lipids further on both sides, drawn large
+    enough to read as lipids (a head a fifth of the thickness, two tails)."""
+    st = doc.style
+    pitch = T * .36
+    r = T * .16
+    n = max(1, round((x1 - x0) / pitch)) + 2 * each
+    start = (x0 + x1) / 2 - (n - 1) * pitch / 2
+    tail = doc.line_paint(S.darker(colr, .3) if st.fill != "none" else st.ink, max(.3, st.line * .6))
+    out = []
+    for i in range(n):
+        x = start + i * pitch
+        for sg in (-1, 1):
+            hy = cy + sg * (T / 2 - r)
+            y1, y2 = hy - sg * r, cy + sg * T * .04
+            out.append(f'<path d="M{f(x - r * .4)},{f(y1)} L{f(x - r * .4)},{f(y2)} M{f(x + r * .4)},{f(y1)} '
+                       f'L{f(x + r * .4)},{f(y2)}" {tail}/>')
+            out.append(f'<circle cx="{f(x)}" cy="{f(hy)}" r="{f(r)}" {doc.paint(colr, "radial")}/>')
+    return f'<g class="sc-bilayer">{"".join(out)}</g>'
 
 
 def _route_box(ctx, n):
     """The box a connector must leave from: the glyph, with its label when the label sits under it."""
     box = {"x": n["x"], "y": n["y"], "w": n["w"] + (8 if n["e"].get("highlight") else 0),
            "h": n["h"] + (8 if n["e"].get("highlight") else 0)}
+    if n.get("react_in"):               # and with the side reactions written under a membrane protein
+        box["y"], box["h"] = box["y"] + n["react_in"] / 2, box["h"] + n["react_in"]
     q = _label_rect(ctx, n, n.get("side"))
     if q and n.get("side") == "below":
         top, bot = box["y"] - box["h"] / 2, q[3] + 1
@@ -493,6 +672,9 @@ def _route_box(ctx, n):
 def _rel(ctx, r):
     """The relation as drawn: a colour given by hand (overrides) wins over the spec's."""
     c = ctx.o(r["id"]).get("color")
+    if not c and not r.get("color") and ctx.st.card == "plain" \
+            and RELATIONS.get(r["type"], ("", "", ""))[1] == "tbar":
+        c = ctx.st.ink            # in the plain manner an inhibition bar is black unless the figure colours it
     return dict(r, color=c) if c else r
 
 
@@ -501,13 +683,17 @@ def _draw_relations(ctx, rels, nodes, back, rings=()):
     curved = ctx.spec.get("routing") == "curved"
     drawn = []
     lab_rects = []
-    on_ring = _draw_rings(ctx, rings, rels, nodes, lab_rects)
+    geoms = {}
+    on_ring = _draw_rings(ctx, rings, rels, nodes, lab_rects, geoms)
+    every = rels
     # the straight ones first: they have the fewest choices
     rels = sorted(rels, key=lambda r: (r["from"] in nodes and r["to"] in nodes and
                                        abs(nodes[r["from"]]["x"] - nodes[r["to"]]["x"]) > 4 and
                                        abs(nodes[r["from"]]["y"] - nodes[r["to"]]["y"]) > 4))
     for r in rels:
-        if r["from"] not in nodes or r["to"] not in nodes or r["id"] in on_ring:
+        if r["from"] not in nodes or r["to"] not in nodes or r["id"] in on_ring or _special(r):
+            continue
+        if (r["from"], r["to"]) in getattr(ctx, "docked", ()):        # the two touch: nothing to draw between them
             continue
         r = _rel(ctx, r)
         a, b = nodes[r["from"]], nodes[r["to"]]
@@ -536,8 +722,7 @@ def _draw_relations(ctx, rels, nodes, back, rings=()):
                 if math.dist(*pts) < 2:
                     continue
             drawn.extend(zip(pts, pts[1:]))
-            doc.add("relations", relation(doc, r, a, b, RELATIONS, eid=r["id"], route=("poly", pts), avoid=avoid,
-                                          label=lbl, label_ids=True, label_avoid=lab_rects))
+            _emit(ctx, r, a, b, geoms, route=("poly", pts), avoid=avoid, label_avoid=lab_rects)
             continue
         bend = ctx.st.curve * (1.6 if (r["from"], r["to"]) in back else 1)
         if bow:
@@ -547,9 +732,103 @@ def _draw_relations(ctx, rels, nodes, back, rings=()):
         p0 = clip_to_box(a["x"], a["y"], a["w"], a["h"], b["x"], b["y"])
         p1 = clip_to_box(b["x"], b["y"], b["w"], b["h"], a["x"], a["y"], pad=2.5 if head != "none" else 1.5)
         ends = ends_clear_of_labels(p0, p1, ra, rb)
-        doc.add("relations", relation(doc, r, a, b, RELATIONS, bend=bend, eid=r["id"], ends=ends,
-                                      avoid=None if bow else avoid, label=lbl, label_ids=True,
-                                      label_avoid=lab_rects))
+        _emit(ctx, r, a, b, geoms, bend=bend, ends=ends, avoid=None if bow else avoid, label_avoid=lab_rects)
+    _draw_special(ctx, every, nodes, geoms, lab_rects, lambda n: _route_box(ctx, n))
+
+
+def _draw_special(ctx, rels, nodes, geoms, lab_rects, box_of):
+    """The relations that are not a line between two entities: one that ends on the middle of another relation's
+    line (a regulator of a step), and one that gathers several sources with a brace, or at a junction, into one
+    arrow. box_of(node) is the box a connector leaves an entity from."""
+    doc, st = ctx.doc, ctx.st
+    curved = ctx.spec.get("routing") == "curved"
+    for r in rels:
+        if not _special(r) or r["from"] not in nodes:
+            continue
+        r = _rel(ctx, r)
+        head = RELATIONS.get(r["type"], ("solid", "arrow", ""))[1]
+        hp = 2.5 if head not in ("none", "tbar") else 1.2
+        a = nodes[r["from"]]
+        if r.get("to_relation"):
+            g = geoms.get(r["to"])
+            if not g:
+                continue
+            tx, ty = g["mid"]
+            ba = box_of(a)
+            x0, x1, y0, y1 = ba["x"] - ba["w"] / 2, ba["x"] + ba["w"] / 2, ba["y"] - ba["h"] / 2, ba["y"] + ba["h"] / 2
+            if curved or (x0 - 1 <= tx <= x1 + 1) or (y0 - 1 <= ty <= y1 + 1):
+                if x0 - 1 <= tx <= x1 + 1 and not curved:            # straight up or down onto the line
+                    p0 = (tx, y1 + 1.5 if ty > ba["y"] else y0 - 1.5)
+                elif y0 - 1 <= ty <= y1 + 1 and not curved:          # or straight across
+                    p0 = (x1 + 1.5 if tx > ba["x"] else x0 - 1.5, ty)
+                else:
+                    p0 = clip_to_box(ba["x"], ba["y"], ba["w"], ba["h"], tx, ty)
+                L = math.dist(p0, (tx, ty)) or 1
+                pts = [p0, (tx - (tx - p0[0]) / L * hp, ty - (ty - p0[1]) / L * hp)]
+            elif g.get("horiz"):               # the line runs across there: come at it from above or below
+                p0 = (x1 + 1.5 if tx > ba["x"] else x0 - 1.5, ba["y"])
+                pts = [p0, (tx, ba["y"]), (tx, ty - hp if ty > ba["y"] else ty + hp)]
+            else:
+                p0 = (ba["x"], y1 + 1.5 if ty > ba["y"] else y0 - 1.5)
+                pts = [p0, (ba["x"], ty), (tx - hp if tx > ba["x"] else tx + hp, ty)]
+            if math.dist(pts[0], pts[-1]) < 3:
+                continue
+            _emit(ctx, r, a, {"x": tx, "y": ty, "w": 1, "h": 1}, geoms, route=("poly", pts), label_avoid=lab_rects)
+            continue
+        b = nodes.get(r["to"])
+        srcs = [box_of(nodes[i]) for i in r["from_all"] if i in nodes]
+        if b is None or len(srcs) < 2:
+            if b is not None and srcs:          # one source left (the others are not in this state): a plain arrow
+                bb = box_of(b)
+                pts = ortho_route(srcs[0], bb, (), head_pad=hp)
+                _emit(ctx, r, a, b, geoms, route=("poly", pts), label_avoid=lab_rects)
+            continue
+        bb = box_of(b)
+        col = S.resolve_color(r["color"], st, "activate") if r.get("color") else st.color("activate")
+        xl, xr = min(q["x"] - q["w"] / 2 for q in srcs), max(q["x"] + q["w"] / 2 for q in srcs)
+        yt, yb = min(q["y"] - q["h"] / 2 for q in srcs), max(q["y"] + q["h"] / 2 for q in srcs)
+        across = max(q["x"] for q in srcs) - min(q["x"] for q in srcs) \
+            >= max(q["y"] for q in srcs) - min(q["y"] for q in srcs)
+        d = max(5.0, st.font_size * .8)
+        if across:
+            sgn = 1 if bb["y"] >= (yt + yb) / 2 else -1
+            edge = (yb + 2) if sgn > 0 else (yt - 2)
+            if r.get("join") == "junction":
+                tip = ((xl + xr) / 2, edge + sgn * d)
+                gather = bus(doc, [(q["x"], (q["y"] + sgn * q["h"] / 2 + sgn * 1.5)) for q in srcs], tip, tip[1],
+                             color=col, axis="v")
+            else:
+                gather, tip = brace(doc, (xl, edge), (xr, edge), sgn * d, color=col)
+            tip_box = {"x": tip[0], "y": tip[1] - sgn * 1.5, "w": 1, "h": 1}
+            prefer = "v"
+        else:
+            sgn = 1 if bb["x"] >= (xl + xr) / 2 else -1
+            edge = (xr + 2) if sgn > 0 else (xl - 2)
+            if r.get("join") == "junction":
+                tip = (edge + sgn * d, (yt + yb) / 2)
+                gather = bus(doc, [(q["x"] + sgn * q["w"] / 2 + sgn * 1.5, q["y"]) for q in srcs], tip, tip[0],
+                             color=col, axis="h")
+            else:
+                gather, tip = brace(doc, (edge, yt), (edge, yb), sgn * d, color=col)
+            tip_box = {"x": tip[0] - sgn * 1.5, "y": tip[1], "w": 1, "h": 1}
+            prefer = "h"
+        if not across and xl - 2 <= bb["x"] <= xr + 2:       # the target stands in the sources' own column:
+            run = tip[0] + sgn * 7                            # out from the brace, along, and into its side
+            pts = [tip, (run, tip[1]), (run, bb["y"]), (bb["x"] + sgn * (bb["w"] / 2 + hp), bb["y"])]
+        elif across and yt - 2 <= bb["y"] <= yb + 2:
+            run = tip[1] + sgn * 7
+            pts = [tip, (tip[0], run), (bb["x"], run), (bb["x"], bb["y"] + sgn * (bb["h"] / 2 + hp))]
+        elif curved:
+            p1 = clip_to_box(bb["x"], bb["y"], bb["w"], bb["h"], tip[0], tip[1], pad=hp)
+            pts = [tip, p1]
+        else:
+            pts = ortho_route(tip_box, bb, (), head_pad=hp, prefer=prefer)
+            pts = [tip] + [q for q in pts[1:]] if len(pts) > 1 else [tip, (bb["x"], bb["y"])]
+            if abs(pts[1][0] - tip[0]) > .5 and abs(pts[1][1] - tip[1]) > .5:      # keep the first run square
+                pts.insert(1, (tip[0], pts[1][1]) if across else (pts[1][0], tip[1]))
+        doc.add("relations", f'<g id="{esc(r["id"])}-join" class="sc-el sc-join" data-kind="join" '
+                             f'data-join="{r.get("join", "brace")}">{gather}</g>')
+        _emit(ctx, r, a, b, geoms, route=("poly", pts), label_avoid=lab_rects)
 
 
 def _key(ctx, rels, H, W):
@@ -570,7 +849,7 @@ def _flow(ctx, W):
     k = _kk(ctx, W)
     all_ents = [e for e in spec["entities"] if not ctx.hidden(e["id"])]
     all_rels = [r for r in spec["relations"] if not ctx.hidden(r["id"])]
-    ents, rels, rings = _collapse_rings(ctx, all_ents, all_rels, k)
+    ents, rels, rings = _collapse_rings(ctx, all_ents, _lay_rels(all_rels), k)
     rank, back = _ranks(ents, rels)
     down = spec.get("direction") == "down"
     curved = spec.get("routing") == "curved"
@@ -589,9 +868,12 @@ def _flow(ctx, W):
             a_, b_ = rr["from"], rr["to"]
             if a_ in rank and b_ in rank and rank[b_] == rank[a_] + 1 and (a_, b_) not in back:
                 lab = ctx.label(rr["id"], rr.get("label", ""))
-                if lab:
+                if lab or rr.get("step"):
                     edge = (nodes[a_]["lw"] - nodes[a_]["w"]) / 2 + (nodes[b_]["lw"] - nodes[b_]["w"]) / 2
-                    need_gap[rank[a_]] = max(need_gap[rank[a_]], measure(lab, st.small_size) + 14 - edge)
+                    room = measure(lab, _lab_size(ctx)) + 14 - edge if lab else 0
+                    if rr.get("step"):                      # the step's number at the start of the arrow
+                        room = max(room, 14) + max(8.0, st.font_size * 1.24) + 2
+                    need_gap[rank[a_]] = max(need_gap[rank[a_]], room)
                 if (a_ in outside) != (b_ in outside):          # the arrow crosses the container's outline
                     need_gap[rank[a_]] += cpad
         return need_gap
@@ -702,7 +984,8 @@ def _flow(ctx, W):
             return n["y"] + n["h"] / 2 + n["lh"]
         taken = []       # (side, x from, x to) of the loops so far: a later one over the same span goes further out
         for r in rels:
-            if r["from"] not in nodes or r["to"] not in nodes or r["from"] in ring_ids or r["to"] in ring_ids:
+            if r["from"] not in nodes or r["to"] not in nodes or r["from"] in ring_ids or r["to"] in ring_ids \
+                    or _special(r):
                 continue
             fwd = (r["from"], r["to"]) not in back and rank[r["to"]] > rank[r["from"]]
             a, b = nodes[r["from"]], nodes[r["to"]]
@@ -798,9 +1081,10 @@ def _flow(ctx, W):
         H = max(H, y_1 + MARGIN)
 
     lab_rects = []
-    on_ring = _draw_rings(ctx, rings, rels, nodes, lab_rects)
+    geoms = {}
+    on_ring = _draw_rings(ctx, rings, rels, nodes, lab_rects, geoms)
     for r in rels:
-        if r["from"] not in nodes or r["to"] not in nodes or r["id"] in on_ring:
+        if r["from"] not in nodes or r["to"] not in nodes or r["id"] in on_ring or _special(r):
             continue
         r = _rel(ctx, r)
         a, b = nodes[r["from"]], nodes[r["to"]]
@@ -842,15 +1126,16 @@ def _flow(ctx, W):
             route = ("poly", ortho_route(bx(a), bx(b), avoid, head_pad=hp))
         else:
             route = None
-        doc.add("relations", relation(doc, r, a, b, RELATIONS, eid=r["id"], route=route, avoid=avoid,
-                                      bend=st.curve * ((.5 if ringed else 2.2) if route is None else .6),
-                                      label=ctx.label(r["id"], r.get("label", "")), label_ids=True,
-                                      label_avoid=lab_rects))
+        _emit(ctx, r, a, b, geoms, route=route, avoid=avoid, label_avoid=lab_rects,
+              bend=st.curve * ((.5 if ringed else 2.2) if route is None else .6))
+    _draw_special(ctx, rels, nodes, geoms, lab_rects,
+                  lambda n: {"x": n["x"], "y": n["y"] + n["lh"] / 2, "w": max(n["w"], n["lw"] if n["lh"] else 0),
+                             "h": n["h"] + n["lh"]})
     for i, n in nodes.items():
         doc.add("entities", _draw_entity(ctx, n["e"], n, "below"))
         doc.box(i, n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["w"], n["h"], kind="entity", label=n["e"]["label"],
                 glyph=n["e"]["glyph"])
-    doc.h = _key(ctx, [r for r in rels if r["from"] in nodes and r["to"] in nodes], H, W)
+    doc.h = _key(ctx, _keyed(rels, nodes), H, W)
 
 
 # ------------------------------------------------------------------ cycles: entities on a ring
@@ -934,7 +1219,7 @@ def _expand_rings(ctx, nodes, rings, ents, rels, k):
         c["cx"], c["cy"] = cx, cy
 
 
-def _draw_rings(ctx, rings, rels, nodes, lab_rects=None):
+def _draw_rings(ctx, rings, rels, nodes, lab_rects=None, geoms=None):
     """Each ring's steps as arcs of its circle (a relation between two neighbours on the ring), and the name in
     its centre. Returns the ids of the relations drawn here."""
     doc, st = ctx.doc, ctx.st
@@ -945,7 +1230,7 @@ def _draw_rings(ctx, rings, rels, nodes, lab_rects=None):
         n = len(full)
         cx, cy, R = c["cx"], c["cy"], c["R"]
         for r in rels:
-            if r["from"] not in mem or r["to"] not in mem:
+            if r["from"] not in mem or r["to"] not in mem or _special(r):
                 continue
             i, j = full.index(r["from"]), full.index(r["to"])
             if (j - i) % n == 1:
@@ -989,21 +1274,29 @@ def _draw_rings(ctx, rings, rels, nodes, lab_rects=None):
                 m_ = "" if head == "none" else f' marker-end="{doc.marker(head, col)}"'
                 out = [f'<path d="{path}" {doc.line_paint(col, st.line, dash)}{m_}/>']
             am = (t0 + t1) / 2
+            if geoms is not None:
+                geoms[r["id"]] = {"start": p0, "end": p1, "u0": (-math.sin(t0) * d, math.cos(t0) * d), "mid": pt(am),
+                                  "horiz": abs(math.sin(am)) > abs(math.cos(am))}
             if r.get("hypothesis"):
                 out.append(G.draw(doc, "question", *pt(am), 8, 8, color=st.color("accent")))
             lbl = ctx.label(r["id"], r.get("label", ""))
             if lbl:
-                lx, ly = cx + (R + 5) * math.cos(am), cy + (R + 5 + st.small_size * .4) * math.sin(am)
+                lk = _lab_kw(ctx)
+                lsz = _lab_size(ctx)
+                lx, ly = cx + (R + 5) * math.cos(am), cy + (R + 5 + lsz * .4) * math.sin(am)
                 anc = "middle" if abs(math.cos(am)) < .35 else ("start" if math.cos(am) > 0 else "end")
-                out.append(doc.text(lx, ly, lbl, size=st.small_size, anchor=anc, italic=True, cls="sc-rel-label",
-                                    color=col if r.get("color") else st.muted, eid=f"lbl-{r['id']}"))
-                tw = measure(lbl, st.small_size)
+                out.append(doc.text(lx, ly, lbl, size=lsz, anchor=anc, italic=lk.get("label_italic", True),
+                                    cls="sc-rel-label", eid=f"lbl-{r['id']}",
+                                    color=col if r.get("color") else lk.get("label_color", st.muted)))
+                tw = measure(lbl, lsz)
                 bx = lx - (tw / 2 if anc == "middle" else (tw if anc == "end" else 0))
                 if lab_rects is not None:
-                    lab_rects.append((bx, ly - st.small_size * .6, bx + tw, ly + st.small_size * .6))
+                    lab_rects.append((bx, ly - lsz * .6, bx + tw, ly + lsz * .6))
             doc.add("relations", f'<g id="{esc(r["id"])}" class="sc-el sc-relation sc-ring-step" data-kind="relation" '
                                  f'data-type="{r["type"]}" data-from="{esc(r["from"])}" data-to="{esc(r["to"])}">'
                                  f'{"".join(out)}</g>')
+            if geoms is not None:
+                _step(ctx, r, geoms[r["id"]])
         cl = ctx.label(c["id"], c.get("label") or "")
         if cl:
             x, y = ctx.at(c["id"], cx, cy)
@@ -1014,13 +1307,23 @@ def _draw_rings(ctx, rings, rels, nodes, lab_rects=None):
     return done
 
 
-# ------------------------------------------------------------------ closed: one cell as a closed outline
-def _outline(ctx, x0, y0, x1, y1, envelope, colr, r, T):
+# ------------------------------------------------------------------ outlines
+def _outline(ctx, x0, y0, x1, y1, envelope, colr, r, T, given=False):
     """A cell's closed outline (x0..x1, y0..y1): one line, or two with white between for an envelope. In the
-    plain manner the inside stays white and the line is grey; elsewhere a pale fill with a darker edge."""
+    plain manner the inside stays white and the line is light grey, so that black is kept for text and arrows;
+    elsewhere a pale fill with a darker edge. envelope "none": a tinted region with no line round it (given: the
+    colour was asked for, and is used as it is)."""
     st = ctx.st
     plain = st.card == "plain" or st.fill == "none"
-    edge = st.muted if plain else S.darker(colr, .35)
+    if envelope == "none":
+        fill = colr if given else S.mix(st.bg, colr, .3)
+        if st.fill == "none":
+            return (f'<rect x="{f(x0)}" y="{f(y0)}" width="{f(x1 - x0)}" height="{f(y1 - y0)}" rx="{f(r)}" '
+                    f'fill="none" stroke="{st.muted}" stroke-width="{f(max(st.stroke, .5))}" '
+                    f'stroke-dasharray="1 2"/>')
+        return (f'<rect x="{f(x0)}" y="{f(y0)}" width="{f(x1 - x0)}" height="{f(y1 - y0)}" rx="{f(r)}" '
+                f'fill="{fill}" stroke="none"/>')
+    edge = (_soft(st) if st.card == "plain" else st.muted) if plain else S.darker(colr, .35)
     fill = st.bg if plain else S.mix(st.bg, colr, min(.5, st.compartment_fill * 1.5))
     sw = max(st.stroke, .5)
     out = (f'<rect x="{f(x0)}" y="{f(y0)}" width="{f(x1 - x0)}" height="{f(y1 - y0)}" rx="{f(r)}" '
@@ -1033,22 +1336,142 @@ def _outline(ctx, x0, y0, x1, y1, envelope, colr, r, T):
 
 _TURN = {"left": -90, "right": 90, "bottom": 180, "top": 0}
 _STADIUM = {"transporter", "channel", "receptor", "gpcr"}
+PAGE_H = 247 * 72 / 25.4            # the height of a journal page, pt
 
 
+# ------------------------------------------------------------------ side reactions of a membrane protein
+def _reactions(ctx, e, side, tv, ta, busy_in=False, busy_out=False):
+    """What a membrane protein does beside its main arrows, in the small type such things are written in: each
+    "exchange" a curved arrow that touches the protein on the inside, its substrate at one end and its product at
+    the head; each of "pumps" a short arrow through the membrane with the ion at its outer end. Worked out in the
+    protein's own frame (a: along the membrane, v: into the cell, from its centre; tv and ta are its half
+    thickness and half length there). side: the wall it sits on. busy_in / busy_out: a relation leaves the
+    middle of that face. Returns (shapes, along, inward, outward): the room they take along the membrane (in
+    all, centred on the protein), into the cell and out of it (from the protein's faces)."""
+    st = ctx.st
+    ss = max(5.0, st.font_size * .75)
+    stack = side in ("left", "right")
+    shapes = []
+    inward = outward = 0.0
+    depth = ss * 1.1
+    c = depth / .75
+    spans = []
+    for x_ in e.get("exchange") or []:
+        wi, wo = measure(x_["in"], ss), measure(x_["out"], ss)
+        if stack:
+            d = ss * (1.0 if busy_in else .72)
+            spans.append((d, 2 * d + ss * 1.15, wi, wo, x_))
+            inward = max(inward, depth + 3 + max(wi, wo))
+        else:
+            d = max(ss * .9, (wi + wo) / 4 + 1.5)
+            spans.append((d, 2 * d + (wi + wo) / 2 + 3, wi, wo, x_))
+            inward = max(inward, depth + ss * 1.5)
+    total = sum(sp[1] for sp in spans) + 2 * max(len(spans) - 1, 0)
+    a = -total / 2
+    lo = hi = 0.0
+    for j, (d, span, wi, wo, x_) in enumerate(spans):
+        a0 = a + span / 2
+        a += span + 2
+        lo, hi = min(lo, a0 - span / 2), max(hi, a0 + span / 2)
+        v1 = tv + depth
+        if stack:
+            texts = [(a0 - d, v1 + 2.5, x_["in"], "in"), (a0 + d, v1 + 2.5, x_["out"], "in")]
+        else:
+            texts = [(a0 - d, v1 + ss * .75, x_["in"], "mid"), (a0 + d, v1 + ss * .75, x_["out"], "mid")]
+        shapes.append({"kind": "exchange", "n": j + 1, "curve": [(a0 - d, v1), (a0 - d, v1 - c), (a0 + d, v1 - c),
+                                                                (a0 + d, v1)],
+                       "tip": (a0 + d, v1), "dir": (0, 1), "texts": texts,
+                       "label": f"{x_['in']} > {x_['out']}"})
+    L = max(8.0, ss * 1.7)
+    pumps = e.get("pumps") or []
+    for j, pm in enumerate(pumps):
+        wl = measure(pm["label"], ss)
+        ext = L + 2.5 + (wl if stack else ss * 1.25) + 1
+        inside = pm.get("at") == "inside"
+        pa = (j - (len(pumps) - 1) / 2) * (ss * 1.5 if stack else wl + 6)
+        if inside and spans:
+            pa = lo - ss * (1 if stack else .6) - (0 if stack else wl / 2) - j * (ss * 1.5 if stack else wl + 6)
+        elif (busy_in if inside else busy_out) and len(pumps) == 1:
+            pa = ta * .55                    # beside the arrow that leaves the middle of that face
+        sg = 1 if inside else -1
+        lo, hi = min(lo, pa - (ss * .6 if stack else wl / 2)), max(hi, pa + (ss * .6 if stack else wl / 2))
+        near, far = sg * (tv + 1.5), sg * (tv + L)
+        away = (pm["direction"] == "out") != inside        # the head at the end away from the protein
+        line = [(pa, near), (pa, far)] if away else [(pa, far), (pa, near)]
+        text = (pa, sg * (tv + L + 2.5), pm["label"], "in" if inside else "out") if stack else \
+            (pa, sg * (tv + L + 2 + ss * .6), pm["label"], "mid")
+        shapes.append({"kind": "pump", "n": j + 1, "line": line, "tip": line[1],
+                       "dir": (0, sg if away else -sg), "texts": [text], "label": pm["label"]})
+        if inside:
+            inward = max(inward, ext)
+        else:
+            outward = max(outward, ext)
+    return shapes, 2 * max(-lo, hi), inward, outward
+
+
+def _draw_reactions(ctx, eid, x, y, side, shapes):
+    """The side reactions of a membrane protein centred at (x, y) on the wall `side` (see _reactions)."""
+    doc, st = ctx.doc, ctx.st
+    ss = max(5.0, st.font_size * .75)
+    hs = max(2.2, st.arrow_size * .72)
+    col = st.color("activate")
+
+    def at(a, v):
+        return {"left": (x + v, y + a), "right": (x - v, y + a), "top": (x + a, y + v), "bottom": (x + a, y - v)}[side]
+
+    def way(da, dv):
+        return {"left": (dv, da), "right": (-dv, da), "top": (da, dv), "bottom": (da, -dv)}[side]
+    out = []
+    for sh in shapes:
+        sid = f"{eid}-{sh['kind']}{sh['n']}"
+        if ctx.hidden(sid):
+            continue
+        if sh["kind"] == "exchange":
+            p = [at(*q) for q in sh["curve"]]
+            d = (f"M{f(p[0][0])},{f(p[0][1])} C{f(p[1][0])},{f(p[1][1])} {f(p[2][0])},{f(p[2][1])} "
+                 f"{f(p[3][0])},{f(p[3][1])}")
+        else:
+            p = [at(*q) for q in sh["line"]]
+            d = f"M{f(p[0][0])},{f(p[0][1])} L{f(p[1][0])},{f(p[1][1])}"
+        (tx, ty), (ux, uy) = at(*sh["tip"]), way(*sh["dir"])
+        body = [f'<path d="{d}" {doc.line_paint(col, max(.35, st.line * .85))}/>',
+                f'<path d="M{f(tx + ux * hs * .35)},{f(ty + uy * hs * .35)} '
+                f'L{f(tx - ux * hs * .65 - uy * hs * .42)},{f(ty - uy * hs * .65 + ux * hs * .42)} '
+                f'L{f(tx - ux * hs * .65 + uy * hs * .42)},{f(ty - uy * hs * .65 - ux * hs * .42)} Z" fill="{col}"/>']
+        for n_, (a, v, txt, mode) in enumerate(sh["texts"]):
+            lx, ly = at(a, v)
+            anc = "middle"
+            if mode != "mid":                 # beside a side wall: set from the arrow's end, away from the wall
+                inward = (mode == "in")
+                anc = "start" if (side == "left") == inward else "end"
+            body.append(doc.text(lx, ly, txt, size=ss, anchor=anc, eid=f"lbl-{sid}" + ("" if not n_ else f"-{n_ + 1}"),
+                                 cls="sc-label sc-side-label"))
+        bx, by = at(*sh["tip"])
+        doc.box(sid, bx - ss, by - ss, 2 * ss, 2 * ss, kind=sh["kind"], label=sh["label"])
+        out.append(f'<g id="{esc(sid)}" class="sc-el sc-{sh["kind"]}" data-kind="{sh["kind"]}" '
+                   f'data-label="{esc(sh["label"])}">{"".join(body)}</g>')
+    return "".join(out)
+
+
+# ------------------------------------------------------------------ closed: one cell as a closed outline
 def _closed(ctx, W):
     """One cell drawn as a closed rounded outline that fills the figure: membrane entities sit on the outline at
-    their "side", the rest inside in columns along the relations, what is extracellular in a strip outside the
-    wall it faces, and a region set "beside" the cell (a neighbouring cell, a tissue) as a soft tint there."""
+    their "side" (with their side reactions), the rest inside in columns, what is extracellular (or marked
+    "outside") in a strip outside the wall it faces, and a region set "beside" the cell (a neighbouring cell, a
+    tissue) as a soft tint there. What is tied to a side wall stands next to that wall and a chain that starts
+    there runs inward from it, so the arrows to the walls are short and do not cross the cell. With envelope
+    "none" the cell is a tinted region with no line round it, no wider than what it holds."""
     doc, st, spec = ctx.doc, ctx.st, ctx.spec
     k = _kk(ctx, W)
     all_ents = [e for e in spec["entities"] if not ctx.hidden(e["id"])]
     all_rels = [r for r in spec["relations"] if not ctx.hidden(r["id"])]
-    ents, rels, rings = _collapse_rings(ctx, all_ents, all_rels, k)
+    ents, rels, rings = _collapse_rings(ctx, all_ents, _lay_rels(all_rels), k)
     comps = {c["id"]: c for c in spec["compartments"]}
     plain = st.card == "plain"
     cellc = (next((c for c in comps.values() if c["type"] in ("cell", "cytoplasm")), None)
              or next((c for c in comps.values() if c["type"] == "membrane"), None) or {"id": "cell", "label": ""})
     env = next((c["envelope"] for c in comps.values() if c.get("envelope")), "single")
+    bare = env == "none"
     T = 5.5 * k if env == "double" else 0
     beside = {}
     for c in comps.values():
@@ -1060,6 +1483,8 @@ def _closed(ctx, W):
         c = comps.get(e.get("in") or "")
         g = G.GLYPHS.get(e["glyph"])
         if c is not None and c in beside.values():
+            return "out"
+        if e.get("outside"):
             return "out"
         if (c is not None and c["type"] == "membrane") or (c is None and g is not None and g.membrane):
             return "wall"
@@ -1074,8 +1499,13 @@ def _closed(ctx, W):
     for e in ents:
         if where[e["id"]] == "out":
             c = comps.get(e.get("in") or "")
+            lone = None
+            if e.get("outside") and not e.get("side"):      # beside nothing on the wall: by what it does
+                gives = any(r["from"] == e["id"] for r in rels)
+                takes = any(r["to"] == e["id"] for r in rels)
+                lone = "left" if gives and not takes else ("right" if takes and not gives else "top")
             side[e["id"]] = (c.get("beside") if c is not None and c in beside.values() else None) or e.get("side") \
-                or next((side[j] for j in nb.get(e["id"], []) if where.get(j) == "wall"), None) \
+                or next((side[j] for j in nb.get(e["id"], []) if where.get(j) == "wall"), None) or lone \
                 or (next(iter(beside)) if beside and c is not None and c["type"] != "extracellular" else "top")
     fs = st.font_size
     nodes = {}
@@ -1109,29 +1539,51 @@ def _closed(ctx, W):
     outs = {s: ids("out", s) for s in sides}
     wpad = {s: max([(nodes[i]["w"] if s in ("left", "right") else nodes[i]["h"]) / 2 for i in wall[s]] + [0])
             for s in sides}
+    # the side reactions of the wall's proteins: room along the wall, inside it and outside it
+    react = {}
+    wex, wout = dict.fromkeys(sides, 0.0), dict.fromkeys(sides, 0.0)
+    for s in sides:
+        for i in wall[s]:
+            n = nodes[i]
+            if not (n["e"].get("exchange") or n["e"].get("pumps")):
+                continue
+            tv, ta = (n["w"] / 2, n["h"] / 2) if s in ("left", "right") else (n["h"] / 2, n["w"] / 2)
+            shapes, along, inw, outw = _reactions(ctx, n["e"], s, tv, ta,
+                                                  any(where.get(j) == "in" for j in nb.get(i, [])),
+                                                  any(where.get(j) == "out" for j in nb.get(i, [])))
+            react[i] = shapes
+            n["span"] = max(2 * ta, along)
+            wex[s], wout[s] = max(wex[s], inw), max(wout[s], outw)
     # the wall's proteins that are drawn as shapes carry their names outside the wall
     wlab = {s: max([(max(0, min(measure(ctx.label(i, nodes[i]["e"]["label"]), fs), 60) + 4 - nodes[i]["w"] / 2)
                      if s in ("left", "right") else fs * 1.3 + 3) for i in wall[s] if not nodes[i]["pill"]
                     and ctx.label(i, nodes[i]["e"]["label"])] + [0]) for s in sides}
+    lsz = _lab_size(ctx)
+
+    def said(group):          # the widest label on a relation that touches one of the group
+        return max([measure(ctx.label(r["id"], r.get("label") or ""), lsz) for r in rels
+                    if r.get("label") and (r["from"] in group or r["to"] in group)] + [0])
     strip = {}
     for s in sides:
         if s in ("left", "right"):
-            strip[s] = (max(nodes[i]["lw"] for i in outs[s]) + 22 * k) if outs[s] else 0
+            strip[s] = (max(nodes[i]["lw"] for i in outs[s]) + max(22 * k, said(outs[s]) + 10)) if outs[s] else 0
             if s in beside:
                 strip[s] = max(strip[s], W * .17)
         else:
             strip[s] = (max(nodes[i]["h"] + nodes[i]["lh"] for i in outs[s]) + 16 * k) if outs[s] else 0
         strip[s] = strip[s] + wlab[s] if s in ("left", "right") else max(strip[s], wlab[s])
+        strip[s] = max(strip[s], wout[s] + 1 if wout[s] else 0)
     top = MARGIN + (st.title_size * 2 if spec.get("show_title") and spec.get("title") else 0)
     cx0 = MARGIN + strip["left"] + wpad["left"] + 1
     cx1 = W - MARGIN - strip["right"] - wpad["right"] - 1
     cy0 = top + strip["top"] + wpad["top"] + 1
-    rr = 14 * k
-    pad = 9 * k
-    ix0, ix1 = cx0 + T + wpad["left"] + pad, cx1 - T - wpad["right"] - pad
-    iy0 = cy0 + T + wpad["top"] + pad
+    pad = (12 if bare else 9) * k
+    ix0, ix1 = cx0 + T + wpad["left"] + pad + wex["left"], cx1 - T - wpad["right"] - pad - wex["right"]
+    iy0 = cy0 + T + wpad["top"] + pad + wex["top"]
 
-    # inside: columns along the relations, turned so that what enters at the right wall starts at the right
+    # inside: columns. What is tied to a side wall (or to something outside it) stands in the column next to that
+    # wall and what follows from it one column further in; with nothing tied to a side wall, columns along the
+    # relations, turned so that what enters at the right starts at the right
     inner = ids("in")
     in_ents = [e for e in ents if e["id"] in inner]
     in_rels = [r for r in rels if r["from"] in inner and r["to"] in inner]
@@ -1148,17 +1600,55 @@ def _closed(ctx, W):
         cols = max(2, math.ceil(math.sqrt(len(inner) * 1.6)))
         rank = {i: j % cols for j, i in enumerate(inner)}
         maxr = cols - 1
-    lean = 0.0
-    for i in inner:
-        for j in nb.get(i, []):
-            if where.get(j) in ("wall", "out") and side.get(j) in ("left", "right"):
-                lean += (1 if side[j] == "right" else -1) * (rank[i] - maxr / 2)
-    if lean < 0:
-        rank = {i: maxr - r_ for i, r_ in rank.items()}
-    R = maxr + 1
+    tied = {i: {side[j] for j in nb.get(i, []) if where.get(j) in ("wall", "out") and side.get(j) in
+                ("left", "right")} for i in inner}
+
+    def hops(s):
+        dist = {i: 0 for i in inner if s in tied[i]}
+        queue = list(dist)
+        while queue:
+            u = queue.pop(0)
+            for v in nb.get(u, []):
+                if v in tied and v not in dist:
+                    dist[v] = dist[u] + 1
+                    queue.append(v)
+        return dist
+    dl, dr = hops("left"), hops("right")
+    gathered = [[i for i in r["from_all"] if i in tied] for r in all_rels if r.get("from_all")]
+    for grp in gathered:      # what one brace gathers stands together
+        for i in grp:
+            nb.setdefault(i, []).extend(j for j in grp if j != i)
+    if dl or dr:
+        deep = max([1] + [dl[i] for i in dl if i not in dr] + [dr[i] for i in dr if i not in dl]
+                   + [dl[i] + dr[i] for i in dl if i in dr])
+        frac = {}
+        for i in inner:
+            if i in dl and i in dr:
+                frac[i] = dl[i] / (dl[i] + dr[i]) if dl[i] + dr[i] else .5
+            elif i in dr:
+                frac[i] = 1 - dr[i] / deep
+            elif i in dl:
+                frac[i] = dl[i] / deep
+            else:
+                frac[i] = rank[i] / maxr if maxr else .5
+        R = max(deep, maxr if any(i not in dl and i not in dr and nb.get(i) for i in inner) else 0) + 1
+        for grp in gathered:  # ... in one column, the one nearest a wall
+            if len(grp) > 1:
+                best = min(grp, key=lambda i: min(frac[i], 1 - frac[i]))
+                frac.update({i: frac[best] for i in grp})
+    else:
+        lean = 0.0
+        for i in inner:
+            for j in nb.get(i, []):
+                if where.get(j) in ("wall", "out") and side.get(j) in ("left", "right"):
+                    lean += (1 if side[j] == "right" else -1) * (rank[i] - maxr / 2)
+        if lean < 0:
+            rank = {i: maxr - r_ for i, r_ in rank.items()}
+        frac = {i: (rank[i] / maxr if maxr else 0) for i in inner}
+        R = maxr + 1
     kk = k
     while True:               # a chain longer than the cell is wide folds: neighbouring steps share a column
-        rk = {i: (round(rank[i] * (R - 1) / maxr) if maxr else 0) for i in inner}
+        rk = {i: round(frac[i] * (R - 1)) for i in inner}
         by_rank = [[i for i in inner if rk[i] == r] for r in range(R)]
         colw = [max([nodes[i]["lw"] for i in col] + [0]) for col in by_rank]
         if sum(colw) + (R - 1) * 10 * k <= ix1 - ix0 or R <= 2:
@@ -1170,6 +1660,24 @@ def _closed(ctx, W):
         for i in loose:
             min(by_rank, key=lambda col: sum(nodes[j]["h"] + nodes[j]["lh"] + 18 * k for j in col)).append(i)
         colw = [max([nodes[i]["lw"] for i in col] + [0]) for col in by_rank]
+    for c in rings:           # a ring is as tall as a column of things: it takes a column of its own, further in
+        r = next((j for j, col in enumerate(by_rank) if c["id"] in col), None)
+        rest_w = max([nodes[i]["lw"] for i in (by_rank[r] if r is not None else []) if i != c["id"]] + [0])
+        if r is None or len(by_rank[r]) < 2 or not (dl or dr) \
+                or sum(colw) - colw[r] + rest_w + nodes[c["id"]]["lw"] + R * 6 * k > ix1 - ix0:
+            continue
+        by_rank[r].remove(c["id"])
+        inward = r >= (len(by_rank) - 1) / 2 if (c["id"] in dl) == (c["id"] in dr) else c["id"] in dr
+        by_rank.insert(r if inward else r + 1, [c["id"]])
+        R += 1
+        colw = [max([nodes[i]["lw"] for i in col] + [0]) for col in by_rank]
+    if bare:                  # a region with no outline is no wider than what it holds
+        between = max([measure(ctx.label(r["id"], r.get("label") or ""), lsz) for r in in_rels if r.get("label")]
+                      + [0])
+        want = max(sum(colw) + (R - 1) * max(30 * k, between + 12), 64 * k)
+        cut = (ix1 - ix0 - want) / 2
+        if cut > 0:
+            ix0, ix1, cx0, cx1 = ix0 + cut, ix1 - cut, cx0 + cut, cx1 - cut
     spare = max(0, ix1 - ix0 - sum(colw)) / max(R, 1)
     colx, cur = [], ix0 + spare / 2
     for r in range(R):
@@ -1180,13 +1688,20 @@ def _closed(ctx, W):
         colx = [ix0 + colw[0] / 2 + (c - colx[0]) * sq for c in colx]
     gap = 9 * k
     foot = st.small_size * 1.7 if ctx.label(cellc["id"], cellc.get("label") or "") else 0
-    need = [max([sum(nodes[i]["h"] + nodes[i]["lh"] + gap * 2 for i in col) for col in by_rank] + [0]),
-            max(sum(nodes[i]["h"] + gap for i in wall[s]) for s in ("left", "right")) - 2 * pad,
-            max(sum(nodes[i]["h"] + nodes[i]["lh"] + gap * 2.2 for i in outs[s]) for s in ("left", "right")) - 2 * pad,
-            70 * k]
-    iy1 = iy0 + max(need) + foot
-    cy1 = iy1 + pad + wpad["bottom"] + T
-    H = cy1 + wpad["bottom"] + strip["bottom"] + MARGIN + 1
+    while True:               # taller than a page: the spacing gives way first
+        need = [max([sum(nodes[i]["h"] + nodes[i]["lh"] + gap * 2 for i in col) for col in by_rank] + [0]),
+                max(sum(nodes[i].get("span", nodes[i]["h"]) + gap for i in wall[s]) for s in ("left", "right"))
+                - 2 * pad,
+                max(sum(nodes[i]["h"] + nodes[i]["lh"] + gap * 2.2 for i in outs[s]) for s in ("left", "right"))
+                - 2 * pad,
+                (40 if bare else 70) * k]
+        iy1 = iy0 + max(need) + foot
+        cy1 = iy1 + pad + wpad["bottom"] + T + wex["bottom"]
+        H = cy1 + wpad["bottom"] + strip["bottom"] + MARGIN + 1
+        if "_k" in spec or ((H <= W * .66 or gap <= 5.5 * k) and (H <= PAGE_H or gap <= 2.5)):
+            break                 # (and a cell much taller than it is wide closes up a little before that)
+        gap *= .9
+    rr = 14 * k if not bare else max(6 * k, min((cx1 - cx0) * .45, (cy1 - cy0) * .45, 3.2 * pad))
 
     # every row and column of things takes its order and spacing from what its members are related to
     pos = {}
@@ -1205,9 +1720,9 @@ def _closed(ctx, W):
         lines.append((wall[s], ax, lo, hi, gap))
         own = strip[s] - wlab[s]              # the part of the strip the things outside stand in
         if s == "left":
-            at = MARGIN + (own - 8 * k) / 2 if s not in beside else MARGIN + own * .45
+            at = cx0 - 1 - wpad[s] - wlab[s] - (own / 2 + 4 * k if s not in beside else own * .55)
         elif s == "right":
-            at = W - MARGIN - (own - 8 * k) / 2 if s not in beside else W - MARGIN - own * .45
+            at = cx1 + 1 + wpad[s] + wlab[s] + (own / 2 + 4 * k if s not in beside else own * .55)
         elif s == "top":
             at = top + (strip[s] - 8 * k) / 2
         else:
@@ -1219,17 +1734,32 @@ def _closed(ctx, W):
             if ax:
                 nodes[i]["bow"] = 1 if s == "left" else -1
         lines.append((outs[s], ax, lo, hi, gap * 2.2))
+
+    def extent(i, ax):
+        n = nodes[i]
+        if where[i] == "wall":
+            return n.get("span") or (n["h"] if ax else n["lw"])
+        return n["h"] + n["lh"] if ax else n["lw"]
+
+    def wanted(i, ax, members, gap_, keep):
+        # a neighbour in its own row or column counts three times: an arrow along the row should not have to
+        # pass over what stands between the two
+        ns = [pos[j][ax] for j in nb.get(i, []) if j in pos for _ in range(3 if j in members else 1)]
+        want = keep * pos[i][ax] + (1 - keep) * sum(ns) / len(ns) if ns else pos[i][ax]
+        only = nb.get(i, [])
+        if len(set(only)) == 1 and only[0] in members:      # tied to one neighbour in its own row: on the side
+            j = only[0]                                     # of it away from the neighbour's other ties
+            rest = [pos[q][ax] for q in nb.get(j, []) if q != i and q in pos]
+            if rest:
+                sgn = -1 if sum(rest) / len(rest) > pos[j][ax] else 1
+                want = pos[j][ax] + sgn * ((extent(i, ax) + extent(j, ax)) / 2 + gap_)
+        return want + (nodes[i]["lh"] / 2 if ax else 0)
     for _ in range(12):
         for members, ax, lo, hi, gap_ in lines:
             if not members:
                 continue
-            desired, sizes = [], []
-            for i in members:
-                ns = [pos[j][ax] for j in nb.get(i, []) if j in pos]
-                n = nodes[i]
-                off = n["lh"] / 2 if ax else 0
-                desired.append((.35 * pos[i][ax] + .65 * sum(ns) / len(ns) if ns else pos[i][ax]) + off)
-                sizes.append(n["h"] + n["lh"] if ax else n["lw"])
+            desired = [wanted(i, ax, members, gap_, .35) for i in members]
+            sizes = [extent(i, ax) for i in members]
             for i, p in zip(members, pack_1d(desired, sizes, gap_, lo, hi)):
                 pos[i][ax] = p - (nodes[i]["lh"] / 2 if ax else 0)
     # the inside fills the cell from top to bottom; the walls and the outside follow
@@ -1245,19 +1775,15 @@ def _closed(ctx, W):
                 for members, ax, lo, hi, gap_ in lines[len(by_rank):]:
                     if not members:
                         continue
-                    desired = []
-                    for i in members:
-                        ns = [pos[j][ax] for j in nb.get(i, []) if j in pos]
-                        desired.append((.2 * pos[i][ax] + .8 * sum(ns) / len(ns) if ns else pos[i][ax])
-                                       + (nodes[i]["lh"] / 2 if ax else 0))
-                    sizes = [nodes[i]["h"] + nodes[i]["lh"] if ax else nodes[i]["lw"] for i in members]
+                    desired = [wanted(i, ax, members, gap_, .2) for i in members]
+                    sizes = [extent(i, ax) for i in members]
                     for i, p in zip(members, pack_1d(desired, sizes, gap_, lo, hi)):
                         pos[i][ax] = p - (nodes[i]["lh"] / 2 if ax else 0)
     for i, n in nodes.items():
         n["x"], n["y"] = ctx.at(i, *pos[i])
         if where[i] == "wall":
             n["prefer"] = "h" if side[i] in ("left", "right") else "v"
-    _expand_rings(ctx, nodes, rings, all_ents, all_rels, kk)
+    _expand_rings(ctx, nodes, rings, all_ents, rels, kk)
     for i, n in nodes.items():
         n.setdefault("pill", False)
 
@@ -1282,9 +1808,10 @@ def _closed(ctx, W):
         doc.add("compartments", f'<g id="{esc(c["id"])}" class="sc-el sc-compartment sc-region" '
                                 f'data-kind="compartment" data-type="{c["type"]}">{svg}</g>')
         doc.box(c["id"], min(x_0, x_1), cy0, abs(x_1 - x_0), cy1 - cy0, kind="compartment", label=cl)
-    colr = S.resolve_color(ctx.o(cellc["id"]).get("color") or cellc.get("color"), st, "cell")
+    given = ctx.o(cellc["id"]).get("color") or cellc.get("color")
+    colr = S.resolve_color(given, st, "cell")
     cl = ctx.label(cellc["id"], cellc.get("label") or "") if spec.get("_comp_labels") is not False else ""
-    svg = _outline(ctx, cx0, cy0, cx1, cy1, env, colr, rr, T)
+    svg = _outline(ctx, cx0, cy0, cx1, cy1, env, colr, rr, T, given=bool(given))
     if cl:
         svg += doc.text(ix0 - pad * .3, iy1 - st.small_size * .5, cl, size=st.small_size, anchor="start",
                         color=st.muted, eid=f"lbl-{cellc['id']}", cls="sc-label sc-comp-label")
@@ -1294,16 +1821,18 @@ def _closed(ctx, W):
 
     nodes = {i: n for i, n in nodes.items() if i not in ctx.ghost}
     _draw_relations(ctx, all_rels, nodes, back, rings=rings)
-    edge = st.muted if plain or st.fill == "none" else S.darker(colr, .35)
+    edge = (_soft(st) if plain else st.muted) if plain or st.fill == "none" else S.darker(colr, .35)
     for i, n in nodes.items():
         e = n["e"]
         if where.get(i) == "wall":
             doc.add("entities", _draw_wall_entity(ctx, e, n, side[i], edge))
+            if react.get(i):
+                doc.add("entities", _draw_reactions(ctx, i, n["x"], n["y"], side[i], react[i]))
         else:
             doc.add("entities", _draw_entity(ctx, e, n, n["side"]))
         doc.box(i, n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["w"], n["h"], kind="entity", label=e["label"],
                 glyph=e["glyph"])
-    doc.h = _key(ctx, [r for r in all_rels if r["from"] in nodes and r["to"] in nodes], H, W)
+    doc.h = _key(ctx, _keyed(all_rels, nodes), H, W)
 
 
 def _draw_wall_entity(ctx, e, n, side, edge):
@@ -1374,6 +1903,10 @@ def _states(doc, spec, W):
     mode = spec.get("compartment_labels") or "first"
     ov = spec.get("overrides") or {}
     banded = spec.get("scene") == "cell"
+    # what binds a membrane protein in any state keeps its place under it in every state
+    docks = [(r["from"], r["to"]) for s in states for r in list(spec["relations"]) + list(s["relations"])
+             if r["type"] == "binds" and not _special(r)]
+    docks += [(b_, a_) for a_, b_ in docks]
 
     def draw_all(cw):
         """Every state, at a scale that keeps each inside its column (smaller, up to four times, when one spills)."""
@@ -1398,8 +1931,10 @@ def _states(doc, spec, W):
         rels = [r for r in spec["relations"] if r["id"] not in s["remove"]] + list(s["relations"])
         all_rels += [r for r in rels if r["from"] not in ghost and r["to"] not in ghost]
         pre = f"{s['id']}--"
-        ks = min(_k(W), max(_k(cw), _k(cw) * 5 / max(len(ents), 1))) * shrink
+        few = 1.5 if len(ents) <= 3 else (1.25 if len(ents) <= 5 else 1.0)     # few things per state: drawn larger
+        ks = min(_k(W), max(_k(cw), _k(cw) * 5 / max(len(ents), 1))) * few * shrink
         sub = dict(spec, entities=ents, relations=rels, legend=False, show_title=False, _ghost=ghost, _k=ks,
+                   _dock=docks,
                    _ground=st.card != "plain",          # in the plain manner a state stands on white
                    _comp_labels=mode == "all" or (mode == "first" and si == 0 and not banded),
                    overrides={i[len(pre):]: o for i, o in ov.items() if i.startswith(pre)})
@@ -1428,6 +1963,10 @@ def _states(doc, spec, W):
     top = MARGIN + (st.title_size * 2 if spec.get("show_title") and spec.get("title") else 0)
     y0 = top + (head_h + 4 if head_h else 0)
     Hs = max([sd.h for _s, _p, sd in subs] + [20])
+    if banded and st.card == "plain":         # on white the state ends where its drawing ends: the result line
+        Hs = min(Hs, max([b["y"] + b["h"] for _s, _p, sd in subs for b in sd.boxes.values()      # sits close under
+                          if b.get("kind") == "entity"] + [t_[2] + t_[4] for _s, _p, sd in subs for t_ in sd.texts]
+                         + [20]) + 3)
     res_h = 0
     xs = []
     for si, (s, pre, sd) in enumerate(subs):
