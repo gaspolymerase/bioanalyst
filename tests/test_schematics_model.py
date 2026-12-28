@@ -535,3 +535,38 @@ def test_a_band_membrane_protein_carries_its_side_reactions_too():
         assert ex["y"] + ex["h"] / 2 > p["y"] + p["h"] - 1 and pm["y"] + pm["h"] / 2 < p["y"] + 1
         assert r["boxes"]["k"]["y"] > ex["y"] + ex["h"] / 2          # the cytoplasm starts under them
     assert "exchange" in guide("model") and "pumps" in guide("model") and "chromosome_loop" in guide("model")
+
+
+def test_a_receptor_pose_carries_the_result_and_an_entity_can_be_sized():
+    """A state series whose result is a part that moves: the receptor's inner loop swung out, folded close,
+    swung left, with a site on the core and one at the tip; the receptor is drawn larger than its kind."""
+    from benchanalyst.schematics.render import render
+    spec = {"kind": "model", "layout": "states", "style": "nature", "legend": False, "membrane": "short",
+            "size": {"w_mm": 120},
+            "compartments": [{"type": "extracellular", "label": ""}, {"type": "membrane", "label": ""},
+                             {"type": "cytoplasm", "label": ""}],
+            "entities": [{"id": "r", "label": "", "glyph": "gpcr", "in": "membrane", "size": 1.6,
+                          "pose": {"loop": "wide", "probes": True, "ghosts": True}}],
+            "states": [{"title": "Resting", "result": {"text": "Low signal"}},
+                       {"title": "Bound", "changes": {"r": {"pose": {"loop": "close", "loop_color": "red",
+                                                                     "probes": True, "ligand": True}}},
+                        "result": {"text": "High signal"}}],
+            "transitions": "reversible"}
+    out = render(spec)
+    assert not out["problems"], out["problems"]
+    ents = out["spec"]["entities"]
+    assert ents[0]["size"] == 1.6 and ents[0]["pose"]["loop"] == "wide"
+    assert out["spec"]["states"][1]["changes"]["r"]["pose"]["ligand"] is True
+    svg = out["svg"]
+    assert svg.count("sc-glyph-gpcr") == 2
+    # two sites a state, each two halves and a ring
+    assert svg.count(' A') >= 8
+    b0 = next(b for i, b in out["boxes"].items() if i.endswith("--r") and b.get("kind") == "entity")
+    plain = render(dict(spec, entities=[dict(spec["entities"][0], size=1)]))
+    p0 = next(b for i, b in plain["boxes"].items() if i.endswith("--r") and b.get("kind") == "entity")
+    assert b0["w"] > p0["w"] * 1.3
+    # a pose is plain values only, and an element that knows none of them draws as before
+    odd = render({"kind": "model", "entities": [{"id": "a", "label": "A", "pose": {"loop": "wide", "x": [1, 2]}},
+                                                {"id": "b", "label": "B"}],
+                  "relations": [{"from": "a", "to": "b", "type": "activates"}]})
+    assert not odd["problems"] and odd["spec"]["entities"][0]["pose"] == {"loop": "wide"}

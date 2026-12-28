@@ -554,11 +554,30 @@ def _car(p):
 @glyph("gpcr", "membrane", "GPCR (7TM)", 34, 36, "receptor", membrane=True,
        aliases=("g protein coupled receptor", "7tm", "seven transmembrane", "frizzled"))
 def _gpcr(p):
+    """pose: {"loop": "wide"|"close"|"left" (the long inner loop between helices 5 and 6, swung out to the right,
+    folded close under the core, or swung out to the left), "loop_color", "probes": true (a labelled site at the
+    core and one at the loop's tip: near each other only when the loop is close), "ghosts": true (the other
+    poses drawn faint behind: an ensemble), "ligand": true or a colour (a ligand lodged in the pocket)}."""
     xs = [9 + i * 13.66 for i in range(7)]
     loop_col = S.darker(p.color, .25) if p.st.fill != "none" else p.st.ink
     lw = max(.7, p.st.line * 1.25)
+    pose = str(p.p.get("loop") or "").lower()
+    pose = {"out": "wide", "extended": "wide", "open": "wide", "right": "wide", "in": "close", "compact": "close",
+            "closed": "close", "folded": "close", "away": "left"}.get(pose, pose)
+    a, b = xs[4], xs[5]
+    poses = {"wide": (f"M{a},70 C{a - 4},98 92,122 116,108 C130,100 124,84 108,86 C94,88 82,86 {b},70", (117, 104)),
+             "close": (f"M{a},70 C{a - 10},88 56,104 68,104 C80,104 86,90 {b},70", (68, 102)),
+             "left": (f"M{b},70 C{b + 2},94 44,84 16,92 C-6,98 -18,112 -6,118 C8,124 46,108 {a},70", (-9, 113))}
+    if pose in poses:
+        acc = S.resolve_color(p.p["loop_color"], p.st, "accent") if p.p.get("loop_color") else _c(p, "accent")
+        if p.p.get("ghosts"):                # the poses it is not in, faint: the loop is an ensemble
+            for other, (d, _) in poses.items():
+                if other != pose:
+                    p.stroke(d, S.mix(acc, p.st.bg, .72), w=lw * 1.5)
     for i in range(6):                       # loops: out above (between 1-2, 3-4, 5-6), in below
         x, x2 = xs[i], xs[i + 1]
+        if i == 4 and pose in poses:
+            continue
         if i % 2 == 0:
             y = 66
             p.stroke(f"M{x},{y} C{x},{y + 16} {x2},{y + 16} {x2},{y}", loop_col, w=lw)
@@ -567,8 +586,25 @@ def _gpcr(p):
             p.stroke(f"M{x},{y} C{x},{y - 16} {x2},{y - 16} {x2},{y}", loop_col, w=lw)
     p.stroke(f"M{xs[0]},30 C{xs[0]},18 {xs[0] + 6},10 {xs[0] + 2},2", loop_col, w=lw)       # N terminus outside
     p.stroke(f"M{xs[6]},70 C{xs[6]},84 {xs[6] - 8},90 {xs[6] - 16},96", loop_col, w=lw)    # C terminus inside
+    if pose in poses:
+        p.stroke(poses[pose][0], acc, w=lw * 2.1)
     for i, x in enumerate(xs):
         p.rect(x - 5.2, 27, 10.4, 46, 50, p.paint(p.tone(.12 if i % 2 else 0), "linear"))
+    if p.p.get("ligand"):                    # lodged in the pocket, between the tops of the middle helices
+        lig = p.p["ligand"]
+        lc = S.resolve_color(lig, p.st, "ligand") if isinstance(lig, str) and lig.lower() not in ("true", "yes") \
+            else _c(p, "ligand")
+        p.rect(41, 19, 18, 13, 40, p.paint(lc))
+    if pose in poses and p.p.get("probes"):   # a labelled site on the core and one at the loop's tip
+        rk = 5.6 * min(p.w, p.h) / 100
+        for cx, cy in (((a + b) / 2, 79), poses[pose][1]):
+            X, Y = p.X(cx), p.Y(cy)
+            p.out.append(f'<path d="M{f(X)},{f(Y - rk)} A{f(rk)},{f(rk)} 0 0 0 {f(X)},{f(Y + rk)} Z" '
+                         f'fill="{_c(p, "accent_2")}"/>'
+                         f'<path d="M{f(X)},{f(Y - rk)} A{f(rk)},{f(rk)} 0 0 1 {f(X)},{f(Y + rk)} Z" '
+                         f'fill="{_c(p, "highlight")}"/>'
+                         f'<circle cx="{f(X)}" cy="{f(Y)}" r="{f(rk)}" fill="none" stroke="{p.st.ink}" '
+                         f'stroke-width="{f(max(.4, p.st.line * .8))}"/>')
 
 
 @glyph("g_protein", "membrane", "G protein (heterotrimer)", 26, 18, "kinase",

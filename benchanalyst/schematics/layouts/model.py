@@ -254,7 +254,9 @@ def _draw_entity(ctx, e, n, label_pos="below"):
         for i in range(cnt):
             ox = (i - (cnt - 1) / 2) * gw * .45
             parts.append(G.draw(doc, e["glyph"], x + ox, y, gw, gh, proposed=bool(e.get("hypothesis")),
-                                color=color if i % 2 == 0 else S.darker(color, .12)))
+                                color=color if i % 2 == 0 else S.darker(color, .12), params=e.get("pose")))
+        if (e.get("pose") or {}).get("loop"):        # a loop swung out reaches past the element's own box
+            doc.reach = getattr(doc, "reach", []) + [(x - gw * .8, x + gw * .8)]
         if e.get("callouts"):
             parts.append(callouts(doc, e["callouts"], x, y, gw, gh, eid, size=st.font_size * .85))
         if e.get("marks"):
@@ -566,8 +568,9 @@ def _cell(ctx, W):
         if c["type"] == "membrane":
             on = [nodes[i] for i in mem_ids if i not in ctx.ghost]
             if spec.get("membrane") == "short" and on:      # a short piece of bilayer either side of its proteins
-                parts.append(_bilayer(doc, min(n["x"] - n["w"] / 2 for n in on), max(n["x"] + n["w"] / 2 for n in on),
-                                      (t + b) / 2, T, colr if c.get("color") else st.color("membrane")))
+                bx0, bx1 = min(n["x"] - n["w"] / 2 for n in on), max(n["x"] + n["w"] / 2 for n in on)
+                parts.append(_bilayer(doc, bx0, bx1, (t + b) / 2, T, colr if c.get("color") else st.color("membrane")))
+                doc.reach = getattr(doc, "reach", []) + [(bx0 - T * .9, bx1 + T * .9)]
             else:
                 parts.append(G.draw(doc, "membrane", W / 2, (t + b) / 2, W - 2 * MARGIN, T,
                                     color=colr if c.get("color") else None))
@@ -1856,7 +1859,7 @@ def _draw_wall_entity(ctx, e, n, side, edge):
         gw, gh = glyph_size(e["glyph"], n["k"])
         turn = _TURN[side]
         parts.append(G.draw(doc, e["glyph"], x, y, gw, gh, proposed=bool(e.get("hypothesis")), color=color,
-                            params={"rotate": turn} if turn else None))
+                            params=dict(e.get("pose") or {}, **({"rotate": turn} if turn else {})) or None))
         if lbl:
             up = y - h / 2 - st.font_size * .75          # over the glyph, outside the wall: clear of its arrows
             lx, ly, anc = {"left": (x - 1, up, "end"), "right": (x + 1, up, "start"),
@@ -1914,7 +1917,8 @@ def _states(doc, spec, W):
                 subs.append(draw_one(si, s, cw, all_rels, shrink))
             if not any(b["x"] < -.5 or b["x"] + b["w"] > cw + .5 for _s, _p, sd in subs for b in sd.boxes.values()
                        if b.get("kind") == "entity") and not any(
-                    t_[1] < -1 or t_[1] + t_[3] > cw + 1 for _s, _p, sd in subs for t_ in sd.texts):
+                    t_[1] < -1 or t_[1] + t_[3] > cw + 1 for _s, _p, sd in subs for t_ in sd.texts) and not any(
+                    a_ < -1 or b_ > cw + 1 for _s, _p, sd in subs for a_, b_ in getattr(sd, "reach", [])):
                 break
         return subs, all_rels
 

@@ -18,6 +18,9 @@ class Ctx:
         self.spec = spec
         self.st = doc.style
         self.ov = spec.get("overrides") or {}
+        # an entity drawn larger or smaller than its kind ("size": 1.6): the thing the figure is about
+        self.sizes = {e["id"]: e["size"] for e in spec.get("entities") or []
+                      if isinstance(e, dict) and e.get("size") and e.get("id")}
 
     def o(self, eid):
         return self.ov.get(eid) or {}
@@ -40,7 +43,7 @@ class Ctx:
 
     def scale(self, eid):
         try:
-            return max(.2, min(5.0, float(self.o(eid).get("scale") or 1)))
+            return max(.2, min(5.0, float(self.o(eid).get("scale") or 1) * float(self.sizes.get(eid) or 1)))
         except (TypeError, ValueError):
             return 1.0
 

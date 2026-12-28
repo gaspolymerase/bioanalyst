@@ -310,8 +310,26 @@ def _model_entity(e, i, ids, notes, comps, alias):
         ent["outside"] = True                       # in a flow with a container: drawn outside the outline
     if e.get("callouts"):
         ent["callouts"] = _callouts(e["callouts"], g, notes, f"entities[{i}]")
+    if _pose(e):
+        ent["pose"] = _pose(e)
+    big = _num(e.get("size") if not isinstance(e.get("size"), dict) else None, 0) or \
+        {"large": 1.5, "big": 1.5, "small": .7}.get(str(e.get("size") or "").lower(), 0)
+    if big and abs(big - 1) > .01:
+        ent["size"] = max(.5, min(3.0, float(big)))
     ent.update(_entity_reactions(e, notes, f"entities[{i}]"))
     return ent
+
+
+def _pose(e):
+    """How an element is drawn this time (a receptor's loop swung out, a ligand in its pocket): plain values
+    handed to the element's drawing, which uses the ones it knows."""
+    raw = e.get("pose") or e.get("params") or e.get("options")
+    if isinstance(raw, str):
+        raw = {"loop": raw}
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k_)[:24]: (v_ if isinstance(v_, (bool, int, float)) else str(v_)[:40])
+            for k_, v_ in list(raw.items())[:8] if isinstance(v_, (bool, int, float, str)) and k_ != "rotate"}
 
 
 def _entity_reactions(e, notes, at):
@@ -392,6 +410,8 @@ def _entity_change(v, notes, at, comps):
     for k in ("knockout", "highlight", "hypothesis"):
         if k in v:
             ch[k] = bool(v[k])
+    if _pose(v):
+        ch["pose"] = _pose(v)
     if "state" in v or "states" in v or "modifications" in v:
         ch["state"] = _entity_states(v)
     if "count" in v:
@@ -2593,6 +2613,10 @@ types. A membrane protein's side reactions are written on it, not as entities: "
 "ATP"}] (a small curved arrow on its inner face) and "pumps": {"label": "H^{+}", "direction": "out"|"in"} (a
 short arrow through the membrane, the ion outside). Entity "marks": [{"at": "start"|"end"|"top", "text": "+"}]
 (a small sign at an end of a filament). What binds a membrane protein from inside is drawn docked under it.
+Entity "size": 1.6 draws it that much larger (the thing the figure is about). Entity "pose" on a gpcr: {"loop":
+"wide"|"close"|"left" (its long inner loop swung out, folded close, swung left), "loop_color", "probes": true (a
+labelled site on the core and one at the loop's tip), "ghosts": true (the other poses faint behind), "ligand":
+true or a colour (lodged in the pocket)}; a state may change "pose".
 "cycles"? [{members: [entity ids in order], label? (the name in the middle, e.g. "Clock"), clockwise? false}]: the
 members sit on a ring joined by curved arrows; other relations reach them from outside (any layout).
 layout "closed": compartments [{type: "cell", label?, envelope? "double" (two lines, a bacterium) | "none" (with
@@ -2604,7 +2628,7 @@ rest are inside, next to the wall they are linked to.
 layout "flow" takes "container"? {label, glyph: "cell"|"bacterium"}: the chain drawn inside one cell outline; an
 entity with "outside": true stays out of it.
 layout "states": write the scene once (compartments, entities, relations), then "states" [{title, changes?
-{entity id: {color?, label?, glyph?, in? (moved to that compartment), state?, knockout?, highlight?}}, remove?
+{entity id: {color?, label?, glyph?, in? (moved to that compartment), state?, pose?, knockout?, highlight?}}, remove?
 [entity or relation ids], add? [entities only this state has], relations? [only this state's], result? {text,
 color?} (a line under the state)}] (2-4 states) and "transitions": "arrow"|"reversible"|"none" or one per gap
 [{type, label?}]; "compartment_labels": "first" (named once, the default)|"all"|"none"; "membrane": "short"
