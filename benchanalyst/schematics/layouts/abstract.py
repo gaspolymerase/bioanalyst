@@ -150,6 +150,8 @@ class _Abstract:
         if self.strip:
             head += self._row_need(self.strip, w) + K.gap
         tail = (self._takeaway_h(w) + K.gap) if spec.get("takeaway") and not self.ctx.hidden("takeaway") else 0
+        if spec.get("under") and not self.ctx.hidden(spec["under"]["id"]):
+            tail += (self._embed_h(spec["under"], w) or 40 * K.k) + K.gap
         tail += (K.sub * 2.6 + K.gap) if spec.get("legend") else 0
         return 2 * K.m + head + body + tail
 
@@ -218,6 +220,9 @@ class _Abstract:
             y0 += sh + K.gap
         # the bottom strips, measured first, drawn last
         tail = []
+        under = spec.get("under") if spec.get("under") and not self.ctx.hidden(spec["under"]["id"]) else None
+        if under:                         # one map shared by all the panels, across the full width under them
+            tail.append(("under", self._embed_h(under, x1 - x0) or 40 * K.k))
         if spec.get("takeaway") and not self.ctx.hidden("takeaway"):
             tail.append(("takeaway", self._takeaway_h(x1 - x0)))
         legend = self._legend_items()
@@ -233,7 +238,9 @@ class _Abstract:
                 self._rules()
         y = yb + K.gap
         for name, h in tail:
-            if name == "takeaway":
+            if name == "under":
+                self._embed(under, x0, y, x1 - x0, h)
+            elif name == "takeaway":
                 self._takeaway(x0, x1, y, h)
             else:
                 self._legend(legend, x0, x1, y, h)
@@ -369,7 +376,10 @@ class _Abstract:
                 if it["id"] not in slots_:
                     slots_[it["id"]] = free.pop(0)
             p["_slots"] = slots_
-        orient = "column" if most > 1 and ph / most > cw * .42 else "row"
+        # (the choice is made on the page at scale 1, so size.scale enlarges a figure without re-arranging it)
+        s_ = getattr(self.doc, "scale", 1) or 1
+        ph1 = ph + table_h * (1 - 1 / s_) + K.head * 2.2 * (1 - 1 / s_)
+        orient = "column" if most > 1 and ph1 / most > cw * .42 else "row"
         for i, p in enumerate(self.panels):     # one slot count for every side, so the rows line up across
             self._panel(p, x0 + i * (cw + K.gap), y0, cw, ph, orient=orient, header="bar", slots=most)
         # the centre column: up / down / equal between two panels' items in the same row
@@ -658,8 +668,15 @@ class _Abstract:
         if any(it.get("callouts") for it in p["items"]):      # an element with its parts named is the panel's subject
             gl = max(gl, min(slot * .5, 110 * K.k))
         if any(it.get("scene") for it in p["items"]):
-            # (a scene that is the panel's only drawing, with steps or placed members inside, is the figure)
-            gl = max(gl, max(min(slot * .86, (1e4 if n == 1 and (it["scene"].get("links") or any(
+            # (a scene that is the panel's only drawing, with steps or placed members inside, is the figure; so is
+            # one with only a key or a small mark beside it, and it takes the larger share of the row)
+            ns = sum(1 for it in p["items"] if it.get("scene"))
+            if ns < n:
+                slot = (w - 2 * K.pad) * 2.2 / (2.2 * ns + (n - ns))
+            lone = ns == 1 and all(it.get("scene") or it["glyph"] in ("gradient", "text", "")
+                                   or (G.find(it["glyph"]) or G.GLYPHS["protein"]).name in SMALL
+                                   for it in p["items"])
+            gl = max(gl, max(min(slot * .86, (1e4 if lone and (it["scene"].get("links") or any(
                 c.get("at") for c in it["scene"]["contents"])) else 300 if it["scene"].get("links") else 220) * K.k)
                              * _SCENE_RATIO[it["scene"]["frame"]] for it in p["items"] if it.get("scene")))
         return h + gl + labs * K.lab * 1.2 + subs * K.sub * 1.2 + 2 * K.pad + (K.sub * 2.4 if p.get("note") else 0)
@@ -766,9 +783,13 @@ class _Abstract:
             ag = (20 * K.k) if (chain or linked) else 4 * K.k          # room for an arrow between items
             slot = (w - ag * (n - 1)) / n
             # a scene beside single drawings is the panel's subject: it takes the larger share of the row
+            # (so does a complex of three or more named parts: its names need the width)
+            long_ = [len(it.get("assembly") or ()) >= 3 for it in its]
             wide = (not slots and not p.get("_slots") and (any(it.get("size") for it in its) or (
-                any(it.get("scene") for it in its) and not all(it.get("scene") for it in its))))
-            wts = [(2.2 if it.get("scene") else 1) * (it.get("size") or 1) if wide else 1 for it in its]
+                any(it.get("scene") for it in its) and not all(it.get("scene") for it in its))
+                or (any(long_) and not all(long_))))
+            wts = [(2.2 if it.get("scene") else 1.5 if lg else 1) * (it.get("size") or 1) if wide else 1
+                   for it, lg in zip(its, long_)]
             unit = (w - ag * (n - 1)) / (sum(wts) if wide else n)
             # a label beside a neighbour that has none (an arrow, a bare mark) may run over that neighbour's slot
             order = sorted(its, key=lambda q: at[q["id"]])
@@ -782,6 +803,7 @@ class _Abstract:
                     it["_lw"] = slot + (slot + ag) * (.9 if len(bare) == 2 else 0)
             lab_h = max(self._label_h(it, unit * wt) for it, wt in zip(its, wts))
             room = max(10 * K.k, h - lab_h)
+            self._tight(p, h - lab_h, its)
             self.glyph_max = cap(slot, room)
             need = max(self._gsize(it, unit * wt * .86, room * .92)[1] for it, wt in zip(its, wts)) / .92
             gh = min(room, need + 6 * K.k)
@@ -789,6 +811,8 @@ class _Abstract:
             xx = x
             for it, wt in zip(its, wts):
                 if wide:
+                    # (a small drawing beside the large one keeps its label under itself, not at the row's foot)
+                    it["_own"] = not it.get("scene") and wt < max(wts)
                     self._item(p, it, xx, y, unit * wt, gh, lab_h)
                     xx += unit * wt + ag
                     continue
@@ -799,6 +823,7 @@ class _Abstract:
             slot = (h - ag * (n - 1)) / n
             labs = {it["id"]: self._label_h(it, w) for it in its}
             lab_max = max(labs.values())
+            self._tight(p, slot - lab_max, its)
             self.glyph_max = cap(w, slot - lab_max)
             gh = max(8 * K.k, min(slot - lab_max, max(self._gsize(it, w * .86, (slot - lab_max) * .92)[1]
                                                        for it in its) / .92 + 6 * K.k))
@@ -811,6 +836,18 @@ class _Abstract:
             for a, b in zip(its, its[1:]):
                 if frozenset((a["id"], b["id"])) not in given:
                     self._arrow(a["id"], b["id"], {"type": "activates", "label": "", "id": f"{a['id']}-to-{b['id']}"})
+
+    def _tight(self, p, room, its):
+        """Type enlarged with size.scale can leave a drawing no room on a page of fixed size: the drawing is crushed
+        under its own label. The page says so (doc.tight), and render then draws at the largest scale that fits."""
+        K = self.K
+        drawn = [it for it in its if it.get("glyph") not in (None, "", "text") or it.get("scene")]
+        if not drawn:
+            return
+        floor = (3.4 if any(it.get("scene") for it in drawn) else
+                 1.3 if all((G.find(it["glyph"]) or G.GLYPHS["protein"]).name in SMALL for it in drawn) else 2.6)
+        if room < floor * K.lab:
+            self.doc.tight = f'panel "{p.get("title") or p["id"]}"'
 
     def _gsize(self, it, box_w, box_h):
         """A glyph's drawn size: fitted to its box, and capped by AREA (the square root of w x h), so a long fish and
@@ -882,6 +919,8 @@ class _Abstract:
             self._glyph_item(p, it, cx, cy, gw, gh_)
         self.items[it["id"]] = {"cx": cx, "cy": cy, "w": gw, "h": gh_, "panel": p["id"]}
         ty = y + gh + 1.5 * K.k
+        if it.pop("_own", False):
+            ty = min(ty, cy + gh_ / 2 + 4 * K.k)
         doc = self.doc
         # where zoom lines fan out under a row of labels, the labels keep clear of them
         halo = self.st.bg if (self.spec.get("arrangement") == "zoom" and self.st.card != "tint") else None
@@ -909,7 +948,11 @@ class _Abstract:
         ws = [max(measure(q["label"], size, True) + size * 1.1, h * .95) for q in parts]
         k = min(1.0, bw * .96 / sum(ws))
         ws = [w_ * k for w_ in ws]
-        size *= max(.8, k)
+        # one type size for the whole assembly: the largest at which every name stays inside its own part
+        fit = min((w_ - size * .45) / max(measure(q["label"], 1, True), .01) for q, w_ in zip(parts, ws))
+        if fit < K.lab * .6:             # names that could not be read: the page is too full for this scale
+            doc.tight = f'the assembly "{it["label"] or it["id"]}"'
+        size = max(K.lab * .6, min(size, fit))
         roles = ("accent_2", "highlight", "accent", "enzyme", "kinase", "tissue")
         line = st.fill == "none"
         x = cx - sum(ws) / 2
@@ -984,6 +1027,10 @@ class _Abstract:
                      f'stroke="{st.ink if st.card != "tint" or line else S.mix(st.muted, st.bg, .3)}" '
                      f'stroke-width="{f(K.line * .7)}"/>')
         body += doc.text(cx, cy, "\n".join(lines), size=K.lab, color=st.ink, eid=f"lbl-{it['id']}")
+        if it.get("step"):
+            body += self._step(cx - w / 2 - K.head * .9, cy, it["step"], K.head * .66)
+        if it.get("mark"):
+            body += self._mark(it["mark"], cx + w / 2 + 2 * K.k, cy - h / 2, 10 * K.k, it.get("mark_color"))
         doc.add("items", f'<g id="{esc(it["id"])}" class="sc-el sc-item sc-words" data-kind="item" '
                          f'data-label="{esc(txt)}">{body}</g>')
         doc.box(it["id"], cx - w / 2, cy - h / 2, w, h, kind="item", label=txt)
@@ -1588,6 +1635,12 @@ class _Abstract:
             on = (n - 1 - i) < hi          # the last ones highlighted, so a row reads "most, then these"
             colr = (S.mix(base, st.bg, .7) if faded else accent) if on else base
             out.append(G.draw(doc, g.name, x0 + c * cw_, y0 + r * ch_, g.w * s, g.h * s, color=colr, cls="sc-glyph"))
+        gw_, gh_ = cols * cw_, rows * ch_
+        if it.get("mark"):               # a group can be marked and numbered like a single drawing
+            out.append(self._mark(it["mark"], cx + gw_ / 2 + 1 * K.k, cy - gh_ / 2,
+                                  min(14 * K.k, max(9 * K.k, gh_ * .4)), it.get("mark_color")))
+        if it.get("step"):
+            out.append(self._step(cx - gw_ / 2 - 3 * K.k, cy - gh_ / 2 + 2 * K.k, it["step"], K.head * .66))
         doc.add("items", f'<g id="{esc(it["id"])}" class="sc-el sc-item sc-pictogram" data-kind="item" '
                          f'data-glyph="{g.name}" data-count="{n}" data-highlight="{hi}" '
                          f'data-label="{esc(it["label"])}">{"".join(out)}</g>')
@@ -1755,6 +1808,8 @@ class _Abstract:
         if l_.get("blocked"):
             s = 11 * K.k
             body += G.draw(doc, "blocked", mid[0], mid[1], s, s, color=st.color("inhibit"), cls="sc-mark")
+        if l_.get("step"):               # a numbered badge on the arrow (step 2 of the story happens here)
+            body += self._step(mid[0], mid[1], l_["step"], K.head * .6)
         if l_.get("hypothesis"):
             body += G.draw(doc, "question", mid[0], mid[1] - 8 * K.k, 8 * K.k, 8 * K.k, color=st.color("accent"),
                            cls="sc-mark")
@@ -1843,6 +1898,8 @@ class _Abstract:
             body = f'<path d="{d}" fill="{st.bg}" stroke="{S.darker(col, .35)}" stroke-width="{f(K.line * .8)}"/>'
         else:
             body = f'<path d="{d}" fill="{col}"/>'
+        if l_.get("step"):               # the badge sits on the arrow
+            body += self._step((seg[0] + seg[2]) / 2, (seg[1] + seg[3]) / 2, l_["step"], K.head * .62)
         lab = self.ctx.label(l_["id"], l_.get("label") or "")
         if lab:
             body += doc.text(lab_at[0], lab_at[1], lab, size=K.sub, color=st.muted,

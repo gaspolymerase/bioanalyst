@@ -495,23 +495,28 @@ def _cycle(ctx, spec, W, k):
     ib = min(40 * k, avail * .16)
     bold = "bold" if st.card != "plain" else None
     tw_max = min(110 * k, avail * .3)
-    blocks = []
-    for s in stages:
-        sizes = []
-        for g in s["glyphs"]:
-            gg = G.find(g) or G.GLYPHS["protein"]
-            box = ib if len(s["glyphs"]) == 1 else ib * .8
-            if gg.w > gg.h * 1.6:        # a long drawing (a strand, a fork) is sized by area, not by its length
-                box = min(box * math.sqrt(gg.w / gg.h), avail * .3)
-            sizes.append(fit_glyph(g, box))
-        gw = sum(w_ for w_, _ in sizes) + 5 * max(0, len(sizes) - 1)
-        gh = max([h_ for _, h_ in sizes] + [0])
-        tl = wrap(ctx.label(s["id"], s["title"]), tw_max, st.font_size, bool(bold)) if s["title"] else []
-        cl = wrap(s["caption"], tw_max, st.small_size) if s["caption"] else []
-        w = max([gw] + [measure(t, st.font_size, bool(bold)) for t in tl] + [measure(t, st.small_size) for t in cl])
-        h = gh + (3 if gh and (tl or cl) else 0) + len(tl) * st.font_size * 1.2 + len(cl) * st.small_size * 1.25
-        blocks.append({"s": s, "sizes": sizes, "gw": gw, "gh": gh, "tl": tl, "cl": cl,
-                       "w": max(w, 12), "h": max(h, 12)})
+
+    def build(q):
+        """The stages as blocks (drawing, title, caption), the drawings and the wrap width scaled by q."""
+        blocks = []
+        for s in stages:
+            sizes = []
+            for g in s["glyphs"]:
+                gg = G.find(g) or G.GLYPHS["protein"]
+                box = (ib if len(s["glyphs"]) == 1 else ib * .8) * q
+                if gg.w > gg.h * 1.6:        # a long drawing (a strand, a fork) is sized by area, not by its length
+                    box = min(box * math.sqrt(gg.w / gg.h), avail * .3)
+                sizes.append(fit_glyph(g, box))
+            gw = sum(w_ for w_, _ in sizes) + 5 * max(0, len(sizes) - 1)
+            gh = max([h_ for _, h_ in sizes] + [0])
+            tl = wrap(ctx.label(s["id"], s["title"]), tw_max * q, st.font_size, bool(bold)) if s["title"] else []
+            cl = wrap(s["caption"], tw_max * q, st.small_size) if s["caption"] else []
+            w = max([gw] + [measure(t, st.font_size, bool(bold)) for t in tl] + [measure(t, st.small_size) for t in cl])
+            h = gh + (3 if gh and (tl or cl) else 0) + len(tl) * st.font_size * 1.2 + len(cl) * st.small_size * 1.25
+            blocks.append({"s": s, "sizes": sizes, "gw": gw, "gh": gh, "tl": tl, "cl": cl,
+                           "w": max(w, 12), "h": max(h, 12)})
+        return blocks
+    blocks = build(1.0)
     labs = {}
     for l_ in links:
         lab = ctx.label(l_["id"], l_["label"])
@@ -521,18 +526,11 @@ def _cycle(ctx, spec, W, k):
     rx = max(40 * k, min(avail / 2 - side, 150 * k))
     ry = rx * (.74 if n > 2 else .5)
     c_lines = []
-    if spec.get("center") and not ctx.hidden("center"):
-        # the words in the middle get the room between the stages: a ring tall enough, lines no wider than its hole
-        inner = max(50 * k, 2 * rx - max(b["w"] for b in blocks) - 14)
-        c_lines = wrap(ctx.label("center", spec["center"]), min(rx * 1.25, inner), st.font_size)
-        if n > 2:
-            ry = max(ry, max(b["h"] for b in blocks) / 2 + len(c_lines) * st.font_size * .62 + 10)
+    c_txt = ctx.label("center", spec["center"]) if spec.get("center") and not ctx.hidden("center") else ""
+    ang = [-math.pi / 2 + 2 * math.pi * i / n for i in range(n)]
 
     def at(t):
         return rx * math.cos(t), ry * math.sin(t)
-    ang = [-math.pi / 2 + 2 * math.pi * i / n for i in range(n)]
-    for b, t in zip(blocks, ang):
-        b["x"], b["y"] = at(t)
 
     def clear(i, t, step):
         """Walk along the ring from stage i until the point is outside its block."""
@@ -543,6 +541,59 @@ def _cycle(ctx, spec, W, k):
                 return t
             t += step
         return t
+
+    def centre_fit():
+        """The words in the middle on as few lines as stand clear of every stage; None when no wrap does."""
+        if not c_txt:
+            return []
+        inner = max(50 * k, 2 * rx - max(b["w"] for b in blocks) - 14)
+        longest = max(measure(w_, st.font_size) for w_ in c_txt.split())
+        for cw in sorted({rx * 1.6, rx * 1.25, inner, rx * .9, max(longest + 2, rx * .6)}, reverse=True):
+            ls = wrap(c_txt, max(cw, longest + 2), st.font_size)
+            hw = max(measure(t, st.font_size) for t in ls) / 2 + 4
+            hh = len(ls) * st.font_size * 1.25 / 2 + 3
+            if all(abs(b["x"]) - b["w"] / 2 >= hw or abs(b["y"]) - b["h"] / 2 >= hh for b in blocks):
+                return ls
+        return None
+
+    def ring_ok():
+        """Neighbours stand apart with room for an arrow between them."""
+        for i in range(n if n > 2 else 1):
+            j = (i + 1) % n
+            a_, b_ = blocks[i], blocks[j]
+            if (abs(a_["x"] - b_["x"]) < (a_["w"] + b_["w"]) / 2 + 4
+                    and abs(a_["y"] - b_["y"]) < (a_["h"] + b_["h"]) / 2 + 4):
+                return False
+            t0 = clear(i, ang[i], math.radians(1.5))
+            t1 = clear(j, ang[j] if ang[j] > ang[i] else ang[j] + 2 * math.pi, -math.radians(1.5))
+            if t1 <= t0 or math.dist(at(t0), at(t1)) < 15:
+                return False
+        return True
+    # the ring is as tall as its stages, its arrows and the words in the middle need: a narrow column (or large
+    # type) makes it taller; and where two neighbours at one height still meet, the drawings are made smaller
+    ry0 = ry
+    for q in (1.0, .86, .74, .64, .55):
+        if q < 1:
+            blocks[:] = build(q)
+        ry = ry0
+        for _ in range(26):
+            for b, t in zip(blocks, ang):
+                b["x"], b["y"] = at(t)
+            c_lines = centre_fit()
+            done = c_lines is not None and ring_ok()
+            if done or ry > rx * 1.9:
+                break
+            ry *= 1.06
+        if done:
+            break
+    else:                                # nothing fits: the plain ring (render steps an enlarged scale down)
+        doc.tight = "the cycle"
+        ry = ry0
+        for b, t in zip(blocks, ang):
+            b["x"], b["y"] = at(t)
+        c_lines = centre_fit()
+    if c_lines is None:
+        c_lines = wrap(c_txt, max(50 * k, rx * 1.25), st.font_size)
     out_links, rects = [], []
     for l_ in links:
         i, j = sid[l_["from"]], sid[l_["to"]]

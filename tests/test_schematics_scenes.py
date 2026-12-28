@@ -437,3 +437,67 @@ def test_an_item_takes_a_size_a_grid_can_be_unframed_and_words_stay_whole():
     w = S.measure("chromatography", 8)
     assert S._pieces("chromatography", w * .85, 8, False) == ["chromatography"]
     assert len(S._pieces("chromatography", w * .5, 8, False)) > 1
+
+
+def test_enlarged_type_never_rearranges_or_crushes_a_figure():
+    from benchanalyst.schematics.render import render
+
+    def compare(scale):
+        side = [{"glyph": "gene", "label": ""}, {"glyph": "protein", "label": "Reporter", "sub": "autoregulated"},
+                {"glyph": "virus", "label": ""}]
+        return render({"kind": "abstract", "style": "cell", "arrangement": "compare",
+                       "size": {"preset": "abstract", "scale": scale},
+                       "panels": [{"id": "a", "title": "Closed loop", "items": [dict(i, id=f"a{n}") for n, i in
+                                                                               enumerate(side)]},
+                                  {"id": "b", "title": "Open loop", "items": [dict(i, id=f"b{n}") for n, i in
+                                                                             enumerate(side)]}],
+                       "compare": [{"label": "Reporter", "values": [1, 3]}, {"label": "Virus", "values": [3, 1]}]})
+
+    def column(r):                         # the three items of a side stand one above the other
+        b = r["boxes"]
+        return abs(b["a0"]["x"] + b["a0"]["w"] / 2 - b["a2"]["x"] - b["a2"]["w"] / 2) < 3
+    small, large, huge = compare(1.0), compare(1.2), compare(1.8)
+    assert column(small) and column(large) and column(huge)
+    # a scale the page cannot hold is stepped down to one it can, and the result says so
+    assert huge["spec"]["size"]["scale"] < 1.8
+    assert any(n.startswith("size.scale 1.8") for n in huge["notes"])
+    assert not small["notes"]
+    b = huge["boxes"]                      # the drawings are not crushed under their labels
+    assert b["a1"]["h"] > 8
+
+    # a cycle in a narrow column grows taller (and its drawings smaller) until every arrow has room
+    cyc = {"kind": "concept", "arrangement": "cycle", "style": "nature", "size": {"preset": "single", "scale": 1.25},
+           "center": "A clock that keeps time through a feedback loop",
+           "stages": [{"id": f"s{i}", "title": t, "glyph": "gene"} for i, t in enumerate(
+               ["Transcription", "Translation", "Complex forms", "Enters the nucleus", "Represses its gene"])],
+           "links": [{"from": f"s{i}", "to": f"s{(i + 1) % 5}", "label": "step"} for i in range(5)]}
+    r = render(cyc)
+    assert not r["problems"], r["problems"]
+    bx = [r["boxes"][f"s{i}"] for i in range(5)]
+    for i, a in enumerate(bx):
+        for c in bx[i + 1:]:
+            assert (a["x"] + a["w"] <= c["x"] or c["x"] + c["w"] <= a["x"]
+                    or a["y"] + a["h"] <= c["y"] or c["y"] + c["h"] <= a["y"])
+    assert not [c for c in r["checks"] if c["id"] == "overlap" and c["level"] != "ok"]
+
+
+def test_badges_on_links_and_groups_and_a_map_shared_by_the_panels():
+    from benchanalyst.schematics.render import render
+    r = render({"kind": "abstract", "style": "science", "arrangement": "flow", "legend": False,
+                "panel_style": "none",
+                "panels": [{"id": "wt", "title": "Virus", "items": [
+                    {"id": "grp", "glyph": "zebrafish", "count": 6, "label": "Clutch", "mark": "up", "step": 1},
+                    {"id": "txt", "glyph": "text", "label": "Scored at 5 dpf", "step": 2}]},
+                    {"id": "vlp", "title": "Particle", "items": [{"id": "p", "glyph": "virus", "label": ""}]}],
+                "links": [{"from": "wt", "to": "vlp", "step": 3}, {"from": "grp", "to": "txt", "step": "a"}],
+                "under": {"tracks": [{"type": "genome", "length": 3000, "domains": [
+                    {"start": 100, "end": 2000, "label": "ORF1"}, {"start": 2100, "end": 2900, "label": "S"}]}]}})
+    assert not r["problems"], r["problems"]
+    svg = r["svg"]
+    for n in ("1", "2", "3", "a"):
+        assert f'data-step="{n}"' in svg
+    assert 'id="under-model"' in svg and ">ORF1<" in svg
+    u = [b for k, b in r["boxes"].items() if k.startswith("under--")]
+    assert u and min(b["y"] for b in u) > max(r["boxes"]["wt"]["y"] + r["boxes"]["wt"]["h"] - 1,
+                                              r["boxes"]["vlp"]["y"] + r["boxes"]["vlp"]["h"] - 1)
+    assert max(b["x"] + b["w"] for b in u) - min(b["x"] for b in u) > r["w_pt"] * .6     # across both panels

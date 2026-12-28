@@ -28,7 +28,7 @@ def _scale(spec):
         return 1.0
 
 
-def render(spec, style=None, *, check=True):
+def render(spec, style=None, *, check=True, _asked=None):
     clean, notes = normalize(spec)
     st = S.get(style or clean.get("style"))
     w_mm, h_mm = _width_mm(clean)
@@ -77,6 +77,16 @@ def render(spec, style=None, *, check=True):
     res = {"svg": svg, "spec": clean, "notes": notes, "problems": problems, "boxes": doc.boxes,
            "w_mm": round(w_mm, 2), "h_mm": round(out_h_mm, 2), "style": st.key, "w_pt": round(W, 2),
            "h_pt": round(doc.h, 2)}
+    tight = getattr(doc, "tight", None)
+    if tight and k > 1.001:              # enlarged type that leaves a drawing no room: the largest scale that fits
+        k2 = max(1.0, round(k * .94, 2))
+        res = render({**clean, "size": {**(clean.get("size") or {}), "scale": k2}}, style, check=check,
+                     _asked=_asked or k)
+        if not _asked:
+            res["notes"] = notes + [f"size.scale {round(k, 2)} leaves no room for the drawings in {tight}: drawn at "
+                                    f"{(res['spec'].get('size') or {}).get('scale', 1)} (a larger page, shorter "
+                                    f"labels or fewer items in the panel make room for larger type)"]
+        return res
     if check:
         from . import lint
         res["checks"] = lint.check(doc, clean, w_mm, out_h_mm)

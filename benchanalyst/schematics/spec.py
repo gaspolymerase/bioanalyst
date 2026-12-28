@@ -1638,6 +1638,13 @@ class _Norm:
         known_i = {it["id"] for p_ in out["panels"] for it in p_["items"]}
         if strip and out["panels"]:
             out["strip"] = out["panels"].pop(0)
+        for k_ in ("under", "sequence", "map"):      # one map across the full width under all the panels
+            u_ = raw.get(k_)
+            if isinstance(u_, dict) and "under" not in out:
+                kind_ = u_.get("kind") or ("sequence" if k_ != "under" or u_.get("tracks") else _kind_of(u_))
+                if kind_ in ("model", "sequence", "experiment", "concept"):
+                    out["under"] = {"id": ids.take("under", "under"), "title": "", "items": [], "color": None,
+                                    "arrows": "none", "note": "", "step": None, "model": dict(u_, kind=kind_)}
         known_p = {p_["id"] for p_ in out["panels"]}
 
         def find(x):
@@ -1664,6 +1671,9 @@ class _Norm:
                           "style": "hollow" if str(l_.get("style") or "").lower() in ("hollow", "outline", "open")
                           else None,
                           "hypothesis": bool(l_.get("hypothesis") or l_.get("proposed") or l_.get("dashed"))})
+            if l_.get("step") is not None or l_.get("number") is not None:     # a numbered badge on the arrow
+                n_ = l_.get("step") if l_.get("step") is not None else l_.get("number")
+                links[-1]["step"] = str(int(n_) if isinstance(n_, float) and n_ == int(n_) else n_).strip()[:3]
         out["links"] = links
         if grid_rows is not None:
             out["grid_rows"] = grid_rows
@@ -2695,12 +2705,14 @@ item i of a column sits in row i; an item may be null (empty), {"text": "+++"} /
 no drawing) or {"meter": low|medium|high|0-1, "scale"? ["Low", "High"]} (a slider on a scale); a row may be
 {label, color} for a soft wash behind it); left out, it is chosen from the content. "panel_style"?
 tint|outline|cards|rules|none (none: nothing drawn round the panels or the grid: objects set free on the page).
-"links"? [{from, to, label?, blocked?, hypothesis?}] between two items (thin arrows) or two panels (block arrows);
+"links"? [{from, to, label?, blocked?, hypothesis?, step? (a numbered badge on the arrow)}] between two items
+(thin arrows) or two panels (block arrows);
 "compare"? [{label (the measure), values: [left, right], colors? [left, right]}]: each value up|down|x|check,
 text such as "+++", or a number (numbers are drawn as bars to one scale);
 "zoom"? {from: item id, to: panel id}; "timeline"? {start, end, label}; "legend"? true or [{glyph, label}];
 "strip"? {title, items, arrows} (one more panel across the full width above the others: the mechanism
-over the conditions it explains);
+over the conditions it explains); "under"? {tracks: [...]} (one map, as in kind sequence, across the full width
+under all the panels: the genome two particles share);
 "tracks"? [{label, color, from? (panel), to? (panel; left out: runs on, with an arrowhead), branch? (another
 track's label: it splits off that track at "from"; "rise_to"? a later panel: it reaches its own lane only
 there, a shallow slope), note? (words under the line)}] with arrangement timeline:
