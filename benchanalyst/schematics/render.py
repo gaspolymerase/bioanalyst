@@ -35,6 +35,8 @@ def render(spec, style=None, *, check=True):
             from .layouts import experiment as L
         elif kind == "sequence":
             from .layouts import sequence as L
+        elif kind == "abstract":
+            from .layouts import abstract as L
         else:
             from .layouts import concept as L
         L.layout(doc, clean, W)

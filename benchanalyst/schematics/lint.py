@@ -66,7 +66,15 @@ def check(doc, spec, w_mm, h_mm):
     st = doc.style
     out = []
     sizes = [t[5] for t in doc.texts]
-    if sizes:
+    if sizes and spec.get("kind") == "abstract":
+        # a graphical abstract is read on a screen at a few centimetres: Cell's are set far larger than a figure
+        # (labels about a fortieth of the width, headers a thirtieth: 8-14 pt on the 140 mm square)
+        lo, hi = min(sizes), max(sizes)
+        k = w_mm / 140
+        out.append({"id": "text_size", "level": "fail" if lo < 5 * k else ("warn" if lo < 6.5 * k else "ok"),
+                    "text": f"Text {lo:.1f}-{hi:.1f} pt on a {w_mm:g} mm abstract (Cell's run about 8-14 pt; "
+                            f"under 6.5 pt is hard to read at abstract size)"})
+    elif sizes:
         lo, hi = min(sizes), max(sizes)
         out.append({"id": "text_size", "level": "fail" if lo < MIN_PT else ("warn" if hi > MAX_PT + 3 else "ok"),
                     "text": f"Text {lo:g}-{hi:g} pt at print size (journals ask for 5-7 pt; 5 pt at least)"})
@@ -108,6 +116,14 @@ def check(doc, spec, w_mm, h_mm):
         n = len(spec.get("stages", []))
         if n > 7:
             out.append({"id": "density", "level": "warn", "text": f"{n} stages: a concept reads best with 3-6"})
+    if spec["kind"] == "abstract":
+        sq = abs(h_mm - w_mm) / w_mm
+        out.append({"id": "square", "level": "ok" if sq < .03 or (spec.get("size") or {}).get("h_mm") else "warn",
+                    "text": "Square, as Cell's graphical abstracts are" if sq < .03 else
+                    f"{w_mm:.0f} x {h_mm:.0f} mm: the content does not fit the square; drop items or shorten labels"})
+        n = len(spec.get("panels", []))
+        if n > (9 if spec.get("arrangement") == "hub" else 5):
+            out.append({"id": "density", "level": "warn", "text": f"{n} panels: a graphical abstract reads best with 2-4"})
     return out
 
 

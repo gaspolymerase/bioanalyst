@@ -1,0 +1,1108 @@
+"""Graphical abstracts: the square first-page working model of a Cell paper, drawn as panels on a square page.
+
+Drawn as Cell's graphical abstracts draw it (docs/SCHEMATICS-DESIGN-STUDY.md, the graphical-abstract section,
+measured on Cell papers open in PMC): a square; about half of it left white, the rest pale tinted panels; two to four
+saturated accents, used sparingly (red against blue most often); text far larger than in a figure (labels about a
+fortieth of the width, headers a thirtieth); one of a few arrangements:
+
+    bands      conditions stacked as full-width bands, a bold title top left, each a chain left to right
+               (Cell PMC8525514, PMC8733787)
+    compare    two conditions side by side under coloured header bars, a table of outcomes under them with the
+               measure in the middle and an up / down / cross / +++ at each side (PMC8825346, PMC8808747, PMC8786603)
+    flow       panels read in order with broad block arrows between them (PMC8784649, PMC8603072, PMC8809250)
+    zoom       a context (organism, organ) on top and an enlarged detail below, joined by a callout from the part
+               it enlarges (PMC8896887, PMC8808699)
+    timeline   stages over a long arrow that darkens toward the end, its start and end named under it
+               (PMC8786632, PMC8808699)
+    hub        one subject in the middle and what was measured round it in round tinted badges (PMC8786632)
+
+and, in any of them: a headline banner across the top (PMC8809250, PMC8896887), numbered steps in red circles
+(PMC8598942), a blocked step crossed by a red no-entry sign (PMC8525514), counts drawn as rows of pictograms with the
+affected ones in colour (PMC8733787, PMC8810349), a key in a rounded strip at the bottom (PMC8639396, PMC8769922) and
+the take-home message in a band (PMC8825346).
+
+    panels   [{id, title, color, items: [{id, glyph, label, sub, count, highlight, mark, step, color}], arrows,
+               model, note, step}]
+    links    [{from, to, type, label, blocked, hypothesis}] between items (thin arrows) or panels (block arrows)
+    compare  [{label, values: [left, right]}]          timeline {start, end, label}
+    zoom     {from: item, to: panel}                    legend   true | [{glyph, label}]
+    headline the banner                                 takeaway the message band
+"""
+
+import math
+import re
+
+from .. import glyphs as G
+from .. import styles as S
+from ..spec import RELATIONS
+from ..svg import Doc, esc, f, measure, wrap
+from .common import Ctx, poly_path
+
+PANEL_ROLES = ("accent_2", "accent", "cell_3", "highlight", "kinase", "tissue")
+MARKS = {"up": ("up", "enzyme"), "down": ("down", "inhibit"), "up2": ("up", "enzyme"), "down2": ("down", "inhibit"),
+         "x": ("knockout", "inhibit"),
+         "check": ("check", "enzyme"), "block": ("blocked", "inhibit"), "?": ("question", "accent")}
+SMALL = {"ligand", "ion", "cytokine", "small_molecule", "drug", "peptide", "phospho", "ubiquitin", "acetyl", "methyl",
+         "glyco", "vesicle", "exosome", "lipid", "up", "down", "check", "knockout", "question", "blocked"}
+
+
+class _K:
+    """The page's type and spacing, scaled to its width (140 mm, Cell's square, is k = 1)."""
+
+    def __init__(self, st, W):
+        k = W / 397.0
+        self.k = k
+        self.m = 10 * k                               # page margin
+        self.gap = 9 * k                              # between panels
+        self.pad = 7 * k                              # inside a panel
+        self.head = max(st.title_size, 10.5) * k      # panel titles and header bars
+        self.lab = max(st.font_size, 8.5) * k         # item labels
+        self.sub = max(st.small_size, 7.2) * k        # sub-labels, link labels, the key
+        self.big = max(st.title_size, 12.5) * k       # the headline
+        self.line = max(st.line, 1.0) * k
+        self.r = max(st.radius, 4) * k
+
+
+def layout(doc, spec, W):
+    ctx = Ctx(doc, spec)
+    st = doc.style
+    K = _K(st, W)
+    size = spec.get("size") or {}
+    H = float(size.get("h_mm") or 0) * 72 / 25.4 or (W if (size.get("preset") in (None, "abstract")) else W * .75)
+    doc.flat = True if st.fill == "gradient" and st.key not in ("soft3d", "cell", "dark") else doc.flat
+    panels = [p for p in spec["panels"] if not ctx.hidden(p["id"])]
+    for i, p in enumerate(panels):
+        p["_role"] = PANEL_ROLES[i % len(PANEL_ROLES)]
+        p["items"] = [it for it in p["items"] if not ctx.hidden(it["id"])]
+    A = _Abstract(ctx, K, spec, panels, W, H)
+    A.draw()
+    doc.h = max(H, A.bottom + K.m)
+
+
+class _Abstract:
+    def __init__(self, ctx, K, spec, panels, W, H):
+        self.ctx, self.K, self.spec, self.panels, self.W, self.H = ctx, K, spec, panels, W, H
+        self.doc, self.st = ctx.doc, ctx.st
+        self.items = {}               # item id -> {cx, cy, w, h, panel}
+        self.rects = {}               # panel id -> (x, y, w, h)
+        self.bottom = H
+        self.glyph_max = 60 * K.k
+
+    # ------------------------------------------------------------------ colours
+    def pcol(self, p):
+        return self.ctx.color(p["id"], p.get("color"), p["_role"])
+
+    def tint(self, col, t=.87):
+        """A pale panel colour: the role colour, a little greyed, mixed toward the page until it is as light as
+        Cell's panel tints (measured: #E8ECF7, #F2DFDC, #EFF3E3, #EEF0CD, #E7D1E2), however light or dark the
+        colour started."""
+        st = self.st
+        if st.fill == "none":
+            return st.bg
+        base = S.mix(col, "#9A9A9A", .15)
+        target = .80 + (t - .87) * 1.2
+        if st.key == "dark":
+            return S.mix(base, st.bg, .78)
+        lo, hi = 0.0, 1.0
+        for _ in range(18):
+            mid = (lo + hi) / 2
+            if S.luminance(S.mix(base, st.bg, mid)) < target:
+                lo = mid
+            else:
+                hi = mid
+        out = S.mix(base, st.bg, hi)
+        for _ in range(8):                 # no more colour than Cell's tints carry (channel spread <= 30 of 255)
+            r, g, b = S.rgb(out)
+            if max(r, g, b) - min(r, g, b) <= 30:
+                break
+            out = S.mix(out, st.bg, .25)
+        return out
+
+    def edge(self, col):
+        st = self.st
+        if st.fill == "none":
+            return st.ink
+        return S.mix(S.darker(self.tint(col), .28), self.tint(col), .2)
+
+    def deep(self, col):
+        """A colour dark enough for text on white and on its own tint."""
+        st = self.st
+        if st.fill == "none":
+            return st.ink
+        c = S.darker(col, .25)
+        for _ in range(6):
+            if S.contrast(c, self.tint(col)) >= 4.5:
+                break
+            c = S.darker(c, .2)
+        return c
+
+    # ------------------------------------------------------------------ the page
+    def draw(self):
+        K, spec = self.K, self.spec
+        for key in ("callout", "panels", "timeline", "table", "links", "items", "headline", "takeaway", "legend"):
+            self.doc.layer(key)
+        x0, x1 = K.m, self.W - K.m
+        y0, y1 = K.m, self.H - K.m
+        if spec.get("headline") and not self.ctx.hidden("headline"):
+            y0 = self._headline(x0, x1, y0) + K.gap
+        # the bottom strips, measured first, drawn last
+        tail = []
+        if spec.get("takeaway") and not self.ctx.hidden("takeaway"):
+            tail.append(("takeaway", self._takeaway_h(x1 - x0)))
+        legend = self._legend_items()
+        if legend and not self.ctx.hidden("legend"):
+            tail.append(("legend", self._legend_h(legend, x1 - x0)))
+        yb = y1 - sum(h for _, h in tail) - K.gap * len(tail)
+        arr = spec.get("arrangement") or "flow"
+        if not self.panels:
+            yb = y0
+        else:
+            getattr(self, "_" + arr, self._flow)(x0, y0, x1, yb)
+            if (spec.get("panel_style") or "tint") == "rules":
+                self._rules()
+        y = yb + K.gap
+        for name, h in tail:
+            if name == "takeaway":
+                self._takeaway(x0, x1, y, h)
+            else:
+                self._legend(legend, x0, x1, y, h)
+            y += h + K.gap
+        self.bottom = y - K.gap
+
+    def _headline(self, x0, x1, y):
+        K, st = self.K, self.st
+        txt = self.ctx.label("headline", self.spec["headline"])
+        col = self.ctx.color("headline", self.spec.get("headline_color"), "accent_2")
+        if self.spec.get("headline_chain") and "label" not in self.ctx.o("headline"):
+            return self._headline_chain(x0, x1, y)
+        lines = _balanced(txt, x1 - x0 - 4 * K.pad, K.big, True)
+        if self.spec.get("headline_style") != "banner":     # a bold line of text, the commoner way in Cell
+            h = len(lines) * K.big * 1.22
+            body = self.doc.text((x0 + x1) / 2, y + h / 2, "\n".join(lines), size=K.big, weight="bold",
+                                 color=st.ink, eid="headline-text", lh=1.22)
+            self.doc.add("headline", f'<g id="headline" class="sc-el sc-headline" data-kind="headline" '
+                                     f'data-label="{esc(txt)}">{body}</g>')
+            self.doc.box("headline", x0, y, x1 - x0, h, kind="headline", label=txt)
+            return y + h
+        h = len(lines) * K.big * 1.22 + 2 * K.pad * .8
+        fill = self.tint(col, .8)
+        edge = S.mix(col, st.bg, .35) if st.fill != "none" else st.ink
+        body = (f'<rect x="{f(x0)}" y="{f(y)}" width="{f(x1 - x0)}" height="{f(h)}" rx="{f(K.r * .6)}" fill="{fill}" '
+                f'stroke="{edge}" stroke-width="{f(K.line * .8)}"/>'
+                + self.doc.text((x0 + x1) / 2, y + h / 2, "\n".join(lines), size=K.big, weight="bold",
+                                color=self.deep(col) if st.fill != "none" else st.ink, eid="headline-text", lh=1.22))
+        self.doc.add("headline", f'<g id="headline" class="sc-el sc-headline" data-kind="headline" '
+                                 f'data-label="{esc(txt)}">{body}</g>')
+        self.doc.box("headline", x0, y, x1 - x0, h, kind="headline", label=txt)
+        return y + h
+
+    def _headline_chain(self, x0, x1, y):
+        """The headline as a causal chain across the top: terms in bold, an up or down mark before a term that
+        changes, thin arrows between them (Cell PMC9596383). The type shrinks, then terms wrap, to fit one row."""
+        K, st, doc = self.K, self.st, self.doc
+        terms = self.spec["headline_chain"]
+        n = len(terms)
+        avail = x1 - x0 - 2 * K.pad
+        best = None
+        for size in [K.big * t for t in (1, .92, .84, .76, .7)] + [max(K.lab, K.big * .62)]:
+            aw = max(10 * K.k, size * 1.5)                      # an arrow and its gaps
+            mw = [_mark_w(t["mark"], size * 1.05) + size * .22 if t["mark"] else 0 for t in terms]
+            room = avail - aw * (n - 1) - sum(mw)
+            one = [measure(t["text"], size, True) for t in terms]
+            if sum(one) <= room:
+                best = (size, aw, mw, [[t["text"]] for t in terms], one)
+                break
+            # wrap the longest terms first: give each its share of the room, by length
+            share = [room * o / sum(one) for o in one]
+            wr = [wrap(t["text"], max(sh, size * 3), size, True) for t, sh in zip(terms, share)]
+            ws = [max(measure(ln, size, True) for ln in w_) for w_ in wr]
+            if max(len(w_) for w_ in wr) <= 2 and sum(ws) <= room:
+                best = (size, aw, mw, wr, ws)
+                break
+        if best is None:
+            best = (size, aw, mw, wr, ws)
+        size, aw, mw, lines, ws = best
+        nl = max(len(l_) for l_ in lines)
+        h = nl * size * 1.2
+        cy = y + h / 2
+        tot = sum(ws) + sum(mw) + aw * (n - 1)
+        x = (x0 + x1) / 2 - tot / 2
+        col = st.ink
+        body = ""
+        for i, t in enumerate(terms):
+            if t["mark"]:
+                body += _mark_svg(doc, t["mark"], x, cy, size * 1.05, col, anchor="start")
+                x += mw[i]
+            body += doc.text(x + ws[i] / 2, cy, "\n".join(lines[i]), size=size, weight="bold", color=col,
+                             eid=f"headline-term-{i + 1}", lh=1.2)
+            x += ws[i]
+            if i < n - 1:
+                a, b = x + aw * .2, x + aw * .8
+                body += (f'<path d="M{f(a)},{f(cy)} L{f(b)},{f(cy)}" {doc.line_paint(col, K.line * 1.3)} '
+                         f'marker-end="{doc.marker("arrow", col)}"/>')
+                x += aw
+        txt = self.spec["headline"]
+        doc.add("headline", f'<g id="headline" class="sc-el sc-headline sc-headline-chain" data-kind="headline" '
+                            f'data-label="{esc(txt)}">{body}</g>')
+        doc.box("headline", x0, y, x1 - x0, h, kind="headline", label=txt)
+        return y + h
+
+    # ------------------------------------------------------------------ arrangements
+    def _bands(self, x0, y0, x1, y1):
+        n = len(self.panels)
+        K = self.K
+        need = [self._row_need(p, x1 - x0) for p in self.panels]
+        free = (y1 - y0) - K.gap * (n - 1)
+        hs = _share(need, free)
+        y = y0
+        for p, h in zip(self.panels, hs):
+            self._panel(p, x0, y, x1 - x0, h, orient="row", header="inline")
+            y += h + K.gap
+        self._links()
+
+    def _compare(self, x0, y0, x1, y1):
+        K = self.K
+        rows = [r for r in self.spec.get("compare") or [] if r.get("label")]
+        n = len(self.panels)
+        table_h = 0
+        if rows:
+            rh = K.lab * 2.3
+            table_h = rh * len(rows) + K.pad
+        cw = (x1 - x0 - K.gap * (n - 1)) / n
+        ph = (y1 - y0) - (table_h + K.gap if rows else 0)
+        most = max(len(p["items"]) for p in self.panels)
+        ref = max(self.panels, key=lambda p: len(p["items"]))
+        for p in self.panels:            # an item sits in the row of the same element on the fullest side
+            if p is ref:
+                continue
+            free = list(range(most))
+            slots_ = {}
+            for it in p["items"]:
+                j = next((i for i, r in enumerate(ref["items"]) if i in free and (r["glyph"] == it["glyph"]
+                          or r["label"].lower() == it["label"].lower())), None)
+                if j is not None:
+                    slots_[it["id"]] = j
+                    free.remove(j)
+            for it in p["items"]:
+                if it["id"] not in slots_:
+                    slots_[it["id"]] = free.pop(0)
+            p["_slots"] = slots_
+        orient = "column" if most > 1 and ph / most > cw * .42 else "row"
+        for i, p in enumerate(self.panels):     # one slot count for every side, so the rows line up across
+            self._panel(p, x0 + i * (cw + K.gap), y0, cw, ph, orient=orient, header="bar", slots=most)
+        # the centre column: up / down / equal between two panels' items in the same row
+        if rows:
+            self._table(rows, x0, y0 + ph + K.gap, x1, y1)
+        self._links()
+
+    def _flow(self, x0, y0, x1, y1):
+        K = self.K
+        n = len(self.panels)
+        cols = n if n <= 3 else 2 if n == 4 else 3
+        nrows = math.ceil(n / cols)
+        arrow = 16 * K.k                          # the gap a block arrow sits in
+        gw, gh = arrow if n > 1 else K.gap, arrow if nrows > 1 else K.gap
+        cw = (x1 - x0 - gw * (cols - 1)) / cols
+        rows_items = [self.panels[r * cols:(r + 1) * cols] for r in range(nrows)]
+        need = [max(self._row_need(p, cw) for p in row) for row in rows_items]
+        hs = _share(need, (y1 - y0) - gh * (nrows - 1))
+        y = y0
+        for r, row in enumerate(rows_items):
+            for c, p in enumerate(row):
+                cc = c if r % 2 == 0 else cols - 1 - c          # a snake: the next panel always beside the last
+                if len(row) < cols and r % 2 == 1:
+                    cc = cols - 1 - c
+                x = x0 + cc * (cw + gw)
+                self._panel(p, x, y, cw, hs[r], orient="row", header="inline" if n > 1 else "inline")
+            y += hs[r] + gh
+        self._links()
+
+    def _zoom(self, x0, y0, x1, y1):
+        K = self.K
+        z = self.spec.get("zoom") or {}
+        ctxp = self.panels[0]
+        rest = self.panels[1:]
+        target = next((p for p in rest if p["id"] == z.get("to")), rest[0] if rest else None)
+        top_h = max(self._row_need(ctxp, x1 - x0), (y1 - y0) * .34)
+        top_h = min(top_h, (y1 - y0) * .45)
+        self._panel(ctxp, x0, y0, x1 - x0, top_h, orient="row", header="inline", plain=True)
+        yb = y0 + top_h + 22 * K.k
+        others = [p for p in rest if p is not target]
+        if target:
+            tw = (x1 - x0) if not others else (x1 - x0 - K.gap) * .64
+            self._panel(target, x0, yb, tw, y1 - yb, orient="row", header="tab")
+            if others:
+                ox = x0 + tw + K.gap
+                oh = (y1 - yb - K.gap * (len(others) - 1)) / len(others)
+                for i, p in enumerate(others):
+                    self._panel(p, ox, yb + i * (oh + K.gap), x1 - ox, oh, orient="column", header="tab")
+            src = z.get("from")
+            if src not in self.items:        # left out: the middle item of the context
+                src = ctxp["items"][len(ctxp["items"]) // 2]["id"] if ctxp["items"] else None
+            if src:
+                self._callout(self.items[src], self.rects[target["id"]], target)
+        self._links()
+
+    def _timeline(self, x0, y0, x1, y1):
+        K = self.K
+        tl = self.spec.get("timeline") or {}
+        bar_h = 15 * K.k
+        lab_h = K.sub * 1.6 if (tl.get("start") or tl.get("end")) else 0
+        yb = y1 - bar_h - lab_h
+        n = len(self.panels)
+        cw = (x1 - x0 - K.gap * (n - 1)) / n
+        ph = yb - y0 - 12 * K.k
+        for i, p in enumerate(self.panels):
+            orient = "column" if len(p["items"]) > 1 and ph / len(p["items"]) > cw * .5 else "row"
+            self._panel(p, x0 + i * (cw + K.gap), y0, cw, ph, orient=orient, header="inline")
+        self._bar(tl, x0, x1, yb, bar_h, [(x0 + i * (cw + K.gap) + cw / 2) for i in range(n)], y0 + ph)
+        self._links()
+
+    def _hub(self, x0, y0, x1, y1):
+        K, st = self.K, self.st
+        core = self.panels[0]
+        sats = [it for p in self.panels[1:] for it in p["items"][:1]] if len(self.panels) > 1 else core["items"][1:]
+        centre = core["items"][0] if core["items"] else None
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        R = min(x1 - x0, y1 - y0) / 2
+        n = max(1, len(sats))
+        br = min(R * .2, math.pi * R * .68 / n * .7)
+        if centre:
+            g = G.find(centre["glyph"]) or G.GLYPHS["protein"]
+            s = (R * .5) / max(g.w, g.h)
+            self._glyph_item(core, centre, cx, cy, g.w * s, g.h * s, label_below=True)
+        for i, it in enumerate(sats):
+            a = -math.pi / 2 + 2 * math.pi * i / n
+            bx, by = cx + math.cos(a) * R * .70, cy + math.sin(a) * R * .70
+            p = next((q for q in self.panels if it in q["items"]), core)
+            col = self.pcol(p)
+            self.doc.add("panels", f'<circle cx="{f(bx)}" cy="{f(by)}" r="{f(br)}" fill="{self.tint(col, .8)}" '
+                                   f'stroke="{S.mix(col, st.bg, .5) if st.fill != "none" else st.ink}" '
+                                   f'stroke-width="{f(K.line * .6)}"/>')
+            g = G.find(it["glyph"]) or G.GLYPHS["protein"]
+            s = br * 1.2 / max(g.w, g.h)
+            lbl = it["label"] or p["title"]
+            self._glyph_item(p, dict(it, label=""), bx, by, g.w * s, g.h * s)
+            if lbl:
+                lines = wrap(self.ctx.label(it["id"] + "-lbl", lbl), br * 2.6, K.lab)
+                ly = by + br + K.lab * .9 if by >= cy - 1 else by - br - K.lab * (len(lines) - .2) * 1.15
+                self.doc.add("items", self.doc.text(bx, ly + (len(lines) - 1) * K.lab * .58, "\n".join(lines),
+                                                    size=K.lab, eid=f"lbl-{it['id']}-hub"))
+        self._links()
+
+    # ------------------------------------------------------------------ a panel
+    def _row_need(self, p, w):
+        """The height a panel would like: header, the tallest item at a sensible size, its label."""
+        K = self.K
+        h = (K.head * 1.9 if p["title"] else K.pad)
+        n = max(1, len(p["items"]))
+        slot = (w - 2 * K.pad) / n
+        gl = min(slot * .62, 70 * K.k)
+        labs = max([len(wrap(it["label"], slot - 4, K.lab)) for it in p["items"] if it["label"]] + [0])
+        subs = max([len(wrap(it["sub"], slot - 4, K.sub)) for it in p["items"] if it["sub"]] + [0])
+        if p.get("model"):
+            gl = max(gl, 90 * K.k)
+        return h + gl + labs * K.lab * 1.2 + subs * K.sub * 1.2 + 2 * K.pad + (K.sub * 2.4 if p.get("note") else 0)
+
+    def _panel(self, p, x, y, w, h, orient="row", header="inline", plain=False, slots=None):
+        K, st, doc = self.K, self.st, self.doc
+        x, y = self.ctx.at(p["id"], x, y)
+        self.rects[p["id"]] = (x, y, w, h)
+        col = self.pcol(p)
+        line = st.fill == "none"
+        ps = self.spec.get("panel_style") or "tint"
+        if ps == "rules":                  # no boxes: dashed rules between the panels (drawn by _rules)
+            plain = True
+            header = "center" if header in ("bar", "tab") else header
+        fill = "none" if plain else self.tint(col)
+        edge = "none" if plain else self.edge(col)
+        if ps == "cards" and not plain and not line:     # grey cards, the title in the panel colour
+            fill, edge = S.mix(st.rule, st.bg, .45), st.rule
+        elif ps == "outline" and not plain:
+            fill, edge = st.bg, st.muted if not line else st.ink
+        title = self.ctx.label(p["id"], p["title"])
+        out = []
+        if not plain:
+            out.append(f'<rect x="{f(x)}" y="{f(y)}" width="{f(w)}" height="{f(h)}" rx="{f(K.r)}" fill="{fill}" '
+                       f'stroke="{edge}" stroke-width="{f(K.line * .7)}"/>')
+        top = y + K.pad
+        if title:
+            lines = wrap(title, w - 2 * K.pad - (K.head * 1.6 if p.get("step") else 0), K.head, True)
+            th = len(lines) * K.head * 1.2
+            if header == "bar":
+                bh = th + K.pad * 1.1
+                bar = st.bg if line else S.mix(self.deep(col), "#4F4F4F", .25)
+                out.append(f'<path d="{_top_round(x, y, w, bh, K.r)}" fill="{bar}" stroke="{edge if line else bar}" '
+                           f'stroke-width="{f(K.line * .7)}"/>')
+                out.append(doc.text(x + w / 2, y + bh / 2, "\n".join(lines), size=K.head, weight="bold",
+                                    color=st.ink if line else "#FFFFFF", eid=f"lbl-{p['id']}"))
+                top = y + bh + K.pad * .8
+            elif header == "tab":
+                tw = max(measure(t, K.head, True) for t in lines) + 2 * K.pad
+                bh = th + K.pad * .7
+                tx = x + w / 2 - tw / 2
+                tab = st.bg if line else S.mix(self.deep(col), "#4F4F4F", .3)
+                out.append(f'<rect x="{f(tx)}" y="{f(y - bh / 2)}" width="{f(tw)}" height="{f(bh)}" rx="{f(K.r * .5)}" '
+                           f'fill="{tab}" stroke="{st.ink if line else tab}" stroke-width="{f(K.line * .6)}"/>')
+                out.append(doc.text(x + w / 2, y, "\n".join(lines), size=K.head, weight="bold",
+                                    color=st.ink if line else "#FFFFFF", eid=f"lbl-{p['id']}"))
+                top = y + bh / 2 + K.pad * .7
+            elif header == "center":
+                out.append(doc.text(x + w / 2, top, "\n".join(lines), size=K.head, weight="bold", baseline="top",
+                                    color=self.deep(col) if not line else st.ink, eid=f"lbl-{p['id']}"))
+                top += th + K.pad * .6
+            else:
+                tx = x + K.pad + (K.head * 1.6 if p.get("step") else 0)
+                out.append(doc.text(tx, top, "\n".join(lines), size=K.head, weight="bold", anchor="start",
+                                    baseline="top", color=self.deep(col) if not line else st.ink,
+                                    eid=f"lbl-{p['id']}"))
+                top += th + K.pad * .6
+        if p.get("step"):
+            out.append(self._step(x + K.pad + K.head * .6, y + K.pad + K.head * .55, p["step"], K.head * .72))
+        doc.add("panels", f'<g id="{esc(p["id"])}" class="sc-el sc-panel" data-kind="panel" '
+                          f'data-label="{esc(title)}">{"".join(out)}</g>')
+        doc.box(p["id"], x, y, w, h, kind="panel", label=title)
+        bot = y + h - K.pad
+        if p.get("note"):
+            lines = wrap(p["note"], w - 2 * K.pad, K.sub)
+            doc.add("items", doc.text(x + w / 2, bot - (len(lines) - .5) * K.sub * 1.2, "\n".join(lines), size=K.sub,
+                                      color=st.muted, eid=f"{p['id']}-note", italic=False))
+            bot -= len(lines) * K.sub * 1.2 + K.pad * .4
+        if p.get("model"):
+            self._embed(p, x + K.pad, top, w - 2 * K.pad, bot - top)
+            return
+        self._items(p, x + K.pad, top, w - 2 * K.pad, bot - top, orient, slots)
+
+    def _items(self, p, x, y, w, h, orient, slots=None):
+        """The items of a panel in a row (or a column), one slot each, the block of glyphs and labels centred in the
+        room: a glyph no bigger than its share, and no bigger than an icon is drawn in Cell's abstracts."""
+        K = self.K
+        its = p["items"]
+        if not its:
+            return
+        n = max(len(its), slots or 0)
+        at = p.get("_slots") or {it["id"]: i for i, it in enumerate(its)}
+        chain = p.get("arrows", "chain") != "none" and len(its) > 1
+        def cap(a_, b_):   # icons grow with the room they have, between a small icon and a focal one
+            top = 68 if len(its) == 1 else 64 if orient == "column" and len(its) <= 3 else 56
+            return max(34 * K.k, min(.72 * min(a_, b_), top * K.k))
+        if orient == "row":
+            ag = (20 * K.k) if chain else 4 * K.k          # room for an arrow between items
+            slot = (w - ag * (n - 1)) / n
+            lab_h = max(self._label_h(it, slot) for it in its)
+            room = max(10 * K.k, h - lab_h)
+            self.glyph_max = cap(slot, room)
+            need = max(self._gsize(it, slot * .86, room * .92)[1] for it in its) / .92
+            gh = min(room, need + 6 * K.k)
+            y += (h - gh - lab_h) / 2
+            for it in its:
+                cx = x + slot / 2 + at[it["id"]] * (slot + ag)
+                self._item(p, it, cx - slot / 2, y, slot, gh, lab_h)
+        else:
+            ag = (14 * K.k) if chain else 3 * K.k
+            slot = (h - ag * (n - 1)) / n
+            labs = {it["id"]: self._label_h(it, w) for it in its}
+            lab_max = max(labs.values())
+            self.glyph_max = cap(w, slot - lab_max)
+            gh = max(8 * K.k, min(slot - lab_max, max(self._gsize(it, w * .86, (slot - lab_max) * .92)[1]
+                                                       for it in its) / .92 + 6 * K.k))
+            step = min(slot, gh + lab_max) + ag
+            y += (h - (step * n - ag)) / 2
+            for it in its:
+                self._item(p, it, x, y + at[it["id"]] * step, w, gh, labs[it["id"]])
+        if chain:
+            given = {frozenset((l_["from"], l_["to"])) for l_ in self.spec.get("links") or []}
+            for a, b in zip(its, its[1:]):
+                if frozenset((a["id"], b["id"])) not in given:
+                    self._arrow(a["id"], b["id"], {"type": "activates", "label": "", "id": f"{a['id']}-to-{b['id']}"})
+
+    def _gsize(self, it, box_w, box_h):
+        """A glyph's drawn size: fitted to its box, and capped by AREA (the square root of w x h), so a long fish and
+        a round cell look the same weight; small molecules and marks smaller still."""
+        g = G.find(it["glyph"]) or G.GLYPHS["protein"]
+        if it.get("count", 1) > 1:
+            return box_w, box_h
+        cap = .55 if g.name in SMALL else 1.0
+        s = min(box_w / g.w, box_h / g.h, self.glyph_max / math.sqrt(g.w * g.h)) * cap * self.ctx.scale(it["id"])
+        return g.w * s, g.h * s
+
+    def _label_h(self, it, w):
+        K = self.K
+        h = 0
+        if it["label"]:
+            h += len(wrap(it["label"], w - 2, K.lab)) * K.lab * 1.2 + 2 * K.k
+        if it["sub"]:
+            h += len(wrap(it["sub"], w - 2, K.sub)) * K.sub * 1.2
+        return h
+
+    def _item(self, p, it, x, y, w, gh, lab_h):
+        """An item in its slot: the glyph (or a row of pictograms) centred in the top part, the label under it."""
+        K = self.K
+        g = G.find(it["glyph"]) or G.GLYPHS["protein"]
+        box_w, box_h = w * .86, gh * .92
+        cx, cy = x + w / 2, y + gh / 2
+        if it.get("count", 1) > 1:
+            gw, gh_ = self._pictograms(p, it, g, cx, cy, box_w, box_h)
+        elif it.get("plot"):
+            gw, gh_ = self._plot(p, it, cx, cy, min(box_w, self.glyph_max * 1.5), min(box_h, self.glyph_max * 1.1))
+        else:
+            gw, gh_ = self._gsize(it, box_w, box_h)
+            self._glyph_item(p, it, cx, cy, gw, gh_)
+        self.items[it["id"]] = {"cx": cx, "cy": cy, "w": gw, "h": gh_, "panel": p["id"]}
+        ty = y + gh + 1.5 * K.k
+        doc = self.doc
+        if it["label"]:
+            lab = self.ctx.label(it["id"], it["label"])
+            lines = wrap(lab, w - 2, K.lab)
+            doc.add("items", doc.text(cx, ty, "\n".join(lines), size=K.lab, baseline="top", eid=f"lbl-{it['id']}",
+                                      weight="bold" if it.get("bold") else None))
+            ty += len(lines) * K.lab * 1.2 + 2 * K.k
+        if it["sub"]:
+            lines = wrap(it["sub"], w - 2, K.sub)
+            doc.add("items", doc.text(cx, ty, "\n".join(lines), size=K.sub, baseline="top", color=self.st.muted,
+                                      eid=f"sub-{it['id']}"))
+
+    def _glyph_item(self, p, it, cx, cy, gw, gh, label_below=False):
+        K, doc = self.K, self.doc
+        g = G.find(it["glyph"]) or G.GLYPHS["protein"]
+        col = self.ctx.color(it["id"], it.get("color"), g.role)
+        cx, cy = self.ctx.at(it["id"], cx, cy)
+        body = G.draw(doc, g.name, cx, cy, gw, gh, color=col, cls="sc-glyph")
+        if it.get("mark"):
+            body += self._mark(it["mark"], cx + gw / 2 + 1 * K.k, cy - gh / 2, min(14 * K.k, max(9 * K.k, gh * .4)),
+                               it.get("mark_color"))
+        if it.get("step"):
+            body += self._step(cx - gw / 2 - 3 * K.k, cy - gh / 2 + 2 * K.k, it["step"], K.head * .66)
+        doc.add("items", f'<g id="{esc(it["id"])}" class="sc-el sc-item" data-kind="item" data-glyph="{g.name}" '
+                         f'data-label="{esc(it["label"])}">{body}</g>')
+        doc.box(it["id"], cx - gw / 2, cy - gh / 2, gw, gh, kind="item", label=it["label"], glyph=g.name)
+        if label_below and it["label"]:
+            doc.add("items", doc.text(cx, cy + gh / 2 + K.lab, self.ctx.label(it["id"], it["label"]), size=K.lab,
+                                      weight="bold", eid=f"lbl-{it['id']}"))
+            self.items[it["id"]] = {"cx": cx, "cy": cy, "w": gw, "h": gh, "panel": p["id"]}
+
+    def _pictograms(self, p, it, g, cx, cy, bw, bh):
+        """count copies of the glyph in a grid; the first `highlight` of them in the accent (or, with
+        highlight_style 'faded', pale): how many were affected, at a glance."""
+        doc, st, K = self.doc, self.st, self.K
+        n = min(int(it["count"]), 60)
+        hi = min(int(it.get("highlight") or 0), n)
+        fits = []
+        for cols in range(1, n + 1):
+            rows = math.ceil(n / cols)
+            fits.append((min(bw / (cols * g.w * 1.25), bh / (rows * g.h * 1.18)), cols, rows))
+        top = max(x[0] for x in fits)
+        # full rows read as a count (5 + 5, not 4 + 4 + 2), when that costs little size
+        even = [x for x in fits if n % x[1] == 0 and x[0] >= top * .8]
+        s, cols, rows = max(even or fits, key=lambda x: x[0])
+        s = min(s, 40 * K.k / max(g.w, g.h))
+        cw_, ch_ = g.w * s * 1.25, g.h * s * 1.18
+        base = self.ctx.color(it["id"], it.get("color"), g.role)
+        accent = S.resolve_color(it.get("highlight_color"), st, "accent")
+        faded = it.get("highlight_style") == "faded"
+        x0 = cx - cols * cw_ / 2 + cw_ / 2
+        y0 = cy - rows * ch_ / 2 + ch_ / 2
+        out = []
+        for i in range(n):
+            r, c = divmod(i, cols)
+            on = (n - 1 - i) < hi          # the last ones highlighted, so a row reads "most, then these"
+            colr = (S.mix(base, st.bg, .7) if faded else accent) if on else base
+            out.append(G.draw(doc, g.name, x0 + c * cw_, y0 + r * ch_, g.w * s, g.h * s, color=colr, cls="sc-glyph"))
+        doc.add("items", f'<g id="{esc(it["id"])}" class="sc-el sc-item sc-pictogram" data-kind="item" '
+                         f'data-glyph="{g.name}" data-count="{n}" data-highlight="{hi}" '
+                         f'data-label="{esc(it["label"])}">{"".join(out)}</g>')
+        doc.box(it["id"], cx - cols * cw_ / 2, cy - rows * ch_ / 2, cols * cw_, rows * ch_, kind="item",
+                label=it["label"], glyph=g.name)
+        return cols * cw_, rows * ch_
+
+    def _plot(self, p, it, cx, cy, w, h):
+        """A small chart from the item's own numbers: bars, a line per series or dots, on two bare axes, bars
+        named under them. Cell's abstracts carry a data panel about as often as not (28 of 65)."""
+        K, st, doc = self.K, self.st, self.doc
+        series = it["values"]
+        labels = it.get("labels") or []
+        cols = it.get("colors") or []
+        x0, y0 = cx - w / 2, cy - h / 2
+        lab_h = K.sub * 1.3 if labels and it["plot"] == "bars" else 0
+        ax_x, ax_y = x0 + 2 * K.k, y0 + h - lab_h
+        top = y0 + 2 * K.k
+        hi = max((v for s_ in series for v in s_), default=1) or 1
+        lo = min(0.0, min((v for s_ in series for v in s_), default=0))
+        span = (hi - lo) or 1
+
+        def Y(v):
+            return ax_y - (v - lo) / span * (ax_y - top)
+        ink = st.muted if st.fill != "none" else st.ink
+        out = [f'<path d="M{f(ax_x)},{f(top)} L{f(ax_x)},{f(ax_y)} L{f(x0 + w)},{f(ax_y)}" '
+               f'{doc.line_paint(ink, K.line * .7)}/>']
+        defaults = [st.color("accent_2"), st.color("accent"), st.color("enzyme"), st.color("ligand"),
+                    st.color("kinase"), st.color("neutral")]
+
+        def colr(i):
+            return S.resolve_color(cols[i], st, "accent_2") if i < len(cols) else defaults[i % len(defaults)]
+        if it["plot"] == "bars":
+            vals = series[0]
+            n = len(vals)
+            slot = (x0 + w - ax_x - 2 * K.k) / max(n, 1)
+            bw = slot * .62
+            for i, v in enumerate(vals):
+                bx = ax_x + 2 * K.k + slot * (i + .5)
+                c = colr(i) if cols else (defaults[0] if i == 0 else defaults[1] if n == 2 else defaults[i % 6])
+                out.append(f'<rect x="{f(bx - bw / 2)}" y="{f(min(Y(v), Y(0)))}" width="{f(bw)}" '
+                           f'height="{f(abs(Y(0) - Y(v)))}" fill="{c if st.fill != "none" else st.bg}" '
+                           f'stroke="{S.darker(c, .25) if st.fill != "none" else st.ink}" '
+                           f'stroke-width="{f(K.line * .5)}"/>')
+                if i < len(labels):
+                    out.append(doc.text(bx, ax_y + K.sub * .75, labels[i], size=K.sub, color=st.ink,
+                                        eid=f"{it['id']}-bar{i}"))
+        else:
+            for si, vals in enumerate(series):
+                n = len(vals)
+                xs = [ax_x + 3 * K.k + (x0 + w - ax_x - 5 * K.k) * (i / max(n - 1, 1)) for i in range(n)]
+                c = colr(si)
+                if it["plot"] == "line":
+                    d = "M" + " L".join(f"{f(x_)},{f(Y(v))}" for x_, v in zip(xs, vals))
+                    out.append(f'<path d="{d}" {doc.line_paint(c, K.line * 1.3)}/>')
+                else:
+                    out.extend(f'<circle cx="{f(x_)}" cy="{f(Y(v))}" r="{f(1.6 * K.k)}" fill="{c}"/>'
+                               for x_, v in zip(xs, vals))
+        doc.add("items", f'<g id="{esc(it["id"])}" class="sc-el sc-item sc-plot" data-kind="item" '
+                         f'data-plot="{it["plot"]}" data-label="{esc(it["label"])}">{"".join(out)}</g>')
+        doc.box(it["id"], x0, y0, w, h, kind="item", label=it["label"], glyph=it["glyph"])
+        return w, h
+
+    def _mark(self, mark, x, y, s, color=None):
+        st = self.st
+        if mark in MARKS:
+            return _mark_svg(self.doc, mark, x, y + s / 2, s, S.resolve_color(color, st, MARKS[mark][1]),
+                             anchor="start")
+        col = S.resolve_color(color, st, "accent") if color else self.deep(st.color("accent"))
+        return self.doc.text(x, y + s * .5, str(mark), size=self.K.lab, weight="bold", anchor="start", color=col)
+
+    def _step(self, x, y, n, r):
+        st = self.st
+        col = st.color("accent") if st.fill != "none" else st.ink
+        return (f'<g class="sc-step" data-step="{esc(n)}"><circle cx="{f(x)}" cy="{f(y)}" r="{f(r)}" '
+                f'fill="{S.darker(col, .15)}"/>'
+                + self.doc.text(x, y, str(n), size=r * 1.25, weight="bold", color="#FFFFFF") + '</g>')
+
+    # ------------------------------------------------------------------ arrows
+    def _arrow(self, a, b, l_):
+        """A thin arrow between two items: straight when they share a row or a column, else one right angle."""
+        K, st, doc = self.K, self.st, self.doc
+        A, B = self.items.get(a), self.items.get(b)
+        if not A or not B:
+            return
+        line, head, _ = RELATIONS.get(l_.get("type") or "activates", ("solid", "arrow", ""))
+        col = st.color("inhibit") if head == "tbar" and st.key != "line" else st.color("activate")
+        if l_.get("color"):
+            col = S.resolve_color(l_["color"], st, "activate")
+        dash = st.dash if line == "dashed" or l_.get("hypothesis") else None
+        gap = 3 * K.k
+        same_row = abs(A["cy"] - B["cy"]) < max(A["h"], B["h"]) * .35
+        same_col = abs(A["cx"] - B["cx"]) < max(A["w"], B["w"]) * .35
+        if same_row:
+            sgn = 1 if B["cx"] > A["cx"] else -1
+            yy = (A["cy"] + B["cy"]) / 2
+            pts = [(A["cx"] + sgn * (A["w"] / 2 + gap), yy), (B["cx"] - sgn * (B["w"] / 2 + gap * 1.3), yy)]
+        elif same_col:
+            sgn = 1 if B["cy"] > A["cy"] else -1
+            xx = (A["cx"] + B["cx"]) / 2
+            ya = A["cy"] + sgn * (A["h"] / 2 + gap)
+            # under the item's label, when the target is below
+            if sgn > 0:
+                ya = max(ya, self._label_bottom(a) + gap * .6)
+            pts = [(xx, ya), (xx, B["cy"] - sgn * (B["h"] / 2 + gap * 1.3))]
+        else:
+            sx = 1 if B["cx"] > A["cx"] else -1
+            pts = [(A["cx"] + sx * (A["w"] / 2 + gap), A["cy"]), (B["cx"], A["cy"]),
+                   (B["cx"], B["cy"] + (-1 if B["cy"] > A["cy"] else 1) * (B["h"] / 2 + gap * 1.3))]
+        if math.dist(pts[0], pts[-1]) < 4 * K.k:
+            return
+        w = K.line * 1.15
+        m = "" if head == "none" else f' marker-end="{doc.marker(head, col)}"'
+        body = f'<path d="{poly_path(pts, 3 * K.k)}" {doc.line_paint(col, w, dash)}{m}/>'
+        mid = ((pts[0][0] + pts[-1][0]) / 2, (pts[0][1] + pts[-1][1]) / 2) if len(pts) == 2 else pts[1]
+        lab = self.ctx.label(l_["id"], l_.get("label") or "")
+        if lab:
+            horiz = abs(pts[-1][1] - pts[0][1]) < 1
+            if horiz:
+                span = abs(pts[-1][0] - pts[0][0])
+                lines = wrap(lab, max(span + 30 * K.k, 50 * K.k), K.sub)
+                body += doc.text(mid[0], mid[1] - K.sub * (len(lines) - .2) * 1.15 - 2 * K.k, "\n".join(lines),
+                                 size=K.sub, color=st.muted, eid=f"lbl-{l_['id']}", baseline="top")
+            else:
+                body += doc.text(mid[0] + 4 * K.k, mid[1], lab, size=K.sub, color=st.muted, anchor="start",
+                                 eid=f"lbl-{l_['id']}")
+        if l_.get("blocked"):
+            s = 11 * K.k
+            body += G.draw(doc, "blocked", mid[0], mid[1], s, s, color=st.color("inhibit"), cls="sc-mark")
+        if l_.get("hypothesis"):
+            body += G.draw(doc, "question", mid[0], mid[1] - 8 * K.k, 8 * K.k, 8 * K.k, color=st.color("accent"),
+                           cls="sc-mark")
+        doc.add("links", f'<g id="{esc(l_["id"])}" class="sc-el sc-relation" data-kind="link" '
+                         f'data-type="{esc(l_.get("type") or "activates")}" data-from="{esc(a)}" data-to="{esc(b)}">'
+                         f'{body}</g>')
+
+    def _rules(self):
+        """Dashed rules in the gaps between neighbouring panels (Cell PMC8971115, PMC9097488, PMC8810349)."""
+        K, st, doc = self.K, self.st, self.doc
+        rs = list(self.rects.values())
+        out = []
+        dash = f"{f(3 * K.k)} {f(2.5 * K.k)}"
+        col = st.muted if st.fill == "none" else S.mix(st.muted, st.bg, .35)
+        for i, (ax, ay, aw, ah) in enumerate(rs):
+            for bx, by, bw, bh in rs[i + 1:]:
+                lo, hi = max(ay, by), min(ay + ah, by + bh)
+                if hi - lo > 10 and (0 <= bx - (ax + aw) <= 30 * K.k or 0 <= ax - (bx + bw) <= 30 * K.k):
+                    gx = (ax + aw + bx) / 2 if bx > ax else (bx + bw + ax) / 2
+                    out.append(f'<path d="M{f(gx)},{f(lo)} L{f(gx)},{f(hi)}" '
+                               f'{doc.line_paint(col, K.line * .7, dash)}/>')
+                lo, hi = max(ax, bx), min(ax + aw, bx + bw)
+                if hi - lo > 10 and (0 <= by - (ay + ah) <= 30 * K.k or 0 <= ay - (by + bh) <= 30 * K.k):
+                    gy = (ay + ah + by) / 2 if by > ay else (by + bh + ay) / 2
+                    out.append(f'<path d="M{f(lo)},{f(gy)} L{f(hi)},{f(gy)}" '
+                               f'{doc.line_paint(col, K.line * .7, dash)}/>')
+        if out:
+            doc.add("panels", f'<g id="rules" class="sc-el sc-rules" data-kind="rules">{"".join(out)}</g>')
+
+    def _label_bottom(self, iid):
+        b = self.doc.boxes.get(iid)
+        top = (b["y"] + b["h"]) if b else self.items[iid]["cy"] + self.items[iid]["h"] / 2
+        for (eid, _x, y, _w, h, _s) in self.doc.texts:
+            if eid in (f"lbl-{iid}", f"sub-{iid}"):
+                top = max(top, y + h)
+        return top
+
+    def _block(self, pa, pb, l_):
+        """A broad block arrow in the gap between two panels."""
+        K, st, doc = self.K, self.st, self.doc
+        ax, ay, aw, ah = self.rects[pa]
+        bx, by, bw, bh = self.rects[pb]
+        col = S.resolve_color(l_.get("color"), st, "neutral") if l_.get("color") else (
+            "#9B9B9B" if st.fill != "none" else st.ink)
+        if st.key == "dark":
+            col = st.muted
+        L = 13 * K.k
+        T = 7 * K.k                      # half the shaft's thickness
+        if bx >= ax + aw - 1:            # to the right
+            gx0, gx1 = ax + aw, bx
+            yy = (max(ay, by) + min(ay + ah, by + bh)) / 2
+            c = (gx0 + gx1) / 2
+            d = _chevron(c - L / 2, yy, c + L / 2, yy, T)
+            lab_at = (c, yy + T + 2 * K.k)
+        elif bx + bw <= ax + 1:          # to the left
+            gx0, gx1 = bx + bw, ax
+            yy = (max(ay, by) + min(ay + ah, by + bh)) / 2
+            c = (gx0 + gx1) / 2
+            d = _chevron(c + L / 2, yy, c - L / 2, yy, T)
+            lab_at = (c, yy + T + 2 * K.k)
+        else:                            # down (or up)
+            down = by >= ay
+            gy0, gy1 = (ay + ah, by) if down else (by + bh, ay)
+            xx = (max(ax, bx) + min(ax + aw, bx + bw)) / 2
+            c = (gy0 + gy1) / 2
+            d = _chevron(xx, c - L / 2, xx, c + L / 2, T) if down else _chevron(xx, c + L / 2, xx, c - L / 2, T)
+            lab_at = (xx + T + 3 * K.k, c)
+        if l_.get("style") == "hollow":      # white with a dark edge (Cell PMC8947944)
+            body = f'<path d="{d}" fill="{st.bg}" stroke="{S.darker(col, .35)}" stroke-width="{f(K.line * .8)}"/>'
+        else:
+            body = f'<path d="{d}" fill="{col}"/>'
+        lab = self.ctx.label(l_["id"], l_.get("label") or "")
+        if lab:
+            body += doc.text(lab_at[0], lab_at[1], lab, size=K.sub, color=st.muted,
+                             anchor="start" if not (bx >= ax + aw - 1 or bx + bw <= ax + 1) else "middle",
+                             baseline="top" if (bx >= ax + aw - 1 or bx + bw <= ax + 1) else "middle",
+                             eid=f"lbl-{l_['id']}")
+        doc.add("links", f'<g id="{esc(l_["id"])}" class="sc-el sc-relation sc-block" data-kind="link" '
+                         f'data-from="{esc(pa)}" data-to="{esc(pb)}">{body}</g>')
+
+    def _links(self):
+        links = list(self.spec.get("links") or [])
+        for l_ in links:
+            if self.ctx.hidden(l_["id"]):
+                continue
+            a, b = l_["from"], l_["to"]
+            if a in self.rects and b in self.rects:
+                self._block(a, b, l_)
+            elif a in self.items and b in self.items:
+                self._arrow(a, b, l_)
+
+    # ------------------------------------------------------------------ zoom, timeline, table
+    def _callout(self, src, rect, target):
+        """Two lines from the enlarged part's edges to the detail panel's top corners, the space between tinted."""
+        K, st, doc = self.K, self.st, self.doc
+        x, y, w, h = rect
+        col = self.pcol(target)
+        sx0, sx1 = src["cx"] - src["w"] * .32, src["cx"] + src["w"] * .32
+        sy = src["cy"] + src["h"] * .32
+        ring = (f'<ellipse cx="{f(src["cx"])}" cy="{f(src["cy"])}" rx="{f(src["w"] * .42)}" ry="{f(src["h"] * .42)}" '
+                f'fill="none" stroke="{S.mix(col, st.ink, .3) if st.fill != "none" else st.ink}" '
+                f'stroke-width="{f(K.line * .8)}" stroke-dasharray="{f(3 * K.k)} {f(2 * K.k)}"/>')
+        tx0, tx1 = x + K.r * 1.5, x + w - K.r * 1.5
+        fill = self.tint(col, .93)
+        edge = S.mix(col, st.bg, .45) if st.fill != "none" else st.ink
+        body = (f'<path d="M{f(sx0)},{f(sy)} L{f(tx0)},{f(y)} L{f(tx1)},{f(y)} L{f(sx1)},{f(sy)} Z" fill="{fill}" '
+                f'stroke="none"/>'
+                f'<path d="M{f(sx0)},{f(sy)} L{f(tx0)},{f(y)} M{f(sx1)},{f(sy)} L{f(tx1)},{f(y)}" '
+                f'{doc.line_paint(edge, K.line * .7)}/>' + ring)
+        doc.add("callout", f'<g id="zoom" class="sc-el sc-callout" data-kind="callout">{body}</g>')
+
+    def _bar(self, tl, x0, x1, y, h, ticks, ptop):
+        """The time arrow: a bar that darkens toward its head, its label inside, start and end named under it."""
+        K, st, doc = self.K, self.st, self.doc
+        col = S.resolve_color(tl.get("color"), st, "accent_2")
+        gid = doc.uid("tl")
+        lo = self.tint(col, .7)
+        hi = S.darker(col, .1) if st.fill != "none" else st.ink
+        doc.defs[gid] = (f'<linearGradient id="{gid}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="{lo}"/>'
+                         f'<stop offset="1" stop-color="{hi}"/></linearGradient>')
+        head = h * 1.0
+        d = (f"M{f(x0)},{f(y + h * .2)} L{f(x1 - head)},{f(y + h * .2)} L{f(x1 - head)},{f(y - h * .05)} "
+             f"L{f(x1)},{f(y + h / 2)} L{f(x1 - head)},{f(y + h * 1.05)} L{f(x1 - head)},{f(y + h * .8)} "
+             f"L{f(x0)},{f(y + h * .8)} Z")
+        body = f'<path d="{d}" fill="{"none" if st.fill == "none" else f"url(#{gid})"}" ' \
+               f'stroke="{st.ink if st.fill == "none" else "none"}" stroke-width="{f(K.line * .6)}"/>'
+        for tx in ticks:
+            body += (f'<path d="M{f(tx)},{f(ptop + 1.5 * K.k)} L{f(tx)},{f(y + h * .2)}" '
+                     f'{doc.line_paint(st.muted, K.line * .6, f"{f(1.5 * K.k)} {f(1.5 * K.k)}")}/>'
+                     f'<circle cx="{f(tx)}" cy="{f(y + h / 2)}" r="{f(h * .17)}" fill="{st.bg}" '
+                     f'stroke="{hi}" stroke-width="{f(K.line * .6)}"/>')
+        if tl.get("label"):
+            lx = (ticks[0] + ticks[1]) / 2 if len(ticks) > 1 else (x0 + x1) / 2
+            body += doc.text(lx, y + h / 2, tl["label"], size=K.sub, weight="bold",
+                             color="#FFFFFF" if st.fill != "none" else st.ink, eid="timeline-label", halo=None)
+        if tl.get("start"):
+            body += doc.text(x0, y + h + K.sub * .9, tl["start"], size=K.sub, anchor="start", color=st.muted,
+                             eid="timeline-start")
+        if tl.get("end"):
+            body += doc.text(x1, y + h + K.sub * .9, tl["end"], size=K.sub, anchor="end", color=self.deep(col),
+                             eid="timeline-end", weight="bold")
+        doc.add("timeline", f'<g id="timeline" class="sc-el sc-timeline" data-kind="timeline">{body}</g>')
+        doc.box("timeline", x0, y, x1 - x0, h, kind="timeline", label=tl.get("label") or "")
+
+    def _table(self, rows, x0, y0, x1, y1):
+        """The outcomes under the two conditions: the measure in a pill in the middle, each side's value under its
+        column, dashed rules between the rows."""
+        K, st, doc = self.K, self.st, self.doc
+        n = len(self.panels)
+        rh = (y1 - y0) / len(rows)
+        cw = (x1 - x0 - K.gap * (n - 1)) / n
+        out = [f'<rect x="{f(x0)}" y="{f(y0)}" width="{f(x1 - x0)}" height="{f(y1 - y0)}" rx="{f(K.r)}" '
+               f'fill="{st.bg}" stroke="{st.rule if st.fill != "none" else st.ink}" stroke-width="{f(K.line * .7)}"/>']
+        dash = f"{f(3 * K.k)} {f(2 * K.k)}"
+        for i, r in enumerate(rows):
+            cy = y0 + rh * (i + .5)
+            if i:
+                out.append(f'<path d="M{f(x0 + K.pad)},{f(y0 + rh * i)} L{f(x1 - K.pad)},{f(y0 + rh * i)}" '
+                           f'{doc.line_paint(st.rule if st.fill != "none" else st.muted, K.line * .6, dash)}/>')
+            vals = list(r.get("values") or [])
+            nums = None
+            try:                       # every value a number: drawn as bars (Cell PMC9097017)
+                nums = max(float(v) for v in vals if v not in ("", None)) or 1.0
+            except (TypeError, ValueError):
+                nums = None
+            for j in range(n):
+                v = vals[j] if j < len(vals) else ""
+                if v in ("", None):
+                    continue
+                cx = x0 + j * (cw + K.gap) + cw / 2
+                if n == 2:     # the values sit toward the outer edges, the measure in the middle
+                    cx = x0 + cw * .28 if j == 0 else x1 - cw * .28
+                v = str(v)
+                cl = r.get("colors") if isinstance(r.get("colors"), list) else []
+                rc = cl[j] if j < len(cl) else None
+                if v in MARKS:
+                    s = min(rh * .62, 16 * K.k)
+                    out.append(_mark_svg(doc, v, cx, cy, s, S.resolve_color(rc, st, MARKS[v][1])))
+                elif nums:                     # a number: a bar as tall as its share of the row's largest
+                    bw_ = min(cw * .16, 16 * K.k)
+                    bh_ = (rh - 6 * K.k) * max(0.0, float(v)) / nums
+                    colr = S.resolve_color(rc, st, "accent_2") if rc else self.deep(self.pcol(self.panels[j]))
+                    out.append(f'<rect x="{f(cx - bw_ / 2)}" y="{f(cy + rh / 2 - 3 * K.k - bh_)}" width="{f(bw_)}" '
+                               f'height="{f(bh_)}" fill="{colr if st.fill != "none" else st.bg}" '
+                               f'stroke="{S.darker(colr, .2) if st.fill != "none" else st.ink}" '
+                               f'stroke-width="{f(K.line * .5)}"/>')
+                else:
+                    out.append(doc.text(cx, cy, v, size=K.lab * 1.1, weight="bold", color=st.ink))
+            lab = r["label"]
+            lw = min(measure(lab, K.lab, True) + 2 * K.pad, (x1 - x0) * .44)
+            lines = wrap(lab, lw - K.pad, K.lab, True)
+            ph = min(rh - 3 * K.k, len(lines) * K.lab * 1.2 + K.pad * .7)
+            out.append(f'<rect x="{f((x0 + x1) / 2 - lw / 2)}" y="{f(cy - ph / 2)}" width="{f(lw)}" height="{f(ph)}" '
+                       f'rx="{f(ph / 2)}" fill="{st.bg}" stroke="{st.muted}" stroke-width="{f(K.line * .6)}"/>')
+            out.append(doc.text((x0 + x1) / 2, cy, "\n".join(lines), size=K.lab, weight="bold",
+                                eid=f"compare-{i}-label"))
+        doc.add("table", f'<g id="compare" class="sc-el sc-compare" data-kind="compare">{"".join(out)}</g>')
+        doc.box("compare", x0, y0, x1 - x0, y1 - y0, kind="compare", label="")
+
+    # ------------------------------------------------------------------ a working model inside a panel
+    def _embed(self, p, x, y, w, h):
+        """A model (membrane, receptors, nucleus ...) drawn by the model layout and fitted into the panel, its
+        element ids prefixed with the panel's so they stay unique."""
+        from ..spec import normalize
+        from . import model as M
+        import dataclasses
+        sub, _ = normalize(dict(p["model"], kind="model", style=self.spec.get("style")))
+        sub["legend"] = False                       # the panel is small: the arrows explain themselves
+        K = self.K
+        big = dataclasses.replace(self.st, font_size=K.lab * .95, small_size=K.sub * .95,
+                                  title_size=K.head, line=K.line, stroke=max(self.st.stroke, .8) * K.k)
+        Wsub = w
+        sd = Doc(big, Wsub, Wsub * .6)
+        sd.defs = self.doc.defs
+        sd._n = self.doc._n + 1000
+        try:
+            M.layout(sd, sub, Wsub)
+        except Exception as e:      # a model that cannot be drawn: say so in the panel
+            self.doc.add("items", self.doc.text(x + w / 2, y + h / 2, f"model: {e}", size=self.K.sub,
+                                                color=self.st.color("inhibit")))
+            return
+        self.doc._n = sd._n
+        s = min(w / Wsub, h / max(sd.h, 1))
+        ox, oy = x + (w - Wsub * s) / 2, y + (h - sd.h * s) / 2
+        pre = f"{p['id']}--"
+        inner = "".join(svg for key, _lab, items in sd.layers for svg in items)
+        inner = re.sub(r'(\sid=")', r"\1" + pre, inner)
+        inner = re.sub(r'(\sdata-(?:from|to)=")', r"\1" + pre, inner)
+        self.doc.add("items", f'<g id="{esc(p["id"])}-model" class="sc-el sc-embedded" data-kind="model" '
+                              f'transform="translate({f(ox)} {f(oy)}) scale({f(s)})">{inner}</g>')
+        for (eid, tx, ty, tw, th, ts) in sd.texts:
+            self.doc.texts.append((pre + eid if eid else "", ox + tx * s, oy + ty * s, tw * s, th * s, ts * s))
+        for eid, b in sd.boxes.items():
+            self.doc.box(pre + eid, ox + b["x"] * s, oy + b["y"] * s, b["w"] * s, b["h"] * s,
+                         **{k: v for k, v in b.items() if k not in ("x", "y", "w", "h")})
+
+    # ------------------------------------------------------------------ the bottom strips
+    def _takeaway_h(self, w):
+        K = self.K
+        lines = _balanced(self.ctx.label("takeaway", self.spec["takeaway"]), w - 4 * K.pad, K.head, True)
+        return len(lines) * K.head * 1.22 + 1.6 * K.pad
+
+    def _takeaway(self, x0, x1, y, h):
+        K, st, doc = self.K, self.st, self.doc
+        txt = self.ctx.label("takeaway", self.spec["takeaway"])
+        lines = _balanced(txt, x1 - x0 - 4 * K.pad, K.head, True)
+        fill = "#E3E3E3" if st.fill != "none" and st.key != "dark" else st.bg
+        if st.key == "dark":
+            fill = st.rule
+        body = (f'<rect x="{f(x0)}" y="{f(y)}" width="{f(x1 - x0)}" height="{f(h)}" rx="{f(K.r * .6)}" '
+                f'fill="{fill}" stroke="{st.ink if st.fill == "none" else "none"}" stroke-width="{f(K.line * .7)}"/>'
+                + doc.text((x0 + x1) / 2, y + h / 2, "\n".join(lines), size=K.head, weight="bold", eid="takeaway-text",
+                           lh=1.22))
+        doc.add("takeaway", f'<g id="takeaway" class="sc-el sc-takeaway" data-kind="takeaway" '
+                            f'data-label="{esc(txt)}">{body}</g>')
+        doc.box("takeaway", x0, y, x1 - x0, h, kind="takeaway", label=txt)
+
+    def _legend_items(self):
+        lg = self.spec.get("legend")
+        if not lg:
+            return []
+        if isinstance(lg, list):
+            return [(e["glyph"], e["label"], e.get("color")) for e in lg if e.get("label")]
+        seen, out = set(), []
+        for p in self.panels:
+            for it in p["items"]:
+                if it["glyph"] not in seen and (it.get("legend") or it["label"]):
+                    seen.add(it["glyph"])
+                    out.append((it["glyph"], it.get("legend") or it["label"], it.get("color")))
+        return out[:8]
+
+    def _legend_h(self, items, w):
+        K = self.K
+        rows = self._legend_rows(items, w)
+        return len(rows) * K.sub * 2.3 + K.pad * .8
+
+    def _legend_rows(self, items, w):
+        K = self.K
+        rows, cur, cw = [], [], 0
+        for g, lab, c in items:
+            iw = K.sub * 2.4 + measure(lab, K.sub) + K.pad * 1.4
+            if cur and cw + iw > w - 2 * K.pad:
+                rows.append(cur)
+                cur, cw = [], 0
+            cur.append((g, lab, c, iw))
+            cw += iw
+        if cur:
+            rows.append(cur)
+        return rows
+
+    def _legend(self, items, x0, x1, y, h):
+        K, st, doc = self.K, self.st, self.doc
+        out = [f'<rect x="{f(x0)}" y="{f(y)}" width="{f(x1 - x0)}" height="{f(h)}" rx="{f(min(h / 2, K.r * 1.5))}" '
+               f'fill="{st.bg}" stroke="{st.rule if st.fill != "none" else st.ink}" stroke-width="{f(K.line * .7)}"/>']
+        rows = self._legend_rows(items, x1 - x0)
+        for ri, row in enumerate(rows):
+            tot = sum(r[3] for r in row)
+            cx = (x0 + x1) / 2 - tot / 2
+            cy = y + K.pad * .4 + (ri + .5) * K.sub * 2.3
+            for g, lab, c, iw in row:
+                gg = G.find(g) or G.GLYPHS["protein"]
+                s = K.sub * 1.9 / max(gg.w, gg.h)
+                out.append(G.draw(doc, gg.name, cx + K.sub * 1.1, cy, gg.w * s, gg.h * s,
+                                  color=S.resolve_color(c, st, gg.role), cls="sc-glyph"))
+                out.append(doc.text(cx + K.sub * 2.4, cy, lab, size=K.sub, anchor="start", color=st.ink))
+                cx += iw
+        doc.add("legend", f'<g id="legend" class="sc-el sc-key" data-kind="key">{"".join(out)}</g>')
+        doc.box("legend", x0, y, x1 - x0, h, kind="key", label="")
+
+
+# ---------------------------------------------------------------------- helpers
+def _share(need, free):
+    """Heights for rows that want `need`: in proportion, never less than 60% of what each asked."""
+    tot = sum(need) or 1
+    hs = [free * n_ / tot for n_ in need]
+    return hs
+
+
+def _mark_svg(doc, mark, x, cy, s, col, anchor="middle"):
+    """An up / down / cross / check / no-entry mark s tall centred at (x, cy) (or starting at x); "up2" and
+    "down2" are two arrows side by side, for a larger change (Cell PMC9042943)."""
+    gname = MARKS[mark][0]
+    g = G.find(gname)
+    w, h = s * g.w / max(g.w, g.h), s * g.h / max(g.w, g.h)
+    k = 2 if mark.endswith("2") else 1
+    tot = w * k + w * .35 * (k - 1)
+    x0 = x if anchor == "start" else x - tot / 2
+    return "".join(G.draw(doc, gname, x0 + w / 2 + i * w * 1.35, cy, w, h, color=col, cls="sc-mark") for i in range(k))
+
+
+def _mark_w(mark, s):
+    """How wide _mark_svg draws a mark s tall."""
+    g = G.find(MARKS[mark][0])
+    w = s * g.w / max(g.w, g.h)
+    return w * 2.35 if mark.endswith("2") else w
+
+
+def _balanced(text, max_w, size, bold=False):
+    """Wrapped lines of about equal length: no lone word on the last line of a headline."""
+    lines = wrap(text, max_w, size, bold)
+    if len(lines) < 2:
+        return lines
+    lo, hi = max_w * .4, max_w
+    for _ in range(14):
+        mid = (lo + hi) / 2
+        if len(wrap(text, mid, size, bold)) > len(lines):
+            lo = mid
+        else:
+            hi = mid
+    return wrap(text, hi, size, bold)
+
+
+def _top_round(x, y, w, h, r):
+    return (f"M{f(x)},{f(y + h)} L{f(x)},{f(y + r)} Q{f(x)},{f(y)} {f(x + r)},{f(y)} L{f(x + w - r)},{f(y)} "
+            f"Q{f(x + w)},{f(y)} {f(x + w)},{f(y + r)} L{f(x + w)},{f(y + h)} Z")
+
+
+def _chevron(xa, ya, xb, yb, t):
+    """A block arrow from (xa, ya) to (xb, yb): a shaft 2t thick and a head 2.3t wide."""
+    dx, dy = xb - xa, yb - ya
+    L = math.hypot(dx, dy) or 1
+    ux, uy = dx / L, dy / L
+    nx, ny = -uy, ux
+    hl = min(L * .55, t * 1.6)
+    bx, by = xb - ux * hl, yb - uy * hl
+    pts = [(xa + nx * t * .62, ya + ny * t * .62), (bx + nx * t * .62, by + ny * t * .62),
+           (bx + nx * t * 1.25, by + ny * t * 1.25), (xb, yb), (bx - nx * t * 1.25, by - ny * t * 1.25),
+           (bx - nx * t * .62, by - ny * t * .62), (xa - nx * t * .62, ya - ny * t * .62)]
+    return "M" + " L".join(f"{f(px)},{f(py)}" for px, py in pts) + " Z"

@@ -32,6 +32,10 @@ their papers are in the open-access subset, and Science has none in this sample.
 style of the families: Nature's research journals and Cell Press's. The rules below hold across both families. A
 rule seen in only one or two papers is marked as such.
 
+**A second corpus, for graphical abstracts.** To close that gap for the figure Cell puts on a paper's first page, 78
+graphical abstracts from Cell itself (the main journal, 2021–2025) were collected and studied on their own. That
+study has its own section below.
+
 ## Rules that hold for every kind
 
 1. **Connectors run straight or at right angles, with small rounded corners.** Curves are used only for cycles and
@@ -116,6 +120,94 @@ rule seen in only one or two papers is marked as such.
 | Stage bands are dashed frames with a header tab. | Nat Commun PMC11701134, Cell Discov PMC12603066 |
 | Long chains wrap into stacked rows joined by a carriage return, never by diagonals. | PMC11701134, Cell Genom PMC11701255 |
 | One take-home line goes under the figure. | Cell Rep PMC11701262 |
+
+## Graphical abstracts: Cell, the main journal (`layouts/abstract.py`)
+
+Cell prints a square working model on a paper's first page: the graphical abstract. It is a figure of its own kind,
+so it was studied on its own, and only in Cell itself (not the Cell Press family).
+
+**The corpus.**
+- 78 graphical abstracts: every Cell research paper in the PMC open-access subset whose XML carries an
+  `<abstract abstract-type="graphical">` image, found by scanning PMC8500000 to PMC12800000.
+- By year: 16 from 2021, 60 from 2022, one each from 2023 and 2025.
+- All 78 were read on contact sheets and classified by hand (one arrangement each, plus features). The list is kept
+  with the study tools, not in the repository.
+- Colour and white space were measured on the pixels of all 78.
+- **Limits.**
+  - Author manuscripts in PMC carry no images. Cell papers are open access mostly when funders require it, and
+    2021–22 is heavy with SARS-CoV-2 papers, so the corpus leans to those years and topics. The arrangements and the
+    look are the journal's house style, whatever the topic.
+  - Nature and Science print no graphical abstract.
+
+**Arrangements** (each abstract counted once, by its main structure):
+
+| Arrangement | Abstracts | Share | Examples | In the code |
+|---|---|---|---|---|
+| Panels read in order (flow, or a grid joined by arrows) | 19 + 4 grids | 29% | PMC8603072, PMC8784649, PMC9240327, PMC8810349 | `flow` |
+| Two (to four) conditions side by side | 16 | 21% | PMC8825346, PMC8808747, PMC9432429, PMC9596383 | `compare` |
+| Conditions or stages stacked as bands | 15 | 19% | PMC8525514, PMC8971115, PMC9428596, PMC9439720 | `bands` |
+| Mostly data (a structure, plots, a tree) | 10 | 13% | PMC8723827, PMC9531661 | a `plot` item in any arrangement |
+| A context with its detail enlarged | 5 | 6% | PMC8896887, PMC9042795, PMC11913777 | `zoom` |
+| One subject with what was measured around it | 3 | 4% | PMC8786632, PMC8740935 | `hub` |
+| Free arrows, no panels | 3 | 4% | PMC8926910 | (not offered: it is what the layouts avoid) |
+| Over time, along an arrow | 2 (and 4 more with a time arrow inside another arrangement) | 3% | PMC8639396, PMC8695126 | `timeline` |
+| One organism with numbered steps | 1 | 1% | PMC8598942 | numbered `step`s |
+
+**Measured on the pixels:**
+- **Shape.** All 78 are exactly square.
+- **White space.** About half of the page is left white (median 56% white pixels; quartiles 14–71%).
+- **Tinted panels.** Pale tinted panels fill much of the rest in about a quarter of them (tinted pixels: median 4%;
+  upper quartile 29%).
+- **Saturated colour is rare.** It covers a median 2% of the page (quartiles 1–4%), in a median of 3 hues.
+  - Hues of the saturated pixels: red to orange 43%, cyan to blue 24%, pink 12%, purple 8%, yellow 7%, green 5%.
+  - Red against blue is the commonest contrast.
+- **The pale tints** (k-means on the pale pixels): #E8ECF7, #DBE5F2 (blue-grey), #F2DFDC, #EBDAD6 (pink),
+  #EFF3E3, #DEECD1 (green), #EEF0CD (yellow), #E7D1E2 (mauve). Each spreads its RGB channels by no more than about
+  30 of 255.
+- **The accents:** #4C81D5, #C94238, #D7BA44, #D0535E.
+- **The greys** of header bars and text: #676868, #4F4F4F, #353435.
+
+**Features** (share of the 78 that use each):
+
+| Feature | Share | Examples |
+|---|---|---|
+| Pale tinted panels | 47% | PMC8525514, PMC8733787, PMC9596383 |
+| A data panel (plot, micrograph, structure) | 44% | PMC9097017, PMC9135677 |
+| A key | 18% | PMC8639396, PMC9240327, PMC9439721 |
+| Up and down arrows for a change | 17% | PMC8577993, PMC9432429, PMC9042943 (doubled for a larger change) |
+| Header bars over panels or columns (dark grey or the panel's colour, white bold text) | 17% | PMC8810349, PMC8733787, PMC9490236 |
+| A thin frame round the whole | 15% | PMC9684001, PMC11913777 |
+| Counts as rows of pictograms, some in colour | 12% | PMC8733787, PMC8810349, PMC9439720 |
+| Crosses and checks for outcomes | 10% | PMC8825346, PMC9432429 |
+| Broad block arrows between panels (filled grey, or hollow with a dark edge) | 10% | PMC8603072, PMC8947944, PMC9630439 |
+| Numbered steps (a number in a circle) | 10% | PMC8598942, PMC9240327, PMC9567273 |
+| A table of outcomes: the measure in the middle, a value per condition | 9% | PMC8808747, PMC8825346, PMC9432429 |
+| Dashed rules between panels instead of boxes | 9% | PMC8971115, PMC9097488, PMC8702401 |
+| A headline above everything | 10% (5 plain bold lines, 3 banners) | PMC9240327, PMC9630439; PMC8896887, PMC9432429 |
+| A blocked step crossed by a no-entry sign | 1% | PMC8525514 |
+| A take-home band | 1% | PMC8825346 |
+
+**Rules the layout follows:**
+
+| Rule | Seen in | Code |
+|---|---|---|
+| The page is square; the panels share its height in proportion to what they hold, so the square is filled. | all 78 | `abstract.layout`, `_share` |
+| Text is set far larger than in a figure: labels about a fortieth of the width, headers a thirtieth (8.5 and 10.5 pt on the 140 mm square). The 5–7 pt journal rule does not apply; under 6.5 pt is flagged. | PMC8733787, PMC8598942, PMC9432429 | `_K`; `lint.py` |
+| Panel tints are the role colour, slightly greyed, lightened to the measured lightness and no more chromatic than Cell's. | pixel study | `tint` |
+| Few accents: panels take blue, red, green, yellow and mauve tints in turn; saturated colour is kept for marks and highlights. | pixel study | `PANEL_ROLES` |
+| Conditions side by side line their items up by element, so like faces like across the columns. | PMC8733787, PMC8577993, PMC9432429 | `_compare` |
+| Outcomes go in a table under or between the conditions: the measure in a pill in the middle, an up, down, cross, check or "+++" at each side; numbers become bars. | PMC8808747, PMC8825346, PMC9097017, PMC9432429 | `_table` |
+| A larger change is a doubled arrow. | PMC9042943 | marks `up2`, `down2` |
+| Counts are rows of pictograms in full rows (5 + 5), the affected ones in colour or faded. | PMC8733787, PMC8810349, PMC9439720 | `_pictograms` |
+| Steps are numbered in filled red circles with white numbers. | PMC8598942, PMC9240327 | `_step` |
+| Panels read in order are joined by broad block arrows in the gaps, laid out as a snake so the next panel is always beside the last. | PMC8784649, PMC8603072, PMC8947944, PMC9439721 | `_flow`, `_block` |
+| A zoom is a callout: a dashed ring on the part, two lines to the detail panel's top corners, the wedge between them tinted. The detail can be a whole working model. | PMC8896887, PMC9042795, PMC11913777 | `_zoom`, `_callout`, `_embed` |
+| Time runs along an arrow that darkens toward its head, with its start and end named under it. | PMC8639396, PMC8808699, PMC9166250 | `_bar` |
+| A blocked step carries a red no-entry sign on its arrow. | PMC8525514 | glyph `blocked` |
+| A headline, when there is one, is a plain bold line (a banner only if asked). A take-home band is offered but kept out of the templates, as Cell rarely uses one. | PMC9240327, PMC9630439; PMC8896887, PMC9432429; PMC8825346 | `headline_style`, `takeaway` |
+| Panels can be boxes in tints (the default), grey cards, outlines, or no boxes at all with dashed rules between them. | PMC8525514; PMC9240327, PMC9630439; PMC9684001; PMC8971115 | `panel_style` |
+| A headline can itself be the causal chain: terms in bold, an up or down arrow before each that changes, thin arrows between. | PMC9596383 | `_headline_chain` |
+| A key sits in a rounded strip at the bottom. | PMC8639396, PMC9240327, PMC9439721 | `_legend` |
 
 ## What was dropped
 

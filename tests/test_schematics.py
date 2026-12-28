@@ -3,6 +3,7 @@ editable SVG (ids, layers, the spec carried inside it), hand moves kept across r
 icons made safe, the store's undo, drafting with a model that needs a second try, and the web endpoints."""
 
 import io
+import json
 import math
 import re
 from types import SimpleNamespace
@@ -470,3 +471,124 @@ def test_covers_are_gone():
     assert not any(t["kind"] == "cover" for t in T.TEMPLATES)
     spec, _ = P.normalize({"kind": "cover", "hero": {"glyph": "cell"}})
     assert spec["kind"] in P.KINDS
+
+
+# ------------------------------------------------------------------ graphical abstracts (Cell's first-page model)
+def _ga(**kw):
+    base = {"kind": "graphical abstract", "panels": [
+        {"title": "Control", "items": [{"glyph": "mouse", "label": "Mice"}, {"glyph": "clock", "label": "Rhythm"}]},
+        {"title": "Treated", "items": [{"glyph": "clock", "label": "Rhythm", "mark": "decreased"}]}]}
+    base.update(kw)
+    return base
+
+
+def test_a_graphical_abstract_is_its_own_kind_on_a_square_page():
+    spec, notes = P.normalize(_ga())
+    assert spec["kind"] == "abstract" and spec["size"]["preset"] == "abstract"
+    assert spec["arrangement"] == "compare"                  # two panels: side by side
+    assert spec["panels"][1]["items"][0]["mark"] == "down"   # "decreased" is a mark
+    r = render(spec)
+    assert r["problems"] == [] and abs(r["w_mm"] - r["h_mm"]) < 0.5
+    assert {c["id"]: c["level"] for c in r["checks"]}["square"] == "ok"
+    assert {c["id"]: c["level"] for c in r["checks"]}["text_size"] == "ok"   # abstract-size type is not "too big"
+    assert P.normalize({"panels": [{"title": "A"}]})[0]["kind"] == "abstract"
+
+
+def test_the_arrangement_is_chosen_from_the_content():
+    chain3 = [{"title": t, "items": ["mouse", "cell"]} for t in ("A", "B", "C")]
+    assert P.normalize({"kind": "abstract", "panels": chain3})[0]["arrangement"] == "bands"
+    tl = {"kind": "abstract", "panels": chain3, "timeline": {"start": "d0"}}
+    assert P.normalize(tl)[0]["arrangement"] == "timeline"
+    z = {"kind": "abstract", "panels": chain3, "zoom": {"from": "A", "to": "B"}}
+    assert P.normalize(z)[0]["arrangement"] == "zoom"
+    assert P.normalize({"kind": "abstract", "panels": chain3[:1] * 1 + [{"title": "X", "items": ["cell"]}] * 2})[0][
+        "arrangement"] == "flow"
+    sbs = {"kind": "abstract", "arrangement": "side by side", "panels": chain3}
+    assert P.normalize(sbs)[0]["arrangement"] == "compare"
+
+
+def test_every_arrangement_draws_inside_its_square_in_every_style():
+    for t in [t for t in T.TEMPLATES if t["kind"] == "abstract"]:
+        for st in S.STYLES:
+            r = render(t["spec"], st)
+            assert r["problems"] == [], (t["id"], st)
+            assert abs(r["h_mm"] - r["w_mm"]) < 0.5, (t["id"], st, r["h_mm"])
+            for eid, b in r["boxes"].items():
+                assert b["x"] >= -0.5 and b["x"] + b["w"] <= r["w_pt"] + 0.5, (t["id"], eid)
+                assert b["y"] >= -0.5 and b["y"] + b["h"] <= r["h_pt"] + 0.5, (t["id"], eid)
+            assert not [c for c in r["checks"] if c["id"] == "overlap" and c["level"] != "ok"], (t["id"], st)
+
+
+def test_compared_items_line_up_by_element():
+    r = render(_ga())
+    b = r["boxes"]
+    # the treated side has no mice: its clock sits in the row of the control's clock, not at the top
+    assert abs((b["rhythm-2"]["y"] + b["rhythm-2"]["h"] / 2) - (b["rhythm"]["y"] + b["rhythm"]["h"] / 2)) < 4
+
+
+def test_outcome_table_marks_and_text_values():
+    r = render(_ga(compare=[{"label": "Amplitude", "values": ["up", "lower"]},
+                            {"label": "Feeding", "values": ["+++", "+"]}]))
+    svg = r["svg"]
+    assert 'id="compare"' in svg and ">Amplitude<" in svg and ">+++<" in svg
+    assert svg.count("sc-glyph-up") >= 1 and svg.count("sc-glyph-down") >= 2   # the item's mark and the table's
+
+
+def test_flow_panels_get_block_arrows_that_survive_a_second_normalize():
+    t = T.get("ga-flow")["spec"]
+    a, _ = P.normalize(t)
+    b, _ = P.normalize(a)
+    assert a == b and len(a["links"]) == len(a["panels"]) - 1
+    svg = render(b)["svg"]
+    assert svg.count("sc-block") == len(a["panels"]) - 1
+    assert 'data-count="10" data-highlight="3"' in svg        # ten patients, three in colour
+    assert svg.count('class="sc-step"') == 4
+
+
+def test_a_blocked_step_carries_a_no_entry_sign_instead_of_a_second_arrow():
+    spec = T.get("ga-bands")["spec"]
+    svg = render(spec)["svg"]
+    assert svg.count("sc-glyph-blocked") == 1
+    assert 'data-from="no-blastema" data-to="stump-only"' in svg
+    assert svg.count('id="no-blastema-to-stump-only"') == 0     # the chain does not draw it again
+
+
+def test_a_panel_can_hold_a_whole_working_model():
+    r = render(T.get("ga-zoom")["spec"])
+    svg = r["svg"]
+    assert 'class="sc-el sc-embedded"' in svg and 'id="callout"' not in svg and 'id="zoom"' in svg
+    assert "detail--fzd" in r["boxes"] and 'id="detail--fzd"' in svg      # prefixed, so ids stay unique
+    ids = re.findall(r'\sid="([^"]+)"', svg)
+    assert len(ids) == len(set(ids))
+    assert {c["id"]: c["level"] for c in r["checks"]}["text_size"] == "ok"   # the model is set at abstract size
+
+
+def test_items_from_bare_strings_find_their_element():
+    spec, _ = P.normalize({"kind": "abstract", "panels": [{"title": "A", "items": ["mouse: Germ-free mice", "Neurons",
+                                                                              "well_plate"]}]})
+    its = spec["panels"][0]["items"]
+    assert [i["glyph"] for i in its] == ["mouse", "neuron", "well_plate"]
+    assert its[0]["label"] == "Germ-free mice"
+
+
+def test_the_guide_teaches_graphical_abstracts():
+    g = P.guide("abstract")
+    assert '"panels"' in g and "arrangement" in g and '"kind":"abstract"' in g
+
+
+def test_a_headline_list_becomes_a_causal_chain_with_marks():
+    s = json.loads(json.dumps(T.get("ga-compare")["spec"]))
+    s["headline"] = ["Gut microbe", "up clock gene output", "\u2193 weight gain"]
+    a, _ = P.normalize(s)
+    assert [t["mark"] for t in a["headline_chain"]] == [None, "up", "down"]
+    assert a["headline"] == "Gut microbe \u2192 \u2191 clock gene output \u2192 \u2193 weight gain"
+    b, _ = P.normalize(a)
+    assert a == b                                           # stable on a second pass
+    r = render(a, "cell")
+    svg = r["svg"]
+    assert "sc-headline-chain" in svg and 'id="headline-term-3"' in svg
+    head = svg[svg.index('id="headline"'):]
+    head = head[:head.index("</g></g>") if "</g></g>" in head else len(head)]
+    assert "sc-glyph-up" in head and "sc-glyph-down" in head     # the marks sit in the headline itself
+    assert not r["problems"]
+    assert all(c["level"] == "ok" for c in r["checks"] if c["id"] in ("text_size", "overlap"))

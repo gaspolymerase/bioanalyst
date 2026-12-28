@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Schematics: experiment designs, gene and protein maps, working models and concept figures, drawn from their logic
+Schematics: experiment designs, gene and protein maps, working models, concept figures and graphical abstracts, drawn from their logic
 and from how the journals draw them.
 
 - **A figure is a spec, not a drawing.** You (or any model) say what is in it and how the parts relate. Layout engines
@@ -30,6 +30,17 @@ and from how the journals draw them.
   - experiment timelines have periods in lanes, axis breaks, sampling-dot rows and bracketed readouts.
 - **Concept figures** replace the plain concept flow: stage cards with header, icon and caption, boxed labels on
   the arrows, phases in dashed frames and a take-home line.
+- **Graphical abstracts**, a fifth kind: Cell's square first-page working model, laid out from a study of 78
+  graphical abstracts from Cell itself (2021–2025, PMC open access; each rule cited in the study doc).
+  - Six arrangements chosen from the content: bands, compare, flow, zoom, timeline and hub.
+  - Conditions side by side line their elements up, with a table of outcomes (up, down, doubled arrows, crosses,
+    "+++", or bars) between them.
+  - Panels read in order are joined by broad block arrows. A zoom draws a callout into a detail panel, which can
+    hold a whole working model.
+  - Also: counts as rows of pictograms, numbered steps, no-entry signs on blocked steps, small plots, and a key.
+  - A headline can be a bold line, a banner, or a causal chain with up and down marks.
+  - Panel tints are measured from Cell's own abstracts. Text is checked against abstract sizes (8–14 pt), not
+    figure sizes.
 - **Journal covers were removed.** Generated motif art was not good enough to use.
 - **Reading an example's content with a vision model (Qwen4) is built but switched off** until its server is set up
   (`BIOANALYST_SCHEMATIC_VISION=1`).

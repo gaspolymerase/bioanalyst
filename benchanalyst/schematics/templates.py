@@ -101,7 +101,7 @@ TEMPLATES = [
     {"id": "concept-conjecture", "kind": "concept", "name": "Conjecture",
      "use": "A claim as stage cards, what is shown and what is proposed framed apart, with the take-home line",
      "spec": dict(EXAMPLES["concept"], style="conjecture")},
-    {"id": "concept-abstract", "kind": "concept", "name": "Graphical abstract",
+    {"id": "concept-abstract", "kind": "concept", "name": "Summary cards",
      "use": "Model system, intervention, readout and finding as four cards with a conclusion",
      "spec": {"kind": "concept", "title": "Graphical abstract", "style": "cell",
               "stages": [
@@ -124,6 +124,86 @@ TEMPLATES = [
               "links": [{"from": "c", "to": "g"}, {"from": "c", "to": "s"}, {"from": "g", "to": "i"},
                         {"from": "s", "to": "i"}, {"from": "i", "to": "v", "label": "top hits"}],
               "phases": [{"title": "Discovery", "stages": ["c", "g", "s", "i"]}, {"title": "Validation", "stages": ["v"]}]}},
+    {"id": "ga-compare", "kind": "abstract", "name": "Two conditions compared",
+     "use": "Two conditions side by side under coloured headers, the outcomes in a table under them",
+     "spec": dict(EXAMPLES["abstract"], style="cell")},
+    {"id": "ga-bands", "kind": "abstract", "name": "Conditions as bands",
+     "use": "Wild type, mutant and rescue stacked as bands, each a chain left to right, a blocked step crossed out",
+     "spec": {"kind": "abstract", "style": "cell", "arrangement": "bands",
+            "panels": [
+                {"title": "Wild type", "items": [
+                    {"glyph": "zebrafish", "label": "Fin amputation"},
+                    {"glyph": "cell", "label": "Blastema forms", "sub": "Wnt high"},
+                    {"glyph": "zebrafish", "label": "Full regrowth", "mark": "check"}]},
+                {"title": "wnt10a mutant", "items": [
+                    {"glyph": "zebrafish", "label": "Fin amputation"},
+                    {"glyph": "cell", "label": "No blastema", "sub": "Wnt low"},
+                    {"glyph": "zebrafish", "label": "Stump only", "mark": "x"}]},
+                {"title": "Mutant + Wnt agonist", "items": [
+                    {"glyph": "zebrafish", "label": "Fin amputation"},
+                    {"glyph": "small_molecule", "label": "CHIR99021"},
+                    {"glyph": "zebrafish", "label": "Regrowth restored", "mark": "check"}]}],
+            "links": [{"from": "no-blastema", "to": "stump-only", "blocked": True}],
+            "headline": "Wnt10a licenses blastema formation"}},
+    {"id": "ga-flow", "kind": "abstract", "name": "Numbered workflow",
+     "use": "Four numbered grey cards read in order with block arrows, counts as rows of people, a bar chart, a key",
+     "spec": {"kind": "abstract", "style": "cell", "headline": "Patient organoids predict drug response",
+              "panel_style": "cards",
+              "panels": [
+                  {"title": "Biopsy", "step": 1, "items": [
+                      {"glyph": "human", "label": "Patients", "count": 10, "highlight": 3},
+                      {"glyph": "intestine", "label": "Colon biopsy"}]},
+                  {"title": "Organoids", "step": 2, "items": [
+                      {"glyph": "organoid", "label": "Expand 2 weeks"},
+                      {"glyph": "well_plate", "label": "384-well screen"}]},
+                  {"title": "Readout", "step": 3, "items": [
+                      {"glyph": "heatmap", "label": "Viability"},
+                      {"plot": "bars", "values": [92, 35], "labels": ["NR", "R"], "label": "Organoid survival"}]},
+                  {"title": "Prediction", "step": 4, "items": [
+                      {"glyph": "human", "label": "Responders", "count": 10, "highlight": 3,
+                       "highlight_color": "enzyme"}]}],
+              "legend": [{"glyph": "human", "label": "Patient"}, {"glyph": "organoid", "label": "Organoid"}]}},
+    {"id": "ga-zoom", "kind": "abstract", "name": "Organism to molecule",
+     "use": "A mouse and its organ on top, the organ's signalling enlarged below as a working model",
+     "spec": {"kind": "abstract", "style": "cell",
+            "panels": [
+                {"id": "ctx", "title": "Mouse intestine", "arrows": "none", "items": [
+                    {"glyph": "mouse", "label": "Adult mouse"}, {"glyph": "intestine", "id": "gut", "label": "Small intestine"},
+                    {"glyph": "epithelium", "label": "Crypt"}]},
+                {"id": "detail", "title": "Crypt base", "model": {
+                    "layout": "cell",
+                    "compartments": [{"type": "extracellular", "label": "Niche"}, {"type": "membrane"},
+                                     {"type": "cytoplasm"}, {"type": "nucleus"}],
+                    "entities": [
+                        {"id": "W", "label": "Wnt3", "glyph": "ligand", "in": "extracellular"},
+                        {"id": "FZD", "label": "Frizzled", "glyph": "gpcr", "in": "membrane"},
+                        {"id": "BC", "label": "β-catenin", "glyph": "protein", "in": "cytoplasm"},
+                        {"id": "LGR", "label": "Lgr5", "glyph": "gene", "in": "nucleus"}],
+                    "relations": [{"from": "W", "to": "FZD", "type": "binds"}, {"from": "FZD", "to": "BC"},
+                                  {"from": "BC", "to": "LGR", "type": "translocates"}]}},
+                {"id": "out", "title": "Outcome", "items": [{"glyph": "stem_cell", "label": "Stem cell kept", "mark": "up"},
+                                                           {"glyph": "epithelial_cell", "label": "Renewal"}]}],
+            "zoom": {"from": "gut", "to": "detail"},
+            "headline": "Niche Wnt keeps Lgr5+ stem cells", "headline_style": "banner"}},
+    {"id": "ga-timeline", "kind": "abstract", "name": "Over time",
+     "use": "Stages over a time arrow that darkens toward the end",
+     "spec": {"kind": "abstract", "style": "cell", "panel_style": "rules",
+            "panels": [
+                {"title": "Early", "items": [{"glyph": "stem_cell", "label": "Progenitors"}, {"glyph": "clock", "label": "Clock off"}]},
+                {"title": "Middle", "items": [{"glyph": "neuron", "label": "Neurons born"}, {"glyph": "clock", "label": "Clock on", "mark": "up"}]},
+                {"title": "Late", "items": [{"glyph": "brain", "label": "Rhythmic circuits"}, {"glyph": "line_plot", "label": "24-h activity"}]}],
+            "timeline": {"start": "E12", "end": "P21", "label": "Development"},
+            }},
+    {"id": "ga-hub", "kind": "abstract", "name": "Cohort and data layers",
+     "use": "One cohort in the middle, each data layer in a round badge around it",
+     "spec": {"kind": "abstract", "style": "cell", "arrangement": "hub",
+            "panels": [{"title": "Cohort", "items": [{"glyph": "human", "label": "120 donors"}]},
+                       {"title": "Single-cell", "items": [{"glyph": "umap", "label": "Single-cell atlas"}]},
+                       {"title": "Plasma", "items": [{"glyph": "mass_spec", "label": "Plasma proteome"}]},
+                       {"title": "Microbiome", "items": [{"glyph": "bacterium", "label": "Gut microbiome"}]},
+                       {"title": "Wearables", "items": [{"glyph": "clock", "label": "Sleep and activity"}]},
+                       {"title": "Clinic", "items": [{"glyph": "computer", "label": "Health records"}]}],
+            "headline": "Five data layers, one cohort"}},
 ]
 
 

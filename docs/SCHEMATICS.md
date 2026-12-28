@@ -1,6 +1,6 @@
 # Schematics
 
-Schematics draws four kinds of scientific figure from their logic:
+Schematics draws five kinds of scientific figure from their logic:
 
 - **Experiment designs**: subjects, groups, a timeline or numbered steps, and readouts.
 - **Gene, protein and construct maps**: SBOL Visual parts on one baseline, fusion constructs as abutting boxes,
@@ -8,11 +8,23 @@ Schematics draws four kinds of scientific figure from their logic:
   brackets, and residues.
 - **Working models**: compartments with membrane proteins drawn domain by domain, genes on a DNA line, typed
   relations at right angles; or a plain flow.
-- **Concept figures**: a claim, a graphical abstract or a study overview as stage cards (header, icon, caption)
-  joined by labelled arrows, with splits along a spine, phases in dashed frames and a take-home line.
+- **Concept figures**: a claim or a study overview as stage cards (header, icon, caption) joined by labelled
+  arrows, with splits along a spine, phases in dashed frames and a take-home line.
+- **Graphical abstracts**: the square working model Cell prints on a paper's first page. Panels of icons are laid
+  out in one of Cell's arrangements:
+  - `bands`: conditions stacked, each a chain left to right;
+  - `compare`: two conditions side by side with a table of outcomes;
+  - `flow`: numbered panels joined by block arrows;
+  - `zoom`: an organism or organ on top, its detail enlarged below, which can be a whole working model;
+  - `timeline`: stages over a darkening time arrow;
+  - `hub`: one subject with data layers in round badges around it.
+
+  Any arrangement can add a headline (a bold line, a banner, or a causal chain of terms with up and down marks), numbered steps, blocked steps, rows of pictograms for counts, a key
+  and a take-home band.
 
 Every rule the layouts follow comes from a study of 119 figures in 95 papers from Cell, Nature and Science and
-their sister journals; [SCHEMATICS-DESIGN-STUDY.md](SCHEMATICS-DESIGN-STUDY.md) lists each rule with the papers it
+their sister journals, and of Cell's own graphical abstracts (main journal only);
+[SCHEMATICS-DESIGN-STUDY.md](SCHEMATICS-DESIGN-STUDY.md) lists each rule with the papers it
 came from. Journal covers were dropped: generated scatter art could not reach the bar of a commissioned cover.
 
 Open it from the sidebar (**Schematics**), or use it from Python:
@@ -41,7 +53,8 @@ cards in columns. So:
 
 **Checks against journal rules** run on every render:
 
-- text 5–7 pt at print size;
+- text 5–7 pt at print size; graphical abstracts, which are read on a screen at a few centimetres, at least
+  6.5 pt on the 140 mm square (Cell's run 8–14 pt), and a check that the abstract stayed square;
 - lines at least 0.25 pt;
 - the number of colours;
 - colours kept apart under a deuteranopia simulation (Machado 2009, ΔE in CIELAB);

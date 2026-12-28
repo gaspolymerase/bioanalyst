@@ -5,7 +5,7 @@ molecules and how they act on each other; the stages of a concept) and never WHE
 place everything. What a person moves or relabels by hand is kept apart in "overrides", keyed by element id, so the
 logic can change and the hand edits survive a re-layout.
 
-Four kinds:
+Five kinds:
 
     experiment   who (subjects, groups), what happens when (a timeline or a chain of steps), and what is measured
     sequence     tracks: genetic constructs (SBOL Visual parts), genes (exons, introns, sites), proteins (domains,
@@ -14,6 +14,9 @@ Four kinds:
                  relations (activates, inhibits, binds, translocates ...), with hypothesised steps dashed
     concept      a claim, graphical abstract or study overview: stages as cards (title, icon, caption) joined by
                  labelled arrows, grouped in phases, with a conclusion
+    abstract     a graphical abstract (the square first-page working model of a Cell paper): panels of items in
+                 one of Cell's arrangements (bands, compare, flow, zoom, timeline, hub), with a headline, numbered
+                 steps, a table of outcomes, a key and a take-home band
 
 Common fields: kind, title, style (a style key or tokens), size ({"preset"} or {"w_mm", "h_mm"}), extras (free
 glyphs: [{id, glyph, label, x, y, w}] in mm from the top left), notes ([{id, text, x, y, size}]), overrides
@@ -33,7 +36,7 @@ import re
 from . import glyphs as G
 from . import styles as S
 
-KINDS = ("experiment", "sequence", "model", "concept")
+KINDS = ("experiment", "sequence", "model", "concept", "abstract")
 
 # page sizes in mm. Widths are the journals' column widths; graphical abstracts are as the journals' artist pages gave
 # them when written (verified: False: confirm on the journal's current guide before submitting).
@@ -49,7 +52,8 @@ SIZES = {
     "slide": {"w_mm": 254, "h_mm": 142.9, "name": "Slide (16:9)", "verified": True},
     "poster_panel": {"w_mm": 280, "name": "Poster panel (280 mm)", "verified": True},
 }
-DEFAULT_SIZE = {"experiment": "double", "sequence": "double", "model": "onehalf", "concept": "double"}
+DEFAULT_SIZE = {"experiment": "double", "sequence": "double", "model": "onehalf", "concept": "double",
+                "abstract": "abstract"}
 
 RELATIONS = {
     # type: (line, head, meaning)
@@ -224,11 +228,16 @@ def _kind_of(raw):
          "workflow": "experiment", "protocol": "experiment", "construct": "sequence", "gene": "sequence",
          "protein": "sequence", "genetic": "sequence", "map": "sequence", "mechanism": "model",
          "working model": "model", "pathway": "model", "signaling": "model", "signalling": "model",
-         "graphical abstract": "concept", "abstract": "concept", "overview": "concept", "conjecture": "concept",
+         "graphical abstract": "abstract", "abstract": "abstract", "visual abstract": "abstract",
+         "ga": "abstract", "first-page model": "abstract", "overview": "concept", "conjecture": "concept",
          "claim": "concept", "hypothesis": "concept", "chain": "concept", "study design": "concept",
          "summary": "concept"}.get(k, k)
+    if k == "abstract" and raw.get("stages") and not raw.get("panels"):
+        k = "concept"            # stage cards written before graphical abstracts were their own kind
     if k in KINDS:
         return k
+    if raw.get("panels") or raw.get("arrangement"):
+        return "abstract"
     if raw.get("tracks") or raw.get("parts"):
         return "sequence"
     if raw.get("entities") or raw.get("relations") or raw.get("nodes") or raw.get("edges"):
@@ -625,6 +634,236 @@ class _Norm:
                                   "title": title, "stages": mem, "color": ph.get("color")})
         out["conclusion"] = str(raw.get("conclusion") or raw.get("takeaway") or raw.get("summary") or "")
 
+    @staticmethod
+    def abstract(raw, out, ids, notes):
+        arr = str(raw.get("arrangement") or raw.get("layout") or "").lower().strip()
+        arr = ARRANGEMENTS.get(arr, arr)
+        panels = _list(raw.get("panels") or raw.get("stages") or raw.get("columns") or raw.get("rows"))
+        alias = {}
+        out["panels"] = []
+        for i, p in enumerate(panels):
+            if isinstance(p, str):
+                p = {"title": p}
+            if not isinstance(p, dict):
+                continue
+            title = str(p.get("title") or p.get("label") or p.get("name") or "")
+            pid = ids.take(p.get("id") or title or f"panel{i + 1}", f"panel{i + 1}")
+            for k_ in (p.get("id"), title):
+                if k_:
+                    alias.setdefault(str(k_), pid)
+                    alias.setdefault(str(k_).lower(), pid)
+            items = []
+            raw_items = p.get("items") or p.get("elements") or p.get("icons") or p.get("glyphs") or []
+            if isinstance(raw_items, (str, dict)):
+                raw_items = [raw_items]
+            if not raw_items and (p.get("glyph") or p.get("icon")):
+                raw_items = [{"glyph": p.get("glyph") or p.get("icon"), "label": p.get("caption") or ""}]
+            for j, it in enumerate(raw_items[:8]):
+                it = _abstract_item(it)
+                if not it:
+                    continue
+                lbl = str(it.get("label") or it.get("name") or it.get("title") or "")
+                iid = ids.take(it.get("id") or lbl or it.get("glyph") or f"{pid}-item{j + 1}", f"{pid}-item{j + 1}")
+                for k_ in (it.get("id"), lbl):
+                    if k_:
+                        alias.setdefault(str(k_), iid)
+                        alias.setdefault(str(k_).lower(), iid)
+                mark = str(it.get("mark") or it.get("change") or "").lower().strip() or None
+                mark = MARK_ALIASES.get(mark, mark)
+                cnt = int(_num(it.get("count"), 1) or 1)
+                items.append({
+                    "id": iid, "glyph": _glyph(it.get("glyph") or it.get("icon") or it.get("type") or _guess_glyph(lbl),
+                                               notes, f"panels[{i}].items[{j}]", "cell"),
+                    "label": lbl, "sub": str(it.get("sub") or it.get("caption") or it.get("detail") or ""),
+                    "count": max(1, min(60, cnt)), "highlight": int(_num(it.get("highlight"), 0) or 0),
+                    "highlight_style": it.get("highlight_style"), "highlight_color": it.get("highlight_color"),
+                    "mark": mark, "mark_color": it.get("mark_color"), "step": it.get("step"),
+                    "color": it.get("color"), "bold": bool(it.get("bold")), "legend": it.get("legend")})
+                plot = PLOTS.get(str(it.get("plot") or "").lower().strip())
+                vals = it.get("values") or it.get("data")
+                if plot and isinstance(vals, list) and vals:
+                    def _nums(v):
+                        return [n_ for n_ in (_num(x) for x in _list(v)) if n_ is not None]
+                    series = [_nums(v) for v in vals] if isinstance(vals[0], list) else [_nums(vals)]
+                    items[-1].update({"plot": plot, "values": [x for x in series if x][:6],
+                                      "colors": [str(c) for c in _list(it.get("colors"))][:12],
+                                      "labels": [str(c) for c in _list(it.get("labels"))][:12]})
+                    if not (it.get("glyph") or it.get("icon")):
+                        items[-1]["glyph"] = {"bars": "bar_chart", "line": "line_plot", "dots": "scatter_plot"}[plot]
+            arrows = str(p.get("arrows") or ("none" if p.get("chain") is False else "chain")).lower()
+            entry = {"id": pid, "title": title, "color": p.get("color"), "items": items,
+                     "arrows": "none" if arrows in ("none", "no", "false", "off") else "chain",
+                     "note": str(p.get("note") or p.get("caption") or ""), "step": p.get("step")}
+            if isinstance(p.get("model"), dict):
+                entry["model"] = p["model"]
+            out["panels"].append(entry)
+        known_p = {p_["id"] for p_ in out["panels"]}
+        known_i = {it["id"] for p_ in out["panels"] for it in p_["items"]}
+
+        def find(x):
+            x = str(x or "")
+            if x in known_p or x in known_i:
+                return x
+            return alias.get(x, alias.get(x.lower(), x))
+        links = []
+        raw_links = raw.get("links") or raw.get("arrows") or raw.get("relations") or raw.get("edges")
+        for i, l_ in enumerate(_list(raw_links)):
+            if not isinstance(l_, dict):
+                continue
+            a, b = find(l_.get("from") or l_.get("source")), find(l_.get("to") or l_.get("target"))
+            ok = (a in known_p and b in known_p) or (a in known_i and b in known_i)
+            if not ok:
+                notes.append(f"links[{i}]: '{l_.get('from')}' -> '{l_.get('to')}' must join two panels or two items, "
+                             f"left out")
+                continue
+            ty = str(l_.get("type") or "activates").lower().strip()
+            ty = REL_ALIASES.get(ty, ty)
+            links.append({"id": ids.take(l_.get("id") or f"link-{a}-{b}", "link"), "from": a, "to": b,
+                          "type": ty if ty in RELATIONS else "activates", "label": str(l_.get("label") or ""),
+                          "color": l_.get("color"), "blocked": bool(l_.get("blocked") or l_.get("stop")),
+                          "style": "hollow" if str(l_.get("style") or "").lower() in ("hollow", "outline", "open")
+                          else None,
+                          "hypothesis": bool(l_.get("hypothesis") or l_.get("proposed") or l_.get("dashed"))})
+        out["links"] = links
+        rows = []
+        for r in _list(raw.get("compare") or raw.get("outcomes") or raw.get("table")):
+            if isinstance(r, dict) and (r.get("label") or r.get("measure")):
+                vals = r.get("values") or r.get("marks") or [r.get("left"), r.get("right")]
+                vals = [MARK_ALIASES.get(str(v).lower().strip(), v) if v is not None else "" for v in _list(vals)]
+                rows.append({"label": str(r.get("label") or r.get("measure")), "values": vals,
+                             "colors": r.get("colors")})
+        out["compare"] = rows
+        tl = raw.get("timeline")
+        if isinstance(tl, str):
+            tl = {"label": tl}
+        if isinstance(tl, dict):
+            out["timeline"] = {k: str(tl.get(k) or "") for k in ("start", "end", "label")}
+            out["timeline"]["color"] = tl.get("color")
+        z = raw.get("zoom") or raw.get("inset") or raw.get("callout")
+        if isinstance(z, dict):
+            out["zoom"] = {"from": find(z.get("from") or z.get("item")), "to": find(z.get("to") or z.get("panel"))}
+        lg = raw.get("legend") or raw.get("key")
+        if isinstance(lg, list):
+            out["legend"] = [{"glyph": _glyph(e.get("glyph") or e.get("icon"), notes, f"legend[{i}]", "cell"),
+                              "label": str(e.get("label") or ""), "color": e.get("color")}
+                             for i, e in enumerate(lg) if isinstance(e, dict)]
+        elif lg:
+            out["legend"] = True
+        ps_ = PANEL_STYLES.get(str(raw.get("panel_style") or raw.get("panels_style") or "").lower().strip())
+        if ps_:
+            out["panel_style"] = ps_
+        hs_ = str(raw.get("headline_style") or "").lower()
+        if hs_ in ("banner", "bar", "box"):
+            out["headline_style"] = "banner"
+        for k_ in ("headline", "takeaway"):
+            v = raw.get(k_) or (raw.get("banner") if k_ == "headline" else raw.get("conclusion") or raw.get("message"))
+            if v:
+                out[k_] = " \u2192 ".join(map(str, v)) if isinstance(v, (list, tuple)) else str(v)
+        # a headline that is a causal chain: terms, each with an optional up / down mark, joined by arrows
+        # (Cell PMC9596383: "M. tuberculosis -> up mTORC1 signalling -> up OXPHOS -> down macrophage death")
+        hl = raw.get("headline") or raw.get("banner")
+        chain = raw.get("headline_chain")
+        if chain is None and (isinstance(hl, (list, tuple)) or (hs_ == "chain" and isinstance(hl, str))):
+            chain = hl if isinstance(hl, (list, tuple)) else re.split(r"\s*(?:\u2192|->|=>)\s*", hl)
+        if chain:
+            terms = [_chain_term(t) for t in _list(chain)]
+            terms = [t for t in terms if t["text"]][:6]
+            if len(terms) >= 2:
+                out["headline_chain"] = terms
+                out["headline"] = " \u2192 ".join(
+                    (MARK_GLYPH_TEXT.get(t["mark"], "") + t["text"]) for t in terms)
+                out.pop("headline_style", None)
+        if not arr or arr not in ARRANGEMENTS.values():
+            n = len(out["panels"])
+            if out.get("zoom"):
+                arr = "zoom"
+            elif out.get("timeline"):
+                arr = "timeline"
+            elif raw.get("hub") or raw.get("center") or raw.get("centre"):
+                arr = "hub"
+            elif rows or n == 2:
+                arr = "compare"
+            elif n >= 3 and all(len(p_["items"]) >= 2 for p_ in out["panels"]) and raw_links is None:
+                arr = "bands"
+            else:
+                arr = "flow"
+        out["arrangement"] = arr
+        if arr == "flow" and raw_links is None:      # panels in order, a block arrow from each to the next
+            ps_ = out["panels"]
+            out["links"] = [{"id": ids.take(f"flow-{a['id']}-{b['id']}", "link"), "from": a["id"], "to": b["id"],
+                             "type": "activates", "label": "", "color": None, "blocked": False, "style": None,
+                             "hypothesis": False}
+                            for a, b in zip(ps_, ps_[1:])]
+
+
+ARRANGEMENTS = {"bands": "bands", "rows": "bands", "stacked": "bands", "stack": "bands", "conditions": "bands",
+                "compare": "compare", "comparison": "compare", "side by side": "compare", "side-by-side": "compare",
+                "versus": "compare", "vs": "compare", "columns": "compare",
+                "flow": "flow", "workflow": "flow", "steps": "flow", "chain": "flow", "grid": "flow",
+                "zoom": "zoom", "inset": "zoom", "callout": "zoom", "magnify": "zoom", "zoom in": "zoom",
+                "timeline": "timeline", "time": "timeline", "progression": "timeline", "course": "timeline",
+                "hub": "hub", "radial": "hub", "spokes": "hub", "centre": "hub", "center": "hub"}
+MARK_GLYPH_TEXT = {"up": "\u2191 ", "down": "\u2193 ", "up2": "\u2191\u2191 ", "down2": "\u2193\u2193 ",
+                   "x": "\u2717 ", "check": "\u2713 "}
+
+
+def _chain_term(t):
+    """One term of a headline chain: {"text", "mark"} from a dict, or from a string such as "up mTORC1" or
+    "\u2191 OXPHOS"."""
+    if isinstance(t, dict):
+        text = str(t.get("text") or t.get("label") or "").strip()
+        mark = MARK_ALIASES.get(str(t.get("mark") or "").lower().strip(), t.get("mark") or None)
+    else:
+        text, mark = str(t).strip(), None
+        m_ = re.match(r"^(\u2191\u2191|\u2193\u2193|\u2191|\u2193|up|down|increased|decreased|higher|lower)\s+(.+)$",
+                      text, re.I)
+        if m_:
+            mark, text = MARK_ALIASES.get(m_.group(1).lower(), m_.group(1).lower()), m_.group(2).strip()
+    if mark not in ("up", "down", "up2", "down2", "x", "check"):
+        mark = None
+    return {"text": text, "mark": mark}
+
+
+MARK_ALIASES = {"increase": "up", "increased": "up", "higher": "up", "more": "up", "\u2191": "up",
+                "decrease": "down", "decreased": "down", "lower": "down", "less": "down", "\u2193": "down",
+                "none": "x", "absent": "x", "lost": "x", "no": "x", "cross": "x", "\u2717": "x",
+                "yes": "check", "present": "check", "tick": "check", "\u2713": "check", "blocked": "block",
+                "stop": "block", "unknown": "?", "\u2191\u2191": "up2", "strongly increased": "up2",
+                "much higher": "up2", "double up": "up2", "\u2193\u2193": "down2", "strongly decreased": "down2",
+                "much lower": "down2", "double down": "down2"}
+PANEL_STYLES = {"tint": "tint", "tinted": "tint", "rules": "rules", "dashed": "rules", "separators": "rules",
+                "plain": "rules", "lines": "rules", "cards": "cards", "grey": "cards", "gray": "cards",
+                "outline": "outline", "boxes": "outline", "border": "outline"}
+PLOTS = {"bars": "bars", "bar": "bars", "bar chart": "bars", "line": "line", "lines": "line", "curve": "line",
+         "dots": "dots", "dot": "dots", "points": "dots"}
+
+
+def _abstract_item(it):
+    """An item from a dict, a glyph name, or "glyph: label"."""
+    if isinstance(it, dict):
+        return it
+    if not isinstance(it, str) or not it.strip():
+        return None
+    t = it.strip()
+    if ":" in t:
+        g, lbl = (x.strip() for x in t.split(":", 1))
+        if G.find(g):
+            return {"glyph": g, "label": lbl}
+    if G.find(t):
+        return {"glyph": t, "label": ""}
+    return {"label": t}
+
+
+def _guess_glyph(label):
+    """The element a bare label most likely names (its words, then its last word): 'Germ-free mice' -> mouse."""
+    words = re.findall(r"[A-Za-z]+", str(label).lower())
+    for w in reversed(words):
+        for cand in (w, w.rstrip("s"), w[:-2] if w.endswith("es") else w):
+            g = G.find(cand)
+            if g:
+                return g.name
+    return "cell"
+
 
 def _state(s):
     k = str(s).strip().lower()
@@ -721,6 +960,21 @@ def validate(spec):
         for s_ in spec.get("stages", []):
             if not s_["title"] and not s_["glyphs"]:
                 add(f"stages.{s_['id']}", "a stage has neither a title nor an icon", "give it a title")
+    elif k == "abstract":
+        ps = spec.get("panels", [])
+        if not ps:
+            add("panels", "a graphical abstract needs panels",
+                'add "panels": [{"title": "...", "items": [{"glyph": "mouse", "label": "..."}]}]')
+        if len(ps) > 6:
+            add("panels", "more than 6 panels: a graphical abstract reads best with 2-4", "merge panels")
+        for p_ in ps:
+            if len(p_["items"]) > 5 and not p_.get("model"):
+                add(f"panels.{p_['id']}", "more than 5 items in a panel: it will be crowded at abstract size",
+                    "keep 2-4 items a panel")
+            if not p_["items"] and not p_.get("model") and not p_["title"]:
+                add(f"panels.{p_['id']}", "a panel has neither items nor a title", "give it items")
+        if spec.get("arrangement") == "zoom" and len(ps) < 2:
+            add("zoom", "a zoom needs a context panel and a detail panel", "add a second panel")
     return p
 
 
@@ -781,6 +1035,20 @@ EXAMPLES = {
                   {"from": "dna", "to": "out"}],
         "phases": [{"title": "Shown", "stages": ["src", "fac"]}, {"title": "Proposed", "stages": ["dna", "out"]}],
         "conclusion": "One secreted protein could explain the sex-ratio shift"},
+    "abstract": {
+        "kind": "abstract", "headline": "A gut microbe tunes host circadian feeding",
+        "arrangement": "compare",
+        "panels": [
+            {"id": "spf", "title": "Colonized", "items": [
+                {"glyph": "bacterium", "label": "Commensal", "sub": "secretes metabolite M"},
+                {"glyph": "intestine", "label": "Gut epithelium", "mark": "up"},
+                {"glyph": "clock", "label": "Robust rhythm"}]},
+            {"id": "gf", "title": "Germ-free", "items": [
+                {"glyph": "intestine", "label": "Gut epithelium", "mark": "down"},
+                {"glyph": "clock", "label": "Damped rhythm", "mark": "x"}]}],
+        "compare": [{"label": "Clock gene amplitude", "values": ["up", "down"]},
+                    {"label": "Feeding at night", "values": ["+++", "+"]}],
+        "takeaway": "Metabolite M sets the phase of the gut clock"},
 }
 
 
@@ -830,6 +1098,21 @@ words), glyph or glyphs [up to 3], caption (one short sentence), items? [short b
 "links" [{from, to, label? (1-3 words), hypothesis?}] (left out: a chain in stage order; one stage to several
 splits along a spine); "phases"? [{title, stages: [ids]}] (a dashed frame round consecutive stages);
 "conclusion"? (the take-home line). 3-6 stages read best.""")
+    if "abstract" in kinds:
+        parts.append("""
+kind "abstract" (a graphical abstract: Cell's square first-page working model): "panels" [{id, title (1-4
+words), items: [{id, glyph, label (1-3 words), sub?, mark? up|down|x|check|block|?, count? (a row of pictograms,
+e.g. 10 people), highlight? (how many of them in colour), step? (a red numbered circle)}], arrows? "chain"|"none",
+note?, model? (a whole "model" spec: a membrane, receptors, nucleus ... drawn inside the panel)}];
+"arrangement": bands (conditions stacked, each a chain left to right) | compare (two conditions side by side) |
+flow (panels in order with block arrows) | zoom (a context on top, its enlarged detail below) | timeline |
+hub (one subject, what was measured around it); left out, it is chosen from the content.
+"links"? [{from, to, label?, blocked?, hypothesis?}] between two items (thin arrows) or two panels (block arrows);
+"compare"? [{label (the measure), values: [left, right]}] with up|down|x|check or text such as "+++";
+"zoom"? {from: item id, to: panel id}; "timeline"? {start, end, label}; "legend"? true or [{glyph, label}];
+"headline"? (a bold line across the top; a list such as ["Microbe", "up clock output", "down weight gain"]
+draws a causal chain with up / down marks and arrows); "takeaway"? (the message, in a band at the bottom).
+2-4 panels and 2-4 items a panel read best at abstract size.""")
     cats = None
     if kinds == ["sequence"]:
         cats = {"genetic"}

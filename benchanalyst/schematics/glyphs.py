@@ -1299,6 +1299,16 @@ def _ko(p):
     p.stroke("M14,14 L86,86 M86,14 L14,86", c, w=max(1.0, p.st.line * 2.4))
 
 
+@glyph("blocked", "symbols", "Blocked (no entry)", 12, 12, "inhibit",
+       aliases=("no_entry", "no entry", "stop", "prohibited", "blocked step"))
+def _blocked(p):
+    """A red ring with a bar across it, on white so it reads over an arrow (Cell graphical abstracts mark a step
+    that no longer happens this way)."""
+    c = p.color if p.st.fill != "none" else p.st.ink
+    p.circ(50, 50, 42, f'fill="{p.st.bg}" stroke="{c}" stroke-width="{f(max(1.0, p.st.line * 2.0))}"')
+    p.stroke("M22,78 L78,22", c, w=max(1.0, p.st.line * 2.0))
+
+
 @glyph("check", "symbols", "Check", 12, 12, "enzyme", aliases=("tick", "yes", "positive"))
 def _check(p):
     c = p.color if p.st.fill != "none" else p.st.ink

@@ -1,5 +1,5 @@
 // Schematics (benchanalyst/schematics/, web_schematics.py): experiment designs, gene and protein maps, working models
-// and concept figures, drawn from a spec (the figure's logic) by the server's layouts, in a style the scientist picks.
+// concept figures and graphical abstracts, drawn from a spec (the figure's logic) by the server's layouts, in a style the scientist picks.
 //
 // #/schematics            start from a template, describe it to the lab's model, rebuild from an example figure, or
 //                         open a saved one (or an SVG exported from here: its spec travels inside)
@@ -15,8 +15,8 @@ const BA = () => window.BA;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const enc = encodeURIComponent;
 const $ = (s, r = document) => r.querySelector(s);
-const KIND_NAME = { experiment: 'Experiment design', sequence: 'Gene, protein and construct maps', model: 'Working models', concept: 'Concepts and graphical abstracts' };
-const KIND_SHORT = { experiment: 'Experiment', sequence: 'Sequence map', model: 'Working model', concept: 'Concept' };
+const KIND_NAME = { experiment: 'Experiment design', sequence: 'Gene, protein and construct maps', model: 'Working models', concept: 'Concepts and claims', abstract: 'Graphical abstracts (Cell first-page models)' };
+const KIND_SHORT = { experiment: 'Experiment', sequence: 'Sequence map', model: 'Working model', concept: 'Concept', abstract: 'Graphical abstract' };
 const STATES = [['phospho', 'P'], ['ubiquitin', 'Ub'], ['acetyl', 'Ac'], ['methyl', 'Me']];
 const PT_PER_MM = 72 / 25.4;
 
@@ -37,7 +37,7 @@ function clone(o) { return JSON.parse(JSON.stringify(o)); }
 export async function renderSchematicsList() {
   const { main, api } = BA();
   main().innerHTML = `<div class="page sch-page"><div class="page-head"><h1>Schematics</h1></div>
-    <div class="page-meta">Experiment designs, gene and protein maps, working models, and concept figures (claims, graphical abstracts, study overviews). Each is drawn from its logic (what is in it and how the parts relate), so it restyles in one click and every element stays editable, here and in Illustrator, Inkscape or Figma.</div>
+    <div class="page-meta">Experiment designs, gene and protein maps, working models, concept figures (claims, study overviews) and square graphical abstracts in Cell's arrangements. Each is drawn from its logic (what is in it and how the parts relate), so it restyles in one click and every element stays editable, here and in Illustrator, Inkscape or Figma.</div>
     <div class="sch-start">
       <section class="sch-card sch-describe"><h3>${icon('message-square', 16)} Describe it</h3>
         <textarea id="sch-desc" rows="4" placeholder="e.g. C57BL/6 mice, vehicle or drug X daily from day 7 to 21 after MC38 tumour injection; harvest on day 21 for flow cytometry and scRNA-seq"></textarea>
@@ -415,6 +415,13 @@ function addGlyph(name, pt) {
     const last = stages[stages.length - 1];
     stages.push({ id, title: label, glyphs: [name], caption: '', items: [] });
     if (last) (E.spec.links = E.spec.links || []).push({ from: last.id, to: id, label: '', type: 'activates' });
+  } else if (E.spec.kind === 'abstract') {
+    // into the panel it was dropped on (else the last panel): a new item at the end of its chain
+    const panels = (E.spec.panels = E.spec.panels || []);
+    const hit = Object.entries(E.res.boxes).filter(([, b]) => b.kind === 'panel' && pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h)[0];
+    let panel = panels.find((p) => hit && p.id === hit[0]) || panels[panels.length - 1];
+    if (!panel) { panel = { id: 'panel1', title: 'Panel', items: [] }; panels.push(panel); }
+    (panel.items = panel.items || []).push({ id, glyph: name, label });
   } else {
     (E.spec.extras = E.spec.extras || []).push({ id, glyph: name, label: '', x: +(pt.x / PT_PER_MM).toFixed(1), y: +(pt.y / PT_PER_MM).toFixed(1) });
   }
@@ -559,8 +566,8 @@ function renderTab() {
   });
 }
 
-const FIELD_ORDER = ['label', 'title', 'caption', 'glyph', 'type', 'in', 'color', 'detail', 'n', 't', 't_end', 'start', 'end', 'at', 'length', 'kind', 'strand', 'count', 'scale', 'state', 'knockout', 'highlight', 'hypothesis', 'arrow'];
-const FIELD_NAME = { label: 'Label', title: 'Title', caption: 'Caption', glyph: 'Element', type: 'Type', in: 'Compartment', color: 'Colour', detail: 'Detail', n: 'n', t: 'Time', t_end: 'Until', start: 'Start', end: 'End', at: 'Position', length: 'Length', kind: 'Kind', strand: 'Strand', count: 'Copies', scale: 'Size', knockout: 'Knocked out', highlight: 'Highlight', hypothesis: 'Hypothesised (dashed)', arrow: 'Arrow label' };
+const FIELD_ORDER = ['label', 'title', 'caption', 'glyph', 'type', 'in', 'color', 'detail', 'n', 't', 't_end', 'start', 'end', 'at', 'length', 'kind', 'strand', 'count', 'scale', 'state', 'knockout', 'highlight', 'hypothesis', 'arrow', 'sub', 'mark', 'step', 'note', 'blocked'];
+const FIELD_NAME = { label: 'Label', title: 'Title', caption: 'Caption', glyph: 'Element', type: 'Type', in: 'Compartment', color: 'Colour', detail: 'Detail', n: 'n', t: 'Time', t_end: 'Until', start: 'Start', end: 'End', at: 'Position', length: 'Length', kind: 'Kind', strand: 'Strand', count: 'Copies', scale: 'Size', knockout: 'Knocked out', highlight: 'Highlight', hypothesis: 'Hypothesised (dashed)', arrow: 'Arrow label', sub: 'Sub-label', mark: 'Mark (up, down, x, check)', step: 'Step number', note: 'Note', blocked: 'Blocked (no-entry sign)' };
 
 function fieldHtml(k, v, obj) {
   const name = FIELD_NAME[k] || k;
