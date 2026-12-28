@@ -1922,8 +1922,12 @@ class _Abstract:
             body = f'<path d="{d}" fill="{st.bg}" stroke="{S.darker(col, .35)}" stroke-width="{f(K.line * .8)}"/>'
         else:
             body = f'<path d="{d}" fill="{col}"/>'
-        if l_.get("step"):               # the badge sits on the arrow
-            body += self._step((seg[0] + seg[2]) / 2, (seg[1] + seg[3]) / 2, l_["step"], K.head * .62)
+        if l_.get("step"):               # the badge stands beside the arrow: left of a down arrow, over a level one
+            r_ = K.head * .62
+            mx_, my_ = (seg[0] + seg[2]) / 2, (seg[1] + seg[3]) / 2
+            level = abs(seg[1] - seg[3]) < 1
+            body += self._step(mx_ if level else mx_ - T - r_ - 2 * K.k, my_ - T - r_ - 1.5 * K.k if level else my_,
+                               l_["step"], r_)
         lab = self.ctx.label(l_["id"], l_.get("label") or "")
         if lab:
             body += doc.text(lab_at[0], lab_at[1], lab, size=K.sub, color=st.muted,
