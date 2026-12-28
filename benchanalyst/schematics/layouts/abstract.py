@@ -632,8 +632,8 @@ class _Abstract:
         if p.get("model"):
             gl = max(gl, 90 * K.k)
         if any(it.get("scene") for it in p["items"]):
-            gl = max(gl, max(min(slot * .86, 220 * K.k) * _SCENE_RATIO[it["scene"]["frame"]]
-                             for it in p["items"] if it.get("scene")))
+            gl = max(gl, max(min(slot * .86, (300 if it["scene"].get("links") else 220) * K.k)
+                             * _SCENE_RATIO[it["scene"]["frame"]] for it in p["items"] if it.get("scene")))
         return h + gl + labs * K.lab * 1.2 + subs * K.sub * 1.2 + 2 * K.pad + (K.sub * 2.4 if p.get("note") else 0)
 
     def _panel(self, p, x, y, w, h, orient="row", header="inline", plain=False, slots=None):
@@ -1046,10 +1046,14 @@ class _Abstract:
                     drawn.append((r_ * 1e6 + px, px, ci, s, py))
                 continue
             area = w_ * h_ * (.72 if ell else 1)
-            s = min(math.sqrt(area * .34 / n), h_ * .55, w_ * .3, 32 * K.k) * self.ctx.scale(it["id"])
+            # arrows between the kinds, or names under them, need air: smaller cells, set well apart
+            airy = bool(sc.get("links")) or (not self.spec.get("legend") and any(
+                c["count"] == 1 and c["label"] for c in kinds))
+            s = min(math.sqrt(area * (.2 if airy else .34) / n), h_ * (.4 if airy else .55), w_ * .3,
+                    32 * K.k) * self.ctx.scale(it["id"])
             pts = []
             for _ in range(14):
-                d = s * 1.2
+                d = s * (1.45 if airy else 1.2)
                 pts = []
                 r_ = 0
                 yy = y_ + d * .56
@@ -1066,10 +1070,16 @@ class _Abstract:
                     break
                 s *= .9
             rng.shuffle(pts)
+            if airy and len(pts) > n:    # the n places farthest from one another
+                far = [min(pts, key=lambda q: abs(q[0] - (x_ + w_ / 2)) + abs(q[1] - (y_ + h_ / 2)))]
+                while len(far) < n:
+                    far.append(max((q for q in pts if q not in far),
+                                   key=lambda q: min(math.hypot(q[0] - o[0], q[1] - o[1]) for o in far)))
+                pts = far
             rng.shuffle(which)
             for (px, py), ci in zip(pts, which):
                 drawn.append((py, px, ci, s))
-        seen = {}
+        seen, places = {}, {}
         for py, px, ci, s, *at in sorted(drawn):
             py = at[0] if at else py     # (a named one sorts by its place in the reading order, not by its y)
             c = sc["contents"][ci]
@@ -1080,12 +1090,44 @@ class _Abstract:
             px, py = self.ctx.at(eid, px, py)
             col = self.ctx.color(eid, c.get("color"), gg.role)
             out.append(G.draw(doc, gg.name, px, py, gg.w * u, gg.h * u, eid=eid, cls="sc-el sc-glyph", color=col))
+            places.setdefault(ci, []).append((px, py, max(gg.w, gg.h) * u / 2))
+            if c["count"] == 1 and c["label"] and not c.get("names") and not self.spec.get("legend"):
+                # no legend: a kind drawn once is named in place, under it
+                out.append(doc.text(px, py + gg.h * u / 2 + K.sub * .75, self.ctx.label(f"lbl-{eid}", c["label"]),
+                                    size=K.sub, color=st.ink, eid=f"lbl-{eid}"))
             names = c.get("names") or []
             if seen[ci] <= len(names):   # its letter, low at its right, in its own colour
                 out.append(doc.text(px + gg.w * u / 2 + .6 * K.k, py + gg.h * u * .22, names[seen[ci] - 1],
                                     size=max(K.sub, min(K.head, gg.h * u * .42)), weight="bold",
                                     color=S.darker(col, .12) if not line else st.ink, anchor="start",
                                     eid=f"lbl-{eid}"))
+        for n_, ln in enumerate(sc.get("links") or []):
+            # an arrow between two kinds inside: the nearest pair, a gentle curve, its label beside the middle
+            pairs = [(math.hypot(a_[0] - b_[0], a_[1] - b_[1]), a_, b_) for a_ in places.get(ln["a"], [])
+                     for b_ in places.get(ln["b"], []) if a_ is not b_]
+            if not pairs:
+                continue
+            dist, (ax_, ay_, ar), (bx_, by_, br) = min(pairs, key=lambda q: q[0])
+            if dist < ar + br + 2 * K.k:
+                continue
+            ux, uy = (bx_ - ax_) / dist, (by_ - ay_) / dist
+            sx, sy = ax_ + ux * (ar + K.k), ay_ + uy * (ar + K.k)
+            ex, ey = bx_ - ux * (br + 1.6 * K.k), by_ - uy * (br + 1.6 * K.k)
+            bend = min(dist * .16, 9 * K.k) * (1 if n_ % 2 == 0 else -1)
+            mx, my = (sx + ex) / 2 - uy * bend, (sy + ey) / 2 + ux * bend
+            lid = f"{it['id']}-link{n_ + 1}"
+            dash = f"{f(2.4 * K.k)} {f(1.8 * K.k)}" if ln["dashed"] else None
+            body = (f'<path d="M{f(sx)},{f(sy)} Q{f(mx)},{f(my)} {f(ex)},{f(ey)}" '
+                    f'{doc.line_paint(st.ink, K.line, dash=dash)} '
+                    f'marker-end="{doc.marker(ln["head"], st.ink)}"/>')
+            lab = self.ctx.label(lid, ln["label"])
+            if lab:
+                off = K.sub * .9 + abs(bend) * .5
+                lx, ly = (sx + ex) / 2 - uy * (bend / 2 + math.copysign(off, bend)), \
+                    (sy + ey) / 2 + ux * (bend / 2 + math.copysign(off, bend))
+                body += doc.text(lx, ly, lab, size=K.sub, color=st.ink, halo=st.bg if not line else None,
+                                 eid=f"lbl-{lid}")
+            out.append(f'<g id="{esc(lid)}" class="sc-el sc-relation" data-kind="link">{body}</g>')
         doc.add("items", f'<g id="{esc(it["id"])}" class="sc-el sc-item sc-scene" data-kind="item" '
                          f'data-frame="{frame}" data-label="{esc(it["label"])}">{"".join(out)}</g>')
         doc.box(it["id"], *full, kind="item", label=it["label"], glyph="scene")

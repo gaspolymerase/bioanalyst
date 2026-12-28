@@ -1439,10 +1439,30 @@ def _scene(it, notes, where):
                   "count": max(2, min(24, int(_num(lining.get("count") or lining.get("n"), 8) or 8))),
                   "color": lining.get("color"), "label": str(lining.get("label") or ""),
                   "side": side if side in ("bottom", "top") else "bottom"}
+    names_ = {c["label"].lower(): k for k, c in enumerate(contents) if c["label"]}
+    links = []                                     # arrows between the kinds inside: (1) capture, (2) help ...
+    for ln in _list(d.get("links") or it.get("links") or d.get("arrows") or it.get("arrows"))[:12]:
+        if not isinstance(ln, dict):
+            continue
+        ends = []
+        for key in ("from", "to"):
+            v = ln.get(key)
+            k = names_.get(str(v).lower().strip())
+            if k is None and isinstance(v, (int, float)) and 1 <= int(v) <= len(contents):
+                k = int(v) - 1
+            ends.append(k)
+        if None in ends:
+            notes.append(f"{where}: a scene link names '{ln.get('from')}' -> '{ln.get('to')}', not both labels of "
+                         "its contents; dropped")
+            continue
+        typ = str(ln.get("type") or "").lower()
+        links.append({"a": ends[0], "b": ends[1], "label": str(ln.get("label") or ""),
+                      "dashed": bool(ln.get("dashed") or ln.get("hypothesis")),
+                      "head": "tbar" if typ.startswith(("inhib", "block", "repress")) else "arrow"})
     split = str(d.get("split") or it.get("split") or "horizontal").lower()
     icon = d.get("icon") or it.get("icon")         # a room's sign on its top edge: house, train, building, hospital
     return {"frame": SCENE_FRAMES.get(frame, "tissue"), "contents": contents, "lining": lining,
-            "icon": _glyph(icon, notes, where, "house") if icon else None,
+            "icon": _glyph(icon, notes, where, "house") if icon else None, "links": links,
             "zones": zones if len(zones) == 2 else [],
             "split": "vertical" if split.startswith(("v", "left", "side")) else "horizontal"}
 
@@ -1892,9 +1912,11 @@ words), items: [{id, glyph, label (1-3 words), sub?, mark? up|down|x|check|block
 e.g. 10 people), highlight? (how many of them in colour), step? (a red numbered circle)}], arrows? "chain"|"none",
 note?, model? (a whole "model" spec: a membrane, receptors, nucleus ... drawn inside the panel)}];
 an item may instead be a small scene: {"scene": vessel|tissue|dish|circle|cell|room|none, label, "contents": [{glyph
-(default round_cell), count, color, label (for the legend), names? ["A", "B"] (a letter beside each one: people
+(default round_cell), count, color, label (for the legend; without a legend, a kind drawn once is named in
+place), names? ["A", "B"] (a letter beside each one: people
 in a room)}] (scattered inside), "icon"? (scene "room": a place's sign on its top edge, house|train|building|
-hospital), "lining"? {glyph, count, color}
+hospital), "links"? [{from, to (labels of contents), label? "(1)", dashed?, type? "inhibits"}] (arrows between
+the kinds inside), "lining"? {glyph, count, color}
 (a row of cells along the bottom: an epithelium, a stroma), "zones"? [two names] with "zone" on each content
 (a circle or tissue in two halves; "split": "vertical" with scene "cell" is one cell in two states, side by
 side: zones take {label, color, result}, and a content with "zone": "center" sits across the divide)}: cells in a

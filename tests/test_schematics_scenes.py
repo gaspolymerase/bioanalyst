@@ -187,3 +187,22 @@ def test_a_room_of_named_people_reads_in_order():
 def _block_is_thin(svg):
     g = re.search(r'<g id="[^"]*" class="sc-el sc-relation sc-block".*?</g>', svg, re.S).group(0)
     return 'stroke-width' in g and g.count("<path") == 2
+
+
+def test_arrows_between_the_kinds_inside_a_scene():
+    spec = {"kind": "abstract", "size": {"preset": "single"}, "panels": [{"title": "", "items": [
+        {"id": "gc", "scene": "circle", "zones": ["Light zone", "Dark zone"], "contents": [
+            {"glyph": "dendritic_cell", "label": "Presenter", "zone": "Light zone"},
+            {"glyph": "b_cell", "label": "B cell", "zone": "Light zone"},
+            {"glyph": "b_cell", "label": "Dividing", "count": 4, "zone": "Dark zone"}],
+         "links": [{"from": "Presenter", "to": "B cell", "label": "(1)"},
+                   {"from": "B cell", "to": "Dividing", "label": "(2)", "dashed": True},
+                   {"from": "B cell", "to": "nobody"}]}]}]}
+    norm, notes = P.normalize(spec)
+    sc = norm["panels"][0]["items"][0]["scene"]
+    assert [(ln["a"], ln["b"], ln["dashed"]) for ln in sc["links"]] == [(0, 1, False), (1, 2, True)]
+    assert any("nobody" in n for n in notes)
+    svg = render(spec, "nature")["svg"]
+    assert 'id="gc-link1"' in svg and 'id="gc-link2"' in svg and "stroke-dasharray" in svg
+    assert ">Presenter<" in svg and ">Dividing<" not in svg       # one of a kind is named in place; many are not
+    assert ">Presenter<" not in render({**spec, "legend": True}, "nature")["svg"].split('id="legend"')[0]
