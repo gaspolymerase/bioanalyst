@@ -78,8 +78,9 @@ graphical-abstract size is marked "(confirm)" until checked against the journal'
 
 The `conjecture` style is *inferred*. It comes from Anthropic's public brand palette (warm off-white `#FAF9F5`, ink
 `#141413`, clay `#D97757`, muted greens and blues) and the restraint of its research figures. The Claude Conjectures
-pages could not be fetched from the build environment, so nothing was measured from them. To match them exactly, drop
-a screenshot of a figure onto **From an example** and save the result as a lab style.
+figures have since been measured (see "Claude Conjectures" in `SCHEMATICS-DESIGN-STUDY.md`), and the built-in style
+does not yet follow those measurements. To match a figure exactly today, drop a screenshot of it onto **From an
+example** and save the result as a lab style.
 
 Lab styles are saved under `<home>/schematic_styles/` and appear next to the built-in ones.
 

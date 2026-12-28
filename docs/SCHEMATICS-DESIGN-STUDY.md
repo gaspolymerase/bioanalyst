@@ -2,7 +2,8 @@
 
 The schematic layouts in `benchanalyst/schematics/` follow rules taken from published figures, not from taste.
 This page explains how those figures were collected, lists the rules, and says where each rule lives in the code.
-No figure image is reproduced here or kept in the repository; each rule cites the paper it came from by PMCID.
+No figure image is reproduced here or kept in the repository; each rule cites the paper it came from by PMCID,
+or the Claude Conjectures figure it came from by conjecture id.
 
 ## The corpus
 
@@ -208,6 +209,115 @@ so it was studied on its own, and only in Cell itself (not the Cell Press family
 | Panels can be boxes in tints (the default), grey cards, outlines, or no boxes at all with dashed rules between them. | PMC8525514; PMC9240327, PMC9630439; PMC9684001; PMC8971115 | `panel_style` |
 | A headline can itself be the causal chain: terms in bold, an up or down arrow before each that changes, thin arrows between. | PMC9596383 | `_headline_chain` |
 | A key sits in a rounded strip at the bottom. | PMC8639396, PMC9240327, PMC9439721 | `_legend` |
+
+## Claude Conjectures: how 270 figures make one argument each
+
+Anthropic's Claude Conjectures catalog (Catalog I, published 2026-12-17) gives each of its 270 conjectures one figure.
+All 270 were read here: every SVG was measured by script, every figure was looked at as a thumbnail, and six
+(22, 38, 42, 54, 152, 273) were read at full size. The figures are © Anthropic PBC and none is kept in this
+repository; they are cited below by conjecture id. The built-in `conjecture` style was drawn before this study and
+does not yet follow it (see the end of this section).
+
+**The figure is an argument in three steps.** Panel a draws the claim, and panels b and c each give one piece of
+evidence for it. 268 of the 270 figures have exactly the panels a, b and c.
+
+| What | Measured over the 270 figures |
+|---|---|
+| Canvas | 800 × 640 units in 259; the other 11 are 800 wide and 616 to 816 tall. No background shape. |
+| Panel a | The top two thirds: the letter "b" sits at y = 431 (median; 394 to 465 for nine figures in ten). |
+| Panels b, c | Side by side in the bottom third; "c" starts at x = 418 (median; 366 to 466). |
+| Margins | 20 units: every panel letter in the left column sits at x = 20, its title at about x = 43. |
+| Words | 105 a figure (median; 75 to 182): 46 in panel a, 59 in panels b and c. |
+
+**The titles carry the argument.** A reader who reads only the three titles has the whole case.
+
+- The title of panel a is the conjecture itself, as a sentence with "may" in it (268 of 270): "Some phages may
+  read CGGN as a four-nucleotide codon" (42).
+- The titles of b and c are findings, stated flat (515 of 540 have no hedge word): "Reads carry the extra
+  nucleotide" (42). A panel title is 7 words at the median.
+- So doubt is spoken once, in the claim, and the evidence is reported as what was seen.
+
+**Seen and proposed are drawn differently, and the key says so in every figure.** The key (a solid box "seen", a
+dashed box "proposed") is at the top right of all 270.
+
+| Drawn as | Means |
+|---|---|
+| Solid outline (1 unit), full-strength fill | It was observed. |
+| Dashed outline (dash 4 3, 1.5 units, usually dark brown `#7B3C20` or orange), pale fill or none | It is proposed. |
+| An empty dashed outline with "?" in it | It should exist but nobody knows what it is (42, 152). |
+| A dashed arrow with a small lower-case note ("may cut", "possible cause") | A step that is proposed. |
+| A cross on the object or an empty box | It is missing or lost (273). |
+| In a chart: a dashed or pale bar | What chance or the other explanation would give. |
+
+Dashing is used sparingly: 11% of the outlined shapes in a figure are dashed (median; quartiles 7% and 15%), so the
+proposal stands out against a mostly solid drawing.
+
+**Panel a teaches by contrast.** The new thing is almost never drawn alone.
+
+- About 170 of the 270 name the ordinary case in the drawing ("Typical", "Usual", "Most animals", "Ordinary tRNA").
+  It comes first, on the left or on top, solid, in blue or grey.
+- The new case is drawn beside it with the same shapes in the same order, in orange, with its proposed parts dashed.
+  The reader's eye finds the one difference (42: three tRNAs side by side; 152: paternal against maternal DNA).
+- Where the cases share stages, the stages are rows named once at the left edge ("DNA", "mRNA", "Protein"): 98
+  figures have two or more such row labels. Cases get a centred heading above them (two headings at the median).
+- A flat silhouette of the organism beside a heading says who the case is about. Thin grey rules, not boxes,
+  separate the cases.
+
+**Colour is a role, not a decoration.** Almost everything is drawn with four hues on white.
+
+| Colour | Role |
+|---|---|
+| Orange `#E08057` | The subject of the conjecture: the new gene, the unusual lineage, the bar that carries the finding. |
+| Blue `#557795` | The known thing it is compared with. |
+| Warm greys `#DEDCD1`, `#D1CFC5`, `#87867F` | Context and controls. |
+| Yellow `#F0D174` | A third thing worth marking: a site, a motif, a second category. |
+| Pale versions (`#FADFCE`, `#CBD9E5`, `#F8F0C9`) | The same roles when proposed, or as a region behind a group. |
+| Ink `#1F1E1D` and grey `#5E5D59` | All text. Text is never coloured. |
+
+Fills are flat. One figure in 270 uses any transparency, and none uses a gradient, a shadow or an image. Nearly
+every shape has a 1-unit outline in dark grey `#4D4C48`.
+
+**Type has one job per size.** The font is Inter throughout.
+
+| Size (canvas units) | Used for |
+|---|---|
+| 21, bold | The panel letter. It is the only bold text in the figures. |
+| 19 | The panel title. |
+| 17 | Headings of cases inside panel a, centred. |
+| 16 and 15 | Labels, set inside the shape or right beside it. |
+| 14, grey | Secondary facts: n, "control", axis ticks, small notes. |
+
+Everything is in sentence case. Species and gene names are in italics.
+
+**Panels b and c are small charts built to be read in one look.** These counts come from the markup; the bar counts
+are approximate.
+
+- Bars run sideways in most panels (about 2,000 wide bars against about 180 tall ones), about three to a panel, so
+  each bar's name is a full phrase to its left.
+- The bar that carries the finding is orange. The control is grey and is called "control" in grey text under its
+  name: 250 figures name a control.
+- The sample size sits under the name ("n = 75"): 245 figures. 108 name the null model in words ("by chance",
+  "shuffled", "expected").
+- There is one axis with a few ticks and a title with its unit; 205 figures have a percent axis. There are no grid
+  lines, no significance stars and (bar one figure) no p values.
+- A bar too short to see has its value written beside it ("0", "0.2%").
+- A small copy of the object from panel a often stands beside the bar's name, which ties the evidence back to the
+  drawing (seen by eye, not counted).
+
+**A small set of shapes is reused everywhere** (seen by eye): a pointed box for a gene, a ladder or two lines for
+DNA, a line or wave for RNA, a rounded blob for a protein, a cloverleaf for tRNA, lettered squares for bases, a
+rounded outline for a cell or virus particle, scissors for a cut. Arrows are thin with small solid heads and run
+straight or at right angles.
+
+**What this means for the `conjecture` style here.** The built-in style differs from the figures in these ways:
+
+| Built-in style today | The figures |
+|---|---|
+| Ivory ground `#FAF9F5`; clay `#D97757` with sage, sky and olive, one colour per kind of molecule | No ground; orange `#E08057`, blue `#557795`, warm greys and yellow, one colour per role in the argument |
+| A serif title | Inter for everything; the title is a sentence at 19 units, not bold |
+| Open arrowheads; outlines 0.6; dash 2.5 2.5 | Small solid arrowheads; outlines 1 in `#4D4C48`; dash 4 3 at 1.5 |
+| `hypothesis: true` dashes a step and adds "?", with no key | The same idea, plus a pale fill and a "seen / proposed" key in every figure |
+| A schematic on its own | A claim panel above two evidence charts, with sentence titles |
 
 ## What was dropped
 

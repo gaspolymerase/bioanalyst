@@ -15,8 +15,9 @@ tissue, equipment, liquid, accent, accent_2, activate, inhibit, neutral, highlig
 Sources: the journal styles follow what the journals' own figure guides ask (sans-serif 5-7 pt, lines at least
 0.25-0.5 pt, colour-blind-safe colours, no shadows in data figures); "Conjecture" is inferred from Anthropic's public
 brand palette (ivory paper, slate ink, a clay accent, sage, sky and olive secondaries) and the flat, sparse look of
-its research pages. It was not measured from the Conjectures figures themselves (they could not be fetched here):
-drop one of them on the Schematics page's Example tab to measure it, and save the result as a lab style.
+its research pages. It was drawn before the Conjectures figures themselves were measured and does not yet follow
+them (docs/SCHEMATICS-DESIGN-STUDY.md lists the differences): to match one today, drop it on the Schematics page's
+Example tab and save the result as a lab style.
 """
 
 from dataclasses import dataclass, field
