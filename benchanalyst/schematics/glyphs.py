@@ -1789,7 +1789,7 @@ def _monkey(p):
     p.stroke("M148,58 L150,60 M142,66 C146,69 152,68 155,65", line, w=_thin(p, .8))
 
 
-@glyph("plant", "organisms", "Plant", 26, 32, "organism", aliases=("arabidopsis", "seedling", "crop", "leaf"))
+@glyph("plant", "organisms", "Plant", 26, 32, "organism", aliases=("arabidopsis", "crop", "leaf"))
 def _plant(p):
     p.space(130, 160)
     green = p.nat("#74AD5A")
@@ -1808,6 +1808,73 @@ def _plant(p):
     for i, (leaf, rib) in enumerate(leaves):
         p.path(leaf, p.solid(S.lighter(green, .12) if i % 2 else green))
         p.stroke(rib, stem, w=_thin(p, .6))
+
+
+@glyph("seedling", "organisms", "Seedling", 22, 26, "organism", aliases=("cotyledons", "sprout", "germinated seed",
+                                                                     "young plant"))
+def _seedling(p):
+    """Two seed leaves on a short stem with a single root: the plant a few days old."""
+    p.space(110, 130)
+    green = p.nat("#8CC152")
+    stem = S.darker(green, .25)
+    root = p.nat("#B08D62") if p.natural else S.darker(p.color, .3)
+    p.stroke("M55,78 C54,92 57,106 53,126", root, w=max(.5, p.st.line * .9))
+    p.stroke("M54,96 C48,102 46,108 40,112", root, w=max(.4, p.st.line * .7))
+    p.stroke("M8,78 L102,78", S.mix(root, p.st.bg, .35), w=max(.4, p.st.line * .7))
+    p.stroke("M55,78 C54,64 56,52 55,40", stem, w=max(.8, p.st.line * 1.7))
+    p.path("M55,42 C40,46 16,40 6,22 C22,8 48,18 55,42 Z", p.solid(green))
+    p.path("M55,42 C70,46 94,40 104,22 C88,8 62,18 55,42 Z", p.solid(S.lighter(green, .12)))
+    p.stroke("M55,42 C42,34 24,26 6,22", stem, w=_thin(p, .6))
+    p.stroke("M55,42 C68,34 86,26 104,22", stem, w=_thin(p, .6))
+
+
+@glyph("rosette", "organisms", "Rosette (plant from above)", 30, 30, "organism",
+       aliases=("vegetative plant", "arabidopsis rosette", "adult plant", "leaf rosette"))
+def _rosette(p):
+    """A rosette seen from above: eight leaves round a centre, the older ones longer."""
+    green = p.nat("#4E9A4A")
+    rib = S.darker(green, .25)
+    cx, cy = 50, 50
+    for i in range(8):
+        a = math.radians(i * 45 + (0 if i % 2 == 0 else 8))
+        ln = 44 if i % 2 == 0 else 34
+        wd = 13 if i % 2 == 0 else 11
+        ca, sa = math.cos(a), math.sin(a)
+        tx, ty = cx + ln * ca, cy + ln * sa
+        mx, my = cx + ln * .55 * ca, cy + ln * .55 * sa
+        lx, ly, rx, ry = mx - wd * sa, my + wd * ca, mx + wd * sa, my - wd * ca
+        p.path(f"M{f(cx + 5 * ca)},{f(cy + 5 * sa)} Q{f(lx)},{f(ly)} {f(tx)},{f(ty)} Q{f(rx)},{f(ry)} "
+               f"{f(cx + 5 * ca)},{f(cy + 5 * sa)} Z", p.solid(green if i % 2 == 0 else S.lighter(green, .14)))
+        p.stroke(f"M{f(cx + 5 * ca)},{f(cy + 5 * sa)} L{f(cx + ln * .86 * ca)},{f(cy + ln * .86 * sa)}", rib,
+                 w=_thin(p, .5))
+    p.circ(cx, cy, 5, p.solid(S.lighter(green, .3)))
+
+
+@glyph("flowering_plant", "organisms", "Flowering plant", 26, 40, "organism",
+       aliases=("bolting plant", "inflorescence", "flowering arabidopsis", "mature plant"))
+def _flowering(p):
+    """A rosette at the base and a tall branched stalk with small flowers at the tips."""
+    p.space(130, 200)
+    green = p.nat("#4E9A4A")
+    stem = S.darker(green, .2)
+    petal = p.nat("#FFFFFF") if p.natural else S.lighter(p.color, .6)
+    p.stroke("M65,168 C63,120 67,70 64,18", stem, w=max(.8, p.st.line * 1.5))
+    for d, tip in (("M65,120 C76,108 86,96 96,76", (96, 76)), ("M65,96 C54,86 44,74 36,56", (36, 56)),
+                   ("M65,66 C74,58 80,48 86,34", (86, 34)), ("M64,44 C58,38 52,30 48,20", (48, 20))):
+        p.stroke(d, stem, w=max(.6, p.st.line * 1.1))
+        p.circ(tip[0], tip[1], 5.5, f'fill="{petal}" stroke="{stem}" stroke-width="{f(_thin(p, .6))}"')
+        p.circ(tip[0], tip[1], 1.8, f'fill="{p.nat("#E8C53A")}"')
+    p.circ(64, 14, 6.5, f'fill="{petal}" stroke="{stem}" stroke-width="{f(_thin(p, .6))}"')
+    p.circ(64, 14, 2.2, f'fill="{p.nat("#E8C53A")}"')
+    for i, (leaf, rib) in enumerate((
+            ("M65,172 C44,176 18,172 4,158 C24,146 52,152 65,172 Z", "M65,172 C46,164 24,160 4,158"),
+            ("M65,172 C86,176 112,172 126,158 C106,146 78,152 65,172 Z", "M65,172 C84,164 106,160 126,158"),
+            ("M65,174 C50,186 30,194 12,190 C24,176 48,168 65,174 Z", "M65,174 C48,180 28,188 12,190"),
+            ("M65,174 C80,186 100,194 118,190 C106,176 82,168 65,174 Z", "M65,174 C82,180 102,188 118,190"),
+            ("M65,170 C52,156 46,142 50,130 C62,138 68,154 65,170 Z", "M65,170 C58,156 52,142 50,130"),
+            ("M65,170 C78,156 84,142 80,130 C68,138 62,154 65,170 Z", "M65,170 C72,156 78,142 80,130"))):
+        p.path(leaf, p.solid(S.lighter(green, .12) if i % 2 else green))
+        p.stroke(rib, stem, w=_thin(p, .5))
 
 
 # ================================================================== organs and tissue
