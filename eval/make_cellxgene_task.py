@@ -5,7 +5,10 @@ annotation (cell_type, author labels, clusters), embedding, neighbour graph and 
 removed, since any of them would give the answer away. Truth (cell_type and its CL ID per cell)
 goes to <out>/labels/<name>_celltypes.csv.
 
-    python eval/make_cellxgene_task.py --src DATA/cellxgene --out DATA
+    python eval/make_cellxgene_task.py --src DATA/cellxgene --out DATA [--names N ...] [--max-cells 20000]
+
+--max-cells draws at most that many cells, per donor in proportion (numpy default_rng(--seed), each donor's cells
+without replacement), reading the file backed so large datasets fit in memory (the PBMC development sets).
 """
 
 import argparse
@@ -38,13 +41,27 @@ def main():
     ap.add_argument("--src", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--names", nargs="*")
+    ap.add_argument("--max-cells", type=int, default=0)
+    ap.add_argument("--seed", type=int, default=20261228)
     args = ap.parse_args()
     src = Path(args.src)
     for f in sorted(src.glob("*.h5ad")):
         name = f.stem
         if args.names and name not in args.names:
             continue
-        a = ad.read_h5ad(f)
+        if args.max_cells:
+            a = ad.read_h5ad(f, backed="r")
+            if a.n_obs > args.max_cells:
+                rng = np.random.default_rng(args.seed)
+                frac = args.max_cells / a.n_obs
+                pick = []
+                for _, idx in a.obs.groupby("donor_id", observed=True).indices.items():
+                    pick.extend(rng.choice(idx, size=int(round(len(idx) * frac)), replace=False).tolist())
+                a = a[np.sort(np.array(pick))].to_memory()
+            else:
+                a = a.to_memory()
+        else:
+            a = ad.read_h5ad(f)
         if a.raw is not None:
             X, var = a.raw.X, a.raw.var.copy()
         else:

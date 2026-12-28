@@ -140,12 +140,19 @@ _reg("custom_step", "Custom step: {name}", "{count:custom/{name}/**} stored resu
 _reg("write_metrics_csv", "Write the table", "{arg:filename}", kind="output", assay="flow")
 _reg("write_values_csv", "Write the table", "{arg:filename}", kind="output", assay="study")
 _reg("write_stored_table", "Write the table", "{arg:filename} from {arg:table}", kind="output", assay="study")
-_reg("write_elisa_csv", "Write the table", "{arg:filename}", kind="output", assay="elisa")
+_reg("write_elisa_csv", "Write the table", "{arg:filename}", kind="output", assay="elisa",
+     params=[P("what", "Table", type="choice", choices=("samples", "standards"), adjustable=False,
+               does="Sample concentrations, or one row per standard (nominal, OD, back-calculated, recovery).")])
 _reg("flow_write_assignments", "Write each event's population", "{arg:filename}", kind="output", assay="flow")
 for _op in ("bulk_write_table", "calcium_write_table", "gel_write_table", "ihc_write_table", "ihc3d_write_table",
             "multiplex_write_table", "plate_write_table", "prot_write_table", "qpcr_write_table", "scrna_write_table",
             "survival_write_table", "wb_write_table"):
     _reg(_op, "Write the table", "{arg:filename}", kind="output")
+_reg("bulk_write_table", "Write the table", "{arg:filename}", kind="output",
+     params=[P("fdr", "Summary false discovery rate", min=0.0001, max=1, step=0.001, adjustable=False,
+               does="For the summary table: genes with an FDR at most this are counted up or down."),
+             P("min_lfc", "Summary smallest fold change", "log2", min=0, max=20, step=0.1, adjustable=False,
+               does="For the summary table: genes count only when |log2 fold change| is above this.")])
 
 # ---------------------------------------------------------------- flow cytometry
 _reg("flow_load", "Load the files", "{res:samples|len} samples, {res:samples.*.events|sum} events", kind="load",
@@ -490,7 +497,11 @@ _reg("ihc_dose_response", "Dose-response of {readout}", "", assay="ihc",
 _reg("ihc_zprime", "Plate quality (Z')", "Z' {res:zprime}", assay="ihc",
      params=[P("per", "Per", type="choice", choices=("sample", "image"))], key=[K("ihc/zprime/**", "Z'", "each")])
 _reg("ihc_summarize", "Summarise per {group_by}", "{res:samples|len} samples", assay="ihc",
-     params=[P("group_by", "Group by", type="text", adjustable=False)])
+     params=[P("group_by", "Group by", type="text", adjustable=False),
+             P("sample_map", "Sample of each image", type="object", adjustable=False,
+               does="Images pooled into one sample (e.g. the tiles of one donor and layer)."),
+             P("sample_pattern", "Sample from file names", type="text", adjustable=False,
+               does="Regular expression on image names; its named groups (e.g. donor, layer) define the sample.")])
 _reg("ihc_count_objects", "Count {channel} objects", "", assay="ihc", merge="each",
      params=[P("method", "Method", type="choice", choices=("threshold", "log")),
              P("diameter_um", "Object diameter", "µm", min=0.1, max=200, step=0.1),
@@ -638,6 +649,8 @@ REGISTRY["scrna_composition"] = replace(
          K("scrna/composition/{contrast}/*/diff_pct_points", "difference (percentage points)", "each")))
 
 # ---------------------------------------------------------------- survival and tumour growth
+SURV_DATASET = P("dataset", "Dataset", type="text", adjustable=False,
+                 does="Which loaded dataset (population, cohort, experiment) the step ran on; 'all' for each one.")
 _reg("survival_load", "Load the animals", "{sum:survival/group/*/animals} animals, {sum:survival/group/*/events} events",
      kind="load", assay="survival",
      params=[P("invert_event", "Event coding is reversed", type="boolean",
@@ -647,22 +660,27 @@ _reg("survival_load", "Load the animals", "{sum:survival/group/*/animals} animal
                does="How length and width become a volume."),
              P("weight_loss_limit_pct", "Weight-loss limit", "%", min=5, max=50, step=1,
                does="Body-weight loss beyond this is flagged."),
-             P("columns", "Columns", type="object", adjustable=False)],
+             P("columns", "Columns", type="object", adjustable=False),
+             P("dataset", "Dataset", type="text", adjustable=False,
+               does="The dataset's name (population, cohort, experiment); several datasets stay side by side."),
+             P("reset", "Start over", type="boolean", adjustable=False,
+               does="Discard the datasets loaded before.")],
      key=[K("survival/group/*/events", "events", "each"), K("survival/group/*/animals", "animals", "each")])
 _reg("survival_km", "Kaplan-Meier survival", "median {range:survival/survival/*/median} days[, log-rank p = "
      "{val:survival/survival/logrank/p}]", assay="survival", kind="stats",
      params=[P("group_by", "Group by", type="text", adjustable=False),
              P("strata", "Stratified by", type="text", adjustable=False),
-             P("times", "Survival at", "days", type="list", adjustable=False)],
+             P("times", "Survival at", "days", type="list", adjustable=False), SURV_DATASET],
      key=[K("survival/survival/*/median", "median survival", "each", "days"), K("survival/survival/logrank/p", "log-rank p", "each")],
      panels=["survival_km_*"])
 _reg("survival_cox", "Hazard ratios (Cox)", "", assay="survival", kind="stats",
      params=[P("ph_transform", "PH test time scale", type="choice", choices=("km", "identity", "log", "rank")),
-             P("covariates", "Covariates", type="list", adjustable=False)],
+             P("covariates", "Covariates", type="list", adjustable=False), SURV_DATASET],
      key=[K("survival/survival/cox/*/*/hr", "hazard ratio", "each")], panels=["survival_forest*"])
 _reg("tumour_growth", "Tumour growth", "", assay="survival",
      params=[P("baseline_day", "Baseline day", "day", min=-30, max=365, step=1, does="Volumes are relative to this day."),
-             P("until_day", "Until day", "day", min=1, max=365, step=1, does="Measurements after this day are left out.")],
+             P("until_day", "Until day", "day", min=1, max=365, step=1, does="Measurements after this day are left out."),
+             SURV_DATASET],
      key=[K("tumour/group/*/volume_last_available", "last volume", "each", "mm³")], panels=["tumour_growth*", "tumour_waterfall*"])
 _reg("tumour_tgi", "Tumour growth inhibition (day {day})", "TGI {range:tumour/tgi/day{day}/*/tgi_available}%",
      assay="survival", kind="stats", merge="each",
@@ -670,15 +688,16 @@ _reg("tumour_tgi", "Tumour growth inhibition (day {day})", "TGI {range:tumour/tg
              P("method", "Method", type="choice", choices=("delta", "ratio"),
                does="delta uses the change from day 0; ratio compares volumes (T/C)."),
              P("tolerance", "Day tolerance", "days", min=0, max=7, step=0.5,
-               does="Animals measured within this many days of the day count.")],
+               does="Animals measured within this many days of the day count."), SURV_DATASET],
      key=[K("tumour/tgi/day{day}/*/tgi_available", "TGI", "each", "%"), K("tumour/tgi/day{day}/*/p", "p-value", "each")])
 _reg("tumour_mixed_model", "Growth-rate model", "", assay="survival", kind="stats",
      params=[P("random", "Random effects", type="choice", choices=("auto", "slope", "intercept")),
-             P("until_day", "Until day", "day", min=1, max=365, step=1)],
+             P("until_day", "Until day", "day", min=1, max=365, step=1), SURV_DATASET],
      key=[K("tumour/mixed/*/p", "p-value", "each")])
 _reg("tumour_time_to_threshold", "Time to {threshold_mm3} mm³", "", assay="survival", kind="stats",
      params=[P("threshold_mm3", "Volume threshold", "mm³", min=10, max=5000, step=10,
-               does="The volume each tumour must reach to count as an event.")])
+               does="The volume each tumour must reach to count as an event."), SURV_DATASET])
+_reg("survival_write_table", "Write the table", "{arg:filename}", kind="output", params=[SURV_DATASET])
 
 # ---------------------------------------------------------------- multiplex immunoassays
 _reg("multiplex_load", "Load the plate", "{count:mplex/*/*/median_beads} analytes", kind="load",
@@ -708,7 +727,10 @@ _reg("multiplex_compare_groups", "Compare the groups per analyte", "", kind="sta
 # ---------------------------------------------------------------- bulk RNA-seq
 _reg("bulk_load", "Load the counts", "{res:samples|len} samples, {res:genes} genes", kind="load",
      params=[P("organism", "Organism", type="choice", choices=("human", "mouse", "other"), adjustable=False),
-             P("sample_sheet", "Sample sheet", type="text", adjustable=False)])
+             P("sample_sheet", "Sample sheet", type="text", adjustable=False),
+             P("batch_names", "Batch names", type="object", adjustable=False,
+               does="Names for count files of different genomes (file or automatic name: strain), used in every "
+                    "table.")])
 _reg("bulk_qc", "Check the samples", "{res:samples|len} samples[, {res:samples.*.outlier|sum} outliers]", key=[K("bulk/*/median_correlation", "median correlation", "each")],
      panels=["bulk*pca*", "bulk*corr*"])
 _reg("bulk_filter", "Filter low-count genes", "{val:bulk/filter/n_kept} genes kept",

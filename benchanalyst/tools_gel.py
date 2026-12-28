@@ -90,8 +90,10 @@ def gel_detect_lanes(ws, gel, n_lanes=None, lane_labels=None, lane_boundaries=No
       "two (one at each side) sizes are corrected lane by lane for a smile or tilt. Reports bands matched, bands not "
       "seen, leave-one-out residuals (%) and R^2. top_band_bp = the size of the top ladder band visible, when bands ran "
       "off or the match is ambiguous. Ladder not recorded: leave ladder and sizes_bp out and every ladder in the table "
-      "is tried; the best fit is used and named (gel.ladder_assumed; gel.ladder_ambiguous when another fits about as "
-      "well with different sizes).",
+      "is tried; the best fit is used and named (gel.ladder_assumed). When another reading (another ladder, or the same "
+      "ladder shifted by a band or more) fits about as well and top_band_bp does not settle it, no single size is "
+      "reported: bands get one size per reading (size_bp_candidate_A/_B), genotypes are called only where every reading "
+      "agrees, and gel.ladder_ambiguous blocks (an interactive analysis asks the scientist which reading is right).",
       {"gel": {"type": "string"}, "lanes": {"type": "array", "items": {"type": "integer"}},
        "ladder": {"type": "string"}, "sizes_bp": {"type": "array", "items": {"type": "number"}},
        "top_band_bp": {"type": "number"},
@@ -100,8 +102,34 @@ def gel_detect_lanes(ws, gel, n_lanes=None, lane_labels=None, lane_boundaries=No
 def gel_ladder(ws, gel, lanes, ladder=None, sizes_bp=None, top_band_bp=None, method="pchip", rows=None):
     if isinstance(lanes, (int, str)):
         lanes = [int(lanes)]
-    return _run(ws, _sess(ws).ladder, gel, lanes, ladder=ladder, sizes_bp=sizes_bp, top_band_bp=top_band_bp,
-                method=method or "pchip", rows=rows)
+    res = _run(ws, _sess(ws).ladder, gel, lanes, ladder=ladder, sizes_bp=sizes_bp, top_band_bp=top_band_bp,
+               method=method or "pchip", rows=rows)
+    pick = _ask_ladder_reading(ws, res)
+    if pick is not None:        # the scientist settled an ambiguous ladder: fit it again with that top band
+        res = _run(ws, _sess(ws).ladder, gel, lanes, ladder=ladder, sizes_bp=sizes_bp, top_band_bp=pick,
+                   method=method or "pchip", rows=rows)
+        res["settled_by_scientist"] = {"top_band_bp": pick}
+    return res
+
+
+def _ask_ladder_reading(ws, res):
+    """An ambiguous ladder in an interactive analysis: ask the scientist which reading is right (the size of the top
+    ladder band seen). Returns that top_band_bp, or None (batch run, no answer, or 'not sure': the gel stays unsized
+    and gel.ladder_ambiguous blocks)."""
+    amb = (res or {}).get("ambiguous") if isinstance(res, dict) else None
+    if not amb or not getattr(ws, "interactive", False) or not getattr(ws, "ask_handler", None):
+        return None
+    opts = [f"{c['id']}: {c['label']} (top ladder band {c['top_band_bp']:g} bp)" for c in amb["candidates"]]
+    unsure = "Not sure: leave the gel unsized"
+    q = (f"The ladder on {res['gel']} can be read in {len(opts)} ways that fit about equally well, and they give "
+         "different band sizes. Which is right? (What is the size of the top ladder band you can see?)")
+    ans = ws.ask_handler(q, opts + [unsure])
+    ws.questions.append({"question": q, "options": opts + [unsure], "answer": ans})
+    for c, o in zip(amb["candidates"], opts):
+        if ans and (str(ans).strip() == o or str(ans).strip().upper().startswith(f"{c['id']}:")
+                    or str(ans).strip().upper() == c["id"]):
+            return c["top_band_bp"]
+    return None
 
 
 @tool("Find and size the bands in every sample lane (call gel_ladder first): peaks of each lane's background-"

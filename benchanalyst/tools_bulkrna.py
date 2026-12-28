@@ -49,7 +49,8 @@ def _support(ws, role):
             if p.suffix.lower() in (".csv", ".tsv", ".txt") and not r.get("assay") and not r.get("role"):
                 head = p.read_text(errors="replace").splitlines()[:1]
                 low = head[0].lower() if head else ""
-                if "sample" in low and any(w in low for w in ("condition", "group", "treatment", "genotype", "sex")):
+                if any(w in low for w in ("sample", "bam", "library")) and \
+                        any(w in low for w in ("condition", "group", "treatment", "genotype", "sex", "strain")):
                     out.append(name)
         elif r.get("role") == role or (role == "tx2gene" and r.get("role") == "annotation"):
             out.append(name)
@@ -65,15 +66,20 @@ def _support(ws, role):
       "column and condition/batch/sex columns (found automatically when there is one). Checks: values that are not "
       "counts (TPM/CPM column sums ~1e6, log-scaled, negative; non-integer values), Excel-mangled gene names "
       "(SEPT2 -> 2-Sep), mixed identifier types and version suffixes, tx2gene mismatches, ambiguous strandedness; "
-      "files with largely different gene sets (two genomes) become separate count batches, not zero-filled. "
-      "Stores bulk/<sample>/library_size and detected_genes.",
+      "files with largely different gene sets (two genomes) become separate count batches, not zero-filled; a batch "
+      "is named from a sample-sheet column that differs between batches (strain), else from the part of the file "
+      "names that differs (counttable_fnn23 -> fnn23); batch_names={file or automatic name: name} sets them (e.g. "
+      "{\"counttable_fnn23.txt\": \"FNN23\"}); the names are the count_batch field of every table. "
+      "Stores bulk/<sample>/library_size and detected_genes, bulk/batch/<batch>/files.",
       {"files": {"type": "array", "items": {"type": "string"}},
        "tx2gene": {"type": "string", "description": "GTF/GFF3/two-column file for Salmon/kallisto"},
        "sample_sheet": {"type": "string"},
        "sample_map": {"type": "object", "additionalProperties": {"type": "string"},
                       "description": "{column or file sample name: sample}"},
-       "organism": {"type": "string", "enum": ["human", "mouse", "other"]}})
-def bulk_load(ws, files=None, tx2gene=None, sample_sheet=None, sample_map=None, organism=None):
+       "organism": {"type": "string", "enum": ["human", "mouse", "other"]},
+       "batch_names": {"type": "object", "additionalProperties": {"type": "string"},
+                       "description": "{count file, its stem or the automatic batch name: batch name (strain)}"}})
+def bulk_load(ws, files=None, tx2gene=None, sample_sheet=None, sample_map=None, organism=None, batch_names=None):
     if files:
         names = [str(f) for f in files]
         for n in names:
@@ -101,7 +107,8 @@ def bulk_load(ws, files=None, tx2gene=None, sample_sheet=None, sample_map=None, 
     s = BulkSession(ws.store)
     ws.assays["bulkrna"] = s
     res = _run(ws, s.load, names, ws.data_path, tx2gene=tx2gene, sample_map=sample_map,
-               organism=None if organism == "other" else organism, sample_sheet=sample_sheet)
+               organism=None if organism == "other" else organism, sample_sheet=sample_sheet,
+               batch_names=batch_names if isinstance(batch_names, dict) else None)
     if tx2gene:
         res["tx2gene"] = tx2gene
     if sample_sheet:
@@ -203,14 +210,19 @@ BULK_ALIASES = {"gene": "feature", "gene_id": "feature", "geneid": "feature", "p
 
 @tool("Write a bulk RNA-seq table to a CSV: what='de' (one row per gene: feature (the gene ID), symbol, log2fc, se, "
       "ci_low, ci_high, t, p, fdr, ave_expr; give de for a contrast, or de='all' for every tested contrast stacked with "
-      "a contrast column, and a count_batch column when the count files were separate batches), 'counts', "
-      "'filtered_counts', 'logcpm', 'qc', 'gsea', 'ora'. " + COLUMNS_DOC,
+      "a contrast column, and a count_batch column when the count files were separate batches), 'summary' (one row "
+      "per tested contrast and count batch: genes_tested, up, down = genes with FDR <= fdr and |log2FC| > min_lfc; "
+      "stored as bulk/de/<key>/summary/...), 'counts', 'filtered_counts', 'logcpm', 'qc', 'gsea', 'ora'. "
+      + COLUMNS_DOC,
       {"filename": {"type": "string"}, "what": {"type": "string", "enum": list(TABLES)},
-       "de": {"type": "string"}, "columns": COLUMNS_SCHEMA}, ["filename", "what"])
-def bulk_write_table(ws, filename, what, de=None, columns=None):
+       "de": {"type": "string"}, "columns": COLUMNS_SCHEMA,
+       "fdr": {"type": "number", "description": "summary: FDR at most this (default: bulk_de's fdr)"},
+       "min_lfc": {"type": "number", "description": "summary: |log2FC| above this (default 0)"}},
+      ["filename", "what"])
+def bulk_write_table(ws, filename, what, de=None, columns=None, fdr=None, min_lfc=None):
     s = _sess(ws)
     try:
-        df = s.table(what, de)
+        df = s.table(what, de, fdr=fdr, min_lfc=min_lfc)
     except BulkError as e:
         raise ToolError(str(e)) from None
     return write_df(ws, df, filename, what, columns, aliases=BULK_ALIASES)

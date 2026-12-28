@@ -9,6 +9,10 @@
 
 Every value drawn is a stored result (artifact tables survival/<endpoint>/curve, censored, risk; .../cox/<model>/table;
 tumour/growth/summary and animals; tumour/waterfall); the legends quote stored numbers only.
+
+Several datasets (survival_load dataset=...): a named dataset's results are survival/<dataset>/<endpoint>/... and
+tumour/<dataset>/...; its panels are survival_km_<dataset>_<endpoint>, survival_forest_<dataset>_<endpoint>_<model>,
+tumour_growth_<dataset> and tumour_waterfall_<dataset>, titled with the dataset's name.
 """
 
 import math
@@ -40,12 +44,28 @@ def _val(rd, aid):
 
 
 def _endpoints(rd):
+    """Endpoint keys with a stored curve: <endpoint> (an unnamed dataset) or <dataset>/<endpoint>."""
     out = []
     for aid, a in rd.store.items.items():
-        m = re.match(r"^survival/([^/]+)/curve$", aid)
+        m = re.match(r"^survival/([^/]+(?:/[^/]+)?)/curve$", aid)
         if m and a.kind == "table":
             out.append(m.group(1))
-    return sorted(out, key=lambda e: (e != "survival", e))
+    return sorted(out, key=lambda e: ("/" in e, e.split("/")[0] if "/" in e else "", e.split("/")[-1] != "survival",
+                                      e))
+
+
+def _pid_part(ep):
+    return ep.replace("/", "_")
+
+
+def endpoint_of(rd, part):
+    """The endpoint key (<endpoint> or <dataset>/<endpoint>) a panel ID's part names (survival_km_<part>)."""
+    return next((ep for ep in _endpoints(rd) if _pid_part(ep) == part), part)
+
+
+def _split(ep):
+    """(dataset or None, endpoint) of an endpoint key."""
+    return tuple(ep.split("/", 1)) if "/" in ep else (None, ep)
 
 
 def _cox_tables(rd, ep):
@@ -66,7 +86,7 @@ def _survival_chart(rd, pid, ep, default):
 def km_panels(rd, style, out_dir):
     panels = []
     for ep in _endpoints(rd):
-        pid = f"survival_km_{ep}"
+        pid = f"survival_km_{_pid_part(ep)}"
         if not F._want(pid):
             continue
         cur = rd.table(f"survival/{ep}/curve")
@@ -102,6 +122,7 @@ def _km(rd, style, out_dir, pid, ep, invert, cmeta, row):
         fig, ax = plt.subplots(figsize=(w, h), layout="constrained")
         axr = None
     f = (lambda v: 1.0 - np.asarray(v, float)) if invert else (lambda v: np.asarray(v, float))
+    ds, ep_name = _split(ep)
     for g in groups:
         c = cur[cur["group"].astype(str) == g].sort_values("time", kind="mergesort")
         x, y = c["time"].to_numpy(float), f(c["surv"])
@@ -122,9 +143,9 @@ def _km(rd, style, out_dir, pid, ep, invert, cmeta, row):
                 ax.plot([x[-1], tmax], [y[-1], y[-1]], color=col[g], lw=1.0)
     ax.set_ylim(-0.02, 1.04)
     if invert:
-        ax.set_ylabel("Cumulative incidence (1 − KM)" if ep == "survival" else "Fraction above threshold")
+        ax.set_ylabel("Cumulative incidence (1 − KM)" if ep_name == "survival" else "Fraction above threshold")
     else:
-        ax.set_ylabel("Survival probability" if ep == "survival" else "Fraction below threshold")
+        ax.set_ylabel("Survival probability" if ep_name == "survival" else "Fraction below threshold")
     ax.legend(loc="upper left" if invert else "lower left", frameon=False, fontsize=F._pt(style, -1),
               handlelength=1.2)
     unit = "Days"
@@ -164,11 +185,13 @@ def _km(rd, style, out_dir, pid, ep, invert, cmeta, row):
         meds.append(txt)
     p = _val(rd, f"survival/{ep}/logrank/p")
     test = rd.store.get(f"survival/{ep}/logrank/test")
-    what = ("Kaplan–Meier estimate of survival" if ep == "survival" else
-            f"Kaplan–Meier estimate of the fraction of tumours below {ep.split('_', 1)[-1]} mm³")
+    what = ("Kaplan–Meier estimate of survival" if ep_name == "survival" else
+            f"Kaplan–Meier estimate of the fraction of tumours below {ep_name.split('_', 1)[-1]} mm³")
     if invert:
-        what = ("Cumulative incidence of death (1 − the Kaplan–Meier estimate of survival)" if ep == "survival" else
-                f"Fraction of tumours past {ep.split('_', 1)[-1]} mm³ (1 − the Kaplan–Meier estimate)")
+        what = ("Cumulative incidence of death (1 − the Kaplan–Meier estimate of survival)" if ep_name == "survival"
+                else f"Fraction of tumours past {ep_name.split('_', 1)[-1]} mm³ (1 − the Kaplan–Meier estimate)")
+    if ds:
+        what += f" in {ds}"
     legend = (what + " per group" + (", with 95% confidence intervals (Greenwood, log scale)" if
                                      det.get("km_ci", "band") == "band" else "")
               + "; ticks mark censored animals" + ("; numbers at risk under the axis" if show_risk else "")
@@ -176,9 +199,11 @@ def _km(rd, style, out_dir, pid, ep, invert, cmeta, row):
               + (f" {test.value if test is not None else 'Log-rank'} p = {p:.2g}." if p is not None else "")
               + f" Values: stored results survival/{ep}/<group>/median and survival/{ep}/logrank/p"
               + (f" and the stored curve survival/{ep}/curve (drawn as 1 − survival)." if invert else "."))
-    title = "Survival" if ep == "survival" else f"Time to {ep.split('_', 1)[-1]} mm³"
+    title = "Survival" if ep_name == "survival" else f"Time to {ep_name.split('_', 1)[-1]} mm³"
     if invert:
-        title = "Cumulative incidence" if ep == "survival" else title
+        title = "Cumulative incidence" if ep_name == "survival" else title
+    if ds:
+        title += f" ({ds})"
     return {"id": pid, "kind": "method", "title": title, "legend": legend, "files": files,
             **({"checks": [row]} if row else {})}
 
@@ -186,11 +211,11 @@ def _km(rd, style, out_dir, pid, ep, invert, cmeta, row):
 def forest_panels(rd, style, out_dir):
     panels = []
     for aid, a in sorted(rd.store.items.items()):
-        m = re.match(r"^survival/([^/]+)/cox/([^/]+)/table$", aid)
+        m = re.match(r"^survival/([^/]+(?:/[^/]+)?)/cox/([^/]+)/table$", aid)
         if not m or a.kind != "table":
             continue
         ep, model = m.groups()
-        pid = f"survival_forest_{ep}_{model}"
+        pid = f"survival_forest_{_pid_part(ep)}_{model}"
         if not F._want(pid):
             continue
         t = rd.table(aid)
@@ -208,7 +233,7 @@ def forest_panels(rd, style, out_dir):
 
 def _forest(rd, style, out_dir, pid, aid, cmeta, row):
     """Hazard ratios of a stored Cox model with their 95% CIs on a log axis, and the numbers beside them."""
-    m = re.match(r"^survival/([^/]+)/cox/([^/]+)/table$", aid)
+    m = re.match(r"^survival/([^/]+(?:/[^/]+)?)/cox/([^/]+)/table$", aid)
     ep, model = m.groups()
     t = rd.table(aid)
     if t is None or t.empty:
@@ -251,43 +276,59 @@ def _forest(rd, style, out_dir, pid, aid, cmeta, row):
     base = f"survival/{ep}/cox/{model}"
     zp = _val(rd, f"{base}/zph/global/p")
     n, e = _val(rd, f"{base}/n"), _val(rd, f"{base}/events")
-    legend = (f"Hazard ratios from a Cox proportional-hazards model ({ep}; {model.replace('_', ' + ')}; Efron ties), "
+    legend = (f"Hazard ratios from a Cox proportional-hazards model ({' '.join(ep.split('/')[::-1])}; "
+              f"{model.replace('_', ' + ')}; Efron ties), "
               f"squares with Wald 95% confidence intervals on a log axis; dashed line: HR = 1. n = {fmt_number(n)} "
               f"animals, {fmt_number(e)} events."
               + (f" Proportional-hazards test (Schoenfeld residuals), global p = {zp:.2g}." if zp is not None else "")
               + f" Values: stored results {base}/<term>/hr.")
-    return {"id": pid, "kind": "method", "title": "Hazard ratios", "legend": legend, "files": files,
+    return {"id": pid, "kind": "method", "title": "Hazard ratios" + (f" ({_split(ep)[0]})" if "/" in ep else ""),
+            "legend": legend, "files": files,
             **({"checks": [row]} if row else {})}
 
 
-def _growth_chart(rd, pid, default):
+def _tid(ds, rest):
+    """A tumour table's ID: tumour/<rest>, or tumour/<dataset>/<rest> for a named dataset."""
+    return f"tumour/{ds}/{rest}" if ds else f"tumour/{rest}"
+
+
+def tumour_datasets(rd):
+    """None (the unnamed dataset) and/or the named datasets with stored tumour growth or waterfall tables."""
+    out = [None] if (rd.store.get("tumour/growth/summary") or rd.store.get("tumour/waterfall")) else []
+    return out + sorted({m.group(1) for aid in rd.store.items
+                         for m in [re.match(r"^tumour/([^/]+)/(?:growth/summary|waterfall)$", aid)] if m})
+
+
+def _growth_chart(rd, pid, default, ds=None):
     """(drawn chart, check row, chart meta) of a tumour panel: mean ± SEM, each animal, or the waterfall."""
     from . import figcharts as FC
-    s, A, W = rd.table("tumour/growth/summary"), rd.table("tumour/growth/animals"), rd.table("tumour/waterfall")
+    s, A, W = (rd.table(_tid(ds, "growth/summary")), rd.table(_tid(ds, "growth/animals")),
+               rd.table(_tid(ds, "waterfall")))
     opts = FC.growth_options(s is not None and not s.empty, A is not None and not A.empty, W is not None and not W.empty)
     drawn, asked, row = FC.resolve(F._edits(), pid, "growth", opts, default)
     return drawn, row, FC.meta("growth", opts, drawn, asked)
 
 
-def growth_panel(rd, style, out_dir):
-    pid = "tumour_growth"
+def growth_panel(rd, style, out_dir, ds=None):
+    pid = "tumour_growth" + (f"_{ds}" if ds else "")
     if not F._want(pid):
         return None
-    s = rd.table("tumour/growth/summary")
+    s = rd.table(_tid(ds, "growth/summary"))
     if s is None or s.empty:
         return None
     det = FS.details_for(F._edits(), pid)
-    chart, row, cmeta = _growth_chart(rd, pid, "spaghetti" if det.get("growth_animals") == "animals" else "growth_mean")
+    chart, row, cmeta = _growth_chart(rd, pid, "spaghetti" if det.get("growth_animals") == "animals" else "growth_mean",
+                                      ds)
     if chart == "waterfall":
-        return _waterfall(rd, style, out_dir, pid, cmeta, row)
-    return _growth(rd, style, out_dir, pid, chart, cmeta, row)
+        return _waterfall(rd, style, out_dir, pid, cmeta, row, ds)
+    return _growth(rd, style, out_dir, pid, chart, cmeta, row, ds)
 
 
-def _growth(rd, style, out_dir, pid, chart, cmeta, row):
+def _growth(rd, style, out_dir, pid, chart, cmeta, row, ds=None):
     """Tumour volume per group: the mean ± SEM per day (with each animal behind it when the detail asks), or each
     animal's curve (the spaghetti plot)."""
-    s = rd.table("tumour/growth/summary")
-    A = rd.table("tumour/growth/animals")
+    s = rd.table(_tid(ds, "growth/summary"))
+    A = rd.table(_tid(ds, "growth/animals"))
     det = FS.details_for(F._edits(), pid)
     show = "animals" if chart == "spaghetti" else ("both" if det.get("growth_animals") == "both" else "mean")
     groups = _order(s)
@@ -329,29 +370,30 @@ def _growth(rd, style, out_dir, pid, chart, cmeta, row):
               + (" (thin lines: each animal)" if show == "both" else "")
               + (f"; dashed: the mean with each removed animal's last volume carried forward ({', '.join(dashed)}), "
                  "since the solid line after removals is the mean of the remaining, smaller tumours" if dashed else "")
-              + ". " + "; ".join(ns) + ". Values: stored table tumour/growth/"
-              + ("animals" if show == "animals" else "summary") + ".")
-    return {"id": pid, "kind": "method", "title": "Tumour growth", "legend": legend, "files": files,
+              + ". " + "; ".join(ns) + ". Values: stored table "
+              + _tid(ds, "growth/" + ("animals" if show == "animals" else "summary")) + ".")
+    return {"id": pid, "kind": "method", "title": "Tumour growth" + (f" ({ds})" if ds else ""), "legend": legend,
+            "files": files,
             **({"checks": [row]} if row else {})}
 
 
-def waterfall_panel(rd, style, out_dir):
-    pid = "tumour_waterfall"
+def waterfall_panel(rd, style, out_dir, ds=None):
+    pid = "tumour_waterfall" + (f"_{ds}" if ds else "")
     if not F._want(pid):
         return None
-    W = rd.table("tumour/waterfall")
+    W = rd.table(_tid(ds, "waterfall"))
     if W is None or W.empty:
         return None
-    chart, row, cmeta = _growth_chart(rd, pid, "waterfall")
+    chart, row, cmeta = _growth_chart(rd, pid, "waterfall", ds)
     if chart in ("growth_mean", "spaghetti"):
-        return _growth(rd, style, out_dir, pid, chart, cmeta, row)
-    return _waterfall(rd, style, out_dir, pid, cmeta, row)
+        return _growth(rd, style, out_dir, pid, chart, cmeta, row, ds)
+    return _waterfall(rd, style, out_dir, pid, cmeta, row, ds)
 
 
-def _waterfall(rd, style, out_dir, pid, cmeta, row):
+def _waterfall(rd, style, out_dir, pid, cmeta, row, ds=None):
     """Each animal's best response (lowest % change from baseline), sorted, coloured by group."""
-    W = rd.table("tumour/waterfall")
-    s = rd.table("tumour/growth/summary")
+    W = rd.table(_tid(ds, "waterfall"))
+    s = rd.table(_tid(ds, "growth/summary"))
     groups = _order(s) if s is not None and not s.empty else _order(W)
     groups += [g for g in _order(W) if g not in groups]
     col = _colors(style, groups)
@@ -373,8 +415,9 @@ def _waterfall(rd, style, out_dir, pid, cmeta, row):
     legend = ("Waterfall plot: each bar is one animal's best response, the lowest tumour volume after its first "
               "measurement as % change from that baseline, sorted and coloured by group. Animals with a regression "
               "(below 0): " + ", ".join(f"{g} {k} of {int((W['group'].astype(str) == g).sum())}" for g, k in reg.items())
-              + ". Values: stored results tumour/animal/<animal>/best_response_pct.")
-    return {"id": pid, "kind": "method", "title": "Best response", "legend": legend, "files": files,
+              + f". Values: stored results {_tid(ds, 'animal')}/<animal>/best_response_pct.")
+    return {"id": pid, "kind": "method", "title": "Best response" + (f" ({ds})" if ds else ""), "legend": legend,
+            "files": files,
             **({"checks": [row]} if row else {})}
 
 
@@ -382,8 +425,9 @@ def panels(rd, style, out_dir):
     out = []
     out += km_panels(rd, style, out_dir)
     out += forest_panels(rd, style, out_dir)
-    for maker in (growth_panel, waterfall_panel):
-        p = maker(rd, style, out_dir)
-        if p:
-            out.append(p)
+    for ds in tumour_datasets(rd):
+        for maker in (growth_panel, waterfall_panel):
+            p = maker(rd, style, out_dir, ds)
+            if p:
+                out.append(p)
     return out

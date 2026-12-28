@@ -297,11 +297,26 @@ def ihc_colocalization(ws, channel_a, channel_b, threshold="costes", region="aut
       "ihc_count_objects counts/densities/sizes/objects per cell and ihc_measure_objects medians), plus "
       "positive % and density pooled over all its nuclei/tissue. Excluded images and samples are left out. "
       "Stored as ihc/sample/<sample>/<metric> (e.g. ihc/sample/D01/dab_pos/pct_of_nuclei). group_by a "
-      "condition field (e.g. genotype) also averages the samples per group (ihc/group/<field>/<value>/...).",
-      {"group_by": {"type": "string", "description": "'sample' (default) or a condition field"}})
-def ihc_summarize(ws, group_by="sample"):
+      "condition field (e.g. genotype) also averages the samples per group (ihc/group/<field>/<value>/...). "
+      "Counted objects (ihc_count_objects) are also pooled over the sample's (and group's) images: "
+      "<population>_count_pooled, _area_mm2_pooled, _density_per_mm2_pooled (all objects / all tissue area, not a mean "
+      "of tile densities) and _size_um2_median_pooled/_mean_pooled. Several tiles per sample (e.g. per donor and "
+      "cortical layer): give sample_pattern, a regex on the image names whose named groups become columns and "
+      "group_by fields, e.g. '(?P<donor>[^_]+)_(?P<layer>Layer[0-9-]+)_t\\d+' makes one sample per donor x layer "
+      "(columns donor, layer) and group_by='donor' then pools all tiles of a donor; or sample_map {image: sample}. "
+      "The assignment stays for later tools (ihc_write_table what='samples'/'groups').",
+      {"group_by": {"type": "string", "description": "'sample' (default), a condition field or a named group of "
+                                                    "sample_pattern"},
+       "sample_map": {"type": "object", "additionalProperties": {"type": "string"},
+                      "description": "{image, file or file stem: sample}, to pool several images per sample"},
+       "sample_pattern": {"type": "string",
+                          "description": "regex on the image names: named groups are the sample's fields (sample = "
+                                         "group 'sample', else the named groups joined by '_'), e.g. "
+                                         "'(?P<donor>[^_]+)_(?P<layer>Layer[0-9-]+)_t\\d+'"}})
+def ihc_summarize(ws, group_by="sample", sample_map=None, sample_pattern=None):
     s = _sess(ws)
-    return _run(ws, s.summarize, group_by=group_by, excluded=ws.excluded, conditions=ws.conditions)
+    return _run(ws, s.summarize, group_by=group_by, excluded=ws.excluded, conditions=ws.conditions,
+                sample_map=_maybe_json(sample_map), sample_pattern=sample_pattern)
 
 
 @tool("Write a results table to a CSV: what='images' (one row per image), 'samples' (one row per sample), "

@@ -11,6 +11,7 @@ software the analysis used.
 """
 
 import json
+import re
 import statistics as st
 from importlib import metadata
 from pathlib import Path
@@ -140,15 +141,29 @@ def _num(x, nd=3):
     return str(x)
 
 
-def _rule_thr(r):
-    """A gate rule's cut-off as text, including a cut-off taken from a control tube (FMO/unstained)."""
+def _rule_thr(r, cut=None, transform=None):
+    """A gate rule's cut-off as text, including a cut-off taken from a control tube (FMO/unstained). cut: the
+    stored control cut-off {"gating": value, "raw": value} (from the run's artifacts); transform: the channel's
+    transform text when it has one."""
     th = r.get("threshold", "auto")
-    if th == "control":
-        ctrl = r.get("control", "the control tube")
-        where = f" within {r['control_parent']}" if r.get("control_parent") else ""
-        if r.get("percentile") is not None:
-            return f"the {_num(r['percentile'])}th percentile of {r['channel']} in {ctrl}{where}"
-        return f"mean + {_num(r.get('k', 3))} SD of {r['channel']} in {ctrl}{where}"
+    if th == "control" or (isinstance(th, dict) and isinstance(th.get("control"), str)):
+        src = th if isinstance(th, dict) else r
+        ctrl = src.get("control", "the control tube")
+        cp = src.get("control_parent") or src.get("population")
+        where = f" within {cp}" if cp else ""
+        if src.get("percentile") is not None:
+            txt = f"the {_num(src['percentile'])}th percentile of {r['channel']} in {ctrl}{where}"
+        else:
+            on = (" (on the transformed values)" if str(src.get("stat_scale", "")).lower() in
+                  ("gating", "current", "transformed") else " (on the stored values)" if transform else "")
+            txt = f"mean + {_num(src.get('k', src.get('sd', 3)))} SD of {r['channel']}{on} in {ctrl}{where}"
+        if cut and cut.get("raw") is not None:
+            txt += f", {_num(cut['raw'], 4)} on the stored scale"
+            if transform and cut.get("gating") is not None:
+                txt += f" ({_num(cut['gating'], 3)} on the {transform} scale)"
+        return txt
+    if str(r.get("units") or "").strip().lower() in ("raw", "stored", "linear"):
+        return _thr(th) + " (stored scale" + (f", converted to the {transform} scale" if transform else "") + ")"
     return _thr(th)
 
 
@@ -174,8 +189,10 @@ def _thr(th):
 
 
 # ------------------------------------------------------------------- flow
-def flow_text(rec, reviews, excluded):
+def flow_text(rec, reviews, excluded, cuts=None):
+    """cuts: {(gate, channel): {"gating": value, "raw": value}}, the control cut-offs the run stored."""
     ops = rec.get("ops", [])
+    cuts = cuts or {}
     s = []
     panel = next((o["panel"] for o in ops if o["op"] == "declare_panel"), None)
     if panel:
@@ -230,9 +247,16 @@ def flow_text(rec, reviews, excluded):
         s.append("Populations that separate only in two dimensions were gated on bivariate plots (coordinates on the "
                  "gating scale; vertices stored with the analysis): " + "; ".join(parts) + ".")
     if gates:
+        tf_of = {}
+        for o in tf:
+            k = o.get("kind", "asinh")
+            tf_of[o["channel"]] = (None if k in (None, "none", "linear") else
+                                   f"asinh (cofactor {_num(o.get('cofactor'))})" if k == "asinh" else str(k))
         parts = []
         for name, o in gates.items():
-            rules = " and ".join(f"{r['channel']} {r.get('op', '>')} {_rule_thr(r)}" for r in o["rules"])
+            rules = " and ".join(f"{r['channel']} {r.get('op', '>')} "
+                                 + _rule_thr(r, _cut_for(cuts, name, r["channel"]), tf_of.get(r["channel"]))
+                                 for r in o["rules"])
             parent = "all events" if o["parent"] == "root" else o["parent"]
             parts.append(f"{name} ({rules}, within {parent})")
         s.append("Populations were defined by sequential threshold gates, each placed after inspecting the "
@@ -453,6 +477,14 @@ def ihc_text(rec, reviews, excluded):
         g = summ.get("group_by") or "sample"
         s.append(f"Values were summarized per {g}, pooling its images"
                  + (" (images of one sample are not replicates)." if g == "sample" else "."))
+        remap = next((o for o in reversed(ops) if o["op"] == "summarize"
+                      and (o.get("sample_pattern") or o.get("sample_map"))), None)
+        if remap:
+            s.append("Images were assigned to samples " + (f"from their file names (pattern {remap['sample_pattern']})"
+                                                           if remap.get("sample_pattern") else "by a sample map") + ".")
+        if any(o["op"] == "count_objects" for o in ops):
+            s.append("Counted objects were pooled over each sample's images: density = all objects / all analysed "
+                     "area (not a mean of image densities), with object sizes summarized over all its objects.")
     return " ".join(s)
 
 
@@ -466,6 +498,32 @@ def _flatfield_applied(run):
             prov = a.get("provenance") or {}
             out.setdefault(aid.split("/")[2], {"images": prov.get("images"), "method": prov.get("method"),
                                                "automatic": prov.get("automatic")})
+    return out
+
+
+def _id_part(x):
+    from .artifacts import clean_id_part
+    return clean_id_part(str(x))
+
+
+def _cut_for(cuts, gate, channel):
+    """The stored control cut-off of a gate's rule: by channel, else the gate's only one (the recipe keeps the
+    channel as typed, e.g. a stain name, the artifact id the detector)."""
+    hit = cuts.get((_id_part(gate), _id_part(channel)))
+    if hit is None:
+        mine = [v for (g, _), v in cuts.items() if g == _id_part(gate)]
+        hit = mine[0] if len(mine) == 1 else None
+    return hit
+
+
+def _flow_cuts(run):
+    """{(gate, channel id part): {"gating", "raw"}}: the control-tube cut-offs the run stored."""
+    arts = _read(run, "artifacts.json", []) or []
+    out = {}
+    for a in (arts.values() if isinstance(arts, dict) else arts):
+        m = re.match(r"^flow/gate/([^/]+)/([^/]+)/control_cut(_raw)?$", (a or {}).get("id", ""))
+        if m and isinstance(a.get("value"), (int, float)):
+            out.setdefault((m.group(1), m.group(2)), {})["raw" if m.group(3) else "gating"] = a["value"]
     return out
 
 
@@ -527,7 +585,7 @@ def methods_markdown(run_dir):
     if rec.get("flow"):
         used.add("flow")
         paras.append(("Flow cytometry", "FCS files were read with FlowIO and analyzed in BioAnalyst. "
-                      + flow_text(rec["flow"], reviews, excluded)))
+                      + flow_text(rec["flow"], reviews, excluded, _flow_cuts(run))))
     if rec.get("plates"):
         used.add("elisa")
         paras.append(("ELISA", elisa_text(rec["plates"])))

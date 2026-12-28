@@ -93,19 +93,22 @@ def panel_table(run_dir, pid, meta=None):
         return ["sample", gfield or "group", ylabel, "note"], rows, f"{title}, per sample (stored results {vid})"
     m = re.match(r"^survival_km_(.+)$", pid) or re.match(r"^survival_forest_(.+?)_([^_]+)$", pid)
     if m:
-        ep = m.group(1)
+        from .figures_survival import endpoint_of
+        ep = endpoint_of(rd, m.group(1))       # <endpoint>, or <dataset>/<endpoint> for a named dataset
         if chart == "forest" or pid.startswith("survival_forest_"):
             cox = sorted(a for a in rd.store.items if re.match(rf"^survival/{re.escape(ep)}/cox/[^/]+/table$", a))
             if chart in ("km", "cuminc") or not cox:
                 return _df(rd.table(f"survival/{ep}/curve"), f"Kaplan–Meier curve of {ep} (stored table)")
             return _df(rd.table(cox[0]), f"Cox model of {ep} (stored table {cox[0]})")
         return _df(rd.table(f"survival/{ep}/curve"), f"Kaplan–Meier curve of {ep} (stored table survival/{ep}/curve)")
-    if pid in ("tumour_growth", "tumour_waterfall"):
-        if chart == "waterfall" or (pid == "tumour_waterfall" and chart not in ("growth_mean", "spaghetti")):
-            return _df(rd.table("tumour/waterfall"), "Best response per animal (stored table tumour/waterfall)")
+    m = re.match(r"^(tumour_growth|tumour_waterfall)(?:_(.+))?$", pid)
+    if m:
+        t = f"tumour/{m.group(2)}" if m.group(2) else "tumour"     # a named dataset's tables: tumour/<dataset>/...
+        if chart == "waterfall" or (m.group(1) == "tumour_waterfall" and chart not in ("growth_mean", "spaghetti")):
+            return _df(rd.table(f"{t}/waterfall"), f"Best response per animal (stored table {t}/waterfall)")
         if chart == "spaghetti":
-            return _df(rd.table("tumour/growth/animals"), "Tumour volume per animal (stored table tumour/growth/animals)")
-        return _df(rd.table("tumour/growth/summary"), "Tumour volume per group (stored table tumour/growth/summary)")
+            return _df(rd.table(f"{t}/growth/animals"), f"Tumour volume per animal (stored table {t}/growth/animals)")
+        return _df(rd.table(f"{t}/growth/summary"), f"Tumour volume per group (stored table {t}/growth/summary)")
     m = re.match(r"^plate_(dr|drt|forest)_(.+)$", pid)
     if m:
         plate = next((x for x in sorted({a.split("/")[1] for a in rd.store.items if a.startswith("plate/")})

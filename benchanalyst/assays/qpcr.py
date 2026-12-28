@@ -1339,13 +1339,20 @@ class QpcrSession:
                     if np.isfinite(d) else float("nan")
                 if not np.isfinite(cmean):
                     status = "control not quantifiable"
+                c_ref = float(np.mean([ct(s, r)[0] for r in refs]))
+                dcq = c - c_ref if np.isfinite(c) and np.isfinite(c_ref) else float("nan")
                 rows.append({"sample": s, "group": groups.get(s, "control" if s in ctrl else ""), "target": t,
-                             "ct_target": c, "ct_reference": float(np.mean([ct(s, r)[0] for r in refs])),
+                             "ct_target": c, "ct_reference": c_ref, "delta_cq": dcq,
                              "dct": d, "ddct": dd, "fold_change": fc, "log2_fold_change": -dd,
                              "log2_fold_change_se": se, "fc_ci_low": lo, "fc_ci_high": hi, "nrq": nrq,
                              "status": status, "method": method})
                 P = f"qpcr/{T}/{clean_id_part(s)}"
                 self.store.number(P + "/dct", d, "", f"dCt of {s} ({t} vs {'+'.join(refs)})", mprov)
+                self.store.number(P + "/ct_target", c, "Ct", f"mean technical-replicate Cq of {t} in {s}", mprov)
+                self.store.number(P + "/ct_reference", c_ref, "Ct", f"mean Cq of the reference gene(s) "
+                                  f"{'+'.join(refs)} in {s}", mprov)
+                self.store.number(P + "/delta_cq", dcq, "Ct", f"delta Cq of {s}: Cq {t} - Cq {'+'.join(refs)} "
+                                  "(no efficiency weighting)", mprov)
                 self.store.number(P + "/ddct", dd, "", f"ddCt of {s} ({t}, vs control mean)", mprov)
                 self.store.number(P + "/fold_change", fc, "fold", f"fold change of {s} ({t}, {method})",
                                   {**mprov, "status": status})
@@ -1395,9 +1402,11 @@ class QpcrSession:
                         for r in self.expr.head(80).to_dict("records")],
             "groups": self.groups_res,
             "caveats": caveat[["sample", "target", "status"]].to_dict("records") if len(caveat) else [],
-            "ids": {"per sample": "qpcr/<target>/<sample>/{dct,ddct,fold_change,fold_change_ci_low,"
+            "ids": {"per sample": "qpcr/<target>/<sample>/{ct_target,ct_reference,delta_cq,dct,ddct,fold_change,"
+                                  "fold_change_ci_low,"
                                   "fold_change_ci_high,log2_fold_change_se,nrq,status}",
-                    "per group": "qpcr/<target>/group/<group>/{fold_change,fc_ci_low,fc_ci_high,p,n}",
+                    "per group": "qpcr/<target>/group/<group>/{fold_change,fc_ci_low,fc_ci_high,p,n,mean_ct_target,"
+                                 "mean_ct_reference,mean_delta_cq}",
                     "table": "qpcr/relative_expression"},
         }
         if self.refstab and len(refs) >= 2:
@@ -1456,6 +1465,12 @@ class QpcrSession:
                     continue
                 fc = 2 ** (-(m - cm)) if cm is not None else float("nan")
                 self.store.number(G + "/mean_dct", m, "", f"mean dCt in {g} ({t})", gp)
+                eg = e[e["sample"].map(lambda x: groups.get(x) == g)]
+                cq_means = {k: float(eg[k].mean()) if len(eg) else float("nan")
+                            for k in ("ct_target", "ct_reference", "delta_cq")}
+                for k, lab in (("ct_target", f"mean Cq of {t}"), ("ct_reference", "mean reference Cq"),
+                               ("delta_cq", f"mean delta Cq ({t} - reference)")):
+                    self.store.number(f"{G}/mean_{k}", cq_means[k], "Ct", f"{lab} in {g}", gp)
                 self.store.number(G + "/fold_change", fc, "fold", f"fold change of {g} vs {order[0]} ({t}), "
                                   "2^-(mean ddCt)", gp)
                 d = {"n": n, "mean_dct": _r(m), "fold_change": _r(fc), "ids": {"fold_change": G + "/fold_change"}}
@@ -1479,7 +1494,9 @@ class QpcrSession:
                     d.update(fc_ci_low=_r(fc_lo), fc_ci_high=_r(fc_hi), p=_r(p, 5),
                              ids={k: f"{G}/{k}" for k in ("fold_change", "fc_ci_low", "fc_ci_high", "p")})
                 entry["groups"][g] = d
-                rows.append({"target": t, "group": g, "n": n, "mean_dct": m, "fold_change": fc,
+                rows.append({"target": t, "group": g, "n": n, "mean_ct_target": cq_means["ct_target"],
+                             "mean_ct_reference": cq_means["ct_reference"], "mean_delta_cq": cq_means["delta_cq"],
+                             "mean_dct": m, "fold_change": fc,
                              "fc_ci_low": d.get("fc_ci_low"), "fc_ci_high": d.get("fc_ci_high"), "p": d.get("p"),
                              "test": entry["test"], "reference_group": order[0]})
             self.store.text(f"qpcr/{T}/group_test", entry["test"], f"group test for {t}", gp)
@@ -1496,7 +1513,7 @@ class QpcrSession:
                 raise QpcrError("call qpcr_relative_expression first")
             df = self.expr.copy()
             ex = df["sample"].isin(list(excluded))
-            for c in ("ct_target", "ct_reference", "dct", "ddct", "fold_change", "log2_fold_change",
+            for c in ("ct_target", "ct_reference", "delta_cq", "dct", "ddct", "fold_change", "log2_fold_change",
                       "log2_fold_change_se", "fc_ci_low", "fc_ci_high", "nrq"):
                 if c in df:
                     df[c] = df[c].astype(object)

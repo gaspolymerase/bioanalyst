@@ -974,9 +974,13 @@ class Ihc3dSession:
         self.store.number(f"{P}/touch_xy_border", border, "", f"objects in {st.name} touching the xy border", prov)
         self.store.number(f"{P}/threshold", th, "", f"segmentation threshold on {pl['ch']} (0-1) in {st.name}", prov)
         med_vol = float(np.median(vols)) if len(vols) else float("nan")
+        mean_vol = float(np.mean(vols)) if len(vols) else float("nan")
         if units == "um":
             self.store.number(f"{P}/volume_um3_median", med_vol, "um3",
                               f"median volume of complete objects in {st.name}", prov)
+            self.store.number(f"{P}/volume_um3_mean", mean_vol, "um3",
+                              f"mean volume of complete objects in {st.name} (objects cut by the first/last plane "
+                              "left out)", prov)
         if imaged:
             self.store.number(f"{P}/density_per_mm3", n / imaged, "per mm3",
                               f"objects per mm^3 of the imaged volume of {st.name}", prov)
@@ -1011,6 +1015,8 @@ class Ihc3dSession:
             r["density_note"] = "no voxel size: densities not computed"
         if units == "um":
             r["ids"]["volume_median"] = f"{P}/volume_um3_median"
+            r["ids"]["volume_mean"] = f"{P}/volume_um3_mean"
+            r["volume_um3_mean_complete"] = _r(mean_vol, 1)
         # findings
         if n and cut:
             frac = cut / n
@@ -1414,6 +1420,7 @@ class Ihc3dSession:
                     row["objects_density_counting_frame_per_mm3"] = \
                         int((~o["exclusion_face"]).sum()) / row["imaged_volume_mm3"] if len(o) else 0.0
                     comp = o[~o["touches_top_bottom"]] if len(o) else o
+                    row["volume_um3_mean"] = float(np.mean(comp["volume_um3"])) if len(comp) else None
                     row["volume_um3_median"] = float(np.median(comp["volume_um3"])) if len(comp) else None
             if n in self.meas:
                 m = self.meas[n]
@@ -1442,7 +1449,8 @@ class Ihc3dSession:
         return pd.DataFrame(rows)
 
     METRIC_ENDS = ("_count", "_count_complete", "_cut_top_bottom", "_density_per_mm3", "_counting_frame_per_mm3",
-                   "_pct_of_objects", "volume_um3_median", "sphericity_median", "surface_area_um2_median",
+                   "_pct_of_objects", "volume_um3_median", "volume_um3_mean", "sphericity_median",
+                   "surface_area_um2_median",
                    "_spots_per_object_mean", "_spots_per_object_median", "_pct_objects_with_spots", "depth_loss_pct_max")
 
     def summarize(self, group_by="sample", excluded=None, conditions=None):
@@ -1714,7 +1722,7 @@ def _unit_of(m):
         return "per mm3"
     if m.endswith(("_pct_of_objects", "_pct_objects_with_spots", "_pct_max")):
         return "%"
-    if m.endswith("volume_um3_median"):
+    if m.endswith(("volume_um3_median", "volume_um3_mean")):
         return "um3"
     if m.endswith("surface_area_um2_median"):
         return "um2"

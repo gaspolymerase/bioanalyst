@@ -141,8 +141,9 @@ def ihc3d_project(ws, method="max", channels=None, z_range=None, images=None):
       "filter in um^3 (default: below 0.2 x the volume of a sphere of the given diameter). Give the nucleus "
       "diameter in um (or px). Reports per stack the count, objects cut by the first/last plane (counted separately "
       "and left out of volume quantiles), objects touching the xy border, density per mm^3 of the imaged volume and "
-      "a counting-frame density, volume quantiles. Stores the label volume (labels3d/<stack>.npz) and an objects "
-      "table (ihc3d/<stack>/objects), and orthogonal-view figures.",
+      "a counting-frame density, volume quantiles, mean and median volume (complete objects: "
+      "ihc3d/<stack>/objects/volume_um3_mean|volume_um3_median). Stores the label volume (labels3d/<stack>.npz) and "
+      "an objects table (ihc3d/<stack>/objects), and orthogonal-view figures.",
       {"channel": {"type": "string", "description": "e.g. DAPI (default: the nuclear stain)"},
        "nucleus_diameter_um": {"type": "number"}, "nucleus_diameter_px": {"type": "number"},
        "threshold": {"type": "string", "description": "'auto', 'auto_batch' or a number (0-1)"},
@@ -213,7 +214,8 @@ def ihc3d_summarize(ws, group_by="sample"):
     return _run(ws, s.summarize, group_by=group_by, excluded=ws.excluded, conditions=ws.conditions)
 
 
-@tool("Write a 3-D results table to a CSV: what='stacks' (one row per stack), 'samples', 'groups' (after "
+@tool("Write a 3-D results table to a CSV: what='stacks' (one row per stack: objects_count, objects_count_complete, "
+      "volume_um3_mean and volume_um3_median over complete objects, densities, ...), 'samples', 'groups' (after "
       "ihc3d_summarize with group_by), 'objects' (one row per 3-D object with measurements, positive calls and "
       "spot counts) or 'spots' (one row per spot). columns picks, renames and reshapes (case-insensitive): a list "
       "of table columns, {output column: table column}, \"col|first\" / |last / |count, \"col|round:N\", "

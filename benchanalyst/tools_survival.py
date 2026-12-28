@@ -14,6 +14,9 @@ from .assays.survival import SurvivalSession, VOLUME_FORMULAS, find_tables, tabl
 from .tools import INTERACTIVE_TOOLS, ToolError, tool
 
 PREFIXES = ("survival.", "tumour.")
+# every survival / tumour step takes the dataset it runs on (survival_load dataset=...)
+DATASET_PARAM = {"description": "the dataset to run on when several are loaded (survival_load dataset=...): a name, a "
+                                "list of names, or 'all' for each one; default the only dataset"}
 
 
 def _sess(ws) -> SurvivalSession:
@@ -25,19 +28,20 @@ def _sess(ws) -> SurvivalSession:
 
 def _sync(ws, s, before=None):
     """Make the workspace's survival/tumour findings those of the session; return the new or changed ones."""
-    current = {ws.findings.key(f): f for f in s.findings}
+    found = s.all_findings()
+    current = {ws.findings.key(f): f for f in found}
     for f in [f for f in ws.findings.items if f.code.startswith(PREFIXES) and ws.findings.key(f) not in current]:
         ws.findings.items.remove(f)
         if not str(ws.findings.acknowledged.get(ws.findings.key(f), "")).startswith("resolved:"):
             ws.findings.acknowledged.pop(ws.findings.key(f), None)
     before = before if before is not None else set()
-    ws.findings.extend(s.findings)
-    return [f for f in s.findings if (f.code, tuple(f.samples), f.message) not in before]
+    ws.findings.extend(found)
+    return [f for f in found if (f.code, tuple(f.samples), f.message) not in before]
 
 
 def _run(ws, fn, **kw):
     s = _sess(ws)
-    before = {(f.code, tuple(f.samples), f.message) for f in s.findings}
+    before = {(f.code, tuple(f.samples), f.message) for f in s.all_findings()}
     res = fn(**kw)
     new = _sync(ws, s, before)
     if isinstance(res, dict):
@@ -95,14 +99,22 @@ def _paths(ws, files):
                      "description": "unit of survival times; auto: from the column name (efs_months), the sheet, "
                                     "else days"},
        "subjects": {"type": "string", "enum": ["auto", "animals", "patients", "subjects"],
-                    "description": "noun for counts; auto: patients for a patient id column or times in months/years"}})
+                    "description": "noun for counts; auto: patients for a patient id column or times in months/years"},
+       "dataset": {"type": "string",
+                   "description": "name of this dataset (population, cohort, experiment), e.g. 'cps10'. Several "
+                                  "datasets live side by side: load each file (or set of files) as its own dataset and "
+                                  "pass dataset= to the other steps. Default: the files loaded before replace their "
+                                  "dataset; other files become a new dataset named after the first file"},
+       "reset": {"type": "boolean", "description": "discard every dataset loaded before (start over)"}})
 def survival_load(ws, files=None, columns=None, event_values=None, censor_values=None, invert_event=False,
                   event_reasons=None, censor_reasons=None, volume_formula="lw2_half", day_zero=None,
-                  weight_loss_limit_pct=None, time_unit=None, subjects=None):
+                  weight_loss_limit_pct=None, time_unit=None, subjects=None, dataset=None, reset=False):
     paths = _paths(ws, files)
-    s = SurvivalSession(ws.store)
-    ws.assays["survival"] = s
-    kw = {"files": [str(p.relative_to(ws.data_dir)) for p in paths], "columns": columns,
+    s = ws.assays.get("survival")
+    if s is None or reset:
+        s = SurvivalSession(ws.store)
+        ws.assays["survival"] = s
+    kw = {"files": [str(p.relative_to(ws.data_dir)) for p in paths], "columns": columns, "dataset": dataset or None,
           "event_values": event_values, "censor_values": censor_values, "invert_event": bool(invert_event),
           "event_reasons": event_reasons, "censor_reasons": censor_reasons, "volume_formula": volume_formula,
           "day_zero": day_zero, "time_unit": time_unit if time_unit not in ("", "auto") else None,
@@ -119,8 +131,11 @@ def survival_load(ws, files=None, columns=None, event_values=None, censor_values
         res["conditions"] = (f"recorded {len(ws.conditions)} animals with their group from the table (group field "
                              "'group'); compare_groups can use them")
     res["next"] = ("check event_coding, then survival_km / survival_cox for survival and tumour_growth / tumour_tgi for "
-                   "tumour volumes" + ("; a scientist is following: call review_survival first"
-                                       if getattr(ws, "interactive", False) and ws.review_handler else ""))
+                   "tumour volumes" + (f"; {len(s.datasets)} datasets are loaded ({', '.join(s.datasets)}): pass "
+                                       "dataset=<name> (or dataset='all') to every survival and tumour step"
+                                       if len(s.datasets) > 1 else "")
+                   + ("; a scientist is following: call review_survival first"
+                      if getattr(ws, "interactive", False) and ws.review_handler else ""))
     return res
 
 
@@ -129,14 +144,16 @@ def survival_load(ws, files=None, columns=None, event_values=None, censor_values
       "follow-up (reverse KM), survival at chosen times, and the log-rank test across groups (stratified by strata=; "
       "pairwise with Holm's adjustment for more than two groups). endpoint 'survival' (time to event from the data) or "
       "one tumour_time_to_threshold made. Findings: too few events per group, follow-up that differs between groups. "
-      "Stored as survival/<endpoint>/<group>/median (median_ci_low/high, n, events), survival/<endpoint>/logrank/p.",
+      "Stored as survival/<endpoint>/<group>/median (median_ci_low/high, n, events), survival/<endpoint>/logrank/p "
+      "(a named dataset: survival/<dataset>/<endpoint>/...).",
       {"endpoint": {"type": "string"},
        "group_by": {"description": "'group' (default), another column, a list of columns, or 'all'"},
        "times": {"type": "array", "items": {"type": "number"}, "description": "times for survival estimates"},
-       "strata": {"type": "string", "description": "column to stratify the log-rank test by (e.g. cohort, sex)"}})
-def survival_km(ws, endpoint="survival", group_by="group", times=None, strata=None):
+       "strata": {"type": "string", "description": "column to stratify the log-rank test by (e.g. cohort, sex)"},
+       "dataset": DATASET_PARAM})
+def survival_km(ws, endpoint="survival", group_by="group", times=None, strata=None, dataset=None):
     s = _sess(ws)
-    return _run(ws, s.km, endpoint=endpoint, group_by=group_by, times=times, strata=strata)
+    return _run(ws, s.km, endpoint=endpoint, group_by=group_by, times=times, strata=strata, dataset=dataset)
 
 
 @tool("Cox proportional-hazards model: hazard ratios with 95% CIs and Wald p for each covariate (default ['group'], "
@@ -153,14 +170,15 @@ def survival_km(ws, endpoint="survival", group_by="group", times=None, strata=No
        "categorical": {"type": "array", "items": {"type": "string"},
                        "description": "numeric columns to treat as categories"},
        "ph_transform": {"type": "string", "enum": ["km", "identity", "log", "rank"]},
-       "name": {"type": "string", "description": "model name for the artifact IDs (default: the covariates)"}})
+       "name": {"type": "string", "description": "model name for the artifact IDs (default: the covariates)"},
+       "dataset": DATASET_PARAM})
 def survival_cox(ws, endpoint="survival", covariates=None, reference=None, strata=None, categorical=None,
-                 ph_transform="km", name=None):
+                 ph_transform="km", name=None, dataset=None):
     s = _sess(ws)
     if isinstance(reference, str) and reference.strip().startswith("{"):
         reference = json.loads(reference)
     return _run(ws, s.cox, endpoint=endpoint, covariates=covariates, reference=reference, strata=strata,
-                categorical=categorical, ph_transform=ph_transform, name=name)
+                categorical=categorical, ph_transform=ph_transform, name=name, dataset=dataset)
 
 
 @tool("Tumour growth from the measurements: volume per animal and day (formula from survival_load), volume relative to "
@@ -169,12 +187,15 @@ def survival_cox(ws, endpoint="survival", covariates=None, reference=None, strat
       "check (starting volumes per group, test on log volume); per-animal log-linear growth rates and doubling times; "
       "best response (lowest % change from baseline after best_from_day) for a waterfall; body-weight change. "
       "Findings: animals removed early (humane endpoints) that bias the late means of the survivors, unequal starting "
-      "volumes. Stored as tumour/group/<group>/..., tumour/animal/<animal>/growth_rate, tumour/baseline/..., tables "
-      "tumour/growth/summary and tumour/waterfall.",
-      {"baseline_day": {"type": "number"}, "until_day": {"type": "number"}, "best_from_day": {"type": "number"}})
-def tumour_growth(ws, baseline_day=None, until_day=None, best_from_day=None):
+      "volumes. Stored as tumour/group/<group>/... (n_animals: animals per group; growth_rate_mean), "
+      "tumour/animal/<animal>/growth_rate, tumour/baseline/..., tables tumour/growth/summary (n, n_animals per group "
+      "and day) and tumour/waterfall.",
+      {"baseline_day": {"type": "number"}, "until_day": {"type": "number"}, "best_from_day": {"type": "number"},
+       "dataset": DATASET_PARAM})
+def tumour_growth(ws, baseline_day=None, until_day=None, best_from_day=None, dataset=None):
     s = _sess(ws)
-    return _run(ws, s.growth, baseline_day=baseline_day, until_day=until_day, best_from_day=best_from_day)
+    return _run(ws, s.growth, baseline_day=baseline_day, until_day=until_day, best_from_day=best_from_day,
+                dataset=dataset)
 
 
 @tool("Tumour growth inhibition on a stated day against the control group: method 'delta' (TGI = 100 x (1 - (mean T_d - "
@@ -184,10 +205,11 @@ def tumour_growth(ws, baseline_day=None, until_day=None, best_from_day=None):
       "reported TGI carries their last volume forward (locf). Stored as tumour/tgi/day<d>/<group>/tgi (tgi_ci_low, "
       "tgi_ci_high, p, tgi_available, tgi_locf, t_over_c_...).",
       {"day": {"type": "number"}, "control": {"type": "string"},
-       "method": {"type": "string", "enum": ["delta", "ratio"]}, "tolerance": {"type": "number"}}, ["day"])
-def tumour_tgi(ws, day, control=None, method="delta", tolerance=1.0):
+       "method": {"type": "string", "enum": ["delta", "ratio"]}, "tolerance": {"type": "number"},
+       "dataset": DATASET_PARAM}, ["day"])
+def tumour_tgi(ws, day, control=None, method="delta", tolerance=1.0, dataset=None):
     s = _sess(ws)
-    return _run(ws, s.tgi, day=day, control=control, method=method, tolerance=tolerance)
+    return _run(ws, s.tgi, day=day, control=control, method=method, tolerance=tolerance, dataset=dataset)
 
 
 @tool("Linear mixed model on log tumour volume: group, day and group x day as fixed effects, random intercept and "
@@ -208,45 +230,53 @@ def tumour_tgi(ws, day, control=None, method="delta", tolerance=1.0):
                                        "every group named after two other groups"},
        "synergy_days": {"type": "array", "items": {"type": "number"},
                         "description": "days to evaluate synergy at (default up to 10 measurement days, the last "
-                                       "included)"}})
+                                       "included)"},
+       "dataset": DATASET_PARAM})
 def tumour_mixed_model(ws, until_day=None, random="auto", control=None, synergy=None, combinations=None,
-                       synergy_days=None):
+                       synergy_days=None, dataset=None):
     s = _sess(ws)
-    res = _run(ws, s.mixed_model, until_day=until_day, random=random, control=control)
+    res = _run(ws, s.mixed_model, until_day=until_day, random=random, control=control, dataset=dataset)
     if synergy and synergy != "none":
         if isinstance(combinations, str) and combinations.strip().startswith(("{", "[")):
             combinations = json.loads(combinations)
         res["synergy"] = _run(ws, s.synergy, combinations=combinations, model=synergy, days=synergy_days,
-                              until_day=until_day, random=random, control=control)
+                              until_day=until_day, random=random, control=control, dataset=dataset)
     return res
 
 
 @tool("Time for each tumour to reach a volume (mm^3) as a survival endpoint: the first measurement at or above it is the "
       "event, animals that never reach it are censored at their last measurement. Then Kaplan-Meier and the log-rank "
       "test on it, as survival_km (endpoint threshold_<volume>).",
-      {"threshold_mm3": {"type": "number"}, "group_by": {"description": "default 'group'"}}, ["threshold_mm3"])
-def tumour_time_to_threshold(ws, threshold_mm3, group_by="group"):
+      {"threshold_mm3": {"type": "number"}, "group_by": {"description": "default 'group'"},
+       "dataset": DATASET_PARAM}, ["threshold_mm3"])
+def tumour_time_to_threshold(ws, threshold_mm3, group_by="group", dataset=None):
     s = _sess(ws)
-    res = _run(ws, s.threshold, threshold_mm3=threshold_mm3)
-    res["kaplan_meier"] = _run(ws, s.km, endpoint=res["endpoint"], group_by=group_by)
+    names = s._targets(dataset)
+    if len(names) > 1 or dataset == "all" or isinstance(dataset, list):
+        return {"datasets": {n: tumour_time_to_threshold(ws, threshold_mm3, group_by, n) for n in names}}
+    res = _run(ws, s.threshold, threshold_mm3=threshold_mm3, dataset=names[0])
+    res["kaplan_meier"] = _run(ws, s.km, endpoint=res["endpoint"], group_by=group_by, dataset=names[0])
     return res
 
 
 @tool("Write a survival / tumour table to a CSV: what = animals (one row per animal: group, time, event, reason), "
-      "medians (per endpoint and group, with CI and n), km (curve points), risk (numbers at risk), hazard_ratios, growth "
-      "(both views), growth_available, growth_locf, growth_rates (per animal), tgi, waterfall, body_weight, synergy. "
+      "medians (per endpoint and group, with CI and n, and surv_t<T> with its CI for the times given to survival_km), "
+      "km (curve points), risk (numbers at risk), hazard_ratios, tests (per endpoint and Cox term: logrank_p, hr, "
+      "hr_ci_low, hr_ci_high, hr_p, ph_p, ph_global_p), growth (both views), growth_available, growth_locf, "
+      "growth_rates (per animal), tgi, waterfall, body_weight, synergy. With several datasets, dataset='all' writes "
+      "every dataset's rows with a dataset column first. "
       "columns picks, renames and reshapes (case-insensitive): a list of fields, {\"out\": \"field\"}, "
       "\"field|first\" / |last / |count / |round:N, {\"col\": \"const:X\"}.",
       {"filename": {"type": "string"},
-       "what": {"type": "string", "enum": ["animals", "medians", "km", "risk", "hazard_ratios", "growth",
+       "what": {"type": "string", "enum": ["animals", "medians", "km", "risk", "hazard_ratios", "tests", "growth",
                                            "growth_available", "growth_locf", "growth_rates", "tgi", "waterfall",
                                            "body_weight", "synergy"]},
-       "columns": {"description": "list of fields or {out: field} entries (or one {out: field} object)"}},
-      ["filename", "what"])
-def survival_write_table(ws, filename, what, columns=None):
+       "columns": {"description": "list of fields or {out: field} entries (or one {out: field} object)"},
+       "dataset": DATASET_PARAM}, ["filename", "what"])
+def survival_write_table(ws, filename, what, columns=None, dataset=None):
     from .tablecols import ColumnError, select_columns
     s = _sess(ws)
-    df = s.table(what)
+    df = s.table(what, dataset=dataset)
     if isinstance(columns, str) and columns.strip().startswith(("{", "[")):
         columns = json.loads(columns)
     if isinstance(columns, dict):
@@ -269,13 +299,23 @@ def survival_write_table(ws, filename, what, columns=None):
       "coded, events and censored animals per group (and at the last follow-up time), the tumour volume formula and the "
       "data flags. The scientist approves, adjusts (invert the coding, decide each reason as event or censored, another "
       "volume formula or weight-loss limit) or rejects with a comment. Adjustments re-read the data and re-run every "
-      "step; use the values from here on. Call it right after survival_load.",
-      {"note": {"type": "string", "description": "one or two sentences for the scientist: what to check"}})
-def review_survival(ws, note=None):
-    from .tools_review import NO_REVIEWER, _ask
+      "step; use the values from here on. Call it right after survival_load. With several datasets each one is "
+      "reviewed in turn (or name one with dataset=).",
+      {"note": {"type": "string", "description": "one or two sentences for the scientist: what to check"},
+       "dataset": {"description": "the dataset to review (a name, a list or 'all'); default every dataset in turn"}})
+def review_survival(ws, note=None, dataset=None):
     s = _sess(ws)
     if (ws.settings or {}).get("survival.review") is False:
         return {"decision": None, "instruction": "The scientist turned this review off in settings; continue."}
+    names = s._targets(dataset if dataset not in (None, "") or len(s.datasets) <= 1 else "all")
+    if len(names) > 1 or dataset == "all" or isinstance(dataset, list):
+        return {"datasets": {n: _review_one(ws, s, note, n) for n in names}}
+    return _review_one(ws, s, note, names[0])
+
+
+def _review_one(ws, s, note, name):
+    from .tools_review import NO_REVIEWER, _ask
+    s.use(name)
     request = s.review_payload()
     if note:
         request["note"] = note
@@ -284,16 +324,18 @@ def review_survival(ws, note=None):
         return {"decision": None, "instruction": NO_REVIEWER}
     out = {"decision": response["decision"], "comment": response.get("comment")}
     if response["decision"] == "adjust":
-        load = next(o for o in s.ops if o["op"] == "load")
-        paths = [ws.data_path(f) for f in load.get("files") or []] or _paths(ws, None)
-        before = {(f.code, tuple(f.samples), f.message) for f in s.findings}
+        # every dataset is re-run, so the tables of every load step
+        files = list(dict.fromkeys(f for o in s.ops if o["op"] == "load" for f in o.get("files") or []))
+        paths = [ws.data_path(f) for f in files] or _paths(ws, None)
+        before = {(f.code, tuple(f.samples), f.message) for f in s.all_findings()}
         try:
             changes, desc = s.apply_review(response, paths)
         except ValueError as e:
             raise ToolError(f"could not apply the review: {e}") from e
         new = _sync(ws, s, before)
         # kept as change dicts, so a new version made without the model (Adjust) applies the decision again
-        ws.reviews[-1]["applied"] = review_changes(response) if changes else []
+        ws.reviews[-1]["applied"] = (review_changes(response, **({"dataset": name, "files": s.datasets[name]["files"]}
+                                                                 if s._tagged() else {})) if changes else [])
         (ws.out_dir / "reviews.json").write_text(json.dumps(ws.reviews, indent=1, default=str))
         out.update({"applied": changes, "data": desc,
                     "findings": [f.to_dict() | {"key": ws.findings.key(f)} for f in new],
@@ -311,11 +353,15 @@ INTERACTIVE_TOOLS.add("review_survival")
 REVIEW_KEYS = ("invert_event", "event_values", "censor_values", "volume_formula", "weight_loss_limit_pct")
 
 
-def review_changes(response):
-    """A review_survival answer as change dicts for revise.regate (one 'survival_review' change)."""
+def review_changes(response, dataset=None, files=None):
+    """A review_survival answer as change dicts for revise.regate (one 'survival_review' change). With several
+    datasets the change names its dataset (target) and that dataset's files, and applies to its load only."""
     ch = {k: response[k] for k in REVIEW_KEYS if response.get(k) is not None}
     if response.get("reasons"):
         ch["reasons"] = {str(k): str(v) for k, v in response["reasons"].items()}
+    dataset = dataset or response.get("dataset")
+    if ch and dataset:
+        ch.update(target=str(dataset), files=list(files or response.get("files") or []))
     return [{"kind": "survival_review", **ch}] if ch else []
 
 
@@ -323,7 +369,7 @@ def survival_change_hook(ws, name, args, changes):
     """revise.CHANGE_HOOKS entry: put the scientist's coding and endpoint decisions into the recorded survival_load."""
     if name != "survival_load":
         return None
-    todo = [c for c in changes if c.get("kind") == "survival_review"]
+    todo = [c for c in changes if c.get("kind") == "survival_review" and _review_applies(ws, args, c)]
     if not todo:
         return None
     from .revise import _change_key
@@ -336,6 +382,20 @@ def survival_change_hook(ws, name, args, changes):
             new["event_reasons"] = sorted(r for r, v in c["reasons"].items() if v == "event")
             new["censor_reasons"] = sorted(r for r, v in c["reasons"].items() if v == "censored")
     return new, {_change_key(c) for c in todo}
+
+
+def _review_applies(ws, args, c):
+    """A review change for one dataset (target) applies to the survival_load of that dataset: named so, or loaded
+    from the same files."""
+    if not c.get("target"):
+        return True
+    if args.get("dataset"):
+        return str(args["dataset"]) == c["target"]
+    try:
+        names = [str(p.relative_to(ws.data_dir)) for p in _paths(ws, args.get("files"))]
+    except (ToolError, ValueError):
+        return False
+    return bool(c.get("files")) and names == list(c["files"])
 
 
 def _change_line(c):
@@ -351,7 +411,7 @@ def _change_line(c):
     for k in ("event_values", "censor_values"):
         if c.get(k):
             parts.append(f"{k.replace('_', ' ')}: {', '.join(map(str, c[k]))}")
-    return "survival review: " + ("; ".join(parts) or "no change")
+    return "survival review" + (f" ({c['target']})" if c.get("target") else "") + ": " + ("; ".join(parts) or "no change")
 
 
 def _register_with_revise():

@@ -54,8 +54,13 @@ Rules:
 - Before each threshold, look at the channel with flow_channel_summary inside the parent
   population. Put thresholds in valleys between peaks. If a channel has no valley (one
   broad peak with a tail, typical for a viability dye), pick a point where the density
-  has fallen off on the right of the main peak and say so in the report. When the sheet names a control tube
-  (FMO, unstained), take the cut-off from it with a flow_gate rule {"threshold": "control", "control": <tube>, "k": 3}.
+  has fallen off on the right of the main peak and say so in the report. A viability dye's "negative" (live) gate
+  ends where the negative peak has fallen off (right_tail_of_main_peak), not in a valley far out at the foot of the
+  bright dead peak, unless the sheet gives the cut; flow.live_cut_includes_dim gives % live both ways. When the sheet
+  names a control tube (FMO, unstained), take the cut-off from it with a flow_gate rule {"threshold": "control",
+  "control": <tube>, "k": 3}; its cut-off on the stored scale is stored as .../control_cut_raw (cite that, never
+  convert it yourself). Type a cut-off the sheet gives in the sheet's units: a stored-scale (linear) number on a
+  transformed channel takes "units": "raw" in the rule.
 - Compensation: if flow_load shows a spillover matrix for the files (or the sheet gives one), call
   flow_compensate (matrix "file") right after loading and declaring the panel, before flow_set_transform and any
   gate. Do not compensate data the sheet says are already compensated. Acknowledge flow.spillover_differs and
@@ -64,7 +69,8 @@ Rules:
   FSC-A vs FSC-H, diagonal marker populations). Look at flow_scatter_summary first and draw the polygon around the
   peak it reports (between the peaks, not through one), on the channels' current scale. Use one population name
   across samples; per-sample shapes only when the populations move between files ({sample: polygon}, "*" for
-  the rest). For a scatter or singlet gate without a drawn shape, flow_gate_2d density=0.97 keeps the densest events.
+  the rest). Singlet gates (FSC-A vs FSC-H, SSC-H vs SSC-W, ...) without coordinates from the sheet: use
+  flow_gate_2d density=0.97 (the densest events), not a drawn shape; acknowledge flow.scatter_gate_differs.
 - Gate in the order a flow analyst would: remove dead cells/debris first, then lineage
   markers, then subsets, within the live parent.
 - Data problems are part of the answer. Read every finding the tools return. If a file is
@@ -94,6 +100,11 @@ Rules:
   replicates, never wells; cite qpcr/... values; a contaminated NTC (block) means that target's fold changes are
   not reportable; a melt finding (second product, Tm shift, product in NTC) goes into the report. When someone is
   there, call review_qpcr after relative expression and before writing outputs.
+  qPCR sheet scales: mean target / reference Cq and delta Cq are qpcr_write_table fields (ct_target, ct_reference,
+  delta_cq = target - reference; groups: mean_ct_target, mean_delta_cq); write "offset - deltaCq" as
+  {"norm_value": "delta_cq|neg|add:<offset>"} (|neg changes the sign, then |add), never in a custom step.
+- ELISA: elisa_analyze, then write_elisa_csv for the samples and write_elisa_csv(what='standards') for a per-standard
+  table (label, conc_nominal, od_mean, od_sd, cv_pct, back_calc, recovery_pct, status), renamed with columns.
 - Plate-reader assays: plate_load each plate with its own name (reads={...} for dual-luciferase), then
   plate_dose_response / plate_protein_quant / plate_reporter; kinetic reads (a time series per well: enzyme rates,
   growth curves) with plate_load_kinetic then plate_kinetic. A workbook with doses in rows and replicate readings in
@@ -142,6 +153,10 @@ Rules:
   batch with its evidence: keep threshold 'auto_batch' unless the sheet gives one. For a density per region (e.g.
   per cortical layer), record the region of each image, ihc_summarize group_by that field, and report
   <name>_density_per_mm2_pooled (all positive cells over all tissue of the region's images).
+  Several tiles per donor/region with ihc_count_objects: pool them with ihc_summarize sample_pattern (a regex on the
+  file names, e.g. '(?P<donor>[^_]+)_(?P<layer>Layer[0-9-]+)_t\\d+'; group_by='donor' pools a donor's tiles), then
+  ihc_write_table what='samples'/'groups' with <population>_count_pooled, _area_mm2_pooled,
+  _density_per_mm2_pooled, _size_um2_median_pooled: no custom step for pooling.
 - Images (flat field, translocation, review): run ihc_qc before ihc_segment. Flat-field (illumination) correction is applied automatically at
   segmentation when QC finds uneven illumination and there are at least 8 images per channel; read the `flatfield`
   block of the ihc_segment result and say in the report whether it was applied (cite
@@ -166,7 +181,8 @@ Rules:
   ROIs, samples) on a heuristic flag is only suggested: check the flagged items, and if they are real keep them and
   acknowledge the finding with the reason.
 - When the sheet names exact output columns, write them with the assay writer's columns argument (rename
-  {"sheet name": "field"}, reshape "field|first", |round:N, const:X), not a custom step. Groups the sheet says to
+  {"sheet name": "field"}, reshape "field|first", |round:N, const:X; rescale with chained |neg, |add:X, |mul:X,
+  |div:X), not a custom step. Groups the sheet says to
   analyse separately (strains, genomes, batches, plates) are analysed separately, one analysis per group.
 
 The report should cover: what was done (gating strategy or curve fit, with thresholds),
@@ -263,6 +279,8 @@ The data folder holds z-stacks:
   counted separately (count_complete); report densities per mm^3 only with a voxel size, and say so when depth
   attenuation was found. ihc3d_project makes 2-D projections for the ihc_ tools when the sheet asks for 2-D
   measures, but counts on a projection undercount objects that overlap in z.
+- Mean and median nucleus volume per stack are in ihc3d_write_table(what='stacks') (volume_um3_mean,
+  volume_um3_median, complete objects) and stored as ihc3d/<stack>/objects/volume_um3_mean: no custom step.
 """
 
 
@@ -284,6 +302,10 @@ The data folder holds DNA gel images (agarose or PAGE: PCR genotyping, colony PC
   (gel.positive_control_wrong) makes every call on that gel unreliable: do not report those genotypes as established;
   say so and recommend repeating the PCR. Empty or faint sample lanes are failed PCRs (no genotype). With someone
   present, call review_gel after gel_genotype or gel_digest and before writing tables; their corrections are final.
+- An ambiguous ladder (gel.ladder_ambiguous, block: several readings fit about equally well) gets no single size: give
+  top_band_bp if the sheet or figure shows the top ladder band; otherwise report each reading's sizes
+  (size_bp_candidate_<id>) as candidates, never one of them as the size, and say the calls marked withheld are
+  undetermined.
 """
 
 
@@ -388,6 +410,9 @@ The data folder holds in vivo tables (survival times and/or tumour measurements 
   values were taken as events. survival.censoring_backwards means the coding is probably inverted: confirm it and
   re-load with invert_event=true rather than acknowledging. When someone is there, call review_survival right after
   survival_load, before any analysis.
+- Separate populations, cohorts or experiments (one file each, or ids that repeat across files): load each as its own
+  dataset (survival_load files=[...], dataset='cps10'); they stay side by side, so pass dataset= (or dataset='all') to
+  survival_km / survival_cox / survival_write_table instead of re-implementing them in a custom step.
 - Survival: survival_km (Kaplan-Meier, medians with CIs, numbers at risk, log-rank; strata= for a stratified test),
   survival_cox (hazard ratios vs the control group, then the proportional-hazards test on Schoenfeld residuals: when
   survival.ph_violated is raised, say the HR averages an effect that changes over time and show the curves).
@@ -399,6 +424,8 @@ The data folder holds in vivo tables (survival times and/or tumour measurements 
   or time to threshold for late comparisons; never report a late group mean without its n.
 - Animals are the replicates: compare per-animal values with compare_groups (value_id
   tumour/animal/{sample}/growth_rate); cite survival/... and tumour/... IDs; write tables with survival_write_table.
+- Animals per group (n) are stored by tumour_growth as tumour/group/<group>/n_animals (and the n_animals column of the
+  growth tables): cite them, never count animals by hand or in a custom step.
 """
 
 

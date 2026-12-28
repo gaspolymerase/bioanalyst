@@ -230,18 +230,30 @@ def qpcr_relative_expression(ws, reference_genes, control_group=None, group_fiel
 
 
 QPCR_COLUMN_ALIASES = {"gene": "target", "cq": "ct", "fc": "fold_change", "log2fc": "log2_fold_change",
-                       "delta_ct": "dct", "delta_delta_ct": "ddct"}
+                       "delta_delta_ct": "ddct"}
+# sheet names for the delta Cq and the mean Cqs: per sample (fold_changes) or per group (groups), whichever the table has
+for _k in ("delta_ct", "delta_cq", "dcq", "deltacq", "deltact"):
+    QPCR_COLUMN_ALIASES[_k] = ["delta_cq", "mean_delta_cq"]
+for _k in ("mean_ct", "mean_cq", "cq_target", "target_ct", "target_cq", "ct_mean_target"):
+    QPCR_COLUMN_ALIASES[_k] = ["ct_target", "mean_ct_target", "ct_mean"]
+for _k in ("reference_ct", "reference_cq", "ref_ct", "ref_cq", "cq_reference", "mean_ref_ct"):
+    QPCR_COLUMN_ALIASES[_k] = ["ct_reference", "mean_ct_reference"]
+QPCR_COLUMN_ALIASES["dct"] = ["dct", "mean_dct"]
 
 
 @tool("Write a qPCR results table to a CSV: what='fold_changes' (one row per sample x target: sample, group, "
-      "target, ct_target, ct_reference, dct, ddct, fold_change, log2_fold_change, log2_fold_change_se, fc_ci_low, "
-      "fc_ci_high, nrq, status), 'groups' (one row per target x group: fold_change, fc_ci_low, fc_ci_high, p), "
+      "target, ct_target (mean target Cq), ct_reference (mean reference Cq), delta_cq (ct_target - ct_reference), "
+      "dct (efficiency-weighted; = delta_cq under Livak), ddct, fold_change, log2_fold_change, log2_fold_change_se, "
+      "fc_ci_low, fc_ci_high, nrq, status), 'groups' (one row per target x group: mean_ct_target, mean_ct_reference, "
+      "mean_delta_cq, mean_dct, fold_change, fc_ci_low, fc_ci_high, p), "
       "'replicates' (mean Ct and SD per sample x target), 'standard_curves', 'wells', 'melt' (Tm and peaks per "
       "well), 'reference_stability' (geNorm M, NormFinder per gene) or 'absolute' (quantities). columns picks, "
       "orders and renames output columns: a list of field names (case-insensitive) and {output name: field} "
       "objects, or one {output: field} object, e.g. [\"sample\", {\"gene\": \"target\"}, \"fold_change|round:3\"]; "
-      "reshaping 'field|first' (first of 'A3;A4'), |last, |count, |round:N, {\"col\": \"const:X\"}. Excluded samples "
-      "keep their row with empty values and the reason.",
+      "reshaping 'field|first' (first of 'A3;A4'), |last, |count, |round:N, {\"col\": \"const:X\"}; a sheet scale "
+      "from a stored value with chained |neg, |add:X, |mul:X, e.g. {\"norm_value\": \"delta_cq|neg|add:10\"} for "
+      "'10 - deltaCq', \"delta_cq|neg|add:-5\" for '-5 - deltaCq'. Excluded samples keep their row with empty values "
+      "and the reason.",
       {"filename": {"type": "string"},
        "what": {"type": "string", "enum": ["fold_changes", "groups", "replicates", "standard_curves", "wells", "melt",
                                            "reference_stability", "absolute"]},

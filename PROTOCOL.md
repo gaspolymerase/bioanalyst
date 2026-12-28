@@ -1024,3 +1024,54 @@ on held-out flow data".
   - **Post-hoc reading:** BA lost most on the embryonic gonad (-0.252) and thymic epithelium (-0.119). There it gave
     one generic label ("epithelial cell", "medullary thymic epithelial cell") to author types that CC separated
     (pre-granulosa, coelomic epithelium, AIRE+ and post-AIRE mTECs).
+- 2026-12-28: **PBMC development sets for scRNA annotation, and three annotation changes made on development data only**
+  (exploratory; `eval/RECENT-PAPERS-EVAL.md` "Next plan" item 7). The recent-papers RA PBMC task
+  (`scrna_binvignat2024`, CELLxGENE dataset d18736c3, collection e1a9ca56) showed CD8 T cells named NK or CD4 T,
+  dendritic cells inside a CD4 T cluster, and two mixed B/T clusters named "platelet (low confidence)". By the house rule
+  the fixes were developed without that task.
+  - **Development sets added** (`eval/scrna_scripted.py` DEV): three CELLxGENE PBMC datasets from the public Census
+    bucket (2025-11-10 h5ads), each drawn to about 20,000 cells per donor in proportion
+    (`eval/make_cellxgene_task.py --max-cells 20000`, seed 20261228). None of their dataset or collection ids appears in
+    `eval/`, `PROTOCOL.md` or `docs/` (checked by grep before download), and none is the evaluation dataset or collection.
+    - `pbmc_chip`: Heimlich et al. 2024 (Blood Advances), clonal haematopoiesis and control PBMCs, 10x 3' v3, dataset
+      19e46756-9100-4e01-8b0e-23b557558a4c (collection 0aab20b3-...), 20,000 of 66,985 cells, 24 donors, 9 author types
+      (CD4 T, CD8 T, NK, CD16+ NK, CD14 monocyte, B, dendritic cell, platelet, erythroid). Low depth; its CD4/CD8 labels
+      disagree with CD4/CD8A detection in places, so it is read at the lineage level.
+    - `pbmc_hao`: Hao et al. 2021 (Cell), healthy PBMCs labelled with CITE-seq, 10x 3' v3, dataset
+      ed5d841d-6346-47d4-ab2f-7119ad7e3a35 (collection b0cf0afa-...), 20,000 of 161,764 cells, 8 donors, 30 types.
+      Some subset panels (`scrna_panels.json`, source `hao2021`) cite this paper's published markers, so it is not
+      independent of them.
+    - `pbmc_covid`: Arunachalam et al. 2020 PBMCs (COVID-19 and healthy) as annotated by Jin et al. 2021 (iScience),
+      10x 3' v3, dataset 59b69042-47c2-47fd-ad03-d21beb99818f (collection b9fc3d70-...), 19,997 of 49,139 cells,
+      12 donors, 25 types.
+    - The existing development sets were rebuilt from the same bucket (their datasets found by collection and cell
+      count); dental pulp reproduced its recorded ARI (0.969). Data are kept outside the repository.
+  - **Changes** (`assays/scrna.py`; tests `tests/test_round3_scrna.py`):
+    1. *Marker gates for T and NK cells.* In a T or NK cluster each cell is classed T vs NK by the share of CD3D/CD3E/
+       CD3G/TRAC vs KLRF1/NCAM1/FCER1G/SH2D1B it detects (a lead of 0.25), then CD8 (CD8A and CD8B both, no CD4/CD40LG)
+       vs CD4 (CD4 or CD40LG, no CD8A/CD8B); undecided cells take their decided neighbours' majority when half their
+       kNN weight is decided. Cells the gates place in another of CD4 T, CD8 T and NK than their name move there when
+       they make a part of the mixed-cluster size (20 cells and 15%); the result is named part by part. Where a
+       re-clustering split the cluster into subtypes of one family, the gates correct those parts (a Treg part stays).
+       The CD8 rule needs both genes because a CD8A or CD8B read is seen in 15% of `pbmc_chip`'s author CD4 T cells
+       (CD8A in 14-21% of NK cells on the three sets); CD8A with CD8B and no CD4/CD40LG is seen in 0-4% of author
+       CD4 T cells and 28-59% of author CD8 T cells.
+    2. *Parts that rule out the cluster's type.* In the mixed-cluster check, a re-clustering part whose markers rule out
+       the cluster's type counts as its own (other-lineage) suggestion even below the split score (a `pbmc_chip` pDC
+       cluster held 93 low-depth T cells); a part of another lineage needs 5% of the cluster instead of 15%.
+    3. *Mixed and unresolved clusters.* When a cluster's markers rule out every type they support and the best
+       remaining type scores below 0.2 without its lineage's markers, the suggestion is "mixed cluster (A + B markers)"
+       (two lineages present above the ambient floor) or "unresolved cluster (no type's markers)", never that type
+       (no development set has such a cluster; checked on synthetic data).
+  - **Scripted ARI, before -> after** (`eval/scrna_scripted.py`, no CellTypist): pbmc_chip 0.662 -> 0.662, pbmc_hao
+    0.844 -> 0.845, pbmc_covid 0.759 -> 0.763, dental_pulp 0.969 -> 0.969, ts_skin 0.728 -> 0.729, ts_pancreas
+    0.827 -> 0.827, kidney_immune 0.620 -> 0.631, endometrium_immune 0.770 -> 0.762, hippocampus 0.977 -> 0.977.
+    Endometrium's loss: 42 cells changed label, 37 of them author "hematopoietic precursor cells" in one NK cluster
+    whose re-clustering part had been named gamma-delta T and now joins NK (the gates class those cells NK). The CHECK
+    and confirmatory sets were not run.
+  - **Evaluation task run once after development** (2026-12-28, after the code and the numbers above were final; no
+    change made after it): `eval/recent_papers/scrna_binvignat2024.py module` gave ARI 0.321 vs the 15 author types
+    (0.330 in the committed result file), 0.269 vs the 18 subsets (0.276), 0.470 vs the 5 lineages (0.476). The
+    1,234 cells of the two mixed B/T clusters are now "unresolved cluster (no type's markers)" instead of a
+    muscle/platelet name; the CD8 T share is unchanged (1.7% vs the authors' 6.6%), so the CD8 gates did not transfer
+    to this task. Its result files were restored to the committed version.

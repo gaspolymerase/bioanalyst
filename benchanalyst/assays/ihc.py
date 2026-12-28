@@ -3182,10 +3182,12 @@ class IhcSession:
             rows.append(row)
         return pd.DataFrame(rows)
 
-    def summarize(self, group_by="sample", excluded=None, conditions=None):
+    def summarize(self, group_by="sample", excluded=None, conditions=None, sample_map=None, sample_pattern=None):
         self._need()
+        remap = self._remap_samples(sample_map, sample_pattern) if (sample_map or sample_pattern) else None
         df = self.image_table(excluded)
         inc = df[df.excluded == ""]
+        fields_of = self._sample_fields(inc)
         metrics = [c for c in df.columns if c.endswith(("_count", "_pct_of_nuclei", "_density_per_mm2", "_area_pct",
                                                         "_pct_of_cells", "_pearson", "_manders_m1", "_manders_m2",
                                                         "_nuc_cyto_ratio", "_nuc_cyto_ratio_mean",
@@ -3197,7 +3199,7 @@ class IhcSession:
             metrics += [c for c in df.columns if c in objcols and c not in metrics]
         rows = []
         for s, g in inc.groupby("sample", sort=False):
-            row = {"sample": s, "n_images": len(g), "images": ";".join(g.image)}
+            row = {"sample": s, **fields_of.get(s, {}), "n_images": len(g), "images": ";".join(g.image)}
             base = f"ihc/sample/{clean_id_part(s)}"
             self.store.number(f"{base}/n_images", len(g), "", f"images of {s} used", {"tool": "ihc_summarize"})
             for m in metrics:
@@ -3235,16 +3237,27 @@ class IhcSession:
                         self.store.number(f"{base}/{pop}/pct_of_cells_pooled", 100.0 * num / den, "%",
                                           f"{pop} % of all cells pooled over the images of {s}",
                                           {"tool": "ihc_summarize"})
+            if self.objects:
+                # counted objects pooled over the sample's images: all objects / all area counted in, and the sizes
+                # of all its objects (an image with little tissue weighs by its tissue, not as a full field)
+                row.update(ihc_objects.pooled(self, list(g.image), base, f"the images of {s}"))
             rows.append(row)
         sdf = pd.DataFrame(rows) if rows else pd.DataFrame(columns=["sample", "n_images", "images"])
         self.store.table("ihc/samples", sdf, "per-sample IHC summary")
         self.store.table("ihc/images", df, "per-image IHC results")
         res = {"group_by": "sample", "samples": _jsonable(sdf), "excluded_images": list(df.image[df.excluded != ""]),
                "id_pattern": "ihc/sample/<sample>/<metric>, e.g. ihc/sample/<s>/nuclei/count"}
+        if remap:
+            res["sample_assignment"] = remap
+        if self.objects:
+            res["pooled_note"] = ("<population>_count_pooled, _area_mm2_pooled (tissue with within='tissue', else the "
+                                  "field), _density_per_mm2_pooled = all objects / all area of the sample's images "
+                                  "(not a mean of image densities), _size_um2_median_pooled/_mean_pooled over all "
+                                  "its objects; cite ihc/sample/<sample>/<population>/density_per_mm2_pooled.")
         gdf = None
         if group_by and group_by != "sample":
             conditions = conditions or {}
-            groups, by_image = self._group_values(sdf["sample"], inc, conditions, group_by)
+            groups, by_image = self._group_values(sdf["sample"], inc, conditions, group_by, fields_of)
             sdf["group"] = groups
             if sdf["group"].isna().all():
                 keys = sorted(conditions)
@@ -3290,11 +3303,19 @@ class IhcSession:
                         self.store.number(f"{gbase}/{pop}/density_per_mm2_pooled", num / a.sum(), "per mm2",
                                           f"{pop} per mm^2 pooled over the tissue of the {len(gi)} image(s) of "
                                           f"{group_by}={gv}", {"tool": "ihc_summarize", "images": list(gi.image)})
+                if self.objects:
+                    row.update(ihc_objects.pooled(self, list(gi.image), gbase, f"the {len(gi)} image(s) of "
+                                                                              f"{group_by}={gv}"))
                 grow.append(row)
             gdf = pd.DataFrame(grow)
             self.store.table(f"ihc/groups/{clean_id_part(group_by)}", gdf, f"IHC summary by {group_by}")
             res["groups"] = _jsonable(gdf)
             res["group_by"] = group_by
+            if self.objects and not self.pos:
+                res["groups_note"] = ("per group, <population>_density_per_mm2_pooled is all its objects over all "
+                                      "the area of its images (pooling its samples' images); "
+                                      f"cite ihc/group/{clean_id_part(group_by)}/<value>/<population>/"
+                                      "density_per_mm2_pooled.")
             if self.pos:
                 res["groups_note"] = ("per group, <population>_density_per_mm2 is the mean over its samples; "
                                       "<population>_density_per_mm2_pooled is all its positive cells over all its "
@@ -3316,17 +3337,83 @@ class IhcSession:
                 pass
         self.summary = {"samples": sdf, "groups": gdf, "group_by": group_by}
         self._record("summarize", group_by=group_by, excluded=dict(excluded or {}),
-                     conditions=conditions if group_by != "sample" else None)
+                     conditions=conditions if group_by != "sample" else None,
+                     **({"sample_map": dict(_maybe_json(sample_map))} if sample_map else {}),
+                     **({"sample_pattern": sample_pattern} if sample_pattern else {}))
         return res
 
-    def _group_values(self, samples, inc, conditions, group_by):
-        """Each sample's group_by value: from the conditions recorded under the sample's name, else from those recorded
-        under its images' names (image, file or file stem), when they agree. Returns (values, how many came from
-        image names)."""
+    def _remap_samples(self, sample_map=None, sample_pattern=None):
+        """Re-assign images to samples for pooling (e.g. several tiles per donor and layer): sample_map {image, file
+        or file stem: sample} first, then sample_pattern, a regex searched in the image name (else the file stem).
+        Its named groups are the sample's fields (e.g. donor, layer: columns of the samples table and group_by
+        values); the sample is the group 'sample' if there is one, else the named groups joined by '_', else group 1
+        or the whole match. Images matched by neither keep their sample. The assignment stays for later steps."""
+        sample_map = {str(k): str(v) for k, v in (_maybe_json(sample_map) or {}).items()}
+        rx = None
+        if sample_pattern:
+            try:
+                rx = re.compile(str(sample_pattern))
+            except re.error as e:
+                raise IhcError(f"sample_pattern is not a valid regular expression ({e}): {sample_pattern!r}") from None
+        unknown = set(sample_map) - {k for n, img in self.images.items() for k in (n, img.path.name, img.path.stem)}
+        if unknown:
+            raise IhcError(f"sample_map names images that are not loaded: {sorted(unknown)[:5]}; images are "
+                           f"{list(self.images)[:5]}{' ...' if len(self.images) > 5 else ''}")
+        unmatched, by_map, by_pat = [], 0, 0
+        for n, img in self.images.items():
+            smp = next((sample_map[k] for k in (n, img.path.name, img.path.stem) if k in sample_map), None)
+            if smp is not None:
+                img.sample, img.sample_source, img.sample_fields = clean_id_part(smp), "ihc_summarize sample_map", {}
+                by_map += 1
+                continue
+            if rx is None:
+                continue
+            m = rx.search(n) or rx.search(img.path.stem)
+            if not m:
+                unmatched.append(n)
+                continue
+            named = {k: v for k, v in m.groupdict().items() if v is not None}
+            fields = {k: v for k, v in named.items() if k != "sample"}
+            smp = named.get("sample") or ("_".join(fields.values()) if fields else
+                                          (m.group(1) if m.re.groups else m.group(0)))
+            img.sample, img.sample_source, img.sample_fields = clean_id_part(smp), "ihc_summarize sample_pattern", fields
+            by_pat += 1
+        if rx is not None and not by_pat:
+            raise IhcError(f"sample_pattern {sample_pattern!r} matches none of the image names (e.g. "
+                           f"{list(self.images)[:3]}); e.g. '(?P<donor>[^_]+)_(?P<layer>[^_]+)_t\\d+'")
+        samples = sorted({img.sample for img in self.images.values()})
+        out = {"images_by_sample_map": by_map, "images_by_pattern": by_pat, "samples": len(samples),
+               "samples_preview": samples[:12]}
+        if unmatched:
+            out["unmatched_images_keep_their_sample"] = unmatched[:20]
+            self._add(Finding("ihc.sample_pattern_unmatched", "warn",
+                              f"{len(unmatched)} image(s) do not match sample_pattern {sample_pattern!r} and keep their "
+                              f"own sample: {unmatched[:5]}{' ...' if len(unmatched) > 5 else ''}.", unmatched[:50],
+                              {"pattern": str(sample_pattern)}))
+        return out
+
+    def _sample_fields(self, inc):
+        """{sample: {field: value}} from the sample pattern's named groups, where all the sample's images agree."""
+        out = {}
+        for s, g in inc.groupby("sample", sort=False):
+            fs = [getattr(self.images[n], "sample_fields", None) or {} for n in g.image]
+            keys = set().union(*fs) if fs else set()
+            row = {k: fs[0].get(k) for k in sorted(keys, key=lambda k: list(fs[0]).index(k) if k in fs[0] else 99)
+                   if all(f.get(k) == fs[0].get(k) for f in fs)}
+            if row:
+                out[s] = {k: v for k, v in row.items() if k not in ("sample", "n_images", "images")}
+        return out
+
+    def _group_values(self, samples, inc, conditions, group_by, fields_of=None):
+        """Each sample's group_by value: from the conditions recorded under the sample's name, else a field of the
+        sample pattern (ihc_summarize sample_pattern), else from the conditions recorded under its images' names
+        (image, file or file stem), when they agree. Returns (values, how many came from image names)."""
         imgs = {s: list(g.image) for s, g in inc.groupby("sample", sort=False)}
         out, by_image = [], 0
         for s in samples:
             v = conditions.get(s, {}).get(group_by)
+            if v is None:
+                v = (fields_of or {}).get(s, {}).get(group_by)
             if v is None:
                 found = set()
                 for n in imgs.get(s, []):

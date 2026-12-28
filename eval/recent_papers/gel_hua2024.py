@@ -146,7 +146,7 @@ def module(ladder=None):
     for lbl in ("WT", "Ctnnb1_mut"):
         geno_rows.append({"lane": LANE_LABELS.index(lbl) + 1, "label": lbl,
                           "larger_allele": "yes" if lbl == larger else "no"})
-    pd.DataFrame(band_rows).to_csv(out / "bands.csv", index=False)
+    pd.DataFrame(band_rows, columns=["lane", "label", "size_bp", "snr"]).to_csv(out / "bands.csv", index=False)
     pd.DataFrame(geno_rows).to_csv(out / "genotype.csv", index=False)
     (out / "findings.json").write_text(json.dumps({k: len(v) for k, v in findings.items()}, indent=1))
     if bt is not None:

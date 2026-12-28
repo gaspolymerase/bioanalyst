@@ -96,5 +96,7 @@ export function collectSurvival(r, card, root) {
   if (f && f.value !== f.dataset.orig) out.volume_formula = f.value;
   const w = q('.sv-wlim')[0];
   if (w && w.value !== '' && Number(w.value) !== Number(w.dataset.orig)) out.weight_loss_limit_pct = Number(w.value);
+  // several datasets: the change is for this card's dataset only (tools_survival.review_changes)
+  if (r && r.dataset && Object.keys(out).length) { out.dataset = r.dataset; out.files = r.files || []; }
   return out;
 }

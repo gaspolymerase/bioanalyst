@@ -52,8 +52,8 @@ from ..findings import Finding
 from ..environment import record_backend
 from . import scrna_cnv as cnv
 from . import scrna_subtypes as subtypes
-from .scrna_reference import (CYCLING, REFERENCE, REFERENCE_VERSION, reference_for, score_groups, tissue_tags,
-                              unsupported)
+from .scrna_reference import (CYCLING, LOW_SCORE, REFERENCE, REFERENCE_VERSION, reference_for, score_groups,
+                              tissue_tags, unsupported)
 
 MITO_PREFIXES = ("MT-", "mt-", "Mt-")
 FEW_CELLS = 200               # load: warn when a sample has fewer cells
@@ -87,6 +87,7 @@ SPLIT_MIN_CELLS = 40          # mixed-cluster check: clusters this large are re-
 SPLIT_RESOLUTION = 0.5
 SPLIT_MIN_PART = 20           # a part of a mixed cluster has at least this many cells
 SPLIT_MIN_FRAC = 0.15         # and this share of the cluster
+SPLIT_LINEAGE_FRAC = 0.05     # (a part of another lineage than the cluster's type: this share)
 SPLIT_MIN_SCORE = 0.3         # and scores at least this for its own type
 SPLIT_SIBLING_GAP = 0.2       # two subtypes of one type (CD4 / CD8 T cell) split only with this clear a margin
 SPLIT_SUB_GAP = 0.12         # two subtypes of one panel family (scrna_panels.json) split only with this clear a margin
@@ -99,6 +100,29 @@ OWN_SUPPORT_TISSUE = 0.25    # the same for epithelial, endothelial, mural and n
 GENERIC_TYPES = ("epithelial cell", "neuron", "T cell")    # reference types that stand for several specific ones
 LOW_CONFIDENCE_TAG = "(low confidence)"    # suffix of a suggestion kept apart from the supported clusters of its type
 STAGE_COLUMNS = ("development_stage", "age", "stage")
+# Marker gates for cells that one clustering puts together although their lineage genes differ (PBMC development sets,
+# PROTOCOL.md 2026-12-28): naive CD4 and CD8 T cells, effector-memory CD8 T and NK cells. Per cell, on detection: T vs
+# NK by the share of each panel detected (a lead of GATE_LEAD), then among T cells CD8 (CD8A and CD8B both detected:
+# NK cells carry CD8A, and ambient CD8A/CD8B reads reach CD4 T cells singly) vs CD4 (CD4 or CD40LG, and not CD8).
+# Hao et al. 2021 (Cell 184:3573) and Yang et al. 2019 (NK: KLRF1, NCAM1, FCER1G, SH2D1B).
+GATE_T = ("CD3D", "CD3E", "CD3G", "TRAC")
+GATE_NK = ("KLRF1", "NCAM1", "FCER1G", "SH2D1B")
+GATE_CD8 = ("CD8A", "CD8B")
+GATE_CD4 = ("CD4", "CD40LG")
+GATE_LEAD = 0.25
+GATE_NEIGHBOUR_DECIDED = 0.5     # an undecided cell takes its neighbours' majority when half of them were decided
+GATE_TYPES = {"T": "T cell", "NK": "natural killer cell", "CD4": "CD4-positive, alpha-beta T cell",
+              "CD8": "CD8-positive, alpha-beta T cell"}
+# A cluster whose own markers rule out every type they support (e.g. B and T cells, or low-quality cells of both, in one
+# cluster) is not named by the best remaining type when that type's markers are absent (score below the reference's
+# low-confidence score, scrna_reference.LOW_SCORE) and its lineage is not seen: with two or more lineages present it is
+# a mixed cluster named by them, otherwise an unresolved cluster (recent-papers RA PBMC run: two B/T clusters became
+# 'platelet (low confidence)').
+MIXED_PREFIX = "mixed cluster"
+UNRESOLVED_LABEL = "unresolved cluster (no type's markers)"
+MIXED_LINEAGES = {"T cell": "T", "NK cell": "NK", "B cell": "B", "plasma cell": "plasma", "myeloid": "myeloid",
+                  "pDC": "pDC", "mast cell": "mast", "epithelial": "epithelial", "endothelial": "endothelial",
+                  "mural": "mural", "fibroblast": "fibroblast", "neuron": "neuronal"}
 
 
 UNINFORMATIVE_GENES = r"^(MT-|mt-|RPL|RPS|Rpl|Rps|MALAT1$|Malat1$|NEAT1$|Neat1$|XIST$|Xist$)"
@@ -1375,11 +1399,25 @@ class ScrnaSession:
         pres = subtypes.lineage_presence(Pd)
         res["presence"], res["panel_detection"], res["canon"] = pres, Pd, canon
         S = res["scores"]
+        pres_a = None
         for g, v in res["suggested"].items():
             if not self._label_check(v["label"], g, canon, pres, S):
                 continue
             for t in S.loc[g].sort_values(ascending=False).index:
                 if not self._label_check(t, g, canon, pres, S):
+                    if float(S.loc[g, t]) < LOW_SCORE and "no_mixed" not in _ablate():
+                        if pres_a is None:
+                            pres_a = subtypes.lineage_presence(subtypes.ambient_corrected(Pd))
+                        lins = _mixed_lineages(pres_a.loc[g]) if g in pres_a.index else []
+                        if subtypes.lineage_of(t) not in [x for x, _ in lins]:
+                            v.update(label=_mixed_label(lins) if len(lins) >= 2 else UNRESOLVED_LABEL,
+                                     score=float(S.loc[g, t]), low_confidence=True,
+                                     mixed=True, mixed_lineages=[x for x, _ in lins],
+                                     mixed_presence=[round(p, 2) for _, p in lins],
+                                     markers=[], checked=f"{v['label']} was ruled out by the cluster's lineage "
+                                     f"markers, and the best type they allow ({t}, {float(S.loc[g, t]):.2f}) lacks "
+                                     "its own markers")
+                            break
                     ev = res["evidence"].loc[g, res["sets"][t]].sort_values(ascending=False)
                     v.update(label=t, score=float(res["scores"].loc[g, t]), low_confidence=True,
                              markers=[(m, float(res["detection"].loc[g, m])) for m in ev.index[:3]],
@@ -1458,6 +1496,8 @@ class ScrnaSession:
         muscle set (mostly endothelium and smooth muscle, no immune cells) a little ambient S100A8/9 made myeloid
         z-scores the highest in a skeletal-muscle cluster and fibroblast ones in lymphatic endothelium, and the suggestions
         became classical monocyte and fibroblast."""
+        if is_mixed_label(label):
+            return None            # names no lineage of its own (MIXED_PREFIX)
         lin = subtypes.lineage_of(label)
         spec = subtypes.panels()["lineages"].get(lin) if lin else None
         if spec is not None and not spec.get("no_veto") and pres is not None and g in pres.index \
@@ -1640,6 +1680,111 @@ class ScrnaSession:
             lab, _ = _cluster(b, float(resolution), seed)
         return pd.Series(np.asarray(lab).astype(str), index=a.obs_names[m])
 
+    def _gate_split(self, cluster, own, groupby=CLUSTER):
+        """Per-cell marker gates of a T or NK cluster (GATE_* constants): a Series over the cluster's cells of 'NK',
+        'CD4', 'CD8' or None (undecided). T vs NK by the share of each panel a cell detects (a lead of GATE_LEAD),
+        then, among T cells, CD8 when CD8A and CD8B are both detected and CD4/CD40LG not, CD4 when CD4 or CD40LG is
+        detected and neither CD8A nor CD8B. An undecided cell
+        takes the majority of its decided neighbours in the cluster (kNN graph) when at least GATE_NEIGHBOUR_DECIDED
+        of its neighbour weight is decided (a T cell only from CD4/CD8 neighbours). None when the cluster is not T or
+        NK, or a gate's genes are missing."""
+        a = self.proc
+        if subtypes.lineage_of(own) not in ("T cell", "NK cell"):
+            return None
+        m = (a.obs[groupby].astype(str) == str(cluster)).values
+        if int(m.sum()) < 10:
+            return None
+        upper = {}
+        for gname in a.var_names:
+            upper.setdefault(str(gname).upper(), gname)
+        idx = np.nonzero(m)[0]
+
+        def det(genes):
+            gs = [upper[g] for g in genes if g in upper]
+            if not gs:
+                return None
+            X = a[idx, gs].X
+            X = X.toarray() if sparse.issparse(X) else np.asarray(X)
+            return (X > 0).astype(float)
+        t, k, c8, c4 = det(GATE_T), det(GATE_NK), det(GATE_CD8), det(GATE_CD4)
+        if t is None or k is None or c8 is None or c4 is None:
+            return None
+        ts, ks = t.mean(1), k.mean(1)
+        is_t, is_nk = ts - ks >= GATE_LEAD, ks - ts >= GATE_LEAD
+        d8, any8, d4 = c8.min(1) > 0, c8.max(1) > 0, c4.max(1) > 0
+        keys = np.array(["NK", "CD4", "CD8"])
+        lab = np.full(len(idx), -1)
+        lab[is_nk] = 0
+        lab[is_t & d4 & ~any8] = 1
+        lab[is_t & d8 & ~d4] = 2
+        if "connectivities" in a.obsp:
+            W = sparse.csr_matrix(a.obsp["connectivities"])[idx][:, idx]
+            tot = np.asarray(W.sum(1)).ravel()
+            one = np.zeros((len(idx), 3))
+            one[lab >= 0, lab[lab >= 0]] = 1.0
+            V = np.asarray(W @ one)
+            dec = V.sum(1) / np.maximum(tot, 1e-12)
+            und = (lab < 0) & (dec >= GATE_NEIGHBOUR_DECIDED)
+            Vt = V.copy()
+            Vt[is_t, 0] = -1.0                # a T cell is not made NK by its neighbours
+            best = Vt.argmax(1)
+            ok = und & (Vt[np.arange(len(idx)), best] > 0)
+            lab = np.where(ok, best, lab)
+        out = np.where(lab >= 0, keys[np.clip(lab, 0, 2)], None)
+        return pd.Series(out, index=a.obs_names[idx], dtype=object)
+
+    def _level1(self, label, tags):
+        """The level-1 name of a level-2 subset (naive CD4 T -> CD4 T, regulatory T -> CD4 T, MAIT -> CD8 T), in any
+        tissue (the level-2 families are used for naming in blood and lymphoid organs only)."""
+        _, f = subtypes.family_of(label, set(tags or ()) | {"blood", "lymphoid"}, level=2)
+        if f is not None and label in f["subtypes"] and label not in f["parents"]:
+            return f["parents"][0]
+        return label
+
+    def _gate_parts(self, c, own, grp, groupby, tags, base=None):
+        """A T or NK cluster in which the marker gates (_gate_split) find cells of another of CD4 T, CD8 T and NK than
+        their current name, as many as the mixed-cluster rule asks of a part (SPLIT_MIN_PART cells and SPLIT_MIN_FRAC
+        of the cluster): {"parts", "cells", "gated"} as _mixed_detail gives. base: each cell's current name (the parts
+        of a re-clustering of one family; default the cluster's name), which a cell keeps unless the gates say
+        otherwise; the gated cells are named by their own reference suggestion when that is the gate's type or one of
+        its subsets, else by the gate's type. None when no gated part is large enough."""
+        gs = self._gate_split(c, own, groupby)
+        if gs is None:
+            return None
+        base = pd.Series(own, index=gs.index, dtype=object) if base is None else \
+            base.reindex(gs.index).fillna(own).astype(object)
+
+        def keep(label):
+            b = self._level1(label, tags)
+            k = next((x for x, t in GATE_TYPES.items() if t == b), None)
+            # a T type outside CD4 / CD8 (gamma-delta T cells, mostly CD4- CD8-, some CD8+) is split from NK cells only
+            return {k} | ({"CD4", "CD8"} if k is None and subtypes.lineage_of(b) == "T cell" else set())
+        ks = {lab: keep(lab) for lab in base.unique()}
+        over = pd.Series([x if x is not None and x not in ks[b] else None for x, b in zip(gs.values, base.values)],
+                         index=gs.index, dtype=object)
+        floor = max(SPLIT_MIN_PART, SPLIT_MIN_FRAC * len(gs))
+        vc = over.dropna().value_counts()
+        big = [x for x, v in vc.items() if v >= floor]
+        over = over.where(over.isin(big), None)
+        moved = over.notna()
+        if not moved.any():
+            return None
+        g2 = grp.copy()
+        g2.loc[over.index[moved]] = c + "/" + over[moved].astype(str).values
+        r2 = self._reference(groupby, groups=g2.values)
+        names = {}
+        for x in big:
+            want = GATE_TYPES[x]
+            s2 = r2["suggested"].get(f"{c}/{x}")
+            lab = s2["label"] if s2 is not None else want
+            names[x] = lab if self._level1(lab, tags) == self._level1(want, tags) else want
+        cells = base.copy()
+        cells[moved] = over[moved].map(names)
+        if cells.nunique() < 2:
+            return None
+        parts = cells.value_counts()
+        return {"parts": {str(t): int(v) for t, v in parts.items()}, "cells": cells, "gated": True}
+
     def _mixed(self, groupby=CLUSTER):
         """Clusters whose cells fall into distinct reference types when re-clustered within the cluster: each part
         has >= SPLIT_MIN_PART cells and SPLIT_MIN_FRAC of the cluster and scores >= SPLIT_MIN_SCORE for its type;
@@ -1659,7 +1804,6 @@ class ScrnaSession:
         base = self._reference(groupby)
         sug, par = base["suggested"], base["parents"]
         tags = set(base.get("tissue_tags") or ())
-        fam = lambda t: par.get(t, t)  # noqa: E731
 
         def panel_family(t):
             return subtypes.family_of(t, tags)[0]
@@ -1668,41 +1812,80 @@ class ScrnaSession:
             n = int((grp == c).sum())
             if n < SPLIT_MIN_CELLS or info.get("malignant"):
                 continue        # malignant clusters (copy-number calls) are not split into normal subtypes
-            sub = self._split(c, groupby=groupby)
-            if sub is None or sub.nunique() < 2:
-                continue
-            g2 = grp.copy()
-            g2.loc[sub.index] = c + "/" + sub.values
-            r2 = self._reference(groupby, groups=g2.values)
-            own = info["label"]
-            parts, part_label = {}, {}
-            for k, nk in sub.value_counts().items():
-                s2 = r2["suggested"][f"{c}/{k}"]
-                lab = s2["label"] if s2["score"] >= SPLIT_MIN_SCORE else own
-                pf = panel_family(lab)
-                if lab != own and pf is not None and pf == panel_family(own) and \
-                        (lab not in REFERENCE or own not in REFERENCE):
-                    # subtypes of one panel family: a split needs a clear subtype margin
-                    if s2.get("refined_from") is None or (s2.get("sub_margin") or 0) < SPLIT_SUB_GAP:
-                        lab = own
-                elif fam(lab) == fam(own) and lab != own:
-                    sibs = [x for x in r2["kids"].get(fam(lab), []) if x != lab]
-                    clear = lab in r2["spec"] and sibs and \
-                        r2["spec"][lab][f"{c}/{k}"] - max(r2["spec"][x][f"{c}/{k}"] for x in sibs) >= SPLIT_SIBLING_GAP
-                    if not clear:
-                        lab = own
-                parts[lab] = parts.get(lab, 0) + int(nk)
-                part_label[k] = lab
-            floor = max(SPLIT_MIN_PART, SPLIT_MIN_FRAC * n)
-            big = {t: v for t, v in parts.items() if v >= floor}
-            if len(big) >= 2:
-                small = {t for t, v in parts.items() if v < floor}
-                cells = sub.map(lambda k: own if part_label[k] in small else part_label[k])
-                out[c] = {"parts": dict(sorted(parts.items(), key=lambda kv: -kv[1])), "cells": cells}
+            leiden = self._split_parts(c, info, n, grp, groupby, sug, par, tags)
+            # T and NK cells that one cluster holds although their lineage genes differ (naive CD4 and CD8 T cells;
+            # effector-memory CD8 T, CD4 CTL and NK cells) are split by those genes cell by cell (_gate_parts): a
+            # re-clustering on the shared PCA does not separate them. A re-clustering that finds another lineage
+            # (a cluster to split) is kept; one that finds subtypes of one family (CD4 T and Treg) is the base the
+            # gates correct.
+            fams = {panel_family(t) for t in leiden["parts"]} if leiden is not None else set()
+            if (leiden is None or (len(fams) == 1 and None not in fams)) and "no_gate" not in _ablate():
+                gp = self._gate_parts(c, info["label"], grp, groupby, tags,
+                                      base=leiden["cells"] if leiden is not None else None)
+                if gp is not None:
+                    leiden = gp
+            if leiden is not None:
+                out[c] = leiden
         if len(self._mixed_cache) > 4:
             self._mixed_cache = {}
         self._mixed_cache[key] = out
         return out
+
+    def _split_parts(self, c, info, n, grp, groupby, sug, par, tags):
+        """_mixed_detail's re-clustering of one cluster: {"parts", "cells"} when it holds at least two reference
+        types as large as the mixed-cluster rule asks, else None."""
+        fam = lambda t: par.get(t, t)  # noqa: E731
+
+        def panel_family(t):
+            return subtypes.family_of(t, tags)[0]
+        sub = self._split(c, groupby=groupby)
+        if sub is None or sub.nunique() < 2:
+            return None
+        g2 = grp.copy()
+        g2.loc[sub.index] = c + "/" + sub.values
+        r2 = self._reference(groupby, groups=g2.values)
+        own = info["label"]
+        parts, part_label = {}, {}
+        for k, nk in sub.value_counts().items():
+            s2 = r2["suggested"][f"{c}/{k}"]
+            lab = s2["label"] if s2["score"] >= SPLIT_MIN_SCORE else own
+            # a part whose own markers rule out the cluster's type is not that type, even when its own best type
+            # scores low (a T-cell part of a dendritic-cell cluster in the PBMC development sets): it counts as
+            # its own suggestion
+            if lab == own and s2["label"] != own and "no_part_veto" not in _ablate() and \
+                    not is_mixed_label(s2["label"]) and \
+                    subtypes.lineage_of(s2["label"]) != subtypes.lineage_of(own) and \
+                    self._label_check(own, f"{c}/{k}", r2.get("canon"), r2.get("presence"), r2.get("scores")):
+                lab = s2["label"]
+            pf = panel_family(lab)
+            if lab != own and pf is not None and pf == panel_family(own) and \
+                    (lab not in REFERENCE or own not in REFERENCE):
+                # subtypes of one panel family: a split needs a clear subtype margin
+                if s2.get("refined_from") is None or (s2.get("sub_margin") or 0) < SPLIT_SUB_GAP:
+                    lab = own
+            elif fam(lab) == fam(own) and lab != own:
+                sibs = [x for x in r2["kids"].get(fam(lab), []) if x != lab]
+                clear = lab in r2["spec"] and sibs and \
+                    r2["spec"][lab][f"{c}/{k}"] - max(r2["spec"][x][f"{c}/{k}"] for x in sibs) >= SPLIT_SIBLING_GAP
+                if not clear:
+                    lab = own
+            parts[lab] = parts.get(lab, 0) + int(nk)
+            part_label[k] = lab
+        floor = max(SPLIT_MIN_PART, SPLIT_MIN_FRAC * n)
+        fl = {t: floor for t in parts}
+        if "no_lineage_floor" not in _ablate():
+            # a part of another lineage needs a smaller share of a large cluster (recent-papers RA PBMC run: 830
+            # dendritic cells stayed inside a CD4 T cluster)
+            own_lin = subtypes.lineage_of(own)
+            for t in parts:
+                if t != own and not is_mixed_label(t) and subtypes.lineage_of(t) != own_lin:
+                    fl[t] = max(SPLIT_MIN_PART, SPLIT_LINEAGE_FRAC * n)
+        big = {t: v for t, v in parts.items() if v >= fl[t]}
+        if len(big) >= 2:
+            small = {t for t, v in parts.items() if v < fl[t]}
+            cells = sub.map(lambda k: own if part_label[k] in small else part_label[k])
+            return {"parts": dict(sorted(parts.items(), key=lambda kv: -kv[1])), "cells": cells}
+        return None
 
     def subcluster(self, clusters, resolution=SPLIT_RESOLUTION, seed=0):
         """Re-cluster the given clusters within their own cells (Leiden on their kNN graph); cluster c becomes
@@ -1782,7 +1965,7 @@ class ScrnaSession:
         # a suggestion its subtype panel clearly confirms counts as supported (round-2 forebrain organoid: radial glia
         # clusters with a clear radial-glia panel score but a low broad-reference score were kept apart as a
         # '(low confidence)' twin of the same population)
-        unsup = {g for g, v in sug.items() if unsupported(v) and not v.get("malignant")
+        unsup = {g for g, v in sug.items() if unsupported(v) and not v.get("malignant") and not v.get("mixed")
                  and not (_panel_confirms(v) and "no_panel_support" not in _ablate())}
         inherited = set()
         for g in sorted(unsup, key=_natural):
@@ -1835,6 +2018,12 @@ class ScrnaSession:
 
     def _suggestion_text(self, v):
         txt = f"{v['label']} ({', '.join(f'{g} {100 * p:.0f}%' for g, p in v['markers'])})"
+        if v.get("mixed"):
+            pres = ", ".join(f"{x} {100 * p:.0f}%" for x, p in zip(v.get("mixed_lineages") or [],
+                                                                   v.get("mixed_presence") or []))
+            return (f"{v['label']}: {v.get('checked', '')}; lineages detected: {pres or 'none'} (share of cells "
+                    "detecting their two best markers): possible doublets or low-quality cells. Split it with "
+                    "scrna_subcluster, or name it from its top markers if they show one type")
         if v.get("cycling"):
             txt += "; cycling"
         if v.get("from_parent") is not None:
@@ -3166,6 +3355,24 @@ def _norm_label(x):
     return " ".join(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words)
 
 
+def _mixed_lineages(row):
+    """[(lineage, presence)] of the lineages (MIXED_LINEAGES) present in one row of lineage_presence (>= PRESENT_MIN),
+    most present first."""
+    out = [(lin, float(row[lin])) for lin in MIXED_LINEAGES if lin in row.index and row[lin] >= subtypes.PRESENT_MIN]
+    return sorted(out, key=lambda kv: -kv[1])
+
+
+def _mixed_label(lins):
+    """'mixed cluster (B + T markers)' for the two most present lineages."""
+    return f"{MIXED_PREFIX} ({' + '.join(MIXED_LINEAGES[x] for x, _ in lins[:2])} markers)"
+
+
+def is_mixed_label(label):
+    """A mixed or unresolved cluster's name (no lineage of its own)."""
+    low = str(label).lower()
+    return low.startswith(MIXED_PREFIX) or low == UNRESOLVED_LABEL
+
+
 def _contradicted(label, canon_scores):
     """The scrna_annotate check: the label's own broad type is not up while another broad type clearly is."""
     own = canonical_type(label)
@@ -3201,8 +3408,8 @@ def _same_type(label, suggested):
 def _ablate():
     """Evaluation switches (environment BA_SCRNA_ABLATE, comma-separated): no_refine, no_split, split_all (also name
     the parts of clusters mixing lineages on accept_suggested), no_veto, no_tissue_qc; v1.8 (eval/SCRNA-DIAGNOSIS-4.md):
-    no_cnv, no_ambient, no_panel_support, no_complement, no_ambiguous, no_new_types. Used only to measure each change
-    on its own; empty in normal use."""
+    no_cnv, no_ambient, no_panel_support, no_complement, no_ambiguous, no_new_types; 2026-12-28: no_gate (marker
+    gates of T/NK clusters). Used only to measure each change on its own; empty in normal use."""
     import os
     return set(x.strip() for x in os.environ.get("BA_SCRNA_ABLATE", "").split(",") if x.strip())
 

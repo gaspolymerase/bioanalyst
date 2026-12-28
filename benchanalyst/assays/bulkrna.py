@@ -86,7 +86,7 @@ SEX_GENES = {   # symbol -> Ensembl gene ID (GRCh38 / GRCm39)
               "Uty": "ENSMUSG00000068457", "Eif2s3y": "ENSMUSG00000069049"},
 }
 SEX_SCORE = 2.0                  # log2(XIST CPM + 1) - log2(chrY CPM + 1): > 2 female, < -2 male, else unclear
-TABLES = ("de", "counts", "logcpm", "qc", "gsea", "ora", "filtered_counts")
+TABLES = ("de", "counts", "logcpm", "qc", "gsea", "ora", "filtered_counts", "summary")
 
 DATA_QUALITY.update({
     "bulkrna.not_counts": ("tpm", "cpm", "not counts", "not raw counts", "normalized", "normalised", "log",
@@ -463,6 +463,44 @@ def gene_set_batches(gene_sets, min_overlap=DISJOINT_OVERLAP):
     return sorted(out.values(), key=lambda g: g[0])
 
 
+def _differing_parts(stems):
+    """The part of each name that differs from the others, cut at separators: [counttable_fnn23, counttable_fnv] ->
+    [fnn23, fnv]; None when that leaves an empty or repeated name."""
+    if len(stems) < 2:
+        return None
+    tok = [re.split(r"[_\-.]+", x) for x in stems]
+    lo, hi = 0, 0
+    while all(len(t) > lo + 1 for t in tok) and len({t[lo] for t in tok}) == 1:
+        lo += 1
+    while all(len(t) > lo + hi + 1 for t in tok) and len({t[-1 - hi] for t in tok}) == 1:
+        hi += 1
+    out = [clean_id_part("_".join(t[lo:len(t) - hi])) for t in tok]
+    return out if all(out) and len(set(out)) == len(out) and (lo or hi) else None
+
+
+def _match_sheet(sheet, samples):
+    """The sheet indexed by the count table's sample names where its keys name them another way (a BAM path or
+    file name: ID_1.fq.gz.bam -> ID_1.fq.gz; another letter case); rows that match nothing keep their key."""
+    have = set(samples)
+    if not len(sheet) or set(sheet.index) <= have:
+        return sheet
+    by = {}
+    for smp in samples:
+        for k in (smp.lower(), featurecounts_sample(smp).lower()):
+            by.setdefault(k, set()).add(smp)
+    ren = {}
+    for k in sheet.index:
+        if k in have:
+            continue
+        hits = by.get(featurecounts_sample(k).lower()) or by.get(str(k).lower()) or set()
+        if len(hits) == 1:
+            ren[k] = next(iter(hits))
+    if not ren or len(set(ren.values())) < len(ren):
+        return sheet
+    out = sheet.rename(index=ren)
+    return out[~out.index.duplicated()]
+
+
 # ====================================================================== session
 class BulkSession:
     def __init__(self, store: ArtifactStore):
@@ -519,11 +557,9 @@ class BulkSession:
         return out if len(out) > 1 else {}
 
     def _batch_names(self, groups, parts, batch_of, samples):
-        """A name per batch: a sample-sheet value shared within each batch and different between them (strain,
-        genome), else the first file's name."""
-        stems = {}
-        for k, g in enumerate(groups):
-            stems[k] = clean_id_part(Path(parts[g[0]]["file"]).name.split(".")[0])
+        """({batch index: name}, where the names came from): a sample-sheet value shared within each batch and different
+        between them (strain, genome), else the part of the first files' names that differs between batches
+        (counttable_fnn23 / counttable_fnv -> fnn23 / fnv), else the whole file name."""
         if self.sheet is not None:
             for col in self.sheet.columns:
                 vals = {}
@@ -533,8 +569,37 @@ class BulkSession:
                 if len(vals) == len(groups) and all(len(v) == 1 for v in vals.values()):
                     names = {k: clean_id_part(next(iter(v))) for k, v in vals.items()}
                     if len(set(names.values())) == len(groups):
-                        return names
-        return {k: v if list(stems.values()).count(v) == 1 else f"{v}_{k + 1}" for k, v in stems.items()}
+                        return names, f"sample sheet column {col}"
+        stems = {k: clean_id_part(Path(parts[g[0]]["file"]).name.split(".")[0]) for k, g in enumerate(groups)}
+        short = _differing_parts(list(stems.values()))
+        if short:
+            return dict(zip(stems, short)), "the differing part of the file names"
+        return ({k: v if list(stems.values()).count(v) == 1 else f"{v}_{k + 1}" for k, v in stems.items()},
+                "the file names")
+
+    def _rename_batches(self, names, groups, parts, batch_names):
+        """Apply batch_names {file name, file stem or automatic name: name} to the automatic names."""
+        want = {str(k).strip().lower(): str(v).strip() for k, v in (batch_names or {}).items() if str(v).strip()}
+        if not want:
+            return names
+        out, used = dict(names), set()
+        for k, g in enumerate(groups):
+            keys = {names[k].lower()}
+            for i in g:
+                f = Path(parts[i]["file"]).name
+                keys |= {f.lower(), f.split(".")[0].lower(), clean_id_part(f.split(".")[0]).lower()}
+            hit = [x for x in want if x in keys or clean_id_part(x).lower() in keys]
+            if hit:
+                out[k] = clean_id_part(want[hit[0]])
+                used.update(hit)
+        bad = sorted(set(want) - used)
+        if bad:
+            raise BulkError(f"batch_names keys {bad} name no count batch; batches: "
+                            + "; ".join(f"{names[k]} ({', '.join(parts[i]['file'] for i in g)})"
+                                        for k, g in enumerate(groups)))
+        if len(set(out.values())) < len(out):
+            raise BulkError(f"batch_names give two batches the same name: {out}")
+        return out
 
     def _disjoint_finding(self, groups, parts, names):
         sets = [set().union(*[set(parts[i]["counts"].index) for i in g]) for g in groups]
@@ -555,10 +620,13 @@ class BulkSession:
         self.test_findings = [x for x in self.test_findings if not (x.code == f.code and x.samples == f.samples)] + [f]
 
     # -------------------------------------------------------------- load
-    def load(self, files, resolve, tx2gene=None, sample_map=None, organism=None, sample_sheet=None):
-        """Read count files (one table with all samples, or one file per sample) into one genes x samples table."""
+    def load(self, files, resolve, tx2gene=None, sample_map=None, organism=None, sample_sheet=None, batch_names=None,
+             count_batches=None, batch_names_from=None):
+        """Read count files (one table with all samples, or one file per sample) into one genes x samples table.
+        batch_names: {file, file stem or automatic batch name: name} for count batches (files of different genomes);
+        count_batches / batch_names_from are what the recipe recorded (for the methods text; ignored on replay)."""
         self._record("load", files=list(files), tx2gene=tx2gene, sample_map=sample_map, organism=organism,
-                     sample_sheet=sample_sheet)
+                     sample_sheet=sample_sheet, batch_names=dict(batch_names) if batch_names else None)
         t2g = read_tx2gene(resolve(tx2gene)) if tx2gene else None
         parts, F, strand = [], [], {}
         for name in files:
@@ -613,10 +681,15 @@ class BulkSession:
                                                                   "library", "run")), sh.columns[0])
             self.sheet = sh.set_index(key)
             self.sheet.index = self.sheet.index.astype(str)
+            self.sheet = _match_sheet(self.sheet, list(C.columns))
         self.batches = {}
         if len(groups) > 1:
-            names = self._batch_names(groups, parts, batch_of, list(C.columns))
+            names, src = self._batch_names(groups, parts, batch_of, list(C.columns))
+            if batch_names:
+                names, src = self._rename_batches(names, groups, parts, batch_names), "batch_names"
             self.batches = {smp: names[batch_of[smp]] for smp in C.columns}
+            self.ops[-1]["count_batches"] = {names[k]: [parts[i]["file"] for i in g] for k, g in enumerate(groups)}
+            self.ops[-1]["batch_names_from"] = src
             F.append(self._disjoint_finding(groups, parts, names))
         vf, ev = value_checks(C.fillna(0.0), fmts[0], self.quantity, list(C.columns))
         F += vf
@@ -650,6 +723,13 @@ class BulkSession:
                 self.store.number(f"bulk/{clean_id_part(s)}/detected_genes", float(det[s]), "",
                                   f"genes with at least one read in {s}", prov)
             self.store.text("bulk/load/format", fmts[0], "count table format", prov)
+            for b, fs in (self.ops[-1].get("count_batches") or {}).items() if self.batches else ():
+                bp = {**prov, "batch_names_from": self.ops[-1].get("batch_names_from")}
+                self.store.text(f"bulk/batch/{clean_id_part(b)}/files", ", ".join(fs),
+                                f"count files of count batch {b} (named from {bp['batch_names_from']})", bp)
+                self.store.number(f"bulk/batch/{clean_id_part(b)}/n_samples",
+                                  sum(1 for v in self.batches.values() if v == b), "",
+                                  f"samples in count batch {b}", bp)
         res = {"format": fmts[0], "quantity": self.quantity, "files": self.files, "genes": len(C),
                "samples": list(C.columns), "organism": self.organism,
                "library_size": {s: int(round(lib[s])) for s in C.columns},
@@ -659,6 +739,8 @@ class BulkSession:
                "findings": [f.to_dict() for f in F]}
         if self.batches:
             res["count_batches"] = {b: smp for b, smp in self.batch_groups().items()}
+            res["count_batch_files"] = self.ops[-1].get("count_batches")
+            res["batch_names_from"] = self.ops[-1].get("batch_names_from")
             res["instruction"] = ("The count files measure different gene sets (separate genomes or annotations): "
                                   "they are separate batches (field count_batch). Filtering, normalization and bulk_de "
                                   "run within each batch; never compare samples across batches.")
@@ -1297,9 +1379,46 @@ class BulkSession:
         return {**tested[k], "key": k}
 
     # -------------------------------------------------------------- tables
-    def table(self, what, de=None):
+    def summary(self, fdr=None, min_lfc=None):
+        """One row per tested contrast (and count batch): genes_tested (genes with a p-value), up and down = genes
+        with FDR <= fdr (default: the DE call's FDR) and |log2FC| > min_lfc (default 0), counted from the stored DE
+        tables and stored as bulk/de/<key>/summary/{genes_tested,up,down}."""
+        tested = [(k, r) for k, r in self.de_runs.items() if r.get("tested")]
+        if not tested:
+            raise BulkError("no tested DE result; run bulk_de first")
+        lfc = float(min_lfc or 0.0)
+        if lfc < 0 or (fdr is not None and not 0 < float(fdr) <= 1):
+            raise BulkError("fdr is in (0, 1] and min_lfc >= 0")
+        self.ops = [o for o in self.ops if o["op"] != "summary"]      # the cut-offs of the last summary (methods)
+        self._record("summary", fdr=None if fdr is None else float(fdr), min_lfc=lfc)
+        rows = []
+        with _batched(self.store):
+            for k, r in tested:
+                t = r["table"]
+                f = float(fdr) if fdr is not None else float(r.get("fdr", 0.05))
+                q = pd.to_numeric(t["fdr"], errors="coerce")
+                lf = pd.to_numeric(t["log2fc"], errors="coerce")
+                sig = (q <= f) & (lf.abs() > lfc)
+                row = {"contrast": f"{r['b']}_vs_{r['a']}",
+                       "genes_tested": int(pd.to_numeric(t["p"], errors="coerce").notna().sum()),
+                       "up": int((sig & (lf > 0)).sum()), "down": int((sig & (lf < 0)).sum()),
+                       "fdr_max": f, "min_abs_log2fc": lfc}
+                if r.get("batch") is not None:
+                    row = {"count_batch": r["batch"], **row}
+                rows.append(row)
+                base = f"bulk/de/{k}/summary"
+                prov = {"tool": "bulk_write_table", "table": f"bulk/de/{k}/table", "fdr_max": f, "min_abs_log2fc": lfc}
+                cut = f"FDR <= {f:g}" + (f" and |log2FC| > {lfc:g}" if lfc else "")
+                self.store.number(f"{base}/genes_tested", row["genes_tested"], "", "genes with a p-value", prov)
+                self.store.number(f"{base}/up", row["up"], "", f"genes up in {r['b']} ({cut})", prov)
+                self.store.number(f"{base}/down", row["down"], "", f"genes down in {r['b']} ({cut})", prov)
+        return pd.DataFrame(rows)
+
+    def table(self, what, de=None, fdr=None, min_lfc=None):
         if what not in TABLES:
             raise BulkError(f"what is one of {TABLES}")
+        if what == "summary":
+            return self.summary(fdr=fdr, min_lfc=min_lfc)
         if what == "de":
             if str(de or "").strip().lower() == "all":
                 tested = [(k, r) for k, r in self.de_runs.items() if r.get("tested")]
@@ -1522,8 +1641,14 @@ def methods_text(recipe):
         s.append("Libraries were normalized by " + ("TMM (Robinson & Oshlack 2010)" if nm.get("method", "tmm") == "tmm"
                                                     else "the median-of-ratios method (Love et al. 2014)") + ".")
     if any(o["op"] == "de" and o.get("count_batches") for o in ops):
+        cb = (ld or {}).get("count_batches") or {}
+        names = ("; ".join(f"{b}: {', '.join(fs)}" for b, fs in cb.items())
+                 + {"batch_names": ", names as given", None: ""}.get(ld.get("batch_names_from"),
+                                                                    f", named from {ld.get('batch_names_from')}")
+                 if cb else "")
         s.append("The count files measured different gene sets (different genomes or annotations) and were treated "
-                 "as separate batches: filtering, normalization and differential expression ran within each batch.")
+                 "as separate batches" + (f" ({names})" if names else "") + ": filtering, normalization and "
+                 "differential expression ran within each batch.")
     for o in ops:
         if o["op"] != "de":
             continue
@@ -1554,6 +1679,11 @@ def methods_text(recipe):
                  "called differentially expressed. Log2 fold changes are given with 95% confidence intervals"
                  + ("; shrunken log2 fold changes (normal prior) are given alongside" if o.get("lfc_shrink") else "")
                  + "." + (f" Samples excluded: {', '.join(o['excluded'])}." if o.get("excluded") else ""))
+    sm = next((o for o in ops if o["op"] == "summary"), None)
+    if sm:
+        s.append("Genes were counted as up or down at FDR <= " + (f"{sm['fdr']:g}" if sm.get("fdr") is not None else
+                                                                 "the threshold above")
+                 + (f" and |log2 fold change| > {sm['min_lfc']:g}" if sm.get("min_lfc") else "") + ".")
     for o in ops:
         if o["op"] == "genesets":
             if o.get("method", "gsea") == "gsea":

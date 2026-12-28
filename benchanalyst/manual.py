@@ -986,7 +986,9 @@ class Session:
                 for key, v in params.items():
                     if key.startswith("cut:") and st["tool"] == "flow_gate":
                         ch = key.split(":", 1)[1]
-                        new_args["rules"] = [({**r, "threshold": v} if str(r.get("channel")) == ch else r)
+                        # the bench's cut is on the gating scale: a raw-unit rule loses its units
+                        new_args["rules"] = [({**{k: x for k, x in r.items() if k != "units"}, "threshold": v}
+                                              if str(r.get("channel")) == ch else r)
                                              for r in new_args.get("rules") or []]
                     elif key == "polygon" and st["tool"] == "flow_gate_2d":
                         new_args["polygon"] = v

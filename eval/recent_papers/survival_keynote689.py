@@ -28,8 +28,9 @@ Tolerances (fixed before running the module, for reconstruction noise): HR |diff
 P within a factor of 10^0.5 (|log10(got/ref)| <= 0.5); 36-month EFS |diff| <= 2.0 percentage points; median relative
 error <= 10%. 22 quantities; accuracy = fraction ok (a missing file or row counts as not ok).
 
-Module run: SurvivalSession.load / km(times=[36]) / cox(covariates=["group"], reference standard care), as the tools
-survival_load, survival_km and survival_cox compute.
+Module run: one SurvivalSession with the three populations as datasets (load dataset=<population>), then
+km(times=[36]) / cox(covariates=["group"], reference standard care) with dataset="all", as the tools survival_load,
+survival_km and survival_cox compute.
 
 Usage:
   .venv/bin/python eval/recent_papers/survival_keynote689.py fetch|build|module
@@ -134,12 +135,18 @@ def module(out=MOD):
         shutil.rmtree(out)
     out.mkdir(parents=True)
     srows, trows, notes = [], [], {}
+    # the three populations as datasets of one session ("all" names every dataset, so that one is all_participants)
+    ds = {pop: ("all_participants" if pop == "all" else pop) for pop in POPS}
+    s = SurvivalSession(ArtifactStore(out / "store"))
+    # columns, time unit (months) and the control arm (standard care) are found by the module itself
+    descs = {pop: s.load(_paths=[TASKS / f"efs_{pop}.csv"], dataset=ds[pop]) for pop in POPS}
+    kms = s.km(times=[36], dataset="all")["datasets"]
+    cxs = s.cox(covariates=["group"], dataset="all")["datasets"]
+    by_ds = {}
+    for f in s.all_findings():
+        by_ds.setdefault(f.evidence.get("dataset"), []).append(f)
     for pop in POPS:
-        s = SurvivalSession(ArtifactStore(out / "store" / pop))
-        # columns, time unit (months) and the control arm (standard care) are found by the module itself
-        desc = s.load(_paths=[TASKS / f"efs_{pop}.csv"])
-        km = s.km(times=[36])
-        cx = s.cox(covariates=["group"])
+        desc, km, cx = descs[pop], kms[ds[pop]], cxs[ds[pop]]
         for g in km["groups"]:
             at = {round(r["time"]): r for r in g.get("at", [])}
             srows.append({"population": pop, "arm": "pembrolizumab" if g["group"].startswith("pembro") else g["group"],
@@ -152,7 +159,7 @@ def module(out=MOD):
         notes[pop] = {"coding": desc.get("coding") if isinstance(desc, dict) else None, "cox_term": term["term"],
                       "time_unit": desc.get("time_unit"), "subjects": desc.get("subjects"),
                       "units_from": desc.get("units_from"), "reference": cx.get("reference"),
-                      "findings": [f"{f.code}: {f.message[:200]}" for f in s.findings]}
+                      "findings": [f"{f.code}: {f.message[:200]}" for f in by_ds.get(ds[pop], [])]}
     pd.DataFrame(srows).to_csv(out / "efs_summary.csv", index=False)
     pd.DataFrame(trows).to_csv(out / "efs_tests.csv", index=False)
     (out / "module_notes.json").write_text(json.dumps(notes, indent=1, default=str))

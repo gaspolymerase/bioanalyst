@@ -246,7 +246,8 @@ def _flow_gate_params(run_dir, args, store, det):
             mt = re.match(rf"^flow/([^/]+)/gate/{re.escape(clean_id_part(name))}/{re.escape(clean_id_part(det(ch)))}$", aid)
             if mt and a.kind == "number":
                 per[mt.group(1)] = a.value
-        if isinstance(th, (int, float)):
+        typed_raw = str(r.get("units") or "").strip().lower() in ("raw", "stored", "linear")
+        if isinstance(th, (int, float)) and not typed_raw:     # a raw-unit cut is shown on the gating scale
             val = float(th)
         elif per and len({round(v, 6) for v in per.values()}) == 1:
             val = next(iter(per.values()))

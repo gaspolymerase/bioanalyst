@@ -110,6 +110,7 @@ MAX_REL_FWHM = 3.0           # a bump broader than this x the typical band (at i
 DOUBLET_FWHM_RATIO = 1.5     # a band this much broader than the typical band is tested as a doublet ...
 BROAD_MAX = 2.0              # ... and, when it is not two bands, kept as one (flagged broad) only up to this
 TOL_PCT = 10.0               # genotype / digest matching tolerance (% of the expected size)
+MAX_ALT_READINGS = 3         # an ambiguous ladder: at most this many other readings are reported besides the best
 PRIMER_DIMER_BP = 100        # bands below this are primer dimers (genotype calls ignore them)
 FAINT_FRAC = 0.15            # a sample lane with less band signal than this x the median lane is faint
 SATURATED_PCT = 1.0          # % of a band's pixels clipped: saturated
@@ -641,6 +642,7 @@ def match_ladder(rows, heights, sizes, ref_bp=(), top_band_bp=None):
     # (a local residual within an eighth of the band spacing is not a worse fit: the smooth bend of migration at the
     # ends of the ladder leaves that much against a local quadratic, and the score above forgives it too)
     rms_tol = max(0.3, 0.125 * float(np.median(np.diff(sorted(rows[b] for _, b in best[1])))))
+    alt_res = None              # the alternative alignment behind an ambiguity (its sizes are reported as a candidate)
     for other in results[1:]:
         diff = len(set(best[1]) ^ set(other[1]))
         # another alignment that names the same peaks differently (a shift along the ladder) and scores nearly as well
@@ -649,22 +651,35 @@ def match_ladder(rows, heights, sizes, ref_bp=(), top_band_bp=None):
         close = other[0][0] >= best[0][0] - 0.5 or (other[0][0] >= best[0][0] - 1.0 and best[7] - other[7] < 0.5)
         if diff >= 4 and renamed >= 3 and close and other[2] <= 1.25 * best[2] + rms_tol \
                 and (other[0][2] >= best[0][2] or other[0][0] >= best[0][0] - 0.25 or best[7] - other[7] < 0.5):
-            alt = {merged[a][1]: round(float(rows[b]), 1) for a, b in other[1][:3]}
-            amb = f"another alignment fits about as well (e.g. {alt}); give top_band_bp (the size of the top band seen)"
-            break
+            if alt_res is None:
+                alt = {merged[a][1]: round(float(rows[b]), 1) for a, b in other[1][:3]}
+                amb = (f"another alignment fits about as well (e.g. {alt}); give top_band_bp (the size of the top band "
+                       "seen)")
+                alt_res = []
+            if not any(set(o[1]) == set(other[1]) for o in alt_res):
+                alt_res.append(other)
+            if len(alt_res) >= MAX_ALT_READINGS:
+                break
     pairs = best[1]
     # a reference band (brighter by design) on a peak fainter than its matched neighbours: the alignment may be slipped
     faint = [merged[a][1] for a, b in pairs if b in best[6] and _reference_term(pairs, heights, [b]) < -0.75 * 0.5]
     if faint and amb is None:
         amb = (f"the vendor's brighter reference band(s) {faint} fall on peaks fainter than their neighbours, so the "
                "alignment may be shifted by a band or more; give top_band_bp (the size of the top band seen)")
+        # the best-scoring alignment shifted along the ladder is the alternative
+        alt_res = [o for o in results[1:] if len(set(best[1]) ^ set(o[1])) >= 4
+                   and len({b for _, b in best[1]} & {b for _, b in o[1]}) - len(set(best[1]) & set(o[1])) >= 3][:1]
     used_rows = {b for _, b in pairs}
+    alternatives = []
+    if amb:
+        alternatives = [{"pairs": [(float(sz[a]), float(rows[b]), merged[a][1], float(heights[b])) for a, b in o[1]],
+                         "score": float(o[0][0]), "rms_px": o[2]} for o in (alt_res or [])]
     return {"pairs": [(float(sz[a]), float(rows[b]), merged[a][1], float(heights[b])) for a, b in pairs],
             "unmatched_bp": [merged[j][1] for j in range(m) if j not in {a for a, _ in pairs}],
             "extra_rows": [round(float(rows[i]), 1) for i in range(n) if i not in used_rows],
             "extra_peaks": [(round(float(rows[i]), 1), float(heights[i])) for i in range(n) if i not in used_rows],
             "rms_px": best[2], "unexplained_strong": best[3], "skipped": best[5], "ambiguous": amb, "n_expected": m,
-            "score": float(best[0][0])}
+            "score": float(best[0][0]), "alternatives": alternatives}
 
 
 # ------------------------------------------------------------------ the fit
@@ -1148,11 +1163,15 @@ class GelSession:
                                       {"lane": e["lane"], "reference_lane": ref["lane"],
                                        "median_row_difference_px": _r(np.median(dif), 1) if dif else None}))
             good = [e for e in per.values() if e["ok"]]
+        cands = None if top_band_bp else self._ladder_candidates(g, lad, per, good, chosen, r0, r1, method)
         for e in per.values():
             e.pop("_pk", None)
+        for c in cands or []:
+            for e in c["lanes"].values():
+                e.pop("_pk", None)
         fit = {"ladder": {k: lad.get(k) for k in ("id", "vendor", "product", "catalog", "sizes_bp", "source_url")},
                "how": how, "assumed": assumed, "method": method, "lanes": per, "top_band_bp": top_band_bp,
-               "smile": None, "ok": bool(good)}
+               "smile": None, "ok": bool(good), **({"candidates": cands} if cands else {})}
         bad = [e["lane"] for e in per.values() if not e["ok"] and not e.get("disagrees")]
         if bad:
             e0 = per[bad[0]]
@@ -1180,7 +1199,7 @@ class GelSession:
                                   "aligned. The lane probably holds another ladder: check the product in the sheet, or "
                                   "give sizes_bp.", [g.name], {"lanes": [e["lane"]], "extra_rows": extra,
                                                                "matched": len(m["pairs"]), "ladder": lad["id"]}))
-            if e["match"].get("ambiguous"):
+            if e["match"].get("ambiguous") and not cands:
                 self._add(Finding("gel.ladder_ambiguous", "warn",
                                   f"{g.name}: ladder lane {e['lane']}: {e['match']['ambiguous']}.", [g.name],
                                   {"lane": e["lane"]}))
@@ -1192,6 +1211,19 @@ class GelSession:
                                   f"{e['loglinear']['r2']:.3f}. Sizes from it carry that error; check that the "
                                   "ladder named is the one loaded and that its bands are resolved.", [g.name],
                                   {"lane": e["lane"], "rms_pct": _r(e["rms_pct"], 2), "r2": _r(e["loglinear"]["r2"], 4)}))
+        if cands:
+            self._drop_gel("gel.ladder_ambiguous", g.name)
+            why = (chosen or {}).get("ambiguous") or next((e["match"]["ambiguous"] for e in good
+                                                           if e["match"].get("ambiguous")), "")
+            self._add(Finding("gel.ladder_ambiguous", "block",
+                              f"{g.name}: the ladder can be read in {len(cands)} ways that fit about equally well ("
+                              + "; ".join(f"{c['id']}: {c['label']}" for c in cands) + f"). {why.split(';')[0]}. "
+                              "No single size is reported: each band gets one size per candidate, and a genotype is "
+                              "called only where every candidate gives the same call. Settle it with top_band_bp (the "
+                              "size of the top ladder band seen)" + (" or the ladder's name" if chosen else "")
+                              + ", or exclude the gel.", [g.name],
+                              {"candidates": [{"id": c["id"], "label": c["label"], "top_band_bp": c["top_band_bp"],
+                                               "ladder": c["ladder"]} for c in cands]}))
         if len(good) >= 2:
             fit["smile"] = self._ladder_smile(g, good)
         self.ladders[g.name] = fit
@@ -1202,7 +1234,8 @@ class GelSession:
                      _resolved={"id": lad["id"], "product": lad["product"], "vendor": lad.get("vendor"),
                                 "catalog": lad.get("catalog"), "source_url": lad.get("source_url"), "how": how,
                                 "matched": {str(e["lane"]): len(e["rows"]) for e in good},
-                                "rms_pct": {str(e["lane"]): _r(e["rms_pct"], 2) for e in good}})
+                                "rms_pct": {str(e["lane"]): _r(e["rms_pct"], 2) for e in good},
+                                **({"readings": [f"{c['id']}: {c['label']}" for c in cands]} if cands else {})})
         if g.name in self.bands:            # bands searched before: ladder lanes leave them, the rest are sized again
             for k in lane_ids:
                 self.bands[g.name]["lanes"].pop(k, None)
@@ -1210,6 +1243,58 @@ class GelSession:
         self._overlay(g)
         self._ladder_figure(g)
         return self._ladder_result(g)
+
+    def _ladder_candidates(self, g, lad, per, good, chosen, r0, r1, method):
+        """The readings of an ambiguous ladder that no top_band_bp settles: [{id, label, ladder, top_band_bp, lanes}],
+        the chosen reading first. An unnamed ladder that another ladder in the table fits about as well: that ladder's
+        alignment of each ladder lane; otherwise each lane's alternative alignment (the same ladder shifted along the
+        peaks), lanes without one unchanged. None when there is no second reading to report."""
+        if not good:
+            return None
+        alt_lanes = OrderedDict()
+        other_lad = (chosen or {}).get("ambiguous_with")
+        if other_lad is not None:
+            for e in good:
+                ln = next(x for x in g.lanes if x["lane"] == e["lane"])
+                pk = self._ladder_peaks(g, ln, r0, r1)
+                m, ok, _ = self._match_lane(pk, other_lad, None, r0, r1)
+                if ok:
+                    ne = {"lane": e["lane"], "peaks": len(pk), "ok": True, "match": m, "_pk": pk,
+                          "center": e["center"], "fwhm": e["fwhm"]}
+                    self._ladder_entry(ne, method)
+                    alt_lanes[e["lane"]] = ne
+        readings = [(lad, OrderedDict((e["lane"], e) for e in good))]
+        if other_lad is not None:
+            if alt_lanes:
+                readings.append((other_lad, alt_lanes))
+        else:
+            other_lad = lad
+            for i in range(MAX_ALT_READINGS):
+                alt_lanes = OrderedDict()
+                for e in good:
+                    alts = (e["match"] or {}).get("alternatives") or [] if (e["match"] or {}).get("ambiguous") else []
+                    if i < len(alts) and len(alts[i]["pairs"]) >= 3:
+                        ne = {"lane": e["lane"], "peaks": e["peaks"], "ok": True, "center": e["center"],
+                              "fwhm": e["fwhm"], "_pk": e.get("_pk") or [],
+                              "match": dict(e["match"], pairs=alts[i]["pairs"], ambiguous=None, alternatives=[])}
+                        self._ladder_entry(ne, method)
+                        alt_lanes[e["lane"]] = ne
+                if not alt_lanes:
+                    break
+                for e in good:
+                    alt_lanes.setdefault(e["lane"], e)
+                readings.append((lad, alt_lanes))
+        if len(readings) < 2:
+            return None
+        out = []
+        for cid, (lname, lanes) in zip("ABCDEFGH", readings):
+            e0 = next(iter(lanes.values()))
+            top = min(zip(e0["rows"], e0["sizes"]))          # the highest matched band (smallest row)
+            label = (f"{lname.get('vendor', '')} {lname['product']}".strip() if other_lad is not lad else lname["product"])
+            out.append({"id": cid, "ladder": lname["id"], "top_band_bp": float(top[1]), "lanes": lanes,
+                        "label": f"{label}, the band at row {top[0]:.0f} in ladder lane {e0['lane']} read as "
+                                 f"{top[1]:g} bp"})
+        return out
 
     def _ladder_peaks(self, g, ln, r0, r1):
         seg = self._profile(g, ln)[r0:r1]
@@ -1277,7 +1362,7 @@ class GelSession:
             rr, ll = np.array([p[0] for p in pr]), np.array([p[1] for p in pr])
             return [10 ** float(np.interp(r, rr, ll)) if rr[0] <= r <= rr[-1] else None for r in rws]
 
-        amb = None
+        amb, amb_with = None, None
         b_rows = [r for _, r, _, _ in best["fits"][0]] if best["fits"] else []
         for other in scored[1:]:
             if not other["ok"] or other["score"] < best["score"] - 1.0 or not other["fits"]:
@@ -1290,6 +1375,7 @@ class GelSession:
                     r, a, b = dif[int(np.argmax(rel))]
                     amb = (f"{name(best)} and {name(other)} fit about equally well but size the ladder lane differently "
                            f"(row {r:.0f}: {a:.0f} vs {b:.0f} bp)")
+                    amb_with = other["ladder"]
                     break
         ranking = [{"ladder": c["ladder"]["id"], "score": _r(c["score"], 1), "matched": c["matched"],
                     "recognised": bool(c["ok"])} for c in scored[:5]]
@@ -1299,7 +1385,7 @@ class GelSession:
                + ")")
         if not best["ladder"].get("verified", True):
             how += " (its band sizes are the vendor's published list, not re-read from its page)"
-        return {"ladder": best["ladder"], "how": how, "ranking": ranking, "ambiguous": amb}
+        return {"ladder": best["ladder"], "how": how, "ranking": ranking, "ambiguous": amb, "ambiguous_with": amb_with}
 
     @staticmethod
     def _ladder_entry(entry, method):
@@ -1449,14 +1535,22 @@ class GelSession:
             out["lanes"].append(row)
         if fit.get("smile"):
             out["smile"] = {k: v for k, v in fit["smile"].items() if k != "per_size_px"}
+        if fit.get("candidates"):
+            out["ambiguous"] = {
+                "note": "no single size: bands are sized under each reading and genotypes called only where all agree; "
+                        "settle it with top_band_bp or the ladder's name",
+                "candidates": [{"id": c["id"], "label": c["label"], "top_band_bp": c["top_band_bp"],
+                                "bands": {str(k): [{"bp": lab, "row": _r(r, 1)} for lab, r in zip(e["labels"], e["rows"])]
+                                          for k, e in c["lanes"].items()}} for c in fit["candidates"]]}
         return out
 
-    def lane_fit(self, g, ln):
-        """The fit for one lane: its own ladder, the interpolation between ladder lanes, or the nearest ladder."""
+    def lane_fit(self, g, ln, lanes=None):
+        """The fit for one lane: its own ladder, the interpolation between ladder lanes, or the nearest ladder.
+        lanes: the ladder lanes of one candidate reading of an ambiguous ladder (default the fit's own)."""
         fit = self.ladders.get(g.name)
         if fit is None or not fit["ok"]:
             return None, None
-        good = sorted([e for e in fit["lanes"].values() if e["ok"]], key=lambda e: e["center"])
+        good = sorted([e for e in (lanes or fit["lanes"]).values() if e["ok"]], key=lambda e: e["center"])
         x = ln["center"]
         own = next((e for e in good if e["lane"] == ln["lane"]), None)
         if own is not None:
@@ -1622,12 +1716,33 @@ class GelSession:
                     and "/band" in a]:
             self.store.items.pop(aid)
         pd_lanes, oor, sat = [], [], []
+        cands = self.ladders.get(g.name, {}).get("candidates") if fitted else None
         for k, lv in bs["lanes"].items():
             ln = g.lane(k)
             f, how = self.lane_fit(g, ln) if fitted else (None, None)
             lv["fit"] = how
+            cfits = [(c["id"], self.lane_fit(g, ln, c["lanes"])[0]) for c in cands] if cands else None
             for b in lv["bands"]:
                 b["flags"] = [x for x in b["flags"] if x in ("doublet", "broad", "saturated")]
+                b.pop("size_candidates", None)
+                if cfits:          # an ambiguous ladder: one size per candidate reading, no single size
+                    sc = []
+                    for cid, cf in cfits:
+                        cs, cu, cst = cf.size(b["row"]) if cf is not None else (None, None, "not sized")
+                        rng = [float(cf.sizes.min()), float(cf.sizes.max())] if cf is not None else None
+                        sc.append({"candidate": cid, "size_bp": cs, "size_unc_bp": cu, "status": cst, "range": rng})
+                    b.update(size_bp=None, size_unc_bp=None, status="ambiguous", range=None, size_candidates=sc)
+                    b["flags"].append("ladder_ambiguous")
+                    if all((c["status"] == "ok" and c["size_bp"] < pd_max)
+                           or (c["status"] == "<min" and c["range"] and c["range"][0] <= pd_max * 1.001) for c in sc):
+                        b["flags"].append("primer_dimer")
+                    b["size_text"] = " or ".join(f"{_size_text(c)} ({c['candidate']})" for c in sc) \
+                        + " (ladder ambiguous)"
+                    if "primer_dimer" in b["flags"]:
+                        pd_lanes.append(k)
+                    if "saturated" in b["flags"]:
+                        sat.append(f"{g.name}/lane{k}/band{b['band']}")
+                    continue
                 if f is None:
                     b.update(size_bp=None, size_unc_bp=None, status="not sized", range=None)
                 else:
@@ -1735,6 +1850,12 @@ class GelSession:
                                       prov)
                     self.store.number(f"{pid}/size_unc_bp", b["size_unc_bp"], "bp",
                                       f"{g.name} lane {k} band {b['band']}: size uncertainty (from the ladder fit)", prov)
+                for c in b.get("size_candidates") or []:
+                    if c["size_bp"] is not None and c["status"] == "ok":
+                        self.store.number(f"{pid}/size_bp_candidate_{c['candidate']}", c["size_bp"], "bp",
+                                          f"{g.name} lane {k} band {b['band']}: size if the ladder is read as "
+                                          f"candidate {c['candidate']} (the ladder is ambiguous)",
+                                          {**prov, "candidate": c["candidate"]})
                 self.store.text(f"{pid}/size", b["size_text"], f"{g.name} lane {k} band {b['band']}: size", prov)
                 if "saturated" not in b["flags"]:
                     self.store.number(f"{pid}/intensity", b["area"], "a.u.",
@@ -1748,14 +1869,17 @@ class GelSession:
                              "row": _r(b["row"], 2), "size_bp": _r(b["size_bp"], 1), "size_unc_bp": _r(b["size_unc_bp"], 1),
                              "size": b["size_text"], "intensity": None if "saturated" in b["flags"] else _r(b["area"], 1),
                              "fraction": _r(b.get("fraction"), 4), "snr": _r(b["snr"], 1),
-                             "saturated_pct": _r(b["saturated_pct"], 2), "flags": ",".join(b["flags"])})
+                             "saturated_pct": _r(b["saturated_pct"], 2), "flags": ",".join(b["flags"]),
+                             **{f"size_bp_{c['candidate']}": _r(c["size_bp"], 1) if c["status"] == "ok" else None
+                                for c in b.get("size_candidates") or []}})
             self.store.number(f"{sid}/n_bands", nb, "", f"{g.name} lane {k}: bands (primer dimers left out)",
                               {"tool": "gel_detect_bands"})
             if lv.get("signal_rel") is not None:
                 self.store.number(f"{sid}/signal_rel", lv["signal_rel"], "",
                                   f"{g.name} lane {k}: band signal relative to the median lane", {"tool": "gel_detect_bands"})
+        extra = sorted({c for r in rows for c in r if c.startswith("size_bp_")})
         df = pd.DataFrame(rows, columns=["gel", "lane", "label", "band", "row", "size_bp", "size_unc_bp", "size",
-                                         "intensity", "fraction", "snr", "saturated_pct", "flags"])
+                                         "intensity", "fraction", "snr", "saturated_pct", "flags"] + extra)
         self.store.table(f"gel/{g.name}/bands", df, f"{g.name}: bands (rows, sizes, intensities)",
                          {"tool": "gel_detect_bands"})
 
@@ -1859,37 +1983,37 @@ class GelSession:
             if lv is None:
                 continue
             usable = [b for b in lv["bands"] if "primer_dimer" not in b["flags"]]
-            matched, unexpected = {}, []
-            for b in usable:
-                hit = None
-                if b["status"] == "ok":
-                    best = None
-                    for a, ss in al.items():
-                        j = _match(b["size_bp"], ss, tol)
-                        if j is not None:
-                            rel = abs(b["size_bp"] / ss[j] - 1)
-                            if best is None or rel < best[0]:
-                                best = (rel, a, ss[j])
-                    hit = best
-                if hit is None:
-                    unexpected.append(b)
-                else:
-                    matched.setdefault(hit[1], []).append((hit[2], b))
-            present = frozenset(a for a, ss in al.items()
-                                if all(any(abs(s / e - 1) < 1e-9 for e, _ in matched.get(a, [])) for s in ss))
-            if not usable:
-                empty = next((c for c, v in callmap.items() if len(v) == 0), None)
-                call = empty or "no amplification"
-            elif unexpected:
-                call = "unexpected"
+            cand_ids = [c["candidate"] for c in (usable[0].get("size_candidates") or [])] if usable else []
+            if cand_ids:
+                # an ambiguous ladder: a call under each candidate reading; one call only if they all agree
+                per = {}
+                for i, cid in enumerate(cand_ids):
+                    view = [{**b, "size_bp": b["size_candidates"][i]["size_bp"],
+                             "status": b["size_candidates"][i]["status"],
+                             "size_text": _size_text(b["size_candidates"][i])} for b in usable]
+                    per[cid] = self._lane_call(view, al, callmap, tol)
+                calls_c = {cid: v[0] for cid, v in per.items()}
+                call, matched, unexpected, present = per[cand_ids[0]]
+                unexpected = [b for b in usable if b["band"] in {u["band"] for u in unexpected}]   # every reading's sizes
+                agree = len(set(calls_c.values())) == 1
+                if not agree:
+                    call, matched, present = "withheld (ladder ambiguous)", {}, frozenset()
             else:
-                call = next((c for c, v in callmap.items() if v == present), "unexpected")
+                calls_c, agree = None, True
+                call, matched, unexpected, present = self._lane_call(usable, al, callmap, tol)
             info = {"lane": k, "role": role, "auto_call": call, "call": call, "status": "ok",
                     "bands": [b["size_text"] for b in usable], "alleles": sorted(present),
-                    "unexpected": [b["size_text"] for b in unexpected], "signal_rel": lv.get("signal_rel"),
-                    "het_molar_ratio": None, "flags": []}
+                    "unexpected": [b["size_text"] for b in unexpected] if agree else [],
+                    "signal_rel": lv.get("signal_rel"), "het_molar_ratio": None, "flags": []}
+            if calls_c:
+                info["candidate_calls"] = calls_c
+                info["flags"].append("ladder ambiguous: " + ("same call under every reading" if agree else
+                                                             "the readings give different calls"))
+                if not agree:
+                    info["status"] = ("withheld: the ladder is ambiguous and its readings give different calls ("
+                                      + ", ".join(f"{c}: {v}" for c, v in calls_c.items()) + ")")
             # het: the molar ratio of the two alleles' bands (intensity / size)
-            if len(present) == 2:
+            if len(present) == 2 and not calls_c:
                 a1, a2 = [a for a in names if a in present][:2]
                 q = []
                 for a in (a1, a2):
@@ -1925,7 +2049,7 @@ class GelSession:
             else:
                 v["role"] = "positive control"
                 v["expected"] = exp
-                if v["call"] != exp:
+                if v["call"] != exp and not v["status"].startswith("withheld"):
                     pos_bad.append((k, exp, v["call"]))
                     v["flags"].append("wrong genotype")
         for k, v in out.items():
@@ -1982,6 +2106,8 @@ class GelSession:
                 continue
             if unreliable and v["role"] not in ("ntc", "positive control"):
                 v["status"] = "unreliable: " + " and ".join(unreliable)
+            elif v["status"].startswith("withheld"):
+                pass
             elif "faint" in v["flags"]:
                 v["status"] = "low confidence: faint lane"
             elif "no amplification" in v["flags"]:
@@ -2000,6 +2126,36 @@ class GelSession:
         self._overlay(g)
         self._genotype_figure(g)
         return self._calls_result(g)
+
+    @staticmethod
+    def _lane_call(usable, al, callmap, tol):
+        """(call, matched {allele: [(expected, band)]}, unexpected bands, alleles present) for one lane's bands."""
+        matched, unexpected = {}, []
+        for b in usable:
+            hit = None
+            if b["status"] == "ok":
+                best = None
+                for a, ss in al.items():
+                    j = _match(b["size_bp"], ss, tol)
+                    if j is not None:
+                        rel = abs(b["size_bp"] / ss[j] - 1)
+                        if best is None or rel < best[0]:
+                            best = (rel, a, ss[j])
+                hit = best
+            if hit is None:
+                unexpected.append(b)
+            else:
+                matched.setdefault(hit[1], []).append((hit[2], b))
+        present = frozenset(a for a, ss in al.items()
+                            if all(any(abs(s / e - 1) < 1e-9 for e, _ in matched.get(a, [])) for s in ss))
+        if not usable:
+            empty = next((c for c, v in callmap.items() if len(v) == 0), None)
+            call = empty or "no amplification"
+        elif unexpected:
+            call = "unexpected"
+        else:
+            call = next((c for c, v in callmap.items() if v == present), "unexpected")
+        return call, matched, unexpected, present
 
     def _controls(self, g, controls, callmap):
         """{lane: 'NTC' or the expected call} from {lane: expected} or {expected: [lanes]}."""
@@ -2079,6 +2235,11 @@ class GelSession:
             raise GelError(f"detect bands on {g.name} first (gel_detect_bands)")
         if not self.ladders.get(g.name, {}).get("ok"):
             raise GelError(f"{g.name} has no recognised ladder: call gel_ladder first")
+        cands = self.ladders[g.name].get("candidates")
+        if cands:
+            raise GelError(f"{g.name}: the ladder is ambiguous (" + "; ".join(f"{c['id']}: {c['label']}" for c in cands)
+                           + "), so no fragment can be sized: give gel_ladder top_band_bp (the size of the top ladder "
+                           "band seen) or the ladder's name first")
         tol = float(tolerance_pct if tolerance_pct is not None else TOL_PCT) / 100
         sample = [ln["lane"] for ln in g.lanes if self._role(g, ln["lane"]) != "ladder"]
         exp = {}
@@ -2615,7 +2776,11 @@ def methods_text(recipe) -> str:
                  + (" Each lane's rows were interpolated between the two ladder lanes to correct for a smile or tilt."
                     if len(o["lanes"]) >= 2 else "")
                  + " Bands outside the ladder's range were reported as larger or smaller than its largest or smallest "
-                 "band and not extrapolated.")
+                 "band and not extrapolated."
+                 + (f" The ladder could be read in {len(r['readings'])} ways that fitted about equally well ("
+                    + "; ".join(r["readings"]) + "), so no single band size was reported: each band was sized under "
+                    "every reading, and a genotype was called only where all readings gave the same call."
+                    if r.get("readings") else ""))
     for o in ops:
         if o["op"] != "detect_bands":
             continue

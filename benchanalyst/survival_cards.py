@@ -27,16 +27,19 @@ def _groups(store, ep):
 def _survival_cards(ctx):
     from .finding_cards import _cap, _checks_common
     store = ctx.store
-    eps = sorted({m.group(1) for aid in store.items for m in [re.match(r"^survival/([^/]+)/logrank/p$", aid)] if m}
-                 | {m.group(1) for aid in store.items for m in [re.match(r"^survival/([^/]+)/[^/]+/median$", aid)] if m},
-                 key=lambda e: (e != "survival", e))
+    # endpoint keys: <endpoint> (an unnamed dataset) or <dataset>/<endpoint> (survival_load dataset=...)
+    one = r"[^/]+(?:/[^/]+)?"
+    eps = sorted({m.group(1) for aid in store.items for m in [re.match(rf"^survival/({one})/logrank/p$", aid)] if m}
+                 | {m.group(1) for aid in store.items for m in [re.match(rf"^survival/({one})/[^/]+/median$", aid)] if m},
+                 key=lambda e: ("/" in e, e.split("/")[0] if "/" in e else "", e.split("/")[-1] != "survival", e))
     out = []
     for ep in eps:
         groups = _groups(store, ep)
         if not groups:
             continue
-        sent = ctx.line().t("Median survival: " if ep == "survival" else
-                            f"Median time to {ep.split('_', 1)[-1]} mm³: ")
+        ds, ep_name = ep.split("/", 1) if "/" in ep else (None, ep)
+        sent = ctx.line().t(("Median survival" if ep_name == "survival" else
+                             f"Median time to {ep_name.split('_', 1)[-1]} mm³") + (f" ({ds})" if ds else "") + ": ")
         for i, (gid, g) in enumerate(groups):
             if i:
                 sent.t(", ")
@@ -105,11 +108,12 @@ def _survival_cards(ctx):
             stats.t("Kaplan–Meier estimate; no test (one group).")
         out.append({
             "id": f"survival/{ep}", "kind": "comparison" if _ok(p) else "descriptive", "significant": sig,
-            "p": p.value if _ok(p) else None, "assay": "survival", "primary": ep == "survival",
+            "p": p.value if _ok(p) else None, "assay": "survival", "primary": ep_name == "survival",
             "value_id": f"survival/{ep}/{{group}}/median", "groups": [g for _, g in groups],
             "sentence": _cap(sent.parts), "raw": sent.raw, "stats": stats.parts, "checks": checks, "details": details,
             "figure": ctx.figure(f"survival_km_{clean_id_part(ep)}"), "samples": [g for _, g in groups],
-            "keywords": ["survival", "median", "hazard", "log-rank", "lived", "longer", "prolong", ep,
+            "keywords": ["survival", "median", "hazard", "log-rank", "lived", "longer", "prolong", ep_name,
+                         *([ds] if ds else []),
                          *[g for _, g in groups]], "covers": [],
         })
     return out

@@ -165,6 +165,69 @@ class SurvivalError(ValueError):
     pass
 
 
+# ------------------------------------------------------------------ several datasets in one session
+# A session holds one or more datasets (populations, cohorts, experiments), each with its own tables, endpoints,
+# results and findings. A single dataset loaded without a name keeps the artifact IDs survival/... and tumour/...;
+# a named dataset (or a second one) puts its name after the first segment: survival/<dataset>/..., tumour/<dataset>/...
+DATASET_STATE = ("long", "animals", "endpoints", "info", "results")
+# names that would collide with the IDs of an unnamed dataset (survival/survival/..., tumour/group/...) or with "all"
+RESERVED_DATASETS = {"all", "survival", "group", "animals", "animal", "baseline", "growth", "tgi", "mixed", "synergy",
+                     "waterfall", "measurements", "weight", "curve", "censored", "risk", "logrank", "cox", "dataset"}
+
+
+def dataset_id(aid, prefix):
+    """An artifact ID with the dataset's name after its first segment (survival/... and tumour/... only)."""
+    if not prefix or not isinstance(aid, str):
+        return aid
+    head, sep, rest = aid.partition("/")
+    return f"{head}/{prefix}/{rest}" if sep and head in ("survival", "tumour") else aid
+
+
+class _DatasetStore:
+    """The artifact store as one named dataset writes and reads it: IDs get the dataset's name (dataset_id)."""
+
+    def __init__(self, base, prefix):
+        self._base, self._prefix = base, prefix
+
+    def number(self, id, *a, **k):
+        return self._base.number(dataset_id(id, self._prefix), *a, **k)
+
+    def table(self, id, *a, **k):
+        return self._base.table(dataset_id(id, self._prefix), *a, **k)
+
+    def text(self, id, *a, **k):
+        return self._base.text(dataset_id(id, self._prefix), *a, **k)
+
+    def figure(self, id, *a, **k):
+        return self._base.figure(dataset_id(id, self._prefix), *a, **k)
+
+    def get(self, id):
+        return self._base.get(dataset_id(id, self._prefix))
+
+    def __getattr__(self, name):
+        return getattr(self._base, name)
+
+
+def _new_dataset(prefix, files=()):
+    return {"long": None, "animals": None, "endpoints": {}, "info": {}, "results": {}, "findings": [],
+            "prefix": prefix, "files": list(files)}
+
+
+def _prefix_ids(res, prefix):
+    """Artifact IDs a step returns (artifact_prefix, value_id, ...) as the named dataset stores them."""
+    if not prefix:
+        return res
+    if isinstance(res, dict):
+        return {k: _prefix_ids(v, prefix) for k, v in res.items()}
+    if isinstance(res, list):
+        return [_prefix_ids(v, prefix) for v in res]
+    if isinstance(res, str):
+        if re.match(r"^(survival|tumour)/", res):
+            return dataset_id(res, prefix)
+        return re.sub(r"(?<=value_id=')(survival|tumour)/", lambda m: f"{m.group(1)}/{prefix}/", res)
+    return res
+
+
 def _norm(s):
     s = str(s).strip().lower().replace("³", "3").replace("²", "2").replace("µ", "u")
     return re.sub(r"[^a-z0-9]+", "_", s).strip("_")
@@ -187,14 +250,24 @@ def _op(fn):
     """Record a step (name and keyword arguments; '_'-prefixed ones are not recorded) unless the session is replaying."""
     @functools.wraps(fn)
     def wrap(self, **kw):
+        ds = kw.pop("dataset", None)
+        if fn.__name__ == "load":
+            kw["dataset"] = ds
+        else:   # the dataset(s) the step runs on: the only one, the one named, or each one ("all" or a list)
+            names = self._targets(ds)
+            if len(names) > 1 or ds == "all" or isinstance(ds, (list, tuple)):
+                return {"datasets": {n: wrap(self, **kw, dataset=n) for n in names}}
+            self.current = names[0]
         self._resolved = {}
         res = fn(self, **kw)
         if not self._replaying:
-            rec = {"op": fn.__name__, **{k: v for k, v in kw.items() if not k.startswith("_")}}
+            rec = {"op": fn.__name__, **{k: v for k, v in kw.items() if not k.startswith("_") and k != "dataset"}}
+            if self._tagged():
+                rec["dataset"] = self.current
             if self._resolved:
                 rec["_resolved"] = self._resolved
             self.ops.append(rec)
-        return res
+        return _prefix_ids(res, self._st()["prefix"])
     return wrap
 
 
@@ -402,18 +475,140 @@ def _override(ev, reasons, event_reasons=None, censor_reasons=None):
 
 # ------------------------------------------------------------------ the session
 class SurvivalSession:
+    # Each dataset (self.datasets[name]) holds, for the dataset the current step runs on (self.current):
+    #   long       measurements: animal, group, day, length, width, volume, weight
+    #   animals    one row per animal: animal, group, time, event, reason, ...
+    #   endpoints  endpoint -> (animal, group, time, event) (+ covariates)
+    #   info       files, mapping, coding, formula, units, study end
+    #   results, findings (the dataset's own), prefix (its name in artifact IDs; None: today's unnamed IDs), files
+    # self.long, self.animals, ... and self.store are the current dataset's.
     def __init__(self, store: ArtifactStore):
         self.store = store
         self.ops: list[dict] = []
-        self.findings: list[Finding] = []
-        self.long: pd.DataFrame | None = None       # measurements: animal, group, day, length, width, volume, weight
-        self.animals: pd.DataFrame | None = None    # one row per animal: animal, group, time, event, reason, ...
-        self.endpoints: dict[str, pd.DataFrame] = {}  # endpoint -> (animal, group, time, event) (+ covariates)
-        self.info: dict = {}                         # files, mapping, coding, formula, units, study end
-        self.results: dict = {}
+        self.datasets: dict[str, dict] = {}
+        self.current: str | None = None
+        self._blank = _new_dataset(None)
         self.figures = True
         self._replaying = False
         self._resolved = {}
+
+    # ------------------------------------------------------------ datasets
+    def _st(self):
+        return self.datasets.get(self.current) or self._blank
+
+    @property
+    def store(self):
+        p = self._st()["prefix"]
+        return _DatasetStore(self._store, p) if p else self._store
+
+    @store.setter
+    def store(self, value):
+        self._store = value
+
+    @property
+    def findings(self):
+        """The current dataset's findings (all_findings() has every dataset's)."""
+        return self._st()["findings"]
+
+    @findings.setter
+    def findings(self, value):
+        self._st()["findings"] = list(value)
+
+    def all_findings(self):
+        """Every dataset's findings; a named dataset's carry its name (message, a 'dataset:<name>' sample, evidence) so
+        the same check on two datasets stays two findings."""
+        out = []
+        for name, st in self.datasets.items():
+            for f in st["findings"]:
+                if len(self.datasets) > 1 and isinstance(f.evidence.get("rerun_args"), dict):
+                    # the suggested re-run (e.g. survival_load invert_event) is of this dataset
+                    f = Finding(f.code, f.severity, f.message, list(f.samples),
+                                {**f.evidence, "rerun_args": {**f.evidence["rerun_args"], "dataset": name}})
+                if st["prefix"]:
+                    f = Finding(f.code, f.severity, f"{name}: {f.message}", [*f.samples, f"dataset:{name}"],
+                                {**f.evidence, "dataset": name})
+                out.append(f)
+        return out
+
+    def _tagged(self):
+        """Steps name their dataset in the recipe (and IDs carry it) once a dataset is named or there are several."""
+        return bool(self._st()["prefix"]) or len(self.datasets) > 1
+
+    def _targets(self, dataset=None):
+        """The datasets a step runs on: the only one, the one named (name, file name or file stem), each of a list, or
+        every one for 'all'. Several datasets and none named: refused with the list."""
+        if not self.datasets:
+            raise SurvivalError("no survival data loaded: call survival_load first")
+        names = list(self.datasets)
+        if dataset in (None, ""):
+            if len(names) == 1:
+                return names
+            raise SurvivalError(f"{len(names)} datasets are loaded ({', '.join(names)}): name one with dataset=..., "
+                                "or dataset='all' to run the step on each")
+        if dataset == "all":
+            return names
+        out = []
+        for d in (dataset if isinstance(dataset, (list, tuple)) else [dataset]):
+            d = str(d).strip()
+            hit = next((n for n in names if n == d or n == clean_id_part(d)), None) or next(
+                (n for n in names if any(d in (f, Path(f).name, Path(f).stem) for f in self.datasets[n]["files"])),
+                None)
+            if hit is None:
+                raise SurvivalError(f"no dataset {d!r}; datasets are {names}")
+            out.append(hit)
+        return list(dict.fromkeys(out))
+
+    def use(self, dataset=None):
+        """Make one dataset the current one (for review_payload, apply_review, table); returns its name."""
+        names = self._targets(dataset)
+        if len(names) > 1:
+            raise SurvivalError(f"name one dataset ({', '.join(names)})")
+        self.current = names[0]
+        return self.current
+
+    def dataset_names(self):
+        return list(self.datasets)
+
+    def id_of(self, aid):
+        """An artifact ID as the current dataset stores it."""
+        return dataset_id(aid, self._st()["prefix"])
+
+    def _owners(self, ops=None):
+        """The dataset each recorded step belongs to (None: a recipe from before datasets were named)."""
+        out, last = [], None
+        for o in self.ops if ops is None else ops:
+            if o["op"] == "load":
+                last = o.get("dataset") or (o.get("_resolved") or {}).get("dataset")
+                out.append(last)
+            else:
+                out.append(o.get("dataset") or last)
+        return out
+
+    def _load_target(self, dataset, files, legacy=None):
+        """(name, prefix) of the dataset a load fills: the one named (a new name is a new dataset), else the dataset
+        loaded from the same files, else the only unnamed dataset (first load: today's IDs) or a new one named after
+        the first file."""
+        if dataset not in (None, ""):
+            key = clean_id_part(str(dataset).strip())
+            if key in self.datasets:
+                return key, self.datasets[key]["prefix"]
+            if key.lower() in RESERVED_DATASETS or key.lower().startswith("threshold_"):
+                raise SurvivalError(f"the dataset name {dataset!r} is reserved (" + (
+                    "dataset='all' runs a step on every dataset" if key.lower() == "all" else
+                    "it would collide with the artifact IDs of an unnamed dataset") + f"); use e.g. {key}_data")
+            return key, (None if legacy else key)
+        same = next((k for k, st in self.datasets.items() if st["files"] == list(files)), None)
+        if same is not None:
+            return same, self.datasets[same]["prefix"]
+        stem = clean_id_part(Path(files[0]).stem) if files else "data"
+        if stem.lower() in RESERVED_DATASETS or stem.lower().startswith("threshold_"):
+            stem += "_data"
+        key, k = stem, 2
+        while key in self.datasets:
+            key, k = f"{stem}_{k}", k + 1
+        if not self.datasets:
+            return key, (key if legacy is False else None)
+        return key, (None if legacy else key)
 
     # ------------------------------------------------------------ helpers
     def _add(self, f: Finding):
@@ -426,7 +621,8 @@ class SurvivalSession:
         self.findings = [g for g in self.findings if g.code != code]
 
     def sample_names(self):
-        return [] if self.animals is None else list(self.animals["animal"])
+        return list(dict.fromkeys(a for st in self.datasets.values() if st["animals"] is not None
+                                  for a in st["animals"]["animal"]))
 
     def groups(self, df=None):
         df = self.animals if df is None else df
@@ -449,9 +645,34 @@ class SurvivalSession:
 
     # ------------------------------------------------------------ load
     @_op
-    def load(self, files=None, columns=None, event_values=None, censor_values=None, invert_event=False,
-             event_reasons=None, censor_reasons=None, volume_formula=DEFAULT_FORMULA, day_zero=None,
-             weight_loss_limit_pct=WEIGHT_LOSS_LIMIT, time_unit=None, subjects=None, _paths=None, _sheet=""):
+    def load(self, files=None, dataset=None, _legacy=None, _paths=None, **kw):
+        """Load tables as one dataset (see _fill): dataset names it (a new name adds a dataset, a known one replaces
+        it); without a name the dataset loaded from the same files is replaced, the first load is the one unnamed
+        dataset (today's artifact IDs), and other files become a new dataset named after the first file. Loading a
+        dataset never discards the others."""
+        paths = [Path(p) for p in (_paths or [])]
+        names = list(files) if files else [p.name for p in paths]
+        key, prefix = self._load_target(dataset, names, _legacy)
+        prev_current, prev = self.current, self.datasets.get(key)
+        self.datasets[key] = _new_dataset(prefix, names)
+        self.current = key
+        try:
+            res = self._fill(files=files, _paths=_paths, **kw)
+        except Exception:
+            if prev is None:
+                self.datasets.pop(key, None)
+            else:
+                self.datasets[key] = prev
+            self.current = prev_current if prev_current in self.datasets else key if prev is not None else None
+            raise
+        if prev is not None and not self._replaying:      # the replaced dataset's earlier steps leave the recipe
+            self.ops = [o for o, w in zip(self.ops, self._owners()) if w != key]
+        self._resolved.update(dataset=key, legacy=prefix is None)
+        return res
+
+    def _fill(self, files=None, columns=None, event_values=None, censor_values=None, invert_event=False,
+              event_reasons=None, censor_reasons=None, volume_formula=DEFAULT_FORMULA, day_zero=None,
+              weight_loss_limit_pct=WEIGHT_LOSS_LIMIT, time_unit=None, subjects=None, _paths=None, _sheet=""):
         """Read the tables (paths in _paths; names in files), map the columns, code the events, compute volumes and
         the per-animal survival table, and run the data checks. time_unit (days, weeks, months, years) is the unit
         of survival times, by default from the time column's name, then the sheet, then days; subjects ('animals' or
@@ -799,11 +1020,25 @@ class SurvivalSession:
                 parts.append(f"{', '.join(same_day[:10])} have two measurement rows on the same day"
                              + (f" with different values ({', '.join(sorted(differ)[:10])})" if differ else "")
                              + " (averaged so each animal counts once)")
+            # ids repeated across files: usually separate populations or experiments loaded as one table
+            across = []
+            if dup_ids:
+                rep = tab[tab["animal"].isin(dup_ids)]
+                n_src = rep.groupby("animal")["source"].nunique()
+                across = sorted(set(rep.loc[rep["animal"].isin(n_src[n_src > 1].index), "source"].astype(str)))
+            meas = [n for n, t in self.info["tables"].items() if t["kind"] == "measurements"]
+            if same_day and len(meas) > 1:
+                across = sorted(set(across) | set(meas))
             self._add(Finding("survival.duplicate_id", "warn",
                               "Duplicate animal ids: " + "; ".join(parts) + ". One animal counted twice (or two "
                               "animals sharing a tag) inflates n and mixes data; resolve the ids before reporting, or "
-                              "exclude the affected animals.", bad, {"in_table": dup_ids, "two_groups": multi,
-                                                                       "same_day": same_day}))
+                              "exclude the affected animals." + (
+                                  f" The repeated ids come from different files ({', '.join(across)}): if each file "
+                                  "is a separate population, cohort or experiment, load each file as its own dataset "
+                                  "(survival_load files=[one file], dataset=<name>; reset=true discards this load) "
+                                  "instead of one table." if across else ""),
+                              bad, {"in_table": dup_ids, "two_groups": multi, "same_day": same_day}
+                              | ({"files": across, "load_as_datasets": True} if across else {})))
         # measurements after a recorded death
         if long is not None:
             dead = an[(an["event"] == 1) & an["time"].notna()].set_index("animal")["time"]
@@ -901,7 +1136,10 @@ class SurvivalSession:
                                    "rerun_tool": "survival_load"}))
 
     def arrive_check(self, sheet):
-        """ARRIVE 2.0 Essential 10 items the experiment sheet does not state (info)."""
+        """ARRIVE 2.0 Essential 10 items the experiment sheet does not state (info; one sheet: checked with the first
+        dataset only)."""
+        if self.datasets and self.current != next(iter(self.datasets)):
+            return []
         t = str(sheet or "").lower()
         missing = []
         for item, pat in ARRIVE:
@@ -946,6 +1184,12 @@ class SurvivalSession:
             if self.info.get("day_zero"):
                 out["measurements"]["day_zero"] = self.info["day_zero"]
         out["endpoints"] = sorted(self.endpoints)
+        if self._tagged():
+            out["dataset"] = self.current
+            out["datasets"] = list(self.datasets)
+            if self._st()["prefix"]:
+                out["artifact_ids"] = (f"IDs start survival/{self._st()['prefix']}/ and tumour/{self._st()['prefix']}/"
+                                       f"; pass dataset={self.current!r} to the other survival and tumour steps")
         return out
 
     def _store_load(self):
@@ -960,6 +1204,8 @@ class SurvivalSession:
                           f"events in {g}", prov)
         cols = [c for c in an.columns if c != "groups_seen"]
         self.store.table("survival/animals", an[cols], "one row per animal: group, time, event, reason", prov)
+        if self._st()["prefix"]:      # marks survival/<dataset>/... as a dataset's results (figures, cards)
+            self.store.text("survival/dataset", self.current, "dataset", prov)
         if self.long is not None:
             self.store.table("tumour/measurements", self.long.drop(columns=["event_raw", "event_role"],
                                                                     errors="ignore"),
@@ -1056,7 +1302,7 @@ class SurvivalSession:
         out = {"endpoint": endpoint, "group_by": gname, "time_unit": tu, "subjects": subj, "groups": groups_out,
                "risk_table": {"times": ticks, **{g: [r["n_risk"] for r in risk_rows if r["group"] == g] for g in levels}},
                "artifact_prefix": f"survival/{epid}/"}
-        self.results.setdefault("km", {})[endpoint] = {"group_by": gname, "levels": levels}
+        self.results.setdefault("km", {})[endpoint] = {"group_by": gname, "levels": levels, "times": list(times or [])}
         # checks: too few events, follow-up that differs
         few = {g: r["events"] for g, r in zip(levels, groups_out) if r["events"] < MIN_EVENTS}
         self.findings = [f for f in self.findings if not (f.code == "survival.too_few_events"
@@ -1309,6 +1555,7 @@ class SurvivalSession:
                 av = sub[sub["day"] == d]
                 vals, rel = av["volume"].to_numpy(float), av["rel_volume"].to_numpy(float)
                 rows.append({"group": g, "day": d, "view": "available", "n": len(vals), "n_total": len(animals),
+                             "n_animals": len(animals),
                              **_msem(vals, "volume"), **_msem(rel, "rel")})
                 lo = []
                 for a in animals:
@@ -1318,6 +1565,7 @@ class SurvivalSession:
                 lv = np.array([x[0] for x in lo]) if lo else np.array([])
                 lr = np.array([x[1] for x in lo]) if lo else np.array([])
                 rows.append({"group": g, "day": d, "view": "locf", "n": len(lv), "n_total": len(animals),
+                             "n_animals": len(animals),
                              **_msem(lv, "volume"), **_msem(lr, "rel")})
         summ = pd.DataFrame(rows)
         self.store.table("tumour/growth/summary", summ, "tumour volume per group and day: available animals and last "
@@ -1342,7 +1590,10 @@ class SurvivalSession:
                       f"mean volume on day {ld:g}, last observation carried forward ({g})", prov)
             self._num(f"tumour/group/{gid}/n_last_available", a_last["n"], "animals", f"animals measured on day {ld:g}",
                       prov)
-            out["groups"].append({"group": g, "animals": int(a_last["n_total"]), "last_day": ld,
+            self._num(f"tumour/group/{gid}/n_animals", a_last["n_animals"], "animals",
+                      f"animals in {g} (with a baseline volume; dropouts included)", prov)
+            out["groups"].append({"group": g, "animals": int(a_last["n_total"]),
+                                  "n_animals_id": f"tumour/group/{gid}/n_animals", "last_day": ld,
                                   "mean_volume_last_day": {"available": _r(a_last["volume_mean"], 1),
                                                            "available_n": int(a_last["n"]),
                                                            "locf": _r(l_last["volume_mean"], 1)}})
@@ -1913,7 +2164,10 @@ class SurvivalSession:
                                                                   "tumour.dropout_bias", "survival.duplicate_id",
                                                                   "survival.measurement_after_death",
                                                                   "tumour.unequal_baseline", "tumour.weight_loss")]
-        return {"kind": "survival", "title": "Survival: event coding and endpoints",
+        return {"kind": "survival", "title": "Survival: event coding and endpoints"
+                + (f" ({self.current})" if self._tagged() else ""),
+                **({"dataset": self.current, "datasets": list(self.datasets), "files": self._st()["files"]}
+                   if self._tagged() else {}),
                 "help": ("Check how events and censoring were read before anything is reported: which values (or "
                          "reasons for removal) count as an event, whether the coding is inverted, and the tumour volume "
                          "formula. Changes are applied by re-reading the data."),
@@ -1930,7 +2184,11 @@ class SurvivalSession:
     def apply_review(self, response, paths):
         """Apply the scientist's coding and endpoint decisions: change the recorded load step and re-run every step.
         Returns (what changed, the new description)."""
-        k = next((i for i, o in enumerate(self.ops) if o["op"] == "load"), None)
+        owners = self._owners()     # the current dataset's load step (a recipe from before datasets: the first)
+        k = next((i for i, (o, w) in enumerate(zip(self.ops, owners)) if o["op"] == "load" and w == self.current),
+                 None)
+        if k is None and len(self.datasets) == 1:
+            k = next((i for i, o in enumerate(self.ops) if o["op"] == "load"), None)
         if k is None:
             raise SurvivalError("nothing loaded")
         load = dict(self.ops[k])
@@ -1954,21 +2212,41 @@ class SurvivalSession:
             return {}, self.describe()
         load.update(changes)
         self.ops[k] = load
-        self.ops.append({"op": "review", "changes": changes})
+        self.ops.append({"op": "review", "changes": changes} | ({"dataset": self.current} if self._tagged() else {}))
         self._rebuild(paths)
         return changes, self.describe()
 
     def _rebuild(self, paths, sheet=""):
-        ops = self.ops
+        """Re-run every recorded step (all datasets) on the tables in paths; the current dataset stays current."""
+        ops, keep = self.ops, self.current
         self._replaying = True
         try:
-            self.findings, self.endpoints, self.results = [], {}, {}
+            self.datasets, self.current = {}, None
             _run_ops(self, ops, paths, sheet)
         finally:
             self._replaying = False
+            self.current = keep if keep in self.datasets else next(iter(self.datasets), None)
 
     # ------------------------------------------------------------ tables
-    def table(self, what):
+    def table(self, what, dataset=None):
+        """A result table of one dataset, or of several (dataset='all' or a list) with a dataset column first; with
+        named or several datasets the dataset column is always there."""
+        names = self._targets(dataset)
+        keep = self.current
+        try:
+            frames = []
+            for n in names:
+                self.current = n
+                t = self._table(what)
+                if self._tagged():
+                    t = t.copy()
+                    t.insert(0, "dataset", n)
+                frames.append(t)
+        finally:
+            self.current = keep
+        return frames[0] if len(frames) == 1 else pd.concat(frames, ignore_index=True)
+
+    def _table(self, what):
         if what == "animals":
             self._need()
             return self.animals.drop(columns=["groups_seen"], errors="ignore")
@@ -1983,9 +2261,14 @@ class SurvivalSession:
             for ep, info in self.results.get("km", {}).items():
                 for g in info["levels"]:
                     b = f"survival/{clean_id_part(ep)}/{clean_id_part(g)}"
-                    rows.append({"endpoint": ep, "group": g, **{k: _val(self.store, f"{b}/{k}") for k in
-                                                                ("n", "events", "median", "median_ci_low",
-                                                                 "median_ci_high", "median_followup")}})
+                    row = {"endpoint": ep, "group": g, **{k: _val(self.store, f"{b}/{k}") for k in
+                                                          ("n", "events", "median", "median_ci_low",
+                                                           "median_ci_high", "median_followup")}}
+                    for t in info.get("times") or []:     # survival at the times survival_km was asked for
+                        tid = f"t{_fmt_level(t)}"
+                        row.update({f"surv_{tid}{k}": _val(self.store, f"{b}/surv/{tid}{k}")
+                                    for k in ("", "_ci_low", "_ci_high")})
+                    rows.append(row)
             if not rows:
                 raise SurvivalError("call survival_km first")
             return pd.DataFrame(rows)
@@ -1998,6 +2281,8 @@ class SurvivalSession:
             if not frames:
                 raise SurvivalError("call survival_cox first")
             return pd.concat(frames, ignore_index=True)
+        if what == "tests":
+            return self._tests_table()
         if what in ("growth", "growth_available", "growth_locf"):
             t = _read_art(self.store, "tumour/growth/summary")
             return t if what == "growth" else t[t["view"] == what.split("_")[1]].reset_index(drop=True)
@@ -2024,17 +2309,55 @@ class SurvivalSession:
             return _read_art(self.store, "tumour/synergy/table")
         if what == "body_weight":
             return _read_art(self.store, "tumour/weight/summary")
-        raise SurvivalError("what is animals, medians, km, risk, hazard_ratios, growth, growth_available, growth_locf, "
-                            "growth_rates, tgi, waterfall, body_weight or synergy")
+        raise SurvivalError("what is animals, medians, km, risk, hazard_ratios, tests, growth, growth_available, "
+                            "growth_locf, growth_rates, tgi, waterfall, body_weight or synergy")
+
+    def _tests_table(self):
+        """One row per endpoint and Cox term (one per endpoint without a Cox model): the log-rank test, the hazard
+        ratio with its CI and Wald p, and the proportional-hazards test (the term's and the global p)."""
+        rows, done = [], set()
+        for key, info in self.results.get("cox", {}).items():
+            ep, model = key.rsplit("/", 1)
+            lr = f"survival/{clean_id_part(ep)}/logrank"
+            t = _read_art(self.store, info["base"] + "/table")
+            for _, r in t.iterrows():
+                term = str(r["term"]).split("=", 1)[0]
+                rows.append({"endpoint": ep, "model": model, "term": r["term"], "label": r["label"],
+                             "logrank_p": _val(self.store, f"{lr}/p"), "hr": r["hr"], "hr_ci_low": r["lo"],
+                             "hr_ci_high": r["hi"], "hr_p": r["p"],
+                             "ph_p": _val(self.store, f"{info['base']}/zph/{clean_id_part(term)}/p"),
+                             "ph_global_p": _val(self.store, f"{info['base']}/zph/global/p"),
+                             "n": r.get("n"), "events": r.get("events")})
+            done.add(ep)
+        for ep in self.results.get("km", {}):
+            if ep not in done and _val(self.store, f"survival/{clean_id_part(ep)}/logrank/p") is not None:
+                rows.append({"endpoint": ep, "logrank_p": _val(self.store, f"survival/{clean_id_part(ep)}/logrank/p")})
+        if not rows:
+            raise SurvivalError("call survival_km (log-rank) or survival_cox first")
+        return pd.DataFrame(rows)
 
     # ------------------------------------------------------------ verify / recipe
     def verify(self, ws=None) -> list[Finding]:
-        if ws is not None and getattr(ws, "sheet_text", ""):
-            self.arrive_check(ws.sheet_text)
-        return list(self.findings)
+        if ws is not None and getattr(ws, "sheet_text", "") and self.datasets:
+            keep = self.current
+            self.current = next(iter(self.datasets))      # the sheet is checked once (arrive_check)
+            try:
+                self.arrive_check(ws.sheet_text)
+            finally:
+                self.current = keep
+        return self.all_findings()
 
     def recipe(self):
         return {"version": 1, "ops": self.ops}
+
+
+def _dataset_attr(name):
+    return property(lambda self: self._st()[name], lambda self, value: self._st().__setitem__(name, value),
+                    doc=f"the current dataset's {name}")
+
+
+for _name in DATASET_STATE:
+    setattr(SurvivalSession, _name, _dataset_attr(_name))
 
 
 # ------------------------------------------------------------------ small helpers
@@ -2107,8 +2430,11 @@ def _run_ops(sess, ops, paths, sheet=""):
             continue
         if op["op"] == "load":
             want = list(kw.pop("files", None) or [])
-            use = [p for p in (find(n) for n in want) if p is not None] or list(paths)
-            sess.load(**kw, files=want or None, _paths=use, _sheet=sheet)
+            # a load made without file names (paths only) reads the tables it read then
+            read = want or list((op.get("_resolved") or {}).get("tables") or {})
+            use = [p for p in (find(n) for n in read) if p is not None] or list(paths)
+            sess.load(**kw, files=want or None, _paths=use, _sheet=sheet,
+                      _legacy=(op.get("_resolved") or {}).get("legacy"))
             continue
         if op["op"] == "mixed_model" and isinstance((op.get("_resolved") or {}).get("random"), str):
             kw["random"] = op["_resolved"]["random"]
@@ -2164,25 +2490,41 @@ def methods_text(recipe):
         recipe = recipe["assays"].get("survival") or {"ops": []}
     ops = recipe.get("ops", [])
     s, refs = [], []
-    load = next((o for o in ops if o["op"] == "load"), None)
-    if load:
-        res = load.get("_resolved") or {}
+    loads = [o for o in ops if o["op"] == "load"]
+    load = loads[0] if loads else None
+    several = len(loads) > 1 or any(o.get("dataset") for o in loads)
+    for o in loads:
+        res = o.get("_resolved") or {}
         c = res.get("coding") or {}
-        files = ", ".join(load.get("files") or list((res.get("tables") or {}).keys())) or "the data tables"
+        files = ", ".join(o.get("files") or list((res.get("tables") or {}).keys())) or "the data tables"
         subj = res.get("subjects") or "animals"
-        s.append(f"{'Patient' if subj == 'patients' else 'Animal' if subj == 'animals' else 'Subject'} data ({files}) "
-                 "were analysed in BioAnalyst" + (f"; times are in {res['time_unit']}" if res.get("time_unit")
-                                                  and res["time_unit"] != "days" else "") + ".")
+        name = o.get("dataset") or res.get("dataset") or files
+        noun = 'Patient' if subj == 'patients' else 'Animal' if subj == 'animals' else 'Subject'
+        if several and o is load:
+            s.append(f"{len(loads)} datasets were analysed separately, each with its own curves, tests and models: "
+                     + "; ".join(f"{x.get('dataset') or (x.get('_resolved') or {}).get('dataset') or 'data'} ("
+                                 + ", ".join(x.get("files") or list((x.get("_resolved") or {}).get("tables") or {}))
+                                 + ")" for x in loads) + ".")
+        lead = f"In {name}, e" if several else "E"
+        s.append(f"{noun} data ({'each dataset' if several else files}) were analysed in BioAnalyst"
+                 + (f"; times are in {res['time_unit']}" if res.get("time_unit") and res["time_unit"] != "days" else "")
+                 + ".")
         if c:
             ev = ", ".join(map(str, c.get("event_values") or [])) or "none"
             ce = ", ".join(map(str, c.get("censor_values") or [])) or "none"
-            s.append(f"Events were read from the {c.get('column') or c.get('role')} column ({c.get('rule')}; event: "
-                     f"{ev}; censored: {ce})" + (", with the file's coding inverted (1 = censored in the file)" if
-                                                 c.get("inverted") else "") + f"; {subj} without an event were "
-                     "censored at their last observation.")
-        if load.get("event_reasons") or load.get("censor_reasons"):
-            s.append("Reasons for removal counted as events: " + (", ".join(load.get("event_reasons") or []) or "none")
-                     + "; as censoring: " + (", ".join(load.get("censor_reasons") or []) or "none") + ".")
+            txt = (f"vents were read from the {c.get('column') or c.get('role')} column ({c.get('rule')}; event: "
+                   f"{ev}; censored: {ce})" + (", with the file's coding inverted (1 = censored in the file)" if
+                                               c.get("inverted") else "") + f"; {subj} without an event were "
+                   "censored at their last observation.")
+            # the same coding in every dataset is said once
+            def rule(x):
+                return {k: v for k, v in ((x.get("_resolved") or {}).get("coding") or {}).items() if k != "counts"}
+            s.append("E" + txt if several and all(rule(x) == rule(o) for x in loads) else lead + txt)
+        if o.get("event_reasons") or o.get("censor_reasons"):
+            s.append(("" if not several else f"{name}: ") + "Reasons for removal counted as events: "
+                     + (", ".join(o.get("event_reasons") or []) or "none")
+                     + "; as censoring: " + (", ".join(o.get("censor_reasons") or []) or "none") + ".")
+    if load:
         f = load.get("volume_formula", DEFAULT_FORMULA)
         if any(o["op"] in ("growth", "tgi", "mixed_model", "threshold") for o in ops):
             s.append(f"Tumour volume was calculated from caliper length L (the longer diameter) and width W as "
@@ -2261,4 +2603,4 @@ def methods_text(recipe):
                      f"{float(lim):g}% were flagged.")
     if kms or coxes or gr:
         refs += ["statsmodels", "arrive"]
-    return " ".join(s), list(dict.fromkeys(refs))
+    return " ".join(dict.fromkeys(s)), list(dict.fromkeys(refs))

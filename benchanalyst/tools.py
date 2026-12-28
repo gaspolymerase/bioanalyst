@@ -382,10 +382,16 @@ def flow_channel_summary(ws, channel, parent=ROOT, samples=None):
       "density valley in each sample; tubes without one are skipped and reported (if_no_valley). 'control' takes "
       "one cut-off from a control tube (FMO, unstained, isotype) and applies it to every sample: add \"control\": "
       "sample name (a unique part is enough) and \"k\": 3 (mean + k SD) or \"percentile\": 99.5, optionally "
-      "\"control_parent\" (default the gate's parent). Applies to every sample where the parent exists unless "
+      "\"control_parent\" (default the gate's parent); mean and SD are taken on the stored scale (\"stat_scale\": "
+      "\"gating\" for the transformed values) and the cut-off is stored on both scales "
+      "(flow/gate/<name>/<channel>/control_cut and .../control_cut_raw: cite _raw for 'the cut-off on the stored "
+      "scale'). A typed number taken from the sheet in stored (linear) units on a transformed channel: add "
+      "\"units\": \"raw\" and it is converted with the channel's transform; type sheet cut-offs in the sheet's "
+      "units. Applies to every sample where the parent exists unless "
       "samples is given. Use one name per population across samples: for sample-specific cuts pass a {sample: "
       "number} threshold map, do not create per-sample names like donor_05. Returns counts, % of parent, the "
-      "thresholds used, the control cut-off, and the density at each cut (high = cutting through a population).",
+      "thresholds used (and thresholds_raw on the stored scale for a transformed channel), the control cut-off, "
+      "and the density at each cut (high = cutting through a population).",
       {"name": {"type": "string"}, "parent": {"type": "string"},
        "rules": {"type": "array", "items": {"type": "object"}},
        "samples": {"type": "array", "items": {"type": "string"}},
@@ -493,7 +499,9 @@ def _json_arg(v, what):
       "half-height], \"angle\": degrees}. For sample-specific shapes pass {sample: shape} (\"*\" for the "
       "samples not listed); keep one population name across samples. Or density: keep the densest fraction of "
       "each sample's events (FlowCal density2d, e.g. 0.97 on SSC-H/SSC-W or FSC-A/FSC-H for singlets), no "
-      "coordinates needed. Use it when populations separate only in two dimensions (scatter gates, diagonal "
+      "coordinates needed: the default for singlet gates the sheet gives no coordinates for (a drawn singlet "
+      "gate is compared with it and flow.scatter_gate_differs is raised when the kept share differs by more than "
+      "10 points). Use it when populations separate only in two dimensions (scatter gates, diagonal "
       "populations); otherwise flow_gate. Returns counts, % of parent, the vertices used and the medians inside.",
       {"name": {"type": "string"}, "parent": {"type": "string"},
        "x": {"type": "string"}, "y": {"type": "string"},
@@ -737,31 +745,57 @@ def elisa_analyze(ws, plate_file, layout_file, standards_file=None, standards=No
 
 
 ELISA_ALIASES = {"concentration": "conc", "label": "sample", "name": "sample", "flag": "status"}
+# names a sheet often uses for the standards table's fields
+ELISA_STD_ALIASES = {"conc": "conc_nominal", "nominal": "conc_nominal", "nominal_conc": "conc_nominal",
+                     "concentration": "conc_nominal", "expected": "conc_nominal", "standard": "label",
+                     "level": "label", "sample": "label", "name": "label", "back_calculated": "back_calc",
+                     "backcalc": "back_calc", "recovery": "recovery_pct", "cv": "cv_pct", "sd": "od_sd",
+                     "od": "od_mean", "mean_od": "od_mean", "flag": "status"}
+ELISA_STD_FIELDS = ["label", "conc_nominal", "od_mean", "od_sd", "cv_pct", "back_calc", "recovery_pct",
+                    "in_quant_range", "status"]
 
 
-@tool("Write a plate's sample results to a CSV, by default with columns sample,conc,status. columns gives the "
-      "sheet's columns in order: fields sample, conc, status (any case; also concentration), {\"sheet name\": "
-      "\"field\"} to rename, \"conc|round:N\" to round, {\"col\": \"const:X\"} for a constant.",
+@tool("Write a plate's results to a CSV. what='samples' (default): one row per sample, columns sample,conc,status. "
+      "what='standards': one row per standard level, fields label, conc_nominal, od_mean (blank-subtracted), od_sd, "
+      "cv_pct, back_calc (the curve's back-calculated concentration), recovery_pct (100 x back_calc / nominal; both "
+      "empty for the zero standard), in_quant_range, status ('ok', 'zero standard' or why it is out of spec). "
+      "columns gives the sheet's columns in order (any case), {\"sheet name\": \"field\"} to rename, "
+      "\"conc|round:N\" to round, |mul:X / |div:X to change units, {\"col\": \"const:X\"} for a constant.",
       {"filename": {"type": "string"}, "plate": {"type": "string"},
+       "what": {"type": "string", "enum": ["samples", "standards"]},
        "columns": {"type": ["array", "object"], "description": "[\"sample\", {\"IL6_pg_ml\": \"conc\"}]"}},
       ["filename", "plate"])
-def write_elisa_csv(ws, filename, plate, columns=None):
+def write_elisa_csv(ws, filename, plate, columns=None, what="samples"):
     if plate not in ws.plates:
         raise ToolError(f"no analyzed plate {plate!r}; plates: {list(ws.plates)}")
-    rows = [{"sample": r["sample"], "conc": r.get("conc"),
-             "status": "excluded" if r["sample"] in ws.excluded else r["status"]}
-            for r in ws.plates[plate].result["samples"]]
     from .tablecols import ColumnError, select_columns
     spec = [columns] if isinstance(columns, dict) else columns
+    if what == "standards":
+        try:
+            table = ws.plates[plate].standards_table()
+        except elisa_mod.ElisaError as e:
+            raise ToolError(str(e)) from None
+        fields, aliases, label = ELISA_STD_FIELDS, ELISA_STD_ALIASES, "the ELISA standards"
+    elif what in (None, "", "samples"):
+        rows = [{"sample": r["sample"], "conc": r.get("conc"),
+                 "status": "excluded" if r["sample"] in ws.excluded else r["status"]}
+                for r in ws.plates[plate].result["samples"]]
+        table = pd.DataFrame(rows, columns=["sample", "conc", "status"])
+        fields, aliases, label = ["sample", "conc", "status"], ELISA_ALIASES, "the ELISA results"
+    else:
+        raise ToolError("what is 'samples' or 'standards'")
     try:
-        df = select_columns(pd.DataFrame(rows, columns=["sample", "conc", "status"]), ["sample", "conc", "status"],
-                            spec, aliases=ELISA_ALIASES, what="the ELISA results")
+        df = select_columns(table, fields, spec, aliases=aliases, what=label)
     except ColumnError as e:
         raise ToolError(str(e)) from None
     p = ws.out_path(filename)
     df.to_csv(p, index=False)
     ws.outputs.append(p.name)
-    return {"wrote": p.name, "rows": len(df), "columns": list(df.columns)}
+    out = {"wrote": p.name, "rows": len(df), "columns": list(df.columns)}
+    if what == "standards":
+        out["rows_preview"] = df.astype(object).where(df.notna(), None).to_dict("records")
+        out["source"] = f"elisa/{clean_id_part(plate)}/standards"
+    return out
 
 
 # ------------------------------------------------------------ verification

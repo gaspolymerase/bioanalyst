@@ -990,6 +990,42 @@ def metric_columns(s):
     return out
 
 
+def pooled(s, image_names, base, where):
+    """Each counted population pooled over `image_names` (the images of a sample or group): {column: value}, also
+    stored under <base>/<population>/...: count_pooled (all objects), area_mm2_pooled (all area counted in: tissue
+    with within='tissue', else the field), density_per_mm2_pooled = count / area (not a mean of image densities),
+    size_<um2|px2>_median_pooled / _mean_pooled over all the objects."""
+    _ensure_state(s)
+    row = {}
+    for key, rec in s.objects.items():
+        names = [n for n in image_names if n in rec["images"]]
+        if not names:
+            continue
+        prov = {"tool": "ihc_summarize", "population": key, "images": names}
+        count = int(sum(rec["images"][n]["count"] for n in names))
+        row[f"{key}_count_pooled"] = count
+        s.store.number(f"{base}/{key}/count_pooled", count, "", f"{key} objects in {where} ({len(names)} images)", prov)
+        areas = [rec["images"][n].get("area_mm2") for n in names]
+        if all(a is not None for a in areas) and sum(areas) > 0:
+            area = float(sum(areas))
+            row[f"{key}_area_mm2_pooled"] = _r(area, 5)
+            row[f"{key}_density_per_mm2_pooled"] = count / area
+            s.store.number(f"{base}/{key}/area_mm2_pooled", area, "mm2",
+                           f"area {key} was counted in ({rec['params'].get('within', 'image')}) over {where}", prov)
+            s.store.number(f"{base}/{key}/density_per_mm2_pooled", count / area, "per mm2",
+                           f"{key} per mm^2 pooled over {where}: all objects / all area", prov)
+        tabs = [rec["tables"][n] for n in names if n in rec["tables"]]
+        col = "area_um2" if tabs and all("area_um2" in t for t in tabs) else "area_px"
+        sizes = np.concatenate([t[col].to_numpy(float) for t in tabs]) if tabs else np.array([])
+        if len(sizes):
+            su = "um2" if col == "area_um2" else "px2"
+            for stat, v in (("median", float(np.median(sizes))), ("mean", float(np.mean(sizes)))):
+                row[f"{key}_size_{su}_{stat}_pooled"] = v
+                s.store.number(f"{base}/{key}/size_{su}_{stat}_pooled", v, su.replace("2", "^2"),
+                               f"{stat} {key} size over all {len(sizes)} objects of {where}", prov)
+    return row
+
+
 def threshold_groups(s):
     """(what, {image: threshold}) for the batch threshold-consistency check in verify()."""
     _ensure_state(s)

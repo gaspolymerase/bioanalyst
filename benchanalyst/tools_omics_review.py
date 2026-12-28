@@ -32,6 +32,9 @@ The data folder holds bulk RNA-seq count tables:
   bulk_de with group_field, the sheet's contrasts ('treated - control'), its covariates (batch) and block for paired
   designs (donor); no method unless the sheet names one (edger_ql for groups of 4 or fewer, voom above); count files of
   different genomes are separate count batches, tested per batch (bulk_de does it; results <batch>__<b>_vs_<a>);
+  batches are named from a sample-sheet column (strain) or the differing part of the file names: give bulk_load
+  batch_names={file: name} when the sheet names them otherwise, and write the count_batch field, never relabel by hand;
+  up/down counts at the sheet's cut-offs: bulk_write_table(what='summary', fdr=..., min_lfc=...);
   bulk_genesets only with a GMT file in the folder; bulk_write_table(what='de', de='all' for every contrast) for the
   sheet's table, columns renaming to the sheet's names. Cite bulk/... IDs (counts of genes at
   FDR < 0.05 are bulk/de/<b>_vs_<a>/n_sig|n_up|n_down). TPM or log values are not counts: the analysis is refused, say

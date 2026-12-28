@@ -163,8 +163,10 @@ class ElisaPlate:
             vals = vals[np.isfinite(vals)]
             srows.append({"label": lab, "conc": self.standards[lab], "wells": groups[lab],
                           "od": vals.tolist(), "od_mean": float(np.mean(sub(vals))) if len(vals) else np.nan,
+                          "od_sd": float(np.std(vals, ddof=1)) if len(vals) > 1 else np.nan,
                           "cv_pct": _cv(vals)})
         srows.sort(key=lambda r: r["conc"])
+        self.std_rows = srows                          # for standards_table (write_elisa_csv what='standards')
         x_pts = np.concatenate([[r["conc"]] * len(r["od"]) for r in srows if r["conc"] > 0])
         y_pts = np.concatenate([sub(np.array(r["od"])) for r in srows if r["conc"] > 0])
         means = np.array([r["od_mean"] for r in srows if r["conc"] > 0])
@@ -335,6 +337,42 @@ class ElisaPlate:
         self._figure(srows, p)
         return self.result
 
+    def standards_table(self):
+        """One row per standard level: label, conc_nominal, od_mean (blank-subtracted), od_sd, cv_pct, back_calc,
+        recovery_pct, in_quant_range (inside LLOQ-ULOQ) and status ('ok', 'zero standard', or why it failed the
+        range criteria: recovery outside 80-120%, replicate CV > 20%, curve too flat). From the stored analysis."""
+        rows = getattr(self, "std_rows", None)
+        if rows is None:
+            raise ElisaError(f"plate {self.name} has not been analyzed")
+        lo, hi = (self.result or {}).get("lloq"), (self.result or {}).get("uloq")
+        out = []
+        for r in rows:
+            c = r["conc"]
+            rec = r.get("recovery_pct")
+            cv = r.get("cv_pct")
+            if c <= 0:
+                status = "zero standard"
+            elif r.get("in_range"):
+                status = "ok"
+            else:
+                why = []
+                if rec is None or not np.isfinite(rec):
+                    why.append("not back-calculable")
+                elif not RECOVERY_OK[0] <= rec <= RECOVERY_OK[1]:
+                    why.append(f"recovery {rec:.0f}%")
+                if cv is not None and np.isfinite(cv) and cv > 20:
+                    why.append(f"CV {cv:.0f}%")
+                if r.get("precise") is False:
+                    why.append("curve too flat")
+                status = "out of spec: " + ", ".join(why or ["failed"])
+            out.append({"label": r["label"], "conc_nominal": c, "od_mean": _fin(r.get("od_mean")),
+                        "od_sd": _fin(r.get("od_sd")), "cv_pct": _fin(cv),
+                        "back_calc": _fin(r.get("back_calc")) if c > 0 else None,
+                        "recovery_pct": _fin(rec) if c > 0 else None,
+                        "in_quant_range": bool(lo is not None and hi is not None and lo <= c <= hi),
+                        "status": status})
+        return pd.DataFrame(out)
+
     def _top_extrapolated(self, srows, p, x, y, weighting):
         """When the curve's upper asymptote is far above the highest standard's OD, or its midpoint (EC50) lies above
         the top standard, the standards never reach the plateau and the top is an extrapolation. Returns the facts
@@ -465,6 +503,15 @@ def _cv(v):
     if len(v) < 2 or np.mean(v) == 0:
         return None
     return float(100 * np.std(v, ddof=1) / abs(np.mean(v)))
+
+
+def _fin(v):
+    """A stored number as written (no rounding), None when missing or not finite."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if np.isfinite(f) else None
 
 
 def _round(v):

@@ -45,6 +45,16 @@ def verify(ws) -> FindingLog:
             if f.code == "flow.panel_mismatch" and log.key(f) not in now:
                 log.items.remove(f)
                 log.acknowledged.pop(log.key(f), None)
+        # the gates' own checks (drawn singlet gate vs density gate, viability cut above the negative peak, typed
+        # cut from another scale); a re-gate that no longer trips a check resolves its finding
+        gate_now = fs.gate_findings() if hasattr(fs, "gate_findings") else []
+        codes = {"flow.scatter_gate_differs", "flow.live_cut_includes_dim", "flow.threshold_scale_suspect"}
+        keys_now = {log.key(f) for f in gate_now}
+        for f in list(log.items):
+            if f.code in codes and log.key(f) not in keys_now:
+                log.items.remove(f)
+                log.acknowledged.pop(log.key(f), None)
+        log.extend(gate_now)
         dead = {(f.samples[0], f.evidence.get("channel")) for f in log.items if f.code == "flow.dead_channel"}
         for name, g in fs.gates.items():
             for s, cuts in g.get("cut_density", {}).items():

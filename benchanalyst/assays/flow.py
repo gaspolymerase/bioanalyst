@@ -10,7 +10,9 @@ from recipe.json on new files without the model.
 
 Values are on the scale stored in the file unless a transform was set for the
 channel (asinh with a cofactor, or log10), in which case every value the
-module reports or accepts for that channel is on the transformed scale.
+module reports or accepts for that channel is on the transformed scale. Two exceptions: a rule with
+"units": "raw" takes its typed cut on the stored scale, and gate cut-offs on a transformed channel are also
+reported (and control-tube cut-offs stored) on the stored scale.
 
 Compensation (compensate) replaces the fluorescence values by the stored values times the inverse of the
 spillover matrix (read from the file's $SPILLOVER / SPILL / $COMP keyword, or given), before any gate.
@@ -35,6 +37,30 @@ from . import density
 
 ROOT = "root"
 OPS = {">": ">", "+": ">", "pos": ">", ">=": ">", "<": "<=", "<=": "<=", "-": "<=", "neg": "<="}
+# rule "units": a typed threshold on the stored (raw) scale, converted with the channel's transform
+RAW_UNITS = {"raw", "stored", "linear", "as stored", "stored scale", "raw scale"}
+GATING_UNITS = {"gating", "current", "transformed", "gating scale", "display"}
+# a drawn singlet gate is compared with the density gate on the same channels (flow.scatter_gate_differs)
+SINGLET_DENSITY_REF = 0.97          # FlowCal density2d's usual singlet fraction
+SINGLET_DIFF_PTS = 10.0             # flagged when the kept share of the parent differs by more than this (points)
+# a viability ('live') cut placed well above the dye-negative peak (flow.live_cut_includes_dim)
+LIVE_EDGE_FRAC = 0.10               # the negative peak's right edge: where its density falls below 10% of its height
+LIVE_DIM_PCT = 2.0                  # flagged when at least this % of the parent lies between the edge and the cut
+VIABILITY_RE = re.compile(r"(?<![a-z0-9])(dapi|7-?aad|propidium|pi|live|dead|viab\w*|zombie|sytox|fvd|draq7|"
+                          r"to-?pro\S*|l/d|live/dead)(?![a-z])", re.I)
+
+
+def _units_raw(units, where="rule"):
+    """True when a rule's units say the stored scale; error for an unknown word."""
+    if units is None or units == "":
+        return False
+    u = str(units).strip().lower()
+    if u in RAW_UNITS:
+        return True
+    if u in GATING_UNITS:
+        return False
+    raise FlowError(f"{where} units must be 'raw' (the stored scale, converted with the channel's transform) or "
+                    f"'gating' (the channel's current scale), not {units!r}")
 
 
 class FlowError(ValueError):
@@ -144,6 +170,34 @@ class FlowSession:
             elif t["kind"] == "log10":
                 x = np.log10(np.clip(x, 1, None))
         return x
+
+    def to_gating(self, channel, x):
+        """Stored-scale value(s) on the channel's gating scale (its transform; unchanged without one)."""
+        t = self.transforms.get(channel)
+        x = np.asarray(x, dtype=float)
+        if t and t["kind"] == "asinh":
+            return np.arcsinh(x / t["cofactor"])
+        if t and t["kind"] == "log10":
+            return np.log10(np.clip(x, 1, None))
+        return x
+
+    def to_raw(self, channel, x):
+        """Gating-scale value(s) back on the stored scale: the inverse of the channel's transform."""
+        t = self.transforms.get(channel)
+        x = np.asarray(x, dtype=float)
+        if t and t["kind"] == "asinh":
+            return t["cofactor"] * np.sinh(x)
+        if t and t["kind"] == "log10":
+            return np.power(10.0, x)
+        return x
+
+    def _is_viability(self, pnn, gate_name=""):
+        """A viability-dye channel by its declared stain or file stain name, or a gate named live/viable/dead."""
+        names = [self.panel.get(pnn, "")] + [s.pns[s.pnn.index(pnn)] for s in list(self.samples.values())[:3]
+                                             if pnn in s.pnn]
+        if any(n and VIABILITY_RE.search(str(n)) for n in names):
+            return True
+        return bool(re.search(r"(?<![a-z])(live|viable|alive)", str(gate_name), re.I))
 
     def _samples(self, samples):
         if not samples:
@@ -764,7 +818,12 @@ class FlowSession:
         a number, a {sample: number} map, "auto" (optionally with "range": [lo, hi]), or "control": one cut-off
         from a control tube applied to every sample, {"threshold": "control", "control": "FMO APC", "k": 3}
         (mean + k SD of the control's events in control_parent, default the gate's parent) or with
-        "percentile": 99.5 instead of k.
+        "percentile": 99.5 instead of k. Mean and SD are taken on the stored scale ("stat_scale": "stored", the
+        default; "gating" takes them on the transformed values); the cut-off is reported on both scales
+        (value, value_raw) and stored as flow/gate/<name>/<channel>/control_cut and .../control_cut_raw.
+        "units": "raw" on a rule with a typed number (or {sample: number}) says the number is on the stored scale
+        (as a sheet or FlowJo gives it): it is converted with the channel's transform. Thresholds on a transformed
+        channel are reported on both scales (thresholds, thresholds_raw).
         if_no_valley: "skip" (an 'auto' rule with no valley in a sample leaves the population undefined there and
         reports it) or "error" (no gate at all).
         """
@@ -791,12 +850,24 @@ class FlowSession:
             th = r.get("threshold", "auto")
             nr = {"channel": self.channels[i], "idx": i, "op": op, "threshold": th, "range": r.get("range")}
             ctrl = self._control_spec(r, parent)
+            raw_units = _units_raw(r.get("units"), f"rule on {self.channels[i]}:")
             if ctrl:
                 nr["control_cut"] = self._control_cut(i, ctrl)
                 nr["threshold"] = nr["control_cut"]["value"]
+            elif raw_units:          # typed on the stored scale (as a sheet or another program gives it)
+                if th == "auto" or isinstance(th, bool):
+                    raise FlowError("\"units\": \"raw\" applies to a typed threshold (a number or {sample: number}), "
+                                    "not 'auto'")
+                try:
+                    conv = ({s: float(self.to_gating(self.channels[i], float(v))) for s, v in th.items()}
+                            if isinstance(th, dict) else float(self.to_gating(self.channels[i], float(th))))
+                except (TypeError, ValueError):
+                    raise FlowError(f"rule on {self.channels[i]}: threshold {th!r} is not a number") from None
+                nr["typed_raw"], nr["units"], nr["threshold"] = th, "raw", conv
             norm_rules.append(nr)
 
         thresholds, cut_density, problems, skipped = {}, {}, [], {}
+        thresholds_raw, scale_suspect, dim_check, raw_hint = {}, {}, {}, set()
         new_masks = {}
         for s in samples:
             parent_mask = self.pops[s][parent]
@@ -827,13 +898,23 @@ class FlowSession:
                 if th > hi_v or th < lo_v:
                     t = self.transforms.get(r["channel"])
                     scale = f"{t['kind']} scale" if t else "the stored scale"
+                    if t and r.get("units") != "raw" and lo_v <= float(self.to_gating(r["channel"], th)) <= hi_v:
+                        raw_hint.add(f"If {th:g} on {r['channel']} is a value on the stored scale (as a sheet or "
+                                     "another program gives it), add \"units\": \"raw\" to the rule.")
                     problems.append(
                         f"{s}: threshold {th:g} on {r['channel']} is outside its range on {scale} "
                         f"({lo_v:.3g} to {hi_v:.3g}); was it read from a different scale?")
                     continue
                 mask &= (full > th) if r["op"] == ">" else (full <= th)
                 thresholds[s][r["channel"]] = round(th, 2)
+                if r["channel"] in self.transforms:
+                    thresholds_raw.setdefault(s, {})[r["channel"]] = _sig(float(self.to_raw(r["channel"], th)), 4)
                 cut_density[s][r["channel"]] = round(density.density_at(v_parent, th) or 0.0, 3)
+                if r.get("control_cut") is None:
+                    if r["threshold"] != "auto" and r.get("units") != "raw":
+                        self._typed_scale_check(s, r, th, v_parent, scale_suspect)
+                    if r["op"] == "<=" and self._is_viability(r["channel"], name):
+                        self._live_dim_check(s, r["channel"], th, v_parent, dim_check)
             new_masks[s] = mask
         if skipped and len(skipped) == len(samples) and not problems:
             problems = [f"{s}: {'; '.join(m)}" for s, m in skipped.items()]
@@ -841,7 +922,7 @@ class FlowSession:
             raise FlowError("gate not created: " + "; ".join(problems) +
                             ". Thresholds must be on the channel's current scale (channel_summary "
                             "shows it); for 'auto', give a number instead (see the right-tail "
-                            "fall-off points) or widen the range.")
+                            "fall-off points) or widen the range." + "".join(" " + h for h in sorted(raw_hint)))
         asked = samples
         samples = [s for s in samples if s not in skipped]
         for s in samples:
@@ -850,15 +931,23 @@ class FlowSession:
             self.pops[s].pop(name, None)
             thresholds.pop(s, None)
             cut_density.pop(s, None)
+            thresholds_raw.pop(s, None)
+            dim_check.pop(s, None)
+            scale_suspect.pop(s, None)
         copied = self._copied_cuts(name, parent, norm_rules, samples)
         old = self.gates.get(name, {})
+        raw_all = {**{k: v for k, v in old.get("thresholds_raw", {}).items() if k not in skipped}, **thresholds_raw}
+        dims = {s: d for s, d in dim_check.items() if d["pct_dim"] >= LIVE_DIM_PCT}
         self.gates[name] = {"parent": parent,
                             "rules": [{k: v for k, v in r.items() if k != "idx"} for r in norm_rules],
                             "thresholds": {**{k: v for k, v in old.get("thresholds", {}).items() if k not in skipped},
                                            **thresholds},
                             "cut_density": {**{k: v for k, v in old.get("cut_density", {}).items()
                                                if k not in skipped}, **cut_density},
+                            **({"thresholds_raw": raw_all} if raw_all else {}),
                             **({"copied_cut": copied} if copied else {}),
+                            **({"live_dim": {"samples": dim_check, "flagged": sorted(dims)}} if dims else {}),
+                            **({"scale_suspect": scale_suspect} if scale_suspect else {}),
                             **({"skipped": {s: m for s, m in skipped.items()}} if skipped else {})}
         self._record("gate", name=name, parent=parent, rules=rules, samples=asked,
                      **({"if_no_valley": if_no_valley} if if_no_valley != "skip" else {}))
@@ -875,9 +964,23 @@ class FlowSession:
         if ctl:
             rep["control_cut"] = ctl
             for c in ctl:
-                self.store.number(f"flow/gate/{clean_id_part(name)}/{clean_id_part(c['channel'])}/control_cut",
-                                  c["value"], "", f"{name} cut-off on {c['channel']} from {c['control']} "
-                                  f"({c['rule']})", {"tool": "gate", **{k: v for k, v in c.items() if k != 'value'}})
+                base = f"flow/gate/{clean_id_part(name)}/{clean_id_part(c['channel'])}/control_cut"
+                prov = {"tool": "gate", **{k: v for k, v in c.items() if k not in ("value", "ids")}}
+                self.store.number(base, c["value"], "", f"{name} cut-off on {c['channel']} from {c['control']} "
+                                  f"({c['rule']}), on the gating scale ({c['scale']})", prov)
+                self.store.number(base + "_raw", c["value_raw"], "", f"{name} cut-off on {c['channel']} from "
+                                  f"{c['control']} ({c['rule']}), on the stored scale", prov)
+                c["ids"] = {"gating": base, "raw": base + "_raw"}
+        typed = [{"channel": r["channel"], "typed": r["typed_raw"], "units": "raw",
+                  "gating_value": r["threshold"] if not isinstance(r["threshold"], dict)
+                  else {s: round(v, 4) for s, v in r["threshold"].items()}}
+                 for r in norm_rules if r.get("units") == "raw"]
+        if typed:
+            rep["typed_raw_thresholds"] = typed
+        if scale_suspect:
+            rep["scale_warning"] = next(iter(scale_suspect.values()))["text"]
+        if dims:
+            rep["live_dim_note"] = self._live_dim_text(name, dim_check, sorted(dims))
         if copied:
             rep["copied_cut"] = [c["text"] for c in copied]
         notes = self._panel_notes(samples, [r["channel"] for r in norm_rules])
@@ -888,11 +991,97 @@ class FlowSession:
             rep["compensation_warning"] = comp
         return rep
 
+    def _typed_scale_check(self, s, r, th, v_parent, out):
+        """A typed cut on an untransformed fluorescence channel that looks like a transformed-scale number (|cut| <
+        20 where the parent's 99th percentile is above 1,000: an asinh or log10 value typed on the stored scale).
+        The reverse (a stored-scale number on a transformed channel) falls outside the channel's range and is refused
+        with a hint to add "units": "raw"."""
+        ch = r["channel"]
+        if ch in self.transforms or _is_scatter(ch) or ch.lower() == "time" or not len(v_parent):
+            return
+        p99 = float(np.percentile(v_parent, 99))
+        if abs(th) < 20 and p99 > 1000:
+            out[s] = {"channel": ch, "threshold": th, "p99": _sig(p99),
+                      "text": (f"The cut {th:g} on {ch} is tiny next to the channel's stored values (99th percentile "
+                               f"{_sig(p99)} in {s}): {ch} has no transform, so the cut is on the stored scale. If "
+                               f"{th:g} was read from an asinh or log display, set that transform first "
+                               "(flow_set_transform) or type the stored-scale value.")}
+
+    def _live_dim_check(self, s, ch, th, v_parent, out):
+        """A viability cut above the dye-negative peak's right edge (where the main peak's density falls below
+        LIVE_EDGE_FRAC of its height): the events between the edge and the cut are dye-dim and count as live."""
+        v = np.asarray(v_parent, dtype=float)
+        v = v[np.isfinite(v)]
+        if len(v) < 50:
+            return
+        d = density.describe(v)
+        if not d.get("peaks"):
+            return
+        main = max(d["peaks"], key=lambda p: p["height"])["at"]
+        edge = (d.get("right_tail_of_main_peak") or {}).get(f"falls_below_{int(LIVE_EDGE_FRAC * 100)}pct", {}).get("at")
+        if edge is None or not (main < edge < th):
+            return
+        live_cut, live_edge = float((v <= th).mean()), float((v <= edge).mean())
+        out[s] = {"cut": _sig(th), "edge": _sig(edge), "pct_dim": round(100 * (live_cut - live_edge), 2),
+                  "pct_live_at_cut": round(100 * live_cut, 2), "pct_live_at_edge": round(100 * live_edge, 2),
+                  "edge_raw": _sig(float(self.to_raw(ch, edge)), 4), "cut_raw": _sig(float(self.to_raw(ch, th)), 4),
+                  "channel": ch}
+
+    def _live_dim_text(self, name, per, flagged):
+        ch = per[flagged[0]]["channel"]
+        lo = min(per[s]["pct_dim"] for s in flagged)
+        hi = max(per[s]["pct_dim"] for s in flagged)
+        ex = per[max(flagged, key=lambda s: per[s]["pct_dim"])]
+        raw = f" ({ex['cut_raw']:g} and {ex['edge_raw']:g} on the stored scale)" if ch in self.transforms else ""
+        return (f"{name}: the cut on the viability dye {ch} sits above the right edge of the dye-negative peak (where "
+                f"its density falls below {int(LIVE_EDGE_FRAC * 100)}% of the peak; in "
+                f"{max(flagged, key=lambda s: per[s]['pct_dim'])} the cut is "
+                f"{ex['cut']:g} and the edge {ex['edge']:g}{raw}). In {len(flagged)} sample(s) {lo:g}-{hi:g}% of "
+                "the parent lies between the edge and the cut (the negative peak's shoulder and dye-dim events) and "
+                "counts as live with this cut, so % live depends on where the cut is put. 'Dye-negative' usually "
+                "means the negative peak: unless the sheet gives the cut or says dim events are live, put it at that "
+                "edge (or take it from the unstained control with a control cut-off), and say in the report which "
+                "you used (pct_live_at_edge and pct_live_at_cut per sample are in the gate's live_dim record).")
+
+    def scatter_gate_text(self, name):
+        """The flow.scatter_gate_differs message for a drawn singlet gate (its density_check)."""
+        g = self.gates[name]
+        dc = g["density_check"]
+        ex = ", ".join(f"{s} {dc['samples'][s]['kept_pct']:g}% vs {dc['samples'][s]['density_kept_pct']:g}%"
+                       for s in dc["flagged"][:4])
+        return (f"{name}: the drawn {g['shape']} on {g['x']} vs {g['y']} keeps a share of {g['parent']} that differs "
+                f"from the density gate on the same channels (densest {100 * SINGLET_DENSITY_REF:g}%) by more than "
+                f"{SINGLET_DIFF_PTS:g} points in {len(dc['flagged'])} sample(s) ({ex}"
+                f"{'…' if len(dc['flagged']) > 4 else ''}). Unless the sheet gives this gate's coordinates, use "
+                f"flow_gate_2d density={SINGLET_DENSITY_REF:g} for singlets, or say why the drawn shape is right.")
+
+    def gate_findings(self):
+        """Findings from the gates' own checks: drawn singlet gates far from the density gate, viability cuts
+        above the dye-negative peak, typed cuts that look like they came from another scale."""
+        out = []
+        for name, g in self.gates.items():
+            dc = g.get("density_check")
+            if dc and dc.get("flagged"):
+                out.append(Finding("flow.scatter_gate_differs", "warn", self.scatter_gate_text(name),
+                                   list(dc["flagged"]), {"population": name, "x": g.get("x"), "y": g.get("y"),
+                                                         "samples": {s: dc["samples"][s] for s in dc["flagged"]}}))
+            ld = g.get("live_dim")
+            if ld and ld.get("flagged"):
+                out.append(Finding("flow.live_cut_includes_dim", "info",
+                                   self._live_dim_text(name, ld["samples"], ld["flagged"]), list(ld["flagged"]),
+                                   {"population": name, "samples": {s: ld["samples"][s] for s in ld["flagged"]}}))
+            sc = g.get("scale_suspect")
+            if sc:
+                first = next(iter(sc.values()))
+                out.append(Finding("flow.threshold_scale_suspect", "warn", f"{name}: {first['text']}", list(sc),
+                                   {"population": name, "channel": first["channel"], "threshold": first["threshold"]}))
+        return out
+
     def _control_spec(self, r, parent):
         """The control-tube cut-off a rule asks for, or None: {"threshold": "control", "control": tube, "k": 3 |
         "percentile": p, "control_parent": population} or "threshold": {"control": tube, ...}."""
         th = r.get("threshold")
-        keys = {"control", "k", "sd", "percentile", "control_parent", "population"}
+        keys = {"control", "k", "sd", "percentile", "control_parent", "population", "stat_scale"}
         if isinstance(th, dict) and isinstance(th.get("control"), str) and set(th) <= keys:
             src = th
         elif th == "control":
@@ -907,9 +1096,12 @@ class FlowSession:
         k = src.get("k", src.get("sd"))
         if pct is not None and k is not None:
             raise FlowError("give k (mean + k SD) or percentile for a control cut-off, not both")
+        sc = src.get("stat_scale")
+        stat_scale = "gating" if sc is not None and not _units_raw(sc, "control cut-off stat_scale:") else "stored"
         return {"control": self._sample_named(tube), "percentile": None if pct is None else float(pct),
                 "k": None if pct is not None else float(3 if k is None else k),
-                "population": src.get("control_parent") or src.get("population") or parent}
+                "population": src.get("control_parent") or src.get("population") or parent,
+                "stat_scale": stat_scale}
 
     def _sample_named(self, name):
         if name in self.samples:
@@ -923,12 +1115,22 @@ class FlowSession:
 
     def _control_cut(self, idx, spec):
         """mean + k SD (population SD, as numpy and FlowCal) or a percentile of channel idx in the control tube's
-        population, on the channel's current scale."""
+        population. Mean and SD are taken on the stored scale by default (stat_scale "stored": the signal as the file
+        holds it, as FlowCal, FlowJo and a lab's "mean + 3 SD of the APC-A signal" compute them) and the cut-off is
+        then put on the channel's gating scale; stat_scale "gating" takes them on the transformed values instead
+        (a different number on an asinh or log channel). A percentile is the same on either scale. Both the
+        gating-scale value and the stored-scale value (value_raw) are returned."""
         ctrl, pop = spec["control"], spec["population"]
         if pop not in self.pops[ctrl]:
             raise FlowError(f"population {pop!r} is not defined in the control {ctrl!r}: gate the control like the "
                             "samples first (or give control_parent)")
-        v = self._values(ctrl, idx, pop)
+        pnn = self.channels[idx]
+        t = self.transforms.get(pnn)
+        on_stored = bool(t) and spec.get("stat_scale", "stored") == "stored" and spec["percentile"] is None
+        if on_stored:
+            v = self.samples[ctrl].events[self.pops[ctrl][pop], idx].astype(float)
+        else:
+            v = self._values(ctrl, idx, pop)
         v = v[np.isfinite(v)]
         if len(v) < 20:
             raise FlowError(f"the control {ctrl!r} has {len(v)} events in {pop}: too few for a cut-off")
@@ -937,10 +1139,14 @@ class FlowSession:
             value, rule = float(np.percentile(v, spec["percentile"])), f"{spec['percentile']:g}th percentile"
         else:
             value, rule = mean + spec["k"] * sd, f"mean + {spec['k']:g} SD"
-        t = self.transforms.get(self.channels[idx])
-        return {"channel": self.channels[idx], "control": ctrl, "population": pop, "rule": rule,
+        if on_stored:
+            value_raw, value = float(value), float(self.to_gating(pnn, value))
+        else:
+            value_raw = float(self.to_raw(pnn, value))
+        stats_on = "as stored" if (on_stored or not t) else f"{t['kind']} scale"
+        return {"channel": pnn, "control": ctrl, "population": pop, "rule": rule,
                 "k": spec["k"], "percentile": spec["percentile"], "mean": _sig(mean, 6), "sd": _sig(sd, 6),
-                "n": int(len(v)), "value": float(value),
+                "stats_on": stats_on, "n": int(len(v)), "value": float(value), "value_raw": value_raw,
                 "scale": f"{t['kind']} (cofactor {t['cofactor']:g})" if t else "as stored"}
 
     def _copied_cuts(self, name, parent, norm_rules, samples):
@@ -1033,15 +1239,19 @@ class FlowSession:
             self.pops[s][name] = m
         prev = self.gates.get(name, {})
         keep = prev.get("kind") == "2d" and prev.get("x") == px and prev.get("y") == py and prev.get("shape") == kind
+        dcheck = self._singlet_density_check(parent, ix, iy, masks, samples)
         self.gates[name] = {"kind": "2d", "parent": parent, "x": px, "y": py, "shape": kind,
                             "geometry": {**(prev.get("geometry", {}) if keep else {}), **per},
                             "polygons": {**(prev.get("polygons", {}) if keep else {}), **verts},
-                            "rules": [], "thresholds": {}, "cut_density": {}}
+                            "rules": [], "thresholds": {}, "cut_density": {},
+                            **({"density_check": dcheck} if dcheck else {})}
         self._record("gate_2d", name=name, parent=parent, x=px, y=py, **{kind: value}, samples=samples)
         rep = self._gate_report(name, samples)
         rep.update({"x": self.channel_labels()[ix], "y": self.channel_labels()[iy], "shape": kind})
         if undefined:
             rep["parent_not_defined_in"] = undefined
+        if dcheck and dcheck["flagged"]:
+            rep["density_check"] = {**dcheck, "note": self.scatter_gate_text(name)}
         for s in samples:
             aid = self.store.table(f"flow/{clean_id_part(s)}/{clean_id_part(name)}/polygon",
                                    pd.DataFrame(verts[s], columns=[px, py]),
@@ -1059,6 +1269,59 @@ class FlowSession:
             rep["compensation_warning"] = comp
         return rep
 
+    def _density_mask(self, s, ix, iy, vx, vy, spec):
+        """The density gate on one sample's parent events vx, vy: (mask over them, outline, info)."""
+        smp = self.samples[s]
+        rng, scales = [], []
+        for i, v in ((ix, vx), (iy, vy)):
+            transformed = smp.pnn[i] in self.transforms
+            if spec["scale"] == "current" or transformed:
+                rng.append((float(np.min(v)), float(np.max(v))))
+                scales.append("linear")
+            else:
+                try:
+                    top = float(smp.pnr[i]) if smp.pnr[i] not in (None, "") else float(np.max(v))
+                except (TypeError, ValueError):
+                    top = float(np.max(v))
+                rng.append((min(0.0, float(np.min(v))), max(top, float(np.max(v)))))
+                scales.append(spec["scale"])
+        return density_gate(vx, vy, spec["fraction"], spec["bins"], spec["sigma"], rng[0], rng[1],
+                            scales[0], scales[1])
+
+    def _singlet_density_check(self, parent, ix, iy, masks, samples):
+        """A drawn gate on a singlet pair (one scatter detector's A, H or W against another of its own, e.g. FSC-A vs
+        FSC-H or SSC-H vs SSC-W) against the density gate on the same channels and parent (densest
+        SINGLET_DENSITY_REF of the events, FlowCal density2d defaults). A sample is flagged when the drawn gate's
+        share of the parent differs from the density gate's by more than SINGLET_DIFF_PTS percentage points.
+        Debris gates (FSC vs SSC) are not checked: a debris gate keeps the cells, not a densest fraction."""
+        px, py = self.channels[ix], self.channels[iy]
+        mx, my = re.match(r"^\s*([FS]SC)[-_ ]?([AHW])\b", px, re.I), re.match(r"^\s*([FS]SC)[-_ ]?([AHW])\b", py, re.I)
+        if not (mx and my) or mx.group(1).upper() != my.group(1).upper() or mx.group(2).upper() == my.group(2).upper():
+            return None
+        spec = normalize_density(SINGLET_DENSITY_REF)
+        per, flagged = {}, []
+        for s in samples:
+            pm = self.pops[s][parent]
+            n_par = int(pm.sum())
+            if n_par < 50:
+                continue
+            vx, vy = self._values(s, ix, parent), self._values(s, iy, parent)
+            try:
+                m, _, _ = self._density_mask(s, ix, iy, vx, vy, spec)
+            except Exception:  # noqa: BLE001 - a check, never a reason to refuse the gate
+                continue
+            drawn = masks[s][pm]
+            kept, dens = 100 * float(drawn.mean()), 100 * float(m.mean())
+            both = float((drawn & m).sum())
+            per[s] = {"kept_pct": round(kept, 1), "density_kept_pct": round(dens, 1),
+                      "density_inside_drawn_pct": round(100 * both / max(int(m.sum()), 1), 1)}
+            if abs(kept - dens) > SINGLET_DIFF_PTS:
+                flagged.append(s)
+        if not per:
+            return None
+        return {"reference": f"density={SINGLET_DENSITY_REF:g} on {px} vs {py}", "samples": per, "flagged": flagged,
+                "rule": f"share of the parent kept differs by more than {SINGLET_DIFF_PTS:g} points"}
+
     def _gate_density(self, name, parent, ix, iy, spec, samples, given):
         """gate_2d with density=: per sample, the densest spec['fraction'] of the parent's events on x and y."""
         px, py = self.channels[ix], self.channels[iy]
@@ -1068,21 +1331,7 @@ class FlowSession:
             vx, vy = self._values(s, ix, parent), self._values(s, iy, parent)
             if len(vx) < 10:
                 raise FlowError(f"gate not created: {s} has {len(vx)} events in {parent}, too few for a density gate")
-            rng, scales = [], []
-            for i, v in ((ix, vx), (iy, vy)):
-                transformed = smp.pnn[i] in self.transforms
-                if spec["scale"] == "current" or transformed:
-                    rng.append((float(np.min(v)), float(np.max(v))))
-                    scales.append("linear")
-                else:
-                    try:
-                        top = float(smp.pnr[i]) if smp.pnr[i] not in (None, "") else float(np.max(v))
-                    except (TypeError, ValueError):
-                        top = float(np.max(v))
-                    rng.append((min(0.0, float(np.min(v))), max(top, float(np.max(v)))))
-                    scales.append(spec["scale"])
-            m, outline, info = density_gate(vx, vy, spec["fraction"], spec["bins"], spec["sigma"], rng[0], rng[1],
-                                            scales[0], scales[1])
+            m, outline, info = self._density_mask(s, ix, iy, vx, vy, spec)
             full = np.zeros(smp.n, dtype=bool)
             full[np.nonzero(self.pops[s][parent])[0][m]] = True
             masks[s] = full
@@ -1181,8 +1430,14 @@ class FlowSession:
             for ch, th in rec["thresholds"].get(s, {}).items():
                 self.store.number(f"flow/{clean_id_part(s)}/gate/{clean_id_part(name)}/{clean_id_part(ch)}",
                                   th, "", f"{name} threshold on {ch} in {s}", {"tool": "gate"})
+            raw = (rec.get("thresholds_raw") or {}).get(s) or {}
+            for ch, th in raw.items():
+                self.store.number(f"flow/{clean_id_part(s)}/gate/{clean_id_part(name)}/{clean_id_part(ch)}_raw",
+                                  th, "", f"{name} threshold on {ch} in {s}, on the stored scale",
+                                  {"tool": "gate", "transform": self.transforms.get(ch)})
             rows[s] = {"events": n, "pct_of_parent": round(pct, 2),
                        "thresholds": rec["thresholds"].get(s, {}),
+                       **({"thresholds_raw": raw} if raw else {}),
                        "density_at_cut": rec["cut_density"].get(s, {}),
                        "ids": {"count": base + "/count", "pct_of_parent": base + "/pct_of_parent"}}
         return {"population": name, "parent": rec["parent"], "samples": rows}

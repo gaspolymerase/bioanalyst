@@ -133,7 +133,16 @@ def test_unnamed_ladder_tries_every_ladder(tmp_path, ladder_id, crop_top):
     assert "fits best" in r["resolved_as"]
     s.detect_bands("g")
     got = _sizes(s)
-    assert abs(got[2] / 482 - 1) < 0.05 and abs(got[3] / 696 - 1) < 0.05, (r["ladder"], got)
+    if r.get("ambiguous"):
+        # (round 3, deliberate) another ladder in the table reads the lane about as well: no single size is reported;
+        # the best reading (candidate A) still gives the right sizes, and gel.ladder_ambiguous blocks
+        assert not got
+        bt = s.bands_table()
+        a = {int(x.lane): float(x.size_bp_A) for x in bt.itertuples()}
+        assert abs(a[2] / 482 - 1) < 0.05 and abs(a[3] / 696 - 1) < 0.05, (r["ladder"], a)
+        assert any(f.code == "gel.ladder_ambiguous" and f.severity == "block" for f in s.findings)
+    else:
+        assert abs(got[2] / 482 - 1) < 0.05 and abs(got[3] / 696 - 1) < 0.05, (r["ladder"], got)
     assert s.ops[-2]["op"] == "ladder" and s.ops[-2]["ladder"] is None     # replays as a search
 
 
