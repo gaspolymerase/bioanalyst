@@ -2,7 +2,7 @@
 outline, corner, shading) and the whole figure restyles at once.
 
 A glyph is drawn at the size it is placed (no scaling transform, so line weights stay what the style says) from a
-path in a 100 x 100 unit box. Genetic parts follow SBOL Visual (sbolstandard.org/visual), so a construct reads the
+path in a 100 x 100 unit box, or in a design space of its own proportions (Pen.space), as the animals are. Genetic parts follow SBOL Visual (sbolstandard.org/visual), so a construct reads the
 same as in any synthetic-biology paper. Imported icons (assets.py) join the same catalog with their licence.
 
     GLYPHS                         name -> Glyph(name, category, label, w, h, role, membrane, aliases, draw)
@@ -80,19 +80,26 @@ class Pen:
         self.st = doc.style
         self.p = params or {}
         self.out = []
+        self.uw = self.uh = 100.0       # the design space; space() changes it
+        self.natural = True             # False when the element was given its own colour
 
     # coordinates
+    def space(self, uw, uh):
+        """Draw in a uw x uh design space (the glyph's own proportions) instead of 100 x 100, so circles stay
+        round and widths mean the same in x and y."""
+        self.uw, self.uh = float(uw), float(uh)
+
     def X(self, u):
-        return self.x0 + u * self.w / 100
+        return self.x0 + u * self.w / self.uw
 
     def Y(self, v):
-        return self.y0 + v * self.h / 100
+        return self.y0 + v * self.h / self.uh
 
     def sx(self, u):
-        return u * self.w / 100
+        return u * self.w / self.uw
 
     def sy(self, v):
-        return v * self.h / 100
+        return v * self.h / self.uh
 
     def d(self, path):
         """A unit path (absolute M L C Q S T H V Z) in points."""
@@ -118,6 +125,31 @@ class Pen:
         """The glyph's colour, lighter (t > 0) or darker (t < 0)."""
         return S.lighter(self.color, t) if t > 0 else S.darker(self.color, -t)
 
+    def nat(self, color, keep=0.0):
+        """A part's natural colour (a fly's tan, a frog's green). An element given its own colour uses that
+        instead, so one mouse can be drawn brown and another black."""
+        if not self.natural:
+            return self.color
+        return S.mix(color, self.color, keep) if keep else color
+
+    def solid(self, color=None, kind="radial"):
+        """Like paint, but opaque in outline-only styles too: for a part that hides what is behind it."""
+        return self.doc.paint(color or self.color, kind, fill_alpha=1)
+
+    def fill_only(self, color=None, kind="radial"):
+        """The style's fill for this colour with no outline (the outline is then drawn as open strokes)."""
+        return re.sub(r' stroke[-\w]*="[^"]*"', "", self.doc.paint(color or self.color, kind, fill_alpha=1))
+
+    def shade(self, path, color, alpha=0.5):
+        """A soft patch of shading or light with no outline; skipped where shapes are outlines only."""
+        if self.st.fill != "none":
+            self.out.append(f'<path d="{self.d(path)}" fill="{color}" fill-opacity="{f(alpha)}"/>')
+
+    def dot(self, cx, cy, r, color):
+        """A plain filled dot of radius r design units (an eye, a nostril)."""
+        k = min(self.w / self.uw, self.h / self.uh)
+        self.out.append(f'<circle cx="{f(self.X(cx))}" cy="{f(self.Y(cy))}" r="{f(r * k)}" fill="{color}"/>')
+
     def line(self, color=None, w=None, dash=None):
         return self.doc.line_paint(color or (S.darker(self.color, .38) if self.st.fill != "none" else self.st.ink),
                                    w if w is not None else max(self.st.stroke, .5), dash)
@@ -135,7 +167,7 @@ class Pen:
 
     def circ(self, cx, cy, r, paint=None):
         """A circle of radius r units of the smaller side."""
-        k = min(self.w, self.h) / 100
+        k = min(self.w / self.uw, self.h / self.uh) if self.uw != 100 or self.uh != 100 else min(self.w, self.h) / 100
         self.out.append(f'<circle cx="{f(self.X(cx))}" cy="{f(self.Y(cy))}" r="{f(r * k)}" '
                         f'{paint or self.paint()}/>')
 
@@ -795,55 +827,472 @@ def _phage(p):
 
 
 # ================================================================== organisms
+# Animals are drawn the way illustration libraries for biology draw them: a clean silhouette in the animal's own
+# proportions, flat colour with one soft light and one soft shade, an outline in the fill's own darker tone, and
+# natural accents (pink ears and tail, red eyes, blue stripes). Each is designed in its own space (Pen.space), so
+# what is round stays round.
+def _bez(pts, n=12):
+    """Points along a chain of cubic Beziers given as [p0, c1, c2, p1, c1, c2, p2, ...]."""
+    out = []
+    last = len(pts) - 4
+    for i in range(0, len(pts) - 3, 3):
+        a, b, c, d = pts[i:i + 4]
+        for k in range(n + (1 if i == last else 0)):
+            t = k / n
+            m = 1 - t
+            out.append((m * m * m * a[0] + 3 * m * m * t * b[0] + 3 * m * t * t * c[0] + t * t * t * d[0],
+                        m * m * m * a[1] + 3 * m * m * t * b[1] + 3 * m * t * t * c[1] + t * t * t * d[1]))
+    return out
+
+
+def _ribbon(p, pts, width, paint=None, n=12, t0=0.0, t1=1.0, shade=None):
+    """A ribbon along a Bezier chain, width(t) wide at t in 0..1: a tapering tail, a worm, a stripe, a leg.
+    t0..t1 keeps only part of the chain. With shade=(colour, alpha) it is drawn as a soft patch instead."""
+    c = _bez(pts, n)
+    m = len(c) - 1
+    i0, i1 = int(round(t0 * m)), int(round(t1 * m))
+    left, right = [], []
+    for i in range(i0, i1 + 1):
+        x, y = c[i]
+        xa, ya = c[max(i - 1, 0)]
+        xb, yb = c[min(i + 1, m)]
+        dx, dy = xb - xa, yb - ya
+        d = math.hypot(dx, dy) or 1
+        hw = width(i / m) / 2
+        left.append((x - dy / d * hw, y + dx / d * hw))
+        right.append((x + dy / d * hw, y - dx / d * hw))
+    path = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in left + right[::-1]) + " Z"
+    if shade:
+        p.shade(path, *shade)
+    else:
+        p.path(path, paint)
+
+
+def _mirror(start, segs, cx):
+    """A closed path symmetric about x = cx, from its right half: start is on the axis, segs are ("L", (x, y)) or
+    ("C", (c1, c2, end)) and the last one ends on the axis."""
+    def pt(q):
+        return f"{q[0]:.1f},{q[1]:.1f}"
+
+    def mir(q):
+        return (2 * cx - q[0], q[1])
+
+    out = ["M" + pt(start)]
+    ends = [start]
+    for kind, a in segs:
+        if kind == "L":
+            out.append("L" + pt(a))
+            ends.append(a)
+        else:
+            out.append("C" + " ".join(pt(q) for q in a))
+            ends.append(a[2])
+    for i in range(len(segs) - 1, -1, -1):
+        kind, a = segs[i]
+        to = mir(ends[i])
+        if kind == "L":
+            out.append("L" + pt(to))
+        else:
+            out.append("C" + " ".join((pt(mir(a[1])), pt(mir(a[0])), pt(to))))
+    return " ".join(out) + " Z"
+
+
+def _pink(p):
+    """Bare skin: ears, nose, paws and tail."""
+    return S.mix("#F3B4AE", _c(p, "tissue"), .3)
+
+
+def _eye(p, x, y, r, glint=True):
+    p.dot(x, y, r, "#2A2523" if S.luminance(p.st.bg) > .4 else "#15110F")
+    if glint:
+        p.dot(x + r * .32, y - r * .36, r * .34, "#FFFFFF")
+
+
+def _thin(p, k=.7):
+    return max(.3, p.st.stroke * k) if p.st.stroke else max(.3, p.st.line * .5)
+
+
+def _rodent(p, body, tail, tail_w, ear, far_ear, eye, nose, hind, fore, haunch, belly, whisk):
+    pink = _pink(p)
+    line = S.darker(p.color, .3) if p.st.fill != "none" else p.st.ink
+    _ribbon(p, tail, tail_w, p.solid(pink), n=14)
+    p.ell(*far_ear, p.solid(p.tone(-.14)))
+    p.path(fore[1], p.solid(pink))                      # the far fore paw
+    p.path(hind[1], p.solid(pink))
+    p.path(body, p.solid())
+    p.shade(belly, "#FFFFFF", .38 if S.luminance(p.color) > .25 else .18)
+    p.stroke(haunch, line, w=_thin(p, .8))
+    p.path(hind[0], p.solid(pink))
+    p.path(fore[0], p.solid(pink))
+    p.ell(*ear, p.solid(p.tone(.06)))
+    ex, ey, erx, ery = ear
+    if p.st.fill != "none":
+        p.out.append(f'<ellipse cx="{f(p.X(ex + erx * .08))}" cy="{f(p.Y(ey + ery * .06))}" rx="{f(p.sx(erx * .6))}" '
+                     f'ry="{f(p.sy(ery * .64))}" fill="{pink}"/>')
+    _eye(p, *eye)
+    p.dot(*nose, pink if p.st.fill != "none" else p.st.ink)
+    p.stroke(whisk, line, w=_thin(p, .55))
+
+
 @glyph("mouse", "organisms", "Mouse", 48, 26, "organism", aliases=("mice", "mus musculus", "rodent", "c57bl/6"))
 def _mouse(p):
-    p.stroke("M14,64 C4,62 2,44 8,36", w=p.st.line * 1.4)
-    p.path("M14,62 C12,40 30,26 52,28 C66,29 74,32 82,40 L96,52 C98,56 96,60 92,60 L80,62 C70,74 40,78 26,74 "
-           "C18,72 14,68 14,62 Z")
-    p.ell(70, 30, 9, 13, p.paint(p.tone(-.1)))
-    p.circ(84, 48, 2.6, f'fill="{p.st.ink}"')
-    p.stroke("M30,74 L28,84 M58,74 L60,84", w=p.st.line * 1.2)
-    p.shine(44, 38, 14, 5)
+    p.space(240, 130)
+    _rodent(
+        p,
+        body=("M235,86 C229,73 216,61 200,56 C192,50 184,46 176,44 C160,32 138,24 114,24 C78,24 48,48 46,82 "
+              "C45,98 52,110 68,112 L166,112 C180,112 190,108 197,101 C208,100 224,97 236,90 C237,88 237,87 235,86 Z"),
+        tail=[(54, 100), (38, 112), (10, 108), (8, 82), (6, 60), (22, 44), (46, 40)],
+        tail_w=lambda t: 6.5 - 4.5 * t,
+        ear=(178, 42, 15, 18), far_ear=(198, 40, 12, 15),
+        eye=(212, 72, 4.6), nose=(236, 87.5, 3.2),
+        hind=("M80,110 C78,116 82,120 90,120 L116,120 C121,120 121,114 116,113 L98,110 Z",
+              "M100,111 C99,116 102,120 109,120 L130,120 C135,120 135,115 130,114 L116,111 Z"),
+        fore=("M166,110 C164,116 167,120 174,120 L188,120 C193,120 193,115 188,114 L180,110 Z",
+              "M180,110 C179,115 182,119 188,119 L200,119 C204,119 204,115 200,114 L192,110 Z"),
+        haunch="M62,104 C56,82 76,64 100,70 C120,76 126,96 114,110",
+        belly="M66,102 C96,112 160,112 198,100 C170,93 104,92 66,102 Z",
+        whisk="M226,91 L238,98 M225,93 L234,103")
 
 
-@glyph("rat", "organisms", "Rat", 56, 26, "organism", aliases=("rattus",))
+@glyph("rat", "organisms", "Rat", 58, 26, "organism", aliases=("rattus", "rats", "sprague dawley", "wistar"))
 def _rat(p):
-    p.stroke("M14,64 C2,66 0,50 4,38", w=p.st.line * 1.6)
-    p.path("M14,62 C12,36 32,24 56,26 C70,27 78,32 86,42 L98,54 C99,58 96,60 92,60 L82,62 C72,76 40,80 26,76 "
-           "C18,74 14,68 14,62 Z")
-    p.ell(74, 30, 8, 11, p.paint(p.tone(-.1)))
-    p.circ(87, 49, 2.4, f'fill="{p.st.ink}"')
+    p.space(290, 130)
+    _rodent(
+        p,
+        body=("M285,90 C278,78 264,68 246,64 C238,58 230,55 222,54 C200,40 170,32 140,32 C98,32 64,52 60,84 "
+              "C58,100 66,111 82,112 L210,112 C226,112 238,109 246,103 C258,103 274,100 286,94 C287,92 287,91 285,90 "
+              "Z"),
+        tail=[(68, 102), (48, 114), (12, 112), (8, 86), (4, 62), (20, 48), (42, 46)],
+        tail_w=lambda t: 9.5 - 6.5 * t,
+        ear=(224, 52, 12, 14), far_ear=(240, 50, 10, 12),
+        eye=(258, 78, 4.0), nose=(286, 91.5, 3.2),
+        hind=("M94,110 C92,116 96,120 104,120 L134,120 C139,120 139,114 134,113 L114,110 Z",
+              "M118,111 C117,116 120,120 127,120 L152,120 C157,120 157,115 152,114 L136,111 Z"),
+        fore=("M208,110 C206,116 209,120 216,120 L232,120 C237,120 237,115 232,114 L222,110 Z",
+              "M224,110 C223,115 226,119 232,119 L246,119 C250,119 250,115 246,114 L236,110 Z"),
+        haunch="M76,104 C70,84 90,68 116,74 C138,80 144,98 132,110",
+        belly="M80,102 C120,112 200,112 246,101 C214,94 124,92 80,102 Z",
+        whisk="M276,95 L288,102 M275,97 L284,107")
 
 
-@glyph("zebrafish", "organisms", "Zebrafish", 52, 18, "organism", aliases=("danio", "fish", "danio rerio"))
+@glyph("zebrafish", "organisms", "Zebrafish", 54, 19, "organism",
+       aliases=("danio", "fish", "danio rerio", "adult fish"))
 def _zfish(p):
-    p.path("M4,50 C14,24 50,22 78,40 L96,24 L92,50 L96,76 L78,60 C50,78 14,76 4,50 Z", p.paint(p.tone(.15)))
-    for y in (40, 50, 60):
-        p.stroke(f"M18,{y} C40,{y - 4} 60,{y - 2} 80,{y}", _c(p, "accent_2"), w=p.st.line * 1.1)
-    p.circ(14, 46, 3, f'fill="{p.st.ink}"')
+    p.space(270, 95)
+    base = p.nat("#D9D6C6")
+    blue = _c(p, "accent_2") if p.natural else S.darker(p.color, .45)
+    fin = p.doc.paint(S.lighter(base, .25), fill_alpha=.8)
+    line = S.darker(base, .38) if p.st.fill != "none" else p.st.ink
+    # fins behind the body: tail, dorsal, anal, pelvic
+    p.path("M66,39 C50,32 28,16 8,8 C10,24 18,40 28,48 C18,56 10,72 8,88 C28,80 50,66 66,59 Z", fin)
+    p.path("M156,22 C148,8 130,2 112,4 C116,12 120,20 122,28 Z", fin)
+    p.path("M140,74 C130,88 110,92 92,88 C96,80 100,72 102,66 Z", fin)
+    p.path("M172,76 C168,85 158,90 148,90 C152,84 154,78 156,74 Z", fin)
+    body = ("M264,46 C256,32 226,20 180,20 C128,20 90,30 60,40 L60,58 C90,66 130,76 180,76 "
+            "C224,76 256,64 264,50 C265,48 265,47 264,46 Z")
+    p.path(body, p.fill_only(base, kind="linear"))
+    p.shade("M264,46 C256,32 226,20 180,20 C128,20 90,30 60,40 L60,43 C96,35 136,31 180,31 C222,31 250,38 264,46 Z",
+            p.nat("#8E8A56") if p.natural else S.darker(p.color, .2), .55)
+    p.shade("M60,56 C90,63 132,70 180,70 C218,70 246,62 262,52 C250,68 222,76 180,76 C130,76 90,66 60,58 Z",
+            "#FFFFFF", .6)
+    # stripes: from behind the gill cover along the body and out onto the tail fin
+    for y0, y1, y2 in ((34, 43, 22), (43.5, 47.5, 40), (53, 52, 58), (62.5, 56, 76)):
+        _ribbon(p, [(206, y0), (160, y0), (110, y1), (62, y1), (48, y1), (34, y2), (16, y2)],
+                lambda t: 4.3 * min(1, t / .08, (1.02 - t) / .34) * (1 - .3 * t), f'fill="{blue}"'
+                if p.st.fill != "none" else p.doc.line_paint(p.st.ink, _thin(p, .5)), n=10)
+    if p.st.outline != "none" and p.st.stroke > 0:          # the outline, open where the body runs into the tail
+        p.stroke("M60,40 C90,30 128,20 180,20 C226,20 256,32 264,46 C265,47 265,48 264,50 C256,64 224,76 180,76 "
+                 "C130,76 90,66 60,58", line, w=p.st.stroke)
+    p.stroke("M214,26 C204,38 204,58 214,70", line, w=_thin(p, .8))                # the gill cover
+    p.path("M208,54 C200,62 188,67 176,65 C182,58 190,54 198,50 Z", fin)           # the pectoral fin
+    p.circ(240, 42, 7.5, p.solid(S.lighter(base, .5)))
+    _eye(p, 241, 42, 4.6)
+    p.stroke("M264,48 L256,52", line, w=_thin(p, .8))
 
 
-@glyph("fly", "organisms", "Fruit fly", 30, 28, "organism", aliases=("drosophila", "d. melanogaster", "insect"))
+@glyph("zebrafish_larva", "organisms", "Zebrafish larva", 54, 13, "organism",
+       aliases=("larva", "larval zebrafish", "5 dpf", "fish larva", "zebrafish embryo"))
+def _zlarva(p):
+    p.space(270, 65)
+    base = p.nat("#EFE6C9")
+    line = S.darker(base, .4) if p.st.fill != "none" else p.st.ink
+    # the fin fold round the trunk and tail, the body, the yolk, the notochord, the eye
+    p.path("M196,12 C150,4 70,6 10,30 C4,32 4,36 10,38 C70,58 150,56 190,50 Z",
+           p.doc.paint(S.lighter(base, .45), fill_alpha=.55))
+    p.path("M262,30 C262,16 246,8 226,10 C196,12 120,22 14,32 C10,33 10,35 14,36 C100,42 160,46 196,50 "
+           "C214,60 250,56 258,44 C262,40 262,34 262,30 Z", p.solid(base, kind="linear"))
+    p.ell(214, 47, 22, 9.5, p.solid(p.nat("#F0CF73") if p.natural else p.tone(.25)))
+    p.stroke("M196,26 C140,28 80,32 22,34", line, w=_thin(p, .7), dash="2 1.6")
+    p.circ(240, 27, 9, p.solid(S.lighter(base, .6)))
+    _eye(p, 241, 27, 6)
+    if p.st.fill != "none":
+        for x, y in ((206, 20), (190, 21), (174, 23), (158, 24)):
+            p.dot(x, y, 1.8, S.darker(base, .55))
+
+
+@glyph("fly", "organisms", "Fruit fly", 32, 30, "organism",
+       aliases=("drosophila", "d. melanogaster", "insect", "fruit fly", "flies"))
 def _fly(p):
-    p.ell(30, 40, 24, 16, p.paint(S.mix(p.color, "#FFFFFF", .55)))
-    p.ell(70, 40, 24, 16, p.paint(S.mix(p.color, "#FFFFFF", .55)))
-    p.ell(50, 62, 12, 26)
-    p.ell(50, 30, 12, 10, p.paint(p.tone(-.1)))
-    p.circ(43, 26, 5, p.paint(_c(p, "accent")))
-    p.circ(57, 26, 5, p.paint(_c(p, "accent")))
+    p.space(160, 150)
+    tan = p.nat("#DDA452")
+    dark = S.darker(tan, .55)
+    line = S.darker(tan, .42) if p.st.fill != "none" else p.st.ink
+    red = p.nat("#C93A2E") if p.natural else S.darker(p.color, .3)
+    cx = 80
+    for sgn in (-1, 1):                                    # legs, behind everything
+        def q(x, y, s_=sgn):
+            return f"{cx + s_ * x:.0f},{y:.0f}"
+        p.stroke(f"M{q(10, 46)} L{q(32, 38)} L{q(42, 20)}", dark, w=_thin(p, 1.5))
+        p.stroke(f"M{q(12, 58)} L{q(40, 50)} L{q(58, 60)}", dark, w=_thin(p, 1.5))
+        p.stroke(f"M{q(10, 70)} L{q(34, 92)} L{q(40, 116)}", dark, w=_thin(p, 1.5))
+    wing = p.doc.paint(p.nat("#DCE6EE") if p.natural else p.tone(.5), fill_alpha=.72)
+    for sgn in (-1, 1):
+        def q(x, y, s_=sgn):
+            return f"{cx + s_ * x:.0f},{y:.0f}"
+        p.path(f"M{q(8, 58)} C{q(36, 54)} {q(70, 84)} {q(72, 116)} C{q(72, 134)} {q(56, 142)} {q(42, 132)} "
+               f"C{q(22, 118)} {q(8, 88)} {q(4, 66)} Z", wing)
+        p.stroke(f"M{q(10, 62)} C{q(34, 70)} {q(56, 96)} {q(64, 122)} M{q(8, 66)} C{q(22, 86)} {q(36, 112)} "
+                 f"{q(48, 130)} M{q(40, 86)} L{q(30, 98)}", S.mix(line, "#8A949C", .6) if p.natural else line,
+                 w=_thin(p, .5))
+    # abdomen with its dark bands, thorax, head, eyes
+    abd = _mirror((cx, 70), [("C", ((cx + 18, 70), (cx + 24, 92), (cx + 20, 112))),
+                             ("C", ((cx + 17, 126), (cx + 8, 138), (cx, 140)))], cx)
+    p.path(abd, p.solid(tan))
+    for y, wd, hw in ((92, 4.5, 21.5), (104, 5, 21), (116, 5.5, 18.5), (127, 7, 13)):
+        _ribbon(p, [(cx - hw, y - 2), (cx - hw / 2, y + 2.5), (cx + hw / 2, y + 2.5), (cx + hw, y - 2)],
+                lambda t, w_=wd: w_ * (.55 + .45 * math.sin(math.pi * t)),
+                f'fill="{dark}"' if p.st.fill != "none" else p.doc.line_paint(p.st.ink, _thin(p, .5)), n=8)
+    p.ell(cx, 56, 19, 20, p.solid(S.darker(tan, .08)))
+    p.shade(f"M{cx - 10},44 C{cx - 4},38 {cx + 4},38 {cx + 10},44 C{cx + 4},42 {cx - 4},42 {cx - 10},44 Z",
+            "#FFFFFF", .45)
+    p.stroke(f"M{cx - 11},72 C{cx - 5},78 {cx + 5},78 {cx + 11},72", line, w=_thin(p, .7))
+    p.ell(cx, 28, 15, 11, p.solid(tan))
+    p.ell(cx - 15, 28, 8.5, 11, p.solid(red))
+    p.ell(cx + 15, 28, 8.5, 11, p.solid(red))
+    for sgn in (-1, 1):                                    # a glint on each eye
+        ex = cx + sgn * 15
+        p.shade(f"M{ex - 4},22 C{ex - 1},19 {ex + 2},20 {ex + 3},23 C{ex + 1},22 {ex - 2},22 {ex - 4},22 Z",
+                "#FFFFFF", .5)
+    p.stroke(f"M{cx - 4},18 L{cx - 7},10 M{cx + 4},18 L{cx + 7},10", dark, w=_thin(p, 1.1))
 
 
-@glyph("worm", "organisms", "C. elegans", 54, 16, "organism", aliases=("c. elegans", "nematode", "worm"))
+_WORM = [(10, 50), (30, 12), (66, 8), (96, 38), (126, 68), (156, 74), (186, 46), (208, 24), (240, 16), (268, 36)]
+
+
+def _worm_w(t):
+    head = min(1.0, .62 + t / .1 * .38) * min(1.0, (t / .03 + .015) ** .5)
+    tail = 1.0 if t < .55 else max(.03, math.cos((t - .55) / .45 * math.pi / 2) ** 1.3)
+    return 19 * head * tail
+
+
+@glyph("worm", "organisms", "C. elegans", 56, 17, "organism", aliases=("c. elegans", "nematode", "worm", "elegans"))
 def _worm(p):
-    p.stroke("M4,58 C18,20 32,20 46,50 C60,80 76,80 96,40", S.darker(p.color, .25), w=p.h * .42)
-    p.stroke("M4,58 C18,20 32,20 46,50 C60,80 76,80 96,40", p.color, w=p.h * .3)
+    p.space(280, 85)
+    base = p.nat("#EBDDB8")
+    gut = S.darker(base, .22)
+    _ribbon(p, _WORM, _worm_w, p.solid(base, kind="linear"), n=40)
+
+    def gut_w(t):                                                  # thin where the pharynx is, then the gut
+        return _worm_w(t) * (.2 + .24 * min(1.0, max(0.0, (t - .12) / .06)))
+
+    if p.st.fill != "none":
+        _ribbon(p, _WORM, gut_w, n=40, t0=.05, t1=.9, shade=(gut, .9))
+        pts = _bez(_WORM, 40)
+        for t in (.42, .47, .52, .57):                             # eggs
+            x, y = pts[int(t * (len(pts) - 1))]
+            p.dot(x, y, 3.3, S.lighter(base, .6))
+    else:
+        _ribbon(p, _WORM, lambda t: _worm_w(t) * .42, p.doc.line_paint(p.st.ink, _thin(p, .5)), n=40, t0=.17, t1=.9)
 
 
-@glyph("human", "organisms", "Human", 18, 40, "organism", aliases=("patient", "person", "donor", "participant"))
+def _person(p, female=False):
+    p.space(90, 200)
+    cx = 45
+    hip = 21 if female else 19
+    waist = 14.5 if female else 17
+    segs = [("L", (cx + 5.5, 38)),
+            ("C", ((cx + 5.5, 43), (cx + 9, 46), (cx + 15, 47))),            # the neck into the shoulder
+            ("C", ((cx + 27, 48), (cx + 34, 55), (cx + 34.5, 67))),
+            ("L", (cx + 37, 110)),
+            ("C", ((cx + 37.5, 118), (cx + 35, 123), (cx + 31, 123))),       # the hand
+            ("C", ((cx + 27, 123), (cx + 25, 119), (cx + 25, 113))),
+            ("L", (cx + 23.5, 76)),
+            ("C", ((cx + 23, 71), (cx + 19, 71), (cx + 18.5, 76))),          # the armpit
+            ("C", ((cx + 18.5, 86), (cx + waist, 92), (cx + waist, 100))),   # the waist
+            ("C", ((cx + waist, 108), (cx + hip, 112), (cx + hip, 122))),    # the hip
+            ("L", (cx + 16, 187)),
+            ("C", ((cx + 16, 194), (cx + 13, 197), (cx + 9, 197))),          # the foot
+            ("C", ((cx + 5, 197), (cx + 2.5, 194), (cx + 2.5, 189))),
+            ("L", (cx + 1.6, 128)),
+            ("C", ((cx + 1.6, 124), (cx, 123), (cx, 123)))]
+    if female:                                                     # hair to the shoulders, behind the head
+        p.path(f"M{cx - 15},22 C{cx - 18},-1 {cx + 18},-1 {cx + 15},22 L{cx + 16.5},35 C{cx + 16.5},40 {cx + 10},41 "
+               f"{cx + 8},37 L{cx - 8},37 C{cx - 10},41 {cx - 16.5},40 {cx - 16.5},35 Z", p.solid(p.tone(-.22)))
+    p.path(_mirror((cx, 38), segs, cx), p.solid(kind="linear"))
+    p.ell(cx, 19, 13.5 if not female else 12.5, 16 if not female else 15.5, p.solid())
+
+
+@glyph("human", "organisms", "Human", 18, 40, "organism", aliases=("patient", "person", "donor", "participant", "man"))
 def _human(p):
-    p.circ(50, 13, 12 * 100 / 45)
-    p.path("M22,30 C22,26 78,26 78,30 L84,62 C84,66 76,66 74,62 L70,46 L70,96 C70,99 58,99 58,96 L54,66 L46,66 "
-           "L42,96 C42,99 30,99 30,96 L30,46 L26,62 C24,66 16,66 16,62 Z")
+    _person(p)
+
+
+@glyph("human_female", "organisms", "Human (female)", 18, 40, "organism", aliases=("woman", "female patient", "mother"))
+def _human_f(p):
+    _person(p, True)
+
+
+@glyph("rabbit", "organisms", "Rabbit", 40, 33, "organism",
+       aliases=("rabbits", "bunny", "new zealand white", "lagomorph"))
+def _rabbit(p):
+    p.space(200, 165)
+    pink = _pink(p)
+    line = S.darker(p.color, .3) if p.st.fill != "none" else p.st.ink
+    p.circ(34, 118, 11, p.solid(S.lighter(p.color, .6)))                            # the tail
+    p.path("M158,62 C152,40 158,16 172,8 C180,20 180,44 170,64 Z", p.solid(p.tone(-.14)))      # the far ear
+    p.path("M150,146 C146,152 150,156 158,156 L176,156 C182,156 182,149 176,148 L164,144 Z", p.solid(p.tone(-.1)))
+    body = ("M190,84 C190,70 178,58 160,58 C150,58 142,62 136,68 C112,52 70,54 48,84 C32,106 34,140 52,150 "
+            "L150,150 C160,150 164,140 160,130 C158,122 160,114 166,108 C180,106 190,96 190,84 Z")
+    p.path(body, p.solid())
+    p.shade("M60,146 C90,152 130,152 156,144 C140,136 90,136 60,146 Z", "#FFFFFF", .38)
+    p.stroke("M62,146 C50,120 66,94 94,98 C116,102 124,128 110,148", line, w=_thin(p, .8))    # the haunch
+    p.path("M60,146 C56,153 62,158 72,158 L112,158 C119,158 119,150 112,149 L84,146 Z", p.solid())  # the hind foot
+    p.path("M134,146 C130,152 134,157 142,157 L160,157 C166,157 166,150 160,149 L148,144 Z", p.solid())
+    p.path("M142,64 C132,44 134,16 146,4 C158,16 160,44 154,64 Z", p.solid(p.tone(.05)))       # the near ear
+    p.shade("M145,58 C139,42 140,22 146,12 C153,22 154,42 151,58 Z", pink, 1)
+    _eye(p, 168, 78, 4.6)
+    p.dot(190, 85, 3.2, pink if p.st.fill != "none" else p.st.ink)
+    p.stroke("M182,92 L194,100 M181,94 L190,104", line, w=_thin(p, .55))
+
+
+@glyph("pig", "organisms", "Pig", 50, 31, "organism", aliases=("pigs", "swine", "minipig", "porcine", "sus scrofa"))
+def _pig(p):
+    p.space(250, 155)
+    base = p.nat("#F2B9BD")
+    deep = S.darker(base, .14)
+    hoof = S.darker(base, .5)
+    line = S.darker(base, .36) if p.st.fill != "none" else p.st.ink
+    lw = max(p.st.stroke, .01) if p.st.outline != "none" else .01
+    p.stroke("M40,66 C28,64 24,50 32,46 C40,42 46,52 38,56", S.darker(base, .3), w=_thin(p, 2.2))   # the curly tail
+
+    def leg(x, far):
+        d = f"M{x},110 L{x + 1},136 C{x + 1},147 {x + 19},147 {x + 19},136 L{x + 21},110"
+        tone = S.darker(base, .2 if far else .07)
+        p.path(d + " Z", f'fill="{tone}"' if p.st.fill in ("gradient", "flat") and not p.doc.flat
+               else p.fill_only(deep if far else base))
+        p.path(f"M{x + 1},135 L{x + 1},138 C{x + 1},147 {x + 19},147 {x + 19},138 L{x + 19},135 Z", p.solid(hoof))
+        if p.st.outline != "none" and p.st.stroke > 0:
+            p.stroke(d, line, w=lw)
+
+    leg(84, True)
+    leg(184, True)
+    body = ("M38,80 C36,50 76,32 124,32 C156,32 182,38 198,50 C210,52 222,60 230,70 L244,76 C249,78 249,96 244,98 "
+            "L230,102 C224,112 212,120 198,122 C190,128 180,130 170,130 L78,130 C54,130 38,110 38,80 Z")
+    p.path(body, p.solid(base))
+    p.shade("M60,124 C100,132 160,132 200,118 C170,112 100,112 60,124 Z", "#FFFFFF", .3)
+    leg(60, False)
+    leg(156, False)
+    p.stroke("M196,60 C188,76 190,102 200,118", line, w=_thin(p, .7))                               # the jowl
+    p.path("M190,50 C190,32 202,22 216,26 C218,42 210,56 198,62 Z", p.solid(deep))                  # the ear
+    p.ell(245, 87, 4.4, 11, p.solid(S.darker(base, .1)))                                            # the snout
+    p.dot(245.5, 83, 1.4, hoof)
+    p.dot(245.5, 91, 1.4, hoof)
+    _eye(p, 220, 72, 3.8)
+    p.stroke("M228,104 C222,106 216,104 212,100", line, w=_thin(p, .8))
+
+
+@glyph("frog", "organisms", "Frog (Xenopus)", 34, 36, "organism",
+       aliases=("xenopus", "xenopus laevis", "african clawed frog", "amphibian", "toad"))
+def _frog(p):
+    p.space(170, 180)
+    green = p.nat("#93A85C")
+    deep = S.darker(green, .22)
+    line = S.darker(green, .4) if p.st.fill != "none" else p.st.ink
+    cx = 85
+    for sgn in (-1, 1):
+        def q(x, y, s_=sgn):
+            return f"{cx + s_ * x:.0f},{y:.0f}"
+        # a hind leg folded beside the body, with its webbed foot
+        p.path(f"M{q(22, 108)} C{q(50, 96)} {q(70, 108)} {q(66, 128)} C{q(64, 140)} {q(50, 150)} {q(36, 150)} "
+               f"L{q(60, 156)} L{q(72, 172)} L{q(54, 164)} L{q(48, 178)} L{q(40, 164)} L{q(26, 172)} "
+               f"L{q(30, 154)} C{q(20, 146)} {q(14, 130)} {q(22, 108)} Z", p.solid(deep))
+        # a fore limb with four fingers
+        p.path(f"M{q(30, 58)} C{q(44, 56)} {q(56, 46)} {q(62, 34)} L{q(74, 26)} L{q(66, 38)} L{q(78, 40)} "
+               f"L{q(66, 46)} L{q(72, 56)} L{q(60, 50)} C{q(54, 62)} {q(42, 70)} {q(30, 72)} Z", p.solid(deep))
+    body = _mirror((cx, 8), [("C", ((cx + 18, 8), (cx + 30, 20), (cx + 32, 38))),
+                             ("C", ((cx + 44, 60), (cx + 46, 96), (cx + 34, 124))),
+                             ("C", ((cx + 26, 140), (cx + 12, 146), (cx, 146)))], cx)
+    p.path(body, p.solid(green))
+    p.shade(f"M{cx - 8},40 C{cx - 4},34 {cx + 4},34 {cx + 8},40 C{cx + 14},70 {cx + 12},110 {cx},128 "
+            f"C{cx - 12},110 {cx - 14},70 {cx - 8},40 Z", "#FFFFFF", .16)
+    if p.st.fill != "none":
+        for x, y, r in ((-18, 70, 4), (16, 84, 5), (-10, 104, 4.4), (22, 58, 3.2), (-24, 96, 3), (8, 118, 3.4),
+                        (-4, 62, 2.6)):
+            p.dot(cx + x, y, r, S.darker(green, .32))
+    for sgn in (-1, 1):
+        p.circ(cx + sgn * 17, 22, 7.5, p.solid(S.lighter(green, .25)))
+        _eye(p, cx + sgn * 17, 22, 4.4)
+    p.stroke(f"M{cx - 4},12 L{cx - 3},13 M{cx + 4},12 L{cx + 3},13", line, w=_thin(p, 1))
+
+
+@glyph("embryo", "organisms", "Mouse embryo", 28, 32, "tissue",
+       aliases=("mouse embryo", "e10.5", "e12.5", "fetus", "foetus", "embryonic"))
+def _embryo(p):
+    p.space(140, 160)
+    base = p.color
+    deep = S.darker(base, .14)
+    line = S.darker(base, .36) if p.st.fill != "none" else p.st.ink
+    # curled, head down to the right: tail, body with the head, limb buds, heart, eye, somites along the back
+    _ribbon(p, [(64, 138), (84, 150), (104, 140), (100, 122), (98, 114), (90, 112), (86, 118)],
+            lambda t: 11 - 8 * t, p.solid(base), n=12)
+    body = ("M84,12 C112,12 130,30 130,54 C130,72 118,84 104,86 C96,88 92,94 96,102 C100,112 96,128 82,140 "
+            "C66,152 42,150 28,134 C10,112 10,70 26,44 C38,24 60,12 84,12 Z")
+    p.path(body, p.solid(base))
+    p.shade("M84,20 C106,20 122,34 122,54 C122,66 114,76 104,78 C104,60 92,44 70,40 C74,30 78,22 84,20 Z",
+            "#FFFFFF", .28)
+    p.ell(84, 104, 9, 12, p.solid(deep))                                       # the fore limb bud
+    p.ell(66, 136, 12, 8, p.solid(deep))                                       # the hind limb bud
+    p.ell(100, 96, 10, 9, p.solid(S.mix(base, _c(p, "accent"), .45)))           # the heart
+    if p.st.fill != "none":
+        for i in range(9):                                                     # somites
+            a = math.radians(150 + i * 14)
+            p.dot(70 + 50 * math.cos(a), 90 - 50 * math.sin(a), 2.6, S.darker(base, .26))
+    p.circ(106, 52, 5.6, p.solid(S.lighter(base, .5)))
+    _eye(p, 106, 52, 3.4, glint=False)
+    p.stroke("M112,76 C106,80 100,80 96,76", line, w=_thin(p, .7))
+
+
+@glyph("monkey", "organisms", "Macaque", 36, 36, "organism",
+       aliases=("macaque", "rhesus", "rhesus macaque", "nhp", "non-human primate", "primate", "cynomolgus"))
+def _monkey(p):
+    p.space(180, 180)
+    fur = p.nat("#B49A7A")
+    deep = S.darker(fur, .16)
+    skin = p.nat("#E8B8A4") if p.natural else S.lighter(p.color, .45)
+    line = S.darker(fur, .38) if p.st.fill != "none" else p.st.ink
+    # sitting, facing right: tail, far arm, body, bent leg, near arm, head with its bare face
+    _ribbon(p, [(40, 150), (22, 162), (6, 150), (10, 128), (12, 116), (20, 110), (26, 112)],
+            lambda t: 9 - 5 * t, p.solid(deep), n=12)
+    p.path("M112,84 C124,96 132,120 134,146 C134,154 146,156 148,148 C150,120 140,92 126,76 Z", p.solid(deep))
+    p.path("M133,144 C133,156 138,162 144,160 C149,158 149,150 148,144 Z", p.solid(skin))
+    body = ("M110,52 C84,44 52,62 40,100 C30,130 32,158 46,168 L96,168 C112,168 122,156 120,140 "
+            "C128,118 130,90 122,66 C120,58 116,54 110,52 Z")
+    p.path(body, p.solid(fur))
+    p.shade("M108,70 C116,90 114,124 104,150 C120,130 124,96 118,72 Z", "#FFFFFF", .3)
+    # the bent leg: thigh, shin and foot
+    p.path("M60,168 C52,140 70,118 96,122 C116,126 128,140 132,156 L150,160 C158,162 158,172 150,172 "
+           "L70,172 C64,172 61,171 60,168 Z", p.solid(fur))
+    p.path("M132,158 L152,160 C160,162 160,173 152,173 L128,173 Z", p.solid(skin))
+    # the near arm, resting on the knee
+    p.path("M96,74 C84,84 82,104 90,122 C96,134 108,142 118,142 C126,142 128,132 120,128 C112,122 108,108 110,92 "
+           "C112,82 106,72 96,74 Z", p.solid(fur))
+    p.path("M114,128 C122,126 130,130 130,137 C130,144 120,144 114,141 Z", p.solid(skin))
+    p.circ(98, 42, 9, p.solid(skin))                                             # the ear
+    p.circ(124, 44, 30, p.solid(fur))
+    p.path("M128,24 C146,22 158,36 156,52 C162,58 162,70 152,74 C142,78 126,76 120,64 C112,50 114,28 128,24 Z",
+           p.solid(skin))
+    _eye(p, 142, 44, 3.4)
+    _eye(p, 128, 45, 3.2)
+    p.stroke("M148,58 L150,60 M142,66 C146,69 152,68 155,65", line, w=_thin(p, .8))
 
 
 @glyph("plant", "organisms", "Plant", 30, 36, "pathogen", aliases=("arabidopsis", "seedling", "leaf"))
@@ -1030,12 +1479,28 @@ def _incub(p):
     p.rect(78, 40, 4, 20, 1, p.paint(p.tone(-.3)))
 
 
-@glyph("cage", "lab", "Mouse cage", 44, 26, "equipment", aliases=("housing", "cage card"))
+@glyph("cage", "lab", "Mouse cage", 46, 28, "equipment", aliases=("housing", "cage card", "home cage", "animal cage"))
 def _cage(p):
-    p.path("M4,30 L96,30 L88,96 L12,96 Z", p.paint(S.mix(p.color, p.st.bg, .6), kind="linear"))
-    for x in range(8, 96, 8):
-        p.stroke(f"M{x},6 L{x},30", S.darker(p.color, .3), w=max(.35, p.st.stroke * .8))
-    p.stroke("M4,6 L96,6", S.darker(p.color, .3), w=p.st.line)
+    p.space(230, 140)
+    col = p.color
+    line = S.darker(col, .34) if p.st.fill != "none" else p.st.ink
+    # a water bottle through the lid, the clear tub with bedding, the lid with its wire bars, a cage card
+    p.path("M136,26 L168,6 C176,1 186,5 188,13 L192,26 Z", p.solid(S.mix(_c(p, "liquid"), p.st.bg, .25)))
+    p.stroke("M144,26 L132,52", line, w=_thin(p, 1.6))
+    tub = "M16,34 L214,34 L200,124 C199,131 194,134 188,134 L42,134 C36,134 31,131 30,124 Z"
+    p.path(tub, p.doc.paint(S.mix(col, p.st.bg, .7), "linear", fill_alpha=.55))
+    p.path("M27,106 C50,98 72,110 98,103 C124,96 150,110 178,102 C188,100 196,102 203,104 L200,124 "
+           "C199,131 194,134 188,134 L42,134 C36,134 31,131 30,124 Z",
+           p.solid(S.mix("#D8BC8A", col, .15) if p.natural else S.darker(col, .1)))
+    if p.st.fill != "none":
+        for x, y in ((52, 116), (84, 122), (118, 114), (150, 122), (178, 114), (66, 126), (134, 126)):
+            p.dot(x, y, 1.8, S.darker("#D8BC8A", .25))
+    for x in range(34, 128, 13):
+        p.stroke(f"M{x},36 L{x + 5},56", line, w=_thin(p, .7))
+    p.stroke("M30,56 L132,56", line, w=_thin(p, .7))
+    p.rect(8, 24, 214, 12, 3, p.solid(S.darker(col, .08), kind="linear"))
+    p.rect(150, 62, 44, 28, 2, p.solid(S.lighter(col, .8), kind="linear"))
+    p.stroke("M157,71 L187,71 M157,78 L180,78", line, w=_thin(p, .7))
 
 
 @glyph("transwell", "lab", "Transwell insert", 30, 30, "equipment", aliases=("insert", "boyden chamber", "migration assay"))
@@ -1395,6 +1860,8 @@ def draw(doc, name, x, y, w=None, h=None, color=None, eid=None, params=None, lab
     h = h or g.h
     col = color or doc.style.color(g.role)
     pen = Pen(doc, x - w / 2, y - h / 2, w, h, col, params)
+    # natural colours unless the element was given a colour of its own (the role's colour is not one)
+    pen.natural = color is None or str(color).lower() == str(doc.style.color(g.role)).lower()
     g.draw(pen)
     body = pen.svg()
     filt = ""

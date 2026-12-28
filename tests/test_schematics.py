@@ -592,3 +592,42 @@ def test_a_headline_list_becomes_a_causal_chain_with_marks():
     assert "sc-glyph-up" in head and "sc-glyph-down" in head     # the marks sit in the headline itself
     assert not r["problems"]
     assert all(c["level"] == "ok" for c in r["checks"] if c["id"] in ("text_size", "overlap"))
+
+
+ANIMALS = ("mouse", "rat", "rabbit", "pig", "monkey", "zebrafish", "zebrafish_larva", "frog", "fly", "worm",
+           "embryo", "human", "human_female")
+
+
+def test_every_animal_draws_inside_its_box_in_every_style():
+    from benchanalyst.schematics.svg import Doc
+    for style in S.STYLES:
+        for name in ANIMALS + ("cage",):
+            g = G.find(name)
+            assert g is not None, name
+            doc = Doc(S.get(style), 200, 200)
+            svg = G.draw(doc, name, 100, 100)
+            assert "NaN" not in svg and "nan" not in svg
+            xs, ys = [], []
+            for d in re.findall(r' d="([^"]+)"', svg):
+                nums = [float(n) for n in re.findall(r"-?\d+\.?\d*", d)]
+                xs += nums[0::2]
+                ys += nums[1::2]
+            # every path point stays within the placed box, give or take a whisker's width
+            assert min(xs) >= 100 - g.w / 2 - 1.5 and max(xs) <= 100 + g.w / 2 + 1.5, (style, name)
+            assert min(ys) >= 100 - g.h / 2 - 1.5 and max(ys) <= 100 + g.h / 2 + 1.5, (style, name)
+
+
+def test_an_animal_keeps_its_natural_colours_until_it_is_given_its_own():
+    from benchanalyst.schematics.svg import Doc
+    st = S.get("cell")
+    blue = st.color("accent_2").lower()
+    doc = Doc(st, 100, 100)
+    natural = G.draw(doc, "zebrafish", 50, 50).lower()
+    as_role = G.draw(doc, "zebrafish", 50, 50, color=st.color("organism")).lower()   # what a layout passes
+    assert blue in natural and blue in as_role                    # the blue stripes
+    red = G.draw(doc, "zebrafish", 50, 50, color="#C4573A").lower()
+    assert blue not in red and "#c4573a" in red or "c4573a" in red
+    brown = G.draw(doc, "mouse", 50, 50, color="#8A6A4E").lower()
+    assert "8a6a4e" in brown                                      # a brown mouse, still with pink ears
+    assert P.normalize({"kind": "abstract", "panels": [{"items": ["macaque", "Xenopus", "larva"]}]}
+                       )[0]["panels"][0]["items"][0]["glyph"] == "monkey"

@@ -85,13 +85,18 @@ Lab styles are saved under `<home>/schematic_styles/` and appear next to the bui
 
 ## Do we need a BioRender-style asset library?
 
-No hand-drawn library. Elements are **parametric**: about 130 glyphs drawn in code on a 100 × 100 grid. They cover:
+No hand-drawn library. Elements are **parametric**: about 140 glyphs drawn in code. They cover:
 
 - molecules; membrane proteins drawn as the journals draw them (a receptor as Ig domains, one TM helix and kinase
   lobes; a cytokine receptor with its JAK; a GPCR as seven cylinders; a G protein as three lobes; a channel as
   half-pills round a pore; a transporter with its cavity), all sharing one transmembrane band; DNA, a gene on its
   DNA line, a nucleosome, RNA, modifications;
-- cells, organelles, microbes, model organisms, organs;
+- cells, organelles, microbes, organs;
+- model organisms, drawn the way illustration libraries for biology draw them: mouse, rat, rabbit, pig, macaque,
+  zebrafish (adult and larva), frog, fruit fly, *C. elegans*, a mouse embryo, and a man and a woman. Each is a clean
+  side or top view in its own proportions, with natural accents (pink ears and tail, blue stripes, red eyes). Give
+  one a colour of its own and the whole animal takes it: a white, brown or black mouse is `"color": "#F3F1EC"`,
+  `"#8A6A4E"` or `"#3B3836"`;
 - lab equipment and readouts;
 - SBOL Visual genetic parts and symbols.
 

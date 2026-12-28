@@ -11,7 +11,7 @@ and from how the journals draw them.
   fully editable. See `docs/SCHEMATICS.md`.
 - **Six styles** (conjecture, journal, graphical abstract, line art, soft 3-D, dark), plus lab styles measured from a
   figure you drop in.
-- **About 130 parametric elements**, including SBOL Visual genetic parts. Openly licensed SVG icons can be imported;
+- **About 140 parametric elements**, including SBOL Visual genetic parts. Openly licensed SVG icons can be imported;
   they are sanitized and credited automatically.
 - **Journal checks** on every render: text size, line weight, colours, deuteranopia, contrast, label overlap and page
   height.
@@ -41,6 +41,12 @@ and from how the journals draw them.
   - A headline can be a bold line, a banner, or a causal chain with up and down marks.
   - Panel tints are measured from Cell's own abstracts. Text is checked against abstract sizes (8–14 pt), not
     figure sizes.
+- **The animals were redrawn.** Mouse, rat, zebrafish, fruit fly, *C. elegans*, the human figure and the mouse cage
+  are now clean illustrations in each animal's own proportions, with soft shading and natural accents (pink ears
+  and tail, blue stripes, red eyes), in every style. New: rabbit, pig, macaque, frog, zebrafish larva, mouse embryo
+  and a female figure. An animal given its own colour takes it whole, so one mouse can be white, another brown or
+  black. Anatomy was checked against openly licensed icon sets (Servier Medical Art, DBCLS TogoTV); nothing was
+  copied or traced.
 - **Journal covers were removed.** Generated motif art was not good enough to use.
 - **Reading an example's content with a vision model (Qwen4) is built but switched off** until its server is set up
   (`BIOANALYST_SCHEMATIC_VISION=1`).
