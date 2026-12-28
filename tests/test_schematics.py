@@ -71,7 +71,7 @@ def test_relations_to_nothing_are_left_out_with_a_note():
 
 def test_guide_is_short_and_lists_the_vocabulary():
     g = P.guide()
-    assert len(g) < 24000                        # all six kinds: about 6,000 tokens
+    assert len(g) < 30000                        # all six kinds: about 7,500 tokens (a draft is given one kind)
     for kind in P.KINDS:                         # what a draft is given once the kind is known: about 2,000 tokens,
         assert len(P.guide(kind)) < 9000         # so a small local model keeps room to answer
     for word in ("experiment", "sequence", "model", "concept", "activates", "promoter"):
