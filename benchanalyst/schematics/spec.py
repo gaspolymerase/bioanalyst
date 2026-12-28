@@ -1133,7 +1133,8 @@ SCENE_FRAMES = {"vessel": "vessel", "blood vessel": "vessel", "blood": "vessel",
                 "circle": "circle", "round": "circle", "follicle": "circle", "ellipse": "circle",
                 "cell": "cell", "field": "none", "none": "none", "open": "none"}
 _ZONE = {"top": 0, "upper": 0, "left": 0, "first": 0, "a": 0, "0": 0, "1": 0,
-         "bottom": 1, "lower": 1, "right": 1, "second": 1, "b": 1, "2": 1}
+         "bottom": 1, "lower": 1, "right": 1, "second": 1, "b": 1, "2": 1,
+         "center": 2, "centre": 2, "both": 2, "middle": 2, "across": 2}
 
 
 def _scene(it, notes, where):
@@ -1150,7 +1151,7 @@ def _scene(it, notes, where):
     for z in _list(d.get("zones") or it.get("zones"))[:2]:
         z = {"label": z} if isinstance(z, str) else z if isinstance(z, dict) else {}
         zones.append({"label": str(z.get("label") or z.get("title") or z.get("name") or ""),
-                      "color": z.get("color")})
+                      "color": z.get("color"), "result": str(z.get("result") or z.get("outcome") or "")})
     znames = {z["label"].lower(): k for k, z in enumerate(zones) if z["label"]}
     contents = []
     for c in _list(d.get("contents") or it.get("contents") or d.get("cells") or it.get("cells"))[:8]:
@@ -1479,7 +1480,9 @@ note?, model? (a whole "model" spec: a membrane, receptors, nucleus ... drawn in
 an item may instead be a small scene: {"scene": vessel|tissue|dish|circle|cell|none, label, "contents": [{glyph
 (default round_cell), count, color, label (for the legend)}] (scattered inside), "lining"? {glyph, count, color}
 (a row of cells along the bottom: an epithelium, a stroma), "zones"? [two names] with "zone" on each content
-(a circle or tissue in two halves)}: cells in a vessel, kinds of cell competing in a niche, a tissue's two zones;
+(a circle or tissue in two halves; "split": "vertical" with scene "cell" is one cell in two states, side by
+side: zones take {label, color, result}, and a content with "zone": "center" sits across the divide)}: cells in a
+vessel, kinds of cell competing in a niche, a tissue's two zones, one cell with and without a gene;
 "arrangement": bands (conditions stacked, each a chain left to right) | compare (two conditions side by side) |
 flow (panels in order with block arrows; "per_row"? how many to a row) |
 zoom (a context on top, its enlarged detail below) | timeline |

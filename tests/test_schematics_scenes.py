@@ -132,3 +132,25 @@ def test_a_strip_sits_above_the_arrangement_and_is_not_one_of_its_panels():
         col = float(re.search(r'<g id="wild-type"[^>]*>\s*<rect x="[\d.]+" y="([\d.]+)"', r["svg"]).group(1))
         assert col > top + 20 and ">Polymerase<" in r["svg"]
     assert "strip" in P.guide()
+
+
+def test_one_cell_in_two_states_side_by_side():
+    spec = {"kind": "abstract", "panels": [{"title": "", "items": [{
+        "scene": {"frame": "cell", "split": "vertical",
+                  "zones": [{"label": "Wild type", "result": "SURVIVAL"}, {"label": "Mutant", "result": "DEATH"}]},
+        "contents": [{"glyph": "bacterium", "zone": "center", "label": "Microbe"},
+                     {"glyph": "mitochondrion", "count": 3, "zone": "left"},
+                     {"glyph": "mitochondrion", "count": 2, "zone": "Mutant", "color": "#C9C9C9"}]}]}]}
+    s, _ = P.normalize(spec)
+    sc = s["panels"][0]["items"][0]["scene"]
+    assert sc["split"] == "vertical" and [c["zone"] for c in sc["contents"]] == [2, 0, 1]
+    assert [z["result"] for z in sc["zones"]] == ["SURVIVAL", "DEATH"]
+    for style in ("cell", "nature"):
+        r = render(spec, style)
+        assert not r["problems"]
+        svg = r["svg"]
+        iid = s["panels"][0]["items"][0]["id"]
+        assert svg.count('class="sc-zone"') == 2 and ">SURVIVAL<" in svg and ">Wild type<" in svg
+        assert len(re.findall(rf'<g id="{iid}-1-1"', svg)) == 1       # the one across the divide
+        ell = re.search(rf'<g id="{iid}".*?<ellipse cx="([\d.]+)" cy="[\d.]+" rx="([\d.]+)"', svg, re.S)
+        assert float(ell.group(2)) > 60                               # alone in its panel, it is the drawing

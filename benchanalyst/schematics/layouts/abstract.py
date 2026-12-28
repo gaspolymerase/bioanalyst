@@ -631,6 +631,9 @@ class _Abstract:
         subs = max([len(wrap(it["sub"], slot - 4, K.sub)) for it in p["items"] if it["sub"]] + [0])
         if p.get("model"):
             gl = max(gl, 90 * K.k)
+        if any(it.get("scene") for it in p["items"]):
+            gl = max(gl, max(min(slot * .86, 220 * K.k) * _SCENE_RATIO[it["scene"]["frame"]]
+                             for it in p["items"] if it.get("scene")))
         return h + gl + labs * K.lab * 1.2 + subs * K.sub * 1.2 + 2 * K.pad + (K.sub * 2.4 if p.get("note") else 0)
 
     def _panel(self, p, x, y, w, h, orient="row", header="inline", plain=False, slots=None):
@@ -757,7 +760,8 @@ class _Abstract:
         a round cell look the same weight; small molecules and marks smaller still."""
         g = G.find(it["glyph"]) or G.GLYPHS["protein"]
         if it.get("scene"):
-            w = min(box_w, box_h / _SCENE_RATIO[it["scene"]["frame"]], 150 * self.K.k)
+            # a scene takes the room it is given (alone in a panel it is the panel's whole drawing)
+            w = min(box_w, box_h / _SCENE_RATIO[it["scene"]["frame"]])
             return w, w * _SCENE_RATIO[it["scene"]["frame"]]
         if it.get("count", 1) > 1:
             return box_w, box_h
@@ -837,6 +841,13 @@ class _Abstract:
         w, h = self._gsize(it, bw, bh)
         cx, cy = self.ctx.at(it["id"], cx, cy)
         x0, y0 = cx - w / 2, cy - h / 2
+        full = (x0, y0, w, h)
+        zs = sc.get("zones") or []
+        side = bool(zs) and sc.get("split") == "vertical"
+        top_h = K.head * 1.45 if side and any(z["label"] for z in zs) else 0
+        bot_h = K.lab * 1.6 if side and any(z.get("result") for z in zs) else 0
+        y0, h = y0 + top_h, h - top_h - bot_h
+        cy = y0 + h / 2
         line = st.fill == "none"
         lw = K.line * .8
         out = []
@@ -887,6 +898,8 @@ class _Abstract:
             for k_, z in enumerate(zones):
                 zc = S.resolve_color(z.get("color"), st, "cell") if z.get("color") else (
                     st.bg if k_ == 0 else S.mix(st.color("nucleus"), st.bg, .62))
+                if side and not z.get("color"):       # two states of one cell: a cool half and a warm half
+                    zc = S.mix(st.color(PANEL_ROLES[k_]), st.bg, .78)
                 if line:
                     zc = "none"
                 if ell and horiz:
@@ -925,12 +938,19 @@ class _Abstract:
                     out.append(doc.text(tx, ty, z["label"], size=K.sub, anchor="end", color=st.ink,
                                         eid=f"{it['id']}-zone{k_ + 1}"))
                     holes.append((tx - tw, ty - K.sub * .6, tx, ty + K.sub * .6))
-                else:
+                else:                 # side by side: the state's name over its half, its outcome under it
                     tx = cx + (-1 if k_ == 0 else 1) * w * .25
-                    ty = y0 + (h * .16 if ell else K.sub * 1.1)
-                    out.append(doc.text(tx, ty, z["label"], size=K.sub, color=st.ink,
+                    zcol = st.ink if (line or st.card != "tint") else self.deep(
+                        S.resolve_color(z.get("color"), st, PANEL_ROLES[k_]) if z.get("color")
+                        else st.color(PANEL_ROLES[k_]))
+                    out.append(doc.text(tx, y0 - top_h * .5, z["label"], size=K.head, color=zcol,
+                                        weight="bold" if st.card != "plain" else None,
                                         eid=f"{it['id']}-zone{k_ + 1}"))
-                    holes.append((tx - tw / 2, ty - K.sub * .6, tx + tw / 2, ty + K.sub * .6))
+            for k_, z in enumerate(zones):
+                if side and z.get("result"):
+                    out.append(doc.text(cx + (-1 if k_ == 0 else 1) * w * .25, y0 + h + bot_h * .6, z["result"],
+                                        size=K.lab, weight="bold", color=st.ink,
+                                        eid=f"{it['id']}-result{k_ + 1}"))
         # the lining: a row of cells along the bottom (or the top), under a vessel or inside any other frame
         keep = None
         if lin:
@@ -968,13 +988,21 @@ class _Abstract:
                 return True
             return ((px - cx) / max(1e-6, rx_ - m)) ** 2 + ((py - cy) / max(1e-6, ry_ - m)) ** 2 <= 1
         drawn = []
+        mids = [(ci, c) for ci, c in enumerate(sc["contents"]) if c["zone"] == 2]
+        for j, (ci, c) in enumerate(mids):      # across the divide: at the middle, the others keep clear of it
+            gg = G.find(c["glyph"]) or G.GLYPHS["round_cell"]
+            s_ = min(h * .3, w * .22) * c["size"]
+            u = s_ / math.sqrt(gg.w * gg.h)
+            my = cy + (j - (len(mids) - 1) / 2) * s_ * 1.3
+            drawn.append((my, cx, ci, s_))
+            holes.append((cx - gg.w * u / 2, my - gg.h * u / 2, cx + gg.w * u / 2, my + gg.h * u / 2))
         for k_, (x_, y_, w_, h_) in enumerate(rooms):
             kinds = [c for c in sc["contents"] if c["zone"] == k_]
             n = sum(c["count"] for c in kinds)
             if not n:
                 continue
             area = w_ * h_ * (.72 if ell else 1)
-            s = min(math.sqrt(area * .34 / n), h_ * .55, w_ * .3, 22 * K.k) * self.ctx.scale(it["id"])
+            s = min(math.sqrt(area * .34 / n), h_ * .55, w_ * .3, 32 * K.k) * self.ctx.scale(it["id"])
             pts = []
             for _ in range(14):
                 d = s * 1.2
@@ -1010,8 +1038,8 @@ class _Abstract:
                               color=self.ctx.color(eid, c.get("color"), gg.role)))
         doc.add("items", f'<g id="{esc(it["id"])}" class="sc-el sc-item sc-scene" data-kind="item" '
                          f'data-frame="{frame}" data-label="{esc(it["label"])}">{"".join(out)}</g>')
-        doc.box(it["id"], x0, y0, w, h, kind="item", label=it["label"], glyph="scene")
-        return w, h
+        doc.box(it["id"], *full, kind="item", label=it["label"], glyph="scene")
+        return full[2], full[3]
 
     def _glyph_item(self, p, it, cx, cy, gw, gh, label_below=False):
         K, doc = self.K, self.doc
