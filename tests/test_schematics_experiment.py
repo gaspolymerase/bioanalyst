@@ -469,3 +469,182 @@ def test_plain_manner_second_lines_are_black_and_label_size():
     sizes = {float(z) for z in re.findall(r'font-size="([\d.]+)"', r["svg"])}
     fills = set(re.findall(r'<text[^>]*fill="([^"]+)"', r["svg"]))
     assert len(sizes) == 1 and len(fills) == 1
+
+
+def _scaled(spec, preset, scale):
+    return dict(spec, size={"preset": preset, "scale": scale})
+
+
+def _ok_at(r, scale):
+    """No problem and no failed check; away from scale 1 the type is not at print size, by request."""
+    assert not r["problems"], r["problems"]
+    bad = [c for c in r["checks"] if c["level"] != "ok" and not (scale != 1 and c["id"] == "text_size")]
+    assert not bad, bad
+
+
+@pytest.mark.parametrize("style,preset", [("science", "science_double"), ("nature", "double"), ("cell", "cell_double")])
+def test_a_short_chain_stays_in_one_row_at_any_scale(style, preset):
+    spec = {"kind": "experiment", "arrows": "block", "steps": [
+        {"label": "Infect organoids with a reporter virus", "glyph": "organoid"},
+        {"label": "Treat with 1,900 compounds", "glyph": "pills", "arrow": "1 hour"},
+        {"label": "Stain and image", "glyph": "microscope", "arrow": "4 days"}],
+        "readouts": [{"label": "% infected", "glyph": "scatter_plot"}]}
+    for scale in (.6, .8, 1.0, 1.3, 1.6):
+        r = render(_scaled(spec, preset, scale), style)
+        _ok_at(r, scale)
+        ys = {round(r["boxes"][s["id"]]["y"] + r["boxes"][s["id"]]["h"] / 2) for s in r["spec"]["steps"]}
+        assert len(ys) == 1 and not r["notes"], (scale, ys, r["notes"])              # one row, nothing to say
+        assert "sc-return" not in r["svg"]
+        xs = [r["boxes"][s["id"]] for s in r["spec"]["steps"]]
+        assert all(a["x"] + a["w"] < b["x"] for a, b in zip(xs, xs[1:]))
+        assert all(b["x"] >= 0 and b["x"] + b["w"] <= r["w_pt"] for b in r["boxes"].values())
+    # type is set smaller only down to the floor: a chain that cannot be one row wraps, and a note says so
+    long = {"kind": "experiment", "size": {"preset": "science_single", "scale": 1.6}, "steps": [
+        {"label": f"Dissociation step {i}", "glyph": "tube"} for i in range(6)]}
+    r = render(long, style)
+    _ok_at(r, 1.6)
+    assert "sc-return" in r["svg"] and any("one row" in n and "size.scale" in n for n in r["notes"])
+    sizes = {float(z) for z in re.findall(r'font-size="([\d.]+)"', render(_scaled(spec, preset, 1.6), style)["svg"])}
+    from benchanalyst.schematics import styles
+    assert min(sizes) >= styles.get(style).small_size * .7
+
+
+@pytest.mark.parametrize("style", ["cell", "nature", "science"])
+def test_event_sides_icon_sizes_devices_and_fitted_phase_labels(style):
+    stages = ["zygote", "morula", "late_blastocyst", "egg_cylinder", "gastrula"]
+    spec = {"kind": "experiment", "timeline": {"unit": "day", "phases": [
+        {"t": 0, "t_end": 1, "label": "Medium A+inhibitor"},
+        {"t": 1, "t_end": 2, "label": "Wnt medium, low serum, no feeders"},
+        {"t": 2, "t_end": 4, "label": "B"}],
+        "events": [{"t": 0, "t_end": 2, "label": "Static culture", "glyph": "well_plate"},
+                   {"t": 2, "t_end": 4, "label": "Roller culture", "glyph": "incubator", "size": 1.4},
+                   {"t": 1, "t_end": 3, "label": "Wnt on", "side": "above"},
+                   {"t": 3, "t_end": 4, "label": "Wash"},
+                   {"t": 0, "label": "Seed", "side": "above"},
+                   {"t": 5, "label": "Fix", "side": "below"}]
+        + [{"t": i, "label": f"E{i + 3}.5", "glyph": g, "side": "below", "size": 1 + .5 * i}
+           for i, g in enumerate(stages)]}}
+    s, notes = P.normalize(dict(spec))
+    ev = {e["label"]: e for e in s["timeline"]["events"]}
+    assert ev["E7.5"]["size"] == 3.0 and "size" not in ev["E3.5"] and ev["E4.5"]["side"] == "below" and not notes
+    for scale in (.8, 1.0, 1.3, 1.6):
+        r = render(_scaled(spec, "double", scale), style)
+        _ok_at(r, scale)
+        b, axis = r["boxes"], r["boxes"]["timeline-axis"]
+        ay = axis["y"] + axis["h"] / 2
+        icons = [b[ev[f"E{i + 3}.5"]["id"]] for i in range(5)]
+        assert all(i_["y"] > ay for i_ in icons) and b[ev["Fix"]["id"]]["y"] > ay             # asked below: under
+        assert b[ev["Seed"]["id"]]["y"] < ay
+        assert [round(i_["h"], 1) for i_ in icons] == sorted(round(i_["h"], 1) for i_ in icons)   # they grow
+        assert icons[-1]["h"] > 1.5 * icons[0]["h"]
+        assert all(p["x"] + p["w"] <= q["x"] + .5 for p, q in zip(icons, icons[1:]))          # and do not touch
+        for name in ("Static culture", "Roller culture", "Wnt on"):                           # periods over the axis
+            assert b[ev[name]["id"]]["y"] + b[ev[name]["id"]]["h"] <= ay + .5, name
+        assert b[ev["Wash"]["id"]]["y"] > ay                                                  # a plain period: under
+        assert r["svg"].count("sc-device") == 2 and 'data-glyph="incubator"' in r["svg"]
+        # the phase labels: whole, inside the chevron or set over or under it
+        where = dict(re.findall(r'data-label="([^"]*)" data-label-at="(\w+)"', r["svg"]))
+        assert where["B"] == "in" and (scale < 1.3 or where["Wnt medium, low serum, no feeders"] != "in")
+        names = re.findall(r'<text[^>]*id="lbl-(?:medium|wnt-medium)[^"]*"[^>]*>([^<]*)<', r["svg"])
+        assert sorted(names) == ["Medium A+inhibitor", "Wnt medium, low serum, no feeders"]     # never cut
+    assert '"size"? 0.5-3' in P.guide("experiment")
+
+
+def test_title_heading_sits_beside_the_letter_and_parts_take_letters():
+    wf = {"kind": "experiment", "title": "Two-choice assay", "show_title": True, "letter": "A",
+          "steps": [{"label": "Load", "glyph": "tube"}, {"label": "Image", "glyph": "microscope"}]}
+    for style in ("cell", "nature", "science"):
+        for scale in (.8, 1.0, 1.3, 1.6):
+            r = render(_scaled(wf, "single", scale), style)
+            _ok_at(r, scale)
+            t = re.search(r'<text[^>]*id="title-text"[^>]*>', r["svg"]).group(0)
+            L = re.search(r'<text[^>]*id="panel-letter-text"[^>]*>', r["svg"]).group(0)
+            tx, ty, lx, ly = (float(re.search(rf' {a}="([\d.]+)"', s_).group(1)) for s_ in (t, L) for a in "xy")
+            lb = r["boxes"]["panel-letter"]
+            assert ty == ly and tx > lb["x"] + lb["w"]                       # one line: the letter, then the title
+            assert float(re.search(r'font-size="([\d.]+)"', t).group(1)) <= float(
+                re.search(r'font-size="([\d.]+)"', L).group(1))
+            assert ("font-weight" in t) == (style != "nature")
+            assert min(b["y"] for i, b in r["boxes"].items() if i != "panel-letter") >= lb["y"] + lb["h"] - .5
+        plain = render(dict(wf, letter=""), style)
+        _ok(plain)
+        assert 'id="title-text"' in plain["svg"]
+    # a second letter: the timeline of a figure whose first part is a workflow, a subject, or another timeline
+    tl = {"unit": "day", "letter": "b", "events": [{"t": 0, "label": "Dose"}, {"t": 7, "label": "Harvest"}]}
+    for extra in ({"steps": wf["steps"], "workflow_at": "left"}, {"steps": wf["steps"], "workflow_at": "above"},
+                  {"subjects": {"label": "Receptor", "parts": ["Binder", {"label": "TM", "membrane": True}]}}):
+        for scale in (.8, 1.0, 1.3, 1.6):
+            r = render(_scaled(dict(kind="experiment", letter="a", timeline=tl, **extra), "double", scale), "nature")
+            _ok_at(r, scale)
+            a, b2 = r["boxes"]["panel-letter"], r["boxes"]["timeline-letter"]
+            assert r["spec"]["timeline"]["letter"] == "b" and b2["label"] == "b"
+            if extra.get("workflow_at") == "above":
+                assert b2["y"] > a["y"] + a["h"] and b2["x"] == a["x"]          # under the workflow, at the left
+            else:
+                assert abs(b2["y"] - a["y"]) < .5 and b2["x"] > a["x"] + 20     # the same line, further right
+            others = [v for i, v in r["boxes"].items() if i not in ("timeline-letter", "panel-letter")]
+            assert not any(v["x"] < b2["x"] + b2["w"] and b2["x"] < v["x"] + v["w"] and v["y"] < b2["y"] + b2["h"] - 1
+                           and b2["y"] < v["y"] + v["h"] for v in others if v["kind"] != "axis")
+    two = {"kind": "experiment", "letter": "a", "timelines": [dict(tl, letter="", title="Study 1"),
+                                                             dict(tl, title="Study 2")]}
+    r = render(two, "science")
+    _ok(r)
+    assert r["boxes"]["study-2-letter"]["y"] > r["boxes"]["study-1-title"]["y"] + 10
+    assert '"letter": "b"' in P.guide("experiment") and '"show_title"' in P.guide("experiment")
+
+
+def test_brackets_nest_keep_to_their_steps_and_headings_use_free_width():
+    spec = {"kind": "experiment", "size": "single", "steps": [
+        {"id": "a", "label": "Lyse", "glyph": "tube"}, {"id": "b", "label": "Bind", "glyph": "culture_tube"},
+        {"id": "c", "label": "Wash", "glyph": "culture_tube"}, {"id": "d", "label": "Run", "glyph": "gel"}],
+        "brackets": [{"steps": ["a", "b", "c"], "label": "% recovered"}, {"steps": ["b", "c"], "label": "% bound"},
+                     {"steps": ["d"], "label": "Readout"}]}
+    for style in ("cell", "nature", "science"):
+        for scale in (.8, 1.0, 1.3, 1.6):
+            r = render(dict(spec, size={"preset": "single", "scale": scale}), style)
+            _ok_at(r, scale)
+            b = r["boxes"]
+            outer, inner, lone = b["bracket1"], b["bracket2"], b["bracket3"]
+            assert inner["y"] + inner["h"] <= outer["y"] + 1.5                  # the inner one nearer the steps
+            assert outer["x"] <= inner["x"] and inner["x"] + inner["w"] <= outer["x"] + outer["w"] + .5
+            assert abs(lone["y"] - inner["y"]) < 1                              # nothing under it: next to its step
+            assert abs(inner["x"] - b["b"]["x"]) < 1 and abs(inner["x"] + inner["w"] - b["c"]["x"] - b["c"]["w"]) < 1
+            assert r["h_pt"] >= outer["y"] + outer["h"]
+    wf = {"kind": "experiment", "headings": "plain", "size": "double", "steps": [
+        {"label": "", "glyph": "erlenmeyer"}, {"label": "Affinity beads", "glyph": "culture_tube"},
+        {"label": "Anion exchange or heparin beads", "glyph": "culture_tube"},
+        {"label": "", "glyph": "column", "detail": "size-exclusion chromatography"},
+        {"label": "Gel", "glyph": "gel"}], "brackets": [{"steps": ["affinity-beads", "anion-exchange-or-heparin-beads"],
+                                                         "label": "Two steps"}]}
+    for style in ("nature", "science"):
+        r = render(wf, style)
+        _ok(r)
+        b = r["boxes"]
+        runs = [float(x1) - float(x0) for x0, x1 in re.findall(
+            r'class="sc-el sc-flow" data-kind="flow"><path d="M([\d.]+),[\d.]+ L([\d.]+),', r["svg"])]
+        assert len(runs) == 4 and max(runs) - min(runs) < .1                    # even, whatever a step says
+        ends = [float(x) for x in re.findall(
+            r'class="sc-el sc-flow" data-kind="flow"><path d="M[\d.]+,[\d.]+ L([\d.]+),', r["svg"])]
+        col, gel = (b[r["spec"]["steps"][i]["id"]] for i in (3, 4))
+        assert col["x"] - ends[2] < gel["w"] / 2 and gel["x"] - ends[3] < 8     # no gap opens before the column
+        long = re.search(r'<text[^>]*id="lbl-anion-exchange-or-heparin-beads".*?</text>', r["svg"], re.S).group(0)
+        assert long.count("<tspan") <= 2 and "-<" not in long                   # uses the room beside it, no hyphen
+        br = b["bracket1"]
+        last = b["anion-exchange-or-heparin-beads"]
+        assert br["x"] + br["w"] <= last["x"] + last["w"] + .5                  # ends at the last step it names
+
+
+def test_line_icons_hold_the_line_manner_in_every_glyph():
+    from benchanalyst.schematics import glyphs as G
+    names = [n for n in G.GLYPHS if n not in ("up", "down")]
+    for style in ("cell", "science"):
+        for i in range(0, len(names), 12):
+            spec = {"kind": "experiment", "icons": "line", "size": "double",
+                    "steps": [{"label": n, "glyph": n} for n in names[i:i + 12]]}
+            r = render(spec, style)
+            assert not r["problems"]
+            for g in re.findall(r'<g class="sc-el sc-glyph-.*?</g>', r["svg"], re.S):
+                for attr, v in re.findall(r'\b(fill|stroke)="(#[0-9A-Fa-f]{6}|url[^"]*)"', g):
+                    assert v.startswith("#"), (attr, v)
+                    rgb = [int(v[j:j + 2], 16) for j in (1, 3, 5)]
+                    assert max(rgb) - min(rgb) <= 24, (attr, v, g[:80])           # ink, white or a grey: no colour
