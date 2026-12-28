@@ -404,3 +404,36 @@ def test_poses_reach_abstract_items_and_concept_stages_and_a_contact_carries_its
         {"id": "b", "title": "At the fork", "glyph": "te_fork"},
         {"id": "c", "title": "Cut out", "glyph": "te_excised"}]})
     assert len(cy["svg"]) > len(plain["svg"]) and ">TTGAT<" not in plain["svg"]
+
+
+def test_an_item_takes_a_size_a_grid_can_be_unframed_and_words_stay_whole():
+    from benchanalyst.schematics.render import render
+    from benchanalyst.schematics import svg as S
+
+    def spec(size):
+        big = {"id": "big", "glyph": "mouse_lung", "label": "Healthy lung"}
+        if size:
+            big["size"] = size
+        return {"kind": "abstract", "style": "cell", "arrangement": "compare", "legend": False,
+                "panels": [{"title": "Control", "items": [big, {"id": "mac", "glyph": "macrophage",
+                                                               "label": "Resting"}]}]}
+    one, two = render(spec(None)), render(spec(2.2))
+    assert not two["problems"], two["problems"]
+    assert two["boxes"]["big"]["w"] > one["boxes"]["big"]["w"] * 1.4          # the sized item is the larger drawing
+    assert two["boxes"]["big"]["w"] > two["boxes"]["mac"]["w"] * 1.4
+
+    def grid(ps):
+        return render({"kind": "abstract", "style": "science", "arrangement": "grid", "legend": False,
+                       "panel_style": ps,
+                       "panels": [{"title": "Wild type", "items": [{"glyph": "zebrafish", "label": "Fin regrows"}]},
+                                  {"title": "Mutant", "items": [{"glyph": "zebrafish", "label": "Fin does not"}]}]})
+    framed, bare = grid("outline"), grid("none")
+    assert not bare["problems"], bare["problems"]
+    assert bare["svg"].count("<rect") < framed["svg"].count("<rect")           # no card around each panel
+    assert ">Wild type<" in bare["svg"]
+
+    # an ordinary word a little wider than its line is kept whole (the block is shrunk instead);
+    # only a word far wider than the line is cut
+    w = S.measure("chromatography", 8)
+    assert S._pieces("chromatography", w * .85, 8, False) == ["chromatography"]
+    assert len(S._pieces("chromatography", w * .5, 8, False)) > 1

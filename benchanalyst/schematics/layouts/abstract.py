@@ -67,8 +67,9 @@ class _K:
             self.head, self.lab, self.sub = st.font_size * 1.08 * kt, st.font_size * kt, st.small_size * kt
             self.big = st.title_size * 1.1 * kt
             self.line = st.line * 1.15 * kt
-            if st.card == "plain":                    # Nature sets a figure's second lines at the label size
-                self.sub = self.lab * .96
+            if st.card == "plain":                    # Nature sets a figure's second lines at the label size,
+                self.sub = self.lab * .96             # and its heading barely larger
+                self.big = self.lab * 1.12
         self.r = max(st.radius, 4) * k
 
 
@@ -293,7 +294,15 @@ class _Abstract:
             if max(len(w_) for w_ in wr) <= 2 and sum(ws) <= room:
                 best = (size, aw, mw, wr, ws)
                 break
-        if best is None:
+        if best is None:                 # still too wide: three lines a term, then smaller type, never off the page
+            wr = [wrap(t["text"], max([sh, size * 3] + [measure(w_, size, True) for w_ in t["text"].split()]),
+                       size, True) for t, sh in zip(terms, share)]          # (no word of a term is cut)
+            ws = [max(measure(ln, size, True) for ln in w_) for w_ in wr]
+            over = (sum(ws) + sum(mw) + aw * (n - 1)) / max(avail, 1)
+            if over > 1:
+                size, aw = size / over, aw / over
+                mw = [m_ / over for m_ in mw]
+                ws = [w_ / over for w_ in ws]
             best = (size, aw, mw, wr, ws)
         size, aw, mw, lines, ws = best
         nl = max(len(l_) for l_ in lines)
@@ -427,9 +436,10 @@ class _Abstract:
             col = self.pcol(p)
             self.rects[p["id"]] = (x, y0, cw, y1 - y0)
             body = ""
-            if heads[c] and st.card != "tint" and not line:
+            bare = self.spec.get("panel_style") == "plain"      # nothing round anything: headings as plain words
+            if heads[c] and (st.card != "tint" or bare) and not line:
                 # Nature and Science: a light grey bar (or no bar) with the heading in black
-                if st.card == "outline":
+                if st.card == "outline" and not bare:
                     body += (f'<rect x="{f(x)}" y="{f(y0)}" width="{f(cw)}" height="{f(hh)}" '
                              f'fill="{S.mix(st.rule, st.bg, .35)}"/>')
                 body += doc.text(x + cw / 2, y0 + hh / 2, "\n".join(heads[c]), size=K.head, color=st.ink,
@@ -446,13 +456,14 @@ class _Abstract:
             doc.box(p["id"], x, y0, cw, y1 - y0, kind="panel", label=p["title"])
         y = ytop
         rule = st.rule if not line else st.muted
+        wash_t = .7 if st.card == "tint" else .8     # (on a tinted ground a wash must be deeper to show)
         for r in range(nr):
             h = hs[r]
             rc = (self.spec.get("grid_row_colors") or [])[r:r + 1]
             if rc and rc[0] and not line:
                 out.append(f'<rect class="sc-row-wash" x="{f(x0)}" y="{f(y)}" width="{f(x1 - x0)}" height="{f(h)}" '
-                           f'fill="{S.mix(S.resolve_color(rc[0], st, "highlight"), st.bg, .82)}"/>')
-            if r:
+                           f'fill="{S.mix(S.resolve_color(rc[0], st, "highlight"), st.bg, wash_t)}"/>')
+            if r and self.spec.get("panel_style") != "plain":
                 out.append(f'<path d="M{f(x0)},{f(y)} L{f(x1)},{f(y)}" {doc.line_paint(rule, K.line * .6)}/>')
             if names[r]:
                 lines = wrap(self.ctx.label(f"row-{r + 1}", names[r]), rw - K.pad, K.lab, True)
@@ -755,10 +766,20 @@ class _Abstract:
             ag = (20 * K.k) if (chain or linked) else 4 * K.k          # room for an arrow between items
             slot = (w - ag * (n - 1)) / n
             # a scene beside single drawings is the panel's subject: it takes the larger share of the row
-            wide = (not slots and not p.get("_slots") and any(it.get("scene") for it in its)
-                    and not all(it.get("scene") for it in its))
-            wts = [(2.2 if it.get("scene") else 1) if wide else 1 for it in its]
+            wide = (not slots and not p.get("_slots") and (any(it.get("size") for it in its) or (
+                any(it.get("scene") for it in its) and not all(it.get("scene") for it in its))))
+            wts = [(2.2 if it.get("scene") else 1) * (it.get("size") or 1) if wide else 1 for it in its]
             unit = (w - ag * (n - 1)) / (sum(wts) if wide else n)
+            # a label beside a neighbour that has none (an arrow, a bare mark) may run over that neighbour's slot
+            order = sorted(its, key=lambda q: at[q["id"]])
+            for i, it in enumerate(order):
+                it.pop("_lw", None)
+                if wide or not (it["label"] or it["sub"]):
+                    continue
+                bare = [j for j in (i - 1, i + 1) if 0 <= j < len(order)
+                        and not (order[j]["label"] or order[j]["sub"]) and abs(at[order[j]["id"]] - at[it["id"]]) == 1]
+                if len(bare) == 2 or (bare and (i == 0 or i == len(order) - 1)):
+                    it["_lw"] = slot + (slot + ag) * (.9 if len(bare) == 2 else 0)
             lab_h = max(self._label_h(it, unit * wt) for it, wt in zip(its, wts))
             room = max(10 * K.k, h - lab_h)
             self.glyph_max = cap(slot, room)
@@ -810,12 +831,15 @@ class _Abstract:
             return (max(measure(l_, self.K.lab) for l_ in lines) + 2 * self.K.pad,
                     len(lines) * self.K.lab * 1.2 + self.K.pad * 1.3)
         cap = .55 if g.name in SMALL else 1.0
-        s = min(box_w / g.w, box_h / g.h, self.glyph_max / math.sqrt(g.w * g.h)) * cap * self.ctx.scale(it["id"])
+        big = it.get("size") or 1        # the panel's subject, drawn larger than the rest ("size": 2)
+        s = min(box_w / g.w, box_h / g.h, self.glyph_max * big / math.sqrt(g.w * g.h)) * cap \
+            * self.ctx.scale(it["id"])
         return g.w * s, g.h * s
 
     def _label_h(self, it, w):
         K = self.K
         h = 0
+        w = it.get("_lw") or w
         if it["label"]:
             h += len(wrap(it["label"], w - 2, K.lab)) * K.lab * 1.2 + 2 * K.k
         if it["sub"]:
@@ -861,11 +885,12 @@ class _Abstract:
         doc = self.doc
         # where zoom lines fan out under a row of labels, the labels keep clear of them
         halo = self.st.bg if (self.spec.get("arrangement") == "zoom" and self.st.card != "tint") else None
+        w = it.get("_lw") or w
         if it["label"]:
             lab = self.ctx.label(it["id"], it["label"])
             lines = wrap(lab, w - 2, K.lab)
             doc.add("items", doc.text(cx, ty, "\n".join(lines), size=K.lab, baseline="top", eid=f"lbl-{it['id']}",
-                                      weight="bold" if it.get("bold") else None, halo=halo))
+                                      weight="bold" if it.get("bold") else None, halo=halo, max_w=w - 2))
             ty += len(lines) * K.lab * 1.2 + 2 * K.k
         if it["sub"]:
             lines = wrap(it["sub"], w - 2, K.sub)

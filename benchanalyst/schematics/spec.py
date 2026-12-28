@@ -1575,6 +1575,11 @@ class _Norm:
                     "color": it.get("color"), "bold": bool(it.get("bold")), "legend": it.get("legend")})
                 if _pose(it):
                     items[-1]["pose"] = _pose(it)
+                big = _num(it.get("size"), 0) if not isinstance(it.get("size"), dict) else 0
+                words = {"large": 1.6, "big": 1.6, "hero": 2.0, "small": .7}
+                big = big or words.get(str(it.get("size") or "").lower(), 0)
+                if big and abs(big - 1) > .01:
+                    items[-1]["size"] = max(.5, min(3.0, float(big)))
                 asm = it.get("assembly") or it.get("subunits") or (it.get("parts") if isinstance(
                     it.get("parts"), list) and all(isinstance(q, str) for q in it["parts"]) else None)
                 if isinstance(asm, list) and len(asm) >= 2:
@@ -1951,8 +1956,9 @@ MARK_ALIASES = {"increase": "up", "increased": "up", "higher": "up", "more": "up
                 "much higher": "up2", "double up": "up2", "\u2193\u2193": "down2", "strongly decreased": "down2",
                 "much lower": "down2", "double down": "down2"}
 PANEL_STYLES = {"tint": "tint", "tinted": "tint", "rules": "rules", "dashed": "rules", "separators": "rules",
-                "plain": "rules", "lines": "rules", "cards": "cards", "grey": "cards", "gray": "cards",
-                "outline": "outline", "boxes": "outline", "border": "outline"}
+                "lines": "rules", "cards": "cards", "grey": "cards", "gray": "cards",
+                "outline": "outline", "boxes": "outline", "border": "outline", "plain": "plain", "none": "plain",
+                "unframed": "plain", "open": "plain", "free": "plain", "bare": "plain"}
 PLOTS = {"bars": "bars", "bar": "bars", "bar chart": "bars", "line": "line", "lines": "line", "curve": "line",
          "dots": "dots", "dot": "dots", "points": "dots"}
 
@@ -2523,7 +2529,8 @@ by data as "hypothesis": true (drawn dashed with a question mark).
 Common fields: "kind", "title", "style" (one of: """ + ", ".join(S.STYLES) + """), "size": {"preset": one of """
                  + ", ".join(SIZES) + """, "scale"? 1.2-1.6 (type and elements that much larger on the same page: for a
 figure with few elements, which the journals draw large)}; "letter"? "a" (the panel letter, bold at the top left).
-An element (a model entity, an abstract item, a concept stage) takes "pose"? {...}: how it is drawn this time.
+A model entity or an abstract item takes "size"? 1.5-2.5 (the figure's subject, drawn that much larger). An
+element (a model entity, an abstract item, a concept stage) takes "pose"? {...}: how it is drawn this time.
 morula, early_blastocyst: {"inner": colour}; late_blastocyst: {"epi": colour, "pre": colour}; te_duplex: {"site":
 "TTGAT"}; te_fork: {"lower_copy": true, "cuts": true, "site"}; te_excised: {"lower_copy": true}; gpcr: see model."""]
     if "experiment" in kinds:
@@ -2625,10 +2632,9 @@ types. A membrane protein's side reactions are written on it, not as entities: "
 "ATP"}] (a small curved arrow on its inner face) and "pumps": {"label": "H^{+}", "direction": "out"|"in"} (a
 short arrow through the membrane, the ion outside). Entity "marks": [{"at": "start"|"end"|"top", "text": "+"}]
 (a small sign at an end of a filament). What binds a membrane protein from inside is drawn docked under it.
-Entity "size": 1.6 draws it that much larger (the thing the figure is about). Entity "pose" on a gpcr: {"loop":
-"wide"|"close"|"left" (its long inner loop swung out, folded close, swung left), "loop_color", "probes": true (a
-labelled site on the core and one at the loop's tip), "ghosts": true (the other poses faint behind), "ligand":
-true or a colour (lodged in the pocket)}; a state may change "pose".
+"pose" on a gpcr: {"loop": "wide"|"close"|"left" (its long inner loop swung out, folded close, swung left),
+"loop_color", "probes": true (a labelled site on the core and one at the loop's tip), "ghosts": true (the other
+poses faint behind), "ligand": true or a colour (in the pocket)}; a state may change "pose".
 "cycles"? [{members: [entity ids in order], label? (the name in the middle, e.g. "Clock"), clockwise? false}]: the
 members sit on a ring joined by curved arrows; other relations reach them from outside (any layout).
 layout "closed": compartments [{type: "cell", label?, envelope? "double" (two lines, a bacterium) | "none" (with
@@ -2687,7 +2693,8 @@ zoom (a context on top, its enlarged detail below) | timeline |
 hub (one subject, what was measured around it) | grid (a table: the panels are its columns, "rows": [row names],
 item i of a column sits in row i; an item may be null (empty), {"text": "+++"} / {"mark": "up"} (a score with
 no drawing) or {"meter": low|medium|high|0-1, "scale"? ["Low", "High"]} (a slider on a scale); a row may be
-{label, color} for a soft wash behind it); left out, it is chosen from the content.
+{label, color} for a soft wash behind it); left out, it is chosen from the content. "panel_style"?
+tint|outline|cards|rules|none (none: nothing drawn round the panels or the grid: objects set free on the page).
 "links"? [{from, to, label?, blocked?, hypothesis?}] between two items (thin arrows) or two panels (block arrows);
 "compare"? [{label (the measure), values: [left, right], colors? [left, right]}]: each value up|down|x|check,
 text such as "+++", or a number (numbers are drawn as bars to one scale);

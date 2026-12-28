@@ -145,7 +145,9 @@ def _pieces(word, max_w, size, bold):
     for p in out:
         # a piece still too long: a long ordinary word takes a hyphen (organo-genesis); a name, a symbol or a
         # number (mTORC1, OXPHOS, IS605) is never cut, and runs past the line instead
-        while measure(p, size, bold) > max_w and len(p) >= 10 and re.fullmatch(r"[A-Za-z]?[a-z]+[.,;:)]?", p):
+        # (figure labels are not hyphenated in the journals: a word up to a third too long stays whole, and the
+        # text that holds it is set a little smaller; only a word that could never fit is cut)
+        while measure(p, size, bold) > max_w * 1.35 and len(p) >= 10 and re.fullmatch(r"[A-Za-z]?[a-z]+[.,;:)]?", p):
             fits = [i for i in range(4, len(p) - 3) if measure(p[:i] + "-", size, bold) <= max_w]
             if not fits:
                 break
@@ -316,6 +318,10 @@ class Doc:
         st = self.style
         size = size or st.font_size
         lines = wrap(s, max_w, size, weight == "bold") if max_w else str(s).split("\n")
+        if max_w and lines:             # a word a little too long for the line: the block set smaller, not cut
+            widest = max(measure(ln, size, weight == "bold") for ln in lines)
+            if widest > max_w + .5:
+                size *= max(.72, max_w / widest)
         n = len(lines)
         step = size * lh
         if baseline == "middle":
