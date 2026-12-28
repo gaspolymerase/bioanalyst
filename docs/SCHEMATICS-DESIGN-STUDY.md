@@ -315,11 +315,12 @@ gap lists are the result that was used.
 
 What each round changed, from its gap list:
 
-- **After round 1**: journal type sizes and line weights, cards by style (tinted, outlined, none), scenes,
-  state series, lane timelines, sequence maps at one column.
+- **After round 1**: how each style holds things (tinted cards, outlined boxes, nothing), sub- and
+  superscripts, scenes and grids in an abstract, a closed cell and a state series in a model, cycles, branching
+  workflows and lane timelines, flat touching domains with numbered sites and zooms in a sequence map.
 - **After round 2**: `size.scale` and panel letters, call-outs to named parts, members named and shaded one by
   one, meters, assemblies, a workflow that feeds a timeline, side reactions on a transporter, a relation that
-  ends on a relation.
+  ends on a relation, sequence maps at one column.
 - **After round 3**: no hyphenation, poses, placed scene members, an item `size`, unframed panels, a shared map
   under the panels, enlarging that never re-arranges a figure.
 
