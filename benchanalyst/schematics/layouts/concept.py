@@ -98,6 +98,10 @@ def layout(doc, spec, W):
         h = head_h if s["title"] else 0
         if s["glyphs"]:
             h += ib + 8
+        if s.get("pictogram"):
+            h += _picto_fit(s["pictogram"], cw - 2 * pad, ib, st)[4] + 4
+        if s.get("stat"):
+            h += _stat_h(s["stat"], st)
         if s["caption"]:
             h += len(wrap(s["caption"], cw - 2 * pad, st.small_size)) * st.small_size * 1.25 + 4
         for it in s["items"]:
@@ -185,7 +189,8 @@ def layout(doc, spec, W):
 
     def mid_y(i):
         p = pos[i]
-        return p["y"] + min(p["h"] / 2, head_h + (ib / 2 + 4 if sid[i]["glyphs"] else 0) + 2)
+        drawn = sid[i]["glyphs"] or sid[i].get("pictogram") or sid[i].get("stat")
+        return p["y"] + min(p["h"] / 2, head_h + (ib / 2 + 4 if drawn else 0) + 2)
 
     def paint(l_):
         line, head, _ = RELATIONS.get(l_["type"], ("solid", "arrow", ""))
@@ -385,6 +390,48 @@ def _card(ctx, s, p, rank, head_h, ib, pad):
             out.append(G.draw(doc, g, gx + gw / 2, cy + ib / 2, gw, gh, color=gc, cls="sc-glyph", proposed=hyp))
             gx += gw + 6
         cy += ib + 4
+    if s.get("pictogram"):
+        pic = s["pictogram"]
+        gg = G.find(pic["glyph"]) or G.GLYPHS["human"]
+        ph, pw, per, rows, tot = _picto_fit(pic, w - 2 * pad, ib, st)
+        base = S.resolve_color(pic.get("color"), st, "neutral") if pic.get("color") else (
+            st.ink if line else S.mix(st.color("neutral"), st.bg, .25))
+        cols_ = []
+        for q in pic["parts"]:
+            cols_ += [S.resolve_color(q.get("color"), st, "accent")] * q["n"]
+        cols_ += [base] * (pic["count"] - len(cols_))
+        cy += 3
+        for i_, c_ in enumerate(cols_[:pic["count"]]):
+            r_, k_ = divmod(i_, per)
+            n_row = min(per, pic["count"] - r_ * per)
+            px = x + w / 2 - n_row * pw * 1.12 / 2 + (k_ + .5) * pw * 1.12
+            out.append(G.draw(doc, gg.name, px, cy + r_ * ph * 1.1 + ph / 2, pw, ph, color=c_, cls="sc-glyph",
+                              eid=f"{s['id']}-fig{i_ + 1}"))
+        cy += rows * ph * 1.1 + 2
+        keys = [(q["label"], S.resolve_color(q.get("color"), st, "accent")) for q in pic["parts"] if q["label"]]
+        if pic.get("rest"):
+            keys.append((pic["rest"], base))
+        for lab, c_ in keys:
+            tw = measure(lab, st.small_size) + st.small_size * 1.1
+            out.append(f'<circle cx="{f(x + w / 2 - tw / 2 + st.small_size * .35)}" '
+                       f'cy="{f(cy + st.small_size * .62)}" r="{f(st.small_size * .34)}" fill="{c_}"/>')
+            out.append(doc.text(x + w / 2 - tw / 2 + st.small_size * 1.1, cy, lab, size=st.small_size, color=st.ink,
+                                baseline="top", anchor="start"))
+            cy += st.small_size * 1.25
+        cy += 2
+    if s.get("stat"):
+        sv = s["stat"]
+        size = _stat_size(sv, st, w - 2 * pad)
+        sc_ = S.resolve_color(sv.get("color"), st, "accent") if sv.get("color") else (
+            st.ink if (line or st.card != "tint") else S.darker(col, .25))
+        out.append(doc.text(x + w / 2, cy + 2, sv["value"], size=size, weight="bold", color=sc_, baseline="top",
+                            eid=f"{s['id']}-stat"))
+        cy += size * 1.12 + 2
+        if sv.get("note"):
+            out.append(doc.text(x + w / 2, cy, sv["note"], size=st.small_size, color=st.muted, baseline="top",
+                                eid=f"{s['id']}-stat-note"))
+            cy += st.small_size * 1.3
+        cy += 2
     if s["caption"]:
         lines = wrap(s["caption"], w - 2 * pad, st.small_size)
         out.append(doc.text(x + w / 2, cy + 2, "\n".join(lines), size=st.small_size, color=st.ink, baseline="top",
@@ -400,6 +447,34 @@ def _card(ctx, s, p, rank, head_h, ib, pad):
     doc.add("stages", f'<g id="{esc(s["id"])}" class="sc-el sc-stage" data-kind="stage" data-label="{esc(title)}">'
                       f'{"".join(out)}</g>')
     doc.box(s["id"], x, y, w, h, kind="stage", label=title)
+
+
+def _picto_fit(pic, w, ib, st):
+    """A block of count small figures in the width w: (figure height, width, per row, rows, total height with its
+    key): as large as fits in at most three rows."""
+    gg = G.find(pic["glyph"]) or G.GLYPHS["human"]
+    n = pic["count"]
+    ph = ib * .62
+    while True:
+        pw = ph * gg.w / gg.h
+        per = max(1, int(w / (pw * 1.12)))
+        rows = -(-n // per)
+        if rows <= 3 or ph <= ib * .26:
+            break
+        ph *= .9
+    if rows > 1:                           # full rows where that is possible: 5 + 5, not 7 + 3
+        per = -(-n // rows)
+    keys = len([q for q in pic["parts"] if q["label"]]) + (1 if pic.get("rest") else 0)
+    return ph, pw, per, rows, rows * ph * 1.1 + 5 + keys * st.small_size * 1.25 + 2
+
+
+def _stat_size(sv, st, w):
+    size = st.title_size * 2.1
+    return min(size, size * w / max(1.0, measure(sv["value"], size, True)))
+
+
+def _stat_h(sv, st):
+    return st.title_size * 2.1 * 1.12 + 6 + (st.small_size * 1.3 if sv.get("note") else 0)
 
 
 # ------------------------------------------------------------------ a cycle

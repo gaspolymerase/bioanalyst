@@ -603,12 +603,45 @@ class _Norm:
             for k_ in (st_.get("id"), title):
                 if k_:
                     alias[str(k_)] = alias[str(k_).lower()] = new_id
+            # a count of things, some of them coloured by kind (10 people, 3 of them infected), drawn as a block
+            # of small pictograms; and a statistic set large ("86%"), which is then what the stage is about
+            pic = st_.get("pictogram") or st_.get("people") or st_.get("counts")
+            if pic is None and st_.get("count"):
+                pic = {"glyph": gl[0] if gl else "human", "count": st_.get("count"),
+                       "parts": [{"n": st_.get("highlight"), "color": st_.get("highlight_color")}]
+                       if st_.get("highlight") else []}
+                gl = gl[1:]
+            if isinstance(pic, (int, float)):
+                pic = {"count": pic}
+            if isinstance(pic, dict):
+                n_ = max(1, min(60, int(_num(pic.get("count") or pic.get("n") or pic.get("total"), 10) or 10)))
+                parts = []
+                for q in _list(pic.get("parts") or pic.get("groups") or pic.get("highlight"))[:5]:
+                    q = {"n": q} if isinstance(q, (int, float)) else q if isinstance(q, dict) else {}
+                    qn = int(_num(q.get("n") or q.get("count"), 0) or 0)
+                    if qn > 0:
+                        parts.append({"n": qn, "color": q.get("color"), "label": str(q.get("label") or "")})
+                pic = {"glyph": _glyph(pic.get("glyph") or pic.get("icon") or "human", notes,
+                                       f"stages[{i}].pictogram", "human"),
+                       "count": max(n_, sum(q["n"] for q in parts)), "parts": parts, "color": pic.get("color"),
+                       "rest": str(pic.get("rest") or pic.get("label") or "")}
+            else:
+                pic = None
+            stat = st_.get("stat") or st_.get("statistic") or st_.get("number") or st_.get("value")
+            if isinstance(stat, dict):
+                stat = {"value": str(stat.get("value") or stat.get("text") or ""),
+                        "note": str(stat.get("note") or stat.get("range") or stat.get("ci") or ""),
+                        "color": stat.get("color")}
+            elif stat not in (None, ""):
+                stat = {"value": str(stat), "note": str(st_.get("stat_note") or st_.get("range") or ""),
+                        "color": st_.get("stat_color")}
             out["stages"].append({
                 "id": new_id, "title": title,
                 "glyphs": [_glyph(g, notes, f"stages[{i}].glyph") for g in gl[:3] if g],
                 "caption": str(st_.get("caption") or st_.get("text") or st_.get("detail") or ""),
                 "items": [str(x) for x in items[:6]], "color": st_.get("color"),
-                "hypothesis": bool(st_.get("hypothesis") or st_.get("proposed"))})
+                "hypothesis": bool(st_.get("hypothesis") or st_.get("proposed")),
+                "pictogram": pic, "stat": stat if stat and stat.get("value") else None})
         known = {s_["id"] for s_ in out["stages"]}
 
         def find(x):
@@ -716,6 +749,10 @@ class _Norm:
                     "highlight_style": it.get("highlight_style"), "highlight_color": it.get("highlight_color"),
                     "mark": mark, "mark_color": it.get("mark_color"), "step": it.get("step"),
                     "color": it.get("color"), "bold": bool(it.get("bold")), "legend": it.get("legend")})
+                if it.get("scene") or it.get("contents"):
+                    items[-1]["scene"] = _scene(it, notes, f"panels[{i}].items[{j}]")
+                    if not (it.get("glyph") or it.get("icon")):
+                        items[-1]["glyph"] = "round_cell"
                 score = it.get("text") if it.get("text") is not None else it.get("score", it.get("value"))
                 if not (it.get("glyph") or it.get("icon") or it.get("type")) and (score is not None or
                                                                                 (mark and not lbl)):
@@ -1055,6 +1092,59 @@ def _abstract_item(it):
     return {"label": t}
 
 
+SCENE_FRAMES = {"vessel": "vessel", "blood vessel": "vessel", "blood": "vessel", "capillary": "vessel",
+                "tissue": "tissue", "box": "tissue", "region": "tissue", "niche": "tissue", "medium": "tissue",
+                "dish": "dish", "well": "dish", "culture": "dish", "tube": "dish",
+                "circle": "circle", "round": "circle", "follicle": "circle", "ellipse": "circle",
+                "cell": "cell", "field": "none", "none": "none", "open": "none"}
+_ZONE = {"top": 0, "upper": 0, "left": 0, "first": 0, "a": 0, "0": 0, "1": 0,
+         "bottom": 1, "lower": 1, "right": 1, "second": 1, "b": 1, "2": 1}
+
+
+def _scene(it, notes, where):
+    """A small scene in an item's place: a frame (a vessel, a tissue, a dish, a circle, one cell, or none) with
+    kinds of cells scattered in it, a row of cells lining one side, and at most two zones."""
+    sc = it.get("scene")
+    d = sc if isinstance(sc, dict) else {}
+    frame = str((sc if isinstance(sc, str) else None) or d.get("frame") or d.get("in") or it.get("frame")
+                or "tissue").lower().strip()
+    if frame not in SCENE_FRAMES:
+        notes.append(f"{where}: scene frame '{frame}' is not one of vessel, tissue, dish, circle, cell, none; "
+                     "drawn as a tissue")
+    zones = []
+    for z in _list(d.get("zones") or it.get("zones"))[:2]:
+        z = {"label": z} if isinstance(z, str) else z if isinstance(z, dict) else {}
+        zones.append({"label": str(z.get("label") or z.get("title") or z.get("name") or ""),
+                      "color": z.get("color")})
+    znames = {z["label"].lower(): k for k, z in enumerate(zones) if z["label"]}
+    contents = []
+    for c in _list(d.get("contents") or it.get("contents") or d.get("cells") or it.get("cells"))[:8]:
+        c = _abstract_item(c)
+        if not c:
+            continue
+        lbl = str(c.get("label") or c.get("name") or "")
+        zk = str(c.get("zone") if c.get("zone") is not None else "").lower().strip()
+        g_raw = c.get("glyph") or c.get("icon")
+        contents.append({"glyph": _glyph(g_raw, notes, where, "round_cell") if g_raw else "round_cell",
+                         "count": max(1, min(40, int(_num(c.get("count") or c.get("n"), 1) or 1))),
+                         "color": c.get("color"), "label": lbl,
+                         "size": max(.4, min(2.5, _num(c.get("size"), 1) or 1)),
+                         "zone": znames.get(zk, _ZONE.get(zk, 0)) if len(zones) == 2 else 0})
+    lining = d.get("lining") or it.get("lining")
+    lining = _abstract_item(lining) if lining else None
+    if lining:
+        side = str(lining.get("side") or "bottom").lower()
+        lining = {"glyph": _glyph(lining.get("glyph") or lining.get("icon") or "epithelial_cell", notes, where,
+                                  "epithelial_cell"),
+                  "count": max(2, min(24, int(_num(lining.get("count") or lining.get("n"), 8) or 8))),
+                  "color": lining.get("color"), "label": str(lining.get("label") or ""),
+                  "side": side if side in ("bottom", "top") else "bottom"}
+    split = str(d.get("split") or it.get("split") or "horizontal").lower()
+    return {"frame": SCENE_FRAMES.get(frame, "tissue"), "contents": contents, "lining": lining,
+            "zones": zones if len(zones) == 2 else [],
+            "split": "vertical" if split.startswith(("v", "left", "side")) else "horizontal"}
+
+
 def _guess_glyph(label):
     """The element a bare label most likely names (its words, then its last word): 'Germ-free mice' -> mouse."""
     words = re.findall(r"[A-Za-z]+", str(label).lower())
@@ -1342,13 +1432,19 @@ words), glyph or glyphs [up to 3], caption (one short sentence), items? [short b
 "links" [{from, to, label? (1-3 words), hypothesis?}] (left out: a chain in stage order; one stage to several
 splits along a spine); "phases"? [{title, stages: [ids]}] (a dashed frame round consecutive stages);
 "conclusion"? (the take-home line); "arrangement": "cycle" puts the stages on a ring, read clockwise, with
-"center"? (a line of text in the middle). 3-6 stages read best.""")
+"center"? (a line of text in the middle). A stage may also carry "pictogram" {glyph (default human), count,
+parts: [{n, color, label}]} (a block of small figures, n of them in each colour: who was infected, who was
+protected) and "stat" {value: "86%", note: "95% CI 81-91"} (the number set large). 3-6 stages read best.""")
     if "abstract" in kinds:
         parts.append("""
 kind "abstract" (a graphical abstract: Cell's square first-page working model): "panels" [{id, title (1-4
 words), items: [{id, glyph, label (1-3 words), sub?, mark? up|down|x|check|block|?, count? (a row of pictograms,
 e.g. 10 people), highlight? (how many of them in colour), step? (a red numbered circle)}], arrows? "chain"|"none",
 note?, model? (a whole "model" spec: a membrane, receptors, nucleus ... drawn inside the panel)}];
+an item may instead be a small scene: {"scene": vessel|tissue|dish|circle|cell|none, label, "contents": [{glyph
+(default round_cell), count, color, label (for the legend)}] (scattered inside), "lining"? {glyph, count, color}
+(a row of cells along the bottom: an epithelium, a stroma), "zones"? [two names] with "zone" on each content
+(a circle or tissue in two halves)}: cells in a vessel, kinds of cell competing in a niche, a tissue's two zones;
 "arrangement": bands (conditions stacked, each a chain left to right) | compare (two conditions side by side) |
 flow (panels in order with block arrows; "per_row"? how many to a row) |
 zoom (a context on top, its enlarged detail below) | timeline |
@@ -1356,7 +1452,8 @@ hub (one subject, what was measured around it) | grid (a table: the panels are i
 item i of a column sits in row i; an item may be null (empty) or {"text": "+++"} / {"mark": "up"}, a score with
 no drawing); left out, it is chosen from the content.
 "links"? [{from, to, label?, blocked?, hypothesis?}] between two items (thin arrows) or two panels (block arrows);
-"compare"? [{label (the measure), values: [left, right]}] with up|down|x|check or text such as "+++";
+"compare"? [{label (the measure), values: [left, right], colors? [left, right]}]: each value up|down|x|check,
+text such as "+++", or a number (numbers are drawn as bars to one scale);
 "zoom"? {from: item id, to: panel id}; "timeline"? {start, end, label}; "legend"? true or [{glyph, label}];
 "headline"? (a bold line across the top; a list such as ["Microbe", "up clock output", "down weight gain"]
 draws a causal chain with up / down marks and arrows); "takeaway"? (the message, in a band at the bottom).

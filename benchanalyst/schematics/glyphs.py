@@ -832,6 +832,14 @@ def _stem(p):
                (50, 50, 22, 22))
 
 
+@glyph("round_cell", "cells", "Cell (round)", 36, 36, "cell", aliases=("round cell", "blood cell", "leukocyte",
+                                                                       "white blood cell", "suspension cell",
+                                                                       "hsc", "lymphocyte"))
+def _round_cell(p):
+    """A plain round cell with its nucleus: the one to colour by kind and scatter in a scene."""
+    _cell_body(p, "M50,4 C76,4 96,24 96,50 C96,76 76,96 50,96 C24,96 4,76 4,50 C4,24 24,4 50,4 Z", (50, 50, 24, 24))
+
+
 @glyph("neuron", "cells", "Neuron", 56, 34, "cell_3", aliases=("nerve cell", "neural cell", "neurone"))
 def _neuron(p):
     c = p.color if p.st.fill != "none" else p.st.ink

@@ -1,0 +1,88 @@
+"""Schematics: scenes inside an abstract's panels (cells scattered in a vessel, a tissue, a dish, a circle in two
+zones), pictogram counts and a large statistic in a concept's stages, links on one item and paired links."""
+
+import re
+
+from benchanalyst.schematics import render
+from benchanalyst.schematics import spec as P
+
+SCENES = {"kind": "abstract", "arrangement": "flow", "legend": True, "panels": [
+    {"title": "Before", "items": [{"scene": "vessel", "label": "Blood", "contents": [
+        {"label": "Resident cell", "count": 2, "color": "#D2A030"}],
+        "lining": {"glyph": "epithelial_cell", "count": 8, "label": "Stroma"}}]},
+    {"title": "After", "items": [{"scene": "tissue", "label": "Niche", "contents": [
+        {"label": "Resident cell", "count": 3, "color": "#D2A030"},
+        {"label": "Graft cell", "count": 6, "color": "#4C9A52"}]}]},
+    {"title": "Zones", "items": [{"scene": {"frame": "circle", "zones": ["Light", "Dark"]}, "label": "Follicle",
+                                  "contents": [{"glyph": "b_cell", "count": 3, "zone": "Light"},
+                                               {"glyph": "b_cell", "count": 5, "zone": "Dark"}]}]}]}
+
+
+def _texts(svg):
+    return re.findall(r"<text.*?</text>", svg, re.S)
+
+
+def test_a_scene_scatters_its_cells_the_same_way_every_time():
+    s, notes = P.normalize(SCENES)
+    sc = s["panels"][0]["items"][0]["scene"]
+    assert sc["frame"] == "vessel" and sc["contents"][0]["glyph"] == "round_cell" and sc["lining"]["count"] == 8
+    assert [c["zone"] for c in s["panels"][2]["items"][0]["scene"]["contents"]] == [0, 1]
+    for style in ("cell", "nature", "science", "line"):
+        r = render(SCENES, style)
+        assert not r["problems"]
+        assert r["svg"] == render(SCENES, style)["svg"]              # seeded by the item's id: no random drift
+        assert r["svg"].count("sc-scene") == 3
+        iid = s["panels"][1]["items"][0]["id"]
+        cells = re.findall(rf'<g id="{iid}-(\d)-(\d+)" class="sc-el sc-glyph', r["svg"])
+        assert sorted(cells) == sorted([("1", str(i)) for i in range(1, 4)] + [("2", str(i)) for i in range(1, 7)])
+        assert r["svg"].count('class="sc-zone"') == 2
+    # one glyph in two colours is two entries in the key
+    key = re.search(r'<g id="legend".*?</g>\s*</g>', render(SCENES, "cell")["svg"], re.S).group(0)
+    assert ">Resident cell<" in key and ">Graft cell<" in key and ">Stroma<" in key
+    # a cell of a scene can be moved by hand like any element
+    moved = dict(SCENES, overrides={f"{iid}-2-1": {"dx": 7, "dy": -3}})
+    assert render(moved, "cell")["svg"] != render(SCENES, "cell")["svg"]
+    assert "scene" in P.guide()
+
+
+def test_a_stage_can_count_people_and_state_a_number():
+    spec = {"kind": "concept", "stages": [
+        {"title": "Households", "pictogram": {"count": 10, "parts": [
+            {"n": 2, "color": "#C0392B", "label": "Infected"}, {"n": 3, "color": "#F39C12", "label": "Exposed"}],
+            "rest": "Neither"}, "caption": "Who met whom"},
+        {"title": "Effect", "stat": {"value": "72%", "note": "95% CI 58-81"}, "caption": "fewer infections"},
+        {"title": "Shorthand", "glyph": "mouse", "count": 6, "highlight": 2}]}
+    s, _ = P.normalize(spec)
+    assert s["stages"][0]["pictogram"]["count"] == 10 and len(s["stages"][0]["pictogram"]["parts"]) == 2
+    assert s["stages"][1]["stat"] == {"value": "72%", "note": "95% CI 58-81", "color": None}
+    assert s["stages"][2]["pictogram"]["glyph"] == "mouse" and s["stages"][2]["pictogram"]["parts"][0]["n"] == 2
+    for style in ("science", "nature", "cell"):
+        r = render(spec, style)
+        assert not r["problems"]
+        figs = re.findall(rf'<g id="{s["stages"][0]["id"]}-fig\d+"', r["svg"])
+        assert len(figs) == 10
+        assert r["svg"].upper().count("C0392B") >= 2 and ">72%<" in r["svg"] and ">Infected<" in r["svg"]
+        big = re.search(r'<text[^>]*font-size="([\d.]+)"[^>]*>72%<', r["svg"])
+        assert big and float(big.group(1)) > 12
+    assert "pictogram" in P.guide() and "stat" in P.guide()
+
+
+def test_a_link_on_itself_loops_and_a_pair_of_links_keeps_apart():
+    spec = {"kind": "abstract", "arrangement": "compare", "panels": [
+        {"title": "Closed", "arrows": "none", "items": [{"id": "p", "glyph": "promoter", "label": "Promoter"},
+                                                        {"id": "t", "glyph": "tf", "label": "Factor"}]},
+        {"title": "Open", "items": [{"id": "p2", "glyph": "promoter", "label": "Promoter"},
+                                    {"id": "t2", "glyph": "tf", "label": "Factor"}]}],
+        "links": [{"from": "p", "to": "t"}, {"from": "t", "to": "p", "type": "inhibits", "label": "feedback"},
+                  {"from": "t", "to": "t", "type": "inhibits"}],
+        "compare": [{"label": "Dose", "values": [1, 4]}, {"label": "Virus", "values": ["+++", "-"]}]}
+    r = render(spec, "cell")
+    assert not r["problems"]
+    loop = re.search(r'<g id="link-t-t" class="sc-el sc-relation sc-loop".*?</g>', r["svg"], re.S).group(0)
+    assert " C" in loop and "marker-end" in loop
+    ys = [float(re.search(rf'<g id="{i}"[^>]*>\s*<path d="M[\d.]+,([\d.]+)', r["svg"]).group(1))
+          for i in ("link-p-t", "link-t-p")]
+    assert abs(ys[0] - ys[1]) > 3                                   # two lines, not one drawn twice
+    bars = re.findall(r'<rect[^>]*height="([\d.]+)"[^>]*/>', re.search(r'<g id="compare".*?</g>', r["svg"],
+                                                                       re.S).group(0))
+    assert len(bars) >= 3                                           # the frame and two bars for the numbers
