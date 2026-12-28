@@ -17,12 +17,13 @@ Drawn as the journals draw them (docs/SCHEMATICS-DESIGN-STUDY.md, the experiment
                  returns to the next row along a right-angled carriage return
 """
 
+import dataclasses
 import math
 
 from .. import glyphs as G
 from .. import styles as S
 from ..svg import esc, f, measure, wrap
-from .common import MARGIN, Ctx, block_arrow, bracket, bus, fit_glyph, hbracket, poly_path, step_badge
+from .common import MARGIN, Ctx, block_arrow, bracket, bus, fit_glyph, hbracket, pack_1d, poly_path, step_badge
 
 UNIT = {"day": "Day", "days": "Day", "d": "Day", "week": "Week", "weeks": "Week", "wk": "Week", "hour": "h",
         "hours": "h", "h": "h", "min": "min", "minute": "min", "minutes": "min", "month": "Month", "months": "Month",
@@ -72,6 +73,138 @@ def _numbering(spec, st):
     return v or st.step_number
 
 
+def _line_style(st):
+    """The line-art style with this style's page, ink and type: what "icons": "line" draws the icons in."""
+    if st.key not in _LINE_STYLES:
+        base = S.get("line")
+        _LINE_STYLES[st.key] = dataclasses.replace(
+            base, bg=st.bg, ink=st.ink, muted=st.muted, rule=st.rule, font=st.font, font_width=st.font_width,
+            font_size=st.font_size, small_size=st.small_size, stroke=max(.5, min(st.line, .8)))
+    return _LINE_STYLES[st.key]
+
+
+_LINE_STYLES = {}
+
+
+def _icon(ctx, name, x, y, w, h, color=None):
+    """An element drawn in the figure's manner: the style's own, or ("icons": "line") as black line art, the
+    way an apparatus is drawn."""
+    doc = ctx.doc
+    if ctx.spec.get("icons") != "line" or doc.style.fill == "none":
+        return G.draw(doc, name, x, y, w, h, color=color)
+    was = doc.style
+    doc.style = _line_style(was)
+    try:                                          # in ink throughout: an element's natural colours are left out
+        return G.draw(doc, name, x, y, w, h, color=doc.style.ink)
+    finally:
+        doc.style = was
+
+
+def _mark(doc):
+    """What has been drawn so far, for _shift."""
+    return {key: len(items) for key, _, items in doc.layers}, set(doc.boxes), len(doc.texts)
+
+
+def _shift(doc, mark, dx, dy, until=None):
+    """Move everything drawn since mark (and before the mark until, when given) by (dx, dy): its svg, its boxes
+    and its measured texts."""
+    if abs(dx) < .01 and abs(dy) < .01:
+        return
+    counts, had, n_text = mark
+    counts1, had1, n_text1 = until or ({}, None, len(doc.texts))
+    for key, _, items in doc.layers:
+        n, n1 = counts.get(key, 0), counts1.get(key, len(items)) if until else len(items)
+        if n1 > n:
+            items[n:n1] = [f'<g transform="translate({f(dx)} {f(dy)})">{"".join(items[n:n1])}</g>']
+            for c in (counts1,) if until else ():  # the later mark still points after what was moved
+                c[key] = n + 1
+    for i, b in doc.boxes.items():
+        if i not in had and (had1 is None or i in had1):
+            b["x"], b["y"] = round(b["x"] + dx, 2), round(b["y"] + dy, 2)
+    doc.texts[n_text:n_text1] = [(t[0], t[1] + dx, t[2] + dy) + tuple(t[3:]) for t in doc.texts[n_text:n_text1]]
+
+
+def _flow_cols(steps):
+    """How many columns a workflow takes: its steps in a chain, or the longest path through its arms."""
+    if not any("from" in s for s in steps):
+        return len(steps)
+    by = {s["id"]: s for s in steps}
+    depth = {}
+
+    def d(i, seen=()):
+        if i not in depth:
+            depth[i] = 1 + max([d(u, seen + (i,)) for u in by[i].get("from") or [] if u in by and u not in seen] + [0])
+        return depth[i]
+    return max(d(i) for i in by)
+
+
+def _chain_metrics(ctx, subj, k):
+    """A subject drawn as a chain of parts: (part width, the width of the names, the whole width)."""
+    fs = ctx.st.font_size
+    pw = max(1.5 * fs, 9 * k) * ctx.scale("subjects")
+    lw = max([measure(ctx.label(p["id"], p["label"]), fs) for p in subj["parts"]] + [0])
+    return pw, lw, pw * 1.5 + 4 + lw + 2
+
+
+def _chain(ctx, subj, x_left, cy, height, k):
+    """The parts of a subject stacked top to bottom (a receptor's domains): pale boxes outlined in a darker tone
+    of their colour and joined by a line, each named at its right; the part marked "membrane" sits between two
+    dashed lines. Returns (svg, top, bottom, the x and y its arrow leaves from)."""
+    doc, st = ctx.doc, ctx.st
+    fs = st.font_size
+    parts = [p for p in subj["parts"] if not ctx.hidden(p["id"])]
+    n = max(1, len(parts))
+    pw, lw, width = _chain_metrics(ctx, subj, k)
+    ph = max(1.5 * fs, min(3.4 * fs, height / (n + .4 * (n - 1))))
+    lg = .4 * ph
+    total = n * ph + (n - 1) * lg
+    sx = x_left + pw * .75
+    y = cy - total / 2
+    sw = max(st.line * 1.5, .8)
+    out = [f'<path d="M{f(sx)},{f(y + ph / 2)} L{f(sx)},{f(y + total - ph / 2)}" {doc.line_paint(st.ink, sw)}/>']
+    for i, p in enumerate(parts):
+        col = ctx.color(p["id"], p.get("color"), BOX_ROLES[i % len(BOX_ROLES)])
+        fill = S.mix(col, st.bg, .82) if st.fill != "none" else st.bg
+        edge = S.darker(col, .1) if st.fill != "none" else st.ink
+        lbl = ctx.label(p["id"], p["label"])
+        body = ""
+        if p.get("membrane"):                     # the membrane: two dashed lines across the whole subject
+            for my in (y - lg * .3, y + ph + lg * .3):
+                body += (f'<path d="M{f(x_left)},{f(my)} L{f(x_left + width)},{f(my)}" '
+                         f'{doc.line_paint(st.ink, st.line, "2.4 1.8")}/>')
+        body += (f'<rect x="{f(sx - pw / 2)}" y="{f(y)}" width="{f(pw)}" height="{f(ph)}" '
+                 f'rx="{f(min(pw, ph) * .32)}" fill="{fill}" stroke="{edge}" stroke-width="{f(sw)}"/>')
+        if lbl:
+            body += doc.text(sx + pw / 2 + 4, y + ph / 2, lbl, anchor="start", eid=f"lbl-{p['id']}")
+        cls = "sc-el sc-part" + (" sc-membrane" if p.get("membrane") else "")
+        out.append(f'<g id="{esc(p["id"])}" class="{cls}" data-kind="part" data-label="{esc(lbl)}">{body}</g>')
+        doc.box(p["id"], sx - pw / 2, y, pw, ph, kind="part", label=lbl)
+        y += ph + lg
+    return "".join(out), cy - total / 2, cy + total / 2, sx
+
+
+def _arrow_path(doc, pts, col, w, head=True, r=2.5):
+    m = f' marker-end="{doc.marker("arrow", col)}"' if head else ""
+    return f'<path d="{poly_path(pts, r)}" {doc.line_paint(col, w)}{m}/>'
+
+
+def _join(doc, srcs, dsts, spine, col, w):
+    """What comes out of one part of the figure goes into the next: one arrow, or a bus at right angles when
+    there are several ends on either side."""
+    if len(srcs) == 1 and len(dsts) == 1:
+        (ax, ay), (bx, by_) = srcs[0], dsts[0]
+        pts = [(ax, ay), (bx - 3, by_)] if abs(ay - by_) < 1 else [(ax, ay), (spine, ay), (spine, by_), (bx - 3, by_)]
+        return _arrow_path(doc, pts, col, w)
+    if len(srcs) == 1:
+        return bus(doc, srcs[0], [(x - 3, y) for x, y in dsts], spine, color=col, w=w, head="arrow")
+    if len(dsts) == 1:
+        return bus(doc, list(srcs), (dsts[0][0] - 3, dsts[0][1]), spine, color=col, w=w, head="arrow")
+    ym = sum(y for _, y in dsts) / len(dsts)
+    s1 = max(x for x, _ in srcs) + (spine - max(x for x, _ in srcs)) * .5
+    return (bus(doc, list(srcs), (spine, ym), s1, color=col, w=w)
+            + bus(doc, (spine, ym), [(x - 3, y) for x, y in dsts], spine, color=col, w=w, head="arrow"))
+
+
 def layout(doc, spec, W):
     ctx = Ctx(doc, spec)
     st = doc.style
@@ -80,25 +213,38 @@ def layout(doc, spec, W):
     k = max(.85, min(1.5, W / 480))
     fs = st.font_size
     m = _manner(st)
-    groups = [g for g in spec.get("groups", []) if not ctx.hidden(g["id"])]
+    # the parts of the figure: a workflow (steps), one or several timelines, or a workflow that feeds timelines
+    tls = spec.get("timelines") or ([spec["timeline"]] if spec.get("timeline") else [])
+    flow_steps = [s for s in spec.get("steps") or [] if not ctx.hidden(s["id"])]
+    feed = bool(tls and flow_steps)
+    shared = [g for g in spec.get("groups", []) if not ctx.hidden(g["id"])]
+    tgroups = [[g for g in tl["groups"] if not ctx.hidden(g["id"])] if "groups" in tl else shared for tl in tls] \
+        or [shared]
+    groups = []
+    for gs_ in tgroups:
+        gcol = _group_colors(st, gs_)
+        for g in gs_:
+            if not any(g is o for o in groups):
+                g["_color"] = ctx.color(g["id"], gcol[g["id"]])
+                groups.append(g)
     reads = [r for r in spec.get("readouts", []) if not ctx.hidden(r["id"])]
     subj = spec.get("subjects") if spec.get("subjects") and not ctx.hidden("subjects") else None
+    chain = bool(subj and subj.get("parts"))
     top = MARGIN + (st.title_size * 2 if spec.get("show_title") and spec.get("title") else 0)
-    gcol = _group_colors(st, groups)
-    for g in groups:
-        g["_color"] = ctx.color(g["id"], gcol[g["id"]])
-    tl = spec.get("timeline")
-    lanes = bool(tl and tl.get("lanes") and groups)
+    lanes_of = [bool(tl.get("lanes") and gs_) for tl, gs_ in zip(tls, tgroups)] or [False]
     pills = not m["quiet"]                        # group names in filled pills, or as plain text
 
     # column widths -------------------------------------------------------------------------------
     sbox = 34 * k
-    if subj and not tl:                           # beside a workflow the subject is drawn at the steps' scale
+    if subj and (feed or not tls):                # beside a workflow the subject is drawn at the steps' scale
         sbox = max(sbox, min(.11 * W, 9 * fs))
     sbox *= ctx.scale("subjects") if subj else 1
     subj_w = 0
-    subj_max = 100 * k if tl else min(100 * k, max(.2 * W, 60))     # beside a workflow the label wraps sooner
-    if subj:
+    subj_max = 100 * k if tls and not feed else min(100 * k, max(.2 * W, 60))   # beside a workflow it wraps sooner
+    if chain:
+        subj_w = _chain_metrics(ctx, subj, k)[2]
+        subj_max = max(subj_w, 60 * k)
+    elif subj:
         gw, _ = fit_glyph(subj["glyph"], sbox)
         lab = ctx.label("subjects", subj.get("label", ""))
         lab_w = max([measure(ln, fs) for ln in wrap(lab, subj_max, fs)] + [0])
@@ -108,59 +254,67 @@ def layout(doc, spec, W):
     grp_w = 0
     if groups:
         grp_w = max(measure(ctx.label(g["id"], g["label"]), fs, gbold) for g in groups) + (14 if pills else 2)
-        if not lanes:
-            grp_w = max(grp_w, max([measure(g.get("detail", ""), m["detail_size"]) for g in groups] + [0]))
+        det = [g.get("detail", "") for gs_, ln in zip(tgroups, lanes_of) if not ln for g in gs_]
+        grp_w = max(grp_w, max([measure(d_, m["detail_size"]) for d_ in det] + [0]))
         grp_w = min(grp_w, W * .26)
+    axl_w = max([measure(tl.get("axis_label", ""), st.small_size, gbold) for tl in tls] + [0])
     ib = 16 * k                                   # one icon size for every icon in the figure
-    if not tl:                                    # what a workflow measures, nearer the scale of its steps
+    if not tls:                                   # what a workflow measures, nearer the scale of its steps
         ib = max(ib, min(.055 * W, 4 * fs))
-    c_read = 10 * k if tl else max(10 * k, .075 * W)       # the run from the last step to what is measured
-    timed = [r for r in reads if r.get("t")]
+    c_read = 10 * k if tls else max(10 * k, .075 * W)       # the run from the last step to what is measured
+    timed = [[r for r in reads if r.get("t") and int(r.get("timeline") or 1) - 1 == i] for i in range(len(tls))]
     listed = [r for r in reads if not r.get("t")]
     read_w = 0
     if reads:
         read_w = min(max(measure(ctx.label(r["id"], r["label"]), fs) for r in reads), 92 * k) + ib + 14
+    at = ""                                       # a workflow that feeds a timeline: beside it when both have room
+    if feed:
+        at = spec.get("workflow_at") or ("left" if _flow_cols(flow_steps) <= 3 and W >= 400 else "above")
     c_split = 16 * k if subj and groups else (14 * k if subj else 0)
-    if subj and not groups and not tl:
+    if subj and (feed or (not groups and not tls)):
         c_split = max(c_split, .07 * W)           # the arrow from the subject into a workflow, as long as the others
     c_join = 14 * k if groups else 0
     x_subj = MARGIN
-    x_grp = x_subj + subj_w + c_split
-    x_main0 = x_grp + grp_w + c_join if groups else x_subj + subj_w + c_split
+    x_wf0 = x_subj + subj_w + c_split
     x_main1 = W - MARGIN - (read_w + c_read if reads else 0)
-
-    if tl:
-        lead = 0                                  # in lanes, a group's detail is written at the start of its lane
-        if lanes:
-            lead = min(max([measure(g.get("detail", ""), st.small_size) for g in groups] + [0]) + 9 * k,
-                       (x_main1 - x_main0) * .45)
-        blk = _timeline(ctx, tl, groups, timed, x_main0, x_main1, top, k, ib, W, pills, lead)
+    x_wf1, c_feed = x_main1, max(16 * k, .05 * W)
+    wf, wf_marks = None, None
+    if at == "left":                              # subject, workflow, groups, timeline: one row
+        room = x_main1 - x_wf0 - grp_w - c_join - c_feed
+        x_wf1 = x_wf0 + room * min(.5, .12 + .11 * _flow_cols(flow_steps))
+        m0 = _mark(doc)                           # drawn now, and moved level with the axis once that is known
+        wf = _steps(ctx, spec, x_wf0, x_wf1, top, k, W, "left")
+        wf_marks = (m0, _mark(doc))
+        x_wf1 = max(wf["right"], max(x_ for x_, _ in wf["exits"]) - 4)
+        x_grp = min(x_wf1 + c_feed, x_main1 - grp_w - c_join - .25 * room)
+    elif at == "above":                           # the workflow across the top, the timeline under it
+        x_wf1 = W - MARGIN - 10 * k
+        x_grp = MARGIN + 12 * k
     else:
-        before, after = bool(subj or groups), bool(listed)
-        align = "center" if before == after else ("left" if before else "right")
-        blk = _steps(ctx, spec, x_main0, x_main1, top, k, W, align)
-    y_mid, y_top, y_bot, rows = blk["mid"], blk["top"], blk["bottom"], blk["rows"]
+        x_grp = x_wf0
+    x_main0 = x_grp + grp_w + c_join if groups else x_grp
+    if axl_w and x_main0 - 5 - axl_w < MARGIN:
+        x_main0 = MARGIN + axl_w + 5
+    y_top = y_bot = top
+    gpos, blks = {}, []
 
-    # groups: pills (or plain names) in their rows, or stacked around the axis ----------------------
-    gpos = {}
-    if groups:
-        details = any(g.get("detail") for g in groups) and not lanes
+    def draw_groups(gs_, blk, in_lanes):
+        """The names of one block's groups: pills (or plain names) in their rows, or stacked around the axis."""
+        nonlocal y_top, y_bot
+        y_mid, rows = blk["mid"], blk["rows"]
+        details = any(g.get("detail") for g in gs_) and not in_lanes
         name_h = pill_h if pills else fs * 1.25
         rh = name_h + (m["detail_size"] * 1.25 if details else 0) + (6 if pills else 5)
-        if rows:
-            for g in groups:
-                gpos[g["id"]] = rows.get(g["id"], y_mid)
-        else:
-            y0 = y_mid - rh * (len(groups) - 1) / 2
-            for i, g in enumerate(groups):
-                gpos[g["id"]] = y0 + i * rh
-        for g in groups:
-            gx, gy = ctx.at(g["id"], x_grp, gpos[g["id"]])
+        y0 = y_mid - rh * (len(gs_) - 1) / 2
+        lo = hi = None
+        for i, g in enumerate(gs_):
+            gx, gy = ctx.at(g["id"], x_grp, rows.get(g["id"], y_mid) if rows else y0 + i * rh)
             col = g["_color"]
             lbl = ctx.label(g["id"], g["label"])
             w = grp_w                             # one width: the names line up, and so do their connectors
             g["_w"] = w
-            det = g.get("detail") if not lanes else ""
+            det = g.get("detail") if not in_lanes else ""
+            bot = 0
             if pills:
                 fill = S.mix(col, st.bg, .78) if st.fill != "none" else st.bg
                 edge = S.darker(col, .15) if st.fill != "none" else st.ink
@@ -171,7 +325,7 @@ def layout(doc, spec, W):
                 if det:
                     body += doc.text(gx + w / 2, gy + pill_h / 2 + 1.5, det, size=st.small_size, color=st.muted,
                                      baseline="top")
-                    y_bot = max(y_bot, gy + pill_h / 2 + 2 + st.small_size * 1.2)
+                    bot = gy + pill_h / 2 + 2 + st.small_size * 1.2
                 if g.get("n"):
                     body += doc.text(gx + w + 3, gy, g["n"], size=st.small_size, anchor="start", color=st.muted)
                 half = pill_h / 2
@@ -188,87 +342,176 @@ def layout(doc, spec, W):
                               f'data-label="{esc(lbl)}">{body}</g>')
             doc.box(g["id"], gx, gy - half, w, 2 * half, kind="group", label=lbl)
             gpos[g["id"]] = gy
-            y_top = min(y_top, gy - half - 2)
-            y_bot = max(y_bot, gy + half + 2)
-
-    # the subjects, split into the groups along a bracket ------------------------------------------
-    if subj:
-        gw, gh = fit_glyph(subj["glyph"], sbox)
-        sy0 = (min(gpos.values()) + max(gpos.values())) / 2 if gpos else y_mid
-        sx, sy = ctx.at("subjects", x_subj + subj_w / 2, sy0)
-        body = G.draw(doc, subj["glyph"], sx, sy, gw, gh)
-        ly = sy + gh / 2 + 3
-        if subj.get("label"):
-            lab = ctx.label("subjects", subj["label"])
-            body += doc.text(sx, ly, lab, max_w=subj_max, eid="lbl-subjects", baseline="top")
-            ly += fs * 1.18 * len(wrap(lab, subj_max, fs)) + 1
-        if subj.get("n"):
-            body += doc.text(sx, ly, subj["n"], size=m["detail_size"], color=m["detail"], baseline="top")
-            ly += m["detail_size"] * 1.25
-        doc.add("subjects", f'<g id="subjects" class="sc-el sc-subjects" data-kind="subjects" '
-                            f'data-glyph="{subj["glyph"]}">{body}</g>')
-        doc.box("subjects", sx - gw / 2, sy - gh / 2, gw, gh, kind="subjects", label=subj.get("label", ""))
-        y_top = min(y_top, sy - gh / 2 - 3)
-        y_bot = max(y_bot, ly + 3)
-        tx = sx + gw / 2 + 3
-        acol = m["arrow"]
-        if len(gpos) > 1:
-            spine = x_grp - c_split * .45
-            dsts = [(x_grp - 1.5, gy) for gy in gpos.values()]
-            doc.add("connectors", bus(doc, (tx, sy), dsts, spine, color=acol, w=st.line))
-        elif gpos:
-            gy = next(iter(gpos.values()))
-            pts = [(tx, sy), (x_grp - c_split * .45, sy), (x_grp - c_split * .45, gy), (x_grp - 2, gy)]
-            doc.add("connectors", f'<path d="{poly_path(pts)}" {doc.line_paint(acol, st.line)} '
-                                  f'marker-end="{doc.marker("arrow", acol)}"/>')
-        else:
-            ex, ey = blk["entry"]
-            if abs(ey - sy) > 1:                  # moved by hand, or a branching workflow: a right-angled run
-                pts = [(tx, sy), ((tx + ex) / 2, sy), ((tx + ex) / 2, ey), (ex - 3, ey)]
-            else:
-                pts = [(tx, sy), (ex - 3, sy)]
-            doc.add("connectors", f'<path d="{poly_path(pts)}" {doc.line_paint(acol, st.line)} '
-                                  f'marker-end="{doc.marker("arrow", acol)}"/>')
-
-    # the groups join the timeline (or the first step) along a bus; with rows, each row runs on --------
-    if gpos:
-        ex, ey = blk["entry"]
-        if rows:
-            parts = []
-            for g in groups:
-                gy = gpos[g["id"]]
-                if not blk.get("lanes"):
-                    parts.append(f'<path d="M{f(x_grp + g["_w"] + 2)},{f(gy)} L{f(blk["row_end"])},{f(gy)}" '
-                                 f'{doc.line_paint(st.rule, st.line * .7, "1 2")}/>')
+            lo = gy - half - 2 if lo is None else min(lo, gy - half - 2)
+            hi = max(hi or 0, gy + half + 2, bot)
+        # the groups join the timeline (or the first step) along a bus; with rows, each row runs on
+        if gs_ and rows:
+            parts = [f'<path d="M{f(x_grp + g["_w"] + 2)},{f(gpos[g["id"]])} L{f(blk["row_end"])},{f(gpos[g["id"]])}" '
+                     f'{doc.line_paint(st.rule, st.line * .7, "1 2")}/>' for g in gs_ if not blk.get("lanes")]
             doc.add("rows", "".join(parts))
-        else:
+        elif gs_:
+            ex, ey = blk["entry"]
             spine = x_main0 - c_join * .5
-            srcs = [(x_grp + g["_w"] + 1.5, gpos[g["id"]]) for g in groups]
+            srcs = [(x_grp + g["_w"] + 1.5, gpos[g["id"]]) for g in gs_]
             if blk.get("axis"):
                 doc.add("connectors", bus(doc, srcs, (ex, ey), spine, color=m["arrow"], w=st.line))
             else:
                 doc.add("connectors", bus(doc, srcs, (ex - 3, ey), spine, color=m["arrow"], w=st.line, head="arrow"))
+        return lo, hi
+
+    y = top
+    if at == "above":
+        wf = _steps(ctx, spec, x_wf0, x_wf1, y, k, W, "left" if subj else "center")
+        y_top, y_bot = min(y_top, wf["top"]), max(y_bot, wf["bottom"])
+        if subj:                                  # the subject's name hangs under its icon, beside the first step
+            n_ln = len(wrap(ctx.label("subjects", subj.get("label", "")), subj_max, fs)) + (1 if subj.get("n") else 0)
+            wf["bottom"] = max(wf["bottom"], wf["entry"][1] + sbox / 2 + 3 + n_ln * fs * 1.2)
+        y = wf["bottom"] + max(16 * k, fs * 2.6)
+    for i, tl in enumerate(tls):
+        gs_ = tgroups[i]
+        if tl.get("title"):                       # each timeline of several under its own title
+            tid = f'{tl.get("id") or "timeline"}-title'
+            lbl = ctx.label(tid, tl["title"])
+            tx_, ty_ = ctx.at(tid, min(x_grp, x_main0 - axl_w - 5 if axl_w else x_grp), y + fs * .6)
+            doc.add("timeline", f'<g id="{esc(tid)}" class="sc-el sc-timeline-title" data-kind="title" '
+                                f'data-label="{esc(lbl)}">'
+                                + doc.text(tx_, ty_, lbl, anchor="start", weight="bold", eid=f"lbl-{tid}") + '</g>')
+            doc.box(tid, tx_, ty_ - fs * .6, measure(lbl, fs, True), fs * 1.2, kind="title", label=lbl)
+            y += fs * 1.7
+        mark, y_block = _mark(doc), y
+        lead = 0                                  # in lanes, a group's detail is written at the start of its lane
+        if lanes_of[i]:
+            lead = min(max([measure(g.get("detail", ""), st.small_size) for g in gs_] + [0]) + 9 * k,
+                       (x_main1 - x_main0) * .45)
+        blk = _timeline(ctx, tl, gs_, timed[i], x_main0, x_main1, y, k, ib, W, pills, lead)
+        lo, hi = draw_groups(gs_, blk, lanes_of[i])
+        if lo is not None and lo < y_block and (i or tl.get("title")):      # names round the axis stay in their block
+            _shift(doc, mark, 0, y_block - lo)
+            for key in ("mid", "top", "bottom", "read_mid"):
+                blk[key] += y_block - lo
+            blk["entry"] = (blk["entry"][0], blk["entry"][1] + y_block - lo)
+            blk["rows"] = {g_: v + y_block - lo for g_, v in blk["rows"].items()}
+            blk["sample_rows"] = {r_: v + y_block - lo for r_, v in blk["sample_rows"].items()}
+            for g in gs_:
+                gpos[g["id"]] += y_block - lo
+            lo, hi = y_block, hi + y_block - lo
+        blks.append(blk)
+        y_top = min([y_top, blk["top"]] + ([lo] if lo is not None else []))
+        y_bot = max(y_bot, blk["bottom"], hi or 0)
+        y = y_bot + fs * 2.2
+    if not tls:
+        before, after = bool(subj or groups), bool(listed)
+        align = "center" if before == after else ("left" if before else "right")
+        blk = _steps(ctx, spec, x_main0, x_main1, top, k, W, align)
+        lo, hi = draw_groups(tgroups[0], blk, False)
+        blks.append(blk)
+        y_top = min([y_top, blk["top"]] + ([lo] if lo is not None else []))
+        y_bot = max(y_bot, blk["bottom"], hi or 0)
+    y_mid = (blks[0]["mid"] + blks[-1]["mid"]) / 2
+    # where the timelines (or the first step) are entered: the groups' names, or the start of each axis
+    targets = [(x_grp - 1.5, gy) for gy in gpos.values()] if gpos else [b["entry"] for b in blks]
+    t_mid = (min(y_ for _, y_ in targets) + max(y_ for _, y_ in targets)) / 2
+    acol = m["arrow"]
+    if at == "left":                              # the workflow beside the timeline, its output level with the axis
+        ends = wf["exits"]
+        dy = t_mid - (min(y_ for _, y_ in ends) + max(y_ for _, y_ in ends)) / 2
+        _shift(doc, wf_marks[0], 0, dy, until=wf_marks[1])
+        for key in ("mid", "top", "bottom", "read_mid"):
+            wf[key] += dy
+        wf["entry"] = (wf["entry"][0], wf["entry"][1] + dy)
+        wf["exits"] = ends = [(x_, y_ + dy) for x_, y_ in ends]
+        y_top, y_bot = min(y_top, wf["top"]), max(y_bot, wf["bottom"])
+        x_e = max(x_ for x_, _ in ends)
+        spine = x_e + (min(x_ for x_, _ in targets) - x_e) * .5
+        doc.add("connectors", f'<g id="workflow-out" class="sc-el sc-flow sc-feed" data-kind="flow">'
+                              f'{_join(doc, [(x_e, y_) for _, y_ in ends], targets, spine, acol, st.line)}</g>')
+    elif at == "above":                           # down the left side and into the axis (or the groups)
+        ends = wf["exits"]
+        ex_, ey_ = max(x_ for x_, _ in ends), sum(y_ for _, y_ in ends) / len(ends)
+        out = ""
+        if len(ends) > 1:
+            out += bus(doc, list(ends), (ex_ + 5 * k, ey_), ex_ + 2.5 * k, color=acol, w=st.line)
+            ex_ += 5 * k
+        xr, xl = min(ex_ + 5 * k, W - MARGIN / 2), min(x_ for x_, _ in targets) - 7 * k
+        yg = wf["bottom"] + max(16 * k, fs * 2.6) * .45
+        far = max(y_ for _, y_ in targets)
+        for j, (tx_, ty_) in enumerate(sorted(targets, key=lambda p: -p[1])):
+            pts = [(ex_, ey_), (xr, ey_), (xr, yg), (xl, yg), (xl, far), (tx_ - 3, far)] if not j else \
+                [(xl, ty_), (tx_ - 3, ty_)]
+            out += _arrow_path(doc, pts, acol, st.line)
+        doc.add("connectors", f'<g id="workflow-out" class="sc-el sc-flow sc-feed" data-kind="flow">{out}</g>')
+
+    # the subjects: an icon (or a chain of named parts), split into the groups along a bracket -------
+    if subj:
+        first = wf if wf else blks[0]
+        sy0 = first["entry"][1] if wf or not gpos else (min(gpos.values()) + max(gpos.values())) / 2
+        if not wf and not gpos and len(blks) > 1:
+            sy0 = t_mid
+        sx, sy = ctx.at("subjects", x_subj + subj_w / 2, sy0)
+        s_out = sy
+        if chain:                                 # as tall as the figure allows, centred on it
+            sx, sy = ctx.at("subjects", x_subj + subj_w / 2, (y_top + y_bot) / 2)
+            body, c_top, c_bot, _ = _chain(ctx, subj, sx - subj_w / 2, sy, .9 * (y_bot - y_top), k)
+            gw, gh = subj_w, c_bot - c_top
+            bx_, tx = sx - subj_w / 2, sx + subj_w / 2 + 2
+            s_out = max(c_top, min(c_bot, sy0))
+        else:
+            gw, gh = fit_glyph(subj["glyph"], sbox)
+            body = _icon(ctx, subj["glyph"], sx, sy, gw, gh)
+            bx_, tx = sx - gw / 2, sx + gw / 2 + 3
+        ly = sy + gh / 2 + 3
+        if subj.get("label"):
+            lab = ctx.label("subjects", subj["label"])
+            body += doc.text(sx, ly, lab, max_w=subj_max, eid="lbl-subjects", baseline="top",
+                             weight="bold" if chain and gbold else None)
+            ly += fs * 1.18 * len(wrap(lab, subj_max, fs)) + 1
+        if subj.get("n"):
+            body += doc.text(sx, ly, subj["n"], size=m["detail_size"], color=m["detail"], baseline="top")
+            ly += m["detail_size"] * 1.25
+        doc.add("subjects", f'<g id="subjects" class="sc-el sc-subjects{" sc-chain" if chain else ""}" '
+                            f'data-kind="subjects" data-glyph="{"" if chain else subj["glyph"]}">{body}</g>')
+        doc.box("subjects", bx_, sy - gh / 2, gw, gh, kind="subjects", label=subj.get("label", ""))
+        y_top = min(y_top, sy - gh / 2 - 3)
+        y_bot = max(y_bot, ly + 3)
+        if wf or (not gpos and len(blks) == 1):
+            ex, ey = first["entry"]
+            if abs(ey - s_out) > 1:               # moved by hand, or a branching workflow: a right-angled run
+                pts = [(tx, s_out), ((tx + ex) / 2, s_out), ((tx + ex) / 2, ey), (ex - 3, ey)]
+            else:
+                pts = [(tx, s_out), (ex - 3, s_out)]
+            doc.add("connectors", f'<path d="{poly_path(pts)}" {doc.line_paint(acol, st.line)} '
+                                  f'marker-end="{doc.marker("arrow", acol)}"/>')
+        elif len(targets) > 1:
+            spine = x_grp - c_split * .45
+            dsts = [(x_ - (0 if gpos else 1.5), y_) for x_, y_ in targets]
+            doc.add("connectors", bus(doc, (tx, s_out), dsts, spine, color=acol, w=st.line))
+        else:
+            gy = targets[0][1]
+            pts = [(tx, s_out), (x_grp - c_split * .45, s_out), (x_grp - c_split * .45, gy), (x_grp - 2, gy)]
+            doc.add("connectors", f'<path d="{poly_path(pts)}" {doc.line_paint(acol, st.line)} '
+                                  f'marker-end="{doc.marker("arrow", acol)}"/>')
 
     # readouts: timed ones are the sampling rows (their names at the row's end), the rest a bracketed list ---
     if reads:
         rx = x_main1 + c_read
         cells = []
-        for r in timed:
-            cells.append((r, blk["sample_rows"][r["id"]]))
+        for i, rs in enumerate(timed):
+            for r in rs:
+                cells.append((r, blks[i]["sample_rows"][r["id"]]))
         if listed:
             gap = 4
             hs = [max(ib, fs * 1.5 * len(wrap(ctx.label(r["id"], r["label"]), read_w - ib - 8, fs))) + gap
                   for r in listed]
             total = sum(hs)
-            cy = blk["read_mid"] - total / 2
+            cy = (blks[0]["read_mid"] + blks[-1]["read_mid"]) / 2 - total / 2
             ys = []
             for r, h in zip(listed, hs):
                 ys.append(cy + h / 2)
                 cy += h
             if len(listed) > 1:
                 doc.add("connectors", bracket(doc, rx - 4 * k, ys[0], ys[-1], tick=3 * k, color=m["arrow"], w=st.line))
-            if blk.get("exit"):                   # a workflow's last step points at what is measured
-                ex_, ey_ = blk["exit"]
+            if blks[0].get("exit") and not tls:   # a workflow's last step points at what is measured
+                ex_, ey_ = blks[0]["exit"]
                 doc.add("connectors", f'<path d="M{f(ex_)},{f(ey_)} L{f(rx - 7 * k)},{f(ey_)}" '
                                       f'{doc.line_paint(m["arrow"], st.line)} '
                                       f'marker-end="{doc.marker("arrow", m["arrow"])}"/>')
@@ -280,15 +523,17 @@ def layout(doc, spec, W):
             px, py = ctx.at(r["id"], rx + ib / 2, y)
             lbl = ctx.label(r["id"], r["label"])
             gw, gh = fit_glyph(r["glyph"], ib * ctx.scale(r["id"]))
-            body = G.draw(doc, r["glyph"], px, py, gw, gh)
-            body += doc.text(px + ib / 2 + 4, py - (fs * .5 if r.get("detail") else 0), lbl, anchor="start",
+            body = _icon(ctx, r["glyph"], px, py, gw, gh)
+            ds = m["detail_size"]
+            body += doc.text(px + ib / 2 + 4, py - (ds * .58 if r.get("detail") else 0), lbl, anchor="start",
                              max_w=read_w - ib - 8, eid=f"lbl-{r['id']}")
             if r.get("detail"):
-                body += doc.text(px + ib / 2 + 4, py + fs * .75, r["detail"], size=st.small_size, anchor="start",
+                body += doc.text(px + ib / 2 + 4, py + fs * .2 + ds * .58, r["detail"], size=ds, anchor="start",
                                  color=m["detail"])
             doc.add("readouts", f'<g id="{esc(r["id"])}" class="sc-el sc-readout" data-kind="readout" '
                                 f'data-glyph="{r["glyph"]}" data-label="{esc(lbl)}">{body}</g>')
             doc.box(r["id"], px - ib / 2, py - ib / 2, read_w, ib, kind="readout", label=lbl)
+    del y_mid
     doc.h = y_bot + MARGIN
     if y_top < top:     # something rose above the top margin: move everything down
         shift = top - y_top
@@ -358,16 +603,27 @@ def _lanes_x(items, gap=3.0):
     return len(lanes)
 
 
-def _period_bar(ctx, e, a, b, y, col, lbl, k, x_limit, where=None, lines=None):
+def _box_paint(st, col):
+    """A timeline box: a pale fill, outlined in a darker tone of it at one and a half times the axis weight."""
+    if st.fill == "none":
+        return st.bg, st.ink, st.line * 1.1 * 1.5
+    return S.mix(col, st.bg, .8), S.darker(S.mix(col, st.bg, .12), .12), st.line * 1.1 * 1.5
+
+
+def _period_bar(ctx, e, a, b, y, col, lbl, k, x_limit, where=None, lines=None, boxed=False, h=None):
     """A period: a rounded bar from a to b centred on y, its label inside when it fits, else after it (before
-    it when there is no room after). where: "in" | "after" | "before" when the caller has already chosen."""
+    it when there is no room after). where: "in" | "after" | "before" when the caller has already chosen.
+    boxed: drawn as the boxes of a boxed timeline are."""
     doc, st = ctx.doc, ctx.st
-    h = st.font_size * 1.45 if not lines else len(lines) * st.small_size * 1.2 + 5
+    h = h or (st.font_size * 1.45 if not lines else len(lines) * st.small_size * 1.2 + 5)
     fill = S.mix(col, st.bg, .62) if st.fill != "none" else st.bg
     edge = S.darker(col, .12) if st.fill != "none" else st.ink
+    sw, rx = max(st.stroke, .5), min(h / 2, 3 * k)
+    if boxed:
+        (fill, edge, sw), rx = _box_paint(st, col), min(st.radius, 3 * k)
     lbl = "\n".join(lines) if lines else lbl
-    out = [f'<rect x="{f(a)}" y="{f(y - h / 2)}" width="{f(max(b - a, 2))}" height="{f(h)}" rx="{f(min(h / 2, 3 * k))}" '
-           f'fill="{fill}" stroke="{edge}" stroke-width="{f(max(st.stroke, .5))}"/>']
+    out = [f'<rect x="{f(a)}" y="{f(y - h / 2)}" width="{f(max(b - a, 2))}" height="{f(h)}" rx="{f(rx)}" '
+           f'fill="{fill}" stroke="{edge}" stroke-width="{f(sw)}"/>']
     where = where or _period_label_at(st, a, b, lbl, x_limit)
     if where == "in":
         out.append(doc.text((a + b) / 2, y, lbl, size=st.small_size, color=S.text_on(fill, st),
@@ -391,6 +647,51 @@ def _period_label_at(st, a, b, lbl, x_limit):
 BOX_ROLES = ("accent", "accent_2", "enzyme", "kinase", "ligand", "tf", "neutral")
 
 
+def _box_rows(items, lo, hi, rewrap, gap=1.0):
+    """Rows for the boxes on one side of an axis. A period (kind "bar") keeps its place from its start tick to
+    its end tick; a point event's box is centred on its tick and gives way sideways only as far as it must, so
+    neighbours sit butted in ONE row. A second row is used only where two overlap in time (or where the words
+    cannot be set narrow enough to fit). Sets lane, cx, l, r on the items; returns the number of rows."""
+    def clash(p, q):
+        if p["kind"] == "box" and q["kind"] == "box":
+            return p["t0"] == q["t0"]
+        if p["kind"] == "bar" and q["kind"] == "bar":          # a bar: its period, plus any label beside it
+            return p["l"] < q["r"] - .5 and q["l"] < p["r"] - .5
+        bar, box = (p, q) if p["kind"] == "bar" else (q, p)
+        return bar["l"] - 1 <= box["tx"] <= bar["r"] + 1
+
+    rows, base, todo = [], 0, sorted(items, key=lambda it: (it["t0"], it["t1"]))
+    while todo:
+        rows = []
+        for it in todo:
+            li = next((i for i, row in enumerate(rows) if not any(clash(it, o) for o in row)), None)
+            if li is None:
+                rows.append([])
+                li = len(rows) - 1
+            rows[li].append(it)
+            it["lane"] = base + li
+        over = []
+        for row in rows:
+            bars = sorted([o for o in row if o["kind"] == "bar"], key=lambda o: o["l"])
+            edges = [lo] + [x for o in bars for x in (o["l"], o["r"])] + [hi]
+            for s0, s1 in zip(edges[::2], edges[1::2]):
+                pts = [o for o in row if o["kind"] == "box" and s0 <= o["tx"] <= s1]
+                while pts and sum(o["w"] + gap for o in pts) - gap > s1 - s0:
+                    wide = max(pts, key=lambda o: o["w"])
+                    if rewrap(wide, (wide["w"] - 8) * .85):
+                        continue
+                    if wide.get("_alone") or (len(pts) == 1 and not bars):
+                        break                      # nothing more can be done: it stays where it is
+                    wide["_alone"] = True          # cannot be set narrower: it goes to a further row
+                    over.append(pts.pop(pts.index(wide)))
+                cs = pack_1d([o["tx"] for o in pts], [o["w"] for o in pts], gap, s0, s1)
+                for o, c in zip(pts, cs):
+                    o["cx"], o["l"], o["r"] = c, c - o["w"] / 2, c + o["w"] / 2
+        base += len(rows)
+        todo = sorted(over, key=lambda it: it["t0"])
+    return base
+
+
 def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0):
     doc, st = ctx.doc, ctx.st
     m = _manner(st)
@@ -408,9 +709,31 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
     span = x1 - x0                                # room for the first and the last time's label, and the arrowhead
     pad0 = max(span * .05, measure(tick_text[ts[0]], small) / 2 + 1) + lead
     pad1 = max(span * .05, measure(tick_text[ts[-1]], small) / 2 + 4 * k)
-    sc, _mode, breaks = _scale(ts, x0, x1, pad0, pad1)
-    x_end = x1
     page0, page1 = MARGIN, W - MARGIN             # no label may leave the page
+    box_lim = max(36 * k, min(58 * k, span * .16))             # where a box's words wrap
+    ibx = max(ib, .045 * W) if boxed else ib      # an icon over a box: 3-5 % of the figure's width
+    box_hi = page1 if x1 > page1 - 6 * k else x1 + 2 * k       # beside a column of readouts, boxes stop at the axis
+    if boxed:                                     # a box centred on the first or the last tick needs room there
+        for t_, first in ((ts[0], True), (ts[-1], False)):
+            hw = max([max([measure(ln, small) for ln in wrap(ctx.label(e["id"], e["label"]), box_lim, small)] + [0])
+                      for e in events if e["kind"] == "point" and not e.get("groups") and e["t"] == t_] + [0]) / 2 + 5
+            if first:
+                pad0 = max(pad0, min(hw - 2, span * .14) + lead)
+            else:
+                pad1 = max(pad1, min(hw - (box_hi - x1) + 1, span * .14))
+    sc, _mode, breaks = _scale(ts, x0, x1, pad0, pad1)
+    marks = tl.get("breaks")
+    if marks is False:
+        breaks = []
+    for bt in marks or []:                        # a break asked for: after the tick at (or just before) that time
+        a_ = max([t for t in ts if t <= bt], default=None)
+        b_ = min([t for t in ts if t > (bt if a_ is None else a_)], default=None)
+        if a_ is not None and b_ is not None:
+            bx = (sc(a_) + sc(b_)) / 2
+            if all(abs(bx - x) > 2 for x in breaks):
+                breaks.append(bx)
+    x_end = x1
+    axis_id = f'{tl["id"]}-axis' if tl.get("id") else "timeline-axis"
     line_h = fs * 1.2
     y = top
 
@@ -455,14 +778,25 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
         where = _period_label_at(st, a, b, lbl, page1)
         lw = measure(lbl, small)
         lines = wrap(lbl, max(b - a - 6, 10), small) if boxed and where != "in" else []
-        if 1 < len(lines) <= 3 and all(measure(ln, small) < b - a - 5 for ln in lines):
+        if 1 < len(lines) <= 5 and all(measure(ln, small) < b - a - 5 for ln in lines):
             where = "in"                           # with boxes, a label too long for its bar wraps inside it
         else:
             lines = []
         it = {"e": e, "kind": "bar", "a": a, "b": b, "where": where, "lbl": lbl, "lines": lines,
-              "h": len(lines) * small * 1.2 + 5 if lines else bar_h,
+              "h": len(lines) * small * 1.2 + 5 if lines else bar_h, "t0": e["t"], "t1": e["t_end"],
               "l": a - (lw + 4 if where == "before" else 0), "r": b + (lw + 4 if where == "after" else 0)}
         (above if boxed and e.get("side") == "above" else below).append(it)
+
+    def rewrap(it, lim):
+        """Set a box's words within lim; False when a word is longer than that."""
+        if any(measure(w_, small) > lim for w_ in it["lbl"].split()) and it.get("lines"):
+            return False
+        it["lines"] = wrap(it["lbl"], lim, small) if it["lbl"] else []
+        gw = fit_glyph(it["e"]["glyph"], ibx * ctx.scale(it["e"]["id"]))[0] if it["e"].get("glyph") else 0
+        it["w"] = max([measure(ln, small) for ln in it["lines"]] + [6 if not gw else 0]) + 8 if it["lines"] else gw
+        it["bh"] = len(it["lines"]) * small * 1.2 + 5 if it["lines"] else 0
+        it["h"] = it["bh"] + it["icon"]
+        return True
     if boxed:
         auto = 0
         for e in points:
@@ -470,19 +804,27 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
             if side not in ("above", "below"):
                 side = "above" if auto % 2 == 0 else "below"
                 auto += 1
-            lbl = ctx.label(e["id"], e["label"])
-            lines = wrap(lbl, max(36 * k, min(58 * k, span * .16)), small) if lbl else []
-            w = max([measure(ln, small) for ln in lines] + [ib if e.get("glyph") else 6]) + 8
-            h = len(lines) * small * 1.2 + 5 if lines else 0
             tx = sc(e["t"])
-            cx = min(max(tx, x0 - 3 + w / 2), page1 - w / 2)
-            icon = (ib + 2) if e.get("glyph") else 0
-            it = {"e": e, "kind": "box", "tx": tx, "cx": cx, "w": w, "bh": h, "h": h + icon, "lines": lines,
-                  "lbl": lbl, "l": cx - w / 2, "r": cx + w / 2, "icon": icon}
+            it = {"e": e, "kind": "box", "tx": tx, "cx": tx, "lbl": ctx.label(e["id"], e["label"]),
+                  "icon": (ibx + 2) if e.get("glyph") else 0, "t0": e["t"], "t1": e["t"]}
+            rewrap(it, box_lim)
+            it["l"], it["r"] = tx - it["w"] / 2, tx + it["w"] / 2
             (above if side == "above" else below).append(it)
-    for side in (above, below):
-        side.sort(key=lambda it: (it["l"], it["r"]))
-    n_above, n_below = _lanes_x(above), _lanes_x(below)
+        n_above, n_below = _box_rows(above, x0 - 3, box_hi, rewrap), _box_rows(below, x0 - 3, box_hi, rewrap)
+        for side in (above, below):               # one height for the boxes and bars that share a row
+            for li in {it["lane"] for it in side}:
+                row = [it for it in side if it["lane"] == li]
+                bh = max([it["bh"] for it in row if it["kind"] == "box"]
+                         + [it["h"] for it in row if it["kind"] == "bar"])
+                for it in row:
+                    if it["kind"] == "bar":
+                        it["h"] = bh
+                    elif it["bh"]:
+                        it["h"], it["bh"] = it["h"] + bh - it["bh"], bh
+    else:
+        for side in (above, below):
+            side.sort(key=lambda it: (it["l"], it["r"]))
+        n_above, n_below = _lanes_x(above), _lanes_x(below)
     h_above = [max(it["h"] for it in above if it["lane"] == i) + 4 for i in range(n_above)]
     h_below = [max(it["h"] for it in below if it["lane"] == i) + 4 for i in range(n_below)]
 
@@ -546,8 +888,16 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
                      f'M{f(bx + gap - 2 * k)},{f(y_axis + 3.5 * k)} L{f(bx + gap + 2 * k)},{f(y_axis - 3.5 * k)}" '
                      f'{doc.line_paint(st.ink, st.line)}/>'
                      f'<rect x="{f(bx - gap + .4)}" y="{f(y_axis - 1.5)}" width="{f(2 * gap - .8)}" height="3" fill="{st.bg}"/>')
-    doc.add("timeline", f'<g id="timeline-axis" class="sc-el sc-axis" data-kind="axis">{"".join(parts)}</g>')
-    doc.box("timeline-axis", x0, y_axis - 3, x_end - x0, 6, kind="axis")
+    if tl.get("axis_label"):                      # what the axis counts, at its start (in the groups' column)
+        al = ctx.label(axis_id + "-label", tl["axis_label"])
+        if groups and not (lanes_on or any(e.get("groups") for e in events)):
+            parts.append(doc.text(x_end, y_axis - 3 * k - small * .8, al, size=small, anchor="end", color=tcol,
+                                  eid=f"lbl-{axis_id}"))
+        else:
+            parts.append(doc.text(x0 - 5, y_axis, al, size=small, anchor="end", color=st.ink,
+                                  weight="bold" if not m["plain"] else None, eid=f"lbl-{axis_id}"))
+    doc.add("timeline", f'<g id="{esc(axis_id)}" class="sc-el sc-axis" data-kind="axis">{"".join(parts)}</g>')
+    doc.box(axis_id, x0, y_axis - 3, x_end - x0, 6, kind="axis")
     y_ticks = y_axis + 3 * k + small * (1.7 if not row2 else 2.9)      # the bottom of the times
     y = y_ticks + small * .3 + 3
 
@@ -565,7 +915,7 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
             tot = sum(w for w, _ in sizes) + 2 * (len(sizes) - 1)
             cx = x - tot / 2
             for g, (w, h) in zip(icons, sizes):
-                out.append(G.draw(doc, g, cx + w / 2, y_ic_top + ib / 2, w, h))
+                out.append(_icon(ctx, g, cx + w / 2, y_ic_top + ib / 2, w, h))
                 cx += w + 2
             out.append(f'<path d="M{f(x)},{f(y_ic_top + ib + 1.5)} L{f(x)},{f(y_axis - 1.2)}" '
                        f'{doc.line_paint(st.ink, st.line)} marker-end="{doc.marker("arrow", st.ink)}"/>')
@@ -610,7 +960,8 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
             lbl = it["lbl"]
             if it["kind"] == "bar":
                 a, b = it["a"], it["b"]
-                body, _ = _period_bar(ctx, e, a, b, cy, col, lbl, k, page1, where=it["where"], lines=it["lines"])
+                body, _ = _period_bar(ctx, e, a, b, cy, col, lbl, k, page1, where=it["where"], lines=it["lines"],
+                                      boxed=boxed, h=it["h"] if boxed else None)
                 g0 = y_ticks + 1 if not up else y_axis - 3.5 * k
                 g1 = cy - it["h"] / 2 if not up else cy + it["h"] / 2
                 if abs(g1 - g0) > 4:              # dotted guides from the axis to a bar that is not next to it
@@ -618,12 +969,14 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
                             f'{doc.line_paint(st.rule, st.line * .8, "1 1.6")}/>') + body
                 doc.add("events", f'<g id="{esc(e["id"])}" class="sc-el sc-event sc-period" data-kind="event" '
                                   f'data-label="{esc(lbl)}">{body}</g>')
-                doc.box(e["id"], a, cy - fs * .75, b - a, fs * 1.5, kind="event", label=lbl)
+                if boxed:
+                    doc.box(e["id"], a, cy - it["h"] / 2, b - a, it["h"], kind="event", label=lbl)
+                else:
+                    doc.box(e["id"], a, cy - fs * .75, b - a, fs * 1.5, kind="event", label=lbl)
                 continue
             cx, w, bh = it["cx"], it["w"], it["bh"]
             by = cy + (it["icon"] / 2 if up else -it["icon"] / 2)        # the box sits on the axis side of its icon
-            fill = S.mix(col, st.bg, .8) if st.fill != "none" else st.bg
-            edge = S.darker(col, .1) if st.fill != "none" else st.ink
+            fill, edge, sw = _box_paint(st, col)
             out = []
             near = by + bh / 2 if up else by - bh / 2
             tip = y_axis - 3 * k - .5 if up else y_ticks + 1
@@ -634,13 +987,13 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
             if bh:
                 out.append(f'<rect x="{f(cx - w / 2)}" y="{f(by - bh / 2)}" width="{f(w)}" height="{f(bh)}" '
                            f'rx="{f(min(st.radius, 3 * k))}" fill="{fill}" stroke="{edge}" '
-                           f'stroke-width="{f(max(st.stroke, .5))}"/>')
+                           f'stroke-width="{f(sw)}"/>')
                 out.append(doc.text(cx, by, "\n".join(it["lines"]), size=small, color=S.text_on(fill, st),
                                     eid=f"lbl-{e['id']}", lh=1.2))
             if e.get("glyph"):
-                gw, gh = fit_glyph(e["glyph"], ib * ctx.scale(e["id"]))
-                iy = by - bh / 2 - 1 - ib / 2 if up else by + bh / 2 + 1 + ib / 2
-                out.append(G.draw(doc, e["glyph"], cx, iy, gw, gh))
+                gw, gh = fit_glyph(e["glyph"], ibx * ctx.scale(e["id"]))
+                iy = by - bh / 2 - 1 - ibx / 2 if up else by + bh / 2 + 1 + ibx / 2
+                out.append(_icon(ctx, e["glyph"], cx, iy, gw, gh))
             doc.add("events", f'<g id="{esc(e["id"])}" class="sc-el sc-event sc-event-box" data-kind="event" '
                               f'data-label="{esc(lbl)}">{"".join(out)}</g>')
             doc.box(e["id"], cx - w / 2, cy - it["h"] / 2, w, it["h"], kind="event", label=lbl)
@@ -750,7 +1103,7 @@ def _row_marker(ctx, kind, tx, gy, k, col, lbl, crowded=False):
 # ------------------------------------------------------------------ steps (a workflow)
 def _empty(x0, x1, top):
     return {"mid": top + 30, "top": top, "bottom": top + 60, "rows": {}, "entry": (x0, top + 30),
-            "sample_rows": {}, "read_mid": top + 30, "row_end": x1}
+            "sample_rows": {}, "read_mid": top + 30, "row_end": x1, "exits": [(x0, top + 30)], "right": x0}
 
 
 class _Flow:
@@ -777,6 +1130,8 @@ class _Flow:
         self.gap = self.gap_at(1e9)
         self.gs_cap = min(.16 * W, 11 * self.fs)           # the icon: 12-18 % of the width when there is room
         self.gs_min = max(2.6 * self.fs, 18.0)
+        self.head = spec.get("headings") or "caption"     # where a step's label goes: under its icon, or over it
+        self.one_line = self.head != "caption"             # headings on one line, while the row has room for that
         self.ext = {}                                      # step id -> (left, top, right, bottom) with its label
         self.at = {}                                       # step id -> (cx, cy, left, right): where arrows meet it
 
@@ -786,9 +1141,12 @@ class _Flow:
     def need(self, s):
         """The width a step's words need: the longest word of its label and detail (they wrap, but never inside
         a word), within reason."""
-        ws = [measure(w, self.fs, self.bold) for w in self.ctx.label(s["id"], s["label"]).split()]
+        lbl = self.ctx.label(s["id"], s["label"])
+        ws = [measure(w, self.fs, self.bold) for w in lbl.split()]
         ws += [measure(w, self.m["detail_size"]) for w in str(s.get("detail") or "").split()]
-        return min(max(ws + [0]), 12 * self.fs)
+        if self.one_line and lbl:                  # a heading is set on one line when it reasonably can be
+            ws.append(min(measure(lbl, self.fs, self.bold) + 8, 13 * self.fs))
+        return min(max(ws + [0]), 13 * self.fs if self.head != "caption" else 12 * self.fs)
 
     def text_w(self, s, limit):
         """The width of a step drawn as words alone."""
@@ -799,10 +1157,31 @@ class _Flow:
         return max(ws + [0])
 
     def label_h(self, s, capw):
-        lbl = self.ctx.label(s["id"], s["label"])
+        """The height of what is written under a step's icon."""
+        lbl = self.ctx.label(s["id"], s["label"]) if self.head == "caption" else ""
         ds = self.m["detail_size"]
         return ((len(wrap(lbl, capw, self.fs, self.bold)) * self.fs * 1.2 if lbl else 0) +
                 (len(wrap(s["detail"], capw, ds)) * ds * 1.2 + 1 if s.get("detail") else 0))
+
+    def head_h(self, steps, capw):
+        """The height of the headings over a row of steps (0 when labels go under the icons): one height for
+        the row, so the bars line up. capw: {step id: width} or one width."""
+        if self.head == "caption":
+            return 0.0
+        n = max([len(wrap(self.ctx.label(s["id"], s["label"]), (capw[s["id"]] if isinstance(capw, dict) else capw)
+                          - 6, self.fs, self.bold)) for s in steps if s["glyph"] and s["label"]] + [0])
+        return n * self.fs * 1.2 + (self.fs * .75 if self.head == "bar" else 0) if n else 0.0
+
+    def tail(self, s):
+        """The room the names at a step's outlets take at its right."""
+        outs = s.get("outputs") or []
+        return max([measure(o, self.st.small_size) for o in outs] + [0]) + 5 if outs and s["glyph"] else 0.0
+
+    def icon(self, s, cx, cy, gw, gh):
+        own = self.ctx.o(s["id"]).get("color") or s.get("color")
+        g = G.find(s["glyph"])
+        col = self.ctx.color(s["id"], s.get("color"), g.role if g else "neutral") if own else None
+        return _icon(self.ctx, s["glyph"], cx, cy, gw, gh, color=col)
 
     def number(self, n, x, y):
         st, doc = self.st, self.doc
@@ -813,10 +1192,11 @@ class _Flow:
         return doc.text(x, y + st.small_size * .5, str(n), size=st.small_size, anchor="end",
                         color=st.ink if self.m["quiet"] else st.muted, weight=None if self.m["plain"] else "bold")
 
-    def draw(self, s, cx, cy, w, gs, icon_h, capw, n=None, mode="under"):
+    def draw(self, s, cx, cy, w, gs, icon_h, capw, n=None, mode="under", head_h=0.0):
         """One step at (cx, cy) in a slot w wide. mode "under": the icon with its label under it (icon_h: the
         row's icon height, so the labels of a row start on one line); "text": words alone, centred; "beside":
-        the words at the left of the slot and the icon at its right (an input, drawn small)."""
+        the words at the left of the slot and the icon at its right (an input, drawn small). head_h: the height
+        of the row's headings when labels go over the icons (on a pale grey bar, or plain)."""
         ctx, doc, m, fs = self.ctx, self.doc, self.m, self.fs
         cx, cy = ctx.at(s["id"], cx, cy)
         lbl = ctx.label(s["id"], s["label"])
@@ -825,9 +1205,21 @@ class _Flow:
         body, num = "", ""
         if mode == "under":
             gw, gh = fit_glyph(s["glyph"], gs * ctx.scale(s["id"]))
-            body = G.draw(doc, s["glyph"], cx, cy, gw, gh)
+            body = self.icon(s, cx, cy, gw, gh)
             ly = cy + icon_h / 2 + 3
-            if lbl:
+            y_up = cy - max(gh, icon_h) / 2
+            if lbl and head_h:                     # the label as a heading over the icon
+                hy = cy - icon_h / 2 - 4 - head_h
+                if self.head == "bar":
+                    body = (f'<rect class="sc-heading-bar" x="{f(cx - capw / 2)}" y="{f(hy)}" width="{f(capw)}" '
+                            f'height="{f(head_h)}" fill="{"#D5D5D5" if self.st.fill != "none" else self.st.bg}"'
+                            + (f' stroke="{self.st.ink}" stroke-width="{f(self.st.line)}"' if self.st.fill == "none"
+                               else "") + '/>') + body
+                hcol = "#1A1A1A" if self.head == "bar" and self.st.fill != "none" else self.st.ink
+                body += doc.text(cx, hy + head_h / 2, "\n".join(wrap(lbl, capw - 6, fs, self.bold)), color=hcol,
+                                 eid=f"lbl-{s['id']}", weight=weight, lh=1.2)
+                y_up = hy
+            elif lbl:
                 body += doc.text(cx, ly, lbl, max_w=capw, eid=f"lbl-{s['id']}", baseline="top", weight=weight)
                 ly += len(wrap(lbl, capw, fs, self.bold)) * fs * 1.18 + 1
             if s.get("detail"):
@@ -835,9 +1227,18 @@ class _Flow:
                 ly += len(wrap(s["detail"], capw, ds)) * ds * 1.18
             if n is not None:
                 num = self.number(n, cx - gw / 2 - 1, cy - gh / 2)
-            tw = max(self.text_w(s, capw), gw)
-            self.ext[s["id"]] = (cx - tw / 2, cy - max(gh, icon_h) / 2, cx + tw / 2, ly)
-            self.at[s["id"]] = (cx, cy, cx - max(w, gw) / 2, cx + max(w, gw) / 2)
+            tail = self.tail(s)
+            outs = s.get("outputs") or [] if tail else []
+            for j, o in enumerate(outs):           # the names of what leaves the icon, at its outlets
+                oy = cy + ((j / (len(outs) - 1) - .5) * min(gh * .78, len(outs) * self.st.small_size * 2.4)
+                           if len(outs) > 1 else gh * .3)
+                if abs(oy - cy) < self.st.small_size * .75:        # the arrow to the next step leaves at mid-height
+                    oy = cy + self.st.small_size * .85
+                body += doc.text(cx + gw / 2 + 2, oy, o, size=self.st.small_size, anchor="start", color=m["cap"],
+                                 eid=f"lbl-{s['id']}-out{j + 1}", cls="sc-label sc-outlet")
+            tw = max(self.text_w(s, capw), gw, capw if head_h and self.head == "bar" else 0)
+            self.ext[s["id"]] = (cx - tw / 2, y_up, max(cx + tw / 2, cx + gw / 2 + tail), ly)
+            self.at[s["id"]] = (cx, cy, cx - max(w, gw) / 2, max(cx + max(w, gw) / 2, cx + gw / 2 + tail))
             doc.box(s["id"], cx - gw / 2, cy - gh / 2, gw, gh, kind="step", label=lbl)
         else:
             isz = gs if mode == "beside" and s.get("glyph") else 0
@@ -857,7 +1258,7 @@ class _Flow:
                                  baseline="top", anchor=anchor, lh=1.2)
             if isz:
                 gw, gh = fit_glyph(s["glyph"], isz * ctx.scale(s["id"]))
-                body += G.draw(doc, s["glyph"], cx + w / 2 - isz / 2, cy, gw, gh)
+                body += self.icon(s, cx + w / 2 - isz / 2, cy, gw, gh)
             if n is not None and self.num != "none":
                 num = self.number(n, (left if mode == "beside" else cx - tw / 2) - 2, ty - 1)
             h = max(th, isz)
@@ -939,6 +1340,11 @@ class _Flow:
             hi = y1 if hi is None else max(hi, y1)
         return None if lo is None else (lo, hi)
 
+    def right(self, spec):
+        """The right edge of everything drawn: steps with their words, and brackets."""
+        bs = [self.doc.boxes[b["id"]] for b in spec.get("brackets") or [] if b["id"] in self.doc.boxes]
+        return max([e[2] for e in self.ext.values()] + [b["x"] + b["w"] for b in bs])
+
     def bracket_room(self, spec, ids):
         """The height brackets will need (over, under) a row holding these step ids."""
         size = self.fs if self.m["plain"] else self.st.small_size
@@ -977,18 +1383,22 @@ def _steps(ctx, spec, x0, x1, top, k, W, align="center"):
             out.append(max(gw, .5 * gs, F.need(s) - g + 10))
         return out
 
+    def tails(row):
+        return sum(F.tail(s) for s in row)
+
     def fit(row, wrapped):
         gs = F.gs_cap
         while gs >= F.gs_min:
             g = F.gap_at(gs)                           # a label may run (g - 10) / 2 past its slot at each end;
             room = A - (g - 10) - (g * .9 if wrapped else 0)          # a wrapped chain needs room to turn
-            if sum(slots(row, gs)) + g * (len(row) - 1) <= room:
+            if sum(slots(row, gs)) + g * (len(row) - 1) + tails(row) <= room:
                 return gs
             gs *= .95
         return None
 
     n = len(steps)
     best = None
+    F.one_line = F.one_line and fit(steps, False) is not None
     for nrows in range(1, n + 1):
         per = math.ceil(n / nrows)
         chunks = [steps[i:i + per] for i in range(0, n, per)]
@@ -1000,11 +1410,11 @@ def _steps(ctx, spec, x0, x1, top, k, W, align="center"):
     g = F.gap = F.gap_at(gs)
     over = (g - 10) / 2
     y = top + (st.small_size * 1.4 if F.captions and not F.block else 2)
-    row_bottom, nodes = [], []                         # nodes: (step, cx, cy, w, row, icon_h, capw)
+    row_bottom, nodes = [], []                         # nodes: (step, cx, cy, w, row, icon_h, capw, head_h)
     for r, row in enumerate(chunks):
         ws = slots(row, gs)
         gr = g
-        total = sum(ws) + gr * (len(row) - 1)
+        total = sum(ws) + gr * (len(row) - 1) + tails(row)
         if len(chunks) > 1:
             xa = x0 + over + g * .45
         elif align == "left":
@@ -1018,19 +1428,21 @@ def _steps(ctx, spec, x0, x1, top, k, W, align="center"):
         y += b_over
         icon_h = max([fit_glyph(s["glyph"], gs * ctx.scale(s["id"]))[1] for s in row if s["glyph"]] + [0])
         icon_h = icon_h or F.fs * 2.4
+        head_h = F.head_h(row, {s["id"]: max(w + g - 10, 20) for s, w in zip(row, ws)})
+        y += head_h + (4 if head_h else 0)
         cy = y + icon_h / 2
         lab_h, x = 0, xa
         for s, w in zip(row, ws):
             capw = max(w + g - 10, 20)
             if s["glyph"]:
                 lab_h = max(lab_h, F.label_h(s, capw))
-            nodes.append((s, x + w / 2, cy, w, r, icon_h, capw))
-            x += w + gr
+            nodes.append((s, x + w / 2, cy, w, r, icon_h, capw, head_h))
+            x += w + gr + F.tail(s)
         row_bottom.append(cy + icon_h / 2 + 3 + lab_h + b_under)
         y = row_bottom[-1] + 14 * k + (st.small_size * 1.3 if F.captions else 0)
     prev = None
-    for i, (s, cx, cy, w, r, icon_h, capw) in enumerate(nodes):
-        F.draw(s, cx, cy, w, gs, icon_h, capw, n=i + 1, mode="under" if s["glyph"] else "text")
+    for i, (s, cx, cy, w, r, icon_h, capw, head_h) in enumerate(nodes):
+        F.draw(s, cx, cy, w, gs, icon_h, capw, n=i + 1, mode="under" if s["glyph"] else "text", head_h=head_h)
         cx, cy, left, right = F.at[s["id"]]
         cap = ctx.label(s["id"] + "-arrow", s.get("arrow", ""))
         if prev is not None:
@@ -1055,7 +1467,8 @@ def _steps(ctx, spec, x0, x1, top, k, W, align="center"):
     first, last = F.at[steps[0]["id"]], F.at[steps[-1]["id"]]
     return {"mid": first[1], "top": min([top] + ([drawn[0] - 2] if drawn else [])), "bottom": bottom, "rows": {},
             "entry": (first[2] - 2, first[1]), "axis": False, "sample_rows": {},
-            "read_mid": last[1], "row_end": x1, "exit": (last[3] + 4, last[1])}
+            "read_mid": last[1], "row_end": x1, "exit": (last[3] + 4, last[1]),
+            "exits": [(last[3] + 4, last[1])], "right": F.right(spec)}
 
 
 def _graph(ctx, spec, steps, x0, x1, top, k, W, align="center"):
@@ -1090,8 +1503,10 @@ def _graph(ctx, spec, steps, x0, x1, top, k, W, align="center"):
         return w + F.cap_room + (10 if any(s.get("from_labels") for s in col) else 0) if w else 0
     needs = [cap_need(col) for col in cols]
 
+    tails = [max(F.tail(s) for s in col) for col in cols]      # names at the outlets of a column's icons
+
     def gaps_at(gs):                               # arrows that fan get a little more run
-        return [max(F.gap_at(gs) * (1.25 if fans[i] else 1), needs[i]) for i in range(1, len(cols))]
+        return [max(F.gap_at(gs) * (1.25 if fans[i] else 1), needs[i]) + tails[i - 1] for i in range(1, len(cols))]
 
     def small_icon(gs):
         return max(2.4 * fs, min(.5 * gs, 4.5 * fs))
@@ -1110,6 +1525,7 @@ def _graph(ctx, spec, steps, x0, x1, top, k, W, align="center"):
             out.append(max(ws))
         return out
     cap = F.gs_cap if stacked < 3 else max(F.gs_min, min(F.gs_cap, .5 * W / stacked - 3 * fs))
+    F.one_line = F.one_line and sum(widths(F.gs_min)) + sum(gaps_at(F.gs_min)) <= A - (F.gap_at(F.gs_min) - 10)
     gs = cap
     while gs > F.gs_min and sum(widths(gs)) + sum(gaps_at(gs)) > A - (F.gap_at(gs) - 10):
         gs *= .95
@@ -1121,7 +1537,7 @@ def _graph(ctx, spec, steps, x0, x1, top, k, W, align="center"):
     over0, over1 = [max([(F.text_w(s, max(cw[i] + g - 10, 20)) - cw[i]) / 2
                          for s in cols[i] if mode[s["id"]] == "under"] + [0])
                     for i in (0, -1)]              # how far the end columns' labels run past their icons
-    xa = max(x0 + over0, min(xa, x1 - total - over1))
+    xa = max(x0 + over0, min(xa, x1 - total - over1 - tails[-1]))
     colx, x = [], xa
     for i, w in enumerate(cw):
         colx.append(x + w / 2)
@@ -1130,10 +1546,15 @@ def _graph(ctx, spec, steps, x0, x1, top, k, W, align="center"):
     up, down, capw = {}, {}, {}
     for li, col in enumerate(cols):
         for s in col:
+            if mode[s["id"]] == "under":
+                capw[s["id"]] = max(cw[li] + g - 10, 20)
+    head_h = F.head_h([s for s in steps if mode[s["id"]] == "under"], capw)
+    for li, col in enumerate(cols):
+        for s in col:
             i = s["id"]
             if mode[i] == "under":
-                capw[i] = max(cw[li] + g - 10, 20)
-                up[i], down[i] = icon_h / 2, icon_h / 2 + 3 + F.label_h(s, capw[i])
+                up[i] = icon_h / 2 + (head_h + 4 if head_h and s["label"] else 0)
+                down[i] = icon_h / 2 + 3 + F.label_h(s, capw[i])
             else:
                 capw[i] = 13 * fs
                 h = max(F.label_h(s, capw[i]), small_icon(gs) if mode[i] == "beside" else 0)
@@ -1163,6 +1584,17 @@ def _graph(ctx, spec, steps, x0, x1, top, k, W, align="center"):
         shift = sum(want.values()) / len(col) - sum(pos.values()) / len(col)
         for i in pos:
             ypos[i] = pos[i] + shift
+    for li in range(len(cols) - 2, -1, -1):        # back through the columns: an arm runs level along its row
+        col = sorted(cols[li], key=lambda s: ypos[s["id"]])
+        want = {}
+        for s in col:
+            ks = kids[s["id"]]
+            want[s["id"]] = ypos[ks[0]] if len(ks) == 1 and len(src[ks[0]]) == 1 else ypos[s["id"]]
+        prev_b = None
+        for s in col:
+            i = s["id"]
+            ypos[i] = want[i] if prev_b is None else max(want[i], prev_b + vgap + up[i])
+            prev_b = ypos[i] + down[i]
     b_over, _ = F.bracket_room(spec, set(by))
     y_min = min(ypos[i] - up[i] for i in ypos)
     off = top + b_over + (st.small_size * 1.4 if F.captions and not F.block else 2) - y_min
@@ -1172,7 +1604,7 @@ def _graph(ctx, spec, steps, x0, x1, top, k, W, align="center"):
             i = s["id"]
             number += 0 if s.get("source") else 1
             F.draw(s, colx[li], ypos[i] + off, cw[li], small_icon(gs) if mode[i] == "beside" else gs, icon_h,
-                   capw[i], n=None if s.get("source") else number, mode=mode[i])
+                   capw[i], n=None if s.get("source") else number, mode=mode[i], head_h=head_h)
     # the arrows -----------------------------------------------------------------------------------
     acol = m["arrow"]
     head = f' marker-end="{doc.marker("arrow", acol)}"'
@@ -1256,7 +1688,8 @@ def _graph(ctx, spec, steps, x0, x1, top, k, W, align="center"):
     last = F.at[ends[-1]["id"]] if len(ends) == 1 else None
     ry = last[1] if last else sum(F.at[s["id"]][1] for s in ends) / max(1, len(ends))
     blk = {"mid": ey, "top": min(top, y_top - 2), "bottom": y_bot + 2, "rows": {}, "entry": (ex, ey),
-           "axis": False, "sample_rows": {}, "read_mid": ry, "row_end": x1}
+           "axis": False, "sample_rows": {}, "read_mid": ry, "row_end": x1,
+           "exits": [(F.at[e["id"]][3] + 4, F.at[e["id"]][1]) for e in ends], "right": F.right(spec)}
     if last:
         blk["exit"] = (last[3] + 4, last[1])
     return blk

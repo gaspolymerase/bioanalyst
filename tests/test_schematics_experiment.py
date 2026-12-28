@@ -264,3 +264,208 @@ def test_group_rows_as_lanes_and_a_phase_band():
         assert b["induction"]["kind"] == "phase" and b["induction"]["y"] < b["timeline-axis"]["y"]
         assert abs(b["induction"]["x"] + b["induction"]["w"] - b["treatment"]["x"]) < .5
     assert '"lanes"' in P.guide("experiment") and '"phases"' in P.guide("experiment")
+
+
+# ---------------------------------------------------------------- several parts, headings, boxes, chains
+ARMS = [{"id": "fish", "label": "Larvae", "glyph": "dish", "branches": [
+    [{"id": "a1", "label": "Reporter line", "glyph": "none"},
+     {"id": "a2", "label": "", "glyph": "round_cell", "color": "green", "arrow": "heat shock"}],
+    [{"id": "b1", "label": "Wild type", "glyph": "none"},
+     {"id": "b2", "label": "", "glyph": "round_cell", "color": "blue", "arrow": "no treatment"}]]}]
+COURSE = {"unit": "day", "phases": [{"t": 0, "t_end": 2, "label": "Induction"}, {"t": 2, "t_end": 6, "label": "Chase"}],
+          "events": [{"t": 0, "label": "Aggregate", "glyph": "dish"}, {"t": 2, "label": "Image", "glyph": "microscope"},
+                     {"t": 6, "label": "Fix"}]}
+
+
+def test_a_workflow_feeds_a_timeline_beside_it_or_under_it():
+    spec = {"kind": "experiment", "numbering": "none", "steps": ARMS, "timeline": COURSE}
+    for style in ("cell", "nature", "science"):
+        r = render(spec, style)
+        _ok(r)
+        b = r["boxes"]
+        axis = b["timeline-axis"]
+        assert 'id="workflow-out"' in r["svg"] and b["induction"]["kind"] == "phase"
+        for i in ("fish", "a2", "b2"):                        # the workflow ends before the axis starts
+            assert b[i]["x"] + b[i]["w"] < axis["x"]
+        ends = [b[i]["y"] + b[i]["h"] / 2 for i in ("a2", "b2")]
+        assert abs(sum(ends) / 2 - (axis["y"] + axis["h"] / 2)) < 1          # its arms arrive level with the axis
+        assert abs(b["a1"]["y"] + b["a1"]["h"] / 2 - ends[0]) < 1             # and each arm runs level
+        assert r["h_mm"] < 90
+    chain = {"kind": "experiment", "workflow_at": "top", "subjects": {"glyph": "zebrafish", "label": "Larvae"},
+             "steps": [{"label": a, "glyph": g} for a, g in STEPS[:4]], "groups": ["Wnt3a", "Vehicle"],
+             "timeline": {"unit": "hour", "events": [{"t": 0, "label": "Add ligand"}, {"t": 24, "label": "Fix"},
+                                                    {"t": 0, "t_end": 24, "label": "Reporter", "groups": ["Wnt3a"]}]}}
+    assert P.normalize(chain)[0]["workflow_at"] == "above"
+    assert any("workflow_at" in n for n in P.normalize(dict(chain, workflow_at="diagonal"))[1])
+    for style in ("nature", "conjecture"):
+        r = render(chain, style)
+        _ok(r)
+        b = r["boxes"]
+        assert max(b[i]["y"] + b[i]["h"] for i in ("dissect", "flow-sorting")) < b["timeline-axis"]["y"]
+        assert b["wnt3a"]["y"] > b["timeline-axis"]["y"] and 'id="workflow-out"' in r["svg"]
+    wide = dict(chain, steps=[{"label": a, "glyph": g} for a, g in STEPS[:5]])
+    wide.pop("workflow_at")                                   # a long chain goes above without being asked
+    r = render(wide, "science")
+    _ok(r)
+    assert r["boxes"]["analysis" if "analysis" in r["boxes"] else "dissect"]["y"] < r["boxes"]["timeline-axis"]["y"]
+    assert '"workflow_at"' in P.guide("experiment")
+
+
+def test_timelines_stacked_each_with_its_title_axis_and_groups():
+    def study(title, weeks, gids):
+        return {"title": title, "unit": "week", "label_format": "{t}", "axis_label": "Study week", "lanes": True,
+                "groups": [{"id": gids[0], "label": "Group 1", "detail": "Drug (n = 5)"},
+                           {"id": gids[1], "label": "Group 2", "detail": "Vehicle (n = 5)"}],
+                "events": [{"t": 0, "label": "Infection"}, {"t": weeks[-1] + 9, "label": "Stop"}] +
+                [{"t": t, "label": "25", "groups": [gids[0]], "marker": "up"} for t in weeks] +
+                [{"t": t, "label": "", "groups": ["Group 2"], "marker": "up"} for t in weeks]}
+    spec = {"kind": "experiment", "timelines": [study("Study 1", [60, 61, 62], "ab"), study("Study 2", [50, 51], "cd")]}
+    s, notes = P.normalize(spec)
+    assert [t["id"] for t in s["timelines"]] == ["study-1", "study-2"] and not notes and s["timeline"] is None
+    assert [e["groups"] for e in s["timelines"][1]["events"] if e["groups"]][-1] == ["d"]     # a group by its label
+    assert P.normalize(s)[0]["timelines"] == s["timelines"]                                  # and stable
+    for style in ("science", "nature", "cell"):
+        r = render(spec, style)
+        _ok(r)
+        b = r["boxes"]
+        assert b["study-1-title"]["y"] < b["study-1-axis"]["y"] < b["a-lane"]["y"] < b["b-lane"]["y"]
+        assert b["b-lane"]["y"] + b["b-lane"]["h"] < b["study-2-title"]["y"] < b["study-2-axis"]["y"]
+        assert b["study-2-axis"]["y"] < b["c-lane"]["y"]
+        assert b["study-1-axis"]["x"] == b["study-2-axis"]["x"] and r["svg"].count(">Study week<") == 2
+        assert r["h_mm"] < 150
+    shared = {"kind": "experiment", "groups": [{"id": "g", "label": "Drug"}, {"id": "v", "label": "Vehicle"}],
+              "timelines": [{"title": "Cohort A", "events": [{"t": 0, "label": "Dose", "groups": ["g"]}, {"t": 7}]},
+                            {"title": "Cohort B",
+                             "events": [{"t": 0, "label": "Dose", "groups": ["g", "v"]}, {"t": 3}]},
+                            {"title": "Empty"}]}
+    s, notes = P.normalize(shared)
+    assert [g["id"] for g in s["timelines"][1]["groups"]] == ["g-2", "v-2"] and len(notes) == 1
+    assert s["timelines"][1]["events"][0]["groups"] == ["g-2", "v-2"]
+    r = render(shared, "nature")
+    _ok(r)
+    assert r["boxes"]["g"]["y"] < r["boxes"]["cohort-b-axis"]["y"] < r["boxes"]["g-2"]["y"]
+    assert not P.validate(s) and '"timelines"' in P.guide("experiment")
+
+
+def test_step_labels_as_headings_over_the_icons():
+    spec = _wf(4, headings="bar")
+    for s in spec["steps"]:
+        s["detail"] = "30 min"
+    assert P.normalize(dict(spec, headings=True))[0]["headings"] == "bar"
+    assert "headings" not in P.normalize(_wf(3))[0] and P.normalize(dict(spec, headings="diagonal"))[1]
+    for style in ("nature", "science", "cell", "line"):
+        r = render(spec, style)
+        _ok(r)
+        assert r["svg"].count("sc-heading-bar") == 4
+        if style != "line":
+            assert r["svg"].count('fill="#D5D5D5"') == 4 and 'fill="#D5D5D5" stroke' not in r["svg"]
+        bars = [float(y) for y in re.findall(r'class="sc-heading-bar" x="[^"]+" y="([^"]+)"', r["svg"])]
+        assert len(set(bars)) == 1 and bars[0] < min(r["boxes"][i]["y"] for i in ("dissect", "flow-sorting"))
+        plain = render(dict(spec, headings="plain"), style)
+        _ok(plain)
+        assert "sc-heading-bar" not in plain["svg"]
+        assert plain["h_pt"] < render(dict(spec, headings="caption"), style)["h_pt"] + 12
+    assert '"headings"' in P.guide("experiment")
+
+
+def test_timeline_boxes_sit_in_one_row_and_periods_span_their_ticks():
+    tl = {"unit": "day", "boxes": True, "breaks": [-14],
+          "ticks": [{"t": -14, "label": "Screening"}, -1, 7, 14, 21],
+          "events": [{"t": -14, "label": "Genotype confirmed", "side": "below"},
+                     {"t": -11, "label": "Leukapheresis and shipping", "side": "below"},
+                     {"t": -11, "t_end": -4, "label": "Cell manufacturing", "side": "above"},
+                     {"t": -4, "label": "Conditioning", "side": "below"},
+                     {"t": 0, "label": "Infusion", "glyph": "infusion_bag", "side": "above"},
+                     {"t": 0, "t_end": 28, "label": "Monitoring", "side": "below"},
+                     {"t": 28, "label": "Second infusion", "glyph": "syringe", "side": "above"}]}
+    spec = {"kind": "experiment", "timeline": tl}
+    assert P.normalize(spec)[0]["timeline"]["breaks"] == [-14.0]
+    assert P.normalize({"kind": "experiment", "timeline": dict(tl, breaks="none")})[0]["timeline"]["breaks"] is False
+    for style in ("nature", "science", "cell"):
+        r = render(spec, style)
+        _ok(r)
+        b = r["boxes"]
+        below = [b[i] for i in ("genotype-confirmed", "leukapheresis-and-shipping", "conditioning", "monitoring")]
+        assert len({(round(x["y"], 1), round(x["h"], 1)) for x in below}) == 1          # one row, one height
+        for p, q in zip(below, below[1:]):
+            assert p["x"] + p["w"] <= q["x"] + .01                                       # butted, never overlapping
+        assert below[1]["x"] - (below[0]["x"] + below[0]["w"]) < 2
+        made, bag, mon, late = b["cell-manufacturing"], b["infusion"], b["monitoring"], b["second-infusion"]
+        assert abs(bag["x"] + bag["w"] / 2 - mon["x"]) < .5                              # a box centred on its tick,
+        assert abs(late["x"] + late["w"] / 2 - (mon["x"] + mon["w"])) < .5               # a period from tick to tick
+        assert abs(made["x"] - (b["leukapheresis-and-shipping"]["x"] + b["leukapheresis-and-shipping"]["w"] / 2)) < 30
+        axis = re.search(r'<g id="timeline-axis".*?</g>', r["svg"], re.S).group(0)
+        assert axis.count('height="3"') == 1                                             # the break that was asked for
+        box = re.search(r'<g id="conditioning".*?<rect[^>]*stroke-width="([\d.]+)"', r["svg"], re.S).group(1)
+        line = float(re.search(r'<path d="M[^"]+" fill="none" stroke="[^"]+" stroke-width="([\d.]+)"', axis).group(1))
+        assert abs(float(box) / line - 1.5) < .05
+        icon = re.search(r'<g id="infusion".*?</g>\s*</g>', r["svg"], re.S).group(0)
+        assert "sc-glyph-infusion_bag" in icon and bag["h"] > .045 * r["w_pt"]            # an icon one can read
+    none = render({"kind": "experiment", "timeline": dict(tl, breaks=False)}, "nature")
+    assert re.search(r'<g id="timeline-axis".*?</g>', none["svg"], re.S).group(0).count('height="3"') == 0
+    clash = render({"kind": "experiment", "timeline": {"boxes": True, "events": [
+        {"t": 0, "label": "Dose", "side": "above"}, {"t": 0, "label": "Bleed", "side": "above"},
+        {"t": 5, "label": "Image", "side": "above"}]}}, "nature")
+    _ok(clash)
+    assert clash["boxes"]["dose"]["y"] != clash["boxes"]["bleed"]["y"]                   # the same time: a second row
+    assert '"breaks"' in P.guide("experiment")
+
+
+def test_a_subject_as_a_chain_of_named_parts():
+    spec = {"kind": "experiment",
+            "subjects": {"label": "Receptor", "parts": [{"label": "Binder", "color": "teal"},
+                                                        {"label": "TM helix", "membrane": True}, "Costim", "Signal"]},
+            "timeline": {"boxes": True, "events": [{"t": 0, "label": "Infusion"}, {"t": 7, "label": "Imaging"},
+                                                   {"t": 0, "t_end": 28, "label": "Monitoring", "side": "below"}]}}
+    s, notes = P.normalize(spec)
+    assert [p["id"] for p in s["subjects"]["parts"]] == ["binder", "tm-helix", "costim", "signal"] and not notes
+    assert [p["membrane"] for p in s["subjects"]["parts"]] == [False, True, False, False]
+    for style in ("nature", "cell", "line"):
+        r = render(spec, style)
+        _ok(r)
+        b = r["boxes"]
+        parts = [b[i] for i in ("binder", "tm-helix", "costim", "signal")]
+        assert all(p["kind"] == "part" for p in parts) and len({p["x"] for p in parts}) == 1
+        assert all(p["y"] + p["h"] < q["y"] for p, q in zip(parts, parts[1:]))            # stacked, top to bottom
+        assert parts[-1]["y"] + parts[-1]["h"] - parts[0]["y"] > .5 * (r["h_pt"] - 30)     # as tall as the figure
+        tm = re.search(r'<g id="tm-helix" class="sc-el sc-part sc-membrane".*?</g>', r["svg"], re.S).group(0)
+        assert tm.count("stroke-dasharray") == 2 and ">TM helix<" in tm.replace("</tspan>", "<")
+        assert b["subjects"]["x"] + b["subjects"]["w"] < b["timeline-axis"]["x"]
+    assert '"parts"' in P.guide("experiment")
+
+
+def test_outlets_named_icons_coloured_and_line_art():
+    spec = {"kind": "experiment", "steps": [
+        {"label": "Sort", "glyph": "sorter", "outputs": ["GFP+", "GFP-"]},
+        {"label": "Reporter", "glyph": "plasmid", "color": "green"},
+        {"label": "Control", "glyph": "plasmid", "color": "#C96A2B"},
+        {"label": "Words", "glyph": "none", "outputs": ["x"]}]}
+    s, notes = P.normalize(spec)
+    assert s["steps"][0]["outputs"] == ["GFP+", "GFP-"] and "outputs" not in s["steps"][3] and len(notes) == 1
+    for style in ("nature", "cell"):
+        r = render(spec, style)
+        _ok(r)
+        assert r["svg"].count("sc-outlet") == 2 and len(r["spec"]["steps"]) == 4          # names, not steps
+        outs = [t for t in re.findall(r'<text[^>]*sc-outlet[^>]*>', r["svg"])]
+        xs = [float(re.search(r' x="([\d.]+)"', t).group(1)) for t in outs]
+        assert all(r["boxes"]["sort"]["x"] + r["boxes"]["sort"]["w"] < x < r["boxes"]["reporter"]["x"] for x in xs)
+        a, c = (re.search(rf'<g id="{i}".*?(?=<g id="{j}")', r["svg"], re.S).group(0)
+                for i, j in (("reporter", "control"), ("control", "words")))
+        assert "#C96A2B" in c.upper() and "#C96A2B" not in a.upper()                      # each plasmid its colour
+    s, notes = P.normalize(dict(spec, icons="line art"))
+    assert s["icons"] == "line"
+    filled, line = render(spec, "cell"), render(dict(spec, icons="line"), "cell")
+    _ok(line)
+    g0, g1 = ("".join(re.findall(r'<g class="sc-el sc-glyph-.*?</g>', x["svg"], re.S)) for x in (filled, line))
+    assert g0 != g1 and "#9E3432" in g0 and "#9E3432" not in g1         # the style's own colours are left out
+    assert '"outputs"' in P.guide("experiment") and '"icons"' in P.guide("experiment")
+
+
+def test_plain_manner_second_lines_are_black_and_label_size():
+    spec = dict(_wf(3), readouts=[{"label": "Clone size", "glyph": "bar_chart", "detail": "per colony"}])
+    spec["steps"][0]["detail"] = "30 min"
+    r = render(spec, "nature")
+    _ok(r)
+    sizes = {float(z) for z in re.findall(r'font-size="([\d.]+)"', r["svg"])}
+    fills = set(re.findall(r'<text[^>]*fill="([^"]+)"', r["svg"]))
+    assert len(sizes) == 1 and len(fills) == 1
