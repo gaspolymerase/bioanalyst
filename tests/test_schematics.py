@@ -71,7 +71,7 @@ def test_relations_to_nothing_are_left_out_with_a_note():
 
 def test_guide_is_short_and_lists_the_vocabulary():
     g = P.guide()
-    assert len(g) < 12000                        # fits a small local model's context with room to answer
+    assert len(g) < 15000                        # about 3,700 tokens: fits a small local model with room to answer
     for word in ("experiment", "sequence", "model", "concept", "activates", "promoter"):
         assert word in g
 

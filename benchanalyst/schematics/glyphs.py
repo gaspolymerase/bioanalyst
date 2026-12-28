@@ -304,6 +304,117 @@ def _ribosome(p):
     p.ell(50, 26, 32, 22, p.paint(p.tone(.25)))
 
 
+@glyph("rnap", "molecules", "RNA polymerase", 30, 24, "enzyme", aliases=("rna polymerase", "pol ii", "polymerase",
+                                                                         "rnapii", "dna polymerase"))
+def _rnap(p):
+    p.space(150, 120)
+    p.path("M18,62 C18,30 48,10 82,12 C116,14 138,36 134,66 C132,92 108,110 78,108 C64,108 56,98 62,88 "
+           "C68,78 84,80 86,70 C88,58 74,52 62,56 C50,60 48,76 34,78 C24,78 18,72 18,62 Z", p.solid())
+    p.shade("M34,44 C44,26 64,20 86,22 C66,28 50,38 42,54 Z", "#FFFFFF", .3)
+    p.ell(104, 50, 13, 10, p.solid(p.tone(-.14)))
+
+
+@glyph("proteasome", "molecules", "Proteasome", 18, 34, "enzyme", aliases=("26s proteasome", "degradation"))
+def _proteasome(p):
+    p.space(90, 170)
+    cap = S.lighter(p.color, .25)
+    p.path("M22,40 C14,26 22,6 45,6 C68,6 76,26 68,40 Z", p.solid(cap))
+    p.path("M22,130 C14,144 22,164 45,164 C68,164 76,144 68,130 Z", p.solid(cap))
+    for i, y in enumerate((40, 62, 85, 108)):
+        p.path(f"M18,{y} L72,{y} C80,{y} 80,{y + 22} 72,{y + 22} L18,{y + 22} C10,{y + 22} 10,{y} 18,{y} Z",
+               p.solid(p.tone(-.1 if i in (1, 2) else .06), kind="linear"))
+
+
+@glyph("cohesin", "molecules", "Cohesin ring", 26, 30, "protein", aliases=("condensin", "smc complex", "ring"))
+def _cohesin(p):
+    p.space(130, 150)
+    c = p.color if p.st.fill != "none" else p.st.ink
+    edge = S.darker(p.color, .32) if p.st.fill != "none" else p.st.ink
+    ring = "M52,122 C8,104 8,34 65,14 C122,34 122,104 78,122"
+    p.stroke(ring, edge, w=p.sx(11) + 2 * max(p.st.stroke, .4))
+    p.stroke(ring, c if p.st.fill != "none" else p.st.bg, w=p.sx(11))
+    p.circ(65, 14, 9, p.solid())
+    p.ell(48, 128, 17, 13, p.solid(p.tone(-.1)))
+    p.ell(82, 128, 17, 13, p.solid(p.tone(-.1)))
+    p.path("M50,138 L80,138 L80,148 L50,148 Z", p.solid(p.tone(.2)))
+
+
+@glyph("actin", "molecules", "Actin filament", 54, 9, "protein", aliases=("f-actin", "microfilament", "cytoskeleton"))
+def _actin(p):
+    p.space(270, 45)
+    k = .62
+    for i in range(18):
+        x = 10 + i * 14.7
+        dy = 7.5 * math.sin(i * k)
+        back, front = (-1, 1) if math.cos(i * k) >= 0 else (1, -1)
+        p.circ(x, 22.5 + back * dy, 8.6, p.solid(p.tone(.22)))
+        p.circ(x, 22.5 + front * dy, 8.6, p.solid())
+
+
+@glyph("microtubule", "molecules", "Microtubule", 56, 11, "protein", aliases=("tubulin", "spindle", "mt"))
+def _microtubule(p):
+    p.space(280, 55)
+    for row, y in enumerate((11, 27.5, 44)):
+        for i in range(18):
+            x = 9 + i * 15.4 + (7.7 if row == 1 else 0)
+            if x > 272:
+                continue
+            p.circ(x, y, 8.6, p.solid(p.tone(.2) if i % 2 else p.tone(-.06)))
+
+
+@glyph("motor_protein", "molecules", "Motor protein", 22, 34, "protein", aliases=("kinesin", "dynein", "myosin"))
+def _motor(p):
+    p.space(110, 170)
+    c = _stroke_col(p)
+    p.circ(55, 34, 30, p.solid(_c(p, "organelle")))
+    p.stroke("M48,64 C62,84 42,100 56,120 M62,64 C48,84 68,100 54,120", c, w=max(.6, p.st.line * 1.3))
+    p.stroke("M55,120 L34,146 M55,120 L78,146", c, w=max(.6, p.st.line * 1.3))
+    p.ell(30, 152, 17, 12, p.solid())
+    p.ell(82, 152, 17, 12, p.solid())
+
+
+@glyph("fibril", "molecules", "Fibril", 52, 10, "protein", aliases=("amyloid", "aggregate", "plaque", "tangle"))
+def _fibril(p):
+    p.space(260, 50)
+    for i in range(15):
+        x = 8 + i * 16.4
+        p.path(f"M{x:.1f},40 L{x + 9:.1f},8 L{x + 19:.1f},8 L{x + 10:.1f},40 Z",
+               p.solid(p.tone(.16) if i % 2 else p.tone(-.04)))
+
+
+@glyph("condensate", "molecules", "Condensate", 32, 28, "organelle", aliases=("phase separation", "droplet",
+                                                                           "stress granule", "p-body", "llps"))
+def _condensate(p):
+    p.space(128, 112)
+    edge = S.darker(p.color, .2) if p.st.fill != "none" else p.st.ink
+    blob = p.d("M18,58 C14,30 40,8 70,10 C100,12 120,34 114,62 C108,90 84,104 58,102 C36,100 20,82 18,58 Z")
+    alpha = 0 if p.st.fill == "none" else .38
+    p.out.append(f'<path d="{blob}" fill="{p.color}" fill-opacity="{alpha}" stroke="{edge}" '
+                 f'stroke-width="{f(max(p.st.stroke, .4))}" stroke-dasharray="1.2 1.4"/>')
+    for i, (x, y) in enumerate(((44, 40), (70, 30), (90, 52), (74, 76), (46, 72), (62, 54), (96, 76), (34, 56))):
+        p.circ(x, y, 6.5, p.solid(_c(p, ("protein", "tf", "kinase")[i % 3])))
+    p.stroke("M30,84 C40,76 46,92 56,86 M80,92 C86,84 94,94 102,86", _c(p, "rna") if p.st.fill != "none" else p.st.ink,
+             w=max(.5, p.st.line))
+
+
+@glyph("lnp", "molecules", "Lipid nanoparticle", 28, 28, "lipid", aliases=("lipid nanoparticle", "liposome",
+                                                                          "nanoparticle", "mrna vaccine"))
+def _lnp(p):
+    p.space(120, 120)
+    line = _stroke_col(p)
+    for i in range(16):
+        a = i / 16 * 2 * math.pi
+        p.stroke(f"M{60 + 50 * math.cos(a):.1f},{60 + 50 * math.sin(a):.1f} L{60 + 58 * math.cos(a + .25):.1f},"
+                 f"{60 + 58 * math.sin(a + .25):.1f}", line, w=_thin(p, .6))
+    p.circ(60, 60, 48, p.solid(S.lighter(p.color, .5)))
+    for i in range(18):
+        a = i / 18 * 2 * math.pi
+        p.circ(60 + 42 * math.cos(a), 60 + 42 * math.sin(a), 5.6, p.solid())
+    rna = _c(p, "rna") if p.st.fill != "none" else p.st.ink
+    for d in ("M36,50 C44,40 52,60 60,50 C68,40 76,60 84,50", "M38,70 C46,60 54,80 62,70 C70,60 76,78 84,70"):
+        p.stroke(d, rna, w=max(.6, p.st.line * 1.2))
+
+
 @glyph("cas9", "molecules", "Cas9 with guide RNA", 26, 22, "enzyme", aliases=("crispr", "cas", "cas9 rnp", "cas12"))
 def _cas9(p):
     # two lobes (recognition above, nuclease below) round a channel where the guide RNA meets the DNA
@@ -531,7 +642,7 @@ def _chromosome(p):
     p.circ(50, 46, 9, p.paint(p.tone(-.3)))
 
 
-@glyph("nucleosome", "nucleic", "Nucleosome", 22, 20, "protein", aliases=("histone", "chromatin", "histone octamer"))
+@glyph("nucleosome", "nucleic", "Nucleosome", 22, 20, "protein", aliases=("histone", "histone octamer"))
 def _nucleosome(p):
     # the histone core as a short cylinder with DNA wrapped round it, the wrap's front pass over the core
     dna = _c(p, "dna") if p.st.fill != "none" else p.st.ink
@@ -542,6 +653,56 @@ def _nucleosome(p):
     p.stroke("M18,36 C30,52 70,54 82,44", dna, w=w)                        # two passes round the front
     p.stroke("M18,56 C30,72 70,74 82,64", dna, w=w)
     p.stroke("M82,64 C90,62 94,60 100,60", dna, w=w)                       # out to the right
+
+
+@glyph("chromatin", "nucleic", "Chromatin", 56, 18, "protein", aliases=("nucleosome array", "beads on a string",
+                                                                       "open chromatin", "histones"))
+def _chromatin(p):
+    p.space(280, 90)
+    dna = _c(p, "dna") if p.st.fill != "none" else p.st.ink
+    w = max(.7, p.st.line * 1.5)
+    xs = (46, 108, 170, 232)
+    d = "M0,58"
+    for x in xs:
+        d += f" C{x - 40},58 {x - 34},30 {x - 22},30"
+        d += f" M{x + 22},60 C{x + 30},60 {x + 30},58 {x + 34},58"
+    p.stroke(d + " L280,58", dna, w=w)
+    for x in xs:
+        p.ell(x, 45, 24, 27, p.solid())
+        p.stroke(f"M{x - 23},34 C{x - 10},44 {x + 10},48 {x + 23},40 M{x - 23},52 C{x - 10},62 {x + 10},66 {x + 23},58",
+                 dna, w=w)
+
+
+@glyph("chromatin_loop", "nucleic", "Chromatin loop", 44, 34, "dna", aliases=("tad", "loop extrusion", "enhancer loop",
+                                                                             "dna loop"))
+def _chromatin_loop(p):
+    p.space(220, 170)
+    dna = p.color if p.st.fill != "none" else p.st.ink
+    w = max(.8, p.st.line * 1.8)
+    ring = _c(p, "accent")
+    p.stroke("M88,150 C80,138 80,128 110,124 C140,128 140,138 132,150", S.darker(ring, .2), w=max(.8, p.sx(7)))
+    p.stroke("M0,146 L96,146 C36,96 48,14 110,14 C172,14 184,96 124,146 L220,146", dna, w=w)
+    p.stroke("M88,150 C84,166 136,166 132,150", ring, w=max(.8, p.sx(7)))
+    for x in (66, 154):
+        p.path(f"M{x - 9},134 L{x + 9},134 L{x + 9},158 L{x - 9},158 Z", p.solid(_c(p, "accent_2")))
+
+
+@glyph("replication_fork", "nucleic", "Replication fork", 46, 26, "dna", aliases=("fork", "dna replication",
+                                                                                 "replisome"))
+def _fork(p):
+    p.space(230, 130)
+    ink = p.st.fill == "none"
+    a = p.st.ink if ink else p.color
+    b = p.st.ink if ink else S.darker(p.color, .3)
+    new = p.st.ink if ink else _c(p, "accent")
+    w = max(.7, p.st.line * 1.7)
+    p.stroke("M0,58 L84,58 C110,58 130,24 150,18 L230,18", a, w=w)
+    p.stroke("M0,72 L84,72 C110,72 130,106 150,112 L230,112", b, w=w)
+    p.stroke("M124,40 C136,34 146,31 156,30 L230,30", new, w=w)
+    p.stroke("M150,100 L182,100 M194,100 L230,100", new, w=w)
+    for x in range(10, 84, 12):
+        p.stroke(f"M{x},58 L{x},72", S.lighter(a, .3) if not ink else p.st.muted, w=_thin(p, .6))
+    p.ell(92, 65, 17, 21, p.solid(_c(p, "enzyme")))
 
 
 # ================================================================== modifications (badges)
@@ -664,6 +825,144 @@ def _organoid(p):
                        f'stroke="{S.darker(p.color, .3)}" stroke-width="{f(p.st.stroke)}"')
 
 
+def _stroke_col(p):
+    """The colour of a part drawn as a bare stroke (a process, a tail): the outline colour of the style."""
+    if p.st.fill == "none":
+        return p.st.ink
+    if p.st.outline == "ink":
+        return p.st.edge or p.st.ink
+    return S.darker(p.color, .3)
+
+
+def _processes(p, cx, cy, arms, paint=None, sub=True):
+    """Tapering processes from a cell body: arms = [(angle in degrees, length, base width, bend)]."""
+    for a, ln, w0, bend in arms:
+        r = math.radians(a)
+        ux, uy = math.cos(r), math.sin(r)
+        nx, ny = -uy, ux
+        q = [(cx, cy), (cx + ux * ln * .35 + nx * bend, cy + uy * ln * .35 + ny * bend),
+             (cx + ux * ln * .7 - nx * bend, cy + uy * ln * .7 - ny * bend), (cx + ux * ln, cy + uy * ln)]
+        _ribbon(p, q, lambda t, w0=w0: w0 * (1 - .82 * t), paint, n=10)
+        if sub:
+            mx, my = cx + ux * ln * .55, cy + uy * ln * .55
+            for sgn in (-1, 1):
+                r2 = r + sgn * .7
+                q2 = [(mx, my), (mx + math.cos(r2) * ln * .15, my + math.sin(r2) * ln * .15),
+                      (mx + math.cos(r2) * ln * .3, my + math.sin(r2) * ln * .3),
+                      (mx + math.cos(r2 + sgn * .25) * ln * .42, my + math.sin(r2 + sgn * .25) * ln * .42)]
+                _ribbon(p, q2, lambda t, w0=w0: w0 * .36 * (1 - .8 * t), paint, n=6)
+
+
+@glyph("astrocyte", "cells", "Astrocyte", 34, 34, "cell_2", aliases=("astroglia", "glia"))
+def _astro(p):
+    p.space(120, 120)
+    arms = [(-95, 54, 11, 4), (-40, 50, 10, -4), (10, 54, 11, 4), (62, 50, 10, -3), (118, 54, 11, 4),
+            (170, 50, 10, -4), (-150, 52, 10, 3)]
+    _processes(p, 60, 60, arms, p.solid())
+    p.circ(60, 60, 17, p.solid())
+    p.circ(60, 60, 9, p.solid(_c(p, "nucleus")))
+
+
+@glyph("microglia", "cells", "Microglia", 32, 32, "cell_3", aliases=("microglial cell",))
+def _microglia(p):
+    p.space(120, 120)
+    c = _stroke_col(p)
+    w = max(.6, p.st.line * 1.3)
+    for a, ln in ((-100, 50), (-45, 46), (5, 50), (55, 46), (110, 50), (160, 46), (-150, 48)):
+        r = math.radians(a)
+        x1, y1 = 60 + math.cos(r) * ln * .55, 60 + math.sin(r) * ln * .55
+        x2, y2 = 60 + math.cos(r + .12) * ln, 60 + math.sin(r + .12) * ln
+        d = f"M60,60 L{x1:.1f},{y1:.1f} L{x2:.1f},{y2:.1f}"
+        for sgn in (-1, 1):
+            r2 = r + sgn * .8
+            d += f" M{x1:.1f},{y1:.1f} L{x1 + math.cos(r2) * ln * .32:.1f},{y1 + math.sin(r2) * ln * .32:.1f}"
+        r3 = r - .5
+        d += f" M{x2:.1f},{y2:.1f} L{x2 + math.cos(r3) * 8:.1f},{y2 + math.sin(r3) * 8:.1f}"
+        p.stroke(d, c, w=w)
+    p.ell(60, 60, 14, 12, p.solid())
+    p.ell(60, 60, 8, 7, p.solid(_c(p, "nucleus")))
+
+
+@glyph("oligodendrocyte", "cells", "Oligodendrocyte", 44, 30, "cell", aliases=("myelin", "opc", "schwann cell"))
+def _oligo(p):
+    p.space(180, 124)
+    c = _stroke_col(p)
+    axon = _c(p, "cell_3")
+    for y in (78, 104):
+        p.stroke(f"M2,{y} L178,{y}", S.darker(axon, .2) if p.st.fill != "none" else p.st.ink, w=max(.8, p.sy(5)))
+    for d in ("M90,28 C70,40 54,56 48,72", "M90,28 C106,44 122,58 130,72", "M90,28 C84,56 86,80 90,98"):
+        p.stroke(d, c, w=max(.6, p.st.line * 1.4))
+    for x, y in ((22, 70), (106, 70), (64, 96)):
+        p.path(f"M{x + 8},{y} L{x + 44},{y} C{x + 54},{y} {x + 54},{y + 16} {x + 44},{y + 16} L{x + 8},{y + 16} "
+               f"C{x - 2},{y + 16} {x - 2},{y} {x + 8},{y} Z", p.solid(S.lighter(p.color, .3)))
+    p.circ(90, 26, 19, p.solid())
+    p.circ(90, 26, 10, p.solid(_c(p, "nucleus")))
+
+
+@glyph("hepatocyte", "cells", "Hepatocyte", 30, 28, "cell_2", aliases=("liver cell",))
+def _hepatocyte(p):
+    p.space(120, 112)
+    p.path("M34,6 L86,6 C92,6 96,8 99,13 L116,50 C118,54 118,58 116,62 L99,99 C96,104 92,106 86,106 L34,106 "
+           "C28,106 24,104 21,99 L4,62 C2,58 2,54 4,50 L21,13 C24,8 28,6 34,6 Z", p.solid())
+    for x, y in ((46, 52), (78, 62)):
+        p.circ(x, y, 13, p.solid(_c(p, "nucleus")))
+        p.circ(x + 3, y - 2, 4, p.fill_only(S.darker(_c(p, "nucleus"), .25)))
+
+
+@glyph("adipocyte", "cells", "Adipocyte", 28, 28, "cell_2", aliases=("fat cell", "adipose", "white adipocyte"))
+def _adipocyte(p):
+    p.space(110, 110)
+    p.circ(55, 55, 51, p.solid())
+    p.circ(52, 53, 41, p.solid(p.nat("#F7E5A6") if p.natural else S.lighter(p.color, .55)))
+    p.shade("M26,40 C30,24 46,16 62,18 C46,24 36,34 32,50 Z", "#FFFFFF", .5)
+    p.path("M86,78 C94,70 100,58 100,46 C104,60 100,76 90,86 Z", p.solid(_c(p, "nucleus")))
+
+
+@glyph("cardiomyocyte", "cells", "Cardiomyocyte", 44, 17, "tissue", aliases=("myocyte", "heart muscle cell"))
+def _cardiomyocyte(p):
+    p.space(220, 84)
+    red = p.nat("#D97F74")
+    line = S.darker(red, .3) if p.st.fill != "none" else p.st.ink
+    p.path("M14,14 L196,14 L196,36 L210,36 L210,70 L24,70 L24,48 L10,48 L10,18 C10,16 12,14 14,14 Z", p.solid(red))
+    for x in range(34, 196, 14):
+        p.stroke(f"M{x},16 L{x},68", line, w=_thin(p, .5))
+    p.ell(110, 42, 20, 11, p.solid(_c(p, "nucleus")))
+
+
+@glyph("sperm", "cells", "Sperm", 34, 10, "cell", aliases=("spermatozoon", "male gamete"))
+def _sperm(p):
+    p.space(170, 50)
+    c = _stroke_col(p)
+    p.stroke("M40,25 C60,8 76,42 96,25 C112,10 128,40 146,25 C154,18 162,22 168,26", c, w=max(.6, p.st.line * 1.2))
+    p.path("M34,19 L50,21 L50,29 L34,31 Z", p.solid(S.darker(p.color, .15)))
+    p.ell(20, 25, 18, 12, p.solid())
+    p.ell(15, 25, 9, 8, p.fill_only(_c(p, "nucleus")))
+
+
+@glyph("oocyte", "cells", "Oocyte", 30, 30, "cell_2", aliases=("egg", "zygote", "ovum"))
+def _oocyte(p):
+    p.space(120, 120)
+    p.circ(60, 60, 56, p.solid(S.lighter(p.color, .55)))
+    p.circ(60, 62, 45, p.solid())
+    p.circ(60, 12, 7, p.solid(S.lighter(p.color, .2)))
+    p.circ(64, 62, 15, p.solid(_c(p, "nucleus")))
+    p.circ(68, 58, 4.5, p.fill_only(S.darker(_c(p, "nucleus"), .25)))
+
+
+@glyph("blastocyst", "cells", "Blastocyst", 30, 30, "cell_3", aliases=("blastula", "preimplantation embryo"))
+def _blastocyst(p):
+    p.space(120, 120)
+    p.circ(60, 60, 57, p.solid(S.lighter(p.color, .6)))
+    p.circ(60, 60, 49, p.solid(p.st.bg if p.st.fill == "none" else S.lighter(p.color, .82)))
+    for i in range(14):
+        a = i / 14 * 2 * math.pi
+        x, y = 60 + 41 * math.cos(a), 60 + 41 * math.sin(a)
+        p.out.append(f'<ellipse cx="{f(p.X(x))}" cy="{f(p.Y(y))}" rx="{f(p.sx(10.5))}" ry="{f(p.sy(6.5))}" '
+                     f'transform="rotate({math.degrees(a) + 90:.1f} {f(p.X(x))} {f(p.Y(y))})" {p.solid()}/>')
+    for x, y in ((40, 48), (34, 64), (48, 72), (52, 56), (42, 82)):
+        p.circ(x, y, 10, p.solid(_c(p, "cell_2")))
+
+
 # ================================================================== immune cells
 def _lymph(p, mark):
     _cell_body(p, "M50,8 C74,8 92,26 92,50 C92,74 74,92 50,92 C26,92 8,74 8,50 C8,26 26,8 50,8 Z",
@@ -685,7 +984,7 @@ def _tcell(p):
     _lymph(p, "y")
 
 
-@glyph("b_cell", "immune", "B cell", 34, 34, "cell_3", aliases=("b lymphocyte", "plasma cell"))
+@glyph("b_cell", "immune", "B cell", 34, 34, "cell_3", aliases=("b lymphocyte",))
 def _bcell(p):
     _lymph(p, "dot")
 
@@ -698,7 +997,7 @@ def _nk(p):
         p.circ(x, y, 6, p.paint(_c(p, "accent")))
 
 
-@glyph("macrophage", "immune", "Macrophage", 50, 40, "cell_2", aliases=("monocyte", "microglia", "kupffer cell"))
+@glyph("macrophage", "immune", "Macrophage", 50, 40, "cell_2", aliases=("kupffer cell", "tam"))
 def _macro(p):
     p.path("M20,30 C10,18 22,6 34,14 C42,4 60,2 66,14 C78,6 96,14 90,30 C100,40 96,56 86,60 C96,74 84,92 70,84 "
            "C62,98 40,98 34,86 C20,94 4,82 12,68 C0,60 2,40 20,30 Z")
@@ -720,6 +1019,45 @@ def _neut(p):
         p.circ(x, y, 13, p.paint(_c(p, "nucleus")))
     for x, y in ((24, 30), (76, 32), (28, 72), (74, 76), (60, 22)):
         p.circ(x, y, 3, p.paint(p.tone(-.35)))
+
+
+@glyph("monocyte", "immune", "Monocyte", 34, 34, "cell_2", aliases=("mono",))
+def _monocyte(p):
+    p.circ(50, 50, 44)
+    p.path("M28,48 C28,32 44,24 58,28 C72,32 78,46 72,58 C68,66 60,66 56,60 C52,54 44,54 40,60 C36,66 28,60 28,48 Z",
+           p.paint(_c(p, "nucleus")))
+    p.shine(34, 24, 12, 6)
+
+
+@glyph("mast_cell", "immune", "Mast cell", 34, 34, "cell_3", aliases=("mastocyte", "basophil"))
+def _mast(p):
+    p.circ(50, 50, 44)
+    p.circ(50, 50, 16, p.paint(_c(p, "nucleus")))
+    for i in range(12):
+        a = i / 12 * 2 * math.pi + .2
+        r = 31 if i % 2 else 27
+        p.circ(50 + r * math.cos(a), 50 + r * math.sin(a), 5, p.paint(p.tone(-.4)))
+
+
+@glyph("eosinophil", "immune", "Eosinophil", 34, 34, "cell", aliases=("eos",))
+def _eos(p):
+    p.circ(50, 50, 44)
+    for x, y in ((38, 46), (62, 54)):
+        p.circ(x, y, 15, p.paint(_c(p, "nucleus")))
+    for i in range(11):
+        a = i / 11 * 2 * math.pi
+        p.circ(50 + 32 * math.cos(a), 50 + 32 * math.sin(a), 4, p.paint(_c(p, "accent")))
+
+
+@glyph("plasma_cell", "immune", "Plasma cell", 38, 30, "cell_3", aliases=("antibody-secreting cell", "asc"))
+def _plasma(p):
+    p.space(126, 100)
+    p.ell(63, 50, 58, 44, p.solid())
+    p.ell(62, 50, 24, 20, p.fill_only(S.lighter(p.color, .45)))
+    p.circ(88, 50, 21, p.solid(_c(p, "nucleus")))
+    line = S.darker(p.color, .3) if p.st.fill != "none" else p.st.ink
+    for d in ("M22,38 C30,32 40,32 48,36", "M18,50 C28,46 38,46 46,50", "M22,62 C30,66 40,66 48,62"):
+        p.stroke(d, line, w=_thin(p, .6))
 
 
 # ================================================================== organelles
@@ -811,7 +1149,7 @@ def _yeast(p):
     p.ell(36, 56, 12, 12, p.paint(_c(p, "nucleus")))
 
 
-@glyph("virus", "microbes", "Virus", 24, 24, "pathogen", aliases=("virion", "sars-cov-2", "aav", "lentivirus"))
+@glyph("virus", "microbes", "Virus", 24, 24, "pathogen", aliases=("virion", "adenovirus", "capsid"))
 def _virus(p):
     for a in range(0, 360, 30):
         r = math.radians(a)
@@ -821,6 +1159,65 @@ def _virus(p):
         p.circ(x1, y1, 5, p.paint(p.tone(-.15)))
     p.path("M50,14 L81,32 L81,68 L50,86 L19,68 L19,32 Z")
     p.shine(38, 34, 12, 8)
+
+
+@glyph("coronavirus", "microbes", "Enveloped virus", 28, 28, "pathogen",
+       aliases=("sars-cov-2", "enveloped virus", "influenza", "hiv", "lentivirus", "virus particle"))
+def _coronavirus(p):
+    p.space(120, 120)
+    spike = _c(p, "accent")
+    for i in range(12):
+        a = i / 12 * 2 * math.pi
+        x0, y0 = 60 + 38 * math.cos(a), 60 + 38 * math.sin(a)
+        x1, y1 = 60 + 49 * math.cos(a), 60 + 49 * math.sin(a)
+        p.stroke(f"M{x0:.1f},{y0:.1f} L{x1:.1f},{y1:.1f}", S.darker(spike, .25) if p.st.fill != "none" else p.st.ink,
+                 w=max(.6, p.st.line * 1.2))
+        p.out.append(f'<ellipse cx="{f(p.X(x1 + 4 * math.cos(a)))}" cy="{f(p.Y(y1 + 4 * math.sin(a)))}" '
+                     f'rx="{f(p.sx(4.5))}" ry="{f(p.sy(7))}" transform="rotate({math.degrees(a) + 90:.1f} '
+                     f'{f(p.X(x1 + 4 * math.cos(a)))} {f(p.Y(y1 + 4 * math.sin(a)))})" {p.solid(spike)}/>')
+    p.circ(60, 60, 39, p.solid())
+    p.circ(60, 60, 31, p.solid(S.lighter(p.color, .5)))
+    p.stroke("M40,54 C46,42 54,66 60,54 C66,42 74,66 80,54 M44,72 C50,62 58,80 64,70 C68,64 74,74 78,70",
+             _c(p, "rna") if p.st.fill != "none" else p.st.ink, w=max(.6, p.st.line * 1.2))
+
+
+@glyph("aav", "microbes", "AAV capsid", 26, 26, "pathogen", aliases=("adeno-associated virus", "viral vector",
+                                                                     "icosahedral capsid"))
+def _aav(p):
+    p.space(120, 120)
+    line = S.darker(p.color, .32) if p.st.fill != "none" else p.st.ink
+    pts = [(60 + 54 * math.cos(math.radians(a)), 60 + 54 * math.sin(math.radians(a))) for a in range(-90, 270, 60)]
+    p.path("M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts) + " Z", p.solid())
+    inner = [(60, 28), (88, 76), (32, 76)]
+    p.path("M" + " L".join(f"{x},{y}" for x, y in inner) + " Z", p.solid(p.tone(.22)))
+    d = ""
+    for (x, y), ks in zip(inner, ((0, 1, 5), (1, 2, 3), (3, 4, 5))):
+        for k in ks:
+            d += f"M{x},{y} L{pts[k][0]:.1f},{pts[k][1]:.1f} "
+    p.stroke(d, line, w=_thin(p, .7))
+
+
+@glyph("microbiota", "microbes", "Microbiota", 40, 24, "pathogen", aliases=("microbiome", "commensals", "gut bacteria",
+                                                                           "bacterial community"))
+def _microbiota(p):
+    p.space(200, 120)
+    cols = (p.color, _c(p, "accent"), _c(p, "accent_2"), _c(p, "highlight"))
+
+    def rod(x, y, a, ln, c):
+        r = math.radians(a)
+        ux, uy = math.cos(r) * ln / 2, math.sin(r) * ln / 2
+        p.stroke(f"M{x - ux:.1f},{y - uy:.1f} L{x + ux:.1f},{y + uy:.1f}",
+                 S.darker(c, .3) if p.st.fill != "none" else p.st.ink, w=p.sx(17) + 2 * max(p.st.stroke, .4))
+        p.stroke(f"M{x - ux:.1f},{y - uy:.1f} L{x + ux:.1f},{y + uy:.1f}", c if p.st.fill != "none" else p.st.bg,
+                 w=p.sx(17))
+    rod(40, 38, -20, 34, cols[0])
+    rod(112, 28, 12, 40, cols[2])
+    rod(160, 72, -35, 34, cols[0])
+    rod(64, 88, 8, 42, cols[1])
+    for x, y in ((92, 62), (106, 70), (120, 62), (134, 72)):
+        p.circ(x, y, 9, p.solid(cols[3]))
+    for x, y in ((24, 80), (176, 30), (186, 100)):
+        p.circ(x, y, 8, p.solid(cols[2]))
 
 
 @glyph("phage", "microbes", "Bacteriophage", 18, 32, "pathogen", aliases=("bacteriophage", "t4"))
@@ -1299,71 +1696,357 @@ def _monkey(p):
     p.stroke("M148,58 L150,60 M142,66 C146,69 152,68 155,65", line, w=_thin(p, .8))
 
 
-@glyph("plant", "organisms", "Plant", 30, 36, "pathogen", aliases=("arabidopsis", "seedling", "leaf"))
+@glyph("plant", "organisms", "Plant", 26, 32, "organism", aliases=("arabidopsis", "seedling", "crop", "leaf"))
 def _plant(p):
-    p.stroke("M50,96 L50,30", S.darker(p.color, .2), w=p.st.line * 1.4)
-    for d in ("M50,70 C30,74 10,62 8,48 C26,46 42,54 50,70 Z", "M50,62 C70,66 90,54 92,40 C74,38 58,46 50,62 Z",
-              "M50,32 C44,20 46,8 54,2 C60,12 58,24 50,32 Z"):
-        p.path(d)
-    p.rect(30, 88, 40, 12, 2, p.paint(_c(p, "equipment")))
+    p.space(130, 160)
+    green = p.nat("#74AD5A")
+    stem = S.darker(green, .22)
+    root = p.nat("#B08D62") if p.natural else S.darker(p.color, .3)
+    for d in ("M65,112 C63,126 66,140 62,156", "M65,116 C56,124 50,134 40,140", "M65,118 C76,126 82,136 94,142",
+              "M63,132 C56,138 54,146 50,152", "M66,134 C72,140 76,146 78,154"):
+        p.stroke(d, root, w=max(.5, p.st.line * .9))
+    p.stroke("M10,112 L120,112", S.mix(root, p.st.bg, .35), w=max(.4, p.st.line * .7))
+    p.stroke("M65,112 C64,90 66,60 64,34", stem, w=max(.8, p.st.line * 1.7))
+    leaves = (("M64,96 C44,96 20,88 8,70 C30,62 54,72 64,96 Z", "M64,96 C48,84 28,76 8,70"),
+              ("M65,84 C86,86 110,78 122,58 C100,52 76,62 65,84 Z", "M65,84 C82,70 102,62 122,58"),
+              ("M64,64 C46,62 26,50 20,32 C40,30 58,42 64,64 Z", "M64,64 C52,50 36,38 20,32"),
+              ("M65,52 C82,52 100,40 106,24 C88,22 70,34 65,52 Z", "M65,52 C76,40 92,30 106,24"),
+              ("M64,36 C54,26 54,10 64,2 C74,10 74,26 64,36 Z", "M64,36 L64,2"))
+    for i, (leaf, rib) in enumerate(leaves):
+        p.path(leaf, p.solid(S.lighter(green, .12) if i % 2 else green))
+        p.stroke(rib, stem, w=_thin(p, .6))
 
 
 # ================================================================== organs and tissue
+_ART, _VEIN = "#D9564C", "#5F88C6"
+
+
+def _vessel_col(p, c):
+    return c if p.natural else S.mix(c, p.color, .5)
+
+
 @glyph("heart", "organs", "Heart", 28, 30, "tissue", aliases=("cardiac", "myocardium"))
 def _heart(p):
-    p.path("M50,94 C24,74 6,58 8,34 C10,14 34,6 50,26 C66,6 90,14 92,34 C94,58 76,74 50,94 Z", p.paint(_c(p, "accent")))
-    p.shine(28, 28, 10, 7)
+    p.space(140, 150)
+    red = p.nat("#D8675C")
+    art, vein = _vessel_col(p, _ART), _vessel_col(p, _VEIN)
+    line = S.darker(red, .32) if p.st.fill != "none" else p.st.ink
+    # the great vessels behind the heart: vena cava, the aortic arch with its three branches, the pulmonary trunk
+    p.path("M30,8 L44,8 L44,60 L30,60 Z", p.solid(vein))
+    for x in (66, 79, 92):
+        p.path(f"M{x},4 L{x + 8},4 L{x + 8},24 L{x},24 Z", p.solid(art))
+    _ribbon(p, [(64, 66), (62, 40), (62, 18), (84, 18), (108, 18), (112, 40), (112, 62)], lambda t: 17, p.solid(art))
+    _ribbon(p, [(86, 70), (84, 54), (70, 42), (48, 40)], lambda t: 15 - 2 * t, p.solid(vein))
+    body = ("M40,54 C28,60 20,78 26,98 C32,120 54,138 76,146 C83,148 88,146 92,140 C112,118 126,94 122,72 "
+            "C119,56 104,48 88,52 C74,46 54,46 40,54 Z")
+    p.path(body, p.solid(red))
+    p.ell(36, 68, 13, 15, p.solid(S.darker(red, .1)))          # right atrium
+    p.ell(112, 66, 10, 11, p.solid(S.darker(red, .1)))         # left atrial appendage
+    p.shade("M42,62 C34,72 32,90 38,104 C40,90 46,74 60,64 C54,58 46,58 42,62 Z", "#FFFFFF", .3)
+    p.stroke("M72,54 C76,84 80,116 84,143", line, w=_thin(p, .8))
+    p.stroke("M77,88 C88,92 96,100 100,112 M75,74 C66,82 58,92 54,104", line, w=_thin(p, .55))
 
 
 @glyph("lung", "organs", "Lungs", 34, 30, "tissue", aliases=("lungs", "pulmonary", "airway"))
 def _lung(p):
-    p.stroke("M50,4 L50,30 M50,30 L40,40 M50,30 L60,40", w=p.st.line * 1.6)
-    p.path("M42,32 C30,26 8,40 6,70 C4,92 26,98 38,90 C44,86 44,60 42,32 Z")
-    p.path("M58,32 C70,26 92,40 94,70 C96,92 74,98 62,90 C56,86 56,60 58,32 Z", p.paint(p.tone(-.08)))
+    p.space(170, 150)
+    pink = p.nat("#EFA9A2")
+    line = S.darker(pink, .3) if p.st.fill != "none" else p.st.ink
+    tube = p.nat("#E6D9CF") if p.natural else S.lighter(p.color, .5)
+    p.path("M72,36 C58,28 30,46 16,86 C8,110 8,132 18,140 C34,148 62,142 72,134 C78,120 78,62 72,36 Z", p.solid(pink))
+    p.path("M98,36 C112,28 140,46 154,86 C162,110 162,132 152,140 C140,146 124,142 112,136 C104,128 110,112 104,100 "
+           "C96,90 94,62 98,36 Z", p.solid(pink))
+    p.shade("M66,42 C50,40 30,60 22,90 C36,66 52,52 68,50 Z", "#FFFFFF", .3)
+    p.shade("M104,42 C120,40 140,60 148,90 C134,66 118,52 102,50 Z", "#FFFFFF", .3)
+    for d in ("M22,92 C38,90 56,98 74,112", "M36,60 C48,66 60,64 72,58", "M150,100 C134,94 118,84 104,70"):
+        p.stroke(d, line, w=_thin(p, .7))
+    # the airway: trachea, the two main bronchi and a few branches inside the lungs
+    for d in ("M85,44 C76,56 62,66 50,72 M62,66 C56,78 52,90 50,102 M58,68 C48,64 40,66 34,72",
+              "M85,44 C94,56 108,66 120,72 M108,66 C114,78 118,90 120,102 M112,68 C122,64 130,66 136,72"):
+        p.stroke(d, S.darker(tube, .25), w=max(1.0, p.sx(5)))
+        p.stroke(d, tube, w=max(.5, p.sx(5) - 2 * max(p.st.stroke, .4)))
+    p.path("M77,4 L93,4 L93,46 L77,46 Z", p.solid(tube))
+    for y in (12, 20, 28, 36):
+        p.stroke(f"M77,{y} L93,{y}", S.darker(tube, .3), w=_thin(p, .6))
 
 
-@glyph("liver", "organs", "Liver", 36, 24, "tissue", aliases=("hepatic", "hepatocyte"))
+@glyph("liver", "organs", "Liver", 36, 24, "tissue", aliases=("hepatic",))
 def _liver(p):
-    p.path("M4,30 C10,10 60,4 94,12 C98,30 78,60 50,82 C40,90 30,84 28,74 C18,70 2,52 4,30 Z",
-           p.paint(_c(p, "mitochondrion")))
+    p.space(180, 120)
+    brown = p.nat("#B45A4A")
+    line = S.darker(brown, .32) if p.st.fill != "none" else p.st.ink
+    p.ell(84, 100, 10, 14, p.solid(p.nat("#8DB05A") if p.natural else S.lighter(p.color, .35)))    # gallbladder
+    p.path("M8,44 C10,18 44,8 88,10 C124,10 160,16 174,30 C178,38 168,48 152,54 C132,62 112,72 92,92 "
+           "C80,106 56,112 36,104 C16,96 6,70 8,44 Z", p.solid(brown))
+    p.shade("M18,40 C24,24 48,18 80,18 C56,24 34,34 26,56 C22,52 18,46 18,40 Z", "#FFFFFF", .28)
+    p.stroke("M100,11 C98,36 102,58 96,86", line, w=_thin(p, .8))
 
 
-@glyph("brain", "organs", "Brain", 34, 28, "tissue", aliases=("cortex", "cns", "cerebrum"))
+@glyph("brain", "organs", "Brain", 34, 28, "tissue", aliases=("cortex", "cns", "cerebrum", "human brain"))
 def _brain(p):
-    p.path("M14,60 C2,52 6,30 22,26 C24,10 46,4 56,14 C70,4 92,14 90,32 C100,42 96,62 82,66 C80,80 62,84 54,76 "
-           "C44,86 24,82 22,70 C18,68 15,64 14,60 Z")
-    for d in ("M30,34 C38,30 44,40 52,36", "M58,28 C66,32 66,44 76,42", "M28,56 C36,50 46,60 56,54",
-              "M62,56 C68,62 74,58 80,52", "M50,14 C48,30 52,44 50,62"):
-        p.stroke(d, S.darker(p.color, .3), w=max(.35, p.st.stroke * .8))
+    p.space(170, 140)
+    pink = p.nat("#EDB3A8")
+    line = S.darker(pink, .32) if p.st.fill != "none" else p.st.ink
+    p.path("M92,94 C96,110 100,124 104,138 L122,138 C118,122 114,108 112,92 Z", p.solid(S.lighter(pink, .2)))
+    p.ell(130, 104, 27, 19, p.solid(S.darker(pink, .12)))
+    for d in ("M108,96 C122,90 140,92 154,98", "M105,104 C122,99 142,100 157,106", "M108,112 C122,108 140,109 152,114"):
+        p.stroke(d, line, w=_thin(p, .55))
+    p.path("M14,74 C8,46 26,18 62,10 C96,2 138,10 156,40 C168,60 162,84 144,92 C132,98 118,96 108,100 "
+           "C92,108 70,106 58,100 C40,104 18,96 14,74 Z", p.solid(pink))
+    p.shade("M24,60 C24,38 44,22 72,18 C52,28 38,44 34,66 C30,66 26,64 24,60 Z", "#FFFFFF", .3)
+    p.stroke("M48,86 C66,76 92,76 118,62", line, w=_thin(p, .9))                 # the lateral sulcus
+    p.stroke("M88,10 C82,28 92,46 84,68", line, w=_thin(p, .9))                  # the central sulcus
+    for d in ("M40,26 C48,36 44,48 52,58", "M62,14 C66,26 60,40 68,54", "M26,48 C34,54 34,64 42,72",
+              "M110,12 C106,26 114,38 108,52", "M132,22 C126,34 134,46 128,58", "M150,44 C142,52 146,64 138,72",
+              "M66,92 C80,88 94,92 104,86", "M124,70 C132,74 138,82 148,82"):
+        p.stroke(d, line, w=_thin(p, .6))
 
 
-@glyph("kidney", "organs", "Kidney", 22, 30, "tissue", aliases=("renal", "nephron"))
+@glyph("kidney", "organs", "Kidney", 23, 30, "tissue", aliases=("renal", "nephron"))
 def _kidney(p):
-    p.path("M50,4 C80,4 96,28 94,54 C92,82 74,98 50,96 C30,94 28,80 40,70 C50,62 50,40 40,32 C28,22 26,4 50,4 Z",
-           p.paint(_c(p, "accent")))
+    p.space(115, 150)
+    red = p.nat("#B9594C")
+    gold = p.nat("#E9CB7E") if p.natural else S.lighter(p.color, .45)
+    _ribbon(p, [(74, 78), (88, 92), (90, 120), (96, 148)], lambda t: 11 - 3 * t, p.solid(gold))
+    p.path("M52,6 C22,6 6,36 6,76 C6,116 24,144 52,144 C72,144 84,130 80,112 C78,100 66,94 66,76 "
+           "C66,58 78,50 80,38 C84,20 72,6 52,6 Z", p.solid(red))
+    p.path("M66,58 C78,62 84,70 84,77 C84,84 78,90 66,94 C61,84 61,68 66,58 Z", p.solid(gold))
+    p.shade("M18,54 C20,32 32,18 50,14 C36,26 28,44 28,70 C22,68 18,62 18,54 Z", "#FFFFFF", .3)
 
 
 @glyph("intestine", "organs", "Intestine", 34, 30, "tissue", aliases=("gut", "colon", "bowel", "small intestine"))
 def _gut(p):
-    p.stroke("M10,20 L90,20 C98,20 98,40 90,40 L14,40 C4,40 4,60 14,60 L86,60 C96,60 96,80 86,80 L20,80",
-             S.darker(p.color, .25), w=p.h * .18)
-    p.stroke("M10,20 L90,20 C98,20 98,40 90,40 L14,40 C4,40 4,60 14,60 L86,60 C96,60 96,80 86,80 L20,80",
-             p.color, w=p.h * .12)
+    p.space(170, 150)
+    pink = p.nat("#E9A79B")
+    edge = S.darker(pink, .3) if p.st.fill != "none" else p.st.ink
+    ow = max(p.st.stroke, .4) * 2
+
+    def tube(d, w, c):
+        p.stroke(d, edge, w=p.sx(w) + ow)
+        p.stroke(d, c, w=p.sx(w))
+
+    tube("M54,54 L112,54 C126,54 126,74 112,74 L58,74 C44,74 44,94 58,94 L112,94 C126,94 126,114 112,114 L70,114",
+         13, S.lighter(pink, .3) if p.st.fill != "none" else p.st.bg)
+    colon = "M30,138 L30,48 C30,28 42,20 60,20 L112,20 C130,20 142,30 142,48 L142,118 C142,134 130,140 116,140 L96,140"
+    tube(colon, 22, pink if p.st.fill != "none" else p.st.bg)
+    for d in ("M19,116 L41,116", "M19,92 L41,92", "M19,68 L41,68", "M62,9 L62,31", "M86,9 L86,31", "M110,9 L110,31",
+              "M131,60 L153,60", "M131,84 L153,84", "M131,108 L153,108"):
+        p.stroke(d, edge, w=_thin(p, .6))
 
 
 @glyph("tumour", "organs", "Tumour", 32, 28, "cell_2", aliases=("tumor", "neoplasm", "xenograft", "mass"))
 def _tumour(p):
-    p.path("M20,30 C26,10 50,6 62,14 C80,8 98,26 90,44 C98,62 86,86 66,86 C54,96 30,94 22,80 C6,74 2,50 20,30 Z")
-    for x, y in ((40, 36), (60, 34), (70, 58), (44, 64), (54, 48)):
-        p.circ(x, y, 6, p.paint(p.tone(-.2)))
+    p.space(160, 140)
+    cells = ((48, 42, 26), (92, 34, 28), (124, 66, 26), (104, 104, 28), (58, 100, 28), (30, 72, 24), (78, 70, 30))
+    for i, (x, y, r) in enumerate(cells):
+        p.circ(x, y, r, p.solid(p.tone((.1, 0, -.08)[i % 3])))
+        p.circ(x + (3, -2, 1)[i % 3], y + (2, 3, -2)[i % 3], r * .42, p.solid(S.darker(p.color, .3)))
 
 
 @glyph("blood_vessel", "organs", "Blood vessel", 56, 18, "tissue", aliases=("vessel", "artery", "capillary", "vein"))
 def _vessel(p):
-    p.rect(0, 10, 100, 80, 0, p.paint(_c(p, "tissue"), kind="linear"))
-    p.rect(0, 24, 100, 52, 0, p.paint(S.lighter(_c(p, "accent"), .55), kind="linear"))
-    for x in (16, 44, 72):
-        p.ell(x, 50, 9, 14, p.paint(_c(p, "accent")))
+    p.space(280, 90)
+    wall = p.nat("#E58E84")
+    red = _vessel_col(p, _ART)
+    p.path("M0,10 L280,10 L280,80 L0,80 Z", p.solid(wall, kind="linear"))
+    p.path("M0,24 L280,24 L280,66 L0,66 Z", p.solid(S.lighter(red, .72), kind="linear"))
+    for x, y, t in ((40, 46, 0), (104, 40, 1), (150, 52, 0), (212, 44, 1), (250, 54, 0)):
+        p.ell(x, y, 15, 9 if t else 11, p.solid(red))
+        p.ell(x, y, 6, 3.5 if t else 4.5, p.fill_only(S.darker(red, .18)))
+
+
+@glyph("stomach", "organs", "Stomach", 30, 28, "tissue", aliases=("gastric",))
+def _stomach(p):
+    p.space(150, 140)
+    pink = p.nat("#E8A69A")
+    line = S.darker(pink, .3) if p.st.fill != "none" else p.st.ink
+    p.path("M80,2 L96,2 L96,26 C122,30 140,56 136,88 C132,118 104,136 74,132 C58,130 48,122 42,112 L18,118 L12,100 "
+           "L36,92 C46,82 62,76 70,62 C78,50 80,36 80,26 Z", p.solid(pink))
+    p.shade("M100,36 C118,44 128,62 126,84 C120,64 110,50 98,44 Z", "#FFFFFF", .3)
+    for d in ("M92,52 C102,68 102,92 88,110", "M78,70 C86,82 82,100 70,114", "M60,90 C64,98 60,108 54,114"):
+        p.stroke(d, line, w=_thin(p, .6))
+
+
+@glyph("pancreas", "organs", "Pancreas", 42, 17, "tissue", aliases=("islet", "pancreatic"))
+def _pancreas(p):
+    p.space(200, 80)
+    tan = p.nat("#F0CE94")
+    line = S.darker(tan, .3) if p.st.fill != "none" else p.st.ink
+    p.path("M12,44 C8,28 20,12 38,12 C48,4 60,10 66,18 C76,12 88,16 94,24 C104,18 116,22 122,30 C132,26 144,30 150,36 "
+           "C162,32 176,36 188,44 C194,48 192,54 186,54 C176,58 164,56 156,60 C146,64 134,62 126,66 C116,70 104,68 "
+           "96,72 C84,76 72,74 62,76 C48,80 30,76 20,66 C14,60 12,52 12,44 Z", p.solid(tan))
+    p.stroke("M26,48 C60,50 120,48 180,47 M60,49 L54,34 M96,49 L92,36 M130,48 L128,40 M78,49 L80,62",
+             line, w=_thin(p, .6))
+
+
+@glyph("spleen", "organs", "Spleen", 22, 28, "tissue", aliases=("splenic", "splenocytes"))
+def _spleen(p):
+    p.space(110, 140)
+    c = p.nat("#9A5068")
+    p.path("M60,6 C88,10 104,40 100,76 C96,110 76,134 52,134 C36,134 30,122 34,108 C38,94 30,84 22,72 "
+           "C10,54 26,2 60,6 Z", p.solid(c))
+    p.shade("M58,16 C76,20 88,42 88,66 C80,46 68,32 50,26 Z", "#FFFFFF", .28)
+    p.stroke("M36,66 C44,76 46,90 42,104", S.darker(c, .3) if p.st.fill != "none" else p.st.ink, w=_thin(p, .7))
+
+
+@glyph("lymph_node", "organs", "Lymph node", 26, 26, "tissue", aliases=("node", "draining lymph node", "dln"))
+def _lymph_node(p):
+    p.space(130, 130)
+    c = p.nat("#DCCBEA")
+    dark = p.nat("#9F84C4") if p.natural else S.darker(p.color, .25)
+    line = S.darker(c, .32) if p.st.fill != "none" else p.st.ink
+    _ribbon(p, [(46, 74), (30, 80), (18, 78), (4, 86)], lambda t: 9 - 2 * t, p.solid(S.darker(c, .12)))
+    for d in ("M70,12 L64,0", "M100,26 L112,14", "M118,60 L130,54"):
+        p.stroke(d, line, w=max(.6, p.st.line * 1.3))
+    p.path("M68,10 C100,10 120,36 120,68 C120,102 98,124 68,124 C48,124 42,112 46,98 C50,86 50,76 46,64 "
+           "C38,44 38,10 68,10 Z", p.solid(c))
+    for x, y in ((72, 30), (98, 48), (102, 80), (82, 104), (58, 106)):
+        p.circ(x, y, 11, p.solid(dark))
+        p.circ(x, y, 5, p.fill_only(S.lighter(dark, .45)))
+    p.stroke("M52,70 C64,66 74,70 84,66 M54,82 C64,80 72,84 80,80", line, w=_thin(p, .6))
+
+
+def _bone_path(p, ivory):
+    p.path("M56,30 L164,30 C166,14 184,6 196,14 C208,22 208,36 200,40 C208,44 208,58 196,66 C184,74 166,66 164,50 "
+           "L56,50 C54,66 36,74 24,66 C12,58 12,44 20,40 C12,36 12,22 24,14 C36,6 54,14 56,30 Z", p.solid(ivory))
+
+
+@glyph("bone", "organs", "Bone", 44, 16, "tissue", aliases=("femur", "skeleton", "tibia"))
+def _bone(p):
+    p.space(220, 80)
+    ivory = p.nat("#EFE4CC")
+    _bone_path(p, ivory)
+    p.shade("M60,34 L160,34 L160,38 L60,38 Z", "#FFFFFF", .55)
+
+
+@glyph("bone_marrow", "organs", "Bone marrow", 48, 18, "tissue", aliases=("marrow", "bm", "haematopoietic niche"))
+def _bone_marrow(p):
+    p.space(220, 80)
+    ivory = p.nat("#EFE4CC")
+    red = _vessel_col(p, "#C9584F")
+    _bone_path(p, ivory)
+    p.path("M48,33 L172,33 C182,33 182,47 172,47 L48,47 C38,47 38,33 48,33 Z", p.solid(S.lighter(red, .25)))
+    for x, y in ((58, 40), (76, 37), (92, 43), (110, 38), (128, 42), (146, 37), (162, 42)):
+        p.dot(x, y, 2.6, S.darker(red, .15))
+
+
+@glyph("skin", "organs", "Skin", 40, 28, "tissue", aliases=("epidermis", "dermis", "wound"))
+def _skin(p):
+    p.space(200, 140)
+    fat = p.nat("#F4DFA0") if p.natural else S.lighter(p.color, .5)
+    dermis = p.nat("#F3C6B6")
+    epi = p.nat("#E0A486") if p.natural else S.darker(p.color, .12)
+    p.path("M0,96 L200,96 L200,140 L0,140 Z", p.solid(fat, kind="linear"))
+    for x, y, r in ((22, 118, 15), (56, 120, 16), (92, 118, 15), (128, 120, 16), (164, 118, 15), (190, 122, 12)):
+        p.ell(x, y, r, r * .9, p.fill_only(S.lighter(fat, .45)))
+    p.path("M0,36 L200,36 L200,96 L0,96 Z", p.solid(dermis, kind="linear"))
+    p.stroke("M10,84 C40,74 70,90 100,80 C130,70 160,88 192,78", _vessel_col(p, _ART), w=max(.5, p.st.line))
+    p.stroke("M10,90 C40,80 70,96 100,86 C130,76 160,94 192,84", _vessel_col(p, _VEIN), w=max(.5, p.st.line))
+    _ribbon(p, [(150, 100), (146, 70), (140, 40), (130, 0)], lambda t: 9 - 5 * t,
+            p.solid(p.nat("#8A6A4C") if p.natural else S.darker(p.color, .4)))
+    p.path("M0,18 L200,18 L200,40 C184,48 172,36 156,42 C140,48 128,36 112,42 C96,48 84,36 68,42 C52,48 40,36 24,42 "
+           "C14,46 6,42 0,40 Z", p.solid(epi, kind="linear"))
+    p.shade("M0,18 L200,18 L200,23 L0,23 Z", S.darker(epi, .25), .6)
+
+
+@glyph("eye", "organs", "Eye", 30, 24, "tissue", aliases=("eyeball", "retina", "ocular"))
+def _eye_organ(p):
+    p.space(150, 120)
+    sclera = p.nat("#F6F1EA") if p.natural else S.lighter(p.color, .7)
+    retina = p.nat("#E08A6A")
+    _ribbon(p, [(124, 62), (136, 64), (144, 70), (150, 74)], lambda t: 16 - 4 * t, p.solid(p.nat("#E8CFA0")))
+    p.circ(78, 60, 54, p.solid(sclera))
+    p.circ(78, 60, 46, p.solid(p.nat("#E4F0F6") if p.natural else p.st.bg))
+    arc = []
+    for i in range(0, 25):
+        a = math.radians(-112 + i * 224 / 24)
+        arc.append((78 + 43 * math.cos(a), 60 + 43 * math.sin(a)))
+    p.stroke("M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in arc), retina, w=max(1.0, p.sx(6)))
+    p.path("M40,26 C12,38 12,82 40,94 C30,74 30,46 40,26 Z", p.solid(p.nat("#D9ECF5") if p.natural else p.st.bg))
+    p.ell(50, 60, 9, 20, p.solid(p.nat("#BFD9E8") if p.natural else S.lighter(p.color, .4)))
+    iris = p.nat("#6E8FB0") if p.natural else S.darker(p.color, .2)
+    p.path("M38,30 L48,42 L42,46 L34,36 Z", p.solid(iris))
+    p.path("M38,90 L48,78 L42,74 L34,84 Z", p.solid(iris))
+
+
+@glyph("muscle", "organs", "Muscle", 44, 16, "tissue", aliases=("skeletal muscle", "myofibre", "myofiber"))
+def _muscle(p):
+    p.space(220, 80)
+    red = p.nat("#C95D54")
+    line = S.darker(red, .3) if p.st.fill != "none" else p.st.ink
+    tendon = p.nat("#F1E6D6") if p.natural else S.lighter(p.color, .6)
+    p.path("M2,40 C10,34 22,32 34,30 L34,50 C22,48 10,46 2,40 Z", p.solid(tendon))
+    p.path("M218,40 C210,34 198,32 186,30 L186,50 C198,48 210,46 218,40 Z", p.solid(tendon))
+    p.path("M30,40 C60,8 160,8 190,40 C160,72 60,72 30,40 Z", p.solid(red))
+    p.shade("M52,30 C80,16 140,16 168,30 C140,22 80,22 52,30 Z", "#FFFFFF", .32)
+    for d in ("M36,40 L184,40", "M42,36 C80,22 140,22 178,36", "M42,44 C80,58 140,58 178,44"):
+        p.stroke(d, line, w=_thin(p, .55))
+
+
+@glyph("mouse_brain", "organs", "Mouse brain", 40, 24, "tissue", aliases=("rodent brain", "sagittal brain"))
+def _mouse_brain(p):
+    p.space(220, 130)
+    pink = p.nat("#EDB3A8")
+    line = S.darker(pink, .32) if p.st.fill != "none" else p.st.ink
+    p.path("M104,86 C140,96 178,96 216,110 L214,126 C178,118 140,116 100,104 Z", p.solid(S.lighter(pink, .22)))
+    p.ell(178, 64, 30, 27, p.solid(S.darker(pink, .1)))
+    for a in (-150, -120, -90, -60, -30, 0, 30):
+        r = math.radians(a)
+        p.stroke(f"M{178 + 8 * math.cos(r):.1f},{70 + 7 * math.sin(r):.1f} L{178 + 28 * math.cos(r):.1f},"
+                 f"{64 + 25 * math.sin(r):.1f}", line, w=_thin(p, .55))
+    p.path("M34,86 C28,56 50,26 96,22 C128,20 150,34 158,58 C160,72 154,86 140,90 C110,98 60,98 34,86 Z",
+           p.solid(pink))
+    p.ell(22, 80, 20, 13, p.solid(S.lighter(pink, .12)))
+    p.shade("M44,70 C46,48 64,34 94,30 C74,40 60,54 56,74 C50,74 46,72 44,70 Z", "#FFFFFF", .3)
+    p.stroke("M96,74 C104,58 124,54 136,66 C128,62 116,64 108,76", line, w=_thin(p, .7))    # hippocampus
+
+
+@glyph("brain_slice", "organs", "Brain section", 34, 24, "tissue", aliases=("coronal section", "brain section",
+                                                                         "coronal slice"))
+def _brain_slice(p):
+    p.space(170, 120)
+    c = p.nat("#F1D5CB")
+    line = S.darker(c, .32) if p.st.fill != "none" else p.st.ink
+    p.path("M85,8 C120,6 160,26 164,62 C166,92 140,112 110,112 C100,112 92,108 85,108 C78,108 70,112 60,112 "
+           "C30,112 4,92 6,62 C10,26 50,6 85,8 Z", p.solid(c))
+    p.stroke("M26,58 C44,34 126,34 144,58", S.lighter(c, .7) if p.st.fill != "none" else p.st.ink,
+             w=max(.8, p.sx(6)))
+    p.stroke("M20,62 C36,30 134,30 150,62 M85,9 L85,36 M85,60 L85,108", line, w=_thin(p, .6))
+    p.path("M60,56 C66,52 74,54 78,62 C72,60 66,60 60,56 Z", p.solid(S.darker(c, .45)))
+    p.path("M110,56 C104,52 96,54 92,62 C98,60 104,60 110,56 Z", p.solid(S.darker(c, .45)))
+    p.ell(50, 78, 18, 14, p.fill_only(S.darker(c, .08)))
+    p.ell(120, 78, 18, 14, p.fill_only(S.darker(c, .08)))
+
+
+@glyph("spinal_cord", "organs", "Spinal cord", 28, 22, "tissue", aliases=("spinal cord section", "drg"))
+def _spinal(p):
+    p.space(130, 100)
+    white = p.nat("#F3E7D8")
+    grey = p.nat("#D9A99C") if p.natural else S.darker(p.color, .15)
+    p.ell(65, 50, 60, 45, p.solid(white))
+    p.path("M65,50 C58,40 50,24 38,22 C28,22 30,38 40,46 C30,54 24,74 36,80 C48,82 58,62 65,54 C72,62 82,82 94,80 "
+           "C106,74 100,54 90,46 C100,38 102,22 92,22 C80,24 72,40 65,50 Z", p.solid(grey))
+    p.dot(65, 52, 2.2, S.darker(grey, .4))
+
+
+@glyph("villus", "organs", "Villus and crypt", 26, 34, "cell", aliases=("crypt", "intestinal epithelium", "gut "
+                                                                        "epithelium"))
+def _villus(p):
+    p.space(130, 170)
+    core = p.nat("#F6D3C8") if p.natural else S.lighter(p.color, .6)
+    line = S.darker(p.color, .32) if p.st.fill != "none" else p.st.ink
+    stem = _c(p, "pathogen")
+    p.path("M0,150 L130,150 L130,170 L0,170 Z", p.solid(core, kind="linear"))
+    for x in (10, 96):                                   # the crypts either side of the villus
+        p.path(f"M{x},118 L{x + 24},118 L{x + 24},154 C{x + 24},168 {x},168 {x},154 Z", p.solid())
+        p.path(f"M{x + 9},118 L{x + 15},118 L{x + 15},152 C{x + 15},158 {x + 9},158 {x + 9},152 Z",
+               p.fill_only(p.st.bg))
+        p.ell(x + 12, 160, 5, 3.5, p.fill_only(stem))
+    p.path("M44,150 L44,40 C44,6 86,6 86,40 L86,150 Z", p.solid())
+    p.path("M54,150 L54,42 C54,20 76,20 76,42 L76,150 Z", p.solid(core))
+    for y in (46, 62, 78, 94, 110, 126, 142):
+        p.stroke(f"M44,{y} L54,{y} M76,{y} L86,{y}", line, w=_thin(p, .5))
+    p.stroke("M65,150 L65,52 M65,80 L58,66 M65,100 L72,86", _vessel_col(p, _ART), w=max(.4, p.st.line * .8))
 
 
 # ================================================================== lab equipment
@@ -1505,6 +2188,110 @@ def _cage(p):
     p.rect(8, 24, 214, 12, 3, p.solid(S.darker(col, .08), kind="linear"))
     p.rect(150, 62, 44, 28, 2, p.solid(S.lighter(col, .8), kind="linear"))
     p.stroke("M157,71 L187,71 M157,78 L180,78", line, w=_thin(p, .7))
+
+
+@glyph("slide", "lab", "Slide", 38, 14, "equipment", aliases=("tissue section", "histology", "section", "ihc",
+                                                            "spatial slide"))
+def _slide(p):
+    p.space(190, 70)
+    p.path("M4,8 L186,8 L186,62 L4,62 Z", p.solid(S.mix(p.color, p.st.bg, .72), kind="linear"))
+    p.path("M4,8 L42,8 L42,62 L4,62 Z", p.solid(S.mix(p.color, p.st.bg, .3), kind="linear"))
+    p.path("M78,24 C92,12 124,14 142,22 C160,30 162,46 146,52 C128,60 96,58 82,50 C70,42 68,32 78,24 Z",
+           p.solid(p.p.get("liquid") or _c(p, "tissue")))
+    p.stroke("M12,24 L34,24 M12,34 L34,34 M12,44 L26,44", S.darker(p.color, .3) if p.st.fill != "none" else p.st.ink,
+             w=_thin(p, .6))
+
+
+@glyph("cryovial", "lab", "Cryovial", 11, 26, "equipment", aliases=("vial", "frozen stock", "aliquot", "biobank"))
+def _cryovial(p):
+    p.space(55, 130)
+    p.path("M8,4 L47,4 L47,30 L8,30 Z", p.solid(_c(p, "accent_2"), kind="linear"))
+    p.path("M11,30 L44,30 L44,112 C44,126 11,126 11,112 Z", p.solid(S.mix(p.color, p.st.bg, .6), kind="linear"))
+    p.path("M12,66 L43,66 L43,112 C43,124 12,124 12,112 Z", p.solid(p.p.get("liquid") or _c(p, "liquid"),
+                                                                  kind="linear"))
+    for y in (10, 17, 24):
+        p.stroke(f"M8,{y} L47,{y}", S.darker(_c(p, "accent_2"), .3) if p.st.fill != "none" else p.st.ink,
+                 w=_thin(p, .5))
+
+
+@glyph("thermocycler", "lab", "Thermocycler", 32, 26, "equipment", aliases=("pcr", "qpcr", "pcr machine", "rt-pcr"))
+def _thermocycler(p):
+    p.space(160, 130)
+    p.path("M10,40 L150,40 C156,40 158,44 158,50 L158,118 C158,124 154,126 150,126 L10,126 C6,126 2,124 2,118 L2,50 "
+           "C2,44 4,40 10,40 Z", p.solid(kind="linear"))
+    p.path("M16,6 L104,6 C110,6 112,10 112,16 L112,40 L8,40 L8,16 C8,10 10,6 16,6 Z",
+           p.solid(p.tone(.2), kind="linear"))
+    for r in range(2):
+        for cidx in range(6):
+            p.dot(22 + cidx * 15, 17 + r * 12, 3.4, S.darker(p.color, .3))
+    p.path("M100,58 L146,58 L146,88 L100,88 Z", p.solid(S.mix(_c(p, "accent_2"), p.st.bg, .3)))
+    p.stroke("M104,82 C114,82 116,66 124,66 C132,66 134,74 142,64", _c(p, "accent"), w=max(.5, p.st.line))
+    for x in (20, 40, 60):
+        p.circ(x, 100, 6, p.solid(p.tone(-.2)))
+
+
+@glyph("chip", "lab", "Microfluidic chip", 38, 22, "equipment", aliases=("microfluidics", "droplet generator",
+                                                                       "organ-on-chip", "10x chip", "single-cell chip"))
+def _chip(p):
+    p.space(190, 110)
+    liq = p.p.get("liquid") or _c(p, "liquid")
+    p.path("M10,6 L180,6 C184,6 188,10 188,14 L188,96 C188,100 184,104 180,104 L10,104 C6,104 2,100 2,96 L2,14 "
+           "C2,10 6,6 10,6 Z", p.solid(S.mix(p.color, p.st.bg, .6), kind="linear"))
+    ch = S.darker(liq, .15) if p.st.fill != "none" else p.st.ink
+    p.stroke("M28,28 L70,55 M28,82 L70,55 M70,55 L162,55", ch, w=max(.8, p.sx(5)))
+    for x, y in ((24, 26), (24, 84), (166, 55)):
+        p.circ(x, y, 10, p.solid(liq))
+    for x in (92, 112, 132):
+        p.circ(x, 55, 6.5, p.solid(_c(p, "accent")))
+
+
+@glyph("em_grid", "lab", "EM grid", 22, 22, "equipment", aliases=("cryo-em", "grid", "electron microscopy",
+                                                               "cryo-em grid"))
+def _em_grid(p):
+    p.space(110, 110)
+    line = S.darker(p.color, .35) if p.st.fill != "none" else p.st.ink
+    p.circ(55, 55, 51, p.solid(S.mix(p.color, "#C9A25A", .45) if p.natural else p.color))
+    p.circ(55, 55, 42, p.solid(S.mix(p.color, p.st.bg, .7)))
+    d = ""
+    for k in (27, 41, 55, 69, 83):
+        h = math.sqrt(max(0, 42 * 42 - (k - 55) ** 2))
+        d += f"M{k},{55 - h:.1f} L{k},{55 + h:.1f} M{55 - h:.1f},{k} L{55 + h:.1f},{k} "
+    p.stroke(d, line, w=_thin(p, .7))
+
+
+@glyph("colonies", "lab", "Plate with colonies", 28, 28, "equipment", aliases=("agar plate", "colony", "petri dish "
+                                                                              "from above", "cfu"))
+def _colonies(p):
+    p.space(120, 120)
+    p.circ(60, 60, 56, p.solid(S.mix(p.color, p.st.bg, .5)))
+    p.circ(60, 60, 49, p.solid(p.p.get("liquid") or S.mix(_c(p, "highlight"), p.st.bg, .6)))
+    col = _c(p, "pathogen")
+    for x, y, r in ((40, 40, 6), (64, 32, 4.5), (82, 50, 6.5), (70, 70, 5), (44, 66, 5), (56, 88, 6), (86, 80, 4.5),
+                    (30, 54, 4), (60, 52, 4)):
+        p.circ(x, y, r, p.solid(col))
+
+
+@glyph("objective", "lab", "Objective lens", 16, 26, "equipment", aliases=("two-photon", "imaging window", "lens",
+                                                                         "live imaging"))
+def _objective(p):
+    p.space(80, 130)
+    p.path("M10,4 L70,4 L70,52 L10,52 Z", p.solid(kind="linear"))
+    p.path("M14,52 L66,52 L58,86 L22,86 Z", p.solid(p.tone(-.12), kind="linear"))
+    p.path("M24,86 L56,86 L52,100 L28,100 Z", p.solid(p.tone(.25), kind="linear"))
+    p.stroke("M10,18 L70,18 M10,26 L70,26", S.darker(p.color, .3) if p.st.fill != "none" else p.st.ink, w=_thin(p, .6))
+    p.path("M30,100 L50,100 L40,128 Z", p.fill_only(S.mix(_c(p, "accent_2"), p.st.bg, .45)))
+
+
+@glyph("camera", "lab", "Camera", 28, 20, "equipment", aliases=("video", "behaviour tracking", "recording",
+                                                              "photograph"))
+def _camera(p):
+    p.space(140, 100)
+    p.path("M48,8 L92,8 L100,22 L40,22 Z", p.solid(p.tone(-.1)))
+    p.path("M12,22 L128,22 C134,22 138,26 138,32 L138,84 C138,90 134,94 128,94 L12,94 C6,94 2,90 2,84 L2,32 "
+           "C2,26 6,22 12,22 Z", p.solid(kind="linear"))
+    p.circ(70, 58, 27, p.solid(p.tone(-.2)))
+    p.circ(70, 58, 18, p.solid(S.mix(_c(p, "accent_2"), p.st.bg, .35)))
+    p.dot(118, 36, 4, _c(p, "accent"))
 
 
 @glyph("transwell", "lab", "Transwell insert", 30, 30, "equipment", aliases=("insert", "boyden chamber", "migration assay"))
