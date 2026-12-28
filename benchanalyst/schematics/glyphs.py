@@ -1611,7 +1611,23 @@ def _virus(p):
 @glyph("coronavirus", "microbes", "Enveloped virus", 28, 28, "pathogen",
        aliases=("sars-cov-2", "enveloped virus", "influenza", "hiv", "lentivirus", "virus particle"))
 def _coronavirus(p):
+    """pose: {"detail": true} or {"proteins": ["S", "M", "E", "N"]} (or "S,M,E,N") draws the structural proteins
+    as distinct shapes in distinct colours: S tall club-shaped trimers (tan), M short bars across the membrane
+    (purple), E small triangles on it (yellow), N beads on the RNA inside (green); "colors": {"S": "#D9B36C", ...}
+    (or "S": a colour; also "RNA", "membrane") recolours a part; "empty": true leaves the genome out (a
+    virus-like particle). Call-outs reach the parts s, m, e, n, membrane and rna in either drawing."""
     p.space(120, 120)
+    want = p.p.get("proteins")
+    if isinstance(want, str):
+        want = re.findall(r"[SMEN]", want.upper()) if re.fullmatch(r"[\sSMENsmen,;/+&-]*", want) else \
+            [w_ for w_ in ("S", "M", "E", "N") if w_ in want.upper().split()] or ["S", "M", "E", "N"]
+    if isinstance(want, (list, tuple)):
+        want = [str(w_).strip().upper()[:1] for w_ in want]
+    elif want or p.p.get("detail"):
+        want = ["S", "M", "E", "N"]
+    empty = bool(p.p.get("empty")) and str(p.p.get("empty")).lower() not in ("false", "no")
+    if want:
+        return _virion_detail(p, [w_ for w_ in want if w_ in ("S", "M", "E", "N")], empty)
     spike = _c(p, "accent")
     for i in range(12):
         a = i / 12 * 2 * math.pi
@@ -1624,8 +1640,61 @@ def _coronavirus(p):
                      f'{f(p.X(x1 + 4 * math.cos(a)))} {f(p.Y(y1 + 4 * math.sin(a)))})" {p.solid(spike)}/>')
     p.circ(60, 60, 39, p.solid())
     p.circ(60, 60, 31, p.solid(S.lighter(p.color, .5)))
-    p.stroke("M40,54 C46,42 54,66 60,54 C66,42 74,66 80,54 M44,72 C50,62 58,80 64,70 C68,64 74,74 78,70",
-             _c(p, "rna") if p.st.fill != "none" else p.st.ink, w=max(.6, p.st.line * 1.2))
+    if not empty:
+        p.stroke(_VIRION_RNA, _c(p, "rna") if p.st.fill != "none" else p.st.ink, w=max(.6, p.st.line * 1.2))
+
+
+_VIRION_RNA = "M40,54 C46,42 54,66 60,54 C66,42 74,66 80,54 M44,72 C50,62 58,80 64,70 C68,64 74,74 78,70"
+_VIRION_COLORS = {"S": "#D9B36C", "M": "#B49AD6", "E": "#F2D43D", "N": "#6FA85A"}
+# where the N beads sit: on the two waves of the RNA (the first is the part "n" of PARTS)
+_VIRION_BEADS = ((44.8, 50.6), (64.8, 50.6), (77.5, 55.6), (49.4, 68.6), (61.5, 73.5), (73.2, 69.3))
+
+
+def _virion_detail(p, want, empty):
+    """The particle with its structural proteins told apart by shape and colour (see _coronavirus)."""
+    ink = p.st.fill == "none"
+    cols = p.p.get("colors") if isinstance(p.p.get("colors"), dict) else {}
+    cols = {str(k_).strip().lower(): v for k_, v in cols.items()}
+
+    def col(key, default):
+        v = cols.get(key.lower()) or p.p.get(key) or p.p.get(key.lower()) or p.p.get(f"{key.lower()}_color")
+        return S.resolve_color(v, p.st, "neutral") if isinstance(v, str) and v else default
+
+    def at(a, pts, R=37.0):
+        """Points (u across, v outward from the membrane at radius R) turned to the angle a (degrees)."""
+        r = math.radians(a)
+        c_, s_ = math.cos(r), math.sin(r)
+        return [(60 + (R + v) * c_ - u * s_, 60 + (R + v) * s_ + u * c_) for u, v in pts]
+
+    def shape(a, cmds, paint):
+        d = ""
+        for cmd, pts in cmds:
+            d += cmd + " ".join(f"{x:.1f},{y:.1f}" for x, y in at(a, pts)) + " "
+        p.path(d + "Z", paint)
+
+    mem = col("membrane", p.color)
+    if "S" in want:                          # a trimer: a short stalk under a wide rounded head
+        sc = col("S", _VIRION_COLORS["S"])
+        for a in range(-30, 330, 60):
+            shape(a, (("M", [(-2.1, -1)]), ("L", [(-2.1, 6)]), ("C", [(-3, 8.5), (-7.4, 10.5), (-7, 14.5)]),
+                      ("C", [(-6.6, 19), (6.6, 19), (7, 14.5)]), ("C", [(7.4, 10.5), (3, 8.5), (2.1, 6)]),
+                      ("L", [(2.1, -1)])), p.solid(sc))
+    p.circ(60, 60, 37, p.solid(S.lighter(mem, .2)))
+    p.circ(60, 60, 32, p.solid(S.lighter(mem, .82)))
+    if "M" in want:                          # a short bar across the membrane
+        mc = col("M", _VIRION_COLORS["M"])
+        for a in range(0, 360, 60):
+            shape(a, (("M", [(-2.9, -8)]), ("L", [(2.9, -8), (2.9, 4.5), (-2.9, 4.5)])), p.solid(mc))
+    if "E" in want:                          # a small triangle standing on the membrane
+        ec = col("E", _VIRION_COLORS["E"])
+        for a in (45, 165, 285):
+            shape(a, (("M", [(-4, -1.5)]), ("L", [(4, -1.5), (0, 7.5)])), p.solid(ec))
+    if not empty:
+        p.stroke(_VIRION_RNA, col("RNA", _c(p, "rna")) if not ink else p.st.ink, w=max(.6, p.st.line * 1.2))
+    if "N" in want:                          # beads on the RNA (in an empty particle: the beads alone)
+        nc = col("N", _VIRION_COLORS["N"])
+        for x, y in _VIRION_BEADS:
+            p.circ(x, y, 4.4, p.solid(nc))
 
 
 @glyph("aav", "microbes", "AAV capsid", 26, 26, "pathogen", aliases=("adeno-associated virus", "viral vector",
@@ -3529,8 +3598,12 @@ def _index():
 
 # Named parts of some elements, as fractions of the element's box: where a leader line to a label starts.
 PARTS = {
-    "coronavirus": {"spike": (.88, .28), "envelope": (.24, .66), "rna": (.5, .5), "membrane": (.24, .66),
-                    "genome": (.5, .5), "nucleocapsid": (.5, .5), "s": (.88, .28)},
+    "coronavirus": {"spike": (.88, .28), "envelope": (.293, .7), "rna": (.5, .45), "membrane": (.293, .7),
+                    "genome": (.5, .45), "nucleocapsid": (.373, .422), "s": (.88, .28), "m": (.21, .5),
+                    "e": (.19, .583), "n": (.373, .422), "spike protein": (.88, .28), "s protein": (.88, .28),
+                    "membrane protein": (.21, .5), "m protein": (.21, .5), "envelope protein": (.19, .583),
+                    "e protein": (.19, .583), "n protein": (.373, .422), "nucleoprotein": (.373, .422),
+                    "lipid": (.293, .7), "grna": (.5, .45)},
     "virus": {"capsid": (.5, .5), "fibre": (.93, .34), "spike": (.93, .34), "fiber": (.93, .34), "genome": (.5, .5)},
     "aav": {"capsid": (.25, .35), "genome": (.5, .62), "cargo": (.5, .62)},
     "phage": {"head": (.5, .25), "tail": (.5, .62), "fibres": (.3, .92), "capsid": (.5, .25), "fibers": (.3, .92)},

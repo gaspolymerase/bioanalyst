@@ -66,17 +66,53 @@ def _on(fill, st):
     return S.text_on(fill, st)
 
 
+def _outline(ctx, t):
+    """The keyline asked for round the boxes of a track ("ink": a dark hairline round every one; "none": no
+    line), by the track or by the figure; None: as the style draws them."""
+    return t.get("outline") or ctx.spec.get("outline")
+
+
+def _keyline(st, outline, fill):
+    """The stroke of a box under an outline option: (colour, width)."""
+    if outline == "none":
+        return fill, .25
+    return st.ink, max(.5, st.stroke * .8)
+
+
 def _butted(ctx, t):
     return (t.get("segments") or ctx.spec.get("segments") or "butted") != "spaced"
 
 
+def _floor(size):
+    """The smallest size a label of this size is shrunk to: about 0.72 of it, never under MIN_FS."""
+    return min(size, max(MIN_FS, size * .72))
+
+
 def _fit(lbl, w, size, bold, pad=3.0):
-    """The size at which lbl fits in w (down to MIN_FS), or None when it does not fit even then."""
-    s = size
-    while s >= min(MIN_FS, size) - .01:
+    """The size at which lbl fits in w (down to the floor), or None when it does not fit even then."""
+    s, lo = size, _floor(size)
+    while s >= lo - .01:
         if measure(lbl, s, bold) <= w - pad:
             return s
-        s -= .5
+        s = lo if lo < s < lo + .5 else s - .5
+    return None
+
+
+def _fit_in(lbl, w, h, size, bold, pad=3.0):
+    """How a name goes into a segment w wide and h tall: (size, turned). Level at its size or smaller (down to
+    the floor, there with less air at its sides); else turned to read upward when the bar is tall enough to hold
+    it; None when neither fits and the name must go outside."""
+    s = _fit(lbl, w, size, bold, pad)
+    if s:
+        return s, False
+    lo = _floor(size)
+    if measure(lbl, lo, bold) <= w - min(pad, 1.6):
+        return lo, False
+    s = size
+    while s >= lo - .01:
+        if measure(lbl, s, bold) <= h - 2 and s * 1.08 <= w - .6:
+            return s, True
+        s = lo if lo < s < lo + .5 else s - .5
     return None
 
 
@@ -86,6 +122,7 @@ def layout(doc, spec, W):
     doc.flat = True                      # maps are flat: shading on a box reads as noise
     fs = st.font_size
     ctx.geo = {}                         # track id -> where its bar is (for zoom lines between tracks)
+    ctx.said = {}                        # track id -> what the layout could not do as asked (a note on its box)
     tracks = [t for t in spec["tracks"] if not ctx.hidden(t["id"])]
     k = max(.9, min(1.4, W / 480))
     nw = None if st.card == "plain" else "bold"          # Nature sets track names in regular weight
@@ -124,6 +161,19 @@ def layout(doc, spec, W):
            for ty, fn in fns.items()}
     for row in rows:
         n = len(row)
+        letter = next((t for t in row if t.get("letter") and not ctx.hidden(f"letter-{t['id']}")), None)
+        if letter:                       # a second panel starts here: its letter at the top left, as the figure's
+            size = max(st.title_size, fs * 1.15)
+            lw_, lh_ = size * .75 * len(letter["letter"]) + 3, size * 1.25
+            top_ = y + ctx.vgap * .4 - MARGIN * .5 if y > MARGIN + 1 else 0
+            lid = f"letter-{letter['id']}"
+            lx, ly = ctx.at(lid, 2, top_ + size * .95)
+            doc.moved.add(lid)
+            doc.add("labels", f'<g id="{esc(lid)}" class="sc-el sc-letter" data-kind="letter">'
+                    + doc.text(lx, ly, letter["letter"], size=size, anchor="start", weight="bold",
+                               baseline="alphabetic", eid=f"{lid}-text") + "</g>")
+            doc.box(lid, lx, ly - size * .95, lw_, lh_, kind="letter", label=letter["letter"])
+            y = top_ + lh_
         wts = [max(.2, float(t.get("width") or 1)) for t in row]
         free = W - 2 * MARGIN - 4 - gx * (n - 1)
         plans, cl = [], MARGIN
@@ -159,9 +209,12 @@ def layout(doc, spec, W):
             doc.moved.add(t["id"])
             moved = o.get("dx") or o.get("dy")
             tr = f' transform="translate({f(o.get("dx", 0))} {f(o.get("dy", 0))})"' if moved else ""
+            said = "; ".join(dict.fromkeys(ctx.said.get(t["id"]) or []))
+            if said:
+                tr += f' data-note="{esc(said)}"'
             doc.add("tracks", f'<g id="{esc(t["id"])}" class="sc-el sc-track" data-kind="track" '
                               f'data-type="{t["type"]}" data-label="{esc(lbl)}"{tr}>{body}</g>')
-            doc.box(t["id"], cx0, ty, cx1 - cx0, h, kind="track", label=lbl)
+            doc.box(t["id"], cx0, ty, cx1 - cx0, h, kind="track", label=lbl, **({"note": said} if said else {}))
             bottom = max(bottom, ty + h)
         y = bottom + ctx.vgap
     for t in tracks:                     # zoom: two hairlines from a region of one track to the ends of another
@@ -202,7 +255,9 @@ def _dry(ctx, fn, *a):
     """Call a drawing function for what it reports only: what it records (texts, boxes, geometry) is dropped."""
     doc = ctx.doc
     nt, boxes, geo, moved = len(doc.texts), dict(doc.boxes), dict(getattr(ctx, "geo", {})), set(doc.moved)
+    said = {k_: list(v) for k_, v in getattr(ctx, "said", {}).items()}
     r = fn(*a)
+    ctx.said = said
     del doc.texts[nt:]
     doc.boxes = boxes
     doc.moved = moved
@@ -246,27 +301,57 @@ def _stagger(items, gap=4):
     return levels
 
 
-def _box(doc, x, y, w, h, col, r=0.0, dash=None, pale=0.0):
-    """A flat box: the colour (paler by pale), a thin darker outline; outline only in the line style."""
+def _num_levels(vals, sx, size, last, drop=False):
+    """Level boundary numbers on at most two lines: the line (0 next to the bar, 1 beyond) of each, such that no
+    two on a line touch; None when two lines do not hold them (drop: the ones with no place get None instead, the
+    two ends always kept). The first is set from its boundary rightward, the last leftward, the others centred."""
+    right = [-1e9, -1e9]
+    out = []
+    x_end = sx(last) - measure(str(last), size) - 2          # where the last number starts
+    for i, v in enumerate(vals):
+        w, x = measure(str(v), size), sx(v)
+        a = x if i == 0 else x - w if v == last else x - w / 2
+        lv = 0 if a >= right[0] + 2 else 1 if a >= right[1] + 2 else None
+        if drop and v == last:
+            lv = 0
+        elif drop and i and (lv is None or (lv == 0 and a + w > x_end)):
+            lv = 1 if a >= right[1] + 2 else None
+        elif lv is None or (lv and (i == 0 or v == last)):     # the ends stay on the first line
+            return None
+        if lv is not None:
+            right[lv] = a + w
+        out.append(lv)
+    return out
+
+
+def _box(doc, x, y, w, h, col, r=0.0, dash=None, pale=0.0, outline=None):
+    """A flat box: the colour (paler by pale), a thin darker outline; outline only in the line style. outline
+    "ink" | "none": a dark keyline, or none, whatever the style."""
     st = doc.style
+    sw = max(.4, st.stroke * .8)
     if st.fill == "none":
         fill, edge = st.bg, st.ink
     else:
         fill = S.mix(col, st.bg, pale) if pale else col
         edge = S.darker(col, .32)
+        if outline and not dash:
+            edge, sw = _keyline(st, outline, fill)
     d = f' stroke-dasharray="{dash}"' if dash else ""
     return (f'<rect x="{f(x)}" y="{f(y)}" width="{f(max(w, .8))}" height="{f(h)}" rx="{f(r)}" fill="{fill}" '
-            f'stroke="{edge}" stroke-width="{f(max(.4, st.stroke * .8))}"{d}/>'), fill
+            f'stroke="{edge}" stroke-width="{f(sw)}"{d}/>'), fill
 
 
-def _seg(doc, x, y, w, h, col, pale=0.0, dash=None):
-    """A square segment in the style's manner: no outline (plain), an ink keyline (outline), a darker one (tint)."""
+def _seg(doc, x, y, w, h, col, pale=0.0, dash=None, outline=None):
+    """A square segment in the style's manner: no outline (plain), an ink keyline (outline), a darker one (tint);
+    outline "ink" | "none" asks for the keyline, or for none, in any style."""
     st = doc.style
     if not _journal(st):
-        return _box(doc, x, y, w, h, col, dash=dash, pale=pale)
+        return _box(doc, x, y, w, h, col, dash=dash, pale=pale, outline=outline)
     fill = S.mix(col, st.bg, pale) if pale else col
     if dash:
         edge, sw = st.ink, max(.4, st.stroke * .8)
+    elif outline:
+        edge, sw = _keyline(st, outline, fill)
     elif st.card == "plain":
         edge, sw = fill, .25             # the fill's own colour: neighbours meet with no line between them
     else:
@@ -449,6 +534,9 @@ def _callouts(ctx, items, edge, side, k, lo, hi, skip=0.0, blocked=()):
     dxm = max([abs(i_["x"] - i_["ax"]) for i_ in lab] + [0])
     fan = 0 if dxm < 1 else min(20 * k, max(5 * k, dxm * .45))
     near = tip + 1.5 + fan + (1 if fan else 0)
+    if skip and not fan and any(i_["kind"] == "domain-label" and any(a - 1.5 <= i_["ax"] <= b + 1.5 for a, b in blocked)
+                                for i_ in lab):
+        near += 4.5 * k                  # a name set beyond the numbers keeps a short leader that points at its segment
     step = max([i_["h"] for i_ in lab] + [0]) + 2
     out = []
     u_end = tip + 1
@@ -736,7 +824,7 @@ def _ruler_h(ctx, t, side, k):
 
 
 # ------------------------------------------------------------------ construct
-def _plain_part(doc, ptype, c, top, gw, gh, col, rev):
+def _plain_part(doc, ptype, c, top, gw, gh, col, rev, outline=None):
     """A construct part in the journals' manner: coding sequences as flat arrows, regions and repeats as flat
     blocks, the promoter as a black bent hairline arrow, the terminator as a black T. Returns (svg, fill) or
     None for a part that keeps its SBOL drawing."""
@@ -747,6 +835,8 @@ def _plain_part(doc, ptype, c, top, gw, gh, col, rev):
     x = c - gw / 2
     edge = f'stroke="{col}" stroke-width=".25"' if st.card == "plain" else \
         f'stroke="{st.ink}" stroke-width="{f(max(.35, st.stroke * .8))}"'
+    if outline:
+        edge = 'stroke="{}" stroke-width="{}"'.format(_keyline(st, outline, col)[0], f(_keyline(st, outline, col)[1]))
     if ptype == "cds":
         hd = G.cds_head(gw, gh)
         pts = [(x, b0), (x + gw - hd, b0), (x + gw, b0 + bh / 2), (x + gw - hd, b0 + bh), (x, b0 + bh)]
@@ -758,7 +848,7 @@ def _plain_part(doc, ptype, c, top, gw, gh, col, rev):
         hh = bh * (.62 if ptype == "utr" else 1)
         w = gw * (.76 if ptype == "operator" else 1)
         fill = S.mix(col, st.bg, .45) if ptype == "itr" else col
-        if st.card == "plain":
+        if st.card == "plain" and not outline or outline == "none":
             edge = f'stroke="{fill}" stroke-width=".25"'
         return (f'<rect x="{f(c - w / 2)}" y="{f(base - hh / 2)}" width="{f(w)}" height="{f(hh)}" fill="{fill}" '
                 f'{edge}/>'), fill
@@ -791,7 +881,18 @@ def _repeat_array(ctx, p, c, gw, base, body_h, ty, b1, k):
     pal = [st.color(r) for r in ("accent_2", "pathogen", "kinase", "accent", "enzyme", "tf")]
     name = p.get("repeat_label") or ctx.label(p["id"], p["label"]) or "DR"
     dark = st.color("gene")
-    each = pitch >= measure(name, st.font_size) + 1.5
+    fs, small = st.font_size, st.small_size
+    # each repeat takes its own name over it: at the label size, else smaller; when even the smallest would touch
+    # its neighbour the array is named once, over a bracket that spans it
+    ns = fs
+    while ns > _floor(fs) + .01 and pitch < measure(name, ns) + ns * .45:
+        ns = max(_floor(fs), ns - .5)
+    each = pitch >= measure(name, ns) + ns * .45
+    sp_on = p.get("spacers", True) and n > 1
+    sp_names = [ctx.label(f"{p['id']}-spacer{i + 1}", v) for i, v in enumerate(p.get("spacer_labels") or [])]
+    sp_names = sp_names[:n - 1] if sp_on else []
+    sp_each = bool(sp_names) and all(pitch >= measure(v, small) + small * .45 for v in sp_names)
+    y_sp = b1 + 2 + small * .6
     for i in range(n):
         x = c - gw / 2 + pitch * (i + .5)
         if i < n - 1 and p.get("spacers", True) and not ink:
@@ -803,12 +904,29 @@ def _repeat_array(ctx, p, c, gw, base, body_h, ty, b1, k):
                    f'L{f(x)},{f(base + hh)} Z" fill="{st.bg if ink else col}" stroke="{st.ink if ink else col}" '
                    f'stroke-width="{f(max(.4, st.stroke * .8))}"/>')
         if each:
-            out.append(doc.text(x, ty, name, eid=f"lbl-{p['id']}-{i + 1}"))
-    if not each:                                                 # squeezed: the repeats are named once
+            out.append(doc.text(x, ty + (fs - ns) * .45, name, size=ns, eid=f"lbl-{p['id']}-{i + 1}"))
+        if sp_each and i < len(sp_names) and sp_names[i]:
+            out.append(doc.text(x + pitch / 2, y_sp, sp_names[i], size=small, cls="sc-label sc-spacer-name",
+                                eid=f"lbl-{p['id']}-spacer{i + 1}"))
+    lead = st.ink if _journal(st) or ink else st.muted
+    if not each:                                                 # squeezed: named once, over a bracket
+        yb_ = max(ty + fs * .55 + .5, base - hh - 1.5 - 2.2 * k)
+        out.append('<g class="sc-array-bracket">'
+                   + hbracket(doc, c - gw / 2 + pitch / 2 - hw, c + gw / 2 - pitch / 2 + hw, yb_, below=False,
+                              tick=2.2 * k, color=lead) + "</g>")
         out.append(doc.text(c, ty, name, eid=f"lbl-{p['id']}-1"))
+    if sp_names and not sp_each:                                 # the spacers likewise, under the array
+        uniq = list(dict.fromkeys(v for v in sp_names if v))
+        one = uniq[0] if len(uniq) == 1 else f"{uniq[0]}\u2013{uniq[-1]}"
+        out.append('<g class="sc-array-bracket">'
+                   + hbracket(doc, c - gw / 2 + pitch * .5 + hw, c + gw / 2 - pitch * .5 - hw, base + hh + 2,
+                              below=True, tick=2.2 * k, color=lead) + "</g>")
+        y_sp = max(y_sp, base + hh + 3.5 + small * .6)
+        out.append(doc.text(c, y_sp, one, size=small, cls="sc-label sc-spacer-name", eid=f"lbl-{p['id']}-spacer1"))
     if p.get("repeat_label") and p["label"]:
         lbl = ctx.label(p["id"], p["label"])
-        out.append(doc.text(c, b1 + 2 + st.small_size * .6, lbl, size=st.small_size, eid=f"lbl-{p['id']}"))
+        out.append(doc.text(c, (y_sp + small * 1.25) if sp_names else b1 + 2 + small * .6, lbl, size=small,
+                            eid=f"lbl-{p['id']}"))
     return "".join(out)
 
 
@@ -832,7 +950,8 @@ def _construct(ctx, t, x0, x1, y, k, _shared=None):
         rel = p.get("rel") or 1                      # a short gene (an RNA gene beside protein genes), a long one
         if p.get("repeats"):
             rl = p.get("repeat_label") or lbl or "DR"
-            w = p["repeats"] * max(15 * k, measure(rl, fs) + 4)
+            w = p["repeats"] * max(17 * k, measure(rl, fs) + fs * .9,
+                                   max([measure(v, st.small_size) + 3 for v in p.get("spacer_labels") or []] + [0]))
         elif p["type"] == "cds":
             w = max(40 * k * rel, (lw + 2 * pad + body_h * .62) * (rel if rel > 1 else 1)) if rel >= 1 else \
                 max(14 * k, 40 * k * rel)
@@ -900,6 +1019,11 @@ def _construct(ctx, t, x0, x1, y, k, _shared=None):
     lab_hb = st.small_size * 1.3
     band_a = nlev * lab_h + (1 if nlev else 0) + gh * G.BOX[0] / 100
     band_b = nlevb * lab_hb + (3 if nlevb else 0)
+    for p in parts:                                   # what is written under a repeat array: spacer names, its own
+        if p.get("repeats"):
+            rows_ = (1 if p.get("spacer_labels") and p.get("spacers", True) else 0) + \
+                (1 if p.get("repeat_label") and p["label"] else 0)
+            band_b = max(band_b, rows_ * lab_hb + (5 if rows_ else 0))
     blocked_a = [(c - w / 2, c + w / 2) for c, w in above] + \
                 [spans[p["id"]] for p in parts if p["type"] not in boxy]
     blocked_b = [(c - w / 2, c + w / 2) for c, w in below]
@@ -939,7 +1063,7 @@ def _construct(ctx, t, x0, x1, y, k, _shared=None):
             col = _fp_color(p["label"], st) or col
         lbl = ctx.label(p["id"], p["label"])
         rev = p.get("strand") == "-"
-        drawn = _plain_part(doc, p["type"], c, top, gw, gh, col, rev) if jn else None
+        drawn = _plain_part(doc, p["type"], c, top, gw, gh, col, rev, _outline(ctx, t)) if jn else None
         if p.get("repeats"):
             body, fill = _repeat_array(ctx, p, c, gw, base, body_h, b0 - gh * G.BOX[0] / 100 - 2 - fs * .45
                                        - next(li) * lab_h, b1, k), None
@@ -1080,7 +1204,7 @@ def _fusion(ctx, t, x0, x1, y, k, _shared=None):
         if jn and p.get("color"):
             pale = 0
         cx = spans[p["id"]][0]
-        rect, fill = _seg(doc, cx, top, w, h, col, pale=pale)
+        rect, fill = _seg(doc, cx, top, w, h, col, pale=pale, outline=_outline(ctx, t))
         body = rect
         if lbl and size:
             body += doc.text(cx + w / 2, mid, lbl, color=_on(fill, st), size=size,
@@ -1257,10 +1381,11 @@ def _gene(ctx, t, x0, x1, y, k, shared=None):
         col = ctx.color(eid, e.get("color"), "accent_2") if e.get("color") else ecol
         dash = st.dash if e.get("style") == "deleted" else None
         if butted and jn:
-            rect, fill = _seg(doc, a, mid - h / 2, b - a, h, col, dash=dash, pale=.85 if dash else 0)
+            rect, fill = _seg(doc, a, mid - h / 2, b - a, h, col, dash=dash, pale=.85 if dash else 0,
+                              outline=_outline(ctx, t))
         else:
             rect, fill = _box(doc, a, mid - h / 2, b - a, h, col, r=0 if butted else min(1.0, h / 5), dash=dash,
-                              pale=.85 if dash else 0)
+                              pale=.85 if dash else 0, outline=_outline(ctx, t))
         body = rect
         if e["kind"] == "coding":
             coding_i += 1
@@ -1356,6 +1481,7 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
     elif npos not in ("above", "below"):
         npos = "above" if butted and not it_a else "below"
     nums, nxs, rot = [], [], t.get("number_angle")
+    nlev, lost = [], []                               # the line each level number stands on; numbers left out
     if npos:
         cand = sorted({v0, int(end)} | {int(v) for d in doms for v in (d["start"], d["end"])})
         if len(cand) > 2 and v0 not in {int(d["start"]) for d in doms} and \
@@ -1372,6 +1498,24 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
                     nums.pop()
             nums.append(v)
             last_r = x + w / 2
+        if rot == 0 and len(nums) < len(cand):
+            # asked level and one line does not hold them: two lines, then smaller type on two lines; what even
+            # that cannot hold is left out and named in the track's note, never dropped in silence
+            sizes_ = [small] + [s_ for s_ in (small - .5, small - 1, small - 1.5) if s_ >= _floor(small) - .01]
+            for sz in sizes_:
+                lv = _num_levels(cand, sx, sz, int(end))
+                if lv:
+                    nums, nlev, small = list(cand), lv, sz
+                    break
+            else:
+                small = sizes_[-1]
+                lv = _num_levels(cand, sx, small, int(end), drop=True)
+                nums = [v for v, l_ in zip(cand, lv) if l_ is not None]
+                nlev = [l_ for l_ in lv if l_ is not None]
+                gone = [v for v, l_ in zip(cand, lv) if l_ is None]
+                ctx.said.setdefault(t["id"], []).append(
+                    "number_angle 0: no room for the boundary number" + ("s " if len(gone) > 1 else " ")
+                    + ", ".join(str(v) for v in gone) + ", not drawn (number_angle 90 keeps every number)")
         if rot is None:
             rot = 90 if len(nums) < len(cand) else 0
         if rot:
@@ -1381,10 +1525,16 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
                     (v == v0 and all(abs(sx(o) - sx(v)) >= pitch for o in cand if o != v))]
             while len(nums) > 2 and len(nums) * pitch > sx(end) - sx(v0) + pitch:    # more than the bar holds
                 gaps = [(sx(nums[i + 1]) - sx(nums[i - 1]), i) for i in range(1, len(nums) - 1)]
-                nums.pop(min(gaps)[1])
+                lost.append(nums.pop(min(gaps)[1]))
+            if lost:
+                ctx.said.setdefault(t["id"], []).append(
+                    "no room for the boundary number" + ("s " if len(lost) > 1 else " ")
+                    + ", ".join(str(v) for v in sorted(lost)) + ": not drawn")
             nxs = _spread([sx(v) for v in nums], [pitch] * len(nums), 0, sx(v0) - pitch / 2, sx(end) + pitch / 2)
     wmax = max([measure(str(v), small) for v in nums] + [0])
-    num_h = 0 if not nums else small * 1.2 + 2 if not rot else wmax * (1 if rot == 90 else .72) + small * .4 + 2.5
+    nlev = nlev if nlev and not rot else [0] * len(nums)
+    num_h = 0 if not nums else small * 1.2 * (max(nlev) + 1) + 2 if not rot else \
+        wmax * (1 if rot == 90 else .72) + small * .4 + 2.5
     nbox = []
     for i, v in enumerate(nums):
         w = measure(str(v), small)
@@ -1405,8 +1555,9 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
         outside = it_a
     for d, (xa, xb) in zip(doms, ext):
         lbl = ctx.label(d["id"], d["label"])
+        seg_h = dh * (.55 if d.get("kind") == "linker" else .76 if d.get("style") == "hatched" else 1)
         size = None if compact or not lbl or t.get("names") in ("above", "below") else \
-            _fit(lbl, xb - xa, fs, bold, pad=3 if butted else 5)
+            _fit_in(lbl, xb - xa, seg_h, fs, bold, pad=3 if butted else 5)
         sizes.append(size)
         if lbl and size is None and not compact:
             outside.append({"s": {"id": d["id"], "kind": "domain-label", "label": lbl}, "xa": (xa + xb) / 2,
@@ -1450,14 +1601,19 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
                     f'fill="url(#{pid})" stroke="{S.darker(col, .2)}" stroke-width="{f(max(.4, st.stroke * .7))}"/>')
             fill = S.mix(col, st.bg, .82)
         elif butted:
-            body, fill = _seg(doc, xa, mid - hh / 2, xb - xa, hh, col, pale=pale)
+            body, fill = _seg(doc, xa, mid - hh / 2, xb - xa, hh, col, pale=pale, outline=_outline(ctx, t))
         else:
-            body, fill = _box(doc, xa, mid - hh / 2, xb - xa, hh, col, r=min(2.2 * k, dh / 4), pale=pale)
+            body, fill = _box(doc, xa, mid - hh / 2, xb - xa, hh, col, r=min(2.2 * k, dh / 4), pale=pale,
+                              outline=_outline(ctx, t))
         if lbl and size:
             hatched = d.get("style") == "hatched"
-            body += doc.text((xa + xb) / 2, mid, lbl, size=size, weight=_name_weight(st), eid=f"lbl-{d['id']}",
-                             color=(st.ink if hatched else _on(fill, st)) if st.fill != "none" else st.ink,
-                             halo=fill if hatched else None)
+            tcol = (st.ink if hatched else _on(fill, st)) if st.fill != "none" else st.ink
+            if size[1]:                  # too narrow for the name set level: it reads upward inside the segment
+                body += _rtext(doc, (xa + xb) / 2, mid, lbl, -90, size[0], tcol, "middle", cls="sc-label sc-turned",
+                               eid=f"lbl-{d['id']}", weight=_name_weight(st))
+            else:
+                body += doc.text((xa + xb) / 2, mid, lbl, size=size[0], weight=_name_weight(st),
+                                 eid=f"lbl-{d['id']}", color=tcol, halo=fill if hatched else None)
         out.append(f'<g id="{esc(d["id"])}" class="sc-el sc-domain" data-kind="domain" data-label="{esc(lbl)}">{body}</g>')
         doc.box(d["id"], xa, mid - dh / 2, xb - xa, dh, kind="domain", label=lbl)
     for s in sites:                                   # a deleted span: a dashed gap in the bar
@@ -1470,7 +1626,12 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
                               "start" if npos == "above" else "end", cls="sc-label sc-num"))
             continue
         anchor = "start" if v == nums[0] else ("end" if v == int(end) else "middle")
-        ny = top - 1.5 - small * .5 if npos == "above" else bot + 1.5 + small * .5
+        off = 1.5 + small * .5 + nlev[i] * small * 1.2
+        ny = top - off if npos == "above" else bot + off
+        if nlev[i] and not any(a - .8 <= sx(v) <= b + .8 for j, (a, b) in enumerate(nbox) if not nlev[j]):
+            y_a, y_b = (top - .5, ny + small * .55) if npos == "above" else (bot + .5, ny - small * .55)
+            out.append(f'<path class="sc-num-lead" d="M{f(sx(v))},{f(y_a)} L{f(sx(v))},{f(y_b)}" '
+                       f'{doc.line_paint(ncol, max(.3, st.line * .5))}/>')
         out.append(doc.text(sx(v), ny, str(v), size=small, color=ncol, anchor=anchor, cls="sc-label sc-num"))
     if termini:
         out.append(doc.text(sx(v0) - 3, mid, "N", size=fs, anchor="end", eid=f"lbl-{t['id']}-n"))

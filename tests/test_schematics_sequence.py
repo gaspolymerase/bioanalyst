@@ -332,3 +332,163 @@ def test_a_fusion_stands_on_end_through_a_membrane_at_thirty_millimetres():
         {"type": "fusion", "parts": ["GFP"], "membrane": "GFP"}]})
     assert clean["tracks"][0]["type"] == "fusion" and clean["tracks"][0]["vertical"] is True
     assert "vertical" not in clean["tracks"][1] and len(notes) == 3
+
+
+# ---- names turned inside a tall bar, keylines, repeat names, numbers on two lines, a second panel letter
+_KINASE = {"type": "protein", "label": "Clock kinase", "length": 600, "termini": True, "domains": [
+    {"start": 1, "end": 22, "label": "SP"}, {"start": 22, "end": 180, "label": "Kinase"},
+    {"start": 180, "end": 205, "label": "Linker region"}, {"start": 205, "end": 300, "label": "Interface"},
+    {"start": 300, "end": 318, "label": "Hinge"}, {"start": 318, "end": 332, "label": "Zn"},
+    {"start": 332, "end": 600, "label": "Regulatory"}]}
+_SCALES = [(p, s) for p in ("single", "double") for s in (.8, 1.0, 1.3, 1.6)]
+
+
+def _text(r, eid):
+    m = re.search(r'<text[^>]*id="' + re.escape(eid) + r'"[^>]*>', r["svg"])
+    return m.group(0) if m else None
+
+
+def test_a_name_too_wide_for_its_segment_is_shrunk_then_turned_then_set_outside():
+    tall = dict(_KINASE, height=1.8)
+    for style in ("science", "nature", "cell"):
+        for preset, scale in _SCALES:
+            r = render({"kind": "sequence", "size": {"preset": preset, "scale": scale}, "tracks": [tall]}, style)
+            assert not r["problems"] and _overlap(r) == "ok", (style, preset, scale)
+            assert "page_edge" not in [c["id"] for c in r["checks"] if c["level"] != "ok"], (style, preset, scale)
+            for d in tall["domains"]:                        # every name is drawn once, inside or outside
+                assert r["svg"].count(f'>{d["label"]}<') == 1, (style, preset, scale, d["label"])
+    r = render({"kind": "sequence", "size": {"preset": "double"}, "tracks": [tall]}, "science")
+    hinge = _text(r, "lbl-clock-kinase-hinge")
+    assert "rotate(-90" in hinge and "sc-turned" in hinge                       # reads upward inside its segment
+    b = r["boxes"]["clock-kinase-hinge"]
+    x, y = (float(v) for v in re.search(r'rotate\(-90 ([\d.]+) ([\d.]+)\)', hinge).groups())
+    assert b["x"] < x < b["x"] + b["w"] and b["y"] < y < b["y"] + b["h"]
+    assert "rotate" not in _text(r, "lbl-clock-kinase-kinase")
+    size = float(re.search(r'font-size="([\d.]+)"', hinge).group(1))
+    assert size >= 5 and measure("Hinge", size) <= b["h"] - 2
+    low = render({"kind": "sequence", "size": {"preset": "double"}, "tracks": [_KINASE]}, "science")
+    name = _text(low, "lbl-clock-kinase-linker-region")                         # a low bar: the name goes outside
+    bar = low["boxes"]["clock-kinase-linker-region"]
+    assert "rotate" not in name and float(re.search(r'\by="([\d.]+)"', name).group(1)) > bar["y"] + bar["h"]
+
+
+def test_a_keyline_round_every_domain_when_asked():
+    spec = {"kind": "sequence", "tracks": [dict(_KINASE, id="k"), {"type": "fusion", "id": "f", "label": "Fusion",
+                                                                 "parts": ["His6", "TEV", "Kinase"]}]}
+
+    def strokes(r, eid):
+        g = re.search(r'<g id="' + eid + r'".*?</g>', r["svg"], re.DOTALL).group(0)
+        return re.search(r'<rect[^>]*stroke="([^"]+)"', g).group(1).lower()
+
+    for style in ("cell", "nature", "conjecture"):
+        ink = S.get(style).ink.lower()
+        plain = render(spec, style)
+        assert strokes(plain, "k-kinase") != ink and not plain["problems"]
+        on = render(dict(spec, outline=True), style)
+        assert strokes(on, "k-kinase") == ink and strokes(on, "f-tev") == ink and not on["problems"]
+        one = render({**spec, "tracks": [dict(spec["tracks"][0], outline="ink"), spec["tracks"][1]]}, style)
+        assert strokes(one, "k-kinase") == ink and strokes(one, "f-tev") != ink
+    off = render(dict(spec, outline=False), "science")                           # science draws it by default
+    assert strokes(render(spec, "science"), "k-kinase") == S.get("science").ink.lower()
+    assert strokes(off, "k-kinase") != S.get("science").ink.lower()
+    clean, notes = P.normalize(dict(spec, outline="wavy"))
+    assert "outline" not in clean and any("outline" in n for n in notes)
+    assert P.normalize(dict(spec, keyline="ink"))[0]["outline"] == "ink"
+
+
+def test_each_repeat_and_spacer_of_an_array_takes_its_own_name_or_one_name_over_a_bracket():
+    def spec(n, labels, **size):
+        return {"kind": "sequence", "size": size or {"preset": "double"}, "tracks": [
+            {"type": "construct", "label": "Locus", "parts": [
+                {"type": "promoter"}, {"type": "cds", "label": "casA"},
+                {"type": "crispr_array", "id": "arr", "repeats": n, "repeat_label": "DR", "spacer_labels": labels}]}]}
+
+    for style in ("nature", "science", "cell"):
+        for preset, scale in _SCALES:
+            r = render(spec(3, ["sp1", "sp2"], preset=preset, scale=scale), style)
+            assert not r["problems"] and _overlap(r) == "ok", (style, preset, scale)
+            xs = [float(re.search(r'\bx="([\d.]+)"', _text(r, f"lbl-arr-{i}")).group(1)) for i in (1, 2, 3)]
+            assert xs == sorted(xs) and min(b - a for a, b in zip(xs, xs[1:])) >= measure("DR", 5) + 2
+            assert _text(r, "lbl-arr-spacer1") and _text(r, "lbl-arr-spacer2") and "sc-array-bracket" not in r["svg"]
+            assert r["svg"].count('class="sc-spacer"') == 2
+    r = render(spec(12, "spacer", w_mm=40), "nature")                            # no room: named once, bracketed
+    assert not r["problems"] and r["svg"].count(">DR<") == 1 and r["svg"].count(">spacer<") == 1
+    assert r["svg"].count("sc-array-bracket") == 2
+    clean, notes = P.normalize(spec(3, 7))
+    assert "spacer_labels" not in clean["tracks"][0]["parts"][2] and any("spacer_labels" in n for n in notes)
+    assert P.normalize(spec(3, "sp"))[0]["tracks"][0]["parts"][2]["spacer_labels"] == ["sp", "sp"]
+
+
+def test_level_boundary_numbers_go_on_two_lines_and_none_is_dropped_without_a_note():
+    track = dict(_KINASE, id="k", numbers="above", number_angle=0)
+    want = {"1", "22", "180", "205", "300", "318", "332", "600"}
+    for style in ("nature", "science", "cell"):
+        for preset, scale in _SCALES:
+            r = render({"kind": "sequence", "size": {"preset": preset, "scale": scale}, "tracks": [track]}, style)
+            assert not r["problems"] and _overlap(r) == "ok", (style, preset, scale)
+            nums = re.findall(r'<text[^>]*class="sc-label sc-num"[^>]*>(?:<tspan[^>]*>)?([\d,]+)<', r["svg"])
+            lost = want - set(nums)
+            note = r["boxes"]["k"].get("note", "")
+            assert not lost or all(v in note for v in lost), (style, preset, scale, lost, note)
+            turned = "rotate(-90" in "".join(re.findall(r'<text[^>]*sc-num[^>]*>', r["svg"]))
+            assert not turned or "turned" in note                               # level was asked: said when not kept
+    r = render({"kind": "sequence", "size": {"preset": "double", "scale": 1.3}, "tracks": [track]}, "nature")
+    ys = {round(float(y), 1) for y in re.findall(r'<text[^>]*\by="([\d.]+)"[^>]*class="sc-label sc-num"', r["svg"])}
+    ys |= {round(float(y), 1) for y in re.findall(r'<text[^>]*class="sc-label sc-num"[^>]*\by="([\d.]+)"', r["svg"])}
+    assert len(ys) == 2 and "rotate" not in "".join(re.findall(r'<text[^>]*sc-num[^>]*>', r["svg"]))
+    assert "note" not in r["boxes"]["k"] and 'data-note' not in r["svg"]
+
+
+def test_a_track_takes_its_own_panel_letter():
+    spec = {"kind": "sequence", "letter": "a", "tracks": [
+        {"type": "construct", "label": "Reporter", "parts": [{"type": "promoter"}, {"type": "cds", "label": "gfp"}]},
+        dict(_KINASE, id="k", letter="b"),
+        {"type": "fusion", "id": "f", "label": "Fusion", "parts": ["His6", "Kinase"], "panel": "c"}]}
+    for style in ("nature", "science", "cell"):
+        for preset, scale in _SCALES:
+            r = render({**spec, "size": {"preset": preset, "scale": scale}}, style)
+            assert not r["problems"] and _overlap(r) == "ok", (style, preset, scale)
+            b = r["boxes"]
+            a_, b_, c_ = b["panel-letter"], b["letter-k"], b["letter-f"]
+            assert abs(b_["x"] - a_["x"]) < .01 and abs(b_["h"] - a_["h"]) < .01 and b_["kind"] == "letter"
+            assert b["reporter"]["y"] + b["reporter"]["h"] <= b_["y"] + 1        # under the first block
+            assert b_["y"] + b_["h"] <= b["k"]["y"] + .1 and c_["y"] + c_["h"] <= b["f"]["y"] + .1
+            assert b_["y"] < c_["y"] and 'id="letter-k" class="sc-el sc-letter"' in r["svg"]
+            fa = re.search(r'font-size="([\d.]+)"', _text(r, "panel-letter-text")).group(1)
+            lt = _text(r, "letter-k-text")
+            assert f'font-size="{fa}"' in lt and 'font-weight="bold"' in lt
+    hid = render(dict(spec, overrides={"letter-k": {"hidden": True}}), "nature")
+    assert "letter-k" not in hid["boxes"]
+    clean, notes = P.normalize({**spec, "tracks": [dict(_KINASE, letter="panel b")]})
+    assert "letter" not in clean["tracks"][0] and any("letter" in n for n in notes)
+
+
+def test_the_enveloped_virus_draws_its_proteins_apart_when_its_pose_asks():
+    from benchanalyst.schematics import glyphs as G
+    from benchanalyst.schematics.svg import Doc
+    for style in ("cell", "science", "line", "dark"):
+        plain = G.draw(Doc(style, 100, 100), "coronavirus", 50, 50, 60, 60)
+        full = G.draw(Doc(style, 100, 100), "coronavirus", 50, 50, 60, 60, params={"detail": True})
+        vlp = G.draw(Doc(style, 100, 100), "coronavirus", 50, 50, 60, 60,
+                     params={"proteins": ["S", "M", "E", "N"], "empty": True})
+        sm = G.draw(Doc(style, 100, 100), "coronavirus", 50, 50, 60, 60, params={"proteins": "S, M"})
+        assert plain.count("<ellipse") == 12 and "<ellipse" not in full                # the default is as it was
+        assert full.count("<circle") == 2 + 6 and sm.count("<circle") == 2             # membrane, then the N beads
+        assert full.count("<path") == 6 + 6 + 3 + 1 and vlp.count("<path") == 15 and sm.count("<path") == 13
+        if style != "line":
+            for c in ("D9B36C", "B49AD6", "F2D43D", "6FA85A"):
+                assert c.lower() in full.lower()
+            red = G.draw(Doc(style, 100, 100), "coronavirus", 50, 50, 60, 60,
+                         params={"detail": True, "colors": {"S": "#C0504D"}})
+            assert "c0504d" in red.lower() and "d9b36c" not in red.lower()
+    for part in ("S", "M", "E", "N", "membrane", "RNA", "spike", "envelope"):
+        assert G.part_at("coronavirus", part)
+    assert len({G.part_at("coronavirus", k) for k in ("s", "m", "e", "n", "membrane", "rna")}) == 6
+    r = render({"kind": "abstract", "arrangement": "flow", "panels": [
+        {"title": "Virion", "items": [{"id": "v", "glyph": "coronavirus", "label": "", "size": 1.6,
+                                       "pose": {"detail": True, "colors": {"N": "#4F81BD"}},
+                                       "callouts": {"S": "S", "M": "M", "E": "E", "N": "N", "RNA": "genome"}}]},
+        {"title": "Particle", "items": [{"id": "p", "glyph": "coronavirus", "label": "",
+                                         "pose": {"proteins": ["S", "M"], "empty": True}}]}]}, "science")
+    assert not r["problems"] and r["svg"].count('data-kind="callout"') == 5 and "4f81bd" in r["svg"].lower()
+    assert r["spec"]["panels"][1]["items"][0]["pose"] == {"empty": True, "proteins": ["S", "M"]}
