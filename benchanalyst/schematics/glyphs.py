@@ -638,6 +638,16 @@ def _transporter(p):
     p.shine(18, 22, 6, 6)
 
 
+@glyph("flagellum", "membrane", "Flagellum", 14, 44, "receptor", membrane=True,
+       aliases=("flagella", "flagellar motor", "cilium", "pilus"))
+def _flagellum(p):
+    # a basal body seated in the wall (the bottom of the box), a short hook, and a long wavy filament out of the cell
+    col = S.darker(p.color, .2) if p.st.fill != "none" else p.st.ink
+    p.stroke("M50,84 C22,74 20,62 48,54 C78,46 80,34 52,26 C28,19 26,10 46,2", col, w=max(1.1, p.st.line * 2.2))
+    p.stroke("M50,92 L50,84", col, w=max(1.4, p.st.line * 2.8))
+    p.ell(50, 93, 44, 7)
+
+
 @glyph("membrane", "membrane", "Lipid bilayer", 60, 16, "membrane", aliases=("bilayer", "plasma membrane"))
 def _membrane(p):
     n = max(4, int(p.w / 5))

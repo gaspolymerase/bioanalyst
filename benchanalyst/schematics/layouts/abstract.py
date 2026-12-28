@@ -143,6 +143,11 @@ class _Abstract:
             body += self._tracks_h(spec.get("tracks") or []) if arr == "timeline" else 0
         elif arr == "grid":
             body = self._grid_need(w)
+        elif arr == "zoom" and n > 1 and any(p.get("model") and not p["items"] for p in ps[1:]):
+            # a detail panel that holds a model is as tall as the model at this type size: the page grows for it
+            t = max(self._embed_h(p, w - 2 * K.pad) or 0 for p in ps[1:] if p.get("model") and not p["items"])
+            t += K.head * 1.9 + 2 * K.pad + 22 * K.k
+            body = max(self._row_need(ps[0], w) + t, t / .64, self.H - 2 * K.m)
         else:
             return None
         head = 0

@@ -33,6 +33,7 @@ from .common import (
     legend,
     ortho_route,
     pack_1d,
+    seg_rect,
     rel_key_items,
     relation,
     step_badge,
@@ -67,6 +68,8 @@ def layout(doc, spec, W):
 def _ctx(doc, spec):
     ctx = Ctx(doc, spec)
     ctx.ghost = set(spec.get("_ghost") or ())       # laid out but not drawn: absent from this state of a series
+    ctx.pending = []                                # relations drawn but not yet added: their labels come last
+    ctx.ring_paths = []
     return ctx
 
 
@@ -191,13 +194,179 @@ def _step(ctx, r, g):
 
 
 def _emit(ctx, r, a, b, geoms, **kw):
-    """Draw one relation in the manner of the style, keep where its line runs, and number it when it is a step."""
+    """Draw one relation in the manner of the style and keep where its line runs. Its label and its step number
+    are set afterwards (_set_labels), once everything they must keep clear of has its place."""
     g = {}
-    ctx.doc.add("relations", relation(ctx.doc, r, a, b, RELATIONS, eid=r["id"], geom=g, label_ids=True,
-                                      label=ctx.label(r["id"], r.get("label", "")), **_lab_kw(ctx), **kw))
+    kw.pop("label_avoid", None)
+    svg = relation(ctx.doc, r, a, b, RELATIONS, eid=r["id"], geom=g, label="", **kw)
     if g:
         geoms[r["id"]] = g
-        _step(ctx, r, g)
+    ctx.pending.append((r, g, svg))
+
+
+def _rel_mark(ctx, r, g):
+    """A relation's mark on the middle of its line ("mark": "cross"): a small crossed circle, the sign for a step
+    that is blocked or the one under study. Returns its box (x0, y0, x1, y1), or None."""
+    doc, st = ctx.doc, ctx.st
+    mid = f"mark-{r['id']}"
+    if r.get("mark") != "cross" or not g.get("mid") or ctx.hidden(mid):
+        return None
+    rad = max(3.0, st.font_size * .5)
+    x, y = ctx.at(mid, *g["mid"])
+    d = rad * .7071
+    paint = doc.line_paint(st.ink, max(.5, st.line * .9))
+    doc.add("relations", f'<g id="{esc(mid)}" class="sc-el sc-rel-mark" data-kind="rel-mark" data-mark="cross">'
+                         f'<circle cx="{f(x)}" cy="{f(y)}" r="{f(rad)}" fill="{st.bg}" stroke="{st.ink}" '
+                         f'stroke-width="{f(max(.5, st.line * .9))}"/>'
+                         f'<path d="M{f(x - d)},{f(y - d)} L{f(x + d)},{f(y + d)} M{f(x - d)},{f(y + d)} '
+                         f'L{f(x + d)},{f(y - d)}" {paint}/></g>')
+    doc.box(mid, x - rad, y - rad, 2 * rad, 2 * rad, kind="rel-mark", label="cross")
+    return (x - rad, y - rad, x + rad, y + rad)
+
+
+def _dense(path, step=3.0):
+    """Points every `step` pt along a line given by its corners or by samples."""
+    out = [path[0]]
+    for p, q in zip(path, path[1:]):
+        n = max(1, int(math.dist(p, q) / step))
+        out.extend((p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n) for i in range(1, n + 1))
+    return out
+
+
+def _along(pts, t):
+    """The point at the part t of a line's length, and the direction of the line there."""
+    seg = [math.dist(p, q) for p, q in zip(pts, pts[1:])]
+    want = sum(seg) * t
+    for (p, q), ln in zip(zip(pts, pts[1:]), seg):
+        if want <= ln and ln > 0:
+            u = want / ln
+            return (p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u), ((q[0] - p[0]) / ln, (q[1] - p[1]) / ln)
+        want -= ln
+    return pts[-1], (1.0, 0.0)
+
+
+def _set_labels(ctx, W, top=MARGIN):
+    """Add the relations drawn so far to the figure, each with its label where it lies on nothing: not on an
+    entity, a name, another label or a line. The usual places come first (over the middle of the line, then
+    along it and on its other side, then a little further off, then on two lines); when none is free the label
+    moves out of the crowd on a short leader. What still overlaps is kept for the checks (a box of kind
+    "rel-label" per label; doc.label_hits). Returns the lowest point a label reaches."""
+    doc, st = ctx.doc, ctx.st
+    pend, ctx.pending = ctx.pending, []
+    doc.layer("relations")
+    lsz = _lab_size(ctx)
+    lk = _lab_kw(ctx)
+    hard = [(b["x"], b["y"], b["x"] + b["w"], b["y"] + b["h"]) for b in doc.boxes.values()
+            if b.get("kind") in ("entity", "step", "exchange", "pump")]
+    hard += [(t[1], t[2], t[1] + t[3], t[2] + t[4]) for t in doc.texts if t[3] > 0]
+    lines = [q for _r, g, _s in pend for q in _dense(g["path"])] if pend else []
+    lines += [q for path in getattr(ctx, "ring_paths", ()) for q in _dense(path)]
+    mrad = max(3.0, st.font_size * .5) + 1
+    hard += [(g["mid"][0] - mrad, g["mid"][1] - mrad, g["mid"][0] + mrad, g["mid"][1] + mrad)
+             for r_, g, _s in pend if r_.get("mark") and g.get("mid")]
+    rad = max(4.0, st.font_size * .62) + 1
+    hard += [(g["start"][0] + g["u0"][0] * rad - rad, g["start"][1] + g["u0"][1] * rad - rad,
+              g["start"][0] + g["u0"][0] * rad + rad, g["start"][1] + g["u0"][1] * rad + rad)
+             for r_, g, _s in pend if r_.get("step") and g.get("start")]
+    low = 0.0
+    hits = getattr(doc, "label_hits", [])
+    doc.label_hits = hits
+
+    def cost(B, leader=None):
+        c = 0.0
+        for q in hard:
+            ox, oy = min(B[2], q[2]) - max(B[0], q[0]) + 2, min(B[3], q[3]) - max(B[1], q[1]) + 1
+            if ox > .5 and oy > .5:                 # (a label keeps a little air round it)
+                c += 20 + ox * oy
+        c += 4 * sum(1 for x, y in lines if B[0] - 1 <= x <= B[2] + 1 and B[1] - 1 <= y <= B[3] + 1)
+        c += 1e3 * (max(0, MARGIN - B[0]) + max(0, B[2] - (W - MARGIN)) + max(0, top - B[1]))
+        if leader:
+            (x0, y0), (x1, y1) = leader
+            for i in range(1, 8):
+                x, y = x0 + (x1 - x0) * i / 8, y0 + (y1 - y0) * i / 8
+                c += 30 * sum(1 for q in hard if q[0] <= x <= q[2] and q[1] <= y <= q[3])
+        return c
+
+    for r, g, svg in pend:
+        lbl = ctx.label(r["id"], r.get("label", ""))
+        lid = f"lbl-{r['id']}"
+        extra = ""
+        if lbl and g.get("path") and not ctx.hidden(lid):
+            path = _dense(g["path"])
+            head = RELATIONS.get(r["type"], ("solid", "arrow", ""))[1]
+            gap = 8 if r.get("hypothesis") else (5.5 if head == "equil" else 3.5)
+            one = [lbl]
+            two = wrap(lbl, max(measure(lbl, lsz) * .56, 5 * lsz), lsz) if measure(lbl, lsz) > 7 * lsz else one
+
+            def box(p, n, off, lines_):
+                tw, th = max(measure(t_, lsz) for t_ in lines_), len(lines_) * lsz * 1.18
+                d = off + abs(n[0]) * tw / 2 + abs(n[1]) * th / 2
+                cx, cy = p[0] + n[0] * d, p[1] + n[1] * d
+                return (cx - tw / 2, cy - th / 2, cx + tw / 2, cy + th / 2)
+
+            def sides(u):
+                n = (u[1], -u[0])
+                if abs(u[0]) >= abs(u[1]):          # a line across: over it first (under a loop that dips)
+                    first = n if (n[1] < 0) != bool(g.get("below")) else (-n[0], -n[1])
+                else:                               # an upright line: to its right first
+                    first = n if n[0] > 0 else (-n[0], -n[1])
+                return first, (-first[0], -first[1])
+            best = None
+            tries = [(lines_, off) for lines_ in ((one, two) if two != one else (one,))
+                     for off in (gap, gap + lsz * .9)]
+            for lines_, off in tries:
+                for t in (.5, .4, .6, .3, .7):
+                    p, u = _along(path, t)
+                    for n in sides(u):
+                        B = box(p, n, off, lines_)
+                        c = cost(B)
+                        if best is None or c < best[0] - 1e-6:
+                            best = (c, B, lines_, None)
+                    if best[0] < .5:
+                        break
+                if best[0] < .5:
+                    break
+            if best[0] >= .5:                       # no free place on the line: out of the crowd, on a leader
+                lines_ = two
+                for t in (.5, .35, .65):
+                    p, u = _along(path, t)
+                    n0 = sides(u)[0]
+                    dirs = [n0, (-n0[0], -n0[1])]
+                    dirs += [((a_[0] + sg * u[0]) * .7071, (a_[1] + sg * u[1]) * .7071) for a_ in dirs
+                             for sg in (1, -1)]
+                    for dist in (1.6, 2.6, 4, 5.5, 7.5, 10, 13):
+                        for n in dirs:
+                            B = box(p, n, dist * lsz, lines_)
+                            near = (min(max(p[0], B[0]), B[2]), min(max(p[1], B[1]), B[3]))
+                            c = cost(B, (p, near)) + 1 + dist * .2
+                            if c < best[0] - 1e-6:
+                                best = (c, B, lines_, p)
+                        if best[3] is not None and best[0] < 1.5 + dist * .2:
+                            break
+            c, B, lines_, anchor = best
+            x, y = ctx.at(lid, (B[0] + B[2]) / 2, (B[1] + B[3]) / 2)
+            dx, dy = x - (B[0] + B[2]) / 2, y - (B[1] + B[3]) / 2
+            B = (B[0] + dx, B[1] + dy, B[2] + dx, B[3] + dy)
+            col = S.resolve_color(r["color"], st, "activate") if r.get("color") else lk.get("label_color", st.muted)
+            if anchor is not None:
+                near = (min(max(anchor[0], B[0] - 1.5), B[2] + 1.5), min(max(anchor[1], B[1] - 1), B[3] + 1))
+                if math.dist(anchor, near) > 3:
+                    extra += (f'<path class="sc-leader" d="M{f(anchor[0])},{f(anchor[1])} L{f(near[0])},{f(near[1])}" '
+                              f'{doc.line_paint(st.muted, max(.35, st.line * .6))}/>')
+            extra += doc.text(x, y, "\n".join(lines_), size=lsz, color=col, italic=lk.get("label_italic", True),
+                              cls="sc-rel-label", eid=lid)
+            doc.box(lid, B[0], B[1], B[2] - B[0], B[3] - B[1], kind="rel-label", label=lbl,
+                    leader=anchor is not None)
+            if any(min(B[2], q[2]) - max(B[0], q[0]) > 1.5 and min(B[3], q[3]) - max(B[1], q[1]) > 1.5 for q in hard):
+                hits.append(lid)
+            hard.append(B)
+            low = max(low, B[3])
+        doc.add("relations", svg[:-4] + extra + "</g>" if extra else svg)
+        if g:
+            _step(ctx, r, g)
+    for r, g, _svg in pend:           # the marks last: over the lines that end on them
+        _rel_mark(ctx, r, g)
+    return low
 
 
 def _node_size(ctx, e, k, box_w=None):
@@ -625,6 +794,7 @@ def _cell(ctx, W):
             doc.add("entities", _draw_reactions(ctx, i, n["x"], n["y"], "top", react[i]))
         doc.box(i, n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["w"], n["h"], kind="entity", label=e["label"],
                 glyph=e["glyph"])
+    H = max(H, _set_labels(ctx, W) + MARGIN)
     H = _key(ctx, _keyed(rels, nodes), H, W)
     doc.h = H
 
@@ -1136,6 +1306,7 @@ def _flow(ctx, W):
         doc.add("entities", _draw_entity(ctx, n["e"], n, "below"))
         doc.box(i, n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["w"], n["h"], kind="entity", label=n["e"]["label"],
                 glyph=n["e"]["glyph"])
+    H = max(H, _set_labels(ctx, W) + MARGIN)
     doc.h = _key(ctx, _keyed(rels, nodes), H, W)
 
 
@@ -1225,6 +1396,7 @@ def _draw_rings(ctx, rings, rels, nodes, lab_rects=None, geoms=None):
     its centre. Returns the ids of the relations drawn here."""
     doc, st = ctx.doc, ctx.st
     done = set()
+    doc.layer("relations")
     for c in rings:
         mem = [m for m in c["members"] if m in nodes]
         full = c["members"]
@@ -1275,6 +1447,7 @@ def _draw_rings(ctx, rings, rels, nodes, lab_rects=None, geoms=None):
                 m_ = "" if head == "none" else f' marker-end="{doc.marker(head, col)}"'
                 out = [f'<path d="{path}" {doc.line_paint(col, st.line, dash)}{m_}/>']
             am = (t0 + t1) / 2
+            ctx.ring_paths.append([pt(t0 + (t1 - t0) * i_ / 10) for i_ in range(11)])
             if geoms is not None:
                 geoms[r["id"]] = {"start": p0, "end": p1, "u0": (-math.sin(t0) * d, math.cos(t0) * d), "mid": pt(am),
                                   "horiz": abs(math.sin(am)) > abs(math.cos(am))}
@@ -1298,6 +1471,7 @@ def _draw_rings(ctx, rings, rels, nodes, lab_rects=None, geoms=None):
                                  f'{"".join(out)}</g>')
             if geoms is not None:
                 _step(ctx, r, geoms[r["id"]])
+                _rel_mark(ctx, r, geoms[r["id"]])
         cl = ctx.label(c["id"], c.get("label") or "")
         if cl:
             x, y = ctx.at(c["id"], cx, cy)
@@ -1337,6 +1511,7 @@ def _outline(ctx, x0, y0, x1, y1, envelope, colr, r, T, given=False):
 
 _TURN = {"left": -90, "right": 90, "bottom": 180, "top": 0}
 _STADIUM = {"transporter", "channel", "receptor", "gpcr"}
+_APPENDAGE = {"flagellum"}          # on the wall by its foot only, always drawn as itself
 PAGE_H = 247 * 72 / 25.4            # the height of a journal page, pt
 
 
@@ -1487,16 +1662,24 @@ def _closed(ctx, W):
             return "out"
         if e.get("outside"):
             return "out"
-        if (c is not None and c["type"] == "membrane") or (c is None and g is not None and g.membrane):
+        if e.get("wall") or (c is not None and c["type"] == "membrane") or (
+                c is None and g is not None and g.membrane):
             return "wall"
         if c is not None and c["type"] == "extracellular":
             return "out"
         return "in"
     where = {e["id"]: place(e) for e in ents}
     side = {}
-    for e in ents:
-        if where[e["id"]] == "wall":
-            side[e["id"]] = e.get("side") or "top"
+    on_wall = [e for e in ents if where[e["id"]] == "wall"]
+    for n_, e in enumerate(on_wall):          # the wall it is told, or the one its neighbours suggest: what it
+        s_ = e.get("side")                    # is linked to outside, then the wall proteins declared next to it
+        for j in (nb.get(e["id"], []) if not s_ else ()):
+            o = next((q for q in ents if q["id"] == j and where[j] == "out"), None)
+            c = comps.get((o or {}).get("in") or "")
+            s_ = s_ or (c.get("beside") if c is not None and c in beside.values() else (o or {}).get("side"))
+        for q in ((on_wall[n_ - 1:n_] + on_wall[n_ + 1:n_ + 2]) if not s_ else ()):
+            s_ = s_ or q.get("side")
+        side[e["id"]] = s_ or "top"
     for e in ents:
         if where[e["id"]] == "out":
             c = comps.get(e.get("in") or "")
@@ -1515,8 +1698,15 @@ def _closed(ctx, W):
         i = e["id"]
         pl = where[i]
         lab = ctx.label(i, e["label"])
-        pill = pl == "wall" and (e["glyph"] in TEXT_GLYPHS or (
+        pill = pl == "wall" and e["glyph"] not in _APPENDAGE and (e["glyph"] in TEXT_GLYPHS or (
             plain and not e.get("color") and not ctx.o(i).get("color")))
+        if pl == "wall" and e["glyph"] in _APPENDAGE:       # only its foot is in the wall: the rest sticks out
+            gw, gh = glyph_size(e["glyph"], kk * ctx.scale(i))
+            w, h = (gw, gw * .5) if side[i] in ("top", "bottom") else (gw * .5, gw)
+            lw, lh = w, 0
+            nodes[i] = {"w": w, "h": h, "k": kk * ctx.scale(i), "e": e, "lw": lw, "lh": lh, "bw": box_w, "pill": False,
+                        "band": pl, "side": None, "reach": gh}
+            return
         if pill:
             lines = wrap(lab, 62 * kk, fs) if lab else [""]
             h = len(lines) * fs * 1.2 + 7
@@ -1555,15 +1745,20 @@ def _closed(ctx, W):
             react[i] = shapes
             n["span"] = max(2 * ta, along)
             wex[s], wout[s] = max(wex[s], inw), max(wout[s], outw)
+    for s in sides:           # an appendage reaches out of the cell: room for it, and for its name beside it
+        for i in wall[s]:
+            if nodes[i].get("reach"):
+                name = measure(ctx.label(i, nodes[i]["e"]["label"]), fs) + 6
+                wout[s] = max(wout[s], nodes[i]["reach"] + (name if s in ("left", "right") else 0))
     # the wall's proteins that are drawn as shapes carry their names outside the wall
     wlab = {s: max([(max(0, min(measure(ctx.label(i, nodes[i]["e"]["label"]), fs), 60) + 4 - nodes[i]["w"] / 2)
                      if s in ("left", "right") else fs * 1.3 + 3) for i in wall[s] if not nodes[i]["pill"]
-                    and ctx.label(i, nodes[i]["e"]["label"])] + [0]) for s in sides}
+                    and not nodes[i].get("reach") and ctx.label(i, nodes[i]["e"]["label"])] + [0]) for s in sides}
     lsz = _lab_size(ctx)
 
-    def said(group):          # the widest label on a relation that touches one of the group
-        return max([measure(ctx.label(r["id"], r.get("label") or ""), lsz) for r in rels
-                    if r.get("label") and (r["from"] in group or r["to"] in group)] + [0])
+    def said(group):          # the widest label on a relation from one of the group to the wall (on two lines
+        return min(9 * lsz, max([measure(ctx.label(r["id"], r.get("label") or ""), lsz) for r in rels   # if long)
+                                 if r.get("label") and (r["from"] in group) != (r["to"] in group)] + [0]))
     strip = {}
     for s in sides:
         if s in ("left", "right"):
@@ -1574,6 +1769,15 @@ def _closed(ctx, W):
             strip[s] = (max(nodes[i]["h"] + nodes[i]["lh"] for i in outs[s]) + 16 * k) if outs[s] else 0
         strip[s] = strip[s] + wlab[s] if s in ("left", "right") else max(strip[s], wlab[s])
         strip[s] = max(strip[s], wout[s] + 1 if wout[s] else 0)
+    widest = max([nodes[i]["lw"] for i in nodes if where[i] == "in"] + [30 * k])
+    room = W - 2 * MARGIN - strip["left"] - strip["right"] - 2 * (wpad["left"] + wpad["right"]) - 2 - 2 * T \
+        - 2 * (12 if bare else 9) * k - wex["left"] - wex["right"]
+    if room < widest:         # a narrow page: the strips outside give up the room they keep for arrow labels
+        floor = {s: (max(nodes[i]["lw"] for i in outs[s]) + 10 * k + wlab[s]) if outs[s] and s not in beside
+                 else strip[s] for s in ("left", "right")}
+        spare = sum(max(0, strip[s] - floor[s]) for s in ("left", "right"))
+        for s in ("left", "right"):
+            strip[s] -= max(0, strip[s] - floor[s]) * min(1.0, (widest - room) / max(spare, 1e-6))
     top = MARGIN + (st.title_size * 2 if spec.get("show_title") and spec.get("title") else 0)
     cx0 = MARGIN + strip["left"] + wpad["left"] + 1
     cx1 = W - MARGIN - strip["right"] - wpad["right"] - 1
@@ -1582,100 +1786,77 @@ def _closed(ctx, W):
     ix0, ix1 = cx0 + T + wpad["left"] + pad + wex["left"], cx1 - T - wpad["right"] - pad - wex["right"]
     iy0 = cy0 + T + wpad["top"] + pad + wex["top"]
 
-    # inside: columns. What is tied to a side wall (or to something outside it) stands in the column next to that
-    # wall and what follows from it one column further in; with nothing tied to a side wall, columns along the
-    # relations, turned so that what enters at the right starts at the right
+    # inside: a grid over the whole interior. The first chain the spec declares runs along the top from its wall
+    # inward; everything else takes the cell that keeps its arrows short, straight and uncrossed (several
+    # placements are tried, the one with the fewest crossings is kept); the grid is then spread over the cell
     inner = ids("in")
+    inset = set(inner)
     in_ents = [e for e in ents if e["id"] in inner]
-    in_rels = [r for r in rels if r["from"] in inner and r["to"] in inner]
+    in_rels = [r for r in rels if r["from"] in inset and r["to"] in inset]
     rank, back = _ranks(in_ents, in_rels)
-    succ = {i: [] for i in inner}
-    for r in in_rels:
-        if (r["from"], r["to"]) not in back and r["from"] != r["to"]:
-            succ[r["from"]].append(r["to"])
-    for i in sorted(inner, key=lambda i: -rank[i]):      # a source waits beside what it feeds, not at the far end
-        if succ[i]:
-            rank[i] = max(rank[i], min(rank[j] for j in succ[i]) - 1)
-    maxr = max(rank.values(), default=0)
-    if maxr == 0 and len(inner) > 3:              # nothing to order them by: a grid
-        cols = max(2, math.ceil(math.sqrt(len(inner) * 1.6)))
-        rank = {i: j % cols for j, i in enumerate(inner)}
-        maxr = cols - 1
-    tied = {i: {side[j] for j in nb.get(i, []) if where.get(j) in ("wall", "out") and side.get(j) in
-                ("left", "right")} for i in inner}
-
-    def hops(s):
-        dist = {i: 0 for i in inner if s in tied[i]}
-        queue = list(dist)
-        while queue:
-            u = queue.pop(0)
-            for v in nb.get(u, []):
-                if v in tied and v not in dist:
-                    dist[v] = dist[u] + 1
-                    queue.append(v)
-        return dist
-    dl, dr = hops("left"), hops("right")
-    gathered = [[i for i in r["from_all"] if i in tied] for r in all_rels if r.get("from_all")]
-    for grp in gathered:      # what one brace gathers stands together
-        for i in grp:
-            nb.setdefault(i, []).extend(j for j in grp if j != i)
-    if dl or dr:
-        deep = max([1] + [dl[i] for i in dl if i not in dr] + [dr[i] for i in dr if i not in dl]
-                   + [dl[i] + dr[i] for i in dl if i in dr])
-        frac = {}
-        for i in inner:
-            if i in dl and i in dr:
-                frac[i] = dl[i] / (dl[i] + dr[i]) if dl[i] + dr[i] else .5
-            elif i in dr:
-                frac[i] = 1 - dr[i] / deep
-            elif i in dl:
-                frac[i] = dl[i] / deep
-            else:
-                frac[i] = rank[i] / maxr if maxr else .5
-        R = max(deep, maxr if any(i not in dl and i not in dr and nb.get(i) for i in inner) else 0) + 1
-        for grp in gathered:  # ... in one column, the one nearest a wall
-            if len(grp) > 1:
-                best = min(grp, key=lambda i: min(frac[i], 1 - frac[i]))
-                frac.update({i: frac[best] for i in grp})
-    else:
-        lean = 0.0
-        for i in inner:
-            for j in nb.get(i, []):
-                if where.get(j) in ("wall", "out") and side.get(j) in ("left", "right"):
-                    lean += (1 if side[j] == "right" else -1) * (rank[i] - maxr / 2)
-        if lean < 0:
-            rank = {i: maxr - r_ for i, r_ in rank.items()}
-        frac = {i: (rank[i] / maxr if maxr else 0) for i in inner}
-        R = maxr + 1
-    kk = k
-    while True:               # a chain longer than the cell is wide folds: neighbouring steps share a column
-        rk = {i: round(frac[i] * (R - 1)) for i in inner}
-        by_rank = [[i for i in inner if rk[i] == r] for r in range(R)]
-        colw = [max([nodes[i]["lw"] for i in col] + [0]) for col in by_rank]
-        if sum(colw) + (R - 1) * 10 * k <= ix1 - ix0 or R <= 2:
+    ring_ids = {c["id"] for c in rings}
+    ties = [(i, side[j], j) for i in inner for j in dict.fromkeys(nb.get(i, []))
+            if where.get(j) in ("wall", "out") and side.get(j)]
+    gathered = [[i for i in r["from_all"] if i in inset] for r in all_rels if r.get("from_all")]
+    gap = 9 * k
+    ones = [i for i in inner if i not in ring_ids]
+    wide = sorted(nodes[i]["lw"] for i in ones) or [20 * k]
+    cw0 = max(wide[len(wide) // 2], wide[-1] * .6) + 12 * k       # a grid cell: as wide as most things are
+    for _ in range(6):        # (a grid too wide for the cell is laid again with wider cells: fewer columns,
+        ch0 = max([nodes[i]["h"] + nodes[i]["lh"] for i in ones] + [10 * k]) + 2 * gap
+        cells = {i: (max(1, math.ceil((nodes[i]["lw"] + 6 * k) / cw0)),
+                     max(1, math.ceil((nodes[i]["h"] + nodes[i]["lh"] + gap) / ch0))) for i in inner}
+        ones = [i for i in inner if cells[i] == (1, 1)]
+        fit = max(1, int((ix1 - ix0 + 12 * k) // cw0))
+        lsz_gap = max([measure(ctx.label(r["id"], r.get("label") or ""), lsz) for r in in_rels if r.get("label")] + [0])
+        if bare:                  # a region with no outline is no wider than what it holds
+            fit = min(fit, max(2, math.ceil(math.sqrt(sum(a_ * b_ for a_, b_ in cells.values()) * 1.3)),
+                               max([a_ for a_, _b in cells.values()] + [1])))
+        edges = list(dict.fromkeys((r["from"], r["to"]) for r in in_rels if r["from"] != r["to"]
+                                   and not r.get("to_relation")))
+        onto = {}                 # what acts on a step stands beside the middle of that step's line
+        for r in rels:
+            if r.get("to_relation") and r["from"] in inset:
+                onto.setdefault((r["from"], r["id"]), []).append(r["to"])
+        edges += [(a_, tuple(v)) for (a_, _id), v in onto.items() if len(v) == 2 and all(q in inset for q in v)
+                  and a_ not in v]
+        edges += [(a_, v[0]) for (a_, _id), v in onto.items() if len(v) == 1 and v[0] in inset and a_ != v[0]]
+        head = next((b_ if b_ in inset and a_ not in inset else a_ if a_ in inset else b_
+                     for a_, b_ in ((r["from"], r["to"]) for r in rels) if a_ in inset or b_ in inset), None)
+        chain = []
+        while head is not None and head not in ring_ids and head not in chain:
+            chain.append(head)
+            head = next((r["to"] for r in in_rels if r["from"] == head and r["to"] not in chain), None)
+        chain_side = next((s_ for i, s_, _j in ties if chain and i == chain[0] and s_ in ("left", "right")), "left")
+        grid, nC, nR = None, 1, 1
+        if inner:
+            tried = []
+            for C, start in ((fit, 0), (fit, 1), (fit, 2), (fit - 1, 0)):
+                C = max(C, max(a_ for a_, _b in cells.values()), 1)
+                tried.append(_grid_place(inner, cells, edges, ties, gathered, chain[:C], chain_side, C, (cw0, ch0),
+                                         start))
+                if tried[-1][0] <= 0:
+                    break
+            _cost, grid, nC, nR = min(tried, key=lambda t_: t_[0])
+        colw, rowh = [0.0] * nC, [0.0] * nR
+        for i in ones:
+            colw[grid[i][0]] = max(colw[grid[i][0]], nodes[i]["lw"])
+            rowh[grid[i][1]] = max(rowh[grid[i][1]], nodes[i]["h"] + nodes[i]["lh"])
+        for i in inner:           # a ring spans several columns and rows: together they are as large as it is
+            if i not in ones:
+                (c0, r0), (bw, bh) = grid[i], cells[i]
+                lack = nodes[i]["lw"] - sum(colw[c0:c0 + bw]) - (bw - 1) * 12 * k
+                for c_ in range(c0, c0 + bw):
+                    colw[c_] += max(0, lack) / bw
+                lack = nodes[i]["h"] + nodes[i]["lh"] - sum(rowh[r0:r0 + bh]) - (bh - 1) * 2 * gap
+                for r_ in range(r0, r0 + bh):
+                    rowh[r_] += max(0, lack) / bh
+        if nC == 1 or sum(colw) + (nC - 1) * 4 * k <= ix1 - ix0 + .5:     # more rows, a taller page)
             break
-        R -= 1
-    loose = [i for i in inner if not nb.get(i)]          # related to nothing: where there is most room
-    if loose and R > 1:
-        by_rank = [[i for i in col if i not in loose] for col in by_rank]
-        for i in loose:
-            min(by_rank, key=lambda col: sum(nodes[j]["h"] + nodes[j]["lh"] + 18 * k for j in col)).append(i)
-        colw = [max([nodes[i]["lw"] for i in col] + [0]) for col in by_rank]
-    for c in rings:           # a ring is as tall as a column of things: it takes a column of its own, further in
-        r = next((j for j, col in enumerate(by_rank) if c["id"] in col), None)
-        rest_w = max([nodes[i]["lw"] for i in (by_rank[r] if r is not None else []) if i != c["id"]] + [0])
-        if r is None or len(by_rank[r]) < 2 or not (dl or dr) \
-                or sum(colw) - colw[r] + rest_w + nodes[c["id"]]["lw"] + R * 6 * k > ix1 - ix0:
-            continue
-        by_rank[r].remove(c["id"])
-        inward = r >= (len(by_rank) - 1) / 2 if (c["id"] in dl) == (c["id"] in dr) else c["id"] in dr
-        by_rank.insert(r if inward else r + 1, [c["id"]])
-        R += 1
-        colw = [max([nodes[i]["lw"] for i in col] + [0]) for col in by_rank]
-    if bare:                  # a region with no outline is no wider than what it holds
-        between = max([measure(ctx.label(r["id"], r.get("label") or ""), lsz) for r in in_rels if r.get("label")]
-                      + [0])
-        want = max(sum(colw) + (R - 1) * max(30 * k, between + 12), 64 * k)
+        cw0 *= 1.4
+    R = nC
+    if bare:
+        want = max(sum(colw) + (R - 1) * max(30 * k, lsz_gap + 12), 64 * k)
         cut = (ix1 - ix0 - want) / 2
         if cut > 0:
             ix0, ix1, cx0, cx1 = ix0 + cut, ix1 - cut, cx0 + cut, cx1 - cut
@@ -1687,10 +1868,9 @@ def _closed(ctx, W):
     if R > 1 and colx[-1] + colw[-1] / 2 > ix1 + .5:             # wider than the cell: the columns close up
         sq = max(0.0, ix1 - ix0 - colw[0] / 2 - colw[-1] / 2) / (colx[-1] - colx[0])
         colx = [ix0 + colw[0] / 2 + (c - colx[0]) * sq for c in colx]
-    gap = 9 * k
     foot = st.small_size * 1.7 if ctx.label(cellc["id"], cellc.get("label") or "") else 0
     while True:               # taller than a page: the spacing gives way first
-        need = [max([sum(nodes[i]["h"] + nodes[i]["lh"] + gap * 2 for i in col) for col in by_rank] + [0]),
+        need = [sum(rowh) + len(rowh) * gap * 2,
                 max(sum(nodes[i].get("span", nodes[i]["h"]) + gap for i in wall[s]) for s in ("left", "right"))
                 - 2 * pad,
                 max(sum(nodes[i]["h"] + nodes[i]["lh"] + gap * 2.2 for i in outs[s]) for s in ("left", "right"))
@@ -1702,15 +1882,21 @@ def _closed(ctx, W):
         if "_k" in spec or ((H <= W * .66 or gap <= 5.5 * k) and (H <= PAGE_H or gap <= 2.5)):
             break                 # (and a cell much taller than it is wide closes up a little before that)
         gap *= .9
+    room = iy1 - foot - iy0
+    slack = max(0, room - sum(rowh)) / max(nR, 1)
+    rowy, cur = [], iy0 + slack / 2
+    for r in range(nR):
+        rowy.append(cur + rowh[r] / 2)
+        cur += rowh[r] + slack
     rr = 14 * k if not bare else max(6 * k, min((cx1 - cx0) * .45, (cy1 - cy0) * .45, 3.2 * pad))
 
     # every row and column of things takes its order and spacing from what its members are related to
     pos = {}
     lines = []            # (ids, free axis, lo, hi, gap)
-    for r, col in enumerate(by_rank):
-        for j, i in enumerate(col):
-            pos[i] = [colx[r], iy0 + (iy1 - foot - iy0) * (j + 1) / (len(col) + 1)]
-        lines.append((col, 1, iy0, iy1 - foot, gap))
+    for i in inner:
+        (c0, r0), (bw, bh) = grid[i], cells[i]
+        pos[i] = [(colx[c0] - colw[c0] / 2 + colx[c0 + bw - 1] + colw[c0 + bw - 1] / 2) / 2,
+                  (rowy[r0] - rowh[r0] / 2 + rowy[r0 + bh - 1] + rowh[r0 + bh - 1] / 2) / 2 - nodes[i]["lh"] / 2]
     fixed = {"left": cx0 + T / 2, "right": cx1 - T / 2, "top": cy0 + T / 2, "bottom": cy1 - T / 2}
     for s in sides:
         ax = 1 if s in ("left", "right") else 0
@@ -1763,28 +1949,11 @@ def _closed(ctx, W):
             sizes = [extent(i, ax) for i in members]
             for i, p in zip(members, pack_1d(desired, sizes, gap_, lo, hi)):
                 pos[i][ax] = p - (nodes[i]["lh"] / 2 if ax else 0)
-    # the inside fills the cell from top to bottom; the walls and the outside follow
-    if inner:
-        lo_ = min(pos[i][1] - nodes[i]["h"] / 2 for i in inner)
-        hi_ = max(pos[i][1] + nodes[i]["h"] / 2 + nodes[i]["lh"] for i in inner)
-        room = iy1 - foot - iy0
-        if 1 < hi_ - lo_ < room * .94 and len(inner) > 1:
-            mid_, sc = (lo_ + hi_) / 2, room * .94 / (hi_ - lo_)
-            for i in inner:
-                pos[i][1] = (iy0 + room / 2) + (pos[i][1] - mid_) * sc
-            for _ in range(3):
-                for members, ax, lo, hi, gap_ in lines[len(by_rank):]:
-                    if not members:
-                        continue
-                    desired = [wanted(i, ax, members, gap_, .2) for i in members]
-                    sizes = [extent(i, ax) for i in members]
-                    for i, p in zip(members, pack_1d(desired, sizes, gap_, lo, hi)):
-                        pos[i][ax] = p - (nodes[i]["lh"] / 2 if ax else 0)
     for i, n in nodes.items():
         n["x"], n["y"] = ctx.at(i, *pos[i])
         if where[i] == "wall":
             n["prefer"] = "h" if side[i] in ("left", "right") else "v"
-    _expand_rings(ctx, nodes, rings, all_ents, rels, kk)
+    _expand_rings(ctx, nodes, rings, all_ents, rels, k)
     for i, n in nodes.items():
         n.setdefault("pill", False)
 
@@ -1833,7 +2002,200 @@ def _closed(ctx, W):
             doc.add("entities", _draw_entity(ctx, e, n, n["side"]))
         doc.box(i, n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["w"], n["h"], kind="entity", label=e["label"],
                 glyph=e["glyph"])
+    H = max(H, _set_labels(ctx, W) + MARGIN)
     doc.h = _key(ctx, _keyed(all_rels, nodes), H, W)
+
+
+def _grid_place(order, cells, edges, ties, groups, chain, chain_side, C, unit, start=0):
+    """Places for the things inside a closed cell on a grid C columns wide. order: their ids as declared; cells:
+    {id: (columns, rows)} each takes (a ring takes several); edges: [(a, b)] the relations between them; ties:
+    [(id, side, key)] what is linked to something on or outside a wall; groups: what one brace gathers; chain:
+    the first declared chain, set along the top row from chain_side inward; unit: the size of a grid cell in pt.
+    Greedy, then moves and swaps while they help: an arrow costs its length (more when it is not straight along
+    a row or a column), a crossing of two arrows or an arrow over a third thing costs far more.
+    Returns (crossings and overlaps left, {id: (column, row)}, columns, rows) with empty rows and columns dropped."""
+    cw, ch = unit
+    need = sum(a * b for a, b in cells.values())
+    R = max(math.ceil(need / C) + 2, max(b for _a, b in cells.values()) + 1, 2)
+    X = 3.0 * max(cw, ch)
+    pos, occ = {}, {}
+    linked = {u for a, b in edges for u in (a,) + (b if isinstance(b, tuple) else (b,))} \
+        | {t[0] for t in ties} | {u for g in groups for u in g}
+    loose = [u for u in order if u not in linked]
+    segs = [(a, b, None) for a, b in edges] + [(u, None, s) for u, s, _j in ties]
+    pairs = [(a, b, 1.5) for g in groups for i, a in enumerate(g) for b in g[i + 1:]]
+    by_key = {}
+    for u, _s, j in ties:
+        by_key.setdefault(j, []).append(u)
+    pairs += [(a, b, 1.0) for g in by_key.values() for i, a in enumerate(g) for b in g[i + 1:]]
+    of = {}
+    for n, (a, b, _s) in enumerate(segs):
+        for u in (a,) + (b if isinstance(b, tuple) else (b,) if b is not None else ()):
+            of.setdefault(u, []).append(n)
+
+    def centre(u):
+        (c, r), (bw, bh) = pos[u], cells[u]
+        return (c + bw / 2) * cw, (r + bh / 2) * ch
+
+    def rect(u):
+        (c, r), (bw, bh) = pos[u], cells[u]
+        return c * cw + cw * .12, r * ch + ch * .15, (c + bw) * cw - cw * .12, (r + bh) * ch - ch * .15
+
+    def line(n):
+        a, b, s = segs[n]
+        if a not in pos or (b is not None and any(u not in pos for u in (b if isinstance(b, tuple) else (b,)))):
+            return None
+        p = centre(a)
+        if isinstance(b, tuple):                 # onto the middle of the line between two others
+            (x1, y1), (x2, y2) = centre(b[0]), centre(b[1])
+            return p, ((x1 + x2) / 2, (y1 + y2) / 2)
+        if b is not None:
+            return p, centre(b)
+        return p, {"left": (-cw * .6, p[1]), "right": (C * cw + cw * .6, p[1]), "top": (p[0], -ch * .6),
+                   "bottom": (p[0], R * ch + ch * .6)}[s]
+
+    def crosses(l1, l2):
+        (a, b), (c, d) = l1, l2
+        d1 = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+        d2 = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0])
+        d3 = (d[0] - c[0]) * (a[1] - c[1]) - (d[1] - c[1]) * (a[0] - c[0])
+        d4 = (d[0] - c[0]) * (b[1] - c[1]) - (d[1] - c[1]) * (b[0] - c[0])
+        return d1 * d2 < -1e-9 and d3 * d4 < -1e-9
+
+    def local(us):
+        """(bad, length) of everything that touches the things us: crossings and overlaps, and arrow length."""
+        mine = sorted({n for u in us for n in of.get(u, ())})
+        ls = {n: line(n) for n in range(len(segs))}
+        bad, ln = 0, 0.0
+        for n in mine:
+            l1 = ls[n]
+            if l1 is None:
+                continue
+            a, b, s = segs[n]
+            dx, dy = abs(l1[1][0] - l1[0][0]), abs(l1[1][1] - l1[0][1])
+            ln += (math.hypot(dx, dy) + .6 * min(dx, dy)) if s is None else .3 * (dx + dy)
+            for m, l2 in ls.items():
+                if l2 is None or m == n or (m in mine and m < n):
+                    continue
+                if not {a, b} & {segs[m][0], segs[m][1]} - {None} and crosses(l1, l2):
+                    bad += 1
+            bad += sum(1 for w in pos if w != a and w != b and seg_rect(l1[0], l1[1], rect(w)))
+            if isinstance(b, tuple):
+                ln += math.hypot(dx, dy)         # (and it is short: it stands next to the step, not on it)
+                bad += 2 * (math.hypot(dx, dy) < min(cw, ch) * .6)
+        for m, l2 in ls.items():
+            if l2 is not None and m not in mine:
+                bad += sum(1 for u in us if u in pos and seg_rect(l2[0], l2[1], rect(u)))
+        for a, b, wgt in pairs:
+            if (a in us or b in us) and a in pos and b in pos:
+                (xa, ya), (xb, yb) = centre(a), centre(b)
+                ln += wgt * (abs(xa - xb) + abs(ya - yb)) + (X if wgt > 1 and xa != xb and ya != yb else 0)
+        return bad, ln
+
+    def free(u, c, r, but=()):
+        bw, bh = cells[u]
+        return c >= 0 and r >= 0 and c + bw <= C and r + bh <= R and all(
+            occ.get((c + i, r + j)) in (None, u) + tuple(but) for i in range(bw) for j in range(bh))
+
+    def put(u, c, r):
+        for cell in [q for q, w in occ.items() if w == u]:
+            del occ[cell]
+        pos[u] = (c, r)
+        for i in range(cells[u][0]):
+            for j in range(cells[u][1]):
+                occ[(c + i, r + j)] = u
+
+    fixed = set()
+    at = 0
+    for u in chain:
+        if at + cells[u][0] > C:
+            break
+        put(u, C - at - cells[u][0] if chain_side == "right" else at, 0)
+        at += cells[u][0]
+        fixed.add(u)
+    todo = [u for u in order if u in linked and u not in pos]
+    nbr = {}
+    for a, b in edges:
+        for v in (b if isinstance(b, tuple) else (b,)):
+            nbr.setdefault(a, []).append(v)
+            nbr.setdefault(v, []).append(a)
+    if start == 1:        # a second try: the most tied things first
+        todo.sort(key=lambda u: -len(nbr.get(u, ())))
+    while todo:           # next: what is linked to something already placed (a ring before single things)
+        u = next((u for u in todo if cells[u] != (1, 1) and (not pos or any(v in pos for v in nbr.get(u, ())))),
+                 None) or next((u for u in todo if any(v in pos for v in nbr.get(u, ()))), todo[0])
+        if start == 2:    # a third: as declared
+            u = todo[0]
+        todo.remove(u)
+        best = None
+        for r in range(R):
+            for c in range(C):
+                if free(u, c, r):
+                    put(u, c, r)
+                    bad, ln = local([u])
+                    sc = (bad * X + ln, r, c)
+                    if best is None or sc < best:
+                        best = sc
+        if best is None:
+            R += cells[u][1]
+            best = (0, R - cells[u][1], 0)
+        put(u, best[2], best[1])
+    movable = [u for u in order if u in pos and u not in fixed]
+    for _ in range(4):
+        moved = False
+        for u in movable:
+            c0, r0 = pos[u]
+            b0, l0 = local([u])
+            best = (b0 * X + l0 - 1e-6, None)
+            for r in range(R):
+                for c in range(C):
+                    if (c, r) == (c0, r0):
+                        continue
+                    if free(u, c, r):
+                        put(u, c, r)
+                        bad, ln = local([u])
+                        if bad * X + ln < best[0]:
+                            best = (bad * X + ln, (c, r, None))
+                        put(u, c0, r0)
+                    elif cells[u] == (1, 1):
+                        v = occ.get((c, r))
+                        if v is None or v in fixed or cells[v] != (1, 1):
+                            continue
+                        bb, lb = local([u, v])
+                        pos[u], pos[v] = (c, r), (c0, r0)
+                        bad, ln = local([u, v])
+                        pos[u], pos[v] = (c0, r0), (c, r)
+                        if bad * X + ln - (bb * X + lb) + b0 * X + l0 < best[0]:
+                            best = (bad * X + ln - (bb * X + lb) + b0 * X + l0, (c, r, v))
+            if best[1]:
+                c, r, v = best[1]
+                if v is not None:
+                    put(v, c0, r0)
+                    pos[u] = (c, r)
+                    occ[(c, r)] = u
+                else:
+                    put(u, c, r)
+                moved = True
+        if not moved:
+            break
+    for u in loose:       # related to nothing: a free cell no arrow runs over, low in the cell
+        ls = [l_ for l_ in (line(n) for n in range(len(segs))) if l_]
+        used_r = max([r + cells[w][1] for w, (_c, r) in pos.items()] + [1])
+        best = None
+        for r in range(used_r + 1):
+            for c in range(C):
+                if free(u, c, r):
+                    q = (c * cw + cw * .12, r * ch + ch * .15, (c + 1) * cw - cw * .12, (r + 1) * ch - ch * .15)
+                    sc = (sum(1 for l_ in ls if seg_rect(l_[0], l_[1], q)), r == used_r, -r, c)
+                    if best is None or sc < best[0]:
+                        best = (sc, c, r)
+        R = max(R, best[2] + 1)
+        put(u, best[1], best[2])
+    total = sum(local([u])[0] for u in pos) / 2
+    cols = sorted({c + i for u, (c, _r) in pos.items() for i in range(cells[u][0])})
+    rows = sorted({r + j for u, (_c, r) in pos.items() for j in range(cells[u][1])})
+    out = {u: (cols.index(c), rows.index(r)) for u, (c, r) in pos.items()}
+    return total, out, len(cols), len(rows)
 
 
 def _draw_wall_entity(ctx, e, n, side, edge):
@@ -1858,9 +2220,24 @@ def _draw_wall_entity(ctx, e, n, side, edge):
         color = ctx.color(eid, e.get("color"), g.role)
         gw, gh = glyph_size(e["glyph"], n["k"])
         turn = _TURN[side]
-        parts.append(G.draw(doc, e["glyph"], x, y, gw, gh, proposed=bool(e.get("hypothesis")), color=color,
+        gx, gy = x, y
+        if n.get("reach"):                # its foot on the wall, the rest out of the cell
+            if st.card == "plain" and not e.get("color") and not ctx.o(eid).get("color"):
+                color = S.mix(st.ink, st.bg, .45)
+            out = gh / 2 - gw * .2
+            gx, gy = {"left": (x - out, y), "right": (x + out, y), "top": (x, y - out), "bottom": (x, y + out)}[side]
+        parts.append(G.draw(doc, e["glyph"], gx, gy, gw, gh, proposed=bool(e.get("hypothesis")), color=color,
                             params=dict(e.get("pose") or {}, **({"rotate": turn} if turn else {})) or None))
-        if lbl:
+        if lbl and n.get("reach"):        # its name beside its far end
+            far = gh * .8
+            lx, ly, anc = {"left": (x - far, y - gw / 2 - st.font_size * .7, "middle"),
+                           "right": (x + far, y - gw / 2 - st.font_size * .7, "middle"),
+                           "top": (x + gw / 2 + 3, y - far, "start"),
+                           "bottom": (x - gw / 2 - 3, y + far, "end")}[side]
+            lx, ly = ctx.at(f"lbl-{eid}", lx, ly)
+            lab = doc.text(lx, ly, lbl, anchor=anc, eid=f"lbl-{eid}", weight=st.label_weight, color=lab_col,
+                           cls="sc-label sc-movable")
+        elif lbl:
             up = y - h / 2 - st.font_size * .75          # over the glyph, outside the wall: clear of its arrows
             lx, ly, anc = {"left": (x - 1, up, "end"), "right": (x + 1, up, "start"),
                            "top": (x, y - h / 2 - st.font_size * .7, "middle"),

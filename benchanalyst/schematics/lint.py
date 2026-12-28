@@ -112,6 +112,19 @@ def check(doc, spec, w_mm, h_mm):
     out.append({"id": "overlap", "level": "warn" if hits else "ok",
                 "text": (f"{len(hits)} label overlap{'s' if len(hits) > 1 else ''}: drag a label or shorten it") if hits
                 else "No labels overlap"})
+    labs = [(i, b) for i, b in doc.boxes.items() if b.get("kind") == "rel-label"]
+    if labs:          # a relation's label on an entity or on another relation's label (a model, alone or embedded)
+        ents = [b for b in doc.boxes.values() if b.get("kind") == "entity"]
+        on = set()
+        for n_, (i, a) in enumerate(labs):
+            for b in ents + [q for _j, q in labs[n_ + 1:]]:
+                if min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"]) > 1.5 \
+                        and min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"]) > 1.5:
+                    on.add(a.get("label") or i)
+        out.append({"id": "label_clear", "level": "warn" if on else "ok",
+                    "text": (f"{len(on)} relation label{'s' if len(on) > 1 else ''} lie on an entity or on another "
+                             f"label ({', '.join(sorted(on)[:3])}): shorten it, or drag it clear") if on
+                    else "Relation labels lie clear of entities and of each other"})
     if spec["kind"] == "model":
         n = len(spec.get("entities", []))
         if n > 18:
