@@ -113,6 +113,12 @@ def check(doc, spec, w_mm, h_mm):
             out.append({"id": "density", "level": "warn", "text": f"{n} entities: a working model reads best with 5-15"})
         if any(r.get("hypothesis") for r in spec.get("relations", [])):
             out.append({"id": "hypothesis", "level": "ok", "text": "Hypothesised steps are dashed and keyed"})
+    if spec["kind"] == "sequence":
+        busy = [t["label"] or t["id"] for t in spec.get("tracks", []) if len(t.get("sites") or []) > 24]
+        if busy:
+            out.append({"id": "density", "level": "warn",
+                        "text": f"More than 24 sites on {', '.join(busy[:2])}: their labels need three lines or more; "
+                                "group sites or split the map"})
     if spec["kind"] == "concept":
         n = len(spec.get("stages", []))
         if n > 7:

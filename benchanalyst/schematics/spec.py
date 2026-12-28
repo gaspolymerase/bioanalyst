@@ -112,12 +112,18 @@ COMP_ALIASES = {"outside": "extracellular", "extracellular space": "extracellula
                 "intracellular": "cytoplasm", "nuclear": "nucleus", "mitochondria": "mitochondrion",
                 "endoplasmic reticulum": "er"}
 
-TRACKS = ("construct", "fusion", "gene", "protein", "residues")
+TRACKS = ("construct", "fusion", "gene", "protein", "genome", "residues", "drawing")
 FUSION_KINDS = ("tag", "site", "linker", "signal", "protein", "fp", "domain", "reporter", "other")
 TRACK_ALIASES = {"boxes": "fusion", "protein construct": "fusion", "expression construct": "fusion",
                  "fusion protein": "fusion", "orf": "fusion", "plasmid": "construct", "vector": "construct", "cassette": "construct", "genetic": "construct",
                  "locus": "gene", "transcript": "gene", "exons": "gene", "domain": "protein", "domains": "protein",
-                 "sequence": "residues", "aa": "residues", "dna sequence": "residues", "alignment": "residues"}
+                 "sequence": "residues", "aa": "residues", "dna sequence": "residues", "alignment": "residues",
+                 "map": "genome", "orfs": "genome", "genome map": "genome", "viral genome": "genome",
+                 "chromosome": "genome", "bar": "protein", "domain map": "protein", "glyph": "drawing",
+                 "icon": "drawing", "rna": "drawing", "structure": "drawing"}
+SITE_MARKERS = ("tick", "lollipop", "triangle", "star", "none")
+SEGMENTS = {"butted": "butted", "contiguous": "butted", "abutting": "butted", "joined": "butted", "flat": "butted",
+            "spaced": "spaced", "separate": "spaced", "gapped": "spaced", "rounded": "spaced", "beads": "spaced"}
 SITE_KINDS = ("mutation", "ptm", "binding", "cleavage", "guide", "primer", "snp", "deletion", "insertion",
               "loxp", "frt", "label")
 
@@ -388,7 +394,13 @@ class _Norm:
         if not tracks and raw.get("parts"):
             tracks = [{"type": "construct", "parts": raw.get("parts"), "label": raw.get("title", "")}]
         out["tracks"] = []
-        out["same_scale"] = bool(raw.get("same_scale"))
+        out["same_scale"] = bool(raw.get("same_scale")) or str(raw.get("scale") or "").lower() in (
+            "common", "same", "shared", "to scale")
+        seg = _segments(raw.get("segments"), notes, "segments")
+        if seg:
+            out["segments"] = seg
+        if str(raw.get("labels") or raw.get("track_labels") or "").lower() in ("above", "top", "over"):
+            out["labels"] = "above"
         for i, t in enumerate(tracks):
             if not isinstance(t, dict):
                 continue
@@ -400,13 +412,48 @@ class _Norm:
                 notes.append(f"tracks[{i}]: type set to '{ty}'")
             tid = ids.take(t.get("id") or t.get("label") or ty, f"track{i + 1}")
             tr = {"id": tid, "type": ty, "label": str(t.get("label") or t.get("name") or "")}
+            seg = _segments(t.get("segments"), notes, f"tracks[{i}].segments")
+            if seg:
+                tr["segments"] = seg
+            if t.get("row") is not None and str(t.get("row")).strip() != "":
+                tr["row"] = str(t.get("row"))
+            if _num(t.get("width")):
+                tr["width"] = _num(t.get("width"))
+            if t.get("full_width") or str(t.get("scale") or "").lower() in ("full", "full width", "own"):
+                tr["full_width"] = True
+            z = t.get("zoom_of") or t.get("zoom") or t.get("enlarges")
+            if z:
+                z = {"track": z} if not isinstance(z, dict) else z
+                tr["zoom_of"] = {"track": str(z.get("track") or z.get("of") or z.get("id") or ""),
+                                 "start": _num(z.get("start")), "end": _num(z.get("end")),
+                                 "from": z.get("from") if z.get("from") is not None else (
+                                     z.get("start") if _num(z.get("start")) is None else None) or z.get("part"),
+                                 "to": z.get("to") if z.get("to") is not None else (
+                                     z.get("end") if _num(z.get("end")) is None else None) or z.get("part")}
             if ty == "construct":
                 tr["parts"] = []
                 tr["scale"] = "bp" if t.get("scale") == "bp" else "glyph"
-                tr["circular"] = bool(t.get("circular"))
-                for j, p in enumerate(_list(t.get("parts"))):
-                    if isinstance(p, str):
-                        p = {"type": p}
+                ends = str(t.get("ends") or "").lower()
+                tr["circular"] = bool(t.get("circular")) or ends in ("circular", "closed", "plasmid", "ring")
+                if tr["circular"] and (t.get("backbone") or t.get("plasmid")):
+                    tr["backbone"] = str(t.get("backbone") or t.get("plasmid"))
+                raw_parts = [({"type": p} if isinstance(p, str) else p) for p in _list(t.get("parts"))]
+                if ends in ("ltr", "itr", "ltrs", "itrs"):       # repeats at both ends, unless they are there
+                    cap = {"type": "itr", "label": ends[:3].upper()}
+
+                    def is_cap(p):
+                        return isinstance(p, dict) and str(p.get("type") or "").lower() in ("itr", "ltr")
+
+                    if not raw_parts or not is_cap(raw_parts[0]):
+                        raw_parts.insert(0, dict(cap))
+                    if len(raw_parts) < 2 or not is_cap(raw_parts[-1]):
+                        raw_parts.append(dict(cap))
+                    tr["ends"] = ends[:3]
+                elif ends and not tr["circular"] and ends != "open":
+                    notes.append(f"tracks[{i}].ends: '{ends}' is not open, ltr, itr or circular; drawn open")
+                for j, p in enumerate(raw_parts):
+                    if not isinstance(p, dict):
+                        continue
                     g = G.find(p.get("type") or p.get("glyph") or "")
                     if not g or g.category != "genetic":
                         cand = G.nearest(p.get("type") or p.get("glyph") or p.get("label") or "", "cds")
@@ -418,6 +465,8 @@ class _Norm:
                                         "type": g.name, "label": str(p.get("label") or p.get("name") or ""),
                                         "color": p.get("color"), "bp": _num(p.get("bp") or p.get("length")),
                                         "strand": "-" if str(p.get("strand") or "+") in ("-", "reverse", "rev") else "+"})
+                tr["sites"] = _part_sites(t.get("sites") or t.get("callouts"), tr["parts"], tid, ids, notes, i)
+                tr["regions"] = _part_regions(t.get("regions") or t.get("brackets"), tr["parts"], tid, ids, notes, i)
             elif ty == "fusion":
                 tr["parts"] = []
                 tr["scale"] = "aa" if t.get("scale") == "aa" else "label"
@@ -441,6 +490,9 @@ class _Norm:
                     tr["parts"].append({"id": ids.take(p.get("id") or f"{tid}-{lbl or kd}", f"{tid}-b{j + 1}"),
                                         "label": lbl, "kind": kd, "color": p.get("color"),
                                         "aa": _num(p.get("aa") or p.get("length"))})
+                tr["sites"] = _part_sites(t.get("sites") or t.get("mutations") or t.get("callouts"), tr["parts"],
+                                          tid, ids, notes, i)
+                tr["regions"] = _part_regions(t.get("regions") or t.get("brackets"), tr["parts"], tid, ids, notes, i)
             elif ty == "gene":
                 L = _num(t.get("length")) or 0
                 ex = []
@@ -462,13 +514,17 @@ class _Norm:
                 tr.update({"length": max(L, max((e["end"] for e in ex), default=0)), "exons": ex,
                            "strand": "-" if str(t.get("strand") or "+") in ("-", "reverse") else "+",
                            "unit": str(t.get("unit") or "bp"), "numbered": bool(t.get("numbered") or t.get("numbers")),
-                           "scale_bar": t.get("scale_bar", True) is not False})
+                           "scale_bar": t.get("scale_bar", True) is not False,
+                           "tss": t.get("tss", True) is not False})
                 tr["sites"] = _sites(t.get("sites") or t.get("features"), tid, ids)
                 tr["regions"] = _regions(t.get("regions") or t.get("brackets"), tid, ids)
-            elif ty == "protein":
+                _ruler(t, tr, "below", notes, i)
+            elif ty in ("protein", "genome"):
                 L = _num(t.get("length")) or 0
                 doms = []
-                for j, d in enumerate(_list(t.get("domains"))):
+                for j, d in enumerate(_list(t.get("domains") or t.get("orfs") or t.get("genes") or t.get("blocks")
+                                            or (t.get("segments") if isinstance(t.get("segments"), list) else None)
+                                            or (t.get("parts") if ty == "genome" else None))):
                     if not isinstance(d, dict):
                         continue
                     a, b = _num(d.get("start")), _num(d.get("end"))
@@ -479,10 +535,30 @@ class _Norm:
                                  "start": a, "end": b, "label": str(d.get("label") or d.get("name") or ""),
                                  "color": d.get("color"), "style": "hatched" if str(d.get("style", "")) in
                                  ("hatched", "disordered", "idr") else "solid"})
+                    kd = str(d.get("kind") or d.get("type") or "").lower()
+                    kd = {"signal peptide": "signal", "sp": "signal", "leader": "signal", "spacer": "linker",
+                          "hinge": "linker"}.get(kd, kd)
+                    if kd in ("signal", "linker"):
+                        doms[-1]["kind"] = kd
+                nb = t.get("numbers", True)
+                nb = {"above": "above", "top": "above", "over": "above", "below": "below", "under": "below",
+                      "bottom": "below"}.get(str(nb).lower(), nb is not False and str(nb).lower() not in ("none", "no"))
                 tr.update({"length": max(L, max((d["end"] for d in doms), default=0)), "domains": doms,
-                           "unit": "aa", "numbers": t.get("numbers", True) is not False})
+                           "unit": str(t.get("unit") or ("aa" if ty == "protein" else "nt")), "numbers": nb})
+                if ty == "genome" and "numbers" not in t:
+                    tr["numbers"] = False                      # a genome is read off its ruler
+                for k_ in ("compact", "termini"):
+                    if t.get(k_) or (k_ == "termini" and t.get("ends") in (True, "NC", "N-C")):
+                        tr[k_] = True
+                lk = str(t.get("linker") or "").lower()
+                if lk in ("line", "bar"):
+                    tr["linker"] = lk
                 tr["sites"] = _sites(t.get("sites") or t.get("mutations") or t.get("features"), tid, ids)
                 tr["regions"] = _regions(t.get("regions") or t.get("brackets"), tid, ids)
+                _ruler(t, tr, "above" if ty == "genome" else "below", notes, i, default=ty == "genome")
+            elif ty == "drawing":
+                gname = t.get("glyph") or t.get("element") or t.get("drawing") or "stem_loop"
+                tr.update({"glyph": _glyph(gname, notes, f"tracks[{i}]", "stem_loop"), "color": t.get("color")})
             else:
                 seq = re.sub(r"\s+", "", str(t.get("sequence") or ""))
                 tr.update({"sequence": seq[:400], "start": int(_num(t.get("start"), 1)),
@@ -492,6 +568,23 @@ class _Norm:
                 if len(seq) > 400:
                     notes.append(f"tracks[{i}]: sequence cut to 400 residues")
             out["tracks"].append(tr)
+        # a zoom names an earlier track (by id or by label) and, on a construct, the parts it opens from
+        for i, tr in enumerate(out["tracks"]):
+            z = tr.get("zoom_of")
+            if not z:
+                continue
+            want = z["track"].strip().lower()
+            src = next((o for o in out["tracks"][:i] if o["id"].lower() == want or o["label"].lower() == want
+                        or slug(o["label"]).lower() == slug(want).lower()), None)
+            if src is None and i and want in ("", "above", "previous", "true"):
+                src = out["tracks"][i - 1]
+            if src is None:
+                notes.append(f"tracks[{i}].zoom_of: no earlier track '{z['track']}', left out")
+                del tr["zoom_of"]
+                continue
+            z["track"] = src["id"]
+            for k_ in ("from", "to"):
+                z[k_] = _part_id(z.get(k_), src.get("parts") or [])
 
     @staticmethod
     def model(raw, out, ids, notes):
@@ -1079,7 +1172,7 @@ def _sites(raw, tid, ids):
     for j, s in enumerate(_list(raw)):
         if not isinstance(s, dict):
             continue
-        at = _num(s.get("at") or s.get("position") or s.get("pos") or s.get("start"))
+        at = next((_num(s.get(k_)) for k_ in ("at", "position", "pos", "start") if _num(s.get(k_)) is not None), None)
         if at is None:
             continue
         k = str(s.get("kind") or s.get("type") or "label").lower()
@@ -1091,8 +1184,130 @@ def _sites(raw, tid, ids):
                     "at": at, "end": _num(s.get("end")), "label": str(s.get("label") or ""),
                     "kind": k if k in SITE_KINDS else "label", "color": s.get("color"),
                     "strand": "-" if str(s.get("strand") or "+") in ("-", "reverse", "rev") else "+",
-                    "key": bool(s.get("key") or s.get("bold"))})
+                    "key": bool(s.get("key") or s.get("bold")), **_site_extras(s)})
+        if out[-1].pop("kind_hint", None):
+            out[-1]["kind"] = "insertion"
     return out
+
+
+def _site_extras(s):
+    """What any site may carry: the side of the bar, the marker, a group name, an inserted cassette."""
+    ex = {}
+    side = {"above": "above", "top": "above", "over": "above", "up": "above", "below": "below", "bottom": "below",
+            "under": "below", "down": "below"}.get(str(s.get("side") or s.get("position") or "").lower())
+    if side:
+        ex["side"] = side
+    mk = str(s.get("marker") or s.get("mark") or "").lower()
+    mk = {"line": "tick", "bar": "tick", "pin": "lollipop", "dot": "lollipop", "circle": "lollipop",
+          "arrowhead": "triangle", "wedge": "triangle", "asterisk": "star", "no": "none"}.get(mk, mk)
+    if mk in SITE_MARKERS:
+        ex["marker"] = mk
+    if s.get("group"):
+        ex["group"] = str(s["group"])
+    cas = []
+    for c in _list(s.get("cassette") or s.get("insert")):
+        if isinstance(c, str):
+            c = {"label": c}
+        if isinstance(c, dict) and (c.get("label") or c.get("name")):
+            cas.append({"label": str(c.get("label") or c.get("name")), "color": c.get("color")})
+    if cas:
+        ex["cassette"] = cas
+        ex["kind_hint"] = "insertion"
+    return ex
+
+
+def _part_id(want, parts):
+    """The id of the part a name points at (its id, or its label; None when there is none)."""
+    if want is None or want == "":
+        return None
+    w = str(want).strip().lower()
+    for p in parts:
+        if p["id"].lower() == w:
+            return p["id"]
+    for p in parts:
+        if p["label"].strip().lower() == w or slug(p["label"]).lower() == slug(w).lower():
+            return p["id"]
+    try:                                     # a number: the n-th part
+        n = int(float(w))
+        return parts[n - 1]["id"] if 1 <= n <= len(parts) else None
+    except ValueError:
+        return None
+
+
+def _part_sites(raw, parts, tid, ids, notes, ti):
+    """Sites on a construct or a fusion: each sits on a part ("on": its id or label), not at a position."""
+    out = []
+    for j, s in enumerate(_list(raw)):
+        if not isinstance(s, dict):
+            continue
+        on = _part_id(s.get("on") or s.get("part") or s.get("at") or s.get("from"), parts)
+        if on is None:
+            notes.append(f"tracks[{ti}].sites[{j}]: no part '{s.get('on') or s.get('part') or s.get('at')}', left out")
+            continue
+        k = str(s.get("kind") or s.get("type") or "label").lower()
+        k = {"variant": "mutation", "point mutation": "mutation", "missense": "mutation", "del": "deletion",
+             "ins": "insertion", "phospho": "ptm"}.get(k, k)
+        fr = _num(s.get("frac") if s.get("frac") is not None else s.get("fraction"))
+        ex = _site_extras(s)
+        if ex.pop("kind_hint", None):
+            k = "insertion"
+        out.append({"id": ids.take(s.get("id") or f"{tid}-{s.get('label', 'site')}", f"{tid}-s{j + 1}"),
+                    "on": on, "to": _part_id(s.get("to"), parts),
+                    "frac": None if fr is None else max(0.0, min(1.0, fr)),
+                    "label": str(s.get("label") or ""), "color": s.get("color"),
+                    "kind": k if k in ("mutation", "ptm", "binding", "cleavage", "snp", "insertion") else "label",
+                    "strand": "+", "key": bool(s.get("key") or s.get("bold")), **ex})
+    return out
+
+
+def _part_regions(raw, parts, tid, ids, notes, ti):
+    """Brackets over a run of parts: [{from, to, label, side?}] (from/to: part ids or labels)."""
+    out = []
+    for j, r in enumerate(_list(raw)):
+        if not isinstance(r, dict):
+            continue
+        a = _part_id(r.get("from") or r.get("start") or r.get("on") or r.get("part"), parts)
+        b = _part_id(r.get("to") or r.get("end"), parts) or a
+        if a is None:
+            notes.append(f"tracks[{ti}].regions[{j}]: no part '{r.get('from') or r.get('start')}', left out")
+            continue
+        out.append({"id": ids.take(r.get("id") or f"{tid}-{r.get('label', 'region')}", f"{tid}-r{j + 1}"),
+                    "from": a, "to": b, "label": str(r.get("label") or r.get("name") or ""), **_region_side(r)})
+    return out
+
+
+def _region_side(r):
+    side = {"above": "above", "top": "above", "over": "above", "below": "below", "bottom": "below",
+            "under": "below"}.get(str(r.get("side") or r.get("position") or "").lower())
+    return {"side": side} if side else {}
+
+
+def _segments(v, notes, where):
+    """"butted" | "spaced" from what a spec says (None when it says nothing usable)."""
+    if v is None or isinstance(v, (list, dict)):
+        return None
+    got = SEGMENTS.get(str(v).strip().lower())
+    if not got:
+        notes.append(f"{where}: '{v}' is not butted or spaced, left out")
+    return got
+
+
+def _ruler(t, tr, side, notes, ti, default=False):
+    """A track's ruler: true, a side, a tick step, or {step, unit, side}."""
+    ru = t.get("ruler", t.get("axis", default))
+    if not ru:
+        return
+    if not isinstance(ru, dict):
+        ru = {"side": ru} if isinstance(ru, str) else {"step": ru} if isinstance(ru, (int, float)) and ru is not True \
+            else {}
+    sd = {"above": "above", "top": "above", "over": "above", "below": "below", "bottom": "below",
+          "under": "below"}.get(str(ru.get("side") or ru.get("position") or "").lower(), side)
+    step = _num(ru.get("step") or ru.get("tick") or ru.get("every"))
+    unit = str(ru.get("unit") or tr.get("unit") or "")
+    if step is not None and step <= 0:
+        notes.append(f"tracks[{ti}].ruler: step must be positive, chosen automatically")
+        step = None
+    tr["ruler"] = {"side": sd, "step": step, "unit": unit}
 
 
 def _regions(raw, tid, ids):
@@ -1105,7 +1320,7 @@ def _regions(raw, tid, ids):
         if a is None or b is None or b <= a:
             continue
         out.append({"id": ids.take(r.get("id") or f"{tid}-{r.get('label', 'region')}", f"{tid}-r{j + 1}"),
-                    "start": a, "end": b, "label": str(r.get("label") or r.get("name") or "")})
+                    "start": a, "end": b, "label": str(r.get("label") or r.get("name") or ""), **_region_side(r)})
     return out
 
 
@@ -1134,10 +1349,10 @@ def validate(spec):
         for t in spec.get("tracks", []):
             if t["type"] in ("construct", "fusion") and not t.get("parts"):
                 add(f"tracks.{t['id']}", "a construct has no parts", 'add "parts": [{"type": "promoter"}, ...]')
-            if t["type"] in ("gene", "protein") and not t.get("length"):
+            if t["type"] in ("gene", "protein", "genome") and not t.get("length"):
                 add(f"tracks.{t['id']}", f"a {t['type']} track needs a length",
-                    'add "length" (bp for genes, aa for proteins)')
-            if t["type"] == "protein":
+                    'add "length" (bp for genes, aa for proteins, nt for genomes)')
+            if t["type"] in ("protein", "genome"):
                 for d in t.get("domains", []):
                     if d["end"] > t["length"]:
                         add(f"tracks.{t['id']}.{d['id']}", "a domain ends after the protein", "check start/end")
@@ -1316,15 +1531,29 @@ color?}]} or
 kind "sequence": "tracks" [...], each one of
   {"type": "construct", label, parts: [{type: promoter|rbs|cds|terminator|operator|insulator|origin|
      primer_binding|restriction_site|recombination_site|polyA|itr|utr|sgrna_site|engineered_region, label?,
-     color?, strand? "+"|"-"}]}
+     color?, strand? "+"|"-"}], ends? "ltr"|"itr"|"circular" (a ring, named by "backbone": "pUC19")}
   {"type": "fusion", label, parts: [{label, kind: tag|site|linker|signal|protein|fp|domain}]}  (an expression
      construct as abutting boxes, e.g. His6 | TEV | Cas9 | NLS | mCherry)
   {"type": "gene", label, length (bp), strand, numbered? true, exons: [[start, end, "coding"|"utr"] or
-     {start, end, kind, label?, style? "deleted"}], sites: [{at, end?, label, kind: guide|primer|mutation|snp|
-     deletion|insertion|loxp|frt, strand?}], regions: [{start, end, label}]}
-  {"type": "protein", label, length (aa), domains: [{start, end, label, style? "hatched" for disordered}],
-     sites: [{at, label, kind: mutation|ptm|binding|cleavage}], regions: [{start, end, label}]}
-  {"type": "residues", label, sequence, start, highlights: [{start, end, label}]}""")
+     {start, end, kind, label?, style? "deleted"}], sites, regions, ruler?}
+  {"type": "protein", label, length (aa), domains: [{start, end, label, color?, kind? "signal"|"linker",
+     style? "hatched" for disordered}], sites, regions, numbers? "above"|"below"|false, termini? true (N, C),
+     compact? true (a thin bar without names)}
+  {"type": "genome", label, length (nt), domains: [{start, end, label, color?}] (ORFs to scale), ruler?
+     {step: 5000, unit: "nt"|"kb", side: "above"|"below"}}
+  {"type": "residues", label, sequence, start, highlights: [{start, end, label}]}
+  {"type": "drawing", label, glyph: "stem_loop"|"duplex"|..., zoom_of}  (one drawn element under a map)
+  sites: [{at, end?, label, kind: mutation|ptm|binding|cleavage|guide|primer|snp|deletion|insertion|loxp|frt,
+     side? "above"|"below", marker? tick|lollipop|triangle|star|none, color?, group? "name" (one bracket and
+     name for the sites of a group)}]; labels fan out on leaders, so close sites stay readable. A deletion
+     with at and end is a dashed gap; an insertion with "cassette": ["P2A", "GFP"] opens to those boxes. On a
+     construct or fusion a site names its part: {"on": part label, label}.
+  regions (brackets): [{start, end, label, side? "above"|"below"}]; on a construct or fusion
+     [{"from": part label, "to": part label, label}], e.g. extracellular / TM / intracellular.
+  Any track: "row": 1 (tracks with one row sit side by side); "zoom_of": "earlier track" or {"track",
+     "start", "end"} or {"track", "from": part, "to": part} (this track enlarges that region: two hairlines
+     join them); "segments": "butted" (default: flat squares sharing edges) | "spaced" (rounded boxes).
+  Top level: "same_scale": true draws all proteins (genes) to one scale, not each to full width.""")
     if "model" in kinds:
         parts.append("""
 kind "model" (a working model): "layout": "cell" (compartments as bands, top to bottom) or "flow" (a plain
