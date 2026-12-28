@@ -679,7 +679,6 @@ def _rel(ctx, r):
 
 
 def _draw_relations(ctx, rels, nodes, back, rings=()):
-    doc = ctx.doc
     curved = ctx.spec.get("routing") == "curved"
     drawn = []
     lab_rects = []
@@ -709,7 +708,6 @@ def _draw_relations(ctx, rels, nodes, back, rings=()):
             avoid.append((n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["x"] + n["w"] / 2, n["y"] + n["h"] / 2))
             if q:
                 avoid.append(q)
-        lbl = ctx.label(r["id"], r.get("label", ""))
         bow = a.get("bow") and a.get("band") == b.get("band")       # two things in one strip outside a closed cell
         if not curved and not bow:
             prefer = a.get("prefer") or b.get("prefer") or ("v" if a["band"] != b["band"] else "h")
