@@ -199,7 +199,8 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
     label_size, label_italic, label_color: how the label is set (default: small grey italic; a coloured relation's
     label keeps the relation's colour). geom: a dict that is filled with where the line runs: "start" and "end"
     (its two ends), "u0" (its direction at the start), "mid" (its middle) and "horiz" (whether it runs across
-    there), for what is drawn onto the line afterwards (a step number, a relation that ends on this one)."""
+    there), for what is drawn onto the line afterwards (a step number, a relation that ends on this one), and
+    "path" (points along the line, for a caller that passes label="" and sets the label itself)."""
     st = doc.style
     lab_avoid = list(avoid or []) + list(label_avoid or [])
     line, head, _ = reltypes.get(r["type"], ("solid", "arrow", ""))
@@ -220,7 +221,7 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
         (mx, my), horiz = longest_run(pts)
         if geom is not None and len(pts) > 1:
             pm, ph = poly_at(pts, .5)
-            geom.update(start=pts[0], end=pts[-1], u0=_unit(pts[0], pts[1]), mid=pm, horiz=ph)
+            geom.update(start=pts[0], end=pts[-1], u0=_unit(pts[0], pts[1]), mid=pm, horiz=ph, path=list(pts))
         if r.get("hypothesis"):
             out.append(G.draw(doc, "question", mx, my, 8, 8, color=st.color("accent")))
         lbl = label if label is not None else r.get("label")
@@ -268,7 +269,8 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
     if geom is not None:
         q0, q1 = pt(.45), pt(.55)
         geom.update(start=pt(0), end=pt(1), u0=_unit(pt(0), pt(.04)), mid=mid,
-                    horiz=abs(q1[0] - q0[0]) >= abs(q1[1] - q0[1]))
+                    horiz=abs(q1[0] - q0[0]) >= abs(q1[1] - q0[1]), path=[pt(i / 24) for i in range(25)],
+                    below=arc is not None and arc > 0)
     m = "" if head == "none" else f' marker-end="{doc.marker(head, col)}"'
     w = st.line * (1.0 if not r.get("hypothesis") else .9)
     if head == "equil":

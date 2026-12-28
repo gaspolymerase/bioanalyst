@@ -304,8 +304,12 @@ def _model_entity(e, i, ids, notes, comps, alias):
            "detail": str(e.get("detail") or "")}
     if e.get("label_color") or e.get("text_color"):
         ent["label_color"] = e.get("label_color") or e.get("text_color")
-    if _side(e.get("side")):
-        ent["side"] = _side(e.get("side"))          # which wall of a closed cell it sits on (or lies outside of)
+    at = str(e.get("at") or e.get("on") or "").lower()
+    if any(w in at for w in ("wall", "membrane", "border", "outline", "envelope")):
+        ent["wall"] = True                          # on the wall of a closed cell, whatever its shape
+    if _side(e.get("side")) or _side(at.replace("wall", "").strip()):
+        # which wall of a closed cell it sits on (or lies outside of)
+        ent["side"] = _side(e.get("side")) or _side(at.replace("wall", "").strip())
     if e.get("outside"):
         ent["outside"] = True                       # in a flow with a container: drawn outside the outline
     if e.get("callouts"):
@@ -460,6 +464,12 @@ def _model_relations(raw_rels, ids, notes, alias, at, known=()):
             rel["dashed"] = True                # a line style (something moving, an indirect step), not a claim
         if r.get("color"):
             rel["color"] = r["color"]           # a palette role or a hex: the line, its head and its label
+        if r.get("mark"):                       # a sign on the middle of the line: a small crossed circle
+            mk = str(r["mark"]).lower().strip()
+            if mk in ("cross", "x", "crossed", "crossed circle", "blocked", "block", "junction", "studied", "\u2297"):
+                rel["mark"] = "cross"
+            else:
+                notes.append(f"{at}[{i}]: mark '{r['mark']}' is not known (use \"cross\"), left out")
         if len(srcs) > 1:
             rel["from_all"] = srcs[:4]          # several sources gathered into one arrow
             j = str(r.get("join") or r.get("merge") or "brace").lower()
@@ -2623,7 +2633,8 @@ statement in a rounded box and "text" a bare word with no shape (a
 metabolite, a phenotype, an outcome; its "color" colours the word); "relations" [{from, to, type:
 """ + "|".join(RELATIONS) + """, label?, hypothesis? (proposed: dashed with a "?"), dashed? (only a
 dashed line: something moving, an indirect step), color? (a role such as "ligand" or a hex: line, head and
-label), step? 1 (a ringed number at the start of the arrow; top-level "numbering": "circle"|"plain"|"none")}].
+label), step? 1 (a ringed number at the start of the arrow; top-level "numbering": "circle"|"plain"|"none"),
+mark? "cross" (a small crossed circle on the middle of the line: the step that is blocked, or the one studied)}].
 A relation may end on another relation: "to": {"relation": [from id, to id]} (a regulator of that step, drawn to
 the middle of its line); "from": ["a", "b"] gathers several sources with a brace into one arrow ("join":
 "junction" for plain lines). Membrane proteins (receptor, receptor_dimer, cytokine_receptor, gpcr, channel,
@@ -2642,7 +2653,9 @@ layout "closed": compartments [{type: "cell", label?, envelope? "double" (two li
 label, beside: "right"|"left", color?} (a neighbouring cell or tissue as a soft tint beside the cell)]; a membrane
 entity takes "side": left|right|top|bottom (the wall it sits on); entities "in" the region or "extracellular", or
 with "outside": true, lie outside the wall they face ("side" too), beside the wall protein they are linked to; the
-rest are inside, next to the wall they are linked to.
+rest fill the inside: the first chain of relations you declare runs along the top from its wall inward, so write
+relations in reading order. "at": "wall" puts any entity (a box, a complex) on the wall; without "side" it takes the
+wall of the membrane entities declared next to it. glyph "flagellum" on the wall: a wavy filament out of the cell.
 layout "flow" takes "container"? {label, glyph: "cell"|"bacterium"}: the chain drawn inside one cell outline; an
 entity with "outside": true stays out of it.
 layout "states": write the scene once (compartments, entities, relations), then "states" [{title, changes?

@@ -395,7 +395,8 @@ def test_a_relation_ends_on_a_relation_and_a_brace_gathers_sources():
         hi = (max(a[0], b[0]) + 4, max(a[1], b[1]) + 30)
         assert lo[0] <= end[0] <= hi[0] and lo[1] <= end[1] <= hi[1]         # between the two, on their line
         assert '<g id="make-join" class="sc-el sc-join"' in r["svg"]
-        assert abs(_centre(r["boxes"]["glc"])[0] - _centre(r["boxes"]["pyr"])[0]) < 2     # gathered: one column
+        gl, py = _centre(r["boxes"]["glc"]), _centre(r["boxes"]["pyr"])
+        assert abs(gl[0] - py[0]) < 2 or abs(gl[1] - py[1]) < 2                  # gathered: one column or one row
     flow = {"kind": "model", "layout": "flow",
             "entities": [{"id": "a", "label": "Wnt"}, {"id": "b", "label": "Notch"}, {"id": "c", "label": "Fate"},
                          {"id": "d", "label": "Dkk1"}],
@@ -570,3 +571,153 @@ def test_a_receptor_pose_carries_the_result_and_an_entity_can_be_sized():
                                                 {"id": "b", "label": "B"}],
                   "relations": [{"from": "a", "to": "b", "type": "activates"}]})
     assert not odd["problems"] and odd["spec"]["entities"][0]["pose"] == {"loop": "wide"}
+
+
+# ------------------------------------------------------------------ labels that lie on nothing; a closed cell's inside
+REGION = {"kind": "model", "layout": "closed", "routing": "curved", "legend": False,
+          "compartments": [{"type": "cell", "label": "", "envelope": "none", "color": "#CFE7DB"}],
+          "entities": [{"id": "free", "label": "Reporter", "glyph": "ligand", "outside": True, "side": "left"},
+                       {"id": "core", "label": "", "glyph": "ligand", "highlight": True},
+                       {"id": "nuc", "label": "Nucleator", "glyph": "ligand"},
+                       {"id": "fil", "label": "Filament", "glyph": "actin"},
+                       {"id": "mono", "label": "Monomer", "glyph": "ligand", "outside": True, "side": "right"},
+                       {"id": "left", "label": "Reporter", "glyph": "ligand", "outside": True, "side": "left"}],
+          "relations": [{"id": "in", "from": "free", "to": "core", "type": "recruits",
+              "label": "I  Reporter recruitment"},
+                        {"id": "b", "from": "nuc", "to": "core", "type": "binds"},
+                        {"id": "grow", "from": "core", "to": "fil", "type": "activates", "label": "II  Branching step"},
+                        {"id": "shrink", "from": "fil", "to": "mono", "type": "converts", "label": "IV  Shrinking"},
+                        {"id": "out", "from": "core", "to": "left", "type": "converts", "label": "III"},
+                        {"id": "mod", "from": "nuc", "to": "shrink", "type": "inhibits",
+                         "label": "Nucleator-dependent filament shrinking"}]}
+
+
+def _hit(a, b, by=1.5):
+    return min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"]) > by \
+        and min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"]) > by
+
+
+def test_relation_labels_lie_on_no_entity_and_on_no_other_label():
+    for st in STYLES:
+        for preset, scales in (("double", (.8, 1.0, 1.3, 1.6)), ("single", (.8, 1.0, 1.3))):
+            for sc in scales:
+                r = render(dict(REGION, size={"preset": preset, "scale": sc}), st)
+                _clean(r)
+                labs = {i: b for i, b in r["boxes"].items() if b.get("kind") == "rel-label"}
+                ents = [b for b in r["boxes"].values() if b.get("kind") == "entity"]
+                assert set(labs) == {"lbl-in", "lbl-grow", "lbl-shrink", "lbl-out", "lbl-mod"}
+                for i, a in labs.items():
+                    assert not any(_hit(a, e) for e in ents), (st, preset, sc, i)
+                    assert not any(_hit(a, b) for j, b in labs.items() if j != i), (st, preset, sc, i)
+                check = next(c for c in r["checks"] if c["id"] == "label_clear")
+                assert check["level"] == "ok"
+                cell = r["boxes"]["cell"]
+                assert cell["w"] >= r["boxes"]["fil"]["w"] and cell["x"] >= 0      # the region is never a strip
+    # the label is the relation's own text, inside its group, and a hand move is applied to it
+    r = render(REGION, "nature")
+    g = re.search(r'<g id="grow".*?</g>', r["svg"], re.S).group(0)
+    assert 'id="lbl-grow"' in g and "sc-rel-label" in g
+    # a label dragged onto an entity is reported, not passed over in silence
+    e, a = r["boxes"]["nuc"], r["boxes"]["lbl-grow"]
+    moved = render(dict(REGION, overrides={"lbl-grow": {"dx": e["x"] + e["w"] / 2 - a["x"] - a["w"] / 2,
+                                                         "dy": e["y"] + e["h"] / 2 - a["y"] - a["h"] / 2}}), "nature")
+    bad = next(c for c in moved["checks"] if c["id"] == "label_clear")
+    assert bad["level"] == "warn" and "Branching" in bad["text"]
+    # inside another figure too: the model in the detail panel of a zoom, at a larger type size
+    zoom = {"kind": "abstract", "arrangement": "zoom", "size": {"preset": "double", "scale": 1.2},
+            "panels": [{"id": "top", "items": [{"id": "o1", "glyph": "oocyte", "label": "Oocyte"}]},
+                       {"id": "detail", "model": REGION}], "zoom": {"from": "o1", "to": "detail"}}
+    plain = render(dict(zoom, size={"preset": "double"}), "nature")
+    big = render(zoom, "nature")
+    for z in (plain, big):
+        assert not z["problems"]
+        assert next(c for c in z["checks"] if c["id"] == "label_clear")["level"] == "ok"
+        assert not [c for c in z["checks"] if c["id"] == "overlap" and c["level"] != "ok"]
+    region = big["boxes"]["detail--cell"]
+    assert region["w"] > 60 and big["h_mm"] >= plain["h_mm"]              # not a narrow strip: the page grows
+
+
+CELL2 = {"kind": "model", "layout": "closed", "routing": "curved", "legend": False,
+         "compartments": [{"type": "cell", "label": "", "envelope": "double"}, {"type": "membrane", "label": ""},
+                          {"id": "host", "type": "region", "label": "Host tissue", "beside": "right"}],
+         "entities": [{"id": "sug", "label": "Sugars", "glyph": "text", "in": "host"},
+                      {"id": "amm", "label": "NH_{4}^{+}", "glyph": "text", "in": "host"},
+                      {"id": "perm", "label": "PTS", "glyph": "transporter", "in": "membrane", "side": "right"},
+                      {"id": "exp", "label": "Exporter", "glyph": "transporter", "in": "membrane", "side": "right"},
+                      {"id": "c4", "label": "IV", "glyph": "transporter", "in": "membrane", "side": "left",
+                       "pumps": {"label": "H^{+}", "direction": "out"}},
+                      {"id": "c2", "label": "II", "glyph": "box", "at": "wall"},
+                      {"id": "c1", "label": "I", "glyph": "transporter", "in": "membrane", "side": "left"},
+                      {"id": "fla", "label": "Flagellum", "glyph": "flagellum", "in": "membrane", "side": "bottom"},
+                      {"id": "glc", "label": "Glucose", "glyph": "text"},
+                       {"id": "pyr", "label": "Pyruvate", "glyph": "text"},
+                      {"id": "aco", "label": "Acetyl-CoA", "glyph": "text"},
+                       {"id": "cit", "label": "Citrate", "glyph": "text"},
+                      {"id": "og", "label": "2-OG", "glyph": "text"},
+                       {"id": "suc", "label": "Succinate", "glyph": "text"},
+                      {"id": "oaa", "label": "OAA", "glyph": "text"},
+                       {"id": "glu", "label": "Glutamate", "glyph": "text"},
+                      {"id": "gln", "label": "Glutamine", "glyph": "text"},
+                       {"id": "n2", "label": "N_{2}", "glyph": "text"},
+                      {"id": "nh4", "label": "NH_{4}^{+}", "glyph": "text"},
+                       {"id": "reg", "label": "P-II", "glyph": "text"},
+                      {"id": "qs", "label": "Quorum sensing", "glyph": "box"}],
+         "relations": [{"from": "sug", "to": "perm", "type": "converts"},
+                       {"from": "perm", "to": "glc", "type": "converts"},
+                       {"from": "glc", "to": "pyr", "type": "converts"},
+                        {"from": "pyr", "to": "aco", "type": "converts"},
+                       {"from": "aco", "to": "cit", "type": "converts"},
+                        {"from": "cit", "to": "og", "type": "converts"},
+                       {"from": "og", "to": "suc", "type": "converts"},
+                        {"from": "suc", "to": "oaa", "type": "converts"},
+                       {"from": "oaa", "to": "cit", "type": "converts"},
+                        {"from": "og", "to": "glu", "type": "converts"},
+                       {"from": "n2", "to": "nh4", "type": "converts"},
+                        {"from": "nh4", "to": "glu", "type": "converts"},
+                       {"id": "amid", "from": "glu", "to": "gln", "type": "converts", "mark": "cross"},
+                       {"from": "nh4", "to": "exp", "type": "converts"},
+                        {"from": "exp", "to": "amm", "type": "converts"},
+                       {"from": "reg", "to": "amid", "type": "inhibits"},
+                       {"id": "odd", "from": "n2", "to": "gln", "type": "converts", "mark": "star"}],
+         "cycles": [{"members": ["cit", "og", "suc", "oaa"], "label": "TCA"}]}
+
+
+def test_a_closed_cell_fills_its_inside_in_the_declared_order():
+    s, notes = normalize(CELL2)
+    rel = {r["id"]: r for r in s["relations"]}
+    assert rel["amid"]["mark"] == "cross" and "mark" not in rel["odd"] and any("mark 'star'" in n for n in notes)
+    assert next(e for e in s["entities"] if e["id"] == "c2")["wall"] is True
+    assert "flagellum" in guide("model") and '"cross"' in guide("model") and '"at": "wall"' in guide("model")
+    spec = dict(CELL2, relations=CELL2["relations"][:-1])
+    for st in STYLES:
+        for preset, scales in (("double", (.8, 1.0, 1.3, 1.6)),):
+            for sc in scales:
+                r = render(dict(spec, size={"preset": preset, "scale": sc}), st)
+                _clean(r)
+                assert next(c for c in r["checks"] if c["id"] == "label_clear")["level"] == "ok" \
+                    if any(c["id"] == "label_clear" for c in r["checks"]) else True
+                b = {i: _centre(v) for i, v in r["boxes"].items()}
+                cell = r["boxes"]["cell"]
+                inner = [v for i, v in r["boxes"].items() if v.get("kind") == "entity"
+                         and i in ("glc", "pyr", "aco", "cit", "og", "suc", "oaa", "glu", "gln", "n2", "nh4", "reg",
+                             "qs")]
+                for i, a in enumerate(inner):                # nothing inside lies on anything else inside
+                    assert not any(_hit(a, c, 0) for c in inner[i + 1:]), (st, preset, sc, a)
+                    assert cell["x"] < a["x"] and a["x"] + a["w"] < cell["x"] + cell["w"]
+                # on the wall: the box told "at": "wall" takes the wall of the proteins declared round it, between them
+                assert abs(b["c2"][0] - b["c4"][0]) < 3 and b["c4"][1] < b["c2"][1] < b["c1"][1], (st, preset, sc)
+                assert 'id="mark-amid"' in r["svg"] and "sc-glyph-flagellum" in r["svg"]
+                fla = r["boxes"]["fla"]
+                assert abs(fla["y"] + fla["h"] / 2 - (cell["y"] + cell["h"])) < 6     # its foot in the bottom wall
+        r = render(dict(spec, size={"preset": "double"}), st)
+        b = {i: _centre(v) for i, v in r["boxes"].items()}
+        cell = r["boxes"]["cell"]
+        # the first chain declared runs along the top, inward from its wall protein
+        assert abs(b["glc"][1] - b["pyr"][1]) < 2 and b["pyr"][0] < b["glc"][0] < b["perm"][0]
+        assert b["glc"][1] <= min(b[i][1] for i in ("glu", "gln", "nh4", "n2", "reg", "qs")) + 1
+        # the inside is used from side to side, not one wall only
+        xs = [b[i][0] for i in ("glc", "pyr", "aco", "cit", "og", "suc", "oaa", "glu", "gln", "n2", "nh4", "reg", "qs")]
+        assert max(xs) - min(xs) > cell["w"] * .3
+        mark = r["boxes"]["mark-amid"]
+        lo, hi = sorted((b["glu"], b["gln"]))
+        assert lo[0] - 3 <= mark["x"] + mark["w"] / 2 <= hi[0] + 3              # on the step's own line
