@@ -590,6 +590,11 @@ def normalize(raw):
     return out, notes
 
 
+class _Noted(list):
+    """A list of steps that carries the notes of its spec, so that the layout can add to them."""
+    notes = None
+
+
 class _Norm:
     @staticmethod
     def experiment(raw, out, ids, notes):
@@ -750,6 +755,11 @@ class _Norm:
             mk = str(e.get("marker") or e.get("mark") or "").lower()
             if mk in ("up", "down", "dot", "diamond", "none"):
                 ev["marker"] = mk
+            sz = _num(e.get("size", e.get("icon_size")))
+            if sz and ev["glyph"] and abs(sz - 1) > .01:      # an icon drawn larger or smaller than the others
+                if not .5 <= sz <= 3:
+                    notes.append(f"{where}.events[{i}].size: {sz:g} is outside 0.5-3, using {max(.5, min(3.0, sz)):g}")
+                ev["size"] = round(max(.5, min(3.0, sz)), 2)
             side = _Norm.EXP_SIDE.get(str(e.get("side") or e.get("position") or "").lower())
             if side in ("above", "below"):
                 ev["side"] = side
@@ -800,6 +810,11 @@ class _Norm:
             res["boxes"] = True
         if tl.get("lanes") or str(tl.get("rows") or "").lower() in ("lane", "lanes"):
             res["lanes"] = True
+        if res.get("boxes") and any(e["kind"] == "period" and e["glyph"] for e in events):
+            notes.append(f"{where}: a period's glyph is not drawn when events are boxes")
+        lt = tl.get("letter") or tl.get("panel_letter") or tl.get("panel")
+        if isinstance(lt, str) and 0 < len(lt.strip()) <= 3:
+            res["letter"] = lt.strip()           # this part's own panel letter
         for key, names in (("title", ("title", "label", "name")), ("axis_label", ("axis_label", "axis", "unit_label"))):
             v = next((tl[n_] for n_ in names if isinstance(tl.get(n_), str) and tl[n_].strip()), None)
             if v:
@@ -930,7 +945,8 @@ class _Norm:
                 st_["from"] = ok
                 if labels:
                     st_["from_labels"] = {k_: v_ for k_, v_ in labels.items() if k_ in ok}
-        out["steps"] = steps
+        out["steps"] = _Noted(steps)
+        out["steps"].notes = notes               # what the layout has to say (a chain that wrapped) lands here
         brackets = []
         for i, b in enumerate(_list(raw.get("brackets") or raw.get("braces"))):
             if not isinstance(b, dict):
@@ -2544,12 +2560,15 @@ its tick and its own colour; "side" places one), "lanes"? true (each group's row
 axis holding its marks, the group's detail written at its start), "phases"? [{t, t_end, label}] (a band of
 chevrons over the axis: the phases of a protocol)} or
 "steps" [{id?, label, glyph ("none": words alone), detail?, arrow? (a caption on the arrow into it)}] (a
-workflow, left to right; a long chain wraps into rows). Steps can converge and branch: "sources" [{label,
+workflow, left to right; up to 7 steps stay in one row at any scale, drawn tighter when they must be; a longer
+chain wraps into rows). "show_title": true writes the title as a heading at the top left, after the panel
+letter. Steps can converge and branch: "sources" [{label,
 detail?, glyph?}] are inputs whose arrows meet on the first step; a step's "branches": [[steps], [steps]] are
 arms that each go on with their own steps (the next step joins them again); or give any step "from": [ids] (or
 [{id, label}] to caption each arrow). "join": "bracket" on a step gathers its inputs with a bracket and one
 arrow ("bus": right angles; left out: arrows that fan in). "brackets"? [{steps: [ids], label, side?
-below|above|left|right}] gather steps under one label. "arrows"? "block"|"line" and "numbering"?
+below|above|left|right}] gather steps under one label (two on one side over the same steps are nested: the
+narrower one inside). "arrows"? "block"|"line" and "numbering"?
 "circle"|"badge"|"plain"|"none" (or "numbers": true|false) override the style: most styles join steps with thin
 arrows and leave them unnumbered. "readouts" [{label, glyph}].
 More for a workflow: "headings": "bar"|"plain" writes each step's label ABOVE its icon (bar: on a pale grey bar,
@@ -2560,11 +2579,16 @@ More for a timeline: an event with t and t_end is a box or bar from its start ti
 the boxes of one side sit in one row, butted where they meet, and a point event's box is centred on its tick.
 "breaks": [-14] puts an axis break (//) after the tick at that time (gaps drawn much shorter than they are get
 one anyway; "breaks": false for none). "axis_label": "Study week" names the axis at its start.
+Without boxes an event comes onto the axis from above; "side": "below" hangs it (icon, then label) under the
+times, and a period with "side": "above" is a bar over the axis. An event's icon takes "size"? 0.5-3 (a series
+of stages that grows along the axis: 1, 1.3, 1.6 ...). A period with a "glyph" is a device over its span: the
+icon, its name and a bracket on the span (above; "side": "below" for under).
 Several parts in one figure: give "steps" (or "sources") AND a "timeline" and the workflow is drawn first, its
 last step (or its arms) arriving at the start of the axis ("workflow_at": "left"|"above"; left out: by size).
 "timelines": [{"title": "Study 1", unit, events, ticks, groups? [...], lanes? ...}, {"title": "Study 2", ...}]
 stacks timelines, each with its own title, axis and group rows (top-level "groups" are repeated under each
-timeline that names none; an event's "groups" may use group ids or labels).
+timeline that names none; an event's "groups" may use group ids or labels). A timeline takes "letter": "b":
+its own panel letter at its top left, beside the figure's "letter" (a workflow as a, its timeline as b).
 A subject as a chain of parts: "subjects": {"label": "Receptor", "parts": [{"label": "Binder", "color": "teal"},
 {"label": "TM", "membrane": true}, {"label": "Signal"}]} draws the parts stacked top to bottom, each named at
 its right, with the membrane as two dashed lines at the part marked "membrane".""")

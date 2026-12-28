@@ -609,7 +609,7 @@ def callouts(doc, calls, cx, cy, gw, gh, eid, size=None, color=None, w=None, max
     return "".join(out)
 
 
-def block_arrow(doc, x0, x1, cy, h, label="", color=None, eid=None):
+def block_arrow(doc, x0, x1, cy, h, label="", color=None, eid=None, size=None):
     """A block arrow from x0 to x1 centred on cy, h tall at the head: flat grey with a thin darker edge, its caption
     inside when it fits and above it when not (how Science joins the steps of a workflow)."""
     st = doc.style
@@ -622,7 +622,7 @@ def block_arrow(doc, x0, x1, cy, h, label="", color=None, eid=None):
     out = (f'<path d="M{" L".join(f"{f(x)},{f(y)}" for x, y in pts)} Z" fill="{col}" stroke="{edge}" '
            f'stroke-width="{f(max(.3, st.stroke * .7))}" stroke-linejoin="round"/>')
     if label:
-        size = st.small_size
+        size = size or st.small_size
         if measure(label, size) <= (bx - x0) - 3 and size * 1.05 <= 2 * t:
             out += doc.text((x0 + bx) / 2 + 1, cy, label, size=size, color=S.text_on(col, st), eid=eid)
         else:
