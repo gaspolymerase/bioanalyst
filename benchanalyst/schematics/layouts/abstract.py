@@ -130,6 +130,8 @@ class _Abstract:
             rows = [r for r in spec.get("compare") or [] if r.get("label")]
             body += (K.lab * 2.3 * sum(_row_units(rows)) + K.pad + K.gap) if rows and arr == "compare" else 0
             body += 40 * K.k if arr == "timeline" else 0
+        elif arr == "grid":
+            body = self._grid_need(w)
         else:
             return None
         head = 0
@@ -396,8 +398,7 @@ class _Abstract:
         for r in range(nr):
             cells = [p["items"][r] for p in cols if r < len(p["items"]) and not p["items"][r].get("empty")]
             lab = max([self._label_h(it, cw - 2 * K.pad) for it in cells] + [0])
-            pic = any(it.get("glyph") for it in cells)
-            need.append((min(cw * .5, 44 * K.k) if pic else K.head * 2.2) + lab + K.pad)
+            need.append(self._cell_need(cells, cw) + lab + K.pad)
         hs = _share(need, (y1 - ytop))
         out = []
         line = st.fill == "none"
@@ -406,7 +407,14 @@ class _Abstract:
             col = self.pcol(p)
             self.rects[p["id"]] = (x, y0, cw, y1 - y0)
             body = ""
-            if heads[c]:
+            if heads[c] and st.card != "tint" and not line:
+                # Nature and Science: a light grey bar (or no bar) with the heading in black
+                if st.card == "outline":
+                    body += (f'<rect x="{f(x)}" y="{f(y0)}" width="{f(cw)}" height="{f(hh)}" '
+                             f'fill="{S.mix(st.rule, st.bg, .35)}"/>')
+                body += doc.text(x + cw / 2, y0 + hh / 2, "\n".join(heads[c]), size=K.head, color=st.ink,
+                                 weight="bold" if st.card == "outline" else None, eid=f"lbl-{p['id']}")
+            elif heads[c]:
                 body += (f'<rect x="{f(x)}" y="{f(y0)}" width="{f(cw)}" height="{f(hh)}" rx="{f(K.r * .6)}" '
                          f'fill="{st.bg if line else self.tint(col, .8)}" '
                          f'stroke="{st.ink if line else self.edge(col)}" '
@@ -424,13 +432,16 @@ class _Abstract:
                 out.append(f'<path d="M{f(x0)},{f(y)} L{f(x1)},{f(y)}" {doc.line_paint(rule, K.line * .6)}/>')
             if names[r]:
                 lines = wrap(self.ctx.label(f"row-{r + 1}", names[r]), rw - K.pad, K.lab, True)
-                out.append(doc.text(x0 + K.pad * .3, y + h / 2, "\n".join(lines), size=K.lab, weight="bold",
+                out.append(doc.text(x0 + K.pad * .3, y + h / 2, "\n".join(lines), size=K.lab,
+                                    weight="bold" if st.card != "plain" else None,
                                     anchor="start", eid=f"row-{r + 1}"))
             cells = [(c, p, p["items"][r]) for c, p in enumerate(cols) if r < len(p["items"])]
             live = [it for _, _, it in cells if not it.get("empty")]
             lab_h = max([self._label_h(it, cw - 2 * K.pad) for it in live] + [0])
             gh = max(8 * K.k, h - lab_h - K.pad)
             self.glyph_max = max(26 * K.k, min(.8 * min(cw, gh), 50 * K.k))
+            if any(it.get("scene") for it in live):
+                self.glyph_max = max(self.glyph_max, min(cw, gh))
             for c, p, it in cells:
                 if it.get("empty"):
                     continue
@@ -439,6 +450,29 @@ class _Abstract:
             y += h
         doc.add("table", f'<g id="grid-rules" class="sc-el sc-grid" data-kind="grid">{"".join(out)}</g>')
         self._links()
+
+    def _cell_need(self, cells, cw):
+        """The height the drawings of one grid row ask for: a scene wants its frame's shape at the column's
+        width, a pictogram a small icon, a score a line of large type."""
+        K = self.K
+        if any(it.get("scene") for it in cells):
+            return max(min((cw - K.pad) * .86, 150 * K.k) * _SCENE_RATIO[it["scene"]["frame"]]
+                       for it in cells if it.get("scene")) / .92
+        return min(cw * .5, 44 * K.k) if any(it.get("glyph") for it in cells) else K.head * 2.2
+
+    def _grid_need(self, w):
+        """The height a grid asks for (used when the page takes its height from the content)."""
+        K = self.K
+        cols = self.panels
+        names = list(self.spec.get("grid_rows") or [])
+        nr = max([len(names)] + [len(p["items"]) for p in cols])
+        cw = (w * (.8 if any(names) else 1) - K.gap * .5 * (len(cols) - 1)) / max(1, len(cols))
+        body = K.head * 1.2 + K.pad * .9 + K.gap * .5
+        for r in range(nr):
+            cells = [p["items"][r] for p in cols if r < len(p["items"]) and not p["items"][r].get("empty")]
+            lab = max([self._label_h(it, cw - 2 * K.pad) for it in cells] + [0])
+            body += self._cell_need(cells, cw) + lab + K.pad * 1.6
+        return body
 
     def _zoom(self, x0, y0, x1, y1):
         K = self.K
