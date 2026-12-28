@@ -844,6 +844,13 @@ def _round_cell(p):
     _cell_body(p, "M50,4 C76,4 96,24 96,50 C96,76 76,96 50,96 C24,96 4,76 4,50 C4,24 24,4 50,4 Z", (50, 50, 24, 24))
 
 
+@glyph("disc", "cells", "Cell (plain disc)", 34, 34, "cell", aliases=("plain cell", "flat cell", "dot cell",
+                                                                    "circle", "bead", "particle"))
+def _disc(p):
+    """A flat disc with no nucleus: a cell, a bead or a particle told apart by colour alone."""
+    p.circ(50, 50, 46)
+
+
 @glyph("neuron", "cells", "Neuron", 56, 34, "cell_3", aliases=("nerve cell", "neural cell", "neurone"))
 def _neuron(p):
     c = p.tone(-.3) if p.st.fill != "none" else p.st.ink       # processes are thin: a darker tone keeps them seen
@@ -1037,6 +1044,97 @@ def _blastocyst(p):
                      f'transform="rotate({math.degrees(a) + 90:.1f} {f(p.X(x))} {f(p.Y(y))})" {p.solid()}/>')
     for x, y in ((40, 48), (34, 64), (48, 72), (52, 56), (42, 82)):
         p.circ(x, y, 10, p.solid(_c(p, "cell_2")))
+
+
+def _zona(p, r=57, t=6):
+    """The zona pellucida: a pale ring that every pre-implantation stage is drawn inside."""
+    p.circ(60, 60, r, p.solid(S.lighter(p.color, .72)))
+    p.circ(60, 60, r - t, p.solid(p.st.bg if p.st.fill == "none" else S.lighter(p.color, .9)))
+
+
+def _blastomeres(p, places, r, color=None, nuclei=True):
+    for x, y in places:
+        p.circ(x, y, r, p.solid(color or S.lighter(p.color, .25)))
+        if nuclei:
+            p.circ(x + r * .12, y - r * .1, r * .3, p.solid(S.mix(_c(p, "nucleus"), p.st.bg, .2)))
+
+
+@glyph("zygote", "cells", "Zygote", 30, 30, "cell_3", aliases=("fertilised egg", "fertilized egg", "one-cell embryo",
+                                                                "1-cell embryo", "pronuclear stage"))
+def _zygote(p):
+    p.space(120, 120)
+    _zona(p)
+    p.circ(60, 60, 44, p.solid(S.lighter(p.color, .25)))
+    for x in (48, 72):                                   # the two pronuclei
+        p.circ(x, 60, 10, p.solid(S.mix(_c(p, "nucleus"), p.st.bg, .2)))
+    p.circ(96, 24, 6, p.solid(S.lighter(p.color, .25)))  # a polar body
+
+
+@glyph("two_cell", "cells", "Two-cell embryo", 30, 30, "cell_3", aliases=("2-cell embryo", "2-cell", "two-cell",
+                                                                           "cleavage stage"))
+def _two_cell(p):
+    p.space(120, 120)
+    _zona(p)
+    _blastomeres(p, ((38, 60), (82, 60)), 24)
+
+
+@glyph("four_cell", "cells", "Four-cell embryo", 30, 30, "cell_3", aliases=("4-cell embryo", "4-cell", "four-cell"))
+def _four_cell(p):
+    p.space(120, 120)
+    _zona(p)
+    _blastomeres(p, ((40, 42), (80, 42), (40, 80), (80, 80)), 20)
+
+
+@glyph("eight_cell", "cells", "Eight-cell embryo", 30, 30, "cell_3", aliases=("8-cell embryo", "8-cell", "eight-cell"))
+def _eight_cell(p):
+    p.space(120, 120)
+    _zona(p)
+    _blastomeres(p, ((36, 34), (64, 28), (88, 44), (30, 62), (90, 74), (40, 88), (68, 92)), 15)
+    _blastomeres(p, ((60, 60),), 16)
+
+
+@glyph("morula", "cells", "Morula", 30, 30, "cell_3", aliases=("compacted embryo", "16-cell embryo", "16-cell",
+                                                               "compaction"))
+def _morula(p):
+    """A compacted ball: outer cells in the element's colour, inner cells in a second colour."""
+    p.space(120, 120)
+    _zona(p)
+    for i in range(10):
+        a = i / 10 * 2 * math.pi + .2
+        p.circ(60 + 33 * math.cos(a), 60 + 33 * math.sin(a), 12.5, p.solid(S.lighter(p.color, .25)))
+    _blastomeres(p, ((48, 50), (72, 52), (58, 72), (62, 40)), 12.5, _c(p, "cell_2"), nuclei=False)
+
+
+def _trophectoderm(p, n, r, rx, ry):
+    for i in range(n):
+        a = i / n * 2 * math.pi
+        x, y = 60 + r * math.cos(a), 60 + r * math.sin(a)
+        p.out.append(f'<ellipse cx="{f(p.X(x))}" cy="{f(p.Y(y))}" rx="{f(p.sx(rx))}" ry="{f(p.sy(ry))}" '
+                     f'transform="rotate({math.degrees(a) + 90:.1f} {f(p.X(x))} {f(p.Y(y))})" {p.solid()}/>')
+
+
+@glyph("early_blastocyst", "cells", "Early blastocyst", 30, 30, "cell_3",
+       aliases=("cavitating embryo", "32-cell embryo", "b1 blastocyst", "b2 blastocyst"))
+def _early_blastocyst(p):
+    """A small cavity opening beside a large inner cell mass, inside a thick trophectoderm."""
+    p.space(120, 120)
+    _zona(p)
+    p.circ(60, 60, 49, p.solid(p.st.bg if p.st.fill == "none" else S.lighter(p.color, .82)))
+    _trophectoderm(p, 12, 40, 12, 8.5)
+    _blastomeres(p, ((44, 44), (62, 40), (40, 62), (58, 58), (48, 78), (66, 72), (76, 54)), 10.5, _c(p, "cell_2"),
+                 nuclei=False)
+
+
+@glyph("late_blastocyst", "cells", "Late blastocyst", 32, 32, "cell_3",
+       aliases=("expanded blastocyst", "hatching blastocyst", "b6 blastocyst", "e4.5 blastocyst"))
+def _late_blastocyst(p):
+    """Expanded: a thin trophectoderm round a large cavity; the inner cell mass at one pole, the epiblast in a
+    second colour under a one-cell layer of primitive endoderm in a third."""
+    p.space(120, 120)
+    p.circ(60, 60, 58, p.solid(p.st.bg if p.st.fill == "none" else S.lighter(p.color, .86)))
+    _trophectoderm(p, 18, 53, 9.5, 4.6)
+    _blastomeres(p, ((44, 96), (58, 100), (72, 97), (50, 106), (66, 106)), 8.5, _c(p, "cell_2"), nuclei=False)
+    _blastomeres(p, ((36, 86), (48, 84), (60, 86), (72, 85), (83, 88)), 6.8, _c(p, "accent_2"), nuclei=False)
 
 
 # ================================================================== immune cells

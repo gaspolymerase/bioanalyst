@@ -204,7 +204,7 @@ def test_arrows_between_the_kinds_inside_a_scene():
     assert any("nobody" in n for n in notes)
     svg = render(spec, "nature")["svg"]
     assert 'id="gc-link1"' in svg and 'id="gc-link2"' in svg and "stroke-dasharray" in svg
-    assert ">Presenter<" in svg and ">Dividing<" not in svg       # one of a kind is named in place; many are not
+    assert svg.count(">Presenter<") == 1 and svg.count(">Dividing<") == 1       # each kind is named in place, once
     assert ">Presenter<" not in render({**spec, "legend": True}, "nature")["svg"].split('id="legend"')[0]
 
 

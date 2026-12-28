@@ -873,6 +873,11 @@ class _Abstract:
         fh = h - (lh * 1.25 if frame == "vessel" else 0)
         fy0 = y0 + (lh * 1.25 if frame == "vessel" and lin and lin["side"] == "top" else 0)
         base = self.ctx.color(it["id"], it.get("color"), "cell")
+        # a colour given as a hex is the fill itself; a role (or none) gives a pale tint of that role
+        own = str(it.get("color") or "").startswith("#") and "color" not in self.ctx.o(it["id"])
+
+        def wash(t):
+            return base if own else S.mix(base, st.bg, t)
         ell = frame in ("circle", "cell")
         # the frame, and the room inside it
         if frame == "vessel":
@@ -893,7 +898,7 @@ class _Abstract:
                 my = y0 + h * .22
                 out.append(f'<path d="M{f(x0)},{f(my)} L{f(x0)},{f(y0 + h - r)} Q{f(x0)},{f(y0 + h)} {f(x0 + r)},'
                            f'{f(y0 + h)} L{f(x0 + w - r)},{f(y0 + h)} Q{f(x0 + w)},{f(y0 + h)} {f(x0 + w)},'
-                           f'{f(y0 + h - r)} L{f(x0 + w)},{f(my)} Z" fill="{S.mix(base, st.bg, .78)}"/>')
+                           f'{f(y0 + h - r)} L{f(x0 + w)},{f(my)} Z" fill="{wash(.78)}"/>')
             out.append(f'<path d="M{f(x0)},{f(y0)} L{f(x0)},{f(y0 + h - r)} Q{f(x0)},{f(y0 + h)} {f(x0 + r)},'
                        f'{f(y0 + h)} L{f(x0 + w - r)},{f(y0 + h)} Q{f(x0 + w)},{f(y0 + h)} {f(x0 + w)},'
                        f'{f(y0 + h - r)} L{f(x0 + w)},{f(y0)}" fill="none" stroke="{rim}" '
@@ -945,12 +950,12 @@ class _Abstract:
                           f'h{f(-room[2] / 2)} Z')
                 out.append(f'<path class="sc-zone" d="{d_}" fill="{zc}"/>')
         if frame == "tissue":
-            fill = "none" if (line or zones) else S.mix(base, st.bg, .8)
+            fill = "none" if (line or zones) else wash(.8)
             edge = st.ink if (line or st.card == "plain") else S.mix(S.darker(base, .2), st.bg, .3)
             out.append(f'<rect x="{f(x0)}" y="{f(y0)}" width="{f(w)}" height="{f(h)}" rx="{f(K.r)}" fill="{fill}" '
                        f'stroke="{edge}" stroke-width="{f(lw)}"/>')
         elif ell:
-            fill = "none" if (line or zones) else (S.mix(base, st.bg, .78) if frame == "cell" else st.bg)
+            fill = "none" if (line or zones) else (wash(.78) if frame == "cell" or own else st.bg)
             edge = st.ink if (line or st.card != "tint" or frame == "circle") else S.darker(base, .25)
             out.append(f'<ellipse cx="{f(cx)}" cy="{f(cy)}" rx="{f(rx_)}" ry="{f(ry_)}" fill="{fill}" '
                        f'stroke="{edge}" stroke-width="{f(lw * (1.6 if frame == "cell" else 1))}"/>')
@@ -1060,8 +1065,7 @@ class _Abstract:
                 continue
             area = w_ * h_ * (.72 if ell else 1)
             # arrows between the kinds, or names under them, need air: smaller cells, set well apart
-            airy = bool(sc.get("links")) or (not self.spec.get("legend") and any(
-                c["count"] == 1 and c["label"] for c in kinds))
+            airy = bool(sc.get("links")) or (not self.spec.get("legend") and any(c["label"] for c in kinds))
             s = min(math.sqrt(area * (.2 if airy else .34) / n), h_ * (.4 if airy else .55), w_ * .3,
                     32 * K.k) * self.ctx.scale(it["id"])
             pts = []
@@ -1104,8 +1108,8 @@ class _Abstract:
             col = self.ctx.color(eid, c.get("color"), gg.role)
             out.append(G.draw(doc, gg.name, px, py, gg.w * u, gg.h * u, eid=eid, cls="sc-el sc-glyph", color=col))
             places.setdefault(ci, []).append((px, py, max(gg.w, gg.h) * u / 2))
-            if c["count"] == 1 and c["label"] and not c.get("names") and not self.spec.get("legend"):
-                # no legend: a kind drawn once is named in place, under it
+            if seen[ci] == 1 and c["label"] and not c.get("names") and not self.spec.get("legend"):
+                # no legend: a kind is named in place, once, under the first of its cells
                 out.append(doc.text(px, py + gg.h * u / 2 + K.sub * .75, self.ctx.label(f"lbl-{eid}", c["label"]),
                                     size=K.sub, color=st.ink, eid=f"lbl-{eid}"))
             names = c.get("names") or []

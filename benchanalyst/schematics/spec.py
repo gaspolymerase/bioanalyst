@@ -2174,8 +2174,8 @@ e.g. 10 people), highlight? (how many of them in colour), step? (a red numbered 
 fractions of its box, label}])}], arrows? "chain"|"none",
 note?, model? (a whole "model" spec: a membrane, receptors, nucleus ... drawn inside the panel)}];
 an item may instead be a small scene: {"scene": vessel|tissue|dish|circle|cell|room|none, label, "contents": [{glyph
-(default round_cell), count, color, label (for the legend; without a legend, a kind drawn once is named in
-place), names? ["A", "B"] (a letter beside each one: people
+(default round_cell; "disc" is a flat cell with no nucleus), count, color, label (for the legend; without a
+legend each kind is named once in place), names? ["A", "B"] (a letter beside each one: people
 in a room)}] (scattered inside), "icon"? (scene "room": a place's sign on its top edge, house|train|building|
 hospital), "links"? [{from, to (labels of contents), label? "(1)", dashed?, type? "inhibits"}] (arrows between
 the kinds inside), "lining"? {glyph, count, color}
