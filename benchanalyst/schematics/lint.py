@@ -113,6 +113,13 @@ def check(doc, spec, w_mm, h_mm):
             out.append({"id": "density", "level": "warn", "text": f"{n} entities: a working model reads best with 5-15"})
         if any(r.get("hypothesis") for r in spec.get("relations", [])):
             out.append({"id": "hypothesis", "level": "ok", "text": "Hypothesised steps are dashed and keyed"})
+        off = sorted({b.get("label") or i for i, b in doc.boxes.items() if b.get("kind") == "entity"
+                      and (b["x"] < -.5 or b["x"] + b["w"] > doc.w + .5)}
+                     | {t[0] or "a label" for t in doc.texts if t[1] < -1 or t[1] + t[3] > doc.w + 1})
+        if off:
+            out.append({"id": "clipped", "level": "warn",
+                        "text": f"{len(off)} element{'s' if len(off) > 1 else ''} run off the page ("
+                                f"{', '.join(map(str, off[:3]))}): use a wider size, shorter labels or fewer entities"})
     if spec["kind"] == "concept":
         n = len(spec.get("stages", []))
         if n > 7:
