@@ -151,6 +151,39 @@ def _overlap(a, b):
     return max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
 
 
+def _equil(doc, d, col, w, dash, p0, u0, p1, u1, ortho=False):
+    """A reversible step: the path drawn twice, side by side, each ending in half an arrowhead (a harpoon), one
+    pointing each way. u0 and u1 are the directions of travel at the start and the end."""
+    st = doc.style
+    off = max(1.15, st.line * 1.7)
+    n1 = (-u1[1], u1[0])
+    if ortho and abs(u0[0] * u1[0] + u0[1] * u1[1]) < .5:     # a corner between: shift on the diagonal
+        t = (off, off)
+    elif ortho and len(d.split("L")) + len(d.split("Q")) > 3:
+        t = (off * .8, off * .8)
+    else:
+        t = (n1[0] * off, n1[1] * off)
+    ln, hw = st.arrow_size * 1.15, st.arrow_size * .6
+    out = []
+    for sgn, (e, u) in ((1, (p1, u1)), (-1, (p0, (-u0[0], -u0[1])))):
+        tx, ty = t[0] * sgn, t[1] * sgn
+        n = (-u[1], u[0])
+        side = 1 if (tx * n[0] + ty * n[1]) >= 0 else -1      # the barb on the outer side of the pair
+        ex, ey = e[0] + tx, e[1] + ty
+        bx, by = ex - u[0] * ln + n[0] * hw * side, ey - u[1] * ln + n[1] * hw * side
+        cx, cy = ex - u[0] * ln * .82, ey - u[1] * ln * .82
+        out.append(f'<path d="{d}" transform="translate({f(tx)},{f(ty)})" {doc.line_paint(col, w, dash)}/>')
+        out.append(f'<path d="M{f(ex)},{f(ey)} L{f(bx)},{f(by)} L{f(cx)},{f(cy)} Z" fill="{col}" stroke="{col}" '
+                   f'stroke-width="{f(w * .5)}" stroke-linejoin="round"/>')
+    return "".join(out)
+
+
+def _unit(a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    ln = math.hypot(dx, dy) or 1.0
+    return dx / ln, dy / ln
+
+
 def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None, ends=None, avoid=None):
     """An arrow from box a to box b ({x, y, w, h} centred), drawn in the relation's line and head. route is
     (p0, p1, d0, d1) for a cubic, or ("arc", p0, p1, depth) for a loop out to one side and back; ends replaces
@@ -166,13 +199,17 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
     if route is not None and route[0] == "poly":       # right angles with rounded corners
         pts = route[1]
         m = "" if head == "none" else f' marker-end="{doc.marker(head, col)}"'
-        out = [f'<path d="{poly_path(pts, max(2.5, st.radius))}" {doc.line_paint(col, st.line, dash)}{m}/>']
+        if head == "equil":
+            out = [_equil(doc, poly_path(pts, max(2.5, st.radius)), col, st.line, dash, pts[0],
+                          _unit(pts[0], pts[1]), pts[-1], _unit(pts[-2], pts[-1]), ortho=True)]
+        else:
+            out = [f'<path d="{poly_path(pts, max(2.5, st.radius))}" {doc.line_paint(col, st.line, dash)}{m}/>']
         (mx, my), horiz = longest_run(pts)
         if r.get("hypothesis"):
             out.append(G.draw(doc, "question", mx, my, 8, 8, color=st.color("accent")))
         lbl = label if label is not None else r.get("label")
         if lbl:
-            gap = 8 if r.get("hypothesis") else 3.5
+            gap = 8 if r.get("hypothesis") else (5.5 if head == "equil" else 3.5)
             tw, th = measure(lbl, st.small_size), st.small_size * 1.2
             if horiz:
                 spots = [((mx, my - gap - th * .15, "middle"), (mx - tw / 2, my - gap - th, mx + tw / 2, my - gap)),
@@ -212,7 +249,10 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
     mid = pt(.5)
     m = "" if head == "none" else f' marker-end="{doc.marker(head, col)}"'
     w = st.line * (1.0 if not r.get("hypothesis") else .9)
-    out = [f'<path d="{d}" {doc.line_paint(col, w, dash)}{m}/>']
+    if head == "equil":
+        out = [_equil(doc, d, col, w, dash, pt(0), _unit(pt(0), pt(.04)), pt(1), _unit(pt(.96), pt(1)))]
+    else:
+        out = [f'<path d="{d}" {doc.line_paint(col, w, dash)}{m}/>']
     if r.get("hypothesis"):
         out.append(G.draw(doc, "question", mid[0], mid[1], 8, 8, color=st.color("accent")))
     lbl = label if label is not None else r.get("label")
@@ -220,7 +260,7 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
         across = abs(p1[0] - p0[0]) >= abs(p1[1] - p0[1])
         below = arc is not None and arc > 0
         tw, th = measure(lbl, st.small_size), st.small_size * 1.2
-        gap = 8 if r.get("hypothesis") else 4
+        gap = 8 if r.get("hypothesis") else (6 if head == "equil" else 4)
 
         def place(t):
             x, y = pt(t)
@@ -523,7 +563,11 @@ def legend(doc, items, x, y, max_w):
             head = "arrow"
         dash = st.dash if (line == "dashed" or hyp) else None
         m = "" if head == "none" else f' marker-end="{doc.marker(head, col)}"'
-        out.append(f'<path d="M{f(cx)},{f(cy)} L{f(cx + 12)},{f(cy)}" {doc.line_paint(col, st.line, dash)}{m}/>')
+        if head == "equil":
+            out.append(_equil(doc, f"M{f(cx)},{f(cy)} L{f(cx + 12)},{f(cy)}", col, st.line, dash, (cx, cy), (1, 0),
+                              (cx + 12, cy), (1, 0)))
+        else:
+            out.append(f'<path d="M{f(cx)},{f(cy)} L{f(cx + 12)},{f(cy)}" {doc.line_paint(col, st.line, dash)}{m}/>')
         out.append(doc.text(cx + 16, cy, lbl, size=st.small_size, anchor="start", color=st.muted))
         cx += w
     return f'<g id="key" class="sc-el sc-key" data-kind="key">{"".join(out)}</g>', cy - y + lh
@@ -534,7 +578,8 @@ def rel_key_items(relations):
     names = {"activates": "activates", "inhibits": "inhibits", "binds": "binds", "phosphorylates": "phosphorylates",
              "translocates": "translocates", "catalyzes": "catalyses", "converts": "is converted to",
              "secretes": "secretes", "expresses": "expresses", "recruits": "recruits", "degrades": "degrades",
-             "associates": "associated", "cleaves": "cleaves", "ubiquitinates": "ubiquitinates"}
+             "associates": "associated", "cleaves": "cleaves", "ubiquitinates": "ubiquitinates",
+             "reversible": "reversible"}
     seen, items = set(), []
     for r in relations:
         if r["type"] not in seen and r["type"] in RELATIONS:

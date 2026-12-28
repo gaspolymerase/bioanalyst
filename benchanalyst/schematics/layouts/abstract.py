@@ -325,6 +325,76 @@ class _Abstract:
             y += hs[r] + gh
         self._links()
 
+    def _grid(self, x0, y0, x1, y1):
+        """A table of drawings and scores: the panels are the columns, each with its title in a tinted bar, the
+        rows are named at the left and parted by thin rules, and item i of a column sits in row i (Cell
+        PMC8525514, Nature PMC7095142)."""
+        K, st, doc = self.K, self.st, self.doc
+        cols = self.panels
+        names = list(self.spec.get("grid_rows") or [])
+        nr = max([len(names)] + [len(p["items"]) for p in cols])
+        names += [""] * (nr - len(names))
+        nc = len(cols)
+        rw = 0
+        if any(names):
+            rw = min(max(measure(w_, K.lab, True) for n_ in names for w_ in (n_.split() or [""])) + 2 * K.pad,
+                     (x1 - x0) * .26)
+            rw = max(rw, min((x1 - x0) * .2, max(measure(n_, K.lab, True) for n_ in names) + 2 * K.pad))
+        gap = K.gap * .5
+        cw = (x1 - x0 - rw - gap * (nc - 1)) / nc
+        heads = [wrap(self.ctx.label(p["id"], p["title"]), cw - K.pad, K.head, True) if p["title"] else []
+                 for p in cols]
+        hh = max(len(h_) for h_ in heads) * K.head * 1.2 + (K.pad * .9 if any(heads) else 0)
+        ytop = y0 + hh + (K.gap * .5 if hh else 0)
+        # row heights: what the tallest cell of each row wants
+        need = []
+        for r in range(nr):
+            cells = [p["items"][r] for p in cols if r < len(p["items"]) and not p["items"][r].get("empty")]
+            lab = max([self._label_h(it, cw - 2 * K.pad) for it in cells] + [0])
+            pic = any(it.get("glyph") for it in cells)
+            need.append((min(cw * .5, 44 * K.k) if pic else K.head * 2.2) + lab + K.pad)
+        hs = _share(need, (y1 - ytop))
+        out = []
+        line = st.fill == "none"
+        for c, p in enumerate(cols):
+            x = x0 + rw + c * (cw + gap)
+            col = self.pcol(p)
+            self.rects[p["id"]] = (x, y0, cw, y1 - y0)
+            body = ""
+            if heads[c]:
+                body += (f'<rect x="{f(x)}" y="{f(y0)}" width="{f(cw)}" height="{f(hh)}" rx="{f(K.r * .6)}" '
+                         f'fill="{st.bg if line else self.tint(col, .8)}" '
+                         f'stroke="{st.ink if line else self.edge(col)}" '
+                         f'stroke-width="{f(K.line * .6)}"/>'
+                         + doc.text(x + cw / 2, y0 + hh / 2, "\n".join(heads[c]), size=K.head, weight="bold",
+                                    color=st.ink if line else self.deep(col), eid=f"lbl-{p['id']}"))
+            doc.add("panels", f'<g id="{esc(p["id"])}" class="sc-el sc-panel sc-column" data-kind="panel" '
+                              f'data-label="{esc(p["title"])}">{body}</g>')
+            doc.box(p["id"], x, y0, cw, y1 - y0, kind="panel", label=p["title"])
+        y = ytop
+        rule = st.rule if not line else st.muted
+        for r in range(nr):
+            h = hs[r]
+            if r:
+                out.append(f'<path d="M{f(x0)},{f(y)} L{f(x1)},{f(y)}" {doc.line_paint(rule, K.line * .6)}/>')
+            if names[r]:
+                lines = wrap(self.ctx.label(f"row-{r + 1}", names[r]), rw - K.pad, K.lab, True)
+                out.append(doc.text(x0 + K.pad * .3, y + h / 2, "\n".join(lines), size=K.lab, weight="bold",
+                                    anchor="start", eid=f"row-{r + 1}"))
+            cells = [(c, p, p["items"][r]) for c, p in enumerate(cols) if r < len(p["items"])]
+            live = [it for _, _, it in cells if not it.get("empty")]
+            lab_h = max([self._label_h(it, cw - 2 * K.pad) for it in live] + [0])
+            gh = max(8 * K.k, h - lab_h - K.pad)
+            self.glyph_max = max(26 * K.k, min(.8 * min(cw, gh), 50 * K.k))
+            for c, p, it in cells:
+                if it.get("empty"):
+                    continue
+                x = x0 + rw + c * (cw + gap)
+                self._item(p, it, x + K.pad * .5, y + K.pad * .5, cw - K.pad, gh, lab_h)
+            y += h
+        doc.add("table", f'<g id="grid-rules" class="sc-el sc-grid" data-kind="grid">{"".join(out)}</g>')
+        self._links()
+
     def _zoom(self, x0, y0, x1, y1):
         K = self.K
         z = self.spec.get("zoom") or {}
@@ -549,7 +619,9 @@ class _Abstract:
         g = G.find(it["glyph"]) or G.GLYPHS["protein"]
         box_w, box_h = w * .86, gh * .92
         cx, cy = x + w / 2, y + gh / 2
-        if it.get("count", 1) > 1:
+        if not it.get("glyph") and (it.get("score") or it.get("mark")):
+            gw, gh_ = self._score(p, it, cx, cy, box_w, box_h)
+        elif it.get("count", 1) > 1:
             gw, gh_ = self._pictograms(p, it, g, cx, cy, box_w, box_h)
         elif it.get("plot"):
             gw, gh_ = self._plot(p, it, cx, cy, min(box_w, self.glyph_max * 1.5), min(box_h, self.glyph_max * 1.1))
@@ -569,6 +641,27 @@ class _Abstract:
             lines = wrap(it["sub"], w - 2, K.sub)
             doc.add("items", doc.text(cx, ty, "\n".join(lines), size=K.sub, baseline="top", color=self.st.muted,
                                       eid=f"sub-{it['id']}"))
+
+    def _score(self, p, it, cx, cy, bw, bh):
+        """A cell that holds a score and no drawing: "+++", "-", "42%" in bold, or an up / down / check / cross."""
+        K, st, doc = self.K, self.st, self.doc
+        cx, cy = self.ctx.at(it["id"], cx, cy)
+        if it.get("score"):
+            txt = self.ctx.label(it["id"] + "-score", it["score"])
+            size = min(K.head * 1.35, bh * .8, K.head * 1.35 * (bw / max(1.0, measure(txt, K.head * 1.35, True))))
+            col = S.resolve_color(it.get("color"), st, "accent") if it.get("color") else st.ink
+            body = doc.text(cx, cy, txt, size=size, weight="bold", color=col)
+            w, h = measure(txt, size, True), size
+        else:
+            s = min(bh * .7, bw * .5, 18 * K.k)
+            mk = it["mark"]
+            role = MARKS.get(mk, ("", "accent"))[1]
+            body = _mark_svg(doc, mk, cx, cy, s, S.resolve_color(it.get("mark_color") or it.get("color"), st, role))
+            w, h = _mark_w(mk, s), s
+        doc.add("items", f'<g id="{esc(it["id"])}" class="sc-el sc-item sc-score" data-kind="item" '
+                         f'data-label="{esc(it.get("score") or it.get("mark") or "")}">{body}</g>')
+        doc.box(it["id"], cx - w / 2, cy - h / 2, w, h, kind="item", label=it.get("score") or it.get("mark") or "")
+        return w, h
 
     def _glyph_item(self, p, it, cx, cy, gw, gh, label_below=False):
         K, doc = self.K, self.doc

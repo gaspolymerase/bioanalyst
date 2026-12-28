@@ -75,6 +75,7 @@ RELATIONS = {
     "recruits": ("solid", "arrow", "A brings B to it"),
     "degrades": ("solid", "tbar", "A degrades B"),
     "associates": ("solid", "none", "A and B are associated (no direction)"),
+    "reversible": ("solid", "equil", "A and B interconvert (two half arrows, one each way)"),
 }
 REL_ALIASES = {
     "activate": "activates", "activation": "activates", "stimulates": "activates", "induces": "activates",
@@ -350,6 +351,9 @@ class _Norm:
                   "glyph": _glyph(e.get("glyph") or e.get("icon"), notes, f"events[{i}]", "") if (e.get("glyph") or e.get("icon")) else "",
                   "groups": [g for g in _list(e.get("groups")) if g in gids], "detail": str(e.get("detail") or ""),
                   "color": e.get("color")}
+            mk = str(e.get("marker") or e.get("mark") or "").lower()
+            if mk in ("up", "down", "dot", "diamond", "none"):
+                ev["marker"] = mk
             if ev["kind"] == "period":
                 ev["t_end"] = t1
             events.append(ev)
@@ -649,6 +653,16 @@ class _Norm:
         arr = str(raw.get("arrangement") or raw.get("layout") or "").lower().strip()
         arr = ARRANGEMENTS.get(arr, arr)
         panels = _list(raw.get("panels") or raw.get("stages") or raw.get("columns") or raw.get("rows"))
+        # a grid: the panels are its columns, "rows" names its rows, and item i of a column sits in row i
+        grid_rows = None
+        rows_ = raw.get("grid_rows") or raw.get("rows")
+        if arr in ("grid", "table", "matrix") and (raw.get("panels") or raw.get("columns")) and rows_:
+            panels = _list(raw.get("columns") or raw.get("panels"))
+            grid_rows = [str((r.get("label") or r.get("title") or "") if isinstance(r, dict) else (r or ""))
+                         for r in _list(rows_)][:8]
+            arr = "grid"
+        elif arr in ("grid", "table", "matrix"):
+            arr = "flow"
         alias = {}
         out["panels"] = []
         for i, p in enumerate(panels):
@@ -670,7 +684,12 @@ class _Norm:
                 raw_items = [{"glyph": p.get("glyph") or p.get("icon"), "label": p.get("caption") or ""}]
             for j, it in enumerate(raw_items[:8]):
                 it = _abstract_item(it)
-                if not it:
+                if not it or (isinstance(it, dict) and it.get("empty")):
+                    if grid_rows is not None:      # an empty cell keeps its place
+                        items.append({"id": ids.take((it or {}).get("id") or f"{pid}-cell{j + 1}",
+                                                     f"{pid}-cell{j + 1}"), "glyph": "",
+                                      "empty": True, "label": "", "sub": "", "count": 1, "highlight": 0,
+                                      "mark": None, "color": None})
                     continue
                 lbl = str(it.get("label") or it.get("name") or it.get("title") or "")
                 iid = ids.take(it.get("id") or lbl or it.get("glyph") or f"{pid}-item{j + 1}", f"{pid}-item{j + 1}")
@@ -689,6 +708,13 @@ class _Norm:
                     "highlight_style": it.get("highlight_style"), "highlight_color": it.get("highlight_color"),
                     "mark": mark, "mark_color": it.get("mark_color"), "step": it.get("step"),
                     "color": it.get("color"), "bold": bool(it.get("bold")), "legend": it.get("legend")})
+                score = it.get("text") if it.get("text") is not None else it.get("score", it.get("value"))
+                if not (it.get("glyph") or it.get("icon") or it.get("type")) and (score is not None or
+                                                                                (mark and not lbl)):
+                    # no drawing, only a score ("+++", "-", "42%") or a mark: set large in the item's place
+                    sc_ = str(score).strip() if score is not None else ""
+                    mk_ = MARK_ALIASES.get(sc_.lower()) or (sc_.lower() if sc_.lower() in MARK_NAMES else None)
+                    items[-1].update({"glyph": "", "score": "" if mk_ else sc_, "mark": mk_ or mark})
                 plot = PLOTS.get(str(it.get("plot") or "").lower().strip())
                 vals = it.get("values") or it.get("data")
                 if plot and isinstance(vals, list) and vals:
@@ -735,6 +761,8 @@ class _Norm:
                           else None,
                           "hypothesis": bool(l_.get("hypothesis") or l_.get("proposed") or l_.get("dashed"))})
         out["links"] = links
+        if grid_rows is not None:
+            out["grid_rows"] = grid_rows
         rows = []
         for r in _list(raw.get("compare") or raw.get("outcomes") or raw.get("table")):
             if isinstance(r, dict) and (r.get("label") or r.get("measure")):
@@ -959,7 +987,8 @@ def _arg_role(r):
 ARRANGEMENTS = {"bands": "bands", "rows": "bands", "stacked": "bands", "stack": "bands", "conditions": "bands",
                 "compare": "compare", "comparison": "compare", "side by side": "compare", "side-by-side": "compare",
                 "versus": "compare", "vs": "compare", "columns": "compare",
-                "flow": "flow", "workflow": "flow", "steps": "flow", "chain": "flow", "grid": "flow",
+                "flow": "flow", "workflow": "flow", "steps": "flow", "chain": "flow",
+                "grid": "grid", "table": "grid", "matrix": "grid",
                 "zoom": "zoom", "inset": "zoom", "callout": "zoom", "magnify": "zoom", "zoom in": "zoom",
                 "timeline": "timeline", "time": "timeline", "progression": "timeline", "course": "timeline",
                 "hub": "hub", "radial": "hub", "spokes": "hub", "centre": "hub", "center": "hub"}
@@ -984,6 +1013,7 @@ def _chain_term(t):
     return {"text": text, "mark": mark}
 
 
+MARK_NAMES = ("up", "down", "up2", "down2", "x", "check", "block", "?")
 MARK_ALIASES = {"increase": "up", "increased": "up", "higher": "up", "more": "up", "\u2191": "up",
                 "decrease": "down", "decreased": "down", "lower": "down", "less": "down", "\u2193": "down",
                 "none": "x", "absent": "x", "lost": "x", "no": "x", "cross": "x", "\u2717": "x",
@@ -1266,7 +1296,9 @@ Common fields: "kind", "title", "style" (one of: """ + ", ".join(S.STYLES) + """
     if "experiment" in kinds:
         parts.append("""
 kind "experiment": "subjects" {glyph, label, n}; "groups" [{id, label, detail?}]; either "timeline"
-{"unit": "day"|"week"|"hour"|"min", "events": [{t, t_end? (a period), label, glyph?, groups? [group ids]}]} or
+{"unit": "day"|"week"|"hour"|"min", "events": [{t, t_end? (a period), label, glyph?, groups? [group ids: the
+event is drawn in those groups' rows, e.g. a dose with its amount as the label], marker? up|down|dot|diamond,
+color?}]} or
 "steps" [{label, glyph, detail?}] (an in-vitro workflow, left to right); "readouts" [{label, glyph}].""")
     if "sequence" in kinds:
         parts.append("""
@@ -1307,7 +1339,9 @@ e.g. 10 people), highlight? (how many of them in colour), step? (a red numbered 
 note?, model? (a whole "model" spec: a membrane, receptors, nucleus ... drawn inside the panel)}];
 "arrangement": bands (conditions stacked, each a chain left to right) | compare (two conditions side by side) |
 flow (panels in order with block arrows) | zoom (a context on top, its enlarged detail below) | timeline |
-hub (one subject, what was measured around it); left out, it is chosen from the content.
+hub (one subject, what was measured around it) | grid (a table: the panels are its columns, "rows": [row names],
+item i of a column sits in row i; an item may be null (empty) or {"text": "+++"} / {"mark": "up"}, a score with
+no drawing); left out, it is chosen from the content.
 "links"? [{from, to, label?, blocked?, hypothesis?}] between two items (thin arrows) or two panels (block arrows);
 "compare"? [{label (the measure), values: [left, right]}] with up|down|x|check or text such as "+++";
 "zoom"? {from: item id, to: panel id}; "timeline"? {start, end, label}; "legend"? true or [{glyph, label}];

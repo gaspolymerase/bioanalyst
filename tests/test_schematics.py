@@ -757,3 +757,67 @@ def test_the_conjecture_style_is_the_measured_one():
     svg = render(T.get("arg-compare")["spec"])["svg"]
     assert len(re.findall(r'font-weight="bold"', svg)) == 3       # nothing bold but the three panel letters
     assert "Gradient" not in svg and "filter=" not in svg
+
+
+def test_the_three_journal_styles_differ_where_the_journals_do():
+    cell, nature, science = S.get("cell"), S.get("nature"), S.get("science")
+    assert cell.ground and not nature.ground and not science.ground        # only Cell's abstracts sit on a tint
+    assert (cell.panel_case, nature.panel_case, science.panel_case) == ("upper", "lower", "upper")
+    assert science.flow_arrow == "block" and nature.flow_arrow == "line"
+    assert nature.outline == "ink" and abs(nature.stroke - nature.line) < .1  # one hairline for outline and arrow
+    assert (cell.step_number, science.step_number) == ("badge", "circle")
+    ga = render(T.get("ga-compare")["spec"], "cell")["svg"]
+    assert 'id="ground"' in ga and 'id="ground"' not in render(T.get("ga-compare")["spec"], "nature")["svg"]
+    wf = {"kind": "experiment", "steps": [{"label": "Infect", "glyph": "dish", "arrow": "1 hour"},
+                                          {"label": "Treat", "glyph": "well_plate", "arrow": "4 days"},
+                                          {"label": "Read", "glyph": "microscope"}]}
+    assert "sc-block-arrow" in render(wf, "science")["svg"] and "sc-block-arrow" not in render(wf, "nature")["svg"]
+
+
+def test_a_reversible_step_is_two_half_arrows():
+    spec = {"kind": "model", "layout": "flow", "entities": [{"id": "a", "label": "Closed", "glyph": "protein"},
+                                                            {"id": "b", "label": "Open", "glyph": "protein"}],
+            "relations": [{"from": "a", "to": "b", "type": "reversible"}]}
+    for routing in ("orthogonal", "curved"):
+        spec["routing"] = routing
+        r = render(spec, "nature")
+        rel = re.search(r'<g id="rel-a-b".*?</g>', r["svg"], re.S).group(0)
+        assert rel.count("<path") == 4 and "marker-end" not in rel   # two lines and two half heads, no full head
+        assert not r["problems"]
+    assert "reversible" in P.guide()
+
+
+def test_events_in_group_rows_carry_marks_and_doses():
+    spec = {"kind": "experiment", "subjects": {"glyph": "mouse", "label": "Mice"},
+            "groups": [{"id": "a", "label": "Drug", "detail": "n = 5"}, {"id": "b", "label": "Vehicle"}],
+            "timeline": {"unit": "week", "events": [
+                {"t": 0, "label": "Infection"},
+                {"t": 1, "label": "25", "groups": ["a"], "marker": "up"},
+                {"t": 1, "label": "", "groups": ["a"], "marker": "down", "color": "grey"},
+                {"t": 2, "label": "50", "groups": ["a", "b"], "marker": "diamond"}]}}
+    s, notes = P.normalize(spec)
+    assert [e.get("marker") for e in s["timeline"]["events"]] == [None, "up", "down", "diamond"]
+    r = render(spec, "science")
+    assert not r["problems"]
+    marks = re.findall(r'<g id="[^"]+-a" class="sc-el sc-event"[^>]*>(.*?)</g>', r["svg"], re.S)
+    assert len(marks) == 3
+    xs = [float(re.search(r'd="M([\d.]+),', m).group(1)) for m in marks[:2]]
+    assert abs(xs[0] - xs[1]) > 4                                   # two events on one tick stand side by side
+
+
+def test_a_grid_abstract_is_a_table_of_drawings_and_scores():
+    spec = {"kind": "abstract", "arrangement": "grid", "rows": ["Animal", "Virus in lung", "Transmission"],
+            "columns": [{"title": "Mouse", "items": [{"glyph": "mouse"}, {"text": "+"}, {"mark": "x"}]},
+                        {"title": "Hamster", "items": [{"glyph": "rat"}, {"text": "+++"}, None]}]}
+    s, notes = P.normalize(spec)
+    assert s["arrangement"] == "grid" and s["grid_rows"] == ["Animal", "Virus in lung", "Transmission"]
+    assert [bool(it.get("empty")) for it in s["panels"][1]["items"]] == [False, False, True]
+    assert s["panels"][0]["items"][2]["mark"] == "x" and s["panels"][0]["items"][1]["score"] == "+"
+    s2, _ = P.normalize(s)
+    assert s2["grid_rows"] == s["grid_rows"] and s2["panels"] == s["panels"]
+    for style in ("cell", "nature", "line"):
+        r = render(spec, style)
+        assert not r["problems"] and r["svg"].count("sc-score") == 3 and 'id="grid-rules"' in r["svg"]
+        assert ">+++<" in r["svg"] and ">Virus in lung<" in r["svg"]
+    assert P.normalize({"kind": "abstract", "arrangement": "grid", "panels": [{"title": "A"}, {"title": "B"}]})[0][
+        "arrangement"] == "flow"                                    # no rows named: panels in order, as before

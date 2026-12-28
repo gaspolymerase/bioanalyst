@@ -424,24 +424,31 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib):
     rows = {}
     gev = [e for e in events if e.get("groups")]
     if groups and gev:
-        rh = max(fs * 2.3, 15)
+        detail = any(g.get("detail") for g in groups)
+        rh = max(fs * 2.3, 15) + (st.small_size * 1.1 if detail else 0)
         y += 2
         for gi, g in enumerate(groups):
             mine = [e for e in gev if g["id"] in e["groups"]]
             lane_g, n = _lanes([e for e in mine if e["kind"] == "period"])
             n = max(1, n)
-            rows[g["id"]] = y + rh / 2
+            rows[g["id"]] = y + rh / 2 - (st.small_size * .55 if detail else 0)
             col = g["_color"]
+            pts = [e for e in mine if e["kind"] != "period"]
+            dx = {}                                # events that fall on one tick in one row stand side by side
+            for e in pts:
+                same = [q for q in pts if abs(sc(q["t"]) - sc(e["t"])) < 1]
+                if len(same) > 1:
+                    dx[e["id"]] = (same.index(e) - (len(same) - 1) / 2) * 7.5 * k
             for e in mine:
                 lbl = ctx.label(e["id"], e["label"])
                 gy = rows[g["id"]] + lane_g.get(e["id"], 0) * fs * 1.75
                 if e["kind"] == "period":
                     body, _ = _period_bar(ctx, e, sc(e["t"]), sc(e["t_end"]), gy, col, lbl, k, x_end)
                 else:
-                    tx = sc(e["t"])
-                    body = (f'<path d="M{f(tx - 3 * k)},{f(gy - 3.5 * k)} L{f(tx + 3 * k)},{f(gy - 3.5 * k)} '
-                            f'L{f(tx)},{f(gy + 1.5 * k)} Z" fill="{S.darker(col, .1)}"/>'
-                            + doc.text(tx + 4.5 * k, gy - k, lbl, size=st.small_size, anchor="start", color=st.ink))
+                    tx = sc(e["t"]) + dx.get(e["id"], 0)
+                    mcol = S.resolve_color(e["color"], st, "accent") if e.get("color") else S.darker(col, .1)
+                    body = _row_marker(ctx, e.get("marker") or "down", tx, gy, k, mcol, lbl,
+                                       crowded=e["id"] in dx)
                 doc.add("events", f'<g id="{esc(e["id"])}-{esc(g["id"])}" class="sc-el sc-event" data-kind="event" '
                                   f'data-label="{esc(lbl)}" data-group="{esc(g["id"])}">{body}</g>')
             y += rh + (n - 1) * fs * 1.75
@@ -462,6 +469,36 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib):
             y += rh
     return {"mid": y_axis, "top": top, "bottom": y, "rows": rows, "entry": (x0, y_axis), "axis": True,
             "row_end": x_end, "sample_rows": sample_rows, "read_mid": y_axis}
+
+
+def _row_marker(ctx, kind, tx, gy, k, col, lbl, crowded=False):
+    """One event in a group's row: a small filled mark on the row with its label. A short label (a dose, "x2")
+    sits over the mark; a longer one beside it."""
+    doc, st = ctx.doc, ctx.st
+    r = 3.1 * k
+    edge = f'stroke="{S.darker(col, .3)}" stroke-width="{f(max(.3, st.stroke * .6))}" stroke-linejoin="round"'
+    if kind == "up":
+        mark = (f'<path d="M{f(tx - r)},{f(gy + r * .8)} L{f(tx + r)},{f(gy + r * .8)} L{f(tx)},{f(gy - r)} Z" '
+                f'fill="{col}" {edge}/>')
+    elif kind == "dot":
+        mark = f'<circle cx="{f(tx)}" cy="{f(gy)}" r="{f(r * .8)}" fill="{col}" {edge}/>'
+    elif kind == "diamond":
+        mark = (f'<path d="M{f(tx - r)},{f(gy)} L{f(tx)},{f(gy - r)} L{f(tx + r)},{f(gy)} L{f(tx)},{f(gy + r)} Z" '
+                f'fill="{col}" {edge}/>')
+    elif kind == "none":
+        mark = ""
+    else:
+        mark = (f'<path d="M{f(tx - r)},{f(gy - r * .8)} L{f(tx + r)},{f(gy - r * .8)} L{f(tx)},{f(gy + r)} Z" '
+                f'fill="{col}" {edge}/>')
+    if not lbl:
+        return mark
+    short = len(lbl) <= 4
+    if kind == "none":
+        return mark + doc.text(tx, gy, lbl, size=st.small_size, color=st.ink)
+    if short or crowded:
+        return mark + doc.text(tx, gy - r - st.small_size * .55, lbl if short else lbl[:6], size=st.small_size * .92,
+                               color=st.ink)
+    return mark + doc.text(tx + r + 1.5 * k, gy, lbl, size=st.small_size, anchor="start", color=st.ink)
 
 
 # ------------------------------------------------------------------ steps (a workflow)
@@ -531,7 +568,8 @@ def _steps(ctx, steps, x0, x1, top, k, ib):
                 a, b = px + pw / 2 + 5, cx - gw / 2 - 5
                 if b - a > blen:                        # every block arrow the same length, centred in its gap
                     a, b = (a + b) / 2 - blen / 2, (a + b) / 2 + blen / 2
-                doc.add("connectors", f'<g id="{esc(s["id"])}-arrow" class="sc-el sc-flow" data-kind="flow">'
+                doc.add("connectors", f'<g id="{esc(s["id"])}-arrow" class="sc-el sc-flow sc-block-arrow" '
+                                      f'data-kind="flow">'
                                       + block_arrow(doc, a, b, cy, bh, arrows[i], eid=f"lbl-{s['id']}-arrow") + '</g>')
                 prev = (cx, cy, gw, i // per_row)
                 continue
