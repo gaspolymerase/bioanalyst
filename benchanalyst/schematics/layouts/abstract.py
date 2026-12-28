@@ -200,7 +200,8 @@ class _Abstract:
     # ------------------------------------------------------------------ the page
     def draw(self):
         K, spec = self.K, self.spec
-        for key in ("callout", "panels", "timeline", "table", "links", "items", "headline", "takeaway", "legend"):
+        for key in ("callout", "panels", "timeline", "table", "links", "items", "marks", "headline", "takeaway",
+                    "legend"):
             self.doc.layer(key)
         x0, x1 = K.m, self.W - K.m
         y0, y1 = K.m, self.H - K.m
@@ -793,16 +794,18 @@ class _Abstract:
         self.items[it["id"]] = {"cx": cx, "cy": cy, "w": gw, "h": gh_, "panel": p["id"]}
         ty = y + gh + 1.5 * K.k
         doc = self.doc
+        # where zoom lines fan out under a row of labels, the labels keep clear of them
+        halo = self.st.bg if (self.spec.get("arrangement") == "zoom" and self.st.card != "tint") else None
         if it["label"]:
             lab = self.ctx.label(it["id"], it["label"])
             lines = wrap(lab, w - 2, K.lab)
             doc.add("items", doc.text(cx, ty, "\n".join(lines), size=K.lab, baseline="top", eid=f"lbl-{it['id']}",
-                                      weight="bold" if it.get("bold") else None))
+                                      weight="bold" if it.get("bold") else None, halo=halo))
             ty += len(lines) * K.lab * 1.2 + 2 * K.k
         if it["sub"]:
             lines = wrap(it["sub"], w - 2, K.sub)
             doc.add("items", doc.text(cx, ty, "\n".join(lines), size=K.sub, baseline="top", color=self.st.muted,
-                                      eid=f"sub-{it['id']}"))
+                                      eid=f"sub-{it['id']}", halo=halo))
 
     def _score(self, p, it, cx, cy, bw, bh):
         """A cell that holds a score and no drawing: "+++", "-", "42%" in bold, or an up / down / check / cross."""
@@ -1345,6 +1348,20 @@ class _Abstract:
         tx0, tx1 = x + K.r * 1.5, x + w - K.r * 1.5
         fill = self.tint(col, .93)
         edge = S.mix(col, st.bg, .45) if st.fill != "none" else st.ink
+        if st.card != "tint":
+            # Nature and Science: a small square on the part, two black hairlines to the corners of a thin frame
+            sq = min(src["w"], src["h"]) * .3
+            sx0, sx1, sy = src["cx"] - sq / 2, src["cx"] + sq / 2, src["cy"] + sq / 2
+            body = (f'<path d="M{f(sx0)},{f(sy)} L{f(x)},{f(y)} M{f(sx1)},{f(sy)} L{f(x + w)},{f(y)}" '
+                    f'{doc.line_paint(st.ink, K.line * .7)}/>'
+                    f'<rect x="{f(x)}" y="{f(y)}" width="{f(w)}" height="{f(h)}" fill="none" stroke="{st.ink}" '
+                    f'stroke-width="{f(K.line * .8)}"/>')
+            doc.add("callout", f'<g id="zoom" class="sc-el sc-callout" data-kind="callout">{body}</g>')
+            # the square sits over the drawing it marks
+            doc.add("marks", f'<rect id="zoom-from" class="sc-el sc-callout" data-kind="callout" x="{f(sx0)}" '
+                             f'y="{f(src["cy"] - sq / 2)}" width="{f(sq)}" height="{f(sq)}" fill="none" '
+                             f'stroke="{st.ink}" stroke-width="{f(K.line * .8)}"/>')
+            return
         body = (f'<path d="M{f(sx0)},{f(sy)} L{f(tx0)},{f(y)} L{f(tx1)},{f(y)} L{f(sx1)},{f(sy)} Z" fill="{fill}" '
                 f'stroke="none"/>'
                 f'<path d="M{f(sx0)},{f(sy)} L{f(tx0)},{f(y)} M{f(sx1)},{f(sy)} L{f(tx1)},{f(y)}" '
@@ -1516,7 +1533,18 @@ class _Abstract:
         if not lg:
             return []
         if isinstance(lg, list):
-            return [(e["glyph"], e["label"], e.get("color")) for e in lg if e.get("label")]
+            # an entry with no colour of its own takes the colour of the thing in the figure it names
+            named = {}
+            for p in ([self.strip] if self.strip else []) + self.panels:
+                for it in p["items"]:
+                    named.setdefault(it["label"].lower(), it.get("color"))
+                    for c in (it.get("scene") or {}).get("contents", []):
+                        named.setdefault(c["label"].lower(), c.get("color"))
+                for e in (p.get("model") or {}).get("entities") or []:
+                    if isinstance(e, dict):
+                        named.setdefault(str(e.get("label") or e.get("name") or "").lower(), e.get("color"))
+            return [(e["glyph"], e["label"], e.get("color") or named.get(e["label"].lower()))
+                    for e in lg if e.get("label")]
         seen, out = set(), []
 
         def take(glyph, label, color):
