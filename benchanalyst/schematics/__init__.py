@@ -6,6 +6,5 @@ declarative spec (spec.py) by deterministic layouts, in any style (styles.py), f
 """
 
 
-def render(spec, style=None, **kw):
-    from .render import render as _render
-    return _render(spec, style, **kw)
+# `render` here is the function, whichever of the package or its module of the same name is imported first
+from .render import render  # noqa: E402,F401

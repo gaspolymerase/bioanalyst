@@ -765,15 +765,16 @@ def test_the_three_journal_styles_differ_where_the_journals_do():
     cell, nature, science = S.get("cell"), S.get("nature"), S.get("science")
     assert cell.ground and not nature.ground and not science.ground        # only Cell's abstracts sit on a tint
     assert (cell.panel_case, nature.panel_case, science.panel_case) == ("upper", "lower", "upper")
-    assert science.flow_arrow == "block" and nature.flow_arrow == "line"
+    assert science.flow_arrow == "line" and nature.flow_arrow == "line"    # block arrows on request, in any style
     assert nature.outline == "ink" and abs(nature.stroke - nature.line) < .1  # one hairline for outline and arrow
-    assert (cell.step_number, science.step_number) == ("badge", "circle")
+    assert (cell.step_number, science.step_number, nature.step_number) == ("badge", "none", "none")
     ga = render(T.get("ga-compare")["spec"], "cell")["svg"]
     assert 'id="ground"' in ga and 'id="ground"' not in render(T.get("ga-compare")["spec"], "nature")["svg"]
     wf = {"kind": "experiment", "steps": [{"label": "Infect", "glyph": "dish", "arrow": "1 hour"},
                                           {"label": "Treat", "glyph": "well_plate", "arrow": "4 days"},
                                           {"label": "Read", "glyph": "microscope"}]}
-    assert "sc-block-arrow" in render(wf, "science")["svg"] and "sc-block-arrow" not in render(wf, "nature")["svg"]
+    assert "sc-block-arrow" not in render(wf, "science")["svg"] and "sc-block-arrow" not in render(wf, "nature")["svg"]
+    assert "sc-block-arrow" in render({**wf, "arrows": "block"}, "science")["svg"]
 
 
 def test_a_reversible_step_is_two_half_arrows():

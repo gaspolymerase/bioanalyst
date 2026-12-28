@@ -119,6 +119,15 @@ def check(doc, spec, w_mm, h_mm):
             out.append({"id": "density", "level": "warn",
                         "text": f"More than 24 sites on {', '.join(busy[:2])}: their labels need three lines or more; "
                                 "group sites or split the map"})
+    if spec["kind"] == "experiment":
+        off = [t for t in doc.texts if t[3] > 0 and (t[1] < -.5 or t[1] + t[3] > doc.w + .5)]
+        if off:
+            out.append({"id": "page_edge", "level": "warn",
+                        "text": f"{len(off)} label{'s' if len(off) > 1 else ''} run past the page edge: shorten "
+                                f"them, use a wider size or fewer steps in a row"})
+        if len(spec.get("steps", [])) > 10:
+            out.append({"id": "density", "level": "warn",
+                        "text": f"{len(spec['steps'])} steps: a workflow reads best with 3-8"})
     if spec["kind"] == "concept":
         n = len(spec.get("stages", []))
         if n > 7:
