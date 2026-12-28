@@ -90,15 +90,15 @@ class Style:
 _OKABE = {"orange": "#E69F00", "sky": "#56B4E9", "green": "#009E73", "yellow": "#F0E442", "blue": "#0072B2",
           "vermillion": "#D55E00", "purple": "#CC79A7"}
 
-_JOURNAL = {
-    "protein": "#4C8BC5", "receptor": "#2F6EA8", "ligand": "#E0A030", "kinase": "#6A5BAE", "enzyme": "#3E9C8C",
-    "tf": "#C4573A", "antibody": "#7A7A7A", "gene": "#3D3D3D", "dna": "#4C8BC5", "rna": "#C4573A",
-    "small_molecule": "#E0A030", "drug": "#C4573A", "lipid": "#E7C98F", "cell": "#9CC3E4", "cell_2": "#F2B880",
-    "cell_3": "#A8D5A2", "nucleus": "#C9B6E4", "organelle": "#B9D7B0", "mitochondrion": "#E99B83",
-    "membrane": "#E7C98F", "pathogen": "#7FB069", "organism": "#BDBDBD", "tissue": "#F3C6C1",
-    "equipment": "#A9B4BF", "liquid": "#9CC3E4", "accent": "#C4573A", "accent_2": "#2F6EA8", "activate": "#1A1A1A",
-    "inhibit": "#C4573A", "neutral": "#9A9A9A", "highlight": "#F0C419",
-    "subject": "#C4573A", "reference": "#2F6EA8", "control": "#C9CDD2", "third": "#E0A030"}
+_NATURE = {   # Nature: a few saturated hues on small things, pale tints on large ones, light grey for context
+    "protein": "#27AAE1", "receptor": "#1C75BC", "ligand": "#F7931E", "kinase": "#8E5BA8", "enzyme": "#00A99D",
+    "tf": "#BE1E2D", "antibody": "#8A8A8A", "gene": "#3A3A3A", "dna": "#1C75BC", "rna": "#EC008C",
+    "small_molecule": "#F7931E", "drug": "#BE1E2D", "lipid": "#E8D5B0", "cell": "#E1F3FF", "cell_2": "#FFE7C9",
+    "cell_3": "#DDEFD3", "nucleus": "#CFD5ED", "organelle": "#CFE7DB", "mitochondrion": "#F9C9A0",
+    "membrane": "#D9D9D9", "pathogen": "#8DC63F", "organism": "#B1B1B1", "tissue": "#F3CFCF",
+    "equipment": "#E7E7E7", "liquid": "#BFE3F5", "accent": "#BE1E2D", "accent_2": "#1C75BC", "activate": "#111111",
+    "inhibit": "#BE1E2D", "neutral": "#B1B1B1", "highlight": "#FFDB0F",
+    "subject": "#BE1E2D", "reference": "#1C75BC", "control": "#D5D5D5", "third": "#F7931E"}
 
 _CONJECTURE = {   # measured on the Claude Conjectures figures: orange, blue, warm greys, yellow, and their pale tints
     "protein": "#557795", "receptor": "#37556E", "ligand": "#E08057", "kinase": "#3F4A9A", "enzyme": "#5F8A3A",
@@ -115,7 +115,7 @@ _CELL = {   # Cell, the main journal: 50 papers' graphical abstracts and model f
     "protein": "#537ABC", "receptor": "#393987", "ligand": "#CE8D37", "kinase": "#7B32AA", "enzyme": "#397B6F",
     "tf": "#9E3432", "antibody": "#5E6E8F", "gene": "#2B2B2B", "dna": "#A5825A", "rna": "#579549",
     "small_molecule": "#E0B565", "drug": "#C461D7", "lipid": "#F1E7C8", "cell": "#C3D1EF", "cell_2": "#E0BCB7",
-    "cell_3": "#CFDDB5", "nucleus": "#9B93C2", "organelle": "#E3D6A8", "mitochondrion": "#D1A56D",
+    "cell_3": "#CFDDB5", "nucleus": "#BDB6DC", "organelle": "#E3D6A8", "mitochondrion": "#D1A56D",
     "membrane": "#BEBEBE", "pathogen": "#BB5B58", "organism": "#A3A3A3", "tissue": "#E0BCB7",
     "equipment": "#B8BEC8", "liquid": "#C3D1EF", "accent": "#9E3432", "accent_2": "#393987", "activate": "#1A1A1A",
     "inhibit": "#9E3432", "neutral": "#A3A3A3", "highlight": "#E8C24F",
@@ -156,9 +156,11 @@ STYLES = {
         fill="flat", outline="ink", arrow_head="filled", arrow_size=3.6, curve=0.3, dash="2 1.5",
         compartment_fill=0.0, palette=_CONJECTURE),
     "nature": Style(
-        "nature", "Journal (clean)", "Flat colour, thin outlines, Helvetica 7 pt: a two-column paper's schematic",
-        font_size=7, title_size=8, stroke=0.5, line=0.6, radius=2.5, fill="flat", outline="darker",
-        arrow_head="filled", arrow_size=3.6, curve=0.3, compartment_fill=0.07, palette=_JOURNAL),
+        "nature", "Nature", "Flat colour, one black hairline for outlines and arrows, plain 7 pt labels, colour "
+        "rationed to a few hues: a panel in a two-column paper",
+        ink="#111111", muted="#6B6B6B", rule="#D5D5D5", font_size=7, title_size=8, small_size=6, stroke=0.45,
+        line=0.5, radius=2, fill="flat", outline="ink", arrow_head="filled", arrow_size=3.2, curve=0.3,
+        compartment_fill=0.5, palette=_NATURE),
     "cell": Style(
         "cell", "Cell", "Soft shading on a pale tinted page, bold headings, numbered badges: Cell's graphical "
         "abstracts and models",

@@ -599,7 +599,7 @@ def _flow(ctx, W):
         cl = ctx.label(c_id, c.get("label") or "")
         doc.add("compartments", f'<g id="{esc(c_id)}" class="sc-el sc-compartment" data-kind="compartment">'
                 f'<rect x="{f(x_0)}" y="{f(y_0)}" width="{f(x_1 - x_0)}" height="{f(y_1 - y_0)}" rx="{f(st.radius * 2)}" '
-                f'fill="{S.mix(st.bg, colr, max(.12, st.compartment_fill * 2))}" stroke="none"/>'
+                f'fill="{S.mix(st.bg, colr, max(.12, min(.3, st.compartment_fill * 2)))}" stroke="none"/>'
                 + (doc.text(x_0 + 6, y_0 + st.small_size + 2, cl, size=st.small_size, anchor="start", color=st.muted,
                             eid=f"lbl-{c_id}", cls="sc-label sc-comp-label") if cl else "") + "</g>")
         doc.box(c_id, x_0, y_0, x_1 - x_0, y_1 - y_0, kind="compartment", label=cl)
