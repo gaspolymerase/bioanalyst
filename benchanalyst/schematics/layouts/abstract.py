@@ -384,7 +384,10 @@ class _Abstract:
         for r, row in enumerate(rows_items):
             for c, p in enumerate(row):
                 x = x0 + c * (cw + gw)       # row by row, each read left to right (Cell PMC8598942: 1 2 / 3 4)
-                self._panel(p, x, y, cw, hs[r], orient="row", header="inline" if n > 1 else "inline")
+                # a tall narrow panel with three or more drawings reads down, not across
+                tall = (hs[r] > cw * 1.3 and len(p["items"]) >= 3 and not p.get("model")
+                        and not any(it.get("scene") for it in p["items"]))
+                self._panel(p, x, y, cw, hs[r], orient="column" if tall else "row", header="inline")
             y += hs[r] + gh
         self._links()
 
@@ -742,7 +745,8 @@ class _Abstract:
                      for l_ in self.spec.get("links") or [])
 
         def cap(a_, b_):   # icons grow with the room they have, between a small icon and a focal one
-            top = 68 if len(its) == 1 else 64 if orient == "column" and len(its) <= 3 else 56
+            alone = len(its) == 1 and not slots and not p.get("_slots") and self.spec.get("arrangement") == "flow"
+            top = 92 if alone else 68 if len(its) == 1 else 64 if orient == "column" and len(its) <= 3 else 56
             return max(34 * K.k, min(.72 * min(a_, b_), top * K.k))
         if orient == "row":
             ag = (20 * K.k) if (chain or linked) else 4 * K.k          # room for an arrow between items
