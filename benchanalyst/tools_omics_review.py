@@ -19,7 +19,7 @@ HELP = ("Each sample with its group, covariates and QC. Tick a sample to exclude
         "then apply; the test is rerun with your choices. Being an outlier alone is not a reason to exclude.")
 RESPONSE_FORMAT = {"decision": "approve | adjust | reject", "exclude": ["sample", "..."], "include": ["sample"],
                    "contrasts": [["B", "A"]], "covariates": ["batch"], "block": "donor or null",
-                   "method": "voom | trend | nb_glm (bulk RNA-seq only)", "comment": "text"}
+                   "method": "voom | trend | nb_glm | edger_ql (bulk RNA-seq only)", "comment": "text"}
 KIND = "omics_design"
 
 BULK_NOTE = """
@@ -30,8 +30,10 @@ The data folder holds bulk RNA-seq count tables:
   reads the sample sheet when there is one; record_conditions for groups the sheet text gives; then bulk_qc (outliers,
   duplicated libraries, library sizes, the XIST/chrY sex check), bulk_filter with group_field, bulk_normalize (TMM),
   bulk_de with group_field, the sheet's contrasts ('treated - control'), its covariates (batch) and block for paired
-  designs (donor); no method unless the sheet names one (nb_glm for groups of 4 or fewer, voom above); bulk_genesets only with
-  a GMT file in the folder; bulk_write_table(what='de') for the sheet's table. Cite bulk/... IDs (counts of genes at
+  designs (donor); no method unless the sheet names one (edger_ql for groups of 4 or fewer, voom above); count files of
+  different genomes are separate count batches, tested per batch (bulk_de does it; results <batch>__<b>_vs_<a>);
+  bulk_genesets only with a GMT file in the folder; bulk_write_table(what='de', de='all' for every contrast) for the
+  sheet's table, columns renaming to the sheet's names. Cite bulk/... IDs (counts of genes at
   FDR < 0.05 are bulk/de/<b>_vs_<a>/n_sig|n_up|n_down). TPM or log values are not counts: the analysis is refused, say
   so and ask for counts. Never drop an outlier yourself: report it and whether it drives the result (bulk_de checks);
   exclude only a sample the scientist decides on or a QC failure the findings show (a duplicate, a sex swap). With

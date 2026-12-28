@@ -1,0 +1,111 @@
+{
+ "task": "tumour_romerobecerra2025",
+ "paper": "Romero-Becerra R, Zhao Z, Nebdal D, Muller E, Bergholtz H, Norum JH, Aittokallio T. Improved analysis of in vivo drug combination experiments with a comprehensive statistical framework and web-tool. Nat Commun 16, 10151 (2025)",
+ "doi": "10.1038/s41467-025-65218-9",
+ "year": 2025,
+ "assay": "in vivo tumour growth",
+ "label": "module_v2",
+ "accuracy": 1.0,
+ "quantities": [
+  {
+   "quantity": "exponential growth rate (ln volume / day), Ctrl",
+   "reference": 0.0346376761007892,
+   "reference_se": 0.00897662512273947,
+   "got": 0.03308,
+   "diff": -0.0015576761007892043,
+   "diff_in_se": -0.1735258050203433,
+   "ok": true,
+   "source": "SynergyLMM_manuscript data/Fig6/MAS98.06_Her_Trast_model_estimates.csv (Fig. 6 / Fig. 3c fit Her_Trast)",
+   "info_mean_animal_rate": 0.03331
+  },
+  {
+   "quantity": "exponential growth rate (ln volume / day), Her",
+   "reference": 0.0480171044445524,
+   "reference_se": 0.009641211861816,
+   "got": 0.038239999999999996,
+   "diff": -0.009777104444552404,
+   "diff_in_se": -1.0140949690437366,
+   "ok": true,
+   "source": "SynergyLMM_manuscript data/Fig6/MAS98.06_Her_Trast_model_estimates.csv (Fig. 6 / Fig. 3c fit Her_Trast)",
+   "info_mean_animal_rate": 0.04002
+  },
+  {
+   "quantity": "exponential growth rate (ln volume / day), Trast",
+   "reference": 0.0197645518119236,
+   "reference_se": 0.00949963271717994,
+   "got": 0.02574,
+   "diff": 0.0059754481880763995,
+   "diff_in_se": 0.629018864831468,
+   "ok": true,
+   "source": "SynergyLMM_manuscript data/Fig6/MAS98.06_Her_Trast_model_estimates.csv (Fig. 6 / Fig. 3c fit Her_Trast)",
+   "info_mean_animal_rate": 0.02984
+  },
+  {
+   "quantity": "exponential growth rate (ln volume / day), Her_Trast",
+   "reference": 0.0185414915761276,
+   "reference_se": 0.00923885204066513,
+   "got": 0.025949999999999997,
+   "diff": 0.007408508423872397,
+   "diff_in_se": 0.8018862507228808,
+   "ok": true,
+   "source": "SynergyLMM_manuscript data/Fig6/MAS98.06_Her_Trast_model_estimates.csv (Fig. 6 / Fig. 3c fit Her_Trast)",
+   "info_mean_animal_rate": 0.00665
+  },
+  {
+   "quantity": "exponential growth rate (ln volume / day), Fulv",
+   "reference": 0.000669494860707353,
+   "reference_se": 0.00885779160204164,
+   "got": -0.004840000000000004,
+   "diff": -0.005509494860707357,
+   "diff_in_se": -0.6219941841302147,
+   "ok": true,
+   "source": "SynergyLMM_manuscript data/Fig6/MAS98.06_Her_Fulv_model_estimates.csv (Fig. 6 / Fig. 3c fit Her_Fulv)",
+   "info_mean_animal_rate": -0.00515
+  },
+  {
+   "quantity": "exponential growth rate (ln volume / day), Her_Fulv",
+   "reference": 0.0263368080362494,
+   "reference_se": 0.00682881852815226,
+   "got": 0.022039999999999997,
+   "diff": -0.004296808036249402,
+   "diff_in_se": -0.6292169016551727,
+   "ok": true,
+   "source": "SynergyLMM_manuscript data/Fig6/MAS98.06_Her_Fulv_model_estimates.csv (Fig. 6 / Fig. 3c fit Her_Fulv)",
+   "info_mean_animal_rate": 0.024
+  },
+  {
+   "quantity": "exponential growth rate (ln volume / day), EGF",
+   "reference": 0.0293471458720034,
+   "reference_se": 0.00773313410675631,
+   "got": 0.033069999999999995,
+   "diff": 0.0037228541279965936,
+   "diff_in_se": 0.48141595329945175,
+   "ok": true,
+   "source": "SynergyLMM_manuscript data/Fig6/MAS98.06_EGF_Fulv_model_estimates.csv (Fig. 6 / Fig. 3c fit EGF_Fulv)",
+   "info_mean_animal_rate": 0.03677
+  },
+  {
+   "quantity": "exponential growth rate (ln volume / day), EGF_Fulv",
+   "reference": -0.0169003268759051,
+   "reference_se": 0.00669810255194571,
+   "got": -0.0218,
+   "diff": -0.004899673124094901,
+   "diff_in_se": -0.7315016582825552,
+   "ok": true,
+   "source": "SynergyLMM_manuscript data/Fig6/MAS98.06_EGF_Fulv_model_estimates.csv (Fig. 6 / Fig. 3c fit EGF_Fulv)",
+   "info_mean_animal_rate": -0.0218
+  },
+  {
+   "quantity": "exponential growth rate (ln volume / day), Fulv_Trast",
+   "reference": 0.000881759259044428,
+   "reference_se": 0.00891942070221324,
+   "got": 0.012589999999999997,
+   "diff": 0.01170824074095557,
+   "diff_in_se": 1.3126682922412574,
+   "ok": true,
+   "source": "SynergyLMM_manuscript data/Fig6/MAS98.06_Trast_Fulv_model_estimates.csv (Fig. 6 / Fig. 3c fit Fulv_Trast)",
+   "info_mean_animal_rate": 0.01269
+  }
+ ],
+ "notes": "Reference = SynergyLMM's mixed model on log relative volume (no intercept, random slope, per-mouse variance weights), fitted per 2x2 sub-experiment; tolerance 2 reference SEs. Synergy scores are not compared (no BioAnalyst equivalent)."
+}

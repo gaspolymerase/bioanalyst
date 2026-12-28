@@ -24,10 +24,12 @@ relative error <= 20%). accuracy = fraction of the 17 that are ok (a missing fil
 
 Module run (`module`): FlowSession exactly as the flow tools compute, gates fixed from the authors' methods before any
 comparison: cells = ellipse on FSC-A/SSC-A (centre 1.3e5, 0.6e5; half-axes 1e5, 0.5e5; 40 degrees), FSC singlets =
-ellipse on FSC-A/FSC-H (centre 0.8e5, 0.8e5; half-axes 1e5, 2e4; 40 degrees), live = DAPI-A <= 400, APCDD1+ = APC-A >
-mean + 3 SD (population SD) of APC-A in the FMO APCDD1 live singlets. The authors' third gate (FlowCal density2d keeping
-the densest 97% on SSC-H/SSC-W) has no BioAnalyst equivalent and is left out (see notes). No compensation, as in the
-authors' Python analysis. `fixed` runs `bioanalyst fixed-flow` (no model: a density valley on every channel) and reads
+ellipse on FSC-A/FSC-H (centre 0.8e5, 0.8e5; half-axes 1e5, 2e4; 40 degrees), SSC singlets = density gate keeping the
+densest 97% on SSC-H/SSC-W (FlowCal density2d defaults: 1024 bins, logicle, sigma 10), live = DAPI-A <= 400, APCDD1+ =
+APC-A > a control-tube cut-off: mean + 3 SD (population SD) of APC-A in the FMO APCDD1 live singlets. No compensation,
+as in the authors' Python analysis. `module_auto` uses no author coordinates: cells = the FSC-A density valley per tube
+(tubes without one are skipped), FSC singlets = densest 97% on FSC-A/FSC-H, then the authors' SSC density gate, DAPI
+cut-off and FMO mean + 3 SD rule. `fixed` runs `bioanalyst fixed-flow` (no model: a density valley on every channel) and reads
 % APC-A+ among DAPI-A- events, as the no-model baseline.
 
 Usage:
@@ -45,7 +47,6 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -155,22 +156,20 @@ def module(out=MOD, compensate=False, auto=False):
     fs.load(sorted(TASKS.glob("*.fcs")))
     if compensate:
         fs.compensate("file")
-    if auto:      # no author coordinates: the module's own density valleys (debris on FSC-A, DAPI), no singlet gate
-        fs.gate("singlets", "root", [{"channel": "FSC-A", "op": ">", "threshold": "auto"}])
-        fs.set_transform("DAPI-A", "asinh", 150.0)
-        fs.gate("live", "singlets", [{"channel": "DAPI-A", "op": "<", "threshold": "auto"}],
-                samples=list(SAMPLES) + ["Ctrls_FMO APCDD1"])   # tubes with DAPI
+    if auto:      # no author coordinates: the FSC-A valley per tube (skips tubes without one), density singlets
+        fs.gate("cells", "root", [{"channel": "FSC-A", "op": ">", "threshold": "auto"}])
+        fs.gate_2d("fsc_singlets", "cells", "FSC-A", "FSC-H", density=0.97)
     else:
         fs.gate_2d("cells", "root", "FSC-A", "SSC-A",
                    ellipse={"center": [1.3e5, 0.6e5], "axes": [1e5, 0.5e5], "angle": 40})
-        fs.gate_2d("singlets", "cells", "FSC-A", "FSC-H",
+        fs.gate_2d("fsc_singlets", "cells", "FSC-A", "FSC-H",
                    ellipse={"center": [0.8e5, 0.8e5], "axes": [1e5, 2e4], "angle": 40})
-        fs.gate("live", "singlets", [{"channel": "DAPI-A", "op": "<", "threshold": 400}])
+    fs.gate_2d("singlets", "fsc_singlets", "SSC-H", "SSC-W", density=0.97)   # FlowCal density2d, gate_fraction 0.97
+    fs.gate("live", "singlets", [{"channel": "DAPI-A", "op": "<", "threshold": 400}])
     fmo = "Ctrls_FMO APCDD1"
-    v = fs._values(fmo, fs.channel_index("APC-A"), "live")
-    cut = float(np.mean(v) + 3 * np.std(v))
-    fs.gate("apcdd1_pos", "live", [{"channel": "APC-A", "op": ">", "threshold": cut}],
-            samples=list(SAMPLES) + [fmo] if auto else None)
+    pos_gate = fs.gate("apcdd1_pos", "live", [{"channel": "APC-A", "op": ">", "threshold": "control", "control": fmo,
+                                               "k": 3}])
+    cut = float(pos_gate["control_cut"][0]["value"])
     live = fs.metric("pct_live", "live", "singlets")["samples"]
     pos = fs.metric("pct_apcdd1_pos", "apcdd1_pos", "live")["samples"]
     rows = []

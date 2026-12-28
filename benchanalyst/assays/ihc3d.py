@@ -45,7 +45,7 @@ from ..artifacts import ArtifactStore, clean_id_part
 from ..findings import Finding
 from . import ihc_fluor as fl
 from .ihc import _maybe_json, _otsu, _quant, _r, _read_pixel_size, _robust_sd, _sample_from_name, _spec_for, \
-    _split_quality, _stem
+    _split_quality, _stem, codec_hint, tiff_asarray
 
 STACK_SUFFIXES = {".tif", ".tiff"}
 ANISO_WARN = 4.0             # z step / xy pixel above this: 3-D shape measures are unreliable
@@ -57,6 +57,7 @@ EMPTY_REL = 0.02             # signal fraction below this fraction of the fulles
 CUT_WARN_FRAC = 0.10
 H_FRAC = 0.08                # h-maxima height as a fraction of the nucleus diameter (0.15 merged touching pairs)
 MIN_VOL_FRAC = 0.2           # default size filter: objects below 0.2 x the expected nucleus volume
+ASPECT_MIN, ASPECT_MAX = 1.25, 4.0   # seeds: z is stretched by the objects' width/height when they are this flat
 SPOT_K = 6.0
 AXIAL_RATIO = 3.0            # axial / lateral size of a diffraction-limited spot (confocal/widefield, high NA)
 Z_PATTERN = r"^(?P<image>.+?)[_\-. ]z(?P<z>\d{1,4})(?:[_\-. ](?P<channel>[A-Za-z][A-Za-z0-9.+\-]*))?$"
@@ -101,7 +102,7 @@ def read_stack(path):
     with tifffile.TiffFile(path) as tif:
         s = tif.series[0]
         axes = s.axes.upper()
-        arr = s.asarray()
+        arr = tiff_asarray(tif, path)
         if tif.is_ome:
             src = "OME metadata"
         elif tif.is_imagej:
@@ -452,7 +453,8 @@ class Ihc3dSession:
         if unreadable:
             self._add(Finding("ihc3d.unreadable_file", "warn",
                               f"{len(unreadable)} file(s) could not be used as z-stacks and are left out: "
-                              f"{[u['file'] for u in unreadable][:10]}.", [u["file"] for u in unreadable],
+                              f"{[u['file'] for u in unreadable][:10]}.{codec_hint(unreadable)}",
+                              [u["file"] for u in unreadable],
                               {"errors": unreadable[:20]}))
         if conflicts:
             ex = next(iter(conflicts.items()))
@@ -898,9 +900,14 @@ class Ihc3dSession:
             sizes = np.bincount(cc.ravel())
             fg &= (sizes >= min_vox)[cc]
             cc[~fg] = 0
-        dist = ndi.distance_transform_edt(fg, sampling=sp).astype(np.float32)
-        dist = ndi.gaussian_filter(dist, [max(0.3, 0.05 * d / s) for s in sp]) * fg
-        h = max(H_FRAC * d, 0.5 * max(sp))
+        # seeds: h-maxima of the distance transform in um, with z stretched by the nuclei's flatness. Flat nuclei
+        # (hiPSC, epithelia: half as tall as wide) have a distance transform capped by their half-height, so
+        # side-by-side neighbours share one flat ridge and merge; in the z-scaled metric they are round again.
+        aspect = _shape_aspect(cc, fg, sp, d) if k else 1.0
+        dsp = (sp[0] * aspect, sp[1], sp[2])
+        dist = ndi.distance_transform_edt(fg, sampling=dsp).astype(np.float32)
+        dist = ndi.gaussian_filter(dist, [max(0.3, 0.05 * d / s) for s in dsp]) * fg
+        h = max(H_FRAC * d, 0.5 * max(dsp))
         peaks = h_maxima(dist, h)
         markers, nm = ndi.label(peaks, structure=np.ones((3, 3, 3)))
         missing = np.setdiff1d(np.unique(cc[fg]), np.unique(cc[markers > 0]))
@@ -926,7 +933,7 @@ class Ihc3dSession:
         newid[keep] = np.arange(1, keep.sum() + 1)
         labels = newid[labels]
         return labels, {"min_volume": min_v, "dropped_small": dropped_small, "dropped_large": dropped_large,
-                        "h": h, "fg_fraction": float(fg.mean())}
+                        "h": h, "fg_fraction": float(fg.mean()), "z_scale": round(float(aspect), 3)}
 
     def _seg_summary(self, st, labels, pl, th, how, info):
         from skimage.measure import regionprops_table
@@ -992,6 +999,7 @@ class Ihc3dSession:
              "touching_xy_border": border,
              f"volume_{'um3' if units == 'um' else 'voxels'}_p10_p50_p90_complete": [_r(x, 1) for x in q],
              "dropped_small": info["dropped_small"], "dropped_large": info["dropped_large"],
+             "seed_z_scale": info.get("z_scale", 1.0),
              "pct_of_volume_in_objects": _r(100 * float((labels > 0).mean()), 2),
              "ids": {"count": f"{P}/count", "count_complete": f"{P}/count_complete", "objects": P}}
         if imaged:
@@ -1643,6 +1651,27 @@ class Ihc3dSession:
 
 
 # ------------------------------------------------------------------ helpers
+def _shape_aspect(cc, fg, sp, d):
+    """How flat the objects are: the expected xy diameter d over their median height (um), from the foreground
+    components that do not touch the first or last plane (cut ones look flatter) and are at least half a nucleus
+    across in xy; 1 for round objects, at most ASPECT_MAX. Merged neighbours keep the height of one nucleus,
+    so the estimate holds in dense colonies too."""
+    Z = fg.shape[0]
+    heights = []
+    for sl in ndi.find_objects(cc):
+        if sl is None:
+            continue
+        z0, z1 = sl[0].start, sl[0].stop
+        wy, wx = (sl[1].stop - sl[1].start) * sp[1], (sl[2].stop - sl[2].start) * sp[2]
+        if z0 == 0 or z1 == Z or min(wy, wx) < 0.5 * d:
+            continue
+        heights.append((z1 - z0) * sp[0])
+    if len(heights) < 3:
+        return 1.0
+    a = d / float(np.median(heights))
+    return float(np.clip(a, 1.0, ASPECT_MAX)) if a >= ASPECT_MIN else 1.0
+
+
 def _refine_local(p, labels, th, sp, d, fine=None):
     """Local half-maximum boundaries. A global threshold makes dim objects (weaker staining, or deeper in an
     attenuated stack) too small and bright ones too large. Each object is first grown into the voxels above a
@@ -2040,7 +2069,8 @@ class TimeSeriesTiff:
             for c in range(C):
                 ix = [t if a == "T" else c if a == "C" else 0 for a in self._lead_axes]
                 keys.append(int(np.ravel_multi_index(ix, self._lead)))
-        data = self._tif.asarray(key=keys) if self._mode == "file_pages" else self._tif.asarray(key=keys, series=0)
+        data = tiff_asarray(self._tif, self.path, series=None, key=keys) if self._mode == "file_pages" else \
+            tiff_asarray(self._tif, self.path, series=0, key=keys)
         return np.transpose(np.asarray(data).reshape(n, C, self.height, self.width), (0, 2, 3, 1))
 
 

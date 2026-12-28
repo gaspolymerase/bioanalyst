@@ -22,15 +22,23 @@ Statistics
 - Filtering: edgeR's filterByExpr (min count 10 at the median library size in at least the smallest group's number of
   samples, at least 15 reads in total).
 - Normalization: TMM (edgeR, default) or median-of-ratios (DESeq2).
-- DE default: chosen by group size. With 4 or fewer samples in a group, the negative-binomial GLM (it reproduces
-  DESeq2's dispersion estimates and calls; on pasilla within about 1% of DESeq2 1.52's genes at FDR 0.1); otherwise
+- DE default: chosen by group size. With 4 or fewer samples in a group, edgeR's quasi-likelihood F-test
+  (`edger_ql`: estimateDisp + glmQLFit + glmQLFTest, robust, as edgeR 3.x / legacy; it reproduces edgeR's F, p and
+  logFC on the Cosi et al. 2025 tables to 3-4 digits). With few replicates the QL F-test accounts for the
+  uncertainty of the dispersion estimates and keeps the FDR, where the NB Wald test is liberal (Lund et al. 2012;
+  Chen, Lun & Smyth 2016); before 0.2.3 the default here was the NB Wald GLM (`nb_glm`, still available). Otherwise
   limma-voom. voom's precision weights model the mean-variance relationship of counts and differing
   library sizes, so log-CPM can go through the linear model; with moderated variances it controls the FDR with 3-4
   replicates per group, handles any design (several groups, pairs, covariates such as batch) with the shared linear
   model core, and is fast (Law et al. 2014). Options: limma-trend on log-CPM (prior count 3; fine when library sizes
   differ less than 3-fold) and the negative-binomial GLM (the counts model: DESeq2-style dispersion shrinkage, Wald
-  tests, Cook's distances, independent filtering of the adjusted p-values). BH FDR; log2 fold changes with 95% CIs;
-  optional normal-prior LFC shrinkage (omics_de.normal_shrink).
+  tests, Cook's distances, independent filtering of the adjusted p-values; it reproduces DESeq2's dispersion
+  estimates and calls, on pasilla within about 1% of DESeq2 1.52's genes at FDR 0.1). BH FDR; log2 fold changes with
+  95% CIs; optional normal-prior LFC shrinkage (omics_de.normal_shrink). A gene with a compared group of zeros gets
+  edgeR's prior-count log2FC (prior.count 0.125, predFC) instead of the unbounded MLE (+-15-17), flagged zero_group.
+- Count files with different gene sets (two genomes, two annotations: overlap < 50% of the smaller set) are separate
+  batches (bulkrna.disjoint_gene_sets): a gene absent from a file is NaN there, not 0, and filter / normalize / DE
+  run within each batch (DE results <batch>__<contrast>).
 - Gene sets: ORA (hypergeometric) and pre-ranked GSEA (moderated t / Wald statistic) on GMT files (genesets.py).
 """
 
@@ -53,8 +61,8 @@ from .omics_detect import ENSEMBL_GENE, featurecounts_sample, sniff_format
 QUANT_FORMATS = ("featurecounts", "star", "salmon", "kallisto_tsv", "kallisto_h5", "rsem", "rsem_isoforms", "nfcore",
                  "matrix")
 INTEGER_FORMATS = ("featurecounts", "star")          # counts by construction; estimated counts may be fractional
-DE_METHODS = ("voom", "trend", "nb_glm")
-# with no method given: the counts model (nb_glm) when the smallest group has this many samples or fewer, else voom
+DE_METHODS = ("voom", "trend", "nb_glm", "edger_ql")
+# with no method given: edgeR QL (the counts model) when the smallest group has this many samples or fewer, else voom
 AUTO_NB_MAX_GROUP = 4
 NORM_METHODS = ("tmm", "median_ratio")
 STRAND_STRANDED = 0.9
@@ -430,6 +438,31 @@ def sample_table(sheet, conditions=None):
     return pd.DataFrame.from_dict(rows, orient="index") if rows else pd.DataFrame()
 
 
+DISJOINT_OVERLAP = 0.5           # files whose gene sets overlap less than this (overlap coefficient) are batches
+
+
+def gene_set_batches(gene_sets, min_overlap=DISJOINT_OVERLAP):
+    """Group files (index lists) whose gene sets overlap: |A & B| / min(|A|, |B|) >= min_overlap links two files;
+    linked files form one batch. One batch for files of one genome; one per genome otherwise."""
+    n = len(gene_sets)
+    parent = list(range(n))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for i in range(n):
+        for j in range(i + 1, n):
+            a, b = gene_sets[i], gene_sets[j]
+            if a and b and len(a & b) / min(len(a), len(b)) >= min_overlap:
+                parent[find(i)] = find(j)
+    out = {}
+    for i in range(n):
+        out.setdefault(find(i), []).append(i)
+    return sorted(out.values(), key=lambda g: g[0])
+
+
 # ====================================================================== session
 class BulkSession:
     def __init__(self, store: ArtifactStore):
@@ -443,6 +476,8 @@ class BulkSession:
         self.organism = None
         self.sheet: pd.DataFrame | None = None       # a sample sheet given at load (sample -> fields)
         self.keep = None                             # filterByExpr mask over self.counts' genes
+        self.keep_by_batch: dict[str, pd.Series] = {}  # ... per count batch (genes absent from a batch: False)
+        self.batches: dict[str, str] = {}            # sample -> count batch, when the files' gene sets differ
         self.filter_info = None
         self.norm = None                             # {"method", "factors", "lib", "eff_lib"}
         self.qc_info = None
@@ -475,6 +510,47 @@ class BulkSession:
                 return s
         return str(g)
 
+    # -------------------------------------------------------------- count batches (disjoint gene sets)
+    def batch_groups(self):
+        """{batch: [samples]} when the count files were separate batches, else {}."""
+        out = {}
+        for smp, b in self.batches.items():
+            out.setdefault(b, []).append(smp)
+        return out if len(out) > 1 else {}
+
+    def _batch_names(self, groups, parts, batch_of, samples):
+        """A name per batch: a sample-sheet value shared within each batch and different between them (strain,
+        genome), else the first file's name."""
+        stems = {}
+        for k, g in enumerate(groups):
+            stems[k] = clean_id_part(Path(parts[g[0]]["file"]).name.split(".")[0])
+        if self.sheet is not None:
+            for col in self.sheet.columns:
+                vals = {}
+                for smp in samples:
+                    if smp in self.sheet.index and isinstance(self.sheet.at[smp, col], str):
+                        vals.setdefault(batch_of[smp], set()).add(self.sheet.at[smp, col])
+                if len(vals) == len(groups) and all(len(v) == 1 for v in vals.values()):
+                    names = {k: clean_id_part(next(iter(v))) for k, v in vals.items()}
+                    if len(set(names.values())) == len(groups):
+                        return names
+        return {k: v if list(stems.values()).count(v) == 1 else f"{v}_{k + 1}" for k, v in stems.items()}
+
+    def _disjoint_finding(self, groups, parts, names):
+        sets = [set().union(*[set(parts[i]["counts"].index) for i in g]) for g in groups]
+        shared = len(set.intersection(*sets))
+        desc = "; ".join(f"{names[k]}: {', '.join(parts[i]['file'] for i in g)} ({len(sets[k])} genes)"
+                         for k, g in enumerate(groups))
+        return Finding("bulkrna.disjoint_gene_sets", "warn",
+                       f"The count files measure largely different genes ({desc}; {shared} gene IDs in common): "
+                       "they come from different genomes or annotations. They were kept as separate batches "
+                       "(count_batch): a gene missing from a file is not measured there (not a zero), and filtering, "
+                       "normalization and DE run within each batch. Comparing samples across batches is not "
+                       "meaningful.", [], {"batches": {names[k]: [parts[i]["file"] for i in g]
+                                                       for k, g in enumerate(groups)},
+                                           "genes": {names[k]: len(sets[k]) for k in range(len(groups))},
+                                           "shared_genes": shared})
+
     def _add_test_finding(self, f):
         self.test_findings = [x for x in self.test_findings if not (x.code == f.code and x.samples == f.samples)] + [f]
 
@@ -502,13 +578,23 @@ class BulkSession:
         fmts = sorted({r["format"] for r in parts})
         if len(fmts) > 1:
             raise BulkError(f"the files are of different kinds ({fmts}); load one kind at a time")
-        C = pd.concat([r["counts"] for r in parts], axis=1, join="outer").fillna(0.0)
+        groups = gene_set_batches([set(r["counts"].index) for r in parts])
+        # files of one batch share a gene set: a gene missing from one of them has no reads there (0); between
+        # batches (different genomes or annotations) a missing gene was not measured and stays NaN
+        blocks = [pd.concat([parts[i]["counts"] for i in g], axis=1, join="outer").fillna(0.0) for g in groups]
+        C = pd.concat(blocks, axis=1, join="outer") if len(blocks) > 1 else blocks[0]
         if C.columns.duplicated().any():
             dup = sorted(set(C.columns[C.columns.duplicated()]))
             raise BulkError(f"sample name(s) {dup} occur in more than one file; give sample_map")
+        batch_of = {}
+        for k, blk in enumerate(blocks):
+            for c in blk.columns:
+                batch_of[c] = k
         if sample_map:
             C = C.rename(columns={k: str(v) for k, v in sample_map.items()})
+            batch_of = {str(sample_map.get(k, k)): v for k, v in batch_of.items()}
         C.columns = [str(c) for c in C.columns]
+        batch_of = {str(k): v for k, v in batch_of.items()}
         ann = pd.DataFrame(index=C.index)
         for r in parts:
             if r["annot"] is not None and len(r["annot"].columns):
@@ -527,7 +613,12 @@ class BulkSession:
                                                                   "library", "run")), sh.columns[0])
             self.sheet = sh.set_index(key)
             self.sheet.index = self.sheet.index.astype(str)
-        vf, ev = value_checks(C, fmts[0], self.quantity, list(C.columns))
+        self.batches = {}
+        if len(groups) > 1:
+            names = self._batch_names(groups, parts, batch_of, list(C.columns))
+            self.batches = {smp: names[batch_of[smp]] for smp in C.columns}
+            F.append(self._disjoint_finding(groups, parts, names))
+        vf, ev = value_checks(C.fillna(0.0), fmts[0], self.quantity, list(C.columns))
         F += vf
         self.blocked = any(f.code == "bulkrna.not_counts" for f in vf)
         F += id_checks(list(C.index), syms)
@@ -566,6 +657,11 @@ class BulkSession:
                "annotation_columns": list(ann.columns),
                "ids": {"library_size": "bulk/<sample>/library_size", "detected": "bulk/<sample>/detected_genes"},
                "findings": [f.to_dict() for f in F]}
+        if self.batches:
+            res["count_batches"] = {b: smp for b, smp in self.batch_groups().items()}
+            res["instruction"] = ("The count files measure different gene sets (separate genomes or annotations): "
+                                  "they are separate batches (field count_batch). Filtering, normalization and bulk_de "
+                                  "run within each batch; never compare samples across batches.")
         if strand:
             res["star_strand"] = {s: {"rule": st["rule"], "strand_fraction": st["strand_fraction"]}
                                   for s, st in strand.items()}
@@ -582,22 +678,15 @@ class BulkSession:
         cpm = C / C.sum(axis=0) * 1e6
         return (cpm >= 1).sum(axis=1) >= min(2, C.shape[1])
 
-    def qc(self, conditions=None, excluded=()):
-        """Library sizes, detected genes, PCA of log-CPM (top 500 variable genes), sample correlations, outliers,
-        duplicates, low libraries and the sex check."""
-        C = self._need()
-        self._record("qc", conditions=conditions, excluded=list(excluded or ()))
-        info_tab = self._sample_info(conditions)
-        F = []
+    def _qc_core(self, C):
+        """Per-sample QC statistics of one gene set (all samples, or one count batch)."""
         lib = C.sum(axis=0)
-        det = (C > 0).sum(axis=0)
         expr = self._expressed(C)
         Ce = C[expr]
         lc = ode.log_cpm(Ce.to_numpy(float), lib.to_numpy(float))
         samples = list(C.columns)
         n = len(samples)
         R = np.corrcoef(lc.T) if n > 1 else np.ones((1, 1))
-        corr = pd.DataFrame(R, index=samples, columns=samples)
         med = np.array([np.median(np.delete(R[i], i)) if n > 1 else 1.0 for i in range(n)])
         mad = stats.median_abs_deviation(med, scale="normal") if n > 2 else 0.0
         z = (med - np.median(med)) / mad if mad > 0 else np.zeros(n)
@@ -610,9 +699,6 @@ class BulkSession:
         U, S, Vt = np.linalg.svd(Xp, full_matrices=False) if n > 1 else (np.zeros((1, 1)), np.zeros(1), None)
         pcs = U * S
         var_pct = 100 * S ** 2 / max(float((S ** 2).sum()), 1e-12)
-        pca = pd.DataFrame({"sample": samples})
-        for k in range(min(3, len(S))):
-            pca[f"PC{k + 1}"] = pcs[:, k]
         dist = np.sqrt((pcs[:, :min(3, len(S))] ** 2).sum(axis=1))
         dmad = stats.median_abs_deviation(dist, scale="normal") if n > 2 else 0
         dz = (dist - np.median(dist)) / dmad if dmad > 0 else np.zeros(n)
@@ -620,13 +706,46 @@ class BulkSession:
             if n >= 5 and dz[i] > 4 and dist[i] > 2 * np.median(dist) and samples[i] not in outliers \
                     and gap[i] >= OUTLIER_GAP / 2:
                 outliers.append(samples[i])
-        # duplicates
         dups = []
         for i in range(n):
             for j in range(i + 1, n):
                 same = bool(np.array_equal(C.iloc[:, i].to_numpy(), C.iloc[:, j].to_numpy()))
                 if same or R[i, j] >= DUPLICATE_R:
                     dups.append((samples[i], samples[j], float(R[i, j]), same))
+        return {"samples": samples, "R": R, "med": med, "z": z, "gap": gap, "outliers": outliers, "pcs": pcs,
+                "var_pct": var_pct, "dz": dz, "dups": dups, "n_expressed": int(expr.sum())}
+
+    def qc(self, conditions=None, excluded=()):
+        """Library sizes, detected genes, PCA of log-CPM (top 500 variable genes), sample correlations, outliers,
+        duplicates, low libraries and the sex check."""
+        C = self._need()
+        self._record("qc", conditions=conditions, excluded=list(excluded or ()))
+        info_tab = self._sample_info(conditions)
+        F = []
+        bg = self.batch_groups()
+        parts = [self._qc_core(C[smp].dropna(axis=0, how="any")) for smp in bg.values()] if bg else [self._qc_core(C)]
+        samples = [x for q in parts for x in q["samples"]]
+        C = C[samples]
+        n = len(samples)
+        lib, det = C.sum(axis=0), (C > 0).sum(axis=0)
+        med = np.concatenate([q["med"] for q in parts])
+        z = np.concatenate([q["z"] for q in parts])
+        gap = np.concatenate([q["gap"] for q in parts])
+        dz = np.concatenate([q["dz"] for q in parts])
+        outliers = [x for q in parts for x in q["outliers"]]
+        dups = [d for q in parts for d in q["dups"]]
+        var_pct = parts[0]["var_pct"]
+        pcs = np.vstack([np.pad(q["pcs"][:, :3], ((0, 0), (0, max(0, 3 - q["pcs"][:, :3].shape[1]))),
+                                constant_values=np.nan) for q in parts])
+        corr = pd.DataFrame(np.nan, index=samples, columns=samples)
+        for q in parts:
+            corr.loc[q["samples"], q["samples"]] = q["R"]
+        expr_n = int(sum(q["n_expressed"] for q in parts))
+        pca = pd.DataFrame({"sample": samples})
+        for k in range(min(3, pcs.shape[1])):
+            pca[f"PC{k + 1}"] = pcs[:, k]
+        if bg:
+            pca["count_batch"] = [self.batches[x] for x in samples]
         for a, b, r, same in dups:
             F.append(Finding("bulkrna.duplicate_samples", "block" if same else "warn",
                              f"{a} and {b} are {'identical (the same counts in every gene)' if same else f'almost identical (log-CPM correlation r = {r:.5f})'}"
@@ -669,8 +788,8 @@ class BulkSession:
             for i, s in enumerate(samples):
                 self.store.number(f"bulk/{clean_id_part(s)}/median_correlation", float(med[i]), "",
                                   f"median correlation of {s} to the other samples (log-CPM)", prov)
-            self.store.number("bulk/qc/n_expressed_genes", int(expr.sum()), "", "genes with CPM >= 1 in >= 2 samples",
-                              prov)
+            self.store.number("bulk/qc/n_expressed_genes", expr_n, "", "genes with CPM >= 1 in >= 2 samples"
+                              + (" (summed over the count batches)" if bg else ""), prov)
             self.store.number("bulk/qc/n_outliers", len(outliers), "", "outlier samples", prov)
             self.store.table("bulk/qc/pca", pca, "PCA of log-CPM (top 500 variable genes)", prov)
             self.store.table("bulk/qc/correlation", corr.rename_axis("sample").reset_index(),
@@ -752,8 +871,29 @@ class BulkSession:
                 raise BulkError(f"no field {group_field!r} in the sample information; fields: {list(info.columns)}")
             use = [s for s in use if s in info.index and isinstance(info.at[s, group_field], str)]
             group = [info.at[s, group_field] for s in use]
-        keep, fi = ode.filter_by_expr(C[use].to_numpy(float), group=group, min_count=min_count,
-                                      min_total_count=min_total_count)
+        bg = self.batch_groups()
+        self.keep_by_batch = {}
+        per_batch = {}
+        if bg:                                   # each count batch filtered on its own samples and genes
+            keep = np.zeros(len(C), bool)
+            gpos = dict(zip(use, group)) if group is not None else None
+            for b, smp in bg.items():
+                ub = [x for x in use if x in set(smp)]
+                if not ub:
+                    continue
+                present = C[ub].notna().all(axis=1).to_numpy()
+                kb, fib = ode.filter_by_expr(C.loc[present, ub].to_numpy(float),
+                                             group=[gpos[x] for x in ub] if gpos else None, min_count=min_count,
+                                             min_total_count=min_total_count)
+                mask = np.zeros(len(C), bool)
+                mask[np.where(present)[0][kb]] = True
+                self.keep_by_batch[b] = pd.Series(mask, index=C.index)
+                keep |= mask
+                per_batch[b] = fib
+            fi = next(iter(per_batch.values()))
+        else:
+            keep, fi = ode.filter_by_expr(C[use].to_numpy(float), group=group, min_count=min_count,
+                                          min_total_count=min_total_count)
         self.keep = pd.Series(keep, index=C.index)
         self.filter_info = {**fi, "group_field": group_field, "samples": use}
         prov = {"tool": "bulk_filter", "rule": "filterByExpr"}
@@ -761,10 +901,35 @@ class BulkSession:
             self.store.number("bulk/filter/n_kept", int(keep.sum()), "", "genes kept by filterByExpr", prov)
             self.store.number("bulk/filter/n_genes", len(keep), "", "genes before filtering", prov)
             self.store.number("bulk/filter/cpm_cutoff", fi["cpm_cutoff"], "CPM", "CPM cut-off", prov)
-        return {"kept": int(keep.sum()), "of": len(keep), "cpm_cutoff": _r(fi["cpm_cutoff"], 3),
-                "min_samples": _r(fi["min_samples"], 2), "rule": f"CPM >= {fi['cpm_cutoff']:.3g} (= {min_count} reads at "
-                f"the median library size) in >= {fi['min_samples']:g} samples and >= {min_total_count} reads in total "
-                "(edgeR filterByExpr)", "ids": {"kept": "bulk/filter/n_kept"}}
+            for b, fib in per_batch.items():
+                self.store.number(f"bulk/filter/{clean_id_part(b)}/n_kept", fib["kept"], "",
+                                  f"genes kept by filterByExpr in count batch {b}", prov)
+                self.store.number(f"bulk/filter/{clean_id_part(b)}/n_genes", fib["of"], "",
+                                  f"genes measured in count batch {b}", prov)
+        res = {"kept": int(keep.sum()), "of": len(keep), "cpm_cutoff": _r(fi["cpm_cutoff"], 3),
+               "min_samples": _r(fi["min_samples"], 2), "rule": f"CPM >= {fi['cpm_cutoff']:.3g} (= {min_count} reads at "
+               f"the median library size) in >= {fi['min_samples']:g} samples and >= {min_total_count} reads in total "
+               "(edgeR filterByExpr)", "ids": {"kept": "bulk/filter/n_kept"}}
+        if per_batch:
+            res["by_count_batch"] = {b: {"kept": f["kept"], "of": f["of"], "cpm_cutoff": _r(f["cpm_cutoff"], 3),
+                                         "min_samples": _r(f["min_samples"], 2)} for b, f in per_batch.items()}
+            res["ids"]["kept_by_batch"] = "bulk/filter/<batch>/n_kept"
+        return res
+
+    def _kept_genes(self, batch, samples, unfiltered="all"):
+        """Genes to model for these samples: kept by the filter (in this count batch) and measured in all of them;
+        without a filter all genes ('all') or those with CPM >= 1 in >= 2 samples ('expressed')."""
+        C = self.counts
+        if batch is not None and batch in self.keep_by_batch:
+            kp = self.keep_by_batch[batch]
+        elif self.keep is not None:
+            kp = self.keep
+        elif unfiltered == "expressed":
+            kp = self._expressed(C[samples])
+        else:
+            kp = pd.Series(True, index=C.index)
+        present = C[samples].notna().all(axis=1)
+        return C.index[(kp & present).to_numpy()]
 
     def normalize(self, method="tmm", excluded=()):
         C = self._need()
@@ -772,20 +937,34 @@ class BulkSession:
             raise BulkError(f"method is one of {NORM_METHODS}")
         self._record("normalize", method=method, excluded=list(excluded or ()))
         use = [s for s in C.columns if s not in set(excluded or ())]
-        Ck = C.loc[self.keep[self.keep].index, use] if self.keep is not None else C[use]
-        X = Ck.to_numpy(float)
-        lib = X.sum(axis=0)
-        if method == "tmm":
-            f = ode.tmm_factors(X)
-            eff = lib * f
-        else:
-            sf = ode.size_factors(np.round(X))
-            f = sf * np.exp(np.mean(np.log(lib))) / lib
-            eff = sf * np.exp(np.mean(np.log(lib)))
-        self.norm = {"method": method, "samples": use, "factors": dict(zip(use, f)), "lib": dict(zip(use, lib)),
-                     "eff_lib": dict(zip(use, eff))}
-        lc = ode.log_cpm(X, eff)
-        expr = pd.DataFrame(lc, index=Ck.index, columns=use)
+        bg = self.batch_groups()
+        chunks = []                                  # (samples, genes) normalized together: each count batch
+        for b, smp in (bg.items() if bg else [(None, use)]):
+            ub = [x for x in use if x in set(smp)]
+            if not ub:
+                continue
+            kp = self._kept_genes(b, ub)
+            chunks.append((ub, kp))
+        f_all, lib_all, eff_all, blocks = {}, {}, {}, []
+        for ub, kp in chunks:
+            X = C.loc[kp, ub].to_numpy(float)
+            lib = X.sum(axis=0)
+            if method == "tmm":
+                f = ode.tmm_factors(X)
+                eff = lib * f
+            else:
+                sf = ode.size_factors(np.round(X))
+                f = sf * np.exp(np.mean(np.log(lib))) / lib
+                eff = sf * np.exp(np.mean(np.log(lib)))
+            f_all.update(zip(ub, f))
+            lib_all.update(zip(ub, lib))
+            eff_all.update(zip(ub, eff))
+            blocks.append(pd.DataFrame(ode.log_cpm(X, eff), index=kp, columns=ub))
+        use = [x for ub, _ in chunks for x in ub]
+        f = np.array([f_all[x] for x in use])
+        self.norm = {"method": method, "samples": use, "factors": f_all, "lib": lib_all, "eff_lib": eff_all}
+        expr = pd.concat(blocks, axis=1) if len(blocks) > 1 else blocks[0]
+        Ck = expr
         expr.insert(0, "symbol", [self.symbol(g) for g in expr.index])
         prov = {"tool": "bulk_normalize", "method": method}
         with _batched(self.store):
@@ -802,15 +981,73 @@ class BulkSession:
 
     # -------------------------------------------------------------- DE
     def de(self, group_field, contrasts=None, covariates=None, block=None, method=None, levels=None,
-           conditions=None, excluded=(), fdr=0.05, lfc_shrink=False, n_top=20, name=None):
-        """method None: nb_glm when the smallest group has AUTO_NB_MAX_GROUP samples or fewer, else voom (the
-        chosen method is what the recipe records)."""
+           conditions=None, excluded=(), fdr=0.05, lfc_shrink=False, n_top=20, name=None, batch=None,
+           count_batches=None):
+        """method None: edger_ql when the smallest group has AUTO_NB_MAX_GROUP samples or fewer, else voom (the
+        chosen method is what the recipe records). With count batches (files of different genomes) each batch is
+        tested on its own (results <batch>__<b>_vs_<a>); batch picks one."""
         C = self._need()
         if method is not None and method not in DE_METHODS:
             raise BulkError(f"method is one of {DE_METHODS}")
         self._record("de", group_field=group_field, contrasts=contrasts, covariates=covariates, block=block,
                      method=method, levels=levels, conditions=conditions, excluded=list(excluded or ()), fdr=fdr,
-                     lfc_shrink=lfc_shrink or None, n_top=n_top, name=name)
+                     lfc_shrink=lfc_shrink or None, n_top=n_top, name=name, batch=batch)
+        kw = dict(group_field=group_field, contrasts=contrasts, covariates=covariates, block=block, levels=levels,
+                  conditions=conditions, fdr=fdr, lfc_shrink=lfc_shrink, n_top=n_top, name=name)
+        bg = self.batch_groups()
+        if not bg:
+            if batch not in (None, ""):
+                raise BulkError("the count files are one batch (one gene set); leave batch out")
+            return self._de_one(method=method, excluded=excluded, **kw)
+        self.ops[-1]["count_batches"] = list(bg)      # for the methods text (replay ignores it)
+        if batch not in (None, ""):
+            want = {clean_id_part(b).lower(): b for b in bg}
+            if clean_id_part(batch).lower() not in want:
+                raise BulkError(f"no count batch {batch!r}; batches: {list(bg)}")
+            todo = [want[clean_id_part(batch).lower()]]
+        else:
+            todo = list(bg)
+        excl0 = set(excluded or ())
+        if method is None:                       # one method for every batch, from the smallest group in any
+            info = self._sample_info(conditions)
+            sizes = []
+            for b in todo:
+                smp = [x for x in bg[b] if x not in excl0 and x in info.index and group_field in info.columns
+                       and isinstance(info.at[x, group_field], str)]
+                sizes += list(pd.Series([info.at[x, group_field] for x in smp]).value_counts().values)
+            method = "edger_ql" if sizes and min(sizes) <= AUTO_NB_MAX_GROUP else "voom"
+            self.ops[-1]["method"] = method
+        out, F, skipped = [], [], {}
+        res_b = {}
+        for b in todo:
+            excl = excl0 | {x for x in C.columns if self.batches.get(x) != b}
+            try:
+                r = self._de_one(method=method, excluded=sorted(excl), batch=b, **kw)
+            except (BulkError, ode.OmicsError) as e:
+                skipped[b] = str(e)
+                continue
+            res_b[b] = r
+            for c in r.get("contrasts", []):
+                out.append({"count_batch": b, **c})
+            F += r.get("findings", [])
+        if not res_b:
+            raise BulkError("no count batch could be tested: " + "; ".join(f"{b}: {m}" for b, m in skipped.items()))
+        first = next(iter(res_b.values()))
+        res = {"tested": any(r.get("tested") for r in res_b.values()), "method": first.get("method"),
+               "count_batches": {b: {"samples_per_group": r.get("samples_per_group"),
+                                     "genes_in_model": r.get("genes_in_model"), "design": r.get("design"),
+                                     **({"prior_df": r["prior_df"]} if "prior_df" in r else {})}
+                                 for b, r in res_b.items()},
+               "note": "The count files are separate batches (different gene sets): each was tested on its own; "
+                       "results are named <batch>__<contrast>.",
+               "contrasts": out, "findings": F}
+        if skipped:
+            res["not_tested_batches"] = skipped
+        return res
+
+    def _de_one(self, group_field, contrasts=None, covariates=None, block=None, method=None, levels=None,
+                conditions=None, excluded=(), fdr=0.05, lfc_shrink=False, n_top=20, name=None, batch=None):
+        C = self._need()
         if self.blocked:
             f = Finding("bulkrna.de_not_run", "block", "Differential expression was not run: the values are not counts "
                         "(bulkrna.not_counts).", [], {})
@@ -829,9 +1066,11 @@ class BulkSession:
         n_per = pd.Series(design.groups).value_counts().to_dict()
         method_auto = method is None
         if method_auto:
-            method = "nb_glm" if n_per and min(n_per.values()) <= AUTO_NB_MAX_GROUP else "voom"
+            method = "edger_ql" if n_per and min(n_per.values()) <= AUTO_NB_MAX_GROUP else "voom"
             self.ops[-1]["method"] = method
         prov0 = {"tool": "bulk_de", "method": method, "design": design.describe()}
+        if batch is not None:
+            prov0["count_batch"] = batch
         store_design(self.store, "bulk", design, info)
         F, out_contrasts = [], []
         if not design.estimable:
@@ -844,7 +1083,10 @@ class BulkSession:
             self.store.text("bulk/de/status", "not tested: design not estimable", "DE status", prov0)
             return {"tested": False, "design": design.to_dict(), "reason": f.message, "findings": [f.to_dict()]}
         # counts of the tested samples, filtered genes
-        keep_genes = self.keep[self.keep].index if self.keep is not None else C.index[self._expressed(C)]
+        if batch is None:
+            keep_genes = self.keep[self.keep].index if self.keep is not None else C.index[self._expressed(C)]
+        else:
+            keep_genes = self._kept_genes(batch, samples, unfiltered="expressed")
         Ck = C.loc[keep_genes, samples]
         X = Ck.to_numpy(float)
         lib = X.sum(axis=0)
@@ -861,6 +1103,8 @@ class BulkSession:
         for (b, a), (cname, c) in zip(pairs, cvecs.items()):
             small = {g: n_per.get(g, 0) for g in (b, a) if n_per.get(g, 0) < ode.MIN_REPLICATES}
             key = clean_id_part(name if name and len(pairs) == 1 else cname)
+            if batch is not None:
+                key = clean_id_part(f"{batch}__{key}")
             if small:
                 f = Finding("bulkrna.too_few_replicates", "block",
                             f"{b} vs {a} was not tested: {', '.join(f'{g} has {k}' for g, k in small.items())} "
@@ -916,7 +1160,7 @@ class BulkSession:
                 self.store.text(f"{base}/status", "tested", "DE status", prov)
                 self.store.table(f"{base}/table", res, f"differential expression, {b} vs {a} ({method})", prov)
             run = {"tested": True, "b": b, "a": a, "method": method, "table": res, "n_sig": len(sig), "fdr": fdr,
-                   "samples": samples, "design": design.to_dict(), "groups": design.groups}
+                   "samples": samples, "design": design.to_dict(), "groups": design.groups, "batch": batch}
             self.de_runs[key] = run
             loo = self._outlier_influence(key, run, X, eff, design, c, method, genes, fdr)
             F += loo
@@ -932,12 +1176,15 @@ class BulkSession:
                 "trend": "limma-trend: log-CPM (prior count 3), linear model, moderated t with an intensity trend in "
                          "the prior variance, BH FDR",
                 "nb_glm": "negative-binomial GLM (DESeq2-style dispersion shrinkage), Wald test, Cook's outliers, "
-                          "independent filtering, BH FDR"}[method]
+                          "independent filtering, BH FDR",
+                "edger_ql": "edgeR quasi-likelihood: NB GLM at the trended dispersion, QL dispersions squeezed by "
+                            "robust empirical Bayes, QL F-test, BH FDR; log2FC with prior count 0.125"}[method]
         res = {"tested": bool(tested_pairs), "method": desc, "design": design.describe(),
                "normalization": "TMM" if nm != "median_ratio" else "median of ratios", "genes_in_model": len(genes),
                "samples_per_group": n_per, "contrasts": out_contrasts, "findings": [f.to_dict() for f in F]}
         if tested_pairs:
-            res.update({k: v for k, v in extra.items() if k in ("prior_df", "dispersion_trend", "median_dispersion")})
+            res.update({k: v for k, v in extra.items() if k in ("prior_df", "dispersion_trend", "median_dispersion",
+                                                                "common_dispersion")})
         if design.problems:
             res["design_notes"] = [p["message"] for p in design.problems]
         return res
@@ -957,8 +1204,16 @@ class BulkSession:
             eb = ode.ebayes(fit, trend=True)
             extra["prior_df"] = _r(eb.df_prior, 3)
             out = {k: ode.contrast_table(fit, eb, c, genes) for k, c in cvecs.items()}
+        elif method == "edger_ql":
+            tabs, info = ode.edger_ql(np.round(X), D, eff, cvecs)
+            extra.update({k: (_r(v, 4) if isinstance(v, float) else v) for k, v in info.items()})
+            out = {}
+            for k, t in tabs.items():
+                t.insert(0, "feature", genes)
+                out[k] = t
         else:
-            tabs, info = ode.nb_glm(np.round(X), D, np.log(eff), cvecs)
+            Xr = np.round(X)
+            tabs, info = ode.nb_glm(Xr, D, np.log(eff), cvecs)
             extra.update(info)
             out = {}
             for k, t in tabs.items():
@@ -966,6 +1221,13 @@ class BulkSession:
                 t = t.rename(columns={"stat": "t"})
                 t["fdr"] = padj
                 t["ave_expr"] = np.log2(t["base_mean"] + 0.5)
+                # a compared group of zeros: the MLE runs off to +-15-17; report edgeR's prior-count log2FC instead
+                zg = ode.zero_group_mask(Xr, D, cvecs[k])
+                t["zero_group"] = zg
+                if zg.any():
+                    coef2, _ = ode.pred_fc(Xr[zg], D, eff, t["dispersion"].to_numpy()[zg])
+                    t.loc[zg, "log2fc"] = coef2 @ np.asarray(cvecs[k], float)
+                    t.loc[zg, ["ci_low", "ci_high"]] = np.nan
                 t.insert(0, "feature", genes)
                 out[k] = t
                 extra["independent_filter_threshold"] = _r(thr, 3)
@@ -1039,6 +1301,18 @@ class BulkSession:
         if what not in TABLES:
             raise BulkError(f"what is one of {TABLES}")
         if what == "de":
+            if str(de or "").strip().lower() == "all":
+                tested = [(k, r) for k, r in self.de_runs.items() if r.get("tested")]
+                if not tested:
+                    raise BulkError("no tested DE result; run bulk_de first")
+                out = []
+                for k, r in tested:
+                    t = r["table"].copy()
+                    t.insert(0, "contrast", f"{r['b']}_vs_{r['a']}")
+                    if r.get("batch") is not None:
+                        t.insert(0, "count_batch", r["batch"])
+                    out.append(t)
+                return pd.concat(out, ignore_index=True)
             return self._de_run(de)["table"]
         if what == "counts":
             return self._need().rename_axis("gene").reset_index()
@@ -1247,6 +1521,9 @@ def methods_text(recipe):
     if nm:
         s.append("Libraries were normalized by " + ("TMM (Robinson & Oshlack 2010)" if nm.get("method", "tmm") == "tmm"
                                                     else "the median-of-ratios method (Love et al. 2014)") + ".")
+    if any(o["op"] == "de" and o.get("count_batches") for o in ops):
+        s.append("The count files measured different gene sets (different genomes or annotations) and were treated "
+                 "as separate batches: filtering, normalization and differential expression ran within each batch.")
     for o in ops:
         if o["op"] != "de":
             continue
@@ -1261,11 +1538,18 @@ def methods_text(recipe):
                   "nb_glm": "Differential expression was tested with a negative-binomial GLM per gene (dispersions "
                             "estimated by Cox-Reid adjusted profile likelihood and shrunk toward a parametric trend "
                             "in the mean, as in DESeq2), with Wald tests, Cook's-distance outlier flags and "
-                            "independent filtering"}[meth]
+                            "independent filtering",
+                  "edger_ql": "Differential expression was tested with edgeR's quasi-likelihood pipeline (Lun, Chen & "
+                              "Smyth 2016; estimateDisp, glmQLFit and glmQLFTest, robust): a negative-binomial GLM "
+                              "per gene at the abundance-trended dispersion, quasi-likelihood dispersions squeezed "
+                              "toward an abundance trend by robust empirical Bayes, and quasi-likelihood F-tests; "
+                              "log2 fold changes with edgeR's prior count of 0.125"}[meth]
                  + f" with design {design}"
                  + (f" and contrasts {con if isinstance(con, str) else ', '.join(map(str, con))}" if con else
                     " and each group against the reference")
-                 + (", empirical-Bayes moderated t-statistics (Smyth 2004)" if meth != "nb_glm" else "")
+                 + (", empirical-Bayes moderated t-statistics (Smyth 2004)" if meth in ("voom", "trend") else "")
+                 + (f" in count batch {o['batch']}" if o.get("batch") else
+                    (f" within each count batch ({', '.join(o['count_batches'])})" if o.get("count_batches") else ""))
                  + f"; p-values were adjusted by Benjamini-Hochberg and genes with FDR < {o.get('fdr', 0.05)} were "
                  "called differentially expressed. Log2 fold changes are given with 95% confidence intervals"
                  + ("; shrunken log2 fold changes (normal prior) are given alongside" if o.get("lfc_shrink") else "")

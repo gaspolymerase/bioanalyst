@@ -78,9 +78,12 @@ def test_single_image_and_inverted_film(tmp_path):
     s.quantify("blot1", "GAPDH")
     err = _errors(s.normalize("blot1", "pAKT", "blot1", "GAPDH"), truth)
     assert np.median(list(err.values())) < 0.05, err
-    # without a window the image has two strong band rows: the tool asks for one
-    with pytest.raises(WbError, match="strong band rows"):
-        s.detect_bands("blot1", "other")
+    # without a window the image has two strong band rows: the row found in most lanes is used, with a warning that
+    # names the other row (it used to refuse)
+    r = s.detect_bands("blot1", "other")
+    f = next(f for f in s.findings if f.code == "wb.band_row_assumed")
+    assert f.severity == "warn" and "most lanes" in r["window_source"] and f.evidence["others"]
+    assert min(abs((r["window"][0] + r["window"][1]) // 2 - int(kda_row(k))) for k in (60, 37)) < 10
 
     # a scanned film: 8-bit PNG, dark bands on a light background, inverted on load
     d2 = tmp_path / "film"

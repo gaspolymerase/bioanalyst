@@ -100,6 +100,7 @@ BG_METHODS = ("percentile", "rolling_ball", "none")
 FLATFIELD_MODES = ("auto", "on", "off")
 BF_ILLUM_INFO = 15.0            # brightfield: % range of glass brightness across the field
 TRANSLOC_BG = ("none", "percentile")
+TRANSLOC_CYTO = ("ring", "cell")
 ZPRIME_GOOD, ZPRIME_MARGINAL = 0.5, 0.0
 POS_OBJECTS = ("auto", "nuclei", "marker")   # positive_cells: what is called (ihc_marker.py for 'marker')
 POS_ONE_TO_ONE = 0.7        # 'auto' keeps the per-nucleus call when this share of stained cells holds one nucleus
@@ -241,6 +242,51 @@ def _read_pixel_size(tif):
     return None, "resolution has no unit"
 
 
+def _codec_missing(e):
+    """tifffile's error for a compressed TIFF (LZW, Deflate, JPEG, ...) it cannot decode without imagecodecs."""
+    return "imagecodecs" in str(e)
+
+
+def codec_hint(unreadable):
+    """' Compressed TIFFs ...' when a file failed for lack of a TIFF codec, else ''."""
+    if any("imagecodecs" in str(u.get("error", "")) for u in unreadable):
+        return (" Some are compressed TIFFs (LZW/Deflate/JPEG) that could not be decoded: install imagecodecs "
+                "(the 'ihc' extra) or save the images uncompressed.")
+    return ""
+
+
+def tiff_asarray(tif, path, series=0, key=None):
+    """tif.series[series] (or pages `key`) as an array. A compressed TIFF that tifffile cannot decode because
+    imagecodecs is missing is decoded with Pillow (LZW, Deflate, PackBits; 8/16-bit grey, 8-bit RGB) instead;
+    if that fails too, an IhcError says why and how to fix it."""
+    try:
+        if key is None:
+            return tif.series[series].asarray()
+        return tif.asarray(key=key) if series is None else tif.asarray(key=key, series=series)
+    except Exception as e:  # only the missing-codec case is handled; anything else is re-raised
+        if not _codec_missing(e):
+            raise
+        first = e
+    path = Path(path)
+    comp = getattr(getattr(tif.pages[0], "compression", None), "name", "compressed")
+    s = tif.series[series or 0]
+    try:
+        from PIL import Image, ImageSequence
+        with Image.open(path) as im:
+            frames = [np.asarray(f) for f in ImageSequence.Iterator(im)]
+        if key is not None:
+            idx = [key] if np.isscalar(key) else list(key)
+            arr = np.stack([frames[int(i)] for i in idx])     # series 0 of a plain or ImageJ TIFF: page order
+            return arr[0] if np.isscalar(key) else arr
+        arr = np.stack(frames) if len(frames) > 1 else frames[0]
+        if arr.size != int(np.prod(s.shape)):
+            raise ValueError(f"Pillow read {arr.shape}, the file says {tuple(s.shape)}")
+        return arr.reshape(s.shape).astype(s.dtype, copy=False)
+    except Exception as e2:  # noqa: BLE001
+        raise IhcError(f"{comp} TIFF not decodable: install imagecodecs (the 'ihc' extra) or save the images "
+                       f"uncompressed. tifffile: {first}; Pillow fallback: {type(e2).__name__}: {e2}") from None
+
+
 def read_image(path):
     """Return (array, pixel size um or None, pixel-size source)."""
     m = read_image_meta(path)
@@ -261,7 +307,7 @@ def read_image_meta(path):
             tifffile = None
         if tifffile is not None:
             with tifffile.TiffFile(path) as tif:
-                arr = tif.asarray()
+                arr = tiff_asarray(tif, path)
                 ps, src = _read_pixel_size(tif)
                 axes = tif.series[0].axes if tif.series else ""
                 names = fl.ome_channel_names(tif.ome_metadata) if tif.is_ome else None
@@ -650,7 +696,8 @@ class IhcSession:
         if unreadable:
             self._add(Finding("ihc.unreadable_file", "warn",
                               f"{len(unreadable)} file(s) could not be read as images and are left out: "
-                              f"{[u['file'] for u in unreadable]}.", [u["file"] for u in unreadable],
+                              f"{[u['file'] for u in unreadable]}.{codec_hint(unreadable)}",
+                              [u["file"] for u in unreadable],
                               {"errors": unreadable}))
         if mismatch:
             ex = next(iter(mismatch.values()))
@@ -1184,8 +1231,11 @@ class IhcSession:
         return segment_marked_2d(self, marks, **kw)
 
     def segment(self, method="skimage", channel=None, nucleus_diameter_um=None, nucleus_diameter_px=None,
-                threshold="auto", images=None, min_size_frac=0.25):
+                threshold="auto", images=None, min_size_frac=0.25, exclude_border=False):
+        """exclude_border: drop nuclei touching the image edge (CellProfiler's 'discard objects touching the
+        border'): they are cut, so their size and intensities are wrong; counts then cover whole nuclei only."""
         self._need()
+        exclude_border = _truthy(exclude_border)
         ffres = None
         if not self.flatfield_decided:
             ffres = self._flatfield(list(self.images), self.flatfield_mode, None, None, automatic=True)
@@ -1204,7 +1254,16 @@ class IhcSession:
                 labels, th = self._seg_model(img, ch, d_px, method), None
             else:
                 raise IhcError(f"unknown method {method!r}; use 'skimage' (default), 'cellpose' or 'stardist'")
+            n_border = 0
+            if exclude_border and labels.max():
+                from skimage.segmentation import clear_border
+                kept = clear_border(labels)
+                n_border = int(len(np.unique(labels[labels > 0]))) - int(len(np.unique(kept[kept > 0])))
+                labels = _relabel_drop_small(kept, 1)
             out.append(self._seg_summary(img, labels, ch, d_px, d_src, th, method))
+            if exclude_border:
+                out[-1]["border_nuclei_excluded"] = n_border
+                self.seg[n]["border_excluded"] = n_border
             if method == "skimage" and img.modality == "brightfield" and ch == "od":
                 # 'od' sums every stain: in H-DAB tissue it segments DAB-stained neuropil and background as nuclei.
                 # Cross-check with the counterstain (found on the SEA-AD development donor: 23,000 vs 1,100 per mm2).
@@ -1227,7 +1286,7 @@ class IhcSession:
         self._seg_cross_checks()
         self._record("segment", method=method, channel=channel, nucleus_diameter_um=nucleus_diameter_um,
                      nucleus_diameter_px=nucleus_diameter_px, threshold=threshold, images=images,
-                     min_size_frac=min_size_frac)
+                     min_size_frac=min_size_frac, exclude_border=exclude_border)
         res = {"images": out}
         if ffres is not None:
             res["flatfield"] = ffres
@@ -1909,12 +1968,14 @@ class IhcSession:
         return ihc_objects.split_channels(self, images=images, format=format, previews=previews)
 
     def count_objects(self, channel, method="threshold", diameter_um=None, diameter_px=None, threshold="auto",
-                      min_size_um2=None, max_size_um2=None, within="image", name=None, images=None):
+                      min_size_um2=None, max_size_um2=None, within="image", name=None, images=None,
+                      object_type=None, second_chromogen=None):
         """Count spots (LoG) or blobs (threshold + watershed) in any channel (ihc_objects.py)."""
         from . import ihc_objects
         return ihc_objects.count_objects(self, channel, method=method, diameter_um=diameter_um,
                                          diameter_px=diameter_px, threshold=threshold, min_size_um2=min_size_um2,
-                                         max_size_um2=max_size_um2, within=within, name=name, images=images)
+                                         max_size_um2=max_size_um2, within=within, name=name, images=images,
+                                         object_type=object_type, second_chromogen=second_chromogen)
 
     def measure_objects(self, objects="nuclei", channels=None, background="percentile", images=None):
         """Per-object morphology and intensities with CTCF (ihc_objects.py)."""
@@ -2562,14 +2623,22 @@ class IhcSession:
 
     # ------------------------------------------------ translocation (IF)
     def translocation(self, channel, nucleus_shrink_px=1, gap_px=1, ring_px=None, ring_um=None, background="none",
-                      background_percentile=50, min_cyto_px=8, images=None):
+                      background_percentile=50, min_cyto_px=8, images=None, cytoplasm="ring", cell_channel=None):
         """Nuclear/cytoplasmic ratio of one channel per cell (the standard translocation readout, as
         CellProfiler's MeasureObjectIntensity + CalculateMath): mean intensity in the nucleus (shrunk by
-        nucleus_shrink_px so the blurred edge does not count) over the mean in a cytoplasmic ring (from gap_px to
-        gap_px + ring width outside the nucleus, not overlapping neighbours), on flat-field corrected images.
-        Per image: the median (and mean) of the per-cell ratios and the median nuclear fraction."""
+        nucleus_shrink_px so the blurred edge does not count) over the mean in the cytoplasm, on flat-field
+        corrected images. cytoplasm 'ring': from gap_px to gap_px + ring width outside the nucleus, not overlapping
+        neighbours; 'cell': the whole cell (propagated from each nucleus over the thresholded cell signal, as
+        CellProfiler's IdentifySecondaryObjects) minus the nucleus grown by gap_px. Per image: the median (and
+        mean) of the per-cell ratios and the median nuclear fraction."""
         from skimage.segmentation import expand_labels, find_boundaries
         self._need()
+        cytoplasm = str(cytoplasm or "ring").lower()
+        cytoplasm = {"whole_cell": "cell", "cells": "cell", "propagated": "cell", "propagate": "cell"}.get(cytoplasm,
+                                                                                                         cytoplasm)
+        if cytoplasm not in TRANSLOC_CYTO:
+            raise IhcError(f"cytoplasm is 'ring' (a band around each nucleus) or 'cell' (the propagated whole cell "
+                           f"minus the nucleus), not {cytoplasm!r}")
         names = self._fluor_names(images, "ihc_translocation")
         missing = [n for n in names if n not in self.seg]
         if missing:
@@ -2603,7 +2672,14 @@ class IhcSession:
             for _ in range(max(0, int(nucleus_shrink_px or 0))):
                 core = np.where(find_boundaries(core, mode="inner"), 0, core)
             inner = expand_labels(nuc, g) if g else nuc
-            ring = np.where(inner > 0, 0, expand_labels(nuc, g + w))
+            cell_how = None
+            if cytoplasm == "cell":
+                cells, cell_how = self._propagated_cells(img, nuc, d, seg["channel"], cell_channel)
+                ring = np.where(inner > 0, 0, cells)
+                outer = cells
+            else:
+                ring = np.where(inner > 0, 0, expand_labels(nuc, g + w))
+                outer = expand_labels(nuc, g + w)
             x = self._raw(img, ci)
             bg = 0.0
             if background == "percentile":
@@ -2621,7 +2697,7 @@ class IhcSession:
                 nm = np.where(a_core > 0, s_core / np.maximum(a_core, 1), s_nuc / np.maximum(a_nuc, 1))
                 a_ring = np.asarray(ndi.sum(ones, ring, idx), float)
                 cm = np.where(a_ring > 0, np.asarray(ndi.sum(x, ring, idx), float) / np.maximum(a_ring, 1), np.nan)
-                sat = np.asarray(ndi.mean(img.saturated(ci).astype(np.float32), expand_labels(nuc, g + w), idx), float)
+                sat = np.asarray(ndi.mean(img.saturated(ci).astype(np.float32), outer, idx), float)
             else:
                 nm = cm = a_ring = sat = np.array([])
             ok = (a_ring >= int(min_cyto_px)) & np.isfinite(cm) & (cm > 0) & (sat <= 0.05)
@@ -2643,7 +2719,7 @@ class IhcSession:
             fmed = float(np.median(fv)) if k else float("nan")
             enr = 100.0 * float((rv > 1).mean()) if k else float("nan")
             P = f"ihc/{n}/translocation/{clean_id_part(ch)}"
-            prov = {"tool": "ihc_translocation", "channel": ch, "ring_px": w, "gap_px": g,
+            prov = {"tool": "ihc_translocation", "channel": ch, "cytoplasm": cytoplasm, "ring_px": w, "gap_px": g,
                     "nucleus_shrink_px": nucleus_shrink_px, "background": background,
                     "flatfield": bool(img.flat)}
             for key, v, u, lab in (("ratio_median", med, "", "median over cells of nuclear / cytoplasmic mean"),
@@ -2660,14 +2736,17 @@ class IhcSession:
                 neg_cyto[n] = _r(100 * float((cm <= 0).mean()), 1)
             r = {"image": n, "sample": img.sample, "channel": ch, "cells": int(len(idx)), "cells_measured": k,
                  "ratio_median": _r(med, 4), "ratio_mean": _r(mean, 4), "nuclear_fraction_median": _r(fmed, 4),
-                 "pct_nuclear_enriched": _r(enr, 2), "ring_px": w, "gap_px": g, "background": background,
+                 "pct_nuclear_enriched": _r(enr, 2), "cytoplasm": cytoplasm,
+                 **({"ring_px": w} if cytoplasm == "ring" else {"cell_mask": cell_how}), "gap_px": g,
+                 "background": background,
                  "background_value": _r(bg, 5), "flatfield": bool(img.flat),
                  "ratio_quantiles": _quant(rv, 3),
                  "ids": {"ratio": f"{P}/ratio_median", "mean": f"{P}/ratio_mean", "table": f"{P}/cells"}}
             rec["images"][n] = r
             out.append(r)
         rec["params"] = {"channel": ch0, "nucleus_shrink_px": nucleus_shrink_px, "gap_px": gap_px, "ring_px": ring_px,
-                         "ring_um": ring_um, "background": background}
+                         "ring_um": ring_um, "background": background, "cytoplasm": cytoplasm,
+                         "cell_channel": cell_channel}
         if dropped:
             self._add(Finding("ihc.translocation_cells_dropped", "info",
                               f"{ch0} nuclear/cytoplasmic ratio: in {len(dropped)} image(s) more than 20% of cells had "
@@ -2682,11 +2761,44 @@ class IhcSession:
                               list(neg_cyto), {"pct_cells_cytoplasm_le_0": neg_cyto}))
         self._record("translocation", channel=channel, nucleus_shrink_px=nucleus_shrink_px, gap_px=gap_px,
                      ring_px=ring_px, ring_um=ring_um, background=background,
-                     background_percentile=background_percentile, min_cyto_px=min_cyto_px, images=images)
+                     background_percentile=background_percentile, min_cyto_px=min_cyto_px, images=images,
+                     cytoplasm=cytoplasm, cell_channel=cell_channel)
         return {"channel": ch0, "images": out,
                 "readout": f"{ch0}_nuc_cyto_ratio (per image: median over cells of nuclear / cytoplasmic mean)",
                 "id_pattern": f"ihc/<image>/translocation/{clean_id_part(ch0)}/ratio_median|ratio_mean|"
                               "nuclear_fraction_median|pct_nuclear_enriched"}
+
+    def _propagated_cells(self, img, nuc, d, nuc_channel, cell_channel=None):
+        """Whole cells grown from the nuclei: watershed on the gradient of the cell signal, seeded by the nuclei and
+        limited to the cell area (minimum cross-entropy threshold, as CellProfiler; it keeps the dim edges of the
+        cytoplasm) and to 3 nucleus diameters from the nucleus (CellProfiler's propagation, without its regularization).
+        The cell signal is cell_channel, else the mean of the other channels, each scaled to its 99th
+        percentile. Returns (labels with the nucleus labels, description)."""
+        from skimage.filters import sobel
+        from skimage.segmentation import expand_labels, watershed
+        if cell_channel:
+            ch = self._resolve_channel(img, cell_channel)
+            p = self.plane(img, ch).astype(np.float32)
+            how = f"{ch} signal"
+        else:
+            others = [c for c in img.channels if c != nuc_channel] or list(img.channels)
+            p = np.zeros(img.shape, np.float32)
+            for c in others:
+                q = self.plane(img, c).astype(np.float32)
+                p += q / max(float(np.percentile(q, 99)), 1e-9)
+            p /= len(others)
+            how = f"mean of {others} (each scaled to its 99th percentile)"
+        # cell area: minimum cross-entropy (Li) threshold, CellProfiler's usual choice for whole cells: it keeps
+        # the dim edges of the cytoplasm (Otsu, or halfway to it, keeps only the bright perinuclear part, and the
+        # cytoplasm mean runs high)
+        from skimage.filters import threshold_li
+        ps = ndi.gaussian_filter(p, 1.0)
+        t = float(threshold_li(ps[::2, ::2]))
+        dmax = max(3, int(round(3 * d))) if np.isfinite(d) else 30
+        mask = ((ps > t) | (nuc > 0)) & (expand_labels(nuc, dmax) > 0)
+        cells = watershed(sobel(ps), nuc, mask=mask)
+        return cells, (f"propagated from the nuclei over the {how} above {t:.4g} (minimum cross-entropy), at most "
+                       f"{dmax} px from the nucleus")
 
     def _readout_column(self, readout, df):
         r = str(readout).strip()
@@ -3583,6 +3695,12 @@ def _drop_small(mask, min_px):
     keep = sizes >= min_px
     keep[0] = False
     return keep[lab]
+
+
+def _truthy(x):
+    if isinstance(x, str):
+        return x.strip().lower() not in ("false", "no", "0", "off", "", "none")
+    return bool(x)
 
 
 def _relabel_drop_small(labels, min_px):

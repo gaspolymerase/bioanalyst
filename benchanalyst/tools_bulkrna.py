@@ -4,10 +4,11 @@ The session lives in ws.assays["bulkrna"]; every number a tool returns is stored
 report cites. Sample groups come from record_conditions and/or a sample sheet given to bulk_load.
 """
 
-import pandas as pd
+import json
 
 from .assays.bulkrna import DE_METHODS, NORM_METHODS, TABLES, BulkError, BulkSession, find_count_files
 from .assays.omics_detect import sniff_format
+from .tablecols import ColumnError, select_columns
 from .tools import ToolError, tool
 
 MAX_SAMPLES_SHOWN = 40
@@ -63,7 +64,8 @@ def _support(ws, role):
       "merged tables (gene_counts, not gene_tpm), or a genes x samples matrix. sample_sheet: a CSV with a sample "
       "column and condition/batch/sex columns (found automatically when there is one). Checks: values that are not "
       "counts (TPM/CPM column sums ~1e6, log-scaled, negative; non-integer values), Excel-mangled gene names "
-      "(SEPT2 -> 2-Sep), mixed identifier types and version suffixes, tx2gene mismatches, ambiguous strandedness. "
+      "(SEPT2 -> 2-Sep), mixed identifier types and version suffixes, tx2gene mismatches, ambiguous strandedness; "
+      "files with largely different gene sets (two genomes) become separate count batches, not zero-filled. "
       "Stores bulk/<sample>/library_size and detected_genes.",
       {"files": {"type": "array", "items": {"type": "string"}},
        "tx2gene": {"type": "string", "description": "GTF/GFF3/two-column file for Salmon/kallisto"},
@@ -144,13 +146,15 @@ def bulk_normalize(ws, method="tmm"):
       "factor (two or more groups); contrasts like 'treated - control' or ['KO vs WT', 'DKO vs WT'] (default: every "
       "group against the reference, a control-like group or the one named by reference; 'all_pairs' for every pair); "
       "covariates (e.g. ['batch']) and block (pairs/subjects, e.g. 'donor') enter as fixed effects. method: leave it "
-      "out unless the lab or the sheet names one; then it is 'nb_glm' when a group has 4 or fewer samples, else 'voom'. "
-      "'nb_glm' is the counts model (negative-binomial GLM with DESeq2's dispersion shrinkage, Wald test, Cook's "
-      "outliers, independent filtering; agrees with DESeq2 within about 1% of the genes called), 'voom' is limma-voom "
-      "(precision weights for the count mean-variance trend and unequal libraries, any design), 'trend' is "
-      "limma-trend on log-CPM (libraries within 3-fold). Groups with fewer than 3 samples are not tested; a confounded design (batch = "
-      "condition) is refused; a QC outlier's influence is checked by leaving it out. Stores per contrast "
-      "bulk/de/<b>_vs_<a>/n_sig|n_up|n_down|n_tested, top genes' log2fc, ci_low, ci_high, p, fdr, and the table.",
+      "out unless the lab or the sheet names one; then it is 'edger_ql' when a group has 4 or fewer samples, else "
+      "'voom'. 'edger_ql' is edgeR's quasi-likelihood F-test (estimateDisp, glmQLFit/glmQLFTest robust; matches "
+      "edgeR's tables; log2FC with prior count 0.125, so a group of zeros gives a finite value), 'nb_glm' the DESeq2-"
+      "style NB GLM (Wald test, Cook's outliers, independent filtering), 'voom' limma-voom (any design), 'trend' "
+      "limma-trend on log-CPM (libraries within 3-fold). Groups with fewer than 3 samples are not tested; a confounded "
+      "design (batch = condition) is refused; a QC outlier's influence is checked by leaving it out. Count files of "
+      "different genomes (bulkrna.disjoint_gene_sets) are tested per count batch (results <batch>__<b>_vs_<a>; batch "
+      "picks one). Stores per contrast bulk/de/<b>_vs_<a>/n_sig|n_up|n_down|n_tested, top genes' log2fc, ci_low, "
+      "ci_high, p, fdr, and the table.",
       {"group_field": {"type": "string"},
        "contrasts": {"description": "'B - A', 'B vs A', a list of them, or 'all_pairs'"},
        "covariates": {"type": "array", "items": {"type": "string"}},
@@ -158,14 +162,15 @@ def bulk_normalize(ws, method="tmm"):
        "method": {"type": "string", "enum": list(DE_METHODS)},
        "reference": {"type": "string", "description": "the reference group (first level)"},
        "fdr": {"type": "number"}, "lfc_shrink": {"type": "boolean"},
-       "name": {"type": "string", "description": "result name for a single contrast"}},
+       "name": {"type": "string", "description": "result name for a single contrast"},
+       "batch": {"type": "string", "description": "only this count batch (when the files are separate genomes)"}},
       ["group_field"])
 def bulk_de(ws, group_field, contrasts=None, covariates=None, block=None, method=None, reference=None, fdr=0.05,
-            lfc_shrink=False, name=None):
+            lfc_shrink=False, name=None, batch=None):
     s = _sess(ws)
     return _run(ws, s.de, group_field=group_field, contrasts=contrasts, covariates=covariates, block=block,
                 method=method, levels=[reference] if reference else None, conditions=ws.conditions or None,
-                excluded=list(ws.excluded), fdr=fdr, lfc_shrink=lfc_shrink, name=name)
+                excluded=list(ws.excluded), fdr=fdr, lfc_shrink=lfc_shrink, name=name, batch=batch)
 
 
 @tool("Gene-set analysis of a DE result against a GMT file in the data folder (no collections are bundled: MSigDB, "
@@ -184,29 +189,55 @@ def bulk_genesets(ws, gmt, de=None, method="gsea", direction=None, fdr=0.05, min
                 max_size=max_size, resolve=ws.data_path)
 
 
-@tool("Write a bulk RNA-seq table to a CSV: what='de' (one row per gene: symbol, log2fc, se, ci_low, ci_high, t, p, "
-      "fdr, ave_expr; give de for a contrast), 'counts', 'filtered_counts', 'logcpm', 'qc', 'gsea', 'ora'. columns "
-      "picks and renames: {output column: table column} or a list of table columns.",
+COLUMNS_DOC = ('columns: the output columns in order, each a table column ("log2fc"; case-insensitive), '
+               '{"sheet_name": "column"} to rename, or a reshape: "col|first" / |last / |count (items of a list like '
+               '"A3;A4"), "col|round:N", {"col": "const:X"} (the same value in every row).')
+COLUMNS_SCHEMA = {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]},
+                  "description": 'table columns, or {"output": "column"} objects; "col|first", "col|round:N", '
+                                 '{"col": "const:X"}'}
+# names a sheet often uses for the DE table's columns
+BULK_ALIASES = {"gene": "feature", "gene_id": "feature", "geneid": "feature", "pvalue": "p", "p_value": "p",
+                "pval": "p", "padj": "fdr", "adj_p": "fdr", "qvalue": "fdr", "logfc": "log2fc",
+                "log2foldchange": "log2fc"}
+
+
+@tool("Write a bulk RNA-seq table to a CSV: what='de' (one row per gene: feature (the gene ID), symbol, log2fc, se, "
+      "ci_low, ci_high, t, p, fdr, ave_expr; give de for a contrast, or de='all' for every tested contrast stacked with "
+      "a contrast column, and a count_batch column when the count files were separate batches), 'counts', "
+      "'filtered_counts', 'logcpm', 'qc', 'gsea', 'ora'. " + COLUMNS_DOC,
       {"filename": {"type": "string"}, "what": {"type": "string", "enum": list(TABLES)},
-       "de": {"type": "string"},
-       "columns": {"type": "object", "additionalProperties": {"type": "string"}}}, ["filename", "what"])
+       "de": {"type": "string"}, "columns": COLUMNS_SCHEMA}, ["filename", "what"])
 def bulk_write_table(ws, filename, what, de=None, columns=None):
     s = _sess(ws)
     try:
         df = s.table(what, de)
     except BulkError as e:
         raise ToolError(str(e)) from None
-    return write_df(ws, df, filename, what, columns)
+    return write_df(ws, df, filename, what, columns, aliases=BULK_ALIASES)
 
 
-def write_df(ws, df, filename, what, columns=None):
-    if columns:
-        cmap = {str(c): str(c) for c in columns} if isinstance(columns, list) else \
-            {str(k): str(v) for k, v in columns.items()}
-        unknown = sorted({v for v in cmap.values() if v not in df.columns})
-        if unknown:
-            raise ToolError(f"no column(s) {unknown} in the {what} table; its columns are {list(df.columns)}")
-        df = pd.DataFrame({k: df[v].to_numpy() for k, v in cmap.items()})
+def column_spec(columns):
+    """The columns argument as tablecols takes it: a list of names / {out: field} dicts (a dict alone, a JSON string
+    or a comma-separated string are accepted too)."""
+    if isinstance(columns, str):
+        t = columns.strip()
+        if t[:1] in "{[":
+            try:
+                columns = json.loads(t)
+            except ValueError:
+                raise ToolError(f"columns is not valid JSON: {t[:80]}") from None
+        else:
+            columns = [c.strip() for c in t.split(",") if c.strip()]
+    if isinstance(columns, dict):
+        return [columns]
+    return list(columns or [])
+
+
+def write_df(ws, df, filename, what, columns=None, aliases=None):
+    try:
+        df = select_columns(df, list(df.columns), column_spec(columns), aliases=aliases, what=f"the {what} table")
+    except ColumnError as e:
+        raise ToolError(str(e)) from None
     p = ws.out_path(filename)
     df.to_csv(p, index=False)
     ws.outputs.append(p.name)

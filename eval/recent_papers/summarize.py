@@ -38,13 +38,20 @@ def load(model):
             r[f"agent_r{m.group(1)}"] = d["accuracy"]
         elif m := re.fullmatch(re.escape(model) + r"-patched-r(\d+)", label):
             r[f"patched_r{m.group(1)}"] = d["accuracy"]
+        elif m := re.fullmatch(re.escape(model) + r"-fixed-r(\d+)", label):
+            r[f"fixed_r{m.group(1)}"] = d["accuracy"]
+        elif label == "module_v2":
+            r["module_v2"] = d["accuracy"]
     df = pd.DataFrame(rows.values())
     ag = [c for c in df.columns if c.startswith("agent_r")]
     pa = [c for c in df.columns if c.startswith("patched_r")]
     df["agent_mean"] = df[ag].mean(axis=1) if ag else None
     df["patched_mean"] = df[pa].mean(axis=1) if pa else None
-    order = ["family", "task", "assay", "year", "module"] + sorted(ag) + ["agent_mean"] + sorted(pa) + ["patched_mean",
-                                                                                                     "paper", "doi"]
+    fx = [c for c in df.columns if c.startswith("fixed_r")]
+    if fx:
+        df["fixed_mean"] = df[fx].mean(axis=1)
+    order = (["family", "task", "assay", "year", "module"] + sorted(ag) + ["agent_mean"] + sorted(pa) + ["patched_mean"]
+             + ["module_v2"] + sorted(fx) + ["fixed_mean", "paper", "doi"])
     return df[[c for c in order if c in df.columns]].sort_values(["family", "task"])
 
 
@@ -54,7 +61,7 @@ def main():
     a = ap.parse_args()
     df = load(a.model)
     df.to_csv(RES / "summary.csv", index=False)
-    num = [c for c in df.columns if c.startswith(("module", "agent", "patched"))]
+    num = [c for c in df.columns if c.startswith(("module", "agent", "patched", "fixed"))]
     show = df[["task"] + num].copy()
     for c in num:
         show[c] = show[c].map(lambda v: "" if pd.isna(v) else f"{v:.2f}")

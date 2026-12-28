@@ -98,6 +98,10 @@ def apply_shape_change(args, c):
         return args
     v = c[kind]
     args = copy.deepcopy(args)
+    if args.pop("density", None) is not None and isinstance(v, dict) and not _is_shape(kind, v) and "*" not in v:
+        # a density gate redrawn for some samples only: the other samples have no drawn shape to merge with, so the
+        # change must give one shape for every sample (or the gate is re-run as a density gate)
+        raise ValueError("this gate is a density gate: redraw it with one shape for all samples")
     if kind != "polygon" and (not isinstance(v, dict) or _is_shape(kind, v)):
         for k in SHAPES:
             args.pop(k, None)

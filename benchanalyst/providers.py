@@ -305,13 +305,17 @@ class CLIChatClient:
         (it must not run commands on this computer) except, when the scientist allows it, WebSearch and WebFetch; no
         MCP servers, no settings (so no hooks), no saved session; the model named in the agent's config
         (claude-opus-5-5, claude-sonnet-5-5, ...) and an effort when given."""
-        if self.web:     # web lookups only; stream-json reports each search and page, for the record
+        # stream-json in every mode: it reports each web search and page (for the record) and each BioAnalyst tool the
+        # model called natively, which the CLI refuses ("No such tool available") and create() then still runs. With
+        # `--output-format json` (web off, before 2026-12-28) only the final result came back and such calls were lost.
+        if self.web:     # web lookups only
             cmd = [shutil.which("claude") or "claude", "-p", "--output-format", "stream-json", "--verbose",
                    "--setting-sources", "", "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch WebFetch",
                    "--strict-mcp-config", "--no-session-persistence", "--system-prompt", CLI_SYSTEM + CLI_WEB]
         else:
-            cmd = [shutil.which("claude") or "claude", "-p", "--output-format", "json", "--setting-sources", "",
-                   "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--system-prompt", CLI_SYSTEM]
+            cmd = [shutil.which("claude") or "claude", "-p", "--output-format", "stream-json", "--verbose",
+                   "--setting-sources", "", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
+                   "--system-prompt", CLI_SYSTEM]
         if self.model and str(self.model).startswith("claude"):
             cmd += ["--model", str(self.model)]
         if self.effort:
@@ -327,7 +331,7 @@ class CLIChatClient:
             if p.returncode != 0 and not p.stdout.strip():
                 raise RuntimeError(f"claude -p failed ({p.returncode}): {p.stderr.strip()[:300]}")
             try:
-                out = _stream_result(p.stdout, self.last_web, self.last_native) if self.web else json.loads(p.stdout)
+                out = _stream_result(p.stdout, self.last_web, self.last_native)
             except json.JSONDecodeError:
                 if _cli_error(None, p.stdout):
                     raise CLIUsageLimit(f"claude -p: {_cli_error(None, p.stdout)}") from None
@@ -336,7 +340,7 @@ class CLIChatClient:
                 raise CLIUsageLimit(f"claude -p: {_cli_error(out, None)}")
             if isinstance(out.get("structured_output"), dict):      # --json-schema: the envelope itself
                 return json.dumps(out["structured_output"])
-            return out.get("result") or ""
+            return str(out.get("result") or "")
         fd, last = tempfile.mkstemp(suffix=".txt")
         os.close(fd)
         try:
@@ -357,7 +361,7 @@ class CLIChatClient:
         names = {(t.get("function") or {}).get("name") for t in tools or ()}
         salvaged = [c for c in self.last_native if c["name"] in names]
         if salvaged and not env["tool_calls"]:
-            # with the web on, the model sometimes calls a listed tool natively; the CLI refuses it and the reply then
+            # the model sometimes calls a listed tool natively (web on or off); the CLI refuses it and the reply then
             # says the step "was not applied". The call is what the model meant, so it runs; its words about the
             # refusal would be wrong, so the reply keeps only the record of what was looked up
             env = {"content": "", "tool_calls": salvaged}

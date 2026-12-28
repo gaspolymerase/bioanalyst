@@ -139,6 +139,7 @@ TP_FACTOR_EXTREME = (0.25, 4.0)   # a lane's total protein this far from the med
 LIN_R2 = 0.98               # linear range: R^2 of the straight-line fit ...
 LIN_MAX_DEV = 0.15          # ... and every point within 15% of it
 FLAT_TOP_RATIO = 0.5        # film: rows within 5% of the peak / rows above half the peak (Gaussian ~0.27)
+DESKEW_MAX_DEG = 6.0         # wb transform deskew='auto' searches this many degrees either way
 DISPLAY_MAX_PX = 1600       # the stored display image (review, figures) is at most this many px on its long side
 
 
@@ -303,7 +304,10 @@ def _fit_grid(peaks, prom, width, n=None):
             return [pitch * (k + 0.5) for k in range(n)], pitch, 0
         best = None
         hi = width / max(n - 0.6, 1)
-        lo = width / (n * 3.0)
+        # (the lanes may fill only part of the image, e.g. a film scan with a wide margin: down to a sixth of it)
+        lo = max(4.0, width / (n * 6.0))
+        topn = np.sort(prom)[::-1][:n]
+        clear = prom >= 0.3 * float(np.median(topn))
         for pitch in np.linspace(lo, hi, 300):
             tol = 0.25 * pitch
             for p in peaks:
@@ -318,7 +322,17 @@ def _fit_grid(peaks, prom, width, n=None):
                     # the nodes; ties go to the larger pitch (a half-pitch grid matches the same peaks
                     # with lanes in the gaps)
                     resid = np.abs(peaks - (c0 + k * pitch))[hit]
-                    score = (len(set(k[hit])) + 0.5 * prom[hit].sum() / prom.sum()
+                    # a clear peak between two lanes of the comb is a lane the comb skipped (a double pitch, or the
+                    # sheet's lanes are a run of a longer comb): it costs as much as a lane is worth
+                    inside = (peaks > c0 - 0.5 * pitch) & (peaks < c0 + (n - 0.5) * pitch)
+                    skipped = int(np.sum(inside & ~hit & clear))
+                    # a lane counts fully on its node and half at the edge of the tolerance (combs are not
+                    # perfectly regular, but a comb that only grazes its peaks, e.g. stretched to reach a bright
+                    # marker blob beside the lanes, is worse than one through them)
+                    fit = {}
+                    for kk, rr in zip(k[hit], resid):
+                        fit[kk] = max(fit.get(kk, 0.0), 1.0 - 0.5 * (rr / tol) ** 2)
+                    score = (sum(fit.values()) + 0.5 * prom[hit].sum() / prom.sum() - 0.75 * skipped
                              - 0.2 * (resid.mean() / pitch if len(resid) else 0) + 1e-6 * pitch)
                     if best is None or score > best[0]:
                         best = (score, c0, pitch, hit.copy(), k.copy())
@@ -327,28 +341,138 @@ def _fit_grid(peaks, prom, width, n=None):
             pitch, c0 = np.polyfit(k[hit], peaks[hit], 1)
         strong = prom >= 0.3 * float(np.median(prom[hit])) if hit.any() else prom > 0
         return [c0 + j * pitch for j in range(n)], float(pitch), int(np.sum(strong & ~hit))
+    return _periodic_grid(peaks, prom)
+
+
+def _periodic_grid(peaks, prom):
+    """No lane count given: lanes are the regular comb that best explains the clear column-profile peaks. Peaks weaker
+    than a quarter of the typical strong peak (membrane texture, specks, a faint smear) are not lanes by themselves;
+    every pitch suggested by the spacing of the clear peaks (and half and a third of it) is tried, scored by the
+    lanes it explains, less 1 per grid node inside the comb with no peak and 0.75 per clear peak outside it, so a
+    half-pitch comb (a lane in every gap) and a double-pitch comb (every other lane) both lose to the true one."""
+    order = np.argsort(peaks)
+    peaks, prom = np.asarray(peaks, float)[order], np.asarray(prom, float)[order]
     if len(peaks) < 2:
         raise WbError("found fewer than two lanes in the column profile; give n_lanes (from the sheet) or "
                       "lane_boundaries")
-    pitch = float(np.median(np.diff(np.sort(peaks))))
-    order = np.argsort(peaks)
-    p0 = peaks[order[0]]
-    k = np.round((peaks - p0) / pitch)
-    pitch, c0 = np.polyfit(k, peaks, 1) if len(set(k)) >= 2 else (pitch, p0)
-    kk = np.round((peaks - c0) / pitch).astype(int)
+    top = np.sort(prom)[::-1][:max(2, (len(prom) + 1) // 2)]
+    strong = prom >= 0.25 * float(np.median(top))
+    sp, spr = peaks[strong], prom[strong]
+    if len(sp) < 2:
+        raise WbError("found fewer than two clear lanes in the column profile; give n_lanes (from the sheet) or "
+                      "lane_boundaries")
+    cands = {float(d / k) for d in np.diff(sp) for k in (1, 2, 3) if d / k >= 4}
+    cands.add(float(np.median(np.diff(sp))))
+    best = None
+    for pitch in sorted(cands):
+        tol = 0.25 * pitch
+        for c0 in sp:
+            k = np.round((sp - c0) / pitch)
+            hit = np.abs(sp - (c0 + k * pitch)) < tol
+            ks = sorted(set(k[hit].astype(int)))
+            if len(ks) < 2:
+                continue
+            # the comb is the run of grid nodes that pays best: lanes explained, less 1 per empty node inside it and
+            # 0.75 per clear peak outside it (a stray peak far along the grid does not stretch the comb to it)
+            for i in range(len(ks)):
+                for j in range(i + 1, len(ks)):
+                    inside = (k >= ks[i]) & (k <= ks[j]) & hit
+                    n_in = j - i + 1
+                    empty = (ks[j] - ks[i] + 1) - n_in
+                    score = n_in - 1.0 * empty - 0.75 * int((~inside).sum()) + 1e-4 * pitch
+                    if best is None or score > best[0]:
+                        best = (score, pitch, c0, k[inside], sp[inside], spr[inside])
+    if best is None:
+        raise WbError("the column-profile peaks are not on a regular lane grid; give n_lanes (from the sheet) or "
+                      "lane_boundaries")
+    _, pitch, c0, k, hp, hpr = best
+    # a comb is not extended by weak peaks at its ends (texture that happens to fall on the grid): end lanes weaker
+    # than a quarter of the comb's median lane are dropped (give n_lanes to keep a faint end lane)
+    order = np.argsort(k)
+    k, hp, hpr = k[order], hp[order], hpr[order]
+    while len(k) > 2:
+        med = float(np.median(hpr))
+        if hpr[0] < 0.25 * med:
+            k, hp, hpr = k[1:], hp[1:], hpr[1:]
+        elif hpr[-1] < 0.25 * med:
+            k, hp, hpr = k[:-1], hp[:-1], hpr[:-1]
+        else:
+            break
+    pitch, c0 = np.polyfit(k, hp, 1)
+    kk = np.round((hp - c0) / pitch).astype(int)
     return [c0 + j * pitch for j in range(kk.min(), kk.max() + 1)], float(pitch), 0
 
 
-def find_lane_grid(signal, n_lanes=None, rows=None, width_frac=LANE_WIDTH_FRAC):
+def band_row_mask(signal):
+    """Rows of the image's bands, for the column profile lanes are found from: the strongest band row whose column
+    profile shows at least two clear lanes (peaks at least 30% of its strongest: a marker lane's bands show one, a
+    sample band row every loaded lane), +- its FWHM (at least 3 px), and every
+    other band row at least 40% as high whose column profile follows it (correlation >= 0.7: the same lanes). None
+    when no band row shows two lanes. Averaging only these rows keeps membrane edges, texture and blank areas (most of
+    a film scan) out of the lane profile. Returns (mask, (row, half-window)) of the band row chosen, or (None, None)."""
+    h, w = signal.shape
+    rp = _row_peaks(signal)
+    if not rp:
+        return None, None
+
+    def window(p):
+        hw = max(3, int(p["fwhm_px"]))
+        return max(0, p["row"] - hw), min(h, p["row"] + hw + 1)
+
+    def colprof(p):
+        a, z = window(p)
+        c = ndi.gaussian_filter1d(signal[a:z].mean(axis=0), max(1.0, w / 400))
+        return c - ndi.grey_opening(c, size=max(5, w // 4))
+
+    profs = [colprof(p) for p in rp]
+    n_clear = []
+    for c in profs:
+        if c.max() <= 0:
+            n_clear.append(0)
+            continue
+        _, pr = find_peaks(c, prominence=max(1e-12, 0.005 * c.max()), distance=max(3, w // 60))
+        pr = pr["prominences"]
+        n_clear.append(int(np.sum(pr >= 0.3 * pr.max())) if len(pr) else 0)
+    i0 = next((i for i in range(len(rp)) if n_clear[i] >= 2), None)     # rp is strongest first
+    if i0 is None:
+        return None, None
+    mask = np.zeros(h, bool)
+    a0, z0 = window(rp[i0])
+    mask[a0:z0] = True
+    h0 = rp[i0]["height_rel"] or 1e-12
+    for i, p in enumerate(rp):
+        if i == i0 or (p["height_rel"] or 0) < 0.4 * h0:
+            continue
+        c, c0 = profs[i], profs[i0]
+        if np.std(c) > 0 and np.std(c0) > 0 and np.corrcoef(c, c0)[0, 1] >= 0.7:
+            a, z = window(p)
+            mask[a:z] = True
+    return mask, (rp[i0]["row"], max(3, int(rp[i0]["fwhm_px"])))
+
+
+def find_lane_grid(signal, n_lanes=None, rows=None, width_frac=LANE_WIDTH_FRAC, band_rows=False):
     """Lanes from the column intensity profile on a fitted regular grid: the detection wb_detect_lanes runs (the DNA
-    gel module, assays/gel.py, uses it too). Returns {"lanes": [{lane, x0, x1, center, role, clipped}], "pitch",
-    "off_grid" (clear peaks no lane explains), "n_peaks", "snapped" ({lane: px moved onto its own peak})}."""
+    gel module, assays/gel.py, uses it too). With band_rows (and no rows given) the profile is the mean over the
+    image's band rows only (band_row_mask). Returns {"lanes": [{lane, x0, x1, center, role, clipped}], "pitch",
+    "off_grid" (clear peaks no lane explains), "n_peaks", "snapped" ({lane: px moved onto its own peak}),
+    "profile_rows" (how many rows made the profile)}."""
     h, w = signal.shape
     r0, r1 = (int(rows[0]), int(rows[1])) if rows else (0, h)
-    prof = signal[max(0, r0):min(h, r1)].mean(axis=0)
+    mask, brow = band_row_mask(signal) if band_rows and not rows else (None, None)
+    if mask is not None and mask.sum() >= 3:
+        prof = signal[mask].mean(axis=0)
+    else:
+        mask = None
+        prof = signal[max(0, r0):min(h, r1)].mean(axis=0)
     sm = ndi.gaussian_filter1d(prof, max(1.0, w / 400))
     d = sm - ndi.grey_opening(sm, size=max(5, w // 4))
-    dist = max(3, w // (2 * (int(n_lanes) if n_lanes else 30)))
+    # (not from the lane count: the lanes may fill only part of the image, e.g. a film scan with a wide margin)
+    dist = max(3, w // (2 * max(int(n_lanes or 0), 30)))
+    if band_rows:
+        # the scan's frame (a dark line along the image edge, bright once inverted) is no lane and sets no scale
+        m = max(3, w // 50)
+        d = d.copy()
+        d[:m], d[w - m:] = np.minimum(d[:m], 0), np.minimum(d[w - m:], 0)
     thr = (0.04 if n_lanes else 0.1) * d.max()
     if n_lanes:
         # one lane far brighter than the rest (a marker, an overloaded lane) must not push the weak
@@ -360,16 +484,42 @@ def find_lane_grid(signal, n_lanes=None, rows=None, width_frac=LANE_WIDTH_FRAC):
     pk, props = find_peaks(d, prominence=max(1e-12, thr), distance=dist)
     # a band is flat across most of its lane, so the profile's maximum lands anywhere on the plateau:
     # take the midpoint of the half-maximum crossings as the lane centre
-    ref = []
-    for p in pk:
+    spans = {}
+    for p, pr in zip(pk, props["prominences"]):
         half = d[p] / 2
         a, z = p, p
         while a > 0 and d[a - 1] > half:
             a -= 1
         while z < w - 1 and d[z + 1] > half:
             z += 1
-        ref.append((a + z) / 2)
-    centers, pitch, off_grid = _fit_grid(ref, props["prominences"], w, n_lanes)
+        if (a, z) not in spans or pr > spans[(a, z)]:      # two peaks on one plateau are one lane
+            spans[(a, z)] = float(pr)
+    ref = [(a + z) / 2 for a, z in spans]
+    prom = np.array(list(spans.values()))
+    widths = np.array([z - a + 1 for a, z in spans], float)
+    if band_rows and len(ref):
+        # a lane is as wide as a lane: column peaks much narrower than the strong ones (a speck, membrane texture,
+        # a scratch caught in the band rows) are not lanes, and strength is prominence x width
+        area = prom * widths
+        topw = widths[np.argsort(area)[::-1][:max(2, (len(area) + 1) // 3)]]
+        keep = widths >= 0.4 * float(np.median(topw))
+        if brow is not None:
+            # ... and a lane carries the band: its own row profile peaks at the band row (a texture blob caught
+            # in the band-row window peaks anywhere in it)
+            r, hw = brow
+            y0, y1 = max(0, r - 3 * hw), min(h, r + 3 * hw + 1)
+            for i, (a, z) in enumerate(spans):
+                rpf = ndi.gaussian_filter1d(signal[y0:y1, a:z + 1].mean(axis=1), 1.0)
+                pk_r, pr_r = find_peaks(rpf, prominence=1e-12)
+                pr_r = pr_r["prominences"]
+                near = [q for q, v in zip(pk_r, pr_r) if abs(y0 + q - r) <= max(3, hw // 2) and v >= 0.5 * pr_r.max()]
+                if not near:
+                    keep[i] = False
+        if keep.sum() >= 2:
+            ref, prom = [r for r, k in zip(ref, keep) if k], area[keep]
+        else:
+            prom = area
+    centers, pitch, off_grid = _fit_grid(ref, prom, w, n_lanes)
     # real combs are not perfectly regular (a marker lane set apart, a well loaded off-centre): a
     # lane with its own column peak near its grid node is centred on that peak; a lane without
     # one (empty) keeps the grid position
@@ -389,7 +539,75 @@ def find_lane_grid(signal, n_lanes=None, rows=None, width_frac=LANE_WIDTH_FRAC):
             x0 = lanes[-1]["x1"]
         lanes.append({"lane": k, "x0": max(0, x0), "x1": min(w, max(x1, x0 + 1)), "center": float(c),
                       "role": "sample", "clipped": x0 < 0 or x1 > w})
-    return {"lanes": lanes, "pitch": pitch, "off_grid": off_grid, "n_peaks": len(pk), "snapped": snapped}
+    return {"lanes": lanes, "pitch": pitch, "off_grid": off_grid, "n_peaks": len(ref), "snapped": snapped,
+            "profile_rows": int(mask.sum()) if mask is not None else int(min(h, r1) - max(0, r0))}
+
+
+def _looks_sideways(signal):
+    """Bands running down the image instead of across it: the strongest column-profile peaks (of the transposed
+    image) are less than half as wide as the strongest row-profile peaks, both with at least two peaks. Bands are
+    narrow in the migration direction and lanes wide across it, so a blot the right way up shows the opposite."""
+    rows = _row_peaks(signal, max_peaks=4)
+    cols = _row_peaks(signal.T, max_peaks=4)
+    if len(rows) < 2 or len(cols) < 2:
+        return False
+    fr = float(np.median([p["fwhm_px"] for p in rows[:3]]))
+    fc = float(np.median([p["fwhm_px"] for p in cols[:3]]))
+    return fc * 2 < fr
+
+
+def _skew_angle(signal, max_deg=None):
+    """The small rotation (degrees clockwise) that makes the bands horizontal. Measured on the bands only: a box
+    around the strongest band row (+- twice its FWHM plus the drift a max_deg tilt gives over the bands' width),
+    across the columns where that row's column profile is above 30% of its peak (the lanes), so membrane edges, the
+    scan's frame and blotches do not steer it. The angle within +-max_deg whose row profile of the box (mean over
+    columns, inner part no turned corner enters) has the most energy in its first differences wins: a tilt smears
+    each band over several rows. A coarse 0.5-degree search, then 0.1 degree around the best; 0 below 0.15."""
+    max_deg = DESKEW_MAX_DEG if max_deg is None else max_deg
+    sig = np.asarray(signal, float)
+    h, w = sig.shape
+    rp = _row_peaks(sig)
+    if rp:
+        p = rp[0]
+        hw = max(3, int(p["fwhm_px"]))
+        c = sig[max(0, p["row"] - hw):p["row"] + hw + 1].mean(axis=0)
+        c = c - np.median(c)
+        on = np.where(c >= 0.3 * c.max())[0] if c.max() > 0 else np.array([], int)
+        if len(on) >= 8:
+            c0, c1 = int(on[0]), int(on[-1]) + 1
+            drift = int(np.ceil(np.tan(np.radians(max_deg + 0.5)) * (c1 - c0) / 2))
+            R = 2 * hw + 2 * drift + 2
+            pad = drift + 2
+            sig = sig[max(0, p["row"] - R):min(h, p["row"] + R + 1), max(0, c0 - pad):min(w, c1 + pad)]
+    sig = sig - np.median(sig)
+    hh, ww = sig.shape
+    t = np.tan(np.radians(max_deg + 0.5))
+    mr, mc = int(np.ceil(t * ww / 2)) + 1, int(np.ceil(t * hh / 2)) + 1   # the inner box no turned corner enters
+    if hh - 2 * mr < 5 or ww - 2 * mc < 5:
+        mr, mc = 0, 0
+
+    def sharp(a):
+        r = ndi.rotate(sig, -a, reshape=False, order=1, mode="nearest")[mr:hh - mr or None, mc:ww - mc or None]
+        prof = r.mean(axis=1)
+        return float(np.sum(np.diff(prof) ** 2))
+
+    coarse = np.arange(-max_deg, max_deg + 1e-9, 0.5)
+    a0 = float(coarse[int(np.argmax([sharp(a) for a in coarse]))])
+    fine = np.arange(a0 - 0.5, a0 + 0.5 + 1e-9, 0.1)
+    best = float(fine[int(np.argmax([sharp(a) for a in fine]))])
+    return 0.0 if abs(best) < 0.15 else round(best, 2)
+
+
+def _rotate_keep_clipped(raw, angle, clip_values):
+    """raw turned by angle degrees clockwise (bilinear, same size, corners filled with the median); pixels at any of
+    clip_values (clipped) are turned as a mask (nearest) and set back to that value."""
+    out = ndi.rotate(raw, -angle, reshape=False, order=1, mode="constant", cval=float(np.median(raw)))
+    for v in clip_values:
+        m = raw == v
+        if m.any():
+            mr = ndi.rotate(m.astype(np.uint8), -angle, reshape=False, order=0, mode="constant", cval=0) > 0
+            out[mr] = v
+    return out
 
 
 def border_median(img, x0, x1, y0, y1, width=BORDER_PX, segments="top_bottom"):
@@ -583,6 +801,11 @@ class WesternBlotSession:
                 self._add(Finding("wb.eight_bit", "info",
                                   f"{name} is an 8-bit image (256 grey levels): weak bands are coarsely quantized and the "
                                   "dynamic range is narrow; use the imager's 16-bit export when there is one.", [name], {}))
+            if _looks_sideways(b.signal):
+                self._add(Finding("wb.maybe_rotated", "info",
+                                  f"{name}: the bands look vertical (the column profile has narrow band-like peaks, the "
+                                  "row profile broad lane-like ones): the image may be turned 90 degrees. Rotate it "
+                                  "(wb_load transform {rotate: 90 or 270}) before finding lanes if so.", [name], {}))
             self.blots[name] = b
             resolved[name] = {"inverted": inv, "ceiling": ceil, "film": b.film}
             self._display_image(b)
@@ -628,6 +851,85 @@ class WesternBlotSession:
                         "lanes": len(b.lanes)})
         return {"blots": out}
 
+    # ---------------------------------------------------------- transform
+    def transform(self, blot, rotate=0, deskew=None, crop=None):
+        """Turn and cut a blot image before lanes are found: rotate by 90/180/270 degrees clockwise (exact), deskew by
+        a small angle (degrees clockwise, or 'auto': the angle within +-DESKEW_MAX_DEG that makes the band rows
+        sharpest, i.e. bands horizontal), then crop to [x0, y0, x1, y1] (px of the turned image, x1/y1 exclusive).
+        A deskew interpolates (bilinear); pixels clipped at the ceiling or the image maximum stay clipped (they are
+        turned as a mask), so the saturation check still finds them. Lanes, bands and every result of this blot are
+        cleared (find them again); the step is recorded and replayed."""
+        b = self.blot(blot)
+        rot = int(rotate or 0) % 360
+        if rot not in (0, 90, 180, 270):
+            raise WbError("rotate is 0, 90, 180 or 270 (degrees clockwise); use deskew for a small angle")
+        raw = b.raw
+        flat = self._clip_value(b)
+        if rot:
+            raw = np.rot90(raw, k=-rot // 90)               # clockwise
+        angle = 0.0
+        if deskew is not None and str(deskew).strip().lower() not in ("", "0", "none", "false"):
+            if str(deskew).strip().lower() == "auto":
+                sig = (b.ceiling - raw) if b.inverted else raw
+                angle = _skew_angle(sig)
+            else:
+                try:
+                    angle = float(deskew)
+                except ValueError:
+                    raise WbError("deskew is 'auto' or an angle in degrees (clockwise)") from None
+                if abs(angle) > 20:
+                    raise WbError("deskew is for small angles (|angle| <= 20 degrees); use rotate for 90/180/270")
+            if abs(angle) >= 0.05:
+                raw = _rotate_keep_clipped(raw, angle, flat)
+        h, w = raw.shape
+        box = None
+        if crop:
+            x0, y0, x1, y1 = (round(float(v)) for v in crop)
+            x0, y0, x1, y1 = max(0, x0), max(0, y0), min(w, x1), min(h, y1)
+            if x1 - x0 < 8 or y1 - y0 < 8:
+                raise WbError(f"crop {list(crop)} leaves less than 8 x 8 px of the {w} x {h} image (after rotation)")
+            raw = raw[y0:y1, x0:x1]
+            box = [x0, y0, x1, y1]
+        b.raw = np.ascontiguousarray(raw)
+        b.signal = (b.ceiling - b.raw) if b.inverted else b.raw.copy()
+        b.max_signal = float(b.signal.max())
+        cleared = bool(b.lanes) or any(k[0] == b.name for k in self.bands)
+        b.lanes, b.pitch, b.excluded = [], None, {}
+        self.ladders.pop(b.name, None)
+        self.tp.pop(b.name, None)
+        for dct in (self.bands, self.norm, self.linear):
+            for k in [k for k in dct if k[0] == b.name]:
+                dct.pop(k)
+        for k in [k for k, v in self.norm.items() if (v.get("loading") or ("",))[0] == b.name]:
+            self.norm.pop(k)
+        self.findings = [f for f in self.findings
+                         if not any(str(x) == b.name and f.code not in ("wb.film_nonlinear", "wb.eight_bit",
+                                                                        "wb.lossy_format", "wb.duplicate_image",
+                                                                        "wb.polarity_contradicts_image", "wb.transformed")
+                                    or str(x).startswith(b.name + "/") for x in f.samples)]
+        b.transforms = getattr(b, "transforms", []) + [{"rotate": rot, "deskew_deg": _r(angle, 2), "crop": box}]
+        if abs(angle) >= 0.05:
+            self._add(Finding("wb.transformed", "info",
+                              f"{b.name} was deskewed by {angle:.2f} degrees (bilinear interpolation; clipped pixels "
+                              "kept clipped). Densities are sums of interpolated pixels: compare lanes within this "
+                              "image, not with an image that was not turned.", [b.name], {"deskew_deg": _r(angle, 2)}))
+        self._record("transform", blot=b.name, rotate=rot, deskew=deskew, crop=list(crop) if crop else None,
+                     _resolved={"deskew_deg": _r(angle, 3), "crop": box, "shape": [int(h), int(w)]})
+        self._display_image(b)
+        return {"blot": b.name, "rotated_deg": rot, "deskew_deg": _r(angle, 2), "crop": box,
+                "height_px": b.shape[0], "width_px": b.shape[1],
+                "cleared": "lanes, bands and results of this blot (detect lanes again)" if cleared else None,
+                "band_rows": _row_peaks(b.signal)}
+
+    @staticmethod
+    def _clip_value(b):
+        """Raw values of clipped pixels: the ceiling (in raw units) and a flat image maximum (MIN_FLAT_PX pixels)."""
+        vals = [0.0 if b.inverted else float(b.ceiling)]
+        top = float(b.signal.max())
+        if np.sum(b.signal >= top) >= MIN_FLAT_PX:
+            vals.append(float(b.ceiling - top) if b.inverted else top)
+        return vals
+
     # -------------------------------------------------------------- lanes
     def detect_lanes(self, blot, n_lanes=None, lane_boundaries=None, lanes_from=None, rows=None,
                      lane_labels=None, width_frac=LANE_WIDTH_FRAC, exclude_lanes=None, exclude_reason=None):
@@ -664,7 +966,7 @@ class WesternBlotSession:
             b.pitch = src.pitch
             how = f"copied from {src.name}"
         else:
-            grid = find_lane_grid(b.signal, n_lanes, rows, width_frac)
+            grid = find_lane_grid(b.signal, n_lanes, rows, width_frac, band_rows=True)
             lanes, pitch, off_grid = grid["lanes"], grid["pitch"], grid["off_grid"]
             n_peaks, snapped = grid["n_peaks"], grid["snapped"]
             if any(abs(v) > LANE_SNAP_NOTE_FRAC * pitch for v in snapped.values()):
@@ -676,7 +978,8 @@ class WesternBlotSession:
             else:
                 self._drop("wb.uneven_lane_spacing", b.name)
             b.lanes, b.pitch = lanes, pitch
-            how = "column-profile peaks on a fitted lane grid"
+            how = ("column-profile peaks on a fitted lane grid" + ("" if rows or grid["profile_rows"] >= h else
+                                                                    f" (profile from the {grid['profile_rows']} band rows)"))
             if n_lanes and off_grid:
                 self._add(Finding("wb.lane_count_mismatch", "warn",
                                   f"{b.name}: {off_grid} clear lane peak(s) in the column profile fall between the "
@@ -796,6 +1099,7 @@ class WesternBlotSession:
                 raise WbError(f"band box for lane {k} must be [x0, y0, x1, y1] inside the {w} x {h} image (x1, y1 "
                               f"exclusive, at least 3 rows); got {bx}")
         tname = clean_id_part(str(target).lower())
+        self._drop("wb.band_row_assumed", f"{b.name}/{tname}")
         half = int(window) if window else DEFAULT_HALF_WINDOW
         if rows:
             r0, r1 = int(rows[0]), int(rows[1])
@@ -814,13 +1118,27 @@ class WesternBlotSession:
                 # the hand-set boxes give the window
                 ys = [v for bx in boxes.values() for v in (bx[1], bx[3])]
                 strong = [{"row": (min(ys) + max(ys)) // 2, "fwhm_px": max(5, (max(ys) - min(ys)) // 3)}]
+            amb = None
             if len(strong) != 1:
-                raise WbError(f"{b.name} has {len(strong)} strong band rows ({pk[:5]}); give rows=[top, bottom], a "
-                              "position, or mw_kda for the target")
-            p = strong[0]
+                # no single strong row over the whole width (a film margin, a ladder, two proteins): the band row
+                # the lanes themselves carry, the row peak found in the most lanes (lane centres only)
+                p, amb = self._lane_band_row(b)
+                if p is None:
+                    raise WbError(f"{b.name} has {len(strong)} strong band rows ({pk[:5]}) and no band row common to "
+                                  "the lanes; give rows=[top, bottom], a position, or mw_kda for the target")
+            else:
+                p = strong[0]
             hw = max(3 * p["fwhm_px"], 15)
             r0, r1 = p["row"] - hw, p["row"] + hw
-            src = f"the image's one strong band row ({p['row']}) +- {hw}"
+            src = (f"the image's one strong band row ({p['row']}) +- {hw}" if amb is None else
+                   f"the band row found in most lanes ({p['row']}, {p['lanes']} of {p['of']} lanes) +- {hw}")
+            if amb is not None:
+                self._add(Finding("wb.band_row_assumed", "warn",
+                                  f"{b.name}/{tname}: no rows, position or mw_kda given and the image has no single "
+                                  f"strong band row; the row found in most lanes ({p['row']}) was used. Other band "
+                                  f"rows: {amb or 'none in half the lanes'}. Give rows / position / mw_kda if {target} is "
+                                  "another band.",
+                                  [f"{b.name}/{tname}"], {"row": p["row"], "others": amb}))
         r0, r1 = max(0, r0), min(h, r1)
         if r1 - r0 < 7:
             raise WbError(f"row window {r0}-{r1} is too narrow")
@@ -911,6 +1229,35 @@ class WesternBlotSession:
                            "row": r["row"], "rows": [r["top"], r["bottom"]], "fwhm_px": r["fwhm_px"],
                            "snr": _r(r["snr"], 1)} | ({"set_by_hand": True} if r["manual"] else {})
                           for r in res.values()]}
+
+    def _lane_band_row(self, b):
+        """The band row the sample lanes share: row peaks of the image restricted to the lanes' columns, each counted
+        in the lanes whose own row profile peaks within its FWHM (at SNR_MIN x the lane's noise); the row found in the
+        most lanes wins (ties to the higher peak). Returns ({row, fwhm_px, lanes, of}, [other rows]) or (None, None)."""
+        use = b.sample_lanes() or b.lanes
+        if not use:
+            return None, None
+        cols = np.concatenate([np.arange(ln["x0"], ln["x1"]) for ln in use])
+        rp = _row_peaks(b.signal[:, cols])
+        if not rp:
+            return None, None
+        prof = {ln["lane"]: ndi.gaussian_filter1d(b.profile(ln), 1.0) for ln in use}
+        peaks = {}
+        for k, pr in prof.items():
+            d = pr - ndi.grey_opening(pr, size=max(9, len(pr) // 4))
+            noise = _noise(b.profile(b.lane(k))) or 1e-12
+            peaks[k], _ = find_peaks(d, prominence=SNR_MIN * noise, distance=3)
+        scored = []
+        for p in rp:
+            tol = max(2, p["fwhm_px"] / 2)
+            n = sum(1 for v in peaks.values() if len(v) and np.min(np.abs(v - p["row"])) <= tol)
+            scored.append((n, p["height_rel"] or 0, p))
+        scored.sort(key=lambda t: (t[0], t[1]), reverse=True)
+        n, _, p = scored[0]
+        if n < max(2, int(np.ceil(0.5 * len(use)))):
+            return None, None
+        others = [{"row": q["row"], "lanes": m} for m, _, q in scored[1:4] if m >= 2]
+        return dict(p, lanes=n, of=len(use)), others
 
     def _skew_check(self, blot, target, det):
         key = f"{blot}/{target}"
@@ -1974,6 +2321,17 @@ def methods_text(recipe) -> str:
                      "nonlinearly to light and saturates below the scanner's ceiling, so densities from "
                      f"{'it' if len(film) == 1 else 'them'} are semi-quantitative unless a dilution series shows the "
                      "bands in the linear range.")
+    for o in ops:
+        if o["op"] != "transform":
+            continue
+        r = o.get("_resolved") or {}
+        parts = ([f"rotated {o['rotate']} degrees clockwise"] if o.get("rotate") else []) + \
+                ([f"deskewed by {r['deskew_deg']:g} degrees (bilinear interpolation, clipped pixels kept clipped)"]
+                 if r.get("deskew_deg") else []) + \
+                ([f"cropped to x {r['crop'][0]}-{r['crop'][2]}, y {r['crop'][1]}-{r['crop'][3]} px"] if r.get("crop")
+                 else [])
+        if parts:
+            s.append(f"{o['blot']} was " + ", then ".join(parts) + " before lanes were located.")
     for o in ops:
         if o["op"] != "detect_lanes":
             continue

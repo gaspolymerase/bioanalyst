@@ -926,3 +926,434 @@ def normal_shrink(lfc, se, upper_quantile=0.05):
     sd = float(np.quantile(np.abs(lfc[ok]), 1 - upper_quantile) / stats.norm.ppf(1 - upper_quantile / 2))
     pv = max(sd ** 2, 1e-6)
     return np.where(ok, lfc * pv / (pv + se ** 2), np.nan), math.sqrt(pv)
+
+
+# ====================================================================== edgeR quasi-likelihood (counts model)
+# edgeR's classic QL pipeline (Lund et al. 2012; Lun, Chen & Smyth 2016; edgeR 3.x estimateDisp + glmQLFit(legacy)
+# + glmQLFTest): an NB dispersion trend in the average abundance, NB GLM deviances at that trend, QL dispersions
+# (deviance / residual df) squeezed by empirical Bayes toward an abundance trend (robust), and a QL F-test.
+EDGER_GRID = np.linspace(-10, 10, 21)          # estimateDisp's grid: dispersion 0.1 x 2^grid
+EDGER_PRIOR_COUNT = 0.125                      # glmFit's prior.count for the reported log fold changes
+_LOW_VALUE = 1e-10                             # edgeR's floor for the Cox-Reid determinant's diagonal
+
+
+def _nb_logpmf(Y, mu, alpha):
+    """NB log-probabilities with dispersion alpha (G x 1 or scalar); a zero mean with a zero count gives 0."""
+    with _quiet():
+        r = 1.0 / np.asarray(alpha, float)
+        mu = np.asarray(mu, float)
+        t = (special.gammaln(Y + r) - special.gammaln(r) - special.gammaln(Y + 1)
+             + np.where(Y > 0, Y * np.log(mu / (mu + r)), 0.0) + r * np.log(r / (mu + r)))
+    return np.where((mu <= 0) & (Y <= 0), 0.0, t)
+
+
+def nb_deviance(Y, mu, alpha):
+    """Sum over samples of the NB unit deviances (edgeR nbinomDeviance); alpha per feature or scalar."""
+    Y = np.asarray(Y, float)
+    a = np.asarray(alpha, float)
+    a = a[:, None] if a.ndim == 1 else a
+    with _quiet():
+        r = 1.0 / np.maximum(a, 1e-12)
+        t1 = np.where(Y > 0, Y * np.log(Y / np.maximum(mu, 1e-300)), 0.0)
+        t2 = (Y + r) * np.log1p((mu - Y) / (Y + r))
+        d = 2 * (t1 + t2)
+    return np.maximum(np.nan_to_num(d), 0).sum(1)
+
+
+def _nb_one_group(Y, off, alpha, iters=60, tol=1e-10):
+    """Per feature the NB MLE of one log mean with offsets (edgeR mglmOneGroup): Fisher scoring. All-zero rows: -inf."""
+    Y = np.asarray(Y, float)
+    a = np.broadcast_to(np.asarray(alpha, float), (Y.shape[0],))[:, None]
+    tot = Y.sum(1)
+    zero = tot <= 0
+    with _quiet():
+        b = np.where(zero, 0.0, np.log(np.maximum(tot, 1e-300) / np.exp(off).sum()))
+    for _ in range(iters):
+        mu = np.exp(b[:, None] + off[None, :])
+        den = 1 + a * mu
+        step = ((Y - mu) / den).sum(1) / (mu / den).sum(1)
+        step = np.where(zero, 0.0, np.clip(step, -5, 5))
+        b = b + step
+        if np.all(np.abs(step) < tol):
+            break
+    return np.where(zero, -np.inf, b)
+
+
+def _cells(X):
+    """For a design whose distinct rows are as many as its rank (a one-way layout, whatever the coding): the cell of
+    each sample and the distinct rows; else None."""
+    rows, inv = np.unique(np.round(np.asarray(X, float), 10), axis=0, return_inverse=True)
+    if len(rows) == np.linalg.matrix_rank(X):
+        return inv.ravel(), rows
+    return None
+
+
+def _nb_fit(Y, X, off, alpha):
+    """Fitted means of an NB GLM with fixed dispersions: exact group-wise MLEs for one-way layouts (a group of zeros
+    is fitted as 0, as edgeR's mglmOneWay does), else IRLS. Returns (mu, coef or None)."""
+    Y = np.asarray(Y, float)
+    X = np.asarray(X, float)
+    cw = _cells(X)
+    if cw is not None:
+        cells, rows = cw
+        B = np.column_stack([_nb_one_group(Y[:, cells == k], off[cells == k], alpha) for k in range(len(rows))])
+        mu = np.exp(B[:, cells] + off[None, :])
+        coef = None
+        if np.isfinite(B).all():
+            coef = np.linalg.lstsq(rows, B.T, rcond=None)[0].T
+        return mu, coef
+    beta, mu, _ = _irls(Y, X, off, np.broadcast_to(np.asarray(alpha, float), (Y.shape[0],)))
+    return mu, beta
+
+
+def ave_log_cpm(C, lib, prior_count=2.0, dispersion=0.05):
+    """edgeR aveLogCPM: log2 CPM of an intercept-only NB fit to the counts plus a library-scaled prior count."""
+    lib = np.asarray(lib, float)
+    pc = prior_count * lib / lib.mean()
+    b = _nb_one_group(np.asarray(C, float) + pc[None, :], np.log(lib + 2 * pc), dispersion)
+    return (b + math.log(1e6)) / math.log(2)
+
+
+def pred_fc(C, X, lib, alpha, prior_count=EDGER_PRIOR_COUNT):
+    """edgeR predFC / glmFit(prior.count): coefficients (log2) of the NB GLM fitted to the counts plus a prior count
+    scaled by library size (offsets log(lib + 2 x prior)); finite for a group of zeros."""
+    lib = np.asarray(lib, float)
+    pc = prior_count * lib / lib.mean()
+    Yp = np.asarray(C, float) + pc[None, :]
+    off = np.log(lib + 2 * pc)
+    mu, coef = _nb_fit(Yp, X, off, alpha)
+    if coef is None:
+        coef, _, _ = _irls(Yp, np.asarray(X, float), off, np.broadcast_to(np.asarray(alpha, float), (Yp.shape[0],)))
+    return coef / math.log(2), mu
+
+
+def _logdet_clamped(A):
+    ev = np.linalg.eigvalsh(A)
+    return np.log(np.maximum(ev, _LOW_VALUE)).sum(-1)
+
+
+def _locfit0(L, x, span):
+    """Local-constant smoothing of each column of L against x with tricube weights over the nearest span x n
+    points (edgeR locfitByCol(degree = 0))."""
+    n = len(x)
+    k = max(int(math.ceil(span * n)), 2)
+    out = np.empty_like(L)
+    for s in range(0, n, 512):
+        d = np.abs(x[s:s + 512, None] - x[None, :])
+        h = np.partition(d, min(k - 1, n - 1), axis=1)[:, min(k - 1, n - 1)]
+        h = np.maximum(h, 1e-10)
+        w = np.clip(1 - (d / h[:, None]) ** 3, 0, None) ** 3
+        out[s:s + 512] = (w @ L) / w.sum(1, keepdims=True)
+    return out
+
+
+def _maximize_interpolant(x, L):
+    """Per row, the maximum of the cubic spline through (x, L[row]) (edgeR maximizeInterpolant)."""
+    from scipy.interpolate import CubicSpline
+    cs = CubicSpline(x, L.T, axis=0)
+    fine = np.linspace(x[0], x[-1], 2001)
+    vals = cs(fine)
+    return fine[np.argmax(vals, axis=0)]
+
+
+def edger_disp_trend(C, X, lib, ave_logcpm=None, span=None):
+    """estimateDisp's trended NB dispersion: Cox-Reid adjusted profile likelihoods of every gene on a grid of
+    dispersions, smoothed across genes by abundance (local constant, tricube; span 0.25 + 0.75 (50/n)^(1/3)), each
+    gene's maximum. Also the common dispersion. Returns (trended, common, ave_logcpm)."""
+    C = np.asarray(C, float)
+    X = np.asarray(X, float)
+    lib = np.asarray(lib, float)
+    off = np.log(lib)
+    A = ave_log_cpm(C, lib) if ave_logcpm is None else np.asarray(ave_logcpm, float)
+    sel = C.sum(1) >= 5
+    Cs = C[sel]
+    L = np.empty((len(Cs), len(EDGER_GRID)))
+    for j, g in enumerate(EDGER_GRID):
+        a = 0.1 * 2.0 ** g
+        mu, _ = _nb_fit(Cs, X, off, a)
+        w = mu / (1 + a * mu)
+        XtWX = np.einsum("np,gn,nq->gpq", X, w, X)
+        L[:, j] = _nb_logpmf(Cs, mu, a).sum(1) - 0.5 * _logdet_clamped(XtWX)
+    common = 0.1 * 2.0 ** float(_maximize_interpolant(EDGER_GRID, L.sum(0, keepdims=True))[0])
+    n = len(Cs)
+    if span is None:
+        span = 1.0 if n <= 50 else 0.25 + 0.75 * (50 / n) ** (1 / 3)
+    m0 = _locfit0(L, A[sel], span)
+    tr_sel = 0.1 * 2.0 ** _maximize_interpolant(EDGER_GRID, m0)
+    trended = np.empty(len(C))
+    trended[sel] = tr_sel
+    if (~sel).any():                      # genes below min.row.sum take the trend at their abundance
+        o = np.argsort(A[sel])
+        trended[~sel] = np.interp(A[~sel], A[sel][o], tr_sel[o])
+    return trended, common, A
+
+
+def resid_df_zeros(zero, X):
+    """edgeR .residDF: residual df per gene after removing observations fitted at zero."""
+    n, p = X.shape
+    nz = zero.sum(1)
+    df = np.full(len(zero), float(n - p))
+    df[nz == n] = 0.0
+    some = (nz > 0) & (nz < n)
+    if some.any():
+        pats, inv = np.unique(zero[some], axis=0, return_inverse=True)
+        vals = np.array([max(n - int(z.sum()) - int(np.linalg.matrix_rank(X[~z])), 0) for z in pats], float)
+        df[np.where(some)[0]] = vals[inv.ravel()]
+    return df
+
+
+def _f_logsf(x, df1, df2):
+    x = np.asarray(x, float)
+    if np.isinf(df2):
+        return stats.chi2.logsf(x * df1, df1)
+    return stats.f.logsf(x, df1, df2)
+
+
+def _f_cdf_ppf(p, df1, df2, upper=False, log=False):
+    """qf for scalar df2 (Inf: chi-square / df1); p in log scale when log."""
+    q = np.exp(p) if log else p
+    if np.isinf(df2):
+        return (stats.chi2.isf(q, df1) if upper else stats.chi2.ppf(q, df1)) / df1
+    return stats.f.isf(q, df1, df2) if upper else stats.f.ppf(q, df1, df2)
+
+
+def _winsorized_moments(df1, df2, tail):
+    """Mean and variance of log F(df1, df2) winsorized at the given tail probabilities (limma)."""
+    x, w = np.polynomial.legendre.leggauss(128)
+    nodes01, w01 = (x + 1) / 2, w / 2
+    fq = np.array([_f_cdf_ppf(tail[0], df1, df2), _f_cdf_ppf(1 - tail[1], df1, df2)])
+    zq = np.log(fq)
+    q = fq / (1 + fq)
+    nodes = q[0] + (q[1] - q[0]) * nodes01
+    fn = nodes / (1 - nodes)
+    zn = np.log(fn)
+    dens = (df1 * stats.chi2.pdf(fn * df1, df1) if np.isinf(df2) else stats.f.pdf(fn, df1, df2)) / (1 - nodes) ** 2
+    q21 = q[1] - q[0]
+    m = q21 * np.sum(w01 * dens * zn) + np.sum(zq * np.asarray(tail))
+    v = q21 * np.sum(w01 * dens * (zn - m) ** 2) + np.sum((zq - m) ** 2 * np.asarray(tail))
+    return m, v
+
+
+def fit_f_dist_robustly(s2, df1, covariate, tail=(0.05, 0.1)):
+    """limma fitFDistRobustly (squeezeVar(robust = TRUE)) with an abundance covariate: the prior scale follows a
+    lowess trend (span 0.4) of log s2, the prior df is matched to the winsorized variance of the residuals, and
+    outlying features get a smaller prior df (df2.shrunk). Returns (scale per feature, df2, df2_shrunk)."""
+    from statsmodels.nonparametric.smoothers_lowess import lowess
+    from scipy.optimize import brentq
+    x = np.asarray(s2, float).copy()
+    df1 = np.asarray(df1, float).copy()
+    cov = np.asarray(covariate, float)
+    n = len(x)
+    m = float(np.median(x))
+    x = np.maximum(x, m * 1e-12)
+    d0, s0, _ = fit_f_dist_general(x, df1, cov)              # the non-robust fit
+    if np.any(df1 < df1.max() - 1e-14):                      # move every feature to the largest df1
+        dmax = float(df1.max())
+        i = df1 < dmax - 1e-14
+        s = np.broadcast_to(s0, (n,))[i]
+        f = x[i] / s
+        d2 = d0 if np.isfinite(d0) else np.inf
+        lu = _f_logsf(f, df1[i], d2) if np.isfinite(d2) else stats.chi2.logsf(f * df1[i], df1[i])
+        ll = (stats.f.logcdf(f, df1[i], d2) if np.isfinite(d2) else stats.chi2.logcdf(f * df1[i], df1[i]))
+        up = lu < ll
+        fnew = np.empty_like(f)
+        fnew[up] = _f_cdf_ppf(lu[up], dmax, d2, upper=True, log=True)
+        fnew[~up] = _f_cdf_ppf(ll[~up], dmax, d2, upper=False, log=True)
+        x[i] = fnew * s
+        df1v = dmax
+    else:
+        df1v = float(df1[0])
+    z = np.log(x)
+    o = np.argsort(cov)
+    lo = lowess(z, cov, frac=0.4, it=3, delta=0.01 * float(np.ptp(cov)), return_sorted=False)
+    ztrend = lo
+    zresid = z - ztrend
+    zq = np.quantile(zresid, [tail[0], 1 - tail[1]])
+    zw = np.clip(zresid, zq[0], zq[1])
+    zwmean = float(zw.mean())
+    zwvar = float(np.mean((zw - zwmean) ** 2) * n / (n - 1))
+    mInf, vInf = _winsorized_moments(df1v, np.inf, tail)
+    if math.log(zwvar / vInf) <= 0:
+        s20 = np.exp(ztrend + zwmean - mInf)
+        F = np.exp(z - (ztrend + zwmean - mInf))
+        tailp = stats.chi2.sf(F * df1v, df1v)
+        r = stats.rankdata(F)
+        pno = np.minimum(tailp / ((n - r + 0.5) / n), 1)
+        shr = np.full(n, np.inf)
+        oo = pno < 1
+        if oo.any():
+            shr[oo] = pno[oo] * n * df1v
+            od = np.argsort(tailp)
+            shr[od] = np.maximum.accumulate(shr[od])
+        return s20, np.inf, shr
+
+    def fun(u):
+        mm, vv = _winsorized_moments(df1v, u / (1 - u), tail)
+        return math.log(zwvar / vv)
+    # fun increases with df2 (fun(1) > 0 here); bracket the root on a grid of df2 from 0.5 to 1e6
+    grid = [d / (1 + d) for d in (0.5, 1, 2, 4, 8, 16, 32, 64, 128, 512, 2048, 1e4, 1e5, 1e6)]
+    vals = [fun(u) for u in grid]
+    j = next((i for i, v in enumerate(vals) if np.isfinite(v) and v > 0), None)
+    if j is None:
+        u = grid[-1]
+    elif j == 0:
+        u = grid[0]
+    else:
+        u = brentq(fun, grid[j - 1], grid[j], xtol=1e-12)
+    df2 = u / (1 - u)
+    mm, _ = _winsorized_moments(df1v, df2, tail)
+    ztc = ztrend + zwmean - mm
+    s20 = np.exp(ztc)
+    F = np.exp(z - ztc)
+    logtail = stats.f.logsf(F, df1v, df2)
+    r = stats.rankdata(F)
+    lpno = np.minimum(logtail - (np.log(n - r + 0.5) - math.log(n)), 0)
+    pno = np.exp(lpno)
+    pout = -np.expm1(lpno)
+    if np.any(lpno < 0):
+        mlt = float(logtail.min())
+        if not np.isfinite(mlt):
+            shr = pno * df2
+        else:
+            dout = math.log(0.5) / mlt * df2
+            nl = float(stats.f.logsf(F.max(), df1v, dout))
+            dout = math.log(0.5) / nl * dout
+            shr = pno * df2 + pout * dout
+        od = np.argsort(logtail, kind="stable")
+        dfo = shr[od]
+        cm = np.cumsum(dfo) / np.arange(1, n + 1)
+        imin = int(np.argmin(cm))
+        dfo[:imin + 1] = cm[imin]
+        shr[od] = np.maximum.accumulate(dfo)
+    else:
+        shr = np.full(n, df2)
+    del o
+    return s20, df2, shr
+
+
+def _null_basis(c):
+    """Columns spanning the coefficients orthogonal to the contrast(s) c (p x q): the reduced model's design is
+    X @ basis (edgeR glmLRT's reparametrization)."""
+    c = np.atleast_2d(np.asarray(c, float).T).T
+    u, s, vt = np.linalg.svd(c.T)
+    r = int((s > 1e-10).sum())
+    return vt[r:].T
+
+
+def edger_ql(C, X, lib, contrasts, robust=True, prior_count=EDGER_PRIOR_COUNT, poisson_bound=True):
+    """edgeR's quasi-likelihood F-test (estimateDisp(robust) -> glmQLFit(robust, legacy) -> glmQLFTest) per contrast.
+
+    C: genes x samples counts; X: design; lib: effective library sizes (library x TMM factor); contrasts:
+    {name: vector over X's columns}. Steps: the trended NB dispersion (edger_disp_trend); NB GLM deviances at it;
+    residual df less the observations fitted at zero; QL dispersions deviance / df squeezed toward an abundance
+    trend (limma squeezeVar, robust); per contrast the LR statistic of the reduced model, F = LR / df / s2_post on
+    (df, df_prior + df_residual) df, p not below the Poisson-variance LR p-value. log2fc: glmFit's prior-count
+    coefficients (prior.count 0.125 scaled by library size), so a gene with a group of zeros gets a finite, shrunk
+    value. se / CI: Wald approximations from the prior-count fit's NB information scaled by s2_post.
+    Returns ({name: DataFrame}, info)."""
+    C = np.asarray(C, float)
+    X = np.asarray(X, float)
+    lib = np.asarray(lib, float)
+    G, n = C.shape
+    p = np.linalg.matrix_rank(X)
+    if n <= p:
+        raise OmicsError("the QL model needs more samples than coefficients")
+    off = np.log(lib)
+    disp, common, A = edger_disp_trend(C, X, lib)
+    mu, _ = _nb_fit(C, X, off, disp)
+    dev = nb_deviance(C, mu, disp)
+    zero = (C < 1e-4) & (mu < 1e-4)
+    dfr = resid_df_zeros(zero, X)
+    with _quiet():
+        s2 = np.where(dfr > 0, dev / np.where(dfr > 0, dfr, 1), 0.0)
+    s2 = np.maximum(s2, 0)
+    ok = dfr > 0
+    s0 = np.empty(G)
+    d0 = np.empty(G)
+    if robust:
+        sc, df2, shr = fit_f_dist_robustly(s2[ok], dfr[ok], A[ok])
+        s0[ok], d0[ok] = sc, shr
+    else:
+        df2, sc, _ = fit_f_dist_general(s2[ok], dfr[ok], A[ok])
+        s0[ok], d0[ok] = np.broadcast_to(sc, (int(ok.sum()),)), df2
+    if (~ok).any():
+        oa = np.argsort(A[ok])
+        s0[~ok] = np.exp(np.interp(A[~ok], A[ok][oa], np.log(s0[ok][oa])))
+        d0[~ok] = df2
+    with _quiet():
+        s2post = np.where(np.isinf(d0), s0, (d0 * s0 + dfr * s2) / (d0 + dfr))
+    dft = np.minimum(d0 + dfr, G * (n - p))
+    coef2, mu_pc = pred_fc(C, X, lib, disp, prior_count)
+    below = ((1 + mu * disp[:, None]) * s2post[:, None] < 1).any(1) if poisson_bound else np.zeros(G, bool)
+    out = {}
+    for name, c in contrasts.items():
+        c = np.asarray(c, float)
+        N = _null_basis(c)
+        X0 = X @ N
+        mu0, _ = _nb_fit(C, X0, off, disp)
+        lr = np.maximum(nb_deviance(C, mu0, disp) - dev, 0)
+        ndf = 1
+        with _quiet():
+            F = lr / ndf / s2post
+            pv = stats.f.sf(F, ndf, dft)
+        if below.any():
+            mp, _ = _nb_fit(C[below], X, off, np.full(int(below.sum()), 1e-12))
+            mp0, _ = _nb_fit(C[below], X0, off, np.full(int(below.sum()), 1e-12))
+            lrp = np.maximum(nb_deviance(C[below], mp0, 1e-12) - nb_deviance(C[below], mp, 1e-12), 0)
+            pv[below] = np.maximum(pv[below], stats.chi2.sf(lrp, ndf))
+        lfc = coef2 @ c
+        w = mu_pc / (1 + disp[:, None] * mu_pc)
+        XtWX = np.einsum("np,gn,nq->gpq", X, w, X)
+        cov = np.linalg.pinv(XtWX)
+        with _quiet():
+            se = np.sqrt(np.einsum("p,gpq,q->g", c, cov, c) * s2post) / math.log(2)
+            qt = stats.t.ppf(0.975, np.where(np.isfinite(dft) & (dft > 0), dft, 1e6))
+        out[name] = pd.DataFrame({"log2fc": lfc, "se": se, "ci_low": lfc - qt * se, "ci_high": lfc + qt * se,
+                                  "t": np.sign(lfc) * np.sqrt(F), "F": F, "df": dft, "p": pv, "fdr": bh(pv),
+                                  "ave_expr": A, "dispersion": disp, "ql_dispersion": s2post,
+                                  "zero_group": zero_group_mask(C, X, c)})
+    info = {"common_dispersion": float(common), "median_dispersion": float(np.median(disp)),
+            "dispersion_trend": "edgeR estimateDisp trend (local constant in average log CPM)",
+            "prior_df": float(np.median(d0[ok])) if ok.any() else None, "prior_df_robust": bool(robust),
+            "ql_df2": float(df2) if np.isfinite(df2) else None}
+    return out, info
+
+
+def zero_group_mask(C, X, c):
+    """Genes whose counts are all zero in a group the contrast compares (columns of X with a non-zero weight in c,
+    for indicator-coded groups)."""
+    C = np.asarray(C, float)
+    X = np.asarray(X, float)
+    m = np.zeros(C.shape[0], bool)
+    for j in np.where(np.asarray(c, float) != 0)[0]:
+        idx = X[:, j] != 0
+        if idx.any() and set(np.unique(X[:, j])) <= {0.0, 1.0}:
+            m |= (C[:, idx] <= 0).all(1)
+    return m
+
+
+# ====================================================================== quantile normalisation (proteomics option)
+def normalize_quantiles(A):
+    """limma normalizeQuantiles: every column (sample) gets the same distribution, the mean of the columns' sorted
+    values; missing values stay missing and a column with fewer observations is interpolated onto the common
+    quantile grid; ties get the mean of their quantiles. A: features x samples. Returns a new array."""
+    A = np.array(A, float)
+    n, m = A.shape
+    if n < 2 or m < 2:
+        return A
+    ok = np.isfinite(A)
+    nobs = ok.sum(0)
+    grid = np.arange(n) / (n - 1)
+    S = np.full((n, m), np.nan)
+    for j in range(m):
+        s = np.sort(A[ok[:, j], j])
+        if nobs[j] == 0:
+            continue
+        S[:, j] = s if nobs[j] == n else np.interp(grid, np.arange(nobs[j]) / max(nobs[j] - 1, 1), s)
+    target = np.nanmean(S, axis=1)
+    for j in range(m):
+        if nobs[j] == 0:
+            continue
+        r = stats.rankdata(A[ok[:, j], j])
+        A[ok[:, j], j] = np.interp((r - 1) / max(nobs[j] - 1, 1), grid, target)
+    return A

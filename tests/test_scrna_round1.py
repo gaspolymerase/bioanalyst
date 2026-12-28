@@ -60,7 +60,8 @@ def test_unsupported_cluster_is_kept_apart_from_a_supported_one(processed, monke
     assert sug["1"]["label"] == "fibroblast"
     assert sug["2"]["label"] == f"fibroblast {LOW_CONFIDENCE_TAG}" and sug["2"]["kept_apart"] == "fibroblast"
     assert "kept apart" in s._suggestion_text(sug["2"])
-    assert sug["3"]["label"] == "mature dendritic cell"           # no supported cluster of that type to merge into
+    # alone and unsupported: no supported cluster to merge into, but never the plain name (recent-papers fix C10)
+    assert sug["3"]["label"] == f"mature dendritic cell {LOW_CONFIDENCE_TAG}" and sug["3"]["unsupported_alone"]
     assert sug["5"]["label"] == f"hepatocyte {LOW_CONFIDENCE_TAG}"
     assert sug["6"]["label"] == "conventional dendritic cell"     # subtype close call: unchanged
     assert fake["2"]["label"] == "fibroblast"                     # the cached reference result is not modified
@@ -230,4 +231,4 @@ def test_write_table_takes_the_sheet_column_names(tmp_path):
     assert "notes" not in wide and wide["columns"][0] == "sample"
     text, err = T.execute(ws, "scrna_write_table", {"filename": "x.csv", "what": "proportions",
                                                     "columns": {"a": "nope"}})
-    assert err and "no column" in text
+    assert err and "unknown fields" in text and "sample" in text   # tablecols names the fields

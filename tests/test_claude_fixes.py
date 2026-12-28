@@ -153,6 +153,9 @@ def test_bulk_de_without_a_method_uses_the_counts_model_for_small_groups(tmp_pat
     s.filter("condition", conditions=cond)
     s.normalize()
     res = s.de("condition", "treated - control", conditions=cond, fdr=0.1)
+    # since the recent-paper fixes the counts default for small groups is edgeR's quasi-likelihood test
+    assert s.ops[-1]["method"] == "edger_ql" and "quasi-likelihood" in res["method"]
+    res = s.de("condition", "treated - control", conditions=cond, fdr=0.1, method="nb_glm")
     assert res["method"].startswith("negative-binomial GLM") and s.ops[-1]["method"] == "nb_glm"
     res = s.de("condition", "treated - control", conditions=cond, fdr=0.1, method="voom")
     assert res["method"].startswith("limma-voom") and s.ops[-1]["method"] == "voom"

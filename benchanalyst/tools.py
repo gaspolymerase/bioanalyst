@@ -198,11 +198,17 @@ def _track_reruns(ws, name, args, before):
         if tool_name in WRAPUP_TOOLS or tool_name not in TOOLS:
             continue                                   # raised at verify: the call to repeat is not known
         same = tool_name == name
+        # a re-run that removes data (cells, ROIs, samples) on a heuristic flag is only suggested: acknowledging the
+        # finding with the reason the flagged items are kept stays allowed at once (evidence["rerun_removes_data"])
+        optional = bool((f.evidence or {}).get("rerun_removes_data"))
         ws.reruns[key] = {"tool": tool_name, "args": dict(args) if same else {}, "rerun_args": dict(ra),
-                          "suggested": {**(args if same else {}), **ra}, "done": False}
+                          "suggested": {**(args if same else {}), **ra}, "done": False, "optional": optional}
         if ws.findings.acknowledged.get(key, "").startswith("resolved:"):
             ws.findings.acknowledged.pop(key)          # raised again by the re-run itself: open again
-        actions.append(f"{key}: {_rerun_text(ws.reruns[key])}. Do this instead of acknowledging the finding.")
+        actions.append(f"{key}: suggested, after checking the flagged items: {_rerun_text(ws.reruns[key])}. It "
+                       "removes data on a heuristic flag, so if the flagged items are real, keep them and acknowledge "
+                       "the finding with the reason." if optional else
+                       f"{key}: {_rerun_text(ws.reruns[key])}. Do this instead of acknowledging the finding.")
     if done:
         actions.append("resolved by this call: " + ", ".join(done))
     return " ".join(actions) or None
@@ -371,20 +377,26 @@ def flow_channel_summary(ws, channel, parent=ROOT, samples=None):
 
 
 @tool("Create a population inside a parent by ANDed threshold rules. Each rule: "
-      "{\"channel\": ..., \"op\": \">\" or \"<\", \"threshold\": number | \"auto\" | {sample: number}, "
-      "\"range\": [lo, hi] (optional, where to search for the auto valley)}. 'auto' uses the deepest "
-      "density valley in each sample. Applies to all samples unless samples is given. Use one name per "
-      "population across samples: for sample-specific cuts pass a {sample: number} threshold map, do not "
-      "create per-sample names like donor_05. Returns counts, "
-      "% of parent, the thresholds used, and the density at each cut (high = cutting through a population).",
+      "{\"channel\": ..., \"op\": \">\" or \"<\", \"threshold\": number | \"auto\" | {sample: number} | "
+      "\"control\", \"range\": [lo, hi] (optional, where to search for the auto valley)}. 'auto' uses the deepest "
+      "density valley in each sample; tubes without one are skipped and reported (if_no_valley). 'control' takes "
+      "one cut-off from a control tube (FMO, unstained, isotype) and applies it to every sample: add \"control\": "
+      "sample name (a unique part is enough) and \"k\": 3 (mean + k SD) or \"percentile\": 99.5, optionally "
+      "\"control_parent\" (default the gate's parent). Applies to every sample where the parent exists unless "
+      "samples is given. Use one name per population across samples: for sample-specific cuts pass a {sample: "
+      "number} threshold map, do not create per-sample names like donor_05. Returns counts, % of parent, the "
+      "thresholds used, the control cut-off, and the density at each cut (high = cutting through a population).",
       {"name": {"type": "string"}, "parent": {"type": "string"},
        "rules": {"type": "array", "items": {"type": "object"}},
-       "samples": {"type": "array", "items": {"type": "string"}}}, ["name", "parent", "rules"])
-def flow_gate(ws, name, parent, rules, samples=None):
+       "samples": {"type": "array", "items": {"type": "string"}},
+       "if_no_valley": {"type": "string", "enum": ["skip", "error"],
+                        "description": "'auto' with no valley in a tube: skip that tube (default) or create no gate"}},
+      ["name", "parent", "rules"])
+def flow_gate(ws, name, parent, rules, samples=None, if_no_valley="skip"):
     if "fixed_defaults" in ws.ablate:
         # ablation: the model chooses the gating hierarchy but not the cut points
         rules = [{**r, "threshold": "auto"} for r in rules]
-    return _flow(ws).gate(name, parent, rules, samples)
+    return _flow(ws).gate(name, parent, rules, samples, if_no_valley=if_no_valley or "skip")
 
 
 @tool("Split a population into k Gaussian-mixture clusters on the given channels, to look at structure "
@@ -479,20 +491,30 @@ def _json_arg(v, what):
       "y (vertical), on their current (transformed) scale. Give exactly one shape: polygon [[x, y], ...] "
       "(3+ vertices), rectangle [[x0, y0], [x1, y1]], or ellipse {\"center\": [x, y], \"axes\": [half-width, "
       "half-height], \"angle\": degrees}. For sample-specific shapes pass {sample: shape} (\"*\" for the "
-      "samples not listed); keep one population name across samples. Use it when populations separate only in "
-      "two dimensions (scatter gates, diagonal populations); otherwise flow_gate. Returns counts, % of parent, "
-      "the vertices used and the medians inside.",
+      "samples not listed); keep one population name across samples. Or density: keep the densest fraction of "
+      "each sample's events (FlowCal density2d, e.g. 0.97 on SSC-H/SSC-W or FSC-A/FSC-H for singlets), no "
+      "coordinates needed. Use it when populations separate only in two dimensions (scatter gates, diagonal "
+      "populations); otherwise flow_gate. Returns counts, % of parent, the vertices used and the medians inside.",
       {"name": {"type": "string"}, "parent": {"type": "string"},
        "x": {"type": "string"}, "y": {"type": "string"},
        "polygon": {"type": ["array", "object"], "description": "[[x, y], ...] or {sample: [[x, y], ...]}"},
        "rectangle": {"type": ["array", "object"], "description": "[[x0, y0], [x1, y1]] or {sample: ...}"},
        "ellipse": {"type": "object", "description": "{\"center\": [x, y], \"axes\": [a, b], \"angle\": deg} or {sample: ...}"},
+       "density": {"type": ["number", "object"],
+                   "description": "fraction of events to keep, e.g. 0.97, or {\"fraction\", \"bins\" (1024), "
+                                  "\"sigma\" (10 bins), \"scale\": logicle|linear|current}"},
        "samples": {"type": "array", "items": {"type": "string"}}}, ["name", "parent", "x", "y"])
-def flow_gate_2d(ws, name, parent, x, y, polygon=None, rectangle=None, ellipse=None, samples=None):
+def flow_gate_2d(ws, name, parent, x, y, polygon=None, rectangle=None, ellipse=None, samples=None, density=None):
     polygon, rectangle, ellipse = (_json_arg(polygon, "polygon"), _json_arg(rectangle, "rectangle"),
                                    _json_arg(ellipse, "ellipse"))
+    if isinstance(density, str):
+        try:
+            density = json.loads(density)
+        except json.JSONDecodeError:
+            raise ToolError(f"density must be a fraction such as 0.97 or an object, not {density[:40]!r}") from None
     fs = _flow(ws)
-    rep = fs.gate_2d(name, parent, x, y, polygon=polygon, rectangle=rectangle, ellipse=ellipse, samples=samples)
+    rep = fs.gate_2d(name, parent, x, y, polygon=polygon, rectangle=rectangle, ellipse=ellipse, samples=samples,
+                     density=density)
     found = [f for f in fs.compensation_findings() if f.code == "flow.uncompensated_gating"]
     if found:
         ws.findings.extend(found)
@@ -568,11 +590,50 @@ def write_metrics_csv(ws, filename, columns, sample_column="subject"):
     return {"wrote": p.name, "rows": rows}
 
 
+# identifier columns: their typed small whole numbers are labels (lane 3, replicate 2), not results
+_ID_COL = re.compile(r"(?:^|_)(?:index|idx|lane|lanes|replicate|rep|well|row|col|column|id|no|num|number|position|pos|"
+                     r"order|plate|panel|figure|fig|gel|blot|membrane|animal|mouse|subject|donor|patient|sample|batch|"
+                     r"run|clone|passage|day|week|timepoint|visit|cohort|group|slide|field|fov|image)(?:$|_)", re.I)
+# design columns: a typed number is a label only when the sheet itself names it (a dose of 10 uM, day 7)
+_DESIGN_COL = re.compile(r"(?:^|_)(?:dose|doses|conc|concentration|dilution|time|times|hour|hours|h|hr|min|minutes|"
+                         r"day|days|week|weeks|um|nm|mm|mg|mg_kg|ug|ng|temperature|temp)(?:$|_)", re.I)
+
+# result words: a column carrying one of them holds results, whatever else its name says (rep_mean, lane_ratio)
+_RESULT_COL = re.compile(r"(?:^|_)(?:value|values|mean|median|average|avg|sd|std|sem|se|cv|ratio|fc|fold|log2fc|lfc|"
+                         r"p|pval|pvalue|padj|q|fdr|intensity|density|signal|area|volume|count|counts|n|pct|percent|"
+                         r"rate|auc|ic50|ec50|od|ct|cq|norm|normalized|relative|expression|result|estimate|ci|"
+                         r"lower|upper|score|amplitude)(?:$|_)", re.I)
+
+
+def _typed_label(ws, col, v):
+    """A typed number that is an identifier, not a result: a small whole number (< 10000) in an identifier column
+    (lane_index, replicate, well_row, figure, ...), or a number the sheet names in a design column (dose, time, day,
+    concentration). Measurement columns (value, ratio, mean, p, ...) never qualify."""
+    if isinstance(v, bool) or v is None:
+        return False
+    s = str(v).strip()
+    if not re.fullmatch(r"[-+]?\d+(?:\.\d+)?", s):
+        return False
+    name = re.sub(r"[^A-Za-z0-9]+", "_", str(col)).strip("_")
+    name = re.sub(r"([a-z])([A-Z])", r"\1_\2", name)          # laneIndex -> lane_Index
+    if _RESULT_COL.search(name):
+        return False
+    if _ID_COL.search(name) and float(s) == int(float(s)) and abs(float(s)) < 10000:
+        return True
+    if _DESIGN_COL.search(name):
+        sheet = getattr(ws, "sheet_text", "") or ""
+        num = s.rstrip("0").rstrip(".") if "." in s else s
+        return bool(re.search(r"(?<![\d.])" + re.escape(num) + r"(?:\.0+)?(?![\d])", sheet))
+    return False
+
+
 @tool("Write a CSV of stored values when no assay table fits what the sheet asks: rows is a list of rows, each "
       "{column: value}, where a value is a stored artifact ID in [[...]] (e.g. \"[[qpcr/MT7/group/treatment/p]]\"; "
       "list_artifacts shows them), which is replaced by the stored value, or plain text for labels "
-      "(e.g. \"treatment vs control\"). Numbers typed directly are refused: every number in the file must be a stored "
-      "result. Prefer the assay's own write tool (qpcr_write_table, plate_write_table, ...) when it has the table.",
+      "(e.g. \"treatment vs control\"). Typed numbers are kept only as labels: whole numbers in identifier columns "
+      "(lane, replicate, index, well, figure, ...) and doses/times the sheet names; any other typed number is refused, "
+      "since every result in the file must be a stored one. Prefer the assay's own write tool (qpcr_write_table, "
+      "plate_write_table, ...) when it has the table.",
       {"filename": {"type": "string"},
        "rows": {"type": "array", "items": {"type": "object"}}}, ["filename", "rows"])
 def write_values_csv(ws, filename, rows):
@@ -582,6 +643,9 @@ def write_values_csv(ws, filename, rows):
     for r in rows:
         row = {}
         for col, v in r.items():
+            if _typed_label(ws, col, v):          # a lane number, replicate, index or a dose the sheet names: a label
+                row[col] = v if isinstance(v, (int, float)) else str(v).strip()
+                continue
             if isinstance(v, (int, float)) and not isinstance(v, bool):
                 typed.append(f"{col}={v}")
                 continue
@@ -672,18 +736,32 @@ def elisa_analyze(ws, plate_file, layout_file, standards_file=None, standards=No
     return res
 
 
-@tool("Write a plate's sample results to a CSV with columns sample,conc,status.",
-      {"filename": {"type": "string"}, "plate": {"type": "string"}}, ["filename", "plate"])
-def write_elisa_csv(ws, filename, plate):
+ELISA_ALIASES = {"concentration": "conc", "label": "sample", "name": "sample", "flag": "status"}
+
+
+@tool("Write a plate's sample results to a CSV, by default with columns sample,conc,status. columns gives the "
+      "sheet's columns in order: fields sample, conc, status (any case; also concentration), {\"sheet name\": "
+      "\"field\"} to rename, \"conc|round:N\" to round, {\"col\": \"const:X\"} for a constant.",
+      {"filename": {"type": "string"}, "plate": {"type": "string"},
+       "columns": {"type": ["array", "object"], "description": "[\"sample\", {\"IL6_pg_ml\": \"conc\"}]"}},
+      ["filename", "plate"])
+def write_elisa_csv(ws, filename, plate, columns=None):
     if plate not in ws.plates:
         raise ToolError(f"no analyzed plate {plate!r}; plates: {list(ws.plates)}")
     rows = [{"sample": r["sample"], "conc": r.get("conc"),
              "status": "excluded" if r["sample"] in ws.excluded else r["status"]}
             for r in ws.plates[plate].result["samples"]]
+    from .tablecols import ColumnError, select_columns
+    spec = [columns] if isinstance(columns, dict) else columns
+    try:
+        df = select_columns(pd.DataFrame(rows, columns=["sample", "conc", "status"]), ["sample", "conc", "status"],
+                            spec, aliases=ELISA_ALIASES, what="the ELISA results")
+    except ColumnError as e:
+        raise ToolError(str(e)) from None
     p = ws.out_path(filename)
-    pd.DataFrame(rows).to_csv(p, index=False)
+    df.to_csv(p, index=False)
     ws.outputs.append(p.name)
-    return {"wrote": p.name, "rows": len(rows)}
+    return {"wrote": p.name, "rows": len(df), "columns": list(df.columns)}
 
 
 # ------------------------------------------------------------ verification
@@ -724,7 +802,8 @@ def _apply_acks(ws, todo):
             raise ToolError(f"no handling given for {k}")
     # a finding that carries a concrete fix is acted on, not acknowledged: the first acknowledgment of one whose
     # re-run has not been made is refused (once per finding, as a rejected finish is), the others are recorded
-    refused = [k for k, _ in resolved if k in ws.reruns and not ws.reruns[k]["done"] and k not in ws.rerun_refused]
+    refused = [k for k, _ in resolved if k in ws.reruns and not ws.reruns[k]["done"] and k not in ws.rerun_refused
+               and not ws.reruns[k].get("optional")]
     for k, t in resolved:
         if k not in refused:
             ws.findings.acknowledged[k] = t["handling"]

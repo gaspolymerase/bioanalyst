@@ -66,9 +66,12 @@ def _paths(ws, files):
 
 @tool("Load in vivo / survival tables (CSV or Excel; all recognised tables if none are named): measurements with one row "
       "per animal and day (animal, group, day or date, tumour length and width in mm or a volume, body weight, "
-      "optionally status and reason) and/or a survival table with one row per animal (time, event or censoring, group, "
-      "reason, other covariates). Columns are found by name; give columns={role: column} for unusual names (roles: "
-      "animal, group, day, date, time, event, censor, reason, length, width, volume, weight, death_day, start_date). "
+      "optionally status and reason) and/or a survival table with one row per animal or patient (time, event or "
+      "censoring, group, reason, other covariates). Columns are found by name (time also as efs/pfs/os/dfs/rfs, "
+      "*_months, *_days ...; the unit comes from the name or the sheet, see time_unit); the control arm is found "
+      "by name (control, vehicle, placebo, standard of care, SOC, chemotherapy ...). Give columns={role: column} for "
+      "unusual names (roles: animal, group, day, date, time, event, censor, reason, length, width, volume, weight, "
+      "death_day, start_date). "
       "Event coding: 0/1 (1 = event), 1/2 (2 = event, R), words, a censoring column (1 = censored) or the reason alone; "
       "the result's event_coding says what was used: event_values / censor_values set it, invert_event flips it, "
       "event_reasons / censor_reasons decide reasons. Volume = L x W^2 / 2 by default (volume_formula). Checks: "
@@ -87,17 +90,23 @@ def _paths(ws, files):
        "volume_formula": {"type": "string", "enum": list(VOLUME_FORMULAS)},
        "day_zero": {"type": "string", "description": "date of day 0 (implantation/randomisation) when days come from "
                                                      "dates; default the first date"},
-       "weight_loss_limit_pct": {"type": "number", "description": "flag body-weight loss beyond this % (default 20)"}})
+       "weight_loss_limit_pct": {"type": "number", "description": "flag body-weight loss beyond this % (default 20)"},
+       "time_unit": {"type": "string", "enum": ["auto", "days", "weeks", "months", "years"],
+                     "description": "unit of survival times; auto: from the column name (efs_months), the sheet, "
+                                    "else days"},
+       "subjects": {"type": "string", "enum": ["auto", "animals", "patients", "subjects"],
+                    "description": "noun for counts; auto: patients for a patient id column or times in months/years"}})
 def survival_load(ws, files=None, columns=None, event_values=None, censor_values=None, invert_event=False,
                   event_reasons=None, censor_reasons=None, volume_formula="lw2_half", day_zero=None,
-                  weight_loss_limit_pct=None):
+                  weight_loss_limit_pct=None, time_unit=None, subjects=None):
     paths = _paths(ws, files)
     s = SurvivalSession(ws.store)
     ws.assays["survival"] = s
     kw = {"files": [str(p.relative_to(ws.data_dir)) for p in paths], "columns": columns,
           "event_values": event_values, "censor_values": censor_values, "invert_event": bool(invert_event),
           "event_reasons": event_reasons, "censor_reasons": censor_reasons, "volume_formula": volume_formula,
-          "day_zero": day_zero}
+          "day_zero": day_zero, "time_unit": time_unit if time_unit not in ("", "auto") else None,
+          "subjects": subjects if subjects not in ("", "auto") else None}
     if weight_loss_limit_pct is not None:
         kw["weight_loss_limit_pct"] = float(weight_loss_limit_pct)
     res = _run(ws, s.load, **{k: v for k, v in kw.items() if v is not None}, _paths=paths, _sheet=ws.sheet_text)
@@ -182,15 +191,34 @@ def tumour_tgi(ws, day, control=None, method="delta", tolerance=1.0):
 
 
 @tool("Linear mixed model on log tumour volume: group, day and group x day as fixed effects, random intercept and "
-      "slope per animal ('auto' falls back to a random intercept when the slope model does not fit). Uses every "
-      "measurement, so animals removed early still contribute their growth. The group x day terms are the differences in "
-      "log growth rate per day from the control (with 95% CI and p). Stored as tumour/mixed/<group>/rate_diff "
-      "(rate_diff_ci_low/high, p) and tumour/mixed/<group>/log_growth_rate.",
+      "slope per animal ('auto' falls back to a random intercept, with a finding, only when the slope model fails). "
+      "Uses every measurement, so animals removed early still contribute their growth. The group x day terms are the "
+      "differences in log growth rate per day from the control (with 95% CI and p); random_structure says which model "
+      "was used. synergy='bliss'|'hsa'|'both' adds drug-combination synergy as SynergyLMM: per combination (groups "
+      "named A_B / A + B, or combinations={combo: [A, B]}) the model is refitted on control, A, B, AB up to each day; "
+      "combination index = observed / expected relative volume (Bliss: rate_A + rate_B - rate_control; HSA: the better "
+      "single agent), < 1 synergy, with 95% CI and p. Stored as tumour/mixed/<group>/rate_diff (rate_diff_ci_low/high, "
+      "p), tumour/mixed/<group>/log_growth_rate, tumour/synergy/<combo>/<model>/day<d>/combination_index (ci_low, "
+      "ci_high, p); table synergy.",
       {"until_day": {"type": "number"}, "random": {"type": "string", "enum": ["auto", "slope", "intercept"]},
-       "control": {"type": "string"}})
-def tumour_mixed_model(ws, until_day=None, random="auto", control=None):
+       "control": {"type": "string"},
+       "synergy": {"type": "string", "enum": ["none", "bliss", "hsa", "both"],
+                   "description": "also test drug combinations (default none)"},
+       "combinations": {"description": "combination groups: a list of names (A_B, A + B) or {combo: [A, B]}; default "
+                                       "every group named after two other groups"},
+       "synergy_days": {"type": "array", "items": {"type": "number"},
+                        "description": "days to evaluate synergy at (default up to 10 measurement days, the last "
+                                       "included)"}})
+def tumour_mixed_model(ws, until_day=None, random="auto", control=None, synergy=None, combinations=None,
+                       synergy_days=None):
     s = _sess(ws)
-    return _run(ws, s.mixed_model, until_day=until_day, random=random, control=control)
+    res = _run(ws, s.mixed_model, until_day=until_day, random=random, control=control)
+    if synergy and synergy != "none":
+        if isinstance(combinations, str) and combinations.strip().startswith(("{", "[")):
+            combinations = json.loads(combinations)
+        res["synergy"] = _run(ws, s.synergy, combinations=combinations, model=synergy, days=synergy_days,
+                              until_day=until_day, random=random, control=control)
+    return res
 
 
 @tool("Time for each tumour to reach a volume (mm^3) as a survival endpoint: the first measurement at or above it is the "
@@ -206,23 +234,27 @@ def tumour_time_to_threshold(ws, threshold_mm3, group_by="group"):
 
 @tool("Write a survival / tumour table to a CSV: what = animals (one row per animal: group, time, event, reason), "
       "medians (per endpoint and group, with CI and n), km (curve points), risk (numbers at risk), hazard_ratios, growth "
-      "(both views), growth_available, growth_locf, growth_rates (per animal), tgi, waterfall, body_weight. columns picks "
-      "and renames: {output column: table column} or a list.",
+      "(both views), growth_available, growth_locf, growth_rates (per animal), tgi, waterfall, body_weight, synergy. "
+      "columns picks, renames and reshapes (case-insensitive): a list of fields, {\"out\": \"field\"}, "
+      "\"field|first\" / |last / |count / |round:N, {\"col\": \"const:X\"}.",
       {"filename": {"type": "string"},
        "what": {"type": "string", "enum": ["animals", "medians", "km", "risk", "hazard_ratios", "growth",
                                            "growth_available", "growth_locf", "growth_rates", "tgi", "waterfall",
-                                           "body_weight"]},
-       "columns": {"type": "object", "additionalProperties": {"type": "string"}}}, ["filename", "what"])
+                                           "body_weight", "synergy"]},
+       "columns": {"description": "list of fields or {out: field} entries (or one {out: field} object)"}},
+      ["filename", "what"])
 def survival_write_table(ws, filename, what, columns=None):
+    from .tablecols import ColumnError, select_columns
     s = _sess(ws)
     df = s.table(what)
-    if columns:
-        cmap = {str(c): str(c) for c in columns} if isinstance(columns, list) else \
-            {str(k): str(v) for k, v in columns.items()}
-        unknown = sorted({v for v in cmap.values() if v not in df.columns})
-        if unknown:
-            raise ToolError(f"no column(s) {unknown} in the {what} table; its columns are {list(df.columns)}")
-        df = pd.DataFrame({k: df[v].to_numpy() for k, v in cmap.items()})
+    if isinstance(columns, str) and columns.strip().startswith(("{", "[")):
+        columns = json.loads(columns)
+    if isinstance(columns, dict):
+        columns = [columns]
+    try:
+        df = select_columns(df, list(df.columns), columns, what=what)
+    except ColumnError as e:
+        raise ToolError(str(e)) from None
     p = ws.out_path(filename)
     df.to_csv(p, index=False)
     ws.outputs.append(p.name)

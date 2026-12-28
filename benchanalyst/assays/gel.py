@@ -26,15 +26,24 @@ share of its lane's band signal is reported for relative amounts. Wells (a peak 
 most lanes, above the ladder) are not bands. Bands with more than SATURATED_PCT of their pixels at the bit-depth
 ceiling (or the image maximum) are saturated: sized, but no intensity (gel.saturated_band).
 
-Ladder. Ladders are data (gel_ladders.json: vendor-published band lists with their source URLs). A ladder named in
-the sheet ('1 kb Plus DNA Ladder (NEB)', 'GeneRuler 100 bp Plus', a catalog number) is resolved to one of them; a
-name without a vendor uses the default for that kind and says so (gel.ladder_assumed); custom sizes are accepted.
+Ladder. Ladders are data (gel_ladders.json: vendor-published band lists with their source URLs; a few entered from
+the vendor's list without re-reading its page say so). A ladder named in the sheet ('1 kb Plus DNA Ladder (NEB)',
+'GeneRuler 100 bp Plus', 'DL2000', a catalog number) is resolved to one of them; a name without a vendor uses the
+default for that kind and says so (gel.ladder_assumed); custom sizes are accepted. A ladder not named at all: every
+ladder in the table is matched and the best fit is used and named (gel.ladder_assumed, with the ranking); another that
+fits about as well but sizes the lane differently makes it gel.ladder_ambiguous.
 Observed ladder peaks are matched to the expected sizes by an order-preserving alignment that tolerates missing
-bands (run off the gel, too faint) and extra peaks (wells, smudges): candidate alignments from pairs of anchors are
-refined by a quadratic fit of row against log10(bp) and a monotone one-to-one matching, and the alignment matching
-the most bands (then the fewest strong peaks left unexplained, then the smallest residual, then the vendor's brighter
-reference bands landing on bright peaks) wins. Sizes closer than 4% (e.g. NEB's 500/517 bp) co-migrate and count as
-one band. A ladder with fewer than LADDER_MIN_MATCH of its bands in range matched is not recognised (block: no sizes).
+bands (run off the top or bottom of the gel, too faint) and extra peaks (wells, smudges): candidate alignments from
+pairs of anchors are refined by a quadratic fit of row against log10(bp) and a monotone one-to-one matching. The score:
+bands matched, less strong peaks left unexplained inside the run and ladder bands skipped, less a penalty for a kinked
+curve (only when the spacing per log unit also fails to rise and fall like a sigmoid's: the ends of a ladder bend
+naturally), plus up to 0.75 per vendor reference band (brighter by design) on a peak brighter than its neighbours and
+minus as much for one on a fainter peak. This keeps a short run, whose top bands ran off, from being read with the top
+visible band as the ladder's largest. Another alignment that names the peaks differently and scores within 0.5 (within
+1 when the lead does not rest on the reference bands), or a reference band on a faint peak, is gel.ladder_ambiguous;
+top_band_bp (the size of the top band seen) settles it. Sizes closer than 4% (e.g. NEB's 500/517 bp) co-migrate and
+count as one band. A ladder with fewer than LADDER_MIN_MATCH of its bands in range matched is not recognised (block: no
+sizes).
 
 Fit. log10(bp) against migration, locally: 'pchip' (default; a monotone cubic spline, Fritsch-Carlson, through the
 ladder points), 'southern' (Elder and Southern's local reciprocal method: (L - L0)(m - m0) = c through the three
@@ -109,6 +118,7 @@ SMILE_MIN_PX = 3.0           # ladder rows differing across the gel by more than
 SMILE_MIN_PCT = 4.0          # a product sized this % differently across lanes, in a smooth curve = smile left over
 TILT_FRAC = 0.25             # lane centres drifting this x the pitch from the top to the bottom = tilted lanes
 UNEQUAL_HET = 3.0            # het molar allele ratio beyond 1/3..3
+KINK_TOL = 0.06             # spacing-per-log-unit deviation from a rise-then-fall curve tolerated (noise)
 COMIGRATE_LOG = np.log10(1.04)   # expected ladder sizes closer than 4% run as one band
 LADDER_MIN_MATCH = 0.5       # at least this fraction of the ladder's bands (and 4) must be matched
 LADDER_RMS_PCT = 5.0         # leave-one-out RMS above this: poor fit
@@ -154,6 +164,9 @@ def _norm(s):
 
 def _kind_of(text):
     t = _norm(text)
+    m = re.search(r"\bdl ?-? ?(2|5) ?,? ?000\b", t)
+    if m:
+        return f"dl{m.group(1)}000"
     if re.search(r"\b(low molecular weight|lmw)\b", t):
         return "lmw"
     if re.search(r"\b1 kb plus\b|\b1 kb extend|\b1kb plus\b", t):
@@ -172,7 +185,8 @@ def _kind_of(text):
 def _vendor_of(text):
     t = _norm(text)
     for vendor, pat in (("NEB", r"\b(neb|new england)\b"), ("Thermo", r"\b(thermo|generuler|fermentas)\b"),
-                        ("Invitrogen", r"\b(invitrogen|life technologies|gibco)\b"), ("Promega", r"\bpromega\b")):
+                        ("Invitrogen", r"\b(invitrogen|life technologies|gibco)\b"), ("Promega", r"\bpromega\b"),
+                        ("Takara", r"\b(takara|clontech)\b")):
         if re.search(pat, t):
             return vendor
     return None
@@ -186,6 +200,8 @@ def resolve_ladder(name=None, sizes_bp=None):
         raise GelError(f"{lad['vendor']} {lad['product']} ({lad.get('catalog')}) is known by name, but its band sizes are "
                        "not in BioAnalyst's ladder table (they could not be verified from the vendor's own page); "
                        "give them as sizes_bp from the product's datasheet (or the sheet)")
+    if not lad.get("verified", True):
+        how += " (band sizes from the vendor's published list, not re-read from its page: check the datasheet)"
     return lad, how, assumed
 
 
@@ -479,6 +495,56 @@ def _local_rms(rows, x, pairs):
     return float(np.sqrt(np.mean((r[1:-1] - pred) ** 2)))
 
 
+def _isotonic(y, w):
+    """Weighted least-squares non-decreasing fit (pool adjacent violators)."""
+    blocks = []                                  # [mean, weight, count]
+    for v, wt in zip(y, w):
+        blocks.append([float(v), float(wt), 1])
+        while len(blocks) > 1 and blocks[-2][0] > blocks[-1][0]:
+            m2, w2, c2 = blocks.pop()
+            m1, w1, c1 = blocks.pop()
+            blocks.append([(m1 * w1 + m2 * w2) / (w1 + w2), w1 + w2, c1 + c2])
+    return np.concatenate([[m] * c for m, _, c in blocks]) if blocks else np.array([])
+
+
+def _slope_kink(rows, x, pairs):
+    """How far the matched bands are from a migration curve: migration against log size is a sigmoid, so the
+    spacing per log unit (px per decade between neighbouring matched bands) rises and then falls along the gel
+    (compressed near the wells and near the front, a single smooth bend in between). The RMS distance of the
+    spacings from the best rise-then-fall sequence, relative to their median: 0 for any sigmoid, large when an
+    alignment slipped by a band somewhere (a spacing too wide next to one too narrow)."""
+    if len(pairs) < 4:
+        return 0.0
+    r = np.array([rows[b] for _, b in pairs])
+    xx = np.array([x[a] for a, _ in pairs])
+    sl = np.diff(r) / np.maximum(-np.diff(xx), 1e-9)
+    w = -np.diff(xx)
+    best = np.inf
+    for k in range(len(sl) + 1):
+        up = _isotonic(sl[:k], w[:k])
+        dn = -_isotonic(-sl[k:], w[k:])
+        fit = np.concatenate([up, dn])
+        best = min(best, float(np.sum(w * (sl - fit) ** 2) / np.sum(w)))
+    return float(np.sqrt(best) / max(float(np.median(sl)), 1e-9))
+
+
+def _reference_term(pairs, heights, ref_rows):
+    """+0.75 per reference band on a peak twice as bright as its matched neighbours (two on each side, other
+    reference bands left out), -0.75 per reference band on a peak half as bright, in log2 steps between."""
+    if not ref_rows:
+        return 0.0
+    order = [b for _, b in pairs]
+    out = 0.0
+    for b in ref_rows:
+        k = order.index(b)
+        nb = [heights[order[t]] for t in range(max(0, k - 2), min(len(order), k + 3))
+              if t != k and order[t] not in ref_rows]
+        if not nb or np.median(nb) <= 0:
+            continue
+        out += 0.75 * float(np.clip(np.log2(max(heights[b], 1e-12) / np.median(nb)), -1, 1))
+    return out
+
+
 def match_ladder(rows, heights, sizes, ref_bp=(), top_band_bp=None):
     """Align observed ladder peaks (rows, heights) with the expected band sizes. Returns a dict with the matched
     pairs [(size, row, label)], unmatched expected sizes, extra peaks, the candidate count and an ambiguity note, or
@@ -549,37 +615,56 @@ def match_ladder(rows, heights, sizes, ref_bp=(), top_band_bp=None):
         is_ = [b for _, b in pairs]
         lo, hi = min(is_), max(is_)
         unexplained = sum(1 for i in range(lo, hi + 1) if strong[i] and i not in is_)
-        # the vendor's brighter reference bands should land on bright peaks (a tie-breaker only)
+        # the vendor's brighter reference bands should land on bright peaks (a tie-breaker), and land on peaks
+        # brighter than their matched neighbours (a score term: an alignment slipped by a band or two, e.g. the top
+        # visible band taken for the ladder's largest on a short run, puts them on ordinary bands)
         rb = [b for a, b in pairs if any(abs(np.log10(r) - x[a]) < COMIGRATE_LOG for r in ref)]
         rank = np.argsort(np.argsort(heights)) / max(1, n - 1)
         refscore = float(np.mean(rank[rb])) if rb else 0.0
+        refterm = _reference_term(pairs, heights, rb)
         # bands matched, less strong peaks left unexplained inside the matched span, less a penalty for a curve that
         # bends (local residual beyond 4% of the band spacing: an alignment slipped by a band absorbs a smudge or a
         # well but kinks the curve)
         spacing = float(np.median(np.diff(sorted(rows[b] for b in is_)))) or 1.0
-        pen = 15.0 * max(0.0, rms / spacing - 0.04)
+        # (a sigmoid's smooth bend at the ends of the ladder is not a kink: no penalty when the spacings per log unit
+        # rise and fall like a migration curve's)
+        kink = _slope_kink(rows, x, pairs)
+        pen = 15.0 * max(0.0, min(rms / spacing - 0.04, kink - KINK_TOL))
         skipped = (max(js) - min(js) + 1) - len(js)     # ladder bands inside the matched run with no peak
-        score = (round(len(pairs) - unexplained - skipped - pen, 1), -round(rms * 2) / 2, refscore)
-        results.append((score, pairs, rms, unexplained, js, skipped))
+        score = (round(len(pairs) - unexplained - skipped - pen + refterm, 1), -round(rms * 2) / 2, refscore)
+        results.append((score, pairs, rms, unexplained, js, skipped, rb, refterm))
     if not results:
         return None
     results.sort(key=lambda r: r[0], reverse=True)
     best = results[0]
     amb = None
+    # (a local residual within an eighth of the band spacing is not a worse fit: the smooth bend of migration at the
+    # ends of the ladder leaves that much against a local quadratic, and the score above forgives it too)
+    rms_tol = max(0.3, 0.125 * float(np.median(np.diff(sorted(rows[b] for _, b in best[1])))))
     for other in results[1:]:
         diff = len(set(best[1]) ^ set(other[1]))
-        if diff >= 4 and other[0][0] >= best[0][0] - 0.5 and other[2] <= 1.25 * best[2] + 0.3 \
-                and other[0][2] >= best[0][2]:
+        # another alignment that names the same peaks differently (a shift along the ladder) and scores nearly as well
+        renamed = len({b for _, b in best[1]} & {b for _, b in other[1]}) - len(set(best[1]) & set(other[1]))
+        # (within 0.5, or within 1 when the best's lead does not rest on its reference bands being clearly brighter)
+        close = other[0][0] >= best[0][0] - 0.5 or (other[0][0] >= best[0][0] - 1.0 and best[7] - other[7] < 0.5)
+        if diff >= 4 and renamed >= 3 and close and other[2] <= 1.25 * best[2] + rms_tol \
+                and (other[0][2] >= best[0][2] or other[0][0] >= best[0][0] - 0.25 or best[7] - other[7] < 0.5):
             alt = {merged[a][1]: round(float(rows[b]), 1) for a, b in other[1][:3]}
             amb = f"another alignment fits about as well (e.g. {alt}); give top_band_bp (the size of the top band seen)"
             break
     pairs = best[1]
+    # a reference band (brighter by design) on a peak fainter than its matched neighbours: the alignment may be slipped
+    faint = [merged[a][1] for a, b in pairs if b in best[6] and _reference_term(pairs, heights, [b]) < -0.75 * 0.5]
+    if faint and amb is None:
+        amb = (f"the vendor's brighter reference band(s) {faint} fall on peaks fainter than their neighbours, so the "
+               "alignment may be shifted by a band or more; give top_band_bp (the size of the top band seen)")
     used_rows = {b for _, b in pairs}
     return {"pairs": [(float(sz[a]), float(rows[b]), merged[a][1], float(heights[b])) for a, b in pairs],
             "unmatched_bp": [merged[j][1] for j in range(m) if j not in {a for a, _ in pairs}],
             "extra_rows": [round(float(rows[i]), 1) for i in range(n) if i not in used_rows],
             "extra_peaks": [(round(float(rows[i]), 1), float(heights[i])) for i in range(n) if i not in used_rows],
-            "rms_px": best[2], "unexplained_strong": best[3], "skipped": best[5], "ambiguous": amb, "n_expected": m}
+            "rms_px": best[2], "unexplained_strong": best[3], "skipped": best[5], "ambiguous": amb, "n_expected": m,
+            "score": float(best[0][0])}
 
 
 # ------------------------------------------------------------------ the fit
@@ -909,7 +994,17 @@ class GelSession:
             if int(k) not in nums:
                 raise GelError(f"{g.name}: no lane {k} to exclude; lanes are {sorted(nums)}")
             g.excluded[int(k)] = str(exclude_reason or "excluded")
-        roles = self.roles.setdefault(g.name, {})
+        # a new lane grid: the ladder fit, bands and calls of the old grid (and the roles it gave lane numbers) are gone
+        stale = any(g.name in d for d in (self.ladders, self.bands, self.calls, self.digests))
+        for d in (self.ladders, self.bands, self.calls, self.digests, self.wells):
+            d.pop(g.name, None)
+        if stale:
+            mine = lambda f: any(str(x) == g.name or str(x).startswith(g.name + "/") for x in f.samples)
+            for f in [f for f in self.findings if mine(f) and f.code not in
+                      ("gel.non_quantitative", "gel.duplicate_image", "gel.unreadable_file", "gel.lane_count_mismatch",
+                       "gel.tilted_lanes")]:
+                self.findings.remove(f)
+        roles = self.roles[g.name] = {}
         for ln in lanes:
             guess = _lane_role_from_label(g.labels.get(ln["lane"]))
             if guess == "ntc":
@@ -988,42 +1083,42 @@ class GelSession:
             raise GelError(f"detect lanes on {g.name} first (gel_detect_lanes)")
         if method not in FIT_METHODS:
             raise GelError(f"method is one of {FIT_METHODS}")
-        lad, how, assumed = resolve_ladder(ladder, sizes_bp)
         lane_ids = [int(k) for k in _as_list(lanes)]
         if not lane_ids:
             raise GelError("give the ladder lane(s), e.g. lanes=[1] or [1, 15] for a ladder at each side")
+        for k in lane_ids:
+            if not any(x["lane"] == k for x in g.lanes):
+                raise GelError(f"{g.name}: no lane {k}; lanes are {[x['lane'] for x in g.lanes]}")
+        h = g.shape[0]
+        r0, r1 = (int(rows[0]), int(rows[1])) if rows else (0, h)
         for code in ("gel.ladder_not_recognised", "gel.ladder_poor_fit", "gel.ladder_ambiguous", "gel.smile",
                      "gel.ladder_assumed", "gel.ladder_lanes_disagree"):
             self._drop_gel(code, g.name)
-        if assumed:
+        chosen = None
+        if ladder or sizes_bp:
+            lad, how, assumed = resolve_ladder(ladder, sizes_bp)
+        else:                                        # not named: every ladder in the table is tried
+            chosen = self._choose_ladder(g, lane_ids, r0, r1, top_band_bp)
+            lad, how, assumed = chosen["ladder"], chosen["how"], True
+            self._add(Finding("gel.ladder_assumed", "warn",
+                              f"{g.name}: the ladder is not named; {how}. Sizes depend on this choice: name the product "
+                              "(or give sizes_bp, or top_band_bp) if it is not the one loaded.", [g.name],
+                              {"ladder": lad["id"], "candidates": chosen["ranking"]}))
+            if chosen["ambiguous"]:
+                self._add(Finding("gel.ladder_ambiguous", "warn",
+                                  f"{g.name}: the ladder is not named and {chosen['ambiguous']}; name the ladder (or give "
+                                  "top_band_bp, the size of the top ladder band seen).", [g.name],
+                                  {"candidates": chosen["ranking"][:3]}))
+        if assumed and chosen is None:
             self._add(Finding("gel.ladder_assumed", "warn",
                               f"{g.name}: the sheet names the ladder as {ladder!r} without a vendor; {how}. Ladders of "
                               "the same name differ between vendors (band sizes and number); name the product (or give "
                               "sizes_bp) if this is not it.", [g.name], {"ladder": lad["id"]}))
-        h = g.shape[0]
-        r0, r1 = (int(rows[0]), int(rows[1])) if rows else (0, h)
         per = OrderedDict()
         for k in lane_ids:
-            ln = next((x for x in g.lanes if x["lane"] == k), None)
-            if ln is None:
-                raise GelError(f"{g.name}: no lane {k}; lanes are {[x['lane'] for x in g.lanes]}")
-            prof = self._profile(g, ln)
-            seg = prof[r0:r1]
-            d = ndi.gaussian_filter1d(seg, 1.0) - _baseline(seg, max(15, (r1 - r0) // 12))
-            noise = _noise(seg) or 1e-12
-            pk = _peaks(d, noise, max(4 * noise, 0.03 * max(d.max(), 1e-12)), r0)
-            m = match_ladder([p["row"] for p in pk], [p["height"] for p in pk], lad["sizes_bp"],
-                             lad.get("reference_bp") or (), top_band_bp)
-            in_range = len(_merge_comigrating(lad["sizes_bp"]))
-            need = max(5, int(np.ceil(LADDER_MIN_MATCH * min(in_range, max(len(pk), 1)))))
-            # recognised: enough bands matched, few of the ladder's bands missing inside the matched run (any few
-            # peaks can be aligned with a subset of a long ladder if bands may be skipped freely), and fewer strong
-            # peaks left over (below the well zone) than bands matched
-            ok = m is not None and len(m["pairs"]) >= need and m["skipped"] <= max(2, 0.3 * len(m["pairs"]))
-            if ok:
-                mh = float(np.median([p[3] for p in m["pairs"]]))
-                left = [r for r, hgt in m["extra_peaks"] if r > r0 + 0.12 * (r1 - r0) and hgt >= 0.3 * mh]
-                ok = len(left) < len(m["pairs"])
+            ln = next(x for x in g.lanes if x["lane"] == k)
+            pk = self._ladder_peaks(g, ln, r0, r1)
+            m, ok, _ = self._match_lane(pk, lad, top_band_bp, r0, r1)
             entry = {"lane": k, "peaks": len(pk), "ok": ok, "match": m, "_pk": pk, "center": ln["center"],
                      "fwhm": float(np.median([p["fwhm"] for p in pk])) if pk else None}
             if ok:
@@ -1115,6 +1210,96 @@ class GelSession:
         self._overlay(g)
         self._ladder_figure(g)
         return self._ladder_result(g)
+
+    def _ladder_peaks(self, g, ln, r0, r1):
+        seg = self._profile(g, ln)[r0:r1]
+        d = ndi.gaussian_filter1d(seg, 1.0) - _baseline(seg, max(15, (r1 - r0) // 12))
+        noise = _noise(seg) or 1e-12
+        return _peaks(d, noise, max(4 * noise, 0.03 * max(d.max(), 1e-12)), r0)
+
+    @staticmethod
+    def _match_lane(pk, lad, top_band_bp, r0, r1):
+        """(match, recognised?, strong peaks below the well zone the ladder leaves unexplained) for one lane."""
+        m = match_ladder([p["row"] for p in pk], [p["height"] for p in pk], lad["sizes_bp"],
+                         lad.get("reference_bp") or (), top_band_bp)
+        in_range = len(_merge_comigrating(lad["sizes_bp"]))
+        need = max(5, int(np.ceil(LADDER_MIN_MATCH * min(in_range, max(len(pk), 1)))))
+        need = min(need, max(4, in_range - 1))      # a short ladder (6 bands) can still be recognised
+        # recognised: enough bands matched, few of the ladder's bands missing inside the matched run (any few
+        # peaks can be aligned with a subset of a long ladder if bands may be skipped freely), and fewer strong
+        # peaks left over (below the well zone) than bands matched
+        ok = m is not None and len(m["pairs"]) >= need and m["skipped"] <= max(2, 0.3 * len(m["pairs"]))
+        left = []
+        if m is not None:
+            mh = float(np.median([p[3] for p in m["pairs"]]))
+            left = [r for r, hgt in m["extra_peaks"] if r > r0 + 0.12 * (r1 - r0) and hgt >= 0.3 * mh]
+            ok = ok and len(left) < len(m["pairs"])
+        return m, ok, left
+
+    def _choose_ladder(self, g, lane_ids, r0, r1, top_band_bp):
+        """The ladder is not named: match every ladder in the table (with band sizes) to the ladder lane(s) and keep
+        the best: bands matched, less ladder bands skipped inside the run, less every strong peak (below the well zone)
+        it leaves unexplained, less the bend penalty, plus the reference-band brightness term (match_ladder's score
+        less the strong peaks left outside the matched run). Two ladders that fit about as well (within 1) and size
+        the matched rows differently (median > 5%) make the choice ambiguous."""
+        pks = {k: self._ladder_peaks(g, next(x for x in g.lanes if x["lane"] == k), r0, r1) for k in lane_ids}
+        scored = []
+        for lad in ladders().values():
+            if not lad.get("sizes_bp"):
+                continue
+            tot, matched, oks, fits = 0.0, 0, 0, []
+            for pk in pks.values():
+                m, ok, left = self._match_lane(pk, lad, top_band_bp, r0, r1)
+                if m is None:
+                    tot -= 99
+                    continue
+                inside = m["unexplained_strong"]
+                tot += m["score"] + inside - len(left)      # every strong unexplained peak counts once
+                matched += len(m["pairs"])
+                oks += bool(ok)
+                fits.append(m["pairs"])
+            frac = matched / max(1, len(pks) * len(_merge_comigrating(lad["sizes_bp"])))
+            scored.append({"ladder": lad, "score": tot, "matched": matched, "ok": oks, "fits": fits, "frac": frac})
+        if not scored:
+            raise GelError("no ladder in the table has band sizes; name the ladder or give sizes_bp")
+        # ties: the ladder with more of its bands seen (a long ladder can lay a subset of its bands on a short run)
+        scored.sort(key=lambda c: (c["ok"] > 0, round(c["score"], 1), round(c["frac"], 2), c["matched"]), reverse=True)
+        best = scored[0]
+        if not best["ok"]:
+            raise GelError(f"{g.name}: the ladder is not named and none of the {len(scored)} ladders in BioAnalyst's "
+                           "table matches the ladder lane; name it (or give sizes_bp from its datasheet)")
+
+        def name(c):
+            return f"{c['ladder']['vendor']} {c['ladder']['product']}"
+
+        def sizes_at(fit, rws):
+            pr = sorted((r, np.log10(sz)) for sz, r, _, _ in fit)
+            rr, ll = np.array([p[0] for p in pr]), np.array([p[1] for p in pr])
+            return [10 ** float(np.interp(r, rr, ll)) if rr[0] <= r <= rr[-1] else None for r in rws]
+
+        amb = None
+        b_rows = [r for _, r, _, _ in best["fits"][0]] if best["fits"] else []
+        for other in scored[1:]:
+            if not other["ok"] or other["score"] < best["score"] - 1.0 or not other["fits"]:
+                continue
+            sa, sb = sizes_at(best["fits"][0], b_rows), sizes_at(other["fits"][0], b_rows)
+            dif = [(r, a, b) for r, a, b in zip(b_rows, sa, sb) if a and b]
+            if len(dif) >= 3:
+                rel = [abs(np.log(b / a)) for _, a, b in dif]
+                if np.median(rel) > np.log(1.05):
+                    r, a, b = dif[int(np.argmax(rel))]
+                    amb = (f"{name(best)} and {name(other)} fit about equally well but size the ladder lane differently "
+                           f"(row {r:.0f}: {a:.0f} vs {b:.0f} bp)")
+                    break
+        ranking = [{"ladder": c["ladder"]["id"], "score": _r(c["score"], 1), "matched": c["matched"],
+                    "recognised": bool(c["ok"])} for c in scored[:5]]
+        nxt = next((c for c in scored[1:] if c["ok"]), None)
+        how = (f"of the {len(scored)} ladders in BioAnalyst's table, {name(best)} fits best ({best['matched']} bands "
+               f"matched, score {best['score']:.1f}" + (f"; next {name(nxt)}, score {nxt['score']:.1f}" if nxt else "")
+               + ")")
+        if not best["ladder"].get("verified", True):
+            how += " (its band sizes are the vendor's published list, not re-read from its page)"
+        return {"ladder": best["ladder"], "how": how, "ranking": ranking, "ambiguous": amb}
 
     @staticmethod
     def _ladder_entry(entry, method):
@@ -1385,8 +1570,9 @@ class GelSession:
                     for row, area, fw in parts:
                         bands.append({"row": r0 + row, "fwhm": fw, "area": area * ncol, "snr": p["snr"],
                                       "height": p["height"], "flags": ["doublet"]})
-                elif ratio > BROAD_MAX:
-                    continue                        # too broad for one band and not two: a swell
+                elif ratio > BROAD_MAX and not (p["prom"] >= 0.5 * top and p["snr"] >= 4 * min_snr):
+                    continue                        # too broad for one band and not two: a swell (a strong product
+                                                    # broadened by overloading stays, flagged broad)
                 elif ratio > DOUBLET_FWHM_RATIO and (p["prom"] < 2 * MIN_REL_PROM * top or p["snr"] < 2 * min_snr):
                     continue                        # a broad bump must be clearly stronger to count (swells, JPEG)
                 else:

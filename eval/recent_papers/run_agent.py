@@ -37,8 +37,12 @@ def tasks(only=None):
     return [t for t in out if not only or t in only]
 
 
-def run_one(task, model, rep, patched=False):
-    arm = model + ("-patched" if patched else "")
+def arm_name(model, patched=False, tag=None):
+    return model + ("-patched" if patched else "") + (f"-{tag}" if tag else "")
+
+
+def run_one(task, model, rep, patched=False, tag=None):
+    arm = arm_name(model, patched, tag)
     out = SCR / "runs" / arm / task / f"r{rep}"
     if (out / "meta.json").exists():
         return task, rep, "exists"
@@ -99,6 +103,8 @@ def main():
     ap.add_argument("--model", default="claude-sonnet-5-5")
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--reps", type=int, default=1)
+    ap.add_argument("--tag", help="arm label appended to the model name, e.g. 'fixed' for a rerun on changed code: "
+                                  "runs/<model>-<tag>/, scores <task>_<model>-<tag>-r<k>.json")
     ap.add_argument("--patched", action="store_true",
                     help="exploratory arm: eval/recent_papers/agent_patched.py (native-call salvage); runs/<model>-patched/")
     a = ap.parse_args()
@@ -108,16 +114,16 @@ def main():
     ts = tasks(only)
     if a.cmd == "score":
         for t in ts:
-            arm = a.model + ("-patched" if a.patched else "")
+            arm = arm_name(a.model, a.patched, a.tag)
             for d in sorted((SCR / "runs" / arm / t).glob("r*/")):
                 if d.name[1:].isdigit():
                     score_one(t, arm, int(d.name[1:]))
         return table()
-    jobs = [(t, a.model, k, a.patched) for k in range(1, a.reps + 1) for t in ts]
+    jobs = [(t, a.model, k, a.patched, a.tag) for k in range(1, a.reps + 1) for t in ts]
     print(f"{len(jobs)} runs: {', '.join(ts)}", flush=True)
     with ThreadPoolExecutor(a.jobs) as ex:
         for task, rep, rc in ex.map(lambda j: run_one(*j), jobs):
-            print(f"{time.strftime('%H:%M:%S')} {task} r{rep}: {rc} {facts(SCR / 'runs' / (a.model + ('-patched' if a.patched else '')) / task / f'r{rep}')}",
+            print(f"{time.strftime('%H:%M:%S')} {task} r{rep}: {rc} {facts(SCR / 'runs' / arm_name(a.model, a.patched, a.tag) / task / f'r{rep}')}",
                   flush=True)
 
 

@@ -136,10 +136,10 @@ def module(out=MOD):
     srows, trows, notes = [], [], {}
     for pop in POPS:
         s = SurvivalSession(ArtifactStore(out / "store" / pop))
-        # the time column has to be named: 'efs_months' is not among the module's time names (see notes)
-        desc = s.load(_paths=[TASKS / f"efs_{pop}.csv"], columns=COLUMNS)
+        # columns, time unit (months) and the control arm (standard care) are found by the module itself
+        desc = s.load(_paths=[TASKS / f"efs_{pop}.csv"])
         km = s.km(times=[36])
-        cx = s.cox(covariates=["group"], reference={"group": ARMS["SOC"]})
+        cx = s.cox(covariates=["group"])
         for g in km["groups"]:
             at = {round(r["time"]): r for r in g.get("at", [])}
             srows.append({"population": pop, "arm": "pembrolizumab" if g["group"].startswith("pembro") else g["group"],
@@ -150,6 +150,8 @@ def module(out=MOD):
         trows.append({"population": pop, "hr": term["hr"], "hr_ci_low": term["ci"][0], "hr_ci_high": term["ci"][1],
                       "logrank_p": km["logrank"]["p"], "ph_test_p": cx["proportional_hazards"]["global"]["p"]})
         notes[pop] = {"coding": desc.get("coding") if isinstance(desc, dict) else None, "cox_term": term["term"],
+                      "time_unit": desc.get("time_unit"), "subjects": desc.get("subjects"),
+                      "units_from": desc.get("units_from"), "reference": cx.get("reference"),
                       "findings": [f"{f.code}: {f.message[:200]}" for f in s.findings]}
     pd.DataFrame(srows).to_csv(out / "efs_summary.csv", index=False)
     pd.DataFrame(trows).to_csv(out / "efs_tests.csv", index=False)

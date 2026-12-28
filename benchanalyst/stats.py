@@ -228,8 +228,10 @@ def choose_design(labels, override=None):
 def mixed_model(df, formula, group_col, re_formula=None):
     """A linear mixed model with the repeated design's machinery (statsmodels MixedLM, REML), for any fixed-effects
     formula: e.g. tumour log volume ~ group * day with a random intercept (re_formula None) or a random intercept and
-    slope per animal (re_formula "~day"). Returns {terms: {term: {coef, se, ci_low, ci_high, p}}, converged, n_obs,
-    n_groups, random, warnings}; raises StatsError when the model cannot be fitted."""
+    slope per animal (re_formula "~day"). Returns {terms: {term: {coef, se, ci_low, ci_high, p}}, cov_fe {names,
+    matrix} (the fixed effects' covariance, for contrasts), converged, n_obs, n_groups, random, re_formula, warnings,
+    notes}; raises StatsError when the model cannot be fitted. converged trusts statsmodels' own flag (a first
+    optimiser that fails and an L-BFGS retry that converges is a note) and a positive-definite covariance."""
     import warnings
 
     import statsmodels.formula.api as smf
@@ -246,10 +248,58 @@ def mixed_model(df, formula, group_col, re_formula=None):
     for t in fit.fe_params.index:
         terms[str(t)] = {"coef": float(fit.fe_params[t]), "se": float(fit.bse_fe[t]), "ci_low": float(ci.loc[t, 0]),
                          "ci_high": float(ci.loc[t, 1]), "p": float(fit.pvalues[t])}
-    # "the MLE may be on the boundary" is raised even when every variance is estimated; failure to converge and a
-    # Hessian that is not positive definite are what make the fit unusable
-    bad = [m for m in caught if "converge" in m.lower() or "positive definite" in m.lower() or "singular" in m.lower()]
-    return {"terms": terms, "converged": bool(getattr(fit, "converged", True)) and not bad, "n_obs": int(fit.nobs),
-            "n_groups": int(len(fit.random_effects)), "random": "intercept" if not re_formula else f"intercept + {re_formula[1:]}",
-            "warnings": bad[:3], "notes": [m for m in caught if m not in bad][:3]}
+    converged, bad, notes = _mixed_fit_health(fit, caught)
+    fe = [str(t) for t in fit.fe_params.index]
+    try:
+        cov_fe = np.asarray(fit.cov_params().loc[fit.fe_params.index, fit.fe_params.index], float).tolist()
+    except (ValueError, KeyError, np.linalg.LinAlgError):
+        cov_fe = None
+    return {"terms": terms, "cov_fe": {"names": fe, "matrix": cov_fe}, "converged": converged, "n_obs": int(fit.nobs),
+            "n_groups": int(len(fit.random_effects)),
+            "random": "intercept" if not re_formula else f"intercept + {re_formula.lstrip('~').strip()}",
+            "re_formula": re_formula, "warnings": bad[:3], "notes": notes[:4]}
+
+
+def _mixed_fit_health(fit, caught):
+    """(converged, problems, notes) of a statsmodels MixedLM fit from its own flag, its random-effects covariance and
+    the warnings it raised. statsmodels warns "failed to converge" for its first optimiser and then "Retrying MixedLM
+    optimization with lbfgs"; when the retry converges (fit.converged) those two are notes, not failures. "The MLE may
+    be on the boundary" is raised even when every variance is estimated, so it is a note too. A Hessian or random-effects
+    covariance that is not positive definite, a singular matrix, non-finite standard errors or fit.converged False
+    make the fit unusable."""
+    flag = bool(getattr(fit, "converged", True))
+    retried = any("retrying" in m.lower() for m in caught)
+    bad, notes = [], []
+    for m in caught:
+        lo = m.lower()
+        if "converge" in lo or "retrying" in lo:
+            (notes if flag else bad).append(m)
+        elif "positive definite" in lo or "singular" in lo:
+            bad.append(m)
+        else:
+            notes.append(m)
+    try:
+        cov = np.asarray(fit.cov_re, float)
+        if cov.size:
+            ev = np.linalg.eigvalsh(cov)
+            if not np.all(np.isfinite(ev)):
+                bad.append("the random-effects covariance is not finite")
+            elif ev.min() <= 1e-12 * max(1.0, float(np.abs(ev).max())):
+                if cov.shape[0] > 1:   # a slope variance or correlation on its boundary: the structure is too rich
+                    bad.append("the random-effects covariance is not positive definite (a variance or correlation "
+                               "is estimated on its boundary)")
+                else:                  # a zero between-group variance is a valid fit (it reduces to least squares)
+                    notes.append("the between-group variance is estimated as zero")
+    except (ValueError, np.linalg.LinAlgError, TypeError):
+        pass
+    try:
+        if not np.all(np.isfinite(np.asarray(fit.bse_fe, float))):
+            bad.append("some fixed-effect standard errors are not finite")
+    except (ValueError, TypeError):
+        pass
+    if flag and retried and not bad:
+        notes.insert(0, "the first optimiser did not converge; statsmodels retried with L-BFGS and that fit converged")
+    return flag and not bad, bad, notes
+
+
 # ------------------------------------------------------------------ survival / tumour growth: mixed models (end)

@@ -12,7 +12,7 @@ def test_the_command_is_a_plain_model_call_with_the_model_and_schema():
     c = P.CLIChatClient("claude", effort="high")
     c.model = "claude-sonnet-5-5"
     cmd = c.claude_command()
-    assert cmd[1:4] == ["-p", "--output-format", "json"]
+    assert cmd[1:5] == ["-p", "--output-format", "stream-json", "--verbose"]     # stream-json in every mode
     for flag, value in (("--tools", ""), ("--setting-sources", ""), ("--model", "claude-sonnet-5-5"), ("--effort", "high"),
                         ("--system-prompt", P.CLI_SYSTEM), ("--json-schema", P.CLI_SCHEMA)):
         assert cmd[cmd.index(flag) + 1] == value
@@ -143,3 +143,61 @@ def test_web_search_only_when_turned_on_and_what_was_looked_up_is_kept(monkeypat
     assert TestClient(create_app(home, AgentConfig())).get("/api/config").json()["web_search"] is False
     cl = [p for p in c.get("/api/providers").json()["providers"] if p["id"] == "claude"][0]
     assert cl["web_search"] is False
+
+
+def test_a_native_call_is_salvaged_with_the_web_off(monkeypatch):
+    """With web search off (the default), the model's native call to a listed tool (refused by the CLI, "No such tool
+    available") still runs, as on the web path: the CLI is read as stream-json in every mode."""
+    c = P.CLIChatClient("claude")
+    assert not c.web
+    cmd = c.claude_command()
+    assert cmd[cmd.index("--output-format") + 1] == "stream-json" and cmd[cmd.index("--tools") + 1] == ""
+    stream = "\n".join(json.dumps(e) for e in [
+        {"type": "system", "subtype": "init"},
+        {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "custom_step",
+                                                       "input": {"code": "print(1)", "why": "x"}}]}},
+        {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "is_error": True,
+                                                  "content": "<tool_use_error>Error: No such tool available: custom_step</tool_use_error>"}]}},
+        {"type": "result", "subtype": "success", "is_error": False,
+         "structured_output": {"content": "The custom_step tool is not available here.", "tool_calls": []}}])
+    seen = {}
+
+    def run(cmd, **k):
+        seen["cmd"] = cmd
+        return P.subprocess.CompletedProcess(cmd, 0, stdout=stream, stderr="")
+    monkeypatch.setattr(P.subprocess, "run", run)
+    tool = {"type": "function", "function": {"name": "custom_step", "description": "d", "parameters": {}}}
+    msg = c.create(messages=[{"role": "user", "content": "go"}], tools=[tool]).choices[0].message
+    assert "stream-json" in seen["cmd"]
+    assert [(x.function.name, json.loads(x.function.arguments)) for x in msg.tool_calls] == [
+        ("custom_step", {"code": "print(1)", "why": "x"})]
+    assert "not available" not in (msg.content or "")
+    # an unlisted tool called natively is not run; the envelope's own reply is kept
+    msg = c.create(messages=[{"role": "user", "content": "go"}], tools=[
+        {"type": "function", "function": {"name": "finish", "parameters": {}}}]).choices[0].message
+    assert msg.tool_calls is None and "not available" in msg.content
+
+
+def test_a_plain_json_result_still_reads_on_the_stream_path(monkeypatch):
+    """A single result object (what `--output-format json` printed) is still read: the envelope comes back."""
+    c = P.CLIChatClient("claude")
+    out = json.dumps({"type": "result", "is_error": False, "result": "hi"})
+    monkeypatch.setattr(P.subprocess, "run", lambda *a, **k: P.subprocess.CompletedProcess(a, 0, stdout=out, stderr=""))
+    assert c._run_cli("x") == "hi"
+
+
+def test_the_codex_path_is_unchanged(monkeypatch):
+    """codex exec is still run with --output-last-message and its file read back; no stream parsing."""
+    c = P.CLIChatClient("codex")
+    seen = {}
+
+    def run(cmd, input=None, **k):
+        seen["cmd"] = cmd
+        path = cmd[cmd.index("--output-last-message") + 1]
+        with open(path, "w") as f:
+            f.write('{"content": "ok", "tool_calls": []}')
+        return P.subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+    monkeypatch.setattr(P.subprocess, "run", run)
+    monkeypatch.setattr(P.shutil, "which", lambda name: None)
+    assert json.loads(c._run_cli("p")) == {"content": "ok", "tool_calls": []}
+    assert seen["cmd"][:3] == ["codex", "exec", "--skip-git-repo-check"] and "stream-json" not in seen["cmd"]

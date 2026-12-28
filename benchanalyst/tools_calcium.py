@@ -133,24 +133,28 @@ def calcium_motion_correct(ws, images=None, reference_frames=None, max_shift_px=
       "silent cells); 'labels': the scientist's label image or ImageJ ROI set (label_file); "
       "'grid' (grid_px tiles) or 'whole_field' for cultures with synchronous activity. Give the soma diameter "
       "(cell_diameter_um with a pixel size, else cell_diameter_px). Each ROI gets shape measures and flags (small, "
-      "large, elongated, irregular, no_soma_in_mean_image). Findings: ROIs that are not cells (remove them with "
-      "calcium_traces remove_rois='flagged' or at review), no ROIs. Stores calcium/<movie>/rois and a figure of the "
-      "ROIs on the mean and correlation images.",
+      "large, elongated, irregular, no_soma_in_mean_image). modality: 'auto' (default: from the sheet, else the images), "
+      "'one_photon' (miniscope, wide-field: no soma or neuropil flags, which mislabel real cells there) or "
+      "'two_photon'. Findings: ROIs that may not be cells (a heuristic: check them, then remove those that are not "
+      "cells with calcium_traces remove_rois, or acknowledge why they are kept), no ROIs. Stores calcium/<movie>/rois "
+      "and a figure of the ROIs on the mean and correlation images.",
       {"method": {"type": "string", "enum": ["auto", "cellpose", "correlation", "mean", "labels", "grid",
                                              "whole_field"]},
        "cell_diameter_um": {"type": "number"}, "cell_diameter_px": {"type": "number"},
        "threshold": {"type": "string", "description": "'auto' (median + 3 robust SD) or a number of robust SDs"},
        "label_file": {"type": "string", "description": "label image (TIFF/PNG/NPY) or ImageJ ROI set (.zip/.roi)"},
        "grid_px": {"type": "integer"}, "min_area_px": {"type": "number"}, "max_area_px": {"type": "number"},
+       "modality": {"type": "string", "enum": ["auto", "one_photon", "two_photon"]},
        "images": IMAGES_DOC})
 def calcium_detect_rois(ws, method="auto", cell_diameter_um=None, cell_diameter_px=None, threshold="auto",
-                        label_file=None, grid_px=None, min_area_px=None, max_area_px=None, images=None):
+                        label_file=None, grid_px=None, min_area_px=None, max_area_px=None, images=None,
+                        modality="auto"):
     s = _sess(ws)
     if label_file:
         ws.data_path(label_file)
     return _trim(_run(ws, s.detect_rois, method=method, cell_diameter_um=cell_diameter_um,
                       cell_diameter_px=cell_diameter_px, threshold=threshold, label_file=label_file, grid_px=grid_px,
-                      min_area_px=min_area_px, max_area_px=max_area_px, images=images),
+                      min_area_px=min_area_px, max_area_px=max_area_px, images=images, modality=modality),
                  ["movie", "rois", "flagged_not_cells"])
 
 
@@ -238,12 +242,14 @@ def calcium_summarize(ws, group_by="sample"):
 
 @tool("Write a calcium table to a CSV: what='movies' (one row per movie), 'samples', 'groups' (after "
       "calcium_summarize with group_by), 'rois' (one row per ROI with its measures and flags), 'events' (one row per "
-      "event) or 'dff' (frames x ROIs of one movie, give movie). columns picks and renames columns: {output column: "
-      "table column}, or a list.",
+      "event) or 'dff' (frames x ROIs of one movie, give movie). columns gives the sheet's columns in order: a list of "
+      "table columns (any case), {\"sheet name\": \"table column\"} to rename, \"column|first\" / |last / |count / "
+      "|round:N to reshape, {\"col\": \"const:X\"} for a constant.",
       {"filename": {"type": "string"},
        "what": {"type": "string", "enum": ["movies", "samples", "groups", "rois", "events", "dff"]},
        "movie": {"type": "string"},
-       "columns": {"type": "object", "additionalProperties": {"type": "string"}}},
+       "columns": {"type": ["array", "object"],
+                   "description": "[\"roi\", {\"area\": \"area_px\"}, \"wells|first\"] or {output: table column}"}},
       ["filename", "what"])
 def calcium_write_table(ws, filename, what, movie=None, columns=None):
     s = _sess(ws)
@@ -281,14 +287,15 @@ def calcium_write_table(ws, filename, what, movie=None, columns=None):
     else:
         raise ToolError("what is 'movies', 'samples', 'groups', 'rois', 'events' or 'dff'")
     if columns:
-        cmap = {str(c): str(c) for c in columns} if isinstance(columns, list) else \
-            {str(k): str(v) for k, v in columns.items()}
-        unknown = sorted({v for v in cmap.values() if v not in df.columns})
-        if unknown:
-            raise ToolError(f"no column(s) {unknown} in the {what} table; its columns are {list(df.columns)[:60]}")
-        out = pd.DataFrame({k: df[v].to_numpy() for k, v in cmap.items()})
-        if "excluded" in df.columns and "excluded" not in cmap and (df["excluded"].astype(str) != "").any():
-            out["excluded"] = df["excluded"].to_numpy()
+        from .tablecols import ColumnError, select_columns
+        spec = [columns] if isinstance(columns, dict) else list(columns) if isinstance(columns, (list, tuple)) \
+            else [columns]
+        try:
+            out = select_columns(df, list(df.columns), spec, what=f"the {what} table")
+        except ColumnError as e:
+            raise ToolError(str(e)) from None
+        if "excluded" in df.columns and "excluded" not in out.columns and (df["excluded"].astype(str) != "").any():
+            out["excluded"] = df["excluded"].reset_index(drop=True).to_numpy()
         df = out
     p = ws.out_path(filename)
     df.to_csv(p, index=False)

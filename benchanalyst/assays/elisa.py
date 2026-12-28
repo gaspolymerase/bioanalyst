@@ -33,6 +33,8 @@ CV_WARN = 15.0               # % replicate CV
 R2_WARN = 0.98
 OD_SATURATED = 3.5
 CONC_CV_MAX = 20.0           # % concentration CV implied by OD noise and curve slope
+TOP_EXTRAP_FACTOR = 1.5      # fitted upper asymptote > 1.5x the highest standard's mean OD: the top is extrapolated
+TOP_BOUND_FACTOR = 1.25      # sensitivity refit: upper asymptote bounded at 1.25x the highest standard's mean OD
 
 
 class ElisaError(ValueError):
@@ -185,6 +187,7 @@ class ElisaPlate:
         self.fit_params = {"a": a, "b": b, "c": c, "d": d, "r2": r2, "blank_od": blank}
         for k, v in self.fit_params.items():
             self.store.number(f"{P}/fit/{k}", v, "", f"4PL {k} ({self.name})", {"tool": "elisa_fit"})
+        top_check = self._top_extrapolated(srows, p, x_pts, y_pts, weighting)
         if r2 < R2_WARN:
             self.findings.append(Finding("elisa.poor_fit", "warn",
                                          f"The 4PL fit explains R^2 = {r2:.3f} of the standard signal "
@@ -303,6 +306,8 @@ class ElisaPlate:
                 self.findings.append(Finding("elisa.high_replicate_cv", "warn",
                                              f"{lab}: replicate CV {cv:.0f}% (> {CV_WARN:.0f}%); one well "
                                              "may be a pipetting error.", [lab], {"wells": ws, "cv_pct": cv}))
+        if top_check is not None:
+            self._flag_top(top_check, rows)
         out_rng = [r["sample"] for r in rows if r["status"] != "ok"]
         if out_rng:
             self.findings.append(Finding(
@@ -330,16 +335,91 @@ class ElisaPlate:
         self._figure(srows, p)
         return self.result
 
-    def _fit(self, x, y, weighting):
+    def _top_extrapolated(self, srows, p, x, y, weighting):
+        """When the curve's upper asymptote is far above the highest standard's OD, or its midpoint (EC50) lies above
+        the top standard, the standards never reach the plateau and the top is an extrapolation. Returns the facts
+        and a sensitivity refit with the top bounded near the highest standard, or None."""
+        a, b, c, d = p
+        pos = [r for r in srows if r["conc"] > 0 and np.isfinite(r["od_mean"])]
+        if not pos:
+            return None
+        max_od = max(r["od_mean"] for r in pos)
+        top_conc = max(r["conc"] for r in pos)
+        upper = max(a, d)
+        rising = d > a
+        far = max_od > 0 and upper > TOP_EXTRAP_FACTOR * max_od
+        mid_above = rising and c > top_conc
+        if not (far or mid_above):
+            return None
+        bound = TOP_BOUND_FACTOR * max_od
+        try:
+            pb = self._fit(x, y, weighting, upper_max=bound)
+        except ElisaError:
+            pb = None
+        return {"upper_asymptote": upper, "max_standard_od": max_od, "ec50": c, "top_standard": top_conc,
+                "far": far, "mid_above": mid_above, "bound": bound, "bounded_fit": pb, "fit": p}
+
+    def _flag_top(self, t, rows):
+        """The finding for an extrapolated top, with how much in-range results move under a bounded top."""
+        pb, P = t["bounded_fit"], f"elisa/{self.name}"
+        change, top_rec = {}, None
+        if pb is not None:
+            for r in rows:
+                if r["status"] != "ok" or not np.isfinite(r["od_mean"]):
+                    continue
+                xb = float(inverse_four_pl(r["od_mean"], *pb)) * r["dilution"]
+                if np.isfinite(xb) and r["conc"]:
+                    change[r["sample"]] = round(100 * (xb - r["conc"]) / r["conc"], 1)
+            xb = float(inverse_four_pl(t["max_standard_od"], *pb))
+            top_rec = round(100 * xb / t["top_standard"], 1) if np.isfinite(xb) else None
+        worst = max(change.values(), key=abs) if change else None
+        why = []
+        if t["far"]:
+            why.append(f"the fitted top asymptote is OD {t['upper_asymptote']:.3g}, "
+                       f"{t['upper_asymptote'] / t['max_standard_od']:.1f}x the highest standard's mean OD "
+                       f"({t['max_standard_od']:.3g})")
+        if t["mid_above"]:
+            why.append(f"the curve's midpoint (EC50 {t['ec50']:.4g} {self.units}) lies above the top standard "
+                       f"({t['top_standard']:g} {self.units})")
+        msg = (f"{self.name}: the standards do not reach the curve's upper plateau: " + " and ".join(why) + ". The "
+               "top of the 4PL is an extrapolation, so back-calculated values near the top standard rest on it and "
+               "are less reliable; nothing above the top standard is reported (>ULOQ).")
+        if pb is not None:
+            msg += (f" Sensitivity: refitting with the top bounded at {TOP_BOUND_FACTOR:g}x the highest standard's OD "
+                    + (f"moves the in-range results by up to {worst:+.0f}% ({max(change, key=lambda k: abs(change[k]))})"
+                       if worst is not None else "leaves no in-range result to compare")
+                    + (f"; the bounded curve back-calculates the top standard at {top_rec:g}% of nominal"
+                       + (" (outside 80-120%: the standards themselves call for the higher top)"
+                          if not RECOVERY_OK[0] <= top_rec <= RECOVERY_OK[1] else "")
+                       if top_rec is not None else "; the bounded curve cannot reach the top standard's OD") + ".")
+        msg += " Add a higher standard (or a 5PL with more top standards) if results near the top matter."
+        sev = "warn" if (t["far"] and t["upper_asymptote"] > 2 * TOP_EXTRAP_FACTOR * t["max_standard_od"]) or \
+            (worst is not None and abs(worst) > CONC_CV_MAX) else "info"
+        self.store.number(f"{P}/fit/top_over_max_od", t["upper_asymptote"] / t["max_standard_od"], "",
+                          f"fitted top asymptote / highest standard OD ({self.name})", {"tool": "elisa_fit"})
+        self.findings.append(Finding(
+            "elisa.top_extrapolated", sev, msg, [self.name],
+            {"upper_asymptote": _round(t["upper_asymptote"]), "max_standard_od": _round(t["max_standard_od"]),
+             "ec50": _round(t["ec50"]), "top_standard": t["top_standard"],
+             "bounded_top": _round(t["bound"]), "change_pct_with_bounded_top": change,
+             "top_standard_recovery_bounded_pct": top_rec}))
+
+    def _fit(self, x, y, weighting, upper_max=None):
         a0, d0 = float(y[np.argmin(x)]), float(y[np.argmax(x)])
         c0 = float(np.exp(np.mean(np.log(x))))
         sigma = np.clip(np.abs(y), 1e-3, None) if weighting == "1/y2" else None
         best, best_res = None, np.inf
+        hi_a = hi_d = np.inf
+        if upper_max is not None:       # bound the upper asymptote (d on a rising curve, a on a falling one)
+            if d0 >= a0:
+                hi_d, d0 = upper_max, min(d0, upper_max * 0.999)
+            else:
+                hi_a, a0 = upper_max, min(a0, upper_max * 0.999)
         for b0 in (1.0, 0.5, 2.0):
             try:
                 p, _ = curve_fit(four_pl, x, y, p0=[a0, b0, c0, d0], sigma=sigma, maxfev=20000,
                                  bounds=([-np.inf, 0.05, x.min() / 1e3, -np.inf],
-                                         [np.inf, 20, x.max() * 1e3, np.inf]))
+                                         [hi_a, 20, x.max() * 1e3, hi_d]))
             except (RuntimeError, ValueError):
                 continue
             res = float(np.sum(((y - four_pl(x, *p)) / (sigma if sigma is not None else 1)) ** 2))

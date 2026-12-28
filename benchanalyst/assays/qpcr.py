@@ -135,6 +135,33 @@ def read_export(path):
     return pd.concat(parts, ignore_index=True)
 
 
+# a plate-map column naming the plate (run, file) of each well, so one map covers several plates
+PLATE_MAP_PLATE_COLS = ("plate", "plate name", "plate id", "plate_id", "plate no", "plate number", "run", "run name",
+                        "file", "file name", "plate file")
+
+
+def _pnorm(x):
+    return clean_id_part(str(x)).lower()
+
+
+def _match_map_plates(values, aliases):
+    """{map plate value: loaded plate label} for a plate map's plate column. aliases: {label: names it goes by
+    (file name and stem, sheet/run name)}. Exact names first, then names equal without punctuation
+    ('Plate 4' = plate4.xlsx), then a bare number matching the only plate whose name holds that number."""
+    out = {}
+    squash = lambda x: re.sub(r"[^a-z0-9]", "", _pnorm(x))  # noqa: E731
+    for v in sorted({str(x).strip() for x in values if str(x).strip()}):
+        hit = [lab for lab, al in aliases.items() if _pnorm(v) in {_pnorm(a) for a in al}]
+        if len(hit) != 1:
+            hit = [lab for lab, al in aliases.items() if squash(v) in {squash(a) for a in al}]
+        if len(hit) != 1 and re.fullmatch(r"(plate|run|p)?[\s_#-]*\d+", v, re.I):
+            n = int(re.findall(r"\d+", v)[0])
+            hit = [lab for lab, al in aliases.items() if any(n in map(int, re.findall(r"\d+", str(a))) for a in al)]
+        if len(hit) == 1:
+            out[v] = hit[0]
+    return out
+
+
 def read_plate_map(path):
     """A plate map: a long table (well + any of sample/target/task/quantity columns) or a grid
     (rows A-H or A-P, numbered columns) of sample names. Returns a DataFrame keyed by well."""
@@ -142,6 +169,10 @@ def read_plate_map(path):
     for i, r in enumerate(rows[:50]):
         c = _match_columns(r)
         if "well" in c and len(c) >= 2:
+            names = [qpcr_io.norm_header(h) for h in r]
+            pc = next((names.index(o) for o in PLATE_MAP_PLATE_COLS if o in names), None)
+            if pc is not None and pc not in c.values():
+                c["plate"] = pc
             recs = []
             for rr in rows[i + 1:]:
                 get = lambda f: rr[c[f]].strip() if f in c and c[f] < len(rr) else ""  # noqa: E731
@@ -149,7 +180,7 @@ def read_plate_map(path):
                 if w is None:
                     continue
                 d = {"well": w}
-                for f in ("sample", "target", "task", "quantity"):
+                for f in ("plate", "sample", "target", "task", "quantity"):
                     if f in c:
                         d[f] = get(f)
                 recs.append(d)
@@ -328,10 +359,12 @@ class QpcrSession:
         multi_file = len({f for f, _ in results}) > 1
         multi = len(results) > 1
         parts = []
+        aliases = {}
         for fname, p in results:
             label = (_plate_label(fname) if multi_file else "") + \
                     ((":" if multi_file else "") + clean_id_part(p.name) if len([r for r in results if r[0] == fname]) > 1 else "")
             label = label or _plate_label(fname)
+            aliases[label] = {label, fname, Path(fname).stem, p.name}
             w = p.wells.copy()
             w["file"] = fname
             w["plate"] = label
@@ -362,11 +395,40 @@ class QpcrSession:
         w["file_excluded"] = w["file_excluded"].fillna("").astype(str)
         if plate_map:
             pm = read_plate_map(resolve(plate_map))
-            pm = pm.drop_duplicates("well").set_index("well")
+            key = w["well"].str.split(":").str[-1]
+            if "plate" in pm.columns and (pm["plate"].astype(str).str.strip() != "").any():
+                # one map for several plates: rows keyed by (plate, well), so A1 of plate 4 and plate 7 differ
+                pmap = _match_map_plates(pm["plate"], aliases)
+                pm["plate"] = pm["plate"].astype(str).str.strip()
+                lost = sorted({v for v in pm["plate"] if v and v not in pmap})
+                if len(results) == 1 and not pmap:
+                    pmap = {v: next(iter(aliases)) for v in pm["plate"].unique()} if pm["plate"].nunique() == 1 else {}
+                    lost = [] if pmap else lost
+                if not pmap:
+                    raise QpcrError(f"the plate map's plate column names {lost[:8]}, none of which matches a loaded "
+                                    f"plate {self.plates or list(aliases)} (file names {self.files})")
+                if lost:
+                    self._add(Finding("qpcr.plate_map_plates_unmatched", "info",
+                                      f"Plate-map rows for plate(s) {lost[:8]} match no loaded plate "
+                                      f"({list(aliases)}) and were not used.", [], {"unmatched": lost}))
+                pm = pm.assign(plate=pm["plate"].map(pmap)).dropna(subset=["plate"])
+                pm = pm.drop_duplicates(["plate", "well"]).set_index(["plate", "well"])
+                idx = pd.MultiIndex.from_arrays([w["plate"], key])
+                lookup = lambda f: pd.Series(pm[f].reindex(idx).values, index=w.index)  # noqa: E731
+            else:
+                dup = pm[pm.duplicated("well", keep=False)]
+                if len(dup) and len(dup.drop_duplicates()) > dup["well"].nunique():
+                    self._add(Finding("qpcr.plate_map_duplicate_wells", "warn",
+                                      f"The plate map lists {dup['well'].nunique()} well(s) more than once with "
+                                      f"different contents (e.g. {sorted(set(dup['well']))[:6]}); only the first "
+                                      "row of each was used. For several plates, add a plate column (plate name, "
+                                      "file name or number) so each plate's wells are mapped separately.", [],
+                                      {"wells": sorted(set(dup["well"]))[:40]}))
+                pm = pm.drop_duplicates("well").set_index("well")
+                lookup = lambda f: key.map(pm[f])  # noqa: E731
             for f in ("sample", "target", "task", "quantity"):
                 if f in pm.columns:
-                    key = w["well"].str.split(":").str[-1]
-                    new = key.map(pm[f])
+                    new = lookup(f)
                     has = new.notna() & (new.astype(str).str.strip() != "")
                     if f == "quantity":
                         w.loc[has, f] = pd.to_numeric(new[has], errors="coerce")

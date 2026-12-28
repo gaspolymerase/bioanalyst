@@ -1,4 +1,4 @@
-# BioAnalyst on recent papers: every assay type, module and agent (exploratory, 2026-12-27)
+# BioAnalyst on recent papers: every assay type, module and agent (exploratory, 2026-12-27; fix round 2026-12-28)
 
 ## What was done
 
@@ -19,7 +19,154 @@ Three arms, all scored by the same per-task scorer:
 Each task has one 0-1 accuracy, as in `eval/QWEN4-MATRIX.md`; each script's docstring gives its formula. A run
 without the scored output gets 0.
 
-## Results
+## Fix round (2026-12-28): every plan item worked on, then rerun
+
+Every finding below (A1–C20) and plan item P0–P2 was worked on in the code (60 files; new tests in
+`tests/test_recent_*.py` and `tests/test_tablecols.py`). Then the suite was rerun on the changed code with two new
+arms:
+
+| arm | what | runs |
+|---|---|---|
+| **module v2** | every task's `module` again on the changed code (`results/*_module_v2.json`; the v1 `module` JSONs are kept) | 1 per task |
+| **agent (fixed)** | `bioanalyst analyze --provider claude --model claude-sonnet-5-5`, plain, on the changed code: no patch, `uv sync --frozen --all-extras` | 2 per task (r1, r2) |
+
+| task | module v1 | **module v2** | agent shipped (mean of 2) | patched | fixed r1 | fixed r2 | **fixed mean** |
+|---|---|---|---|---|---|---|---|
+| `flow_schorling2026` | 1.00 | 1.00 | 0.82 | 0.82 | 0.82 | 0.82 | 0.82 |
+| `scrna_binvignat2024` | 0.33 | 0.32 | 0.34 | 0.35 | 0.35 | 0.33 | 0.34 |
+| `bulk_cosi2025` | 0.80 | **1.00** | 0.61 | 0.61 | 1.00 | 1.00 | **1.00** |
+| `prot_morenojusticia2025` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| `elisa_softmaxpro` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| `multiplex_milliplex2025` | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 |
+| `platereader_zhou2025` | 0.50 | **0.83** | 0.33 | 0.33 | 0.83 | 0.83 | **0.83** |
+| `qpcr_nugent2025` | 1.00 | 1.00 | 0.50 | 0.95 | 0.86 | 0.95 | **0.90** |
+| `westernblot_arora2026` | 0.22 | 0.22 | 0.03 | 0.06 | 0.22 | 0.22 | **0.22** |
+| `gel_hua2024` | 0.00 | 0.00 | 0.50 | 0.33 | 0.33 | 0.33 | 0.33 |
+| `if_jump_cpjump1_2024` | 0.94 | 0.94 | 0.00 | 0.92 | 0.92 | 0.95 | **0.94** |
+| `ihc_seaad_6e10_2024` | 0.00 | **0.48** | 0.20 | 0.57 | 0.49 | 0.48 | **0.48** |
+| `zstack_allen_hipsc2023` | 0.85 | **0.90** | 0.85 | 0.85 | 0.90 | 0.90 | **0.90** |
+| `calcium_zaki2024` | 0.54 | 0.54 | 0.54 | 0.30 | 0.54 | 0.54 | 0.54 |
+| `survival_keynote689` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| `tumour_romerobecerra2025` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| **mean of 16** | 0.70 | **0.76** | 0.61 | 0.69 | 0.77 | 0.77 | **0.77** |
+| tasks ≥ 0.8 | 10 | 11 | 7 | 9 | 11 | 11 | 11 |
+
+Run health, fixed arm: **36 of 36 runs finished** (shipped: 29 of 36). One trajectory (survival r2) has a model
+message that mentions "No such tool available"; the model sent the call again in the same turn and the run finished.
+No run was lost to it (shipped: 5 runs died, 14 trajectories had the refusal).
+
+**What changed.** The agent now matches the module: its mean went from 0.61 to 0.77, and the module's from 0.70 to
+0.76. The two fixed runs agree within 0.03 on 15 of 16 tasks (qPCR: 0.86 vs 0.95); the shipped runs differed by up
+to 0.33. The gains, by cause:
+- **Plumbing** (provider salvage, `imagecodecs`): IF 0.00 → 0.94, qPCR 0.50 → 0.90, no lost runs.
+- **Methods:**
+  - bulk 0.61 → 1.00: disjoint-genome batches and edgeR-QL;
+  - plate reader 0.33 → 0.83: reader ceiling and the dose-table reader;
+  - IHC module 0.00 → 0.48: plaque preset with a background-referenced threshold;
+  - 3-D 0.85 → 0.90: seed z-scale;
+  - western blot 0.03 → 0.22: rotate/deskew/crop and the lane grid. The agent now equals the module, which correctly
+    refuses the saturated membranes.
+- **No harness-forced data loss:** calcium is detected as one-photon in both fixed runs, and all 92 ROIs are kept
+  (the patched run deleted 51 and fell to 0.30).
+
+### Plan items: done, and whether the target was met
+
+| item | what was done | target | result |
+|---|---|---|---|
+| P0.1 provider | stream-json and native-call salvage in every mode (`providers.py`), test with a refused native call | ≥ 35/36 finished, no refusal | **met**: 36/36; one recovered mention |
+| P0.2 compressed TIFF | `imagecodecs` in the `ihc` extra (`uv.lock`), Pillow fallback in `ihc.py` | IF loads in the shipped app | **met**: IF agent 0.94 |
+| P0.3 mixed models | `stats._mixed_fit_health`: trusts `fit.converged`, a converged L-BFGS retry is a note, a boundary covariance is a problem; tumour records the random structure and `tumour.mixed_random_fallback` | slope kept, p ≈ 0.020 | **met**: Fulv_Trast × day p = 0.0199, slope kept |
+| P0.4 harness actions | a re-run that removes data on a heuristic is only suggested (`rerun_removes_data`); calcium `modality` auto/one_photon/two_photon, ROI-shape checks relaxed for one-photon | keep ≥ 90% of authors' cells | **met**: module keeps 96% (was 60%); agents keep 92/92 ROIs. F1 unchanged (0.54): detection, not removal, limits it |
+| P1.5 bulk | `bulkrna.disjoint_gene_sets` and per-batch DE; `edger_ql` (default for groups ≤ 4); prior-count log2FC for zero groups | agent ≥ 0.8, FNV F1 ≥ 0.85 | **met**: 1.00 in module and both runs. edgeR-QL agrees with edgeR 4.10.7 (`eval/recent_papers/edger_ql_check/`: identical FDR<0.05 calls in 3 simulations, F within 0.3% median) |
+| P1.6 scRNA blood | blood/lymphoid tissue tags with a haematopoietic restriction; an unsupported label alone is never given its plain name; level-2 PBMC panels | ARI ≥ 0.6, no muscle labels | **partly**: muscle labels 1,234 → 0; **ARI 0.32-0.35, not met** (see below) |
+| P1.7 plate reader | reader ceiling from overflow markers / a stated maximum / a clipped plateau (5.0 OD default), `plate.high_od`; saturated vehicle warns; `plate_load_dose_table` | module ≥ 0.8, agent without custom step | **met**: 0.83 module and both runs; no custom step |
+| P1.8 DAB objects | `object_type='plaque'` (15-50 µm, no watershed), `threshold='background'`, `second_chromogen` | module ≥ 0.6, plaque-free < 10/mm² | **partly**: plaque-free donor 0/mm² in every layer; **0.48, not met**: dense donors undercounted about 2× |
+| P1.9 writers | `benchanalyst/tablecols.py`: every `*_write_table` takes columns in order, renames, `|first`, `|round:N`, `const:` | agents stop formatting in custom steps | **partly**: plate reader, IF and western blot runs no longer use custom steps; ELISA, bulk and qPCR runs still do (see next plan) |
+| P2.10 flow | control-tube cut-off (`"threshold": "control"`, mean + k SD or percentile), FlowCal-style density gate, `auto` skips tubes without a valley, gates skip tubes without the parent | module without author coordinates ≥ 0.9 | **met**: `module_auto` 0.59 → 0.94. The `fixed-flow` asinh change was tried and **reverted**: it lowered this task 0.41 → 0.29, and `fixed-flow` is the FlowCAP baseline (0.953 in `docs/DEVELOPMENT-README.md`) that cannot be rechecked here |
+| P2.11 inputs | qPCR maps keyed by (plate, well); multiplex `no_standards` on unconcentrated standards; survival time aliases, units from the data, patients vs animals, standard-of-care control names | — | **done**: KEYNOTE-689 module needs no column or reference workarounds (1.00) |
+| P2.12 gel | NEB 1 kb / 1 kb Plus / 100 bp / 50 bp and Takara DL2000 / DL5000 sizes, unnamed-ladder choice over the table, reference-band and kink terms | — | **done, score unchanged** (module 0.00, agent 0.33): `gel.ladder_ambiguous` is raised, but without `top_band_bp` the larger alignment is still reported (822 vs 482 bp). The new ladder sizes were entered from knowledge (`verified: false`, runs say so); NEB LMW still has none |
+| P2.13 WB / 3-D / IF | `wb_load transform` (rotate/deskew/crop), band-row lane profile, `wb.band_row_assumed`; 3-D seeds scaled by voxel aspect; IF `exclude_border`, `cytoplasm='cell'` | — | **done**: WB agent 0.03 → 0.22, 3-D 0.85 → 0.90, IF 0.95 with `exclude_border` (module) |
+| P2.14 ELISA | `elisa.top_extrapolated` (top asymptote ≫ max OD) | — | **done** (score already 1.00) |
+| P2.15 synergy | `SurvivalSession.synergy`: Bliss and HSA on growth rates (`tumour_mixed_model synergy=`) | — | **done**, tested on synthetic data; not on SynergyLMM data (Zenodo blocked) |
+| eval 16 | rerun on the fixed code | 3 runs, Opus and Qwen arms | **partly**: 2 runs, Sonnet only |
+| eval 17-18 | better references; a PMC-OA helper | — | **not done** |
+
+**Corrections to round 1.**
+- Finding 18 said the IF cytoplasm ring makes the ratio 9% low. The ring stays the default: it takes in the same
+  background as CellProfiler's ring. The whole-cell option is there, but it is not closer to the reference.
+- In finding 15 the NEB ladders had no sizes. They have recalled sizes now, which still need checking against the
+  vendor datasheets.
+
+**Behaviour changes a user will notice.**
+- Bulk DE defaults to edgeR-QL when every group has 4 or fewer samples (previously the NB Wald GLM).
+- `wb_write_table columns` writes only the listed columns. It used to rename and keep all of them.
+- `wb_detect_bands` with two strong band rows no longer refuses. It takes the row seen in most lanes and raises
+  `wb.band_row_assumed`, a warning that must be acknowledged.
+- `flow_gate` (no `samples`) gates every tube where the parent exists and reports the others. `auto` skips tubes
+  without a valley (`if_no_valley="error"` restores the old refusal).
+- `write_values_csv` keeps typed whole numbers in identifier columns (lane, replicate, well, ...) and doses or times
+  the sheet names. Every other typed number is still refused.
+
+**Tests.** Full suite on the changed tree: 1,123 passed, 14 skipped, 2 failed. The 2 failures are the
+`test_custom_step` sandbox tests, which fail the same way on the unchanged code in this container (root user,
+`/proc/self/maps`). The unchanged code had 7 failures here: 5 `test_environment` failures came from a virtualenv that
+had drifted from `uv.lock`, and they pass after `uv sync`.
+
+### What still limits the scores
+- **scRNA (0.34).** The confusion table on the module run:
+  - most CD8 T cells (about 1,400) are labelled NK or CD4 T;
+  - 830 myeloid DCs fall inside a CD4 T cluster;
+  - two mixed B/T clusters (1,210 cells) get "platelet (low confidence)", because no panel fits a mixed cluster and
+    the low-confidence fallback names the best remaining type.
+
+  These are clustering-resolution and subset-panel problems. By the house rule they must be fixed on development
+  data, not tuned on this task.
+- **DAB plaques (0.48).** Without a watershed, touching deposits in dense donors merge, which halves the counts
+  (H21.33.029: 123-246 vs 369-497/mm²). Sparse donors' few small deposits are missed (H21.33.012 Layer 1-3).
+- **Flow agent (0.82).** Both runs drew their own scatter polygons instead of the density gate. % live is then
+  4-7 points high on the three KL samples. The FMO cut-off itself is right in both runs (77.6 vs 75.0).
+- **Gel (0.00 module).** The ladder is unnamed in the paper; the module flags the ambiguity but cannot settle it.
+- **Calcium (0.54).** ROI detection on the miniscope movie, not removal, now limits F1.
+- **qPCR r1 (0.86).** The S4a panel's "offset − ΔCq" scale was computed in a custom step with the sign reversed.
+  No writer offers that scale.
+
+## Next plan (from the fix-round runs)
+
+**P0: remove the remaining custom steps** (each one is unvalidated code in a run; 19 of 36 fixed-arm
+trajectories still had one)
+1. `write_elisa_csv what='standards'` (label, nominal, OD mean, back-calculated, recovery): both ELISA runs reshaped
+   the standards table by hand.
+2. Bulk batch names from the sheet or a `batch_names` map. Both bulk runs relabelled `counttable_fnn23` → `FNN23` by
+   hand.
+3. qPCR: ΔCq and "offset − ΔCq" columns in `qpcr_write_table`. All six panel runs computed them by hand, and one got
+   the sign wrong.
+4. Survival: several populations (`efs_cps10`, `efs_cps1`, `efs_all`) in one session. Both runs re-implemented
+   KM / log-rank / Cox in a custom step for the second and third populations.
+5. Flow: store the control cut-off on the raw scale as well as the transformed one. Both runs converted it by hand.
+   Tumour: n per group as an artifact. 3-D: mean volume per stack in the stacks table.
+6. IHC: pool tiles per donor and layer in `ihc_summarize` (sample map with tissue area). One run used 9 custom steps
+   for this.
+
+**P1: methods**
+7. scRNA on PBMC, developed on development data:
+   - clustering resolution high enough to split CD8 from NK and DCs from T cells;
+   - CD8 / NK separation markers (CD8A/CD8B vs NCAM1/KLRF1);
+   - a "mixed cluster" outcome instead of the best remaining low-confidence name.
+8. DAB plaques: a size-aware split of merged deposits (distance-transform seeds at the plaque scale), checked on
+   synthetic touching blobs and then on this task.
+9. Flow agent: prompt the density gate for scatter and singlet gates when the sheet gives no coordinates, and check
+   the agent's scatter gate against the density gate (`flow.scatter_gate_differs`).
+10. Gel: when `gel.ladder_ambiguous` is raised, ask for `top_band_bp` (interactive) or refuse to size (batch), rather
+    than report the larger alignment.
+
+**Evaluation**
+11. Three runs per arm, and Opus and the local Qwen model as arms.
+12. Verify the NEB/Takara ladder sizes against the vendors' datasheets.
+13. Better references (ELISA, multiplex, proteomics, western blot) and a PMC-OA S3 helper (round-1 items 17-18).
+
+The sections below are the round-1 record (2026-12-27): the shipped code before the fixes.
+
+## Results (round 1, shipped code)
 
 | family | assay type | task | paper (data) | module | agent r1 | agent r2 | agent mean | patched |
 |---|---|---|---|---|---|---|---|---|
@@ -162,7 +309,7 @@ Run health: **shipped, 29 of 36 runs finished; 14 of 36 trajectories contain "No
 20. **ELISA:** a 4PL top asymptote of 14 OD (maximum observed 2.4) is not flagged. Unknowns come out about 22% above
     SoftMax Pro's on an unsaturated top standard.
 
-## Improvement plan (in priority order; each item: where, and done when)
+## Improvement plan, round 1 (in priority order; each item: where, and done when; status in the fix-round section above)
 
 **P0: the agent's reliability (small changes, largest effect)**
 1. **Native-call salvage in every provider mode.** `providers.py`: use stream-json and `_stream_result` whether or not
@@ -248,6 +395,11 @@ Run health: **shipped, 29 of 36 runs finished; 14 of 36 trajectories contain "No
 - **Not held out.** The task builders saw the papers' numbers before running. Parameters were fixed from methods text
   before comparison and not tuned. Post-hoc variants (`*_module_readermax`, `*_posthoc`, `*_module_plus`,
   `*_module_auto`) are kept apart from the module column.
+- **The fix round was made with these tasks in view.** The fixes target general failure modes (no parameters were
+  fitted to a paper's numbers, and scorers were not changed), but the fix-round scores are development numbers, not
+  held-out ones. The IHC module now uses the plaque options the task sheet names (`object_type='plaque'`,
+  `second_chromogen='blue'`, per tissue area); the round-1 module run had no such options. A held-out check needs new
+  papers.
 - **Lenient scorer fixes after the first runs, applied to every arm:**
   - multiplex accepts `A3;A4`;
   - western blot normalises `Figure8` / `pCAD/totalCAD` spellings.
@@ -266,8 +418,12 @@ Run health: **shipped, 29 of 36 runs finished; 14 of 36 trajectories contain "No
       PYTHONPATH=. .venv/bin/python $t fetch && PYTHONPATH=. .venv/bin/python $t build && PYTHONPATH=. .venv/bin/python $t module
     done
     .venv/bin/python eval/recent_papers/run_agent.py run --reps 2 --jobs 2           # shipped agent arm
-    .venv/bin/python eval/recent_papers/run_agent.py run --patched --jobs 2          # exploratory arm (install imagecodecs first)
-    .venv/bin/python eval/recent_papers/summarize.py                                 # the table above; results/summary.csv
+    .venv/bin/python eval/recent_papers/run_agent.py run --patched --jobs 2          # round-1 exploratory arm (redundant now)
+    .venv/bin/python eval/recent_papers/run_agent.py run --tag fixed --reps 2 --jobs 2   # fix-round arm (changed code)
+    .venv/bin/python eval/recent_papers/summarize.py                                 # the tables above; results/summary.csv
+
+Module v2: each task's `module` was rerun on the changed code and its JSONs were saved as `*_module_v2.json` (the
+`module` subcommands write `*_module.json`; rename after running). edgeR check: `eval/recent_papers/edger_ql_check/`.
 
 qPCR has three sub-panels (`$RP_SCRATCH/tasks/qpcr_nugent2025/{s4a,s5c,s5d}`). Each is run with `bioanalyst analyze`.
 The three `qpcr_groups.csv` files are stacked into one folder (with a `panel` column), and that folder is scored with

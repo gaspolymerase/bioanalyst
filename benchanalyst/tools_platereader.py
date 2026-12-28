@@ -48,15 +48,17 @@ def _run(ws, fn, *a, **kw):
       "grid (or second value column) in a file. layout_file: a plate map, either a table with columns well, role "
       "(blank, vehicle, positive, compound, standard, sample), name, conc, dilution, or a label grid "
       "(BLANK, VEH/DMSO, POS, STD1, 'CMP-A@0.3' = compound CMP-A at 0.3). Returns wells per role, compounds and "
-      "their dose range, samples, standards, and saturated wells (overflow or at reader_max; left out of every "
-      "calculation). Load each plate once with its own name; all plates stay loaded.",
+      "their dose range, samples, standards, and saturated wells (overflow or at the reader maximum; left out of "
+      "every calculation). Load each plate once with its own name; all plates stay loaded. For a workbook with doses "
+      "in rows and replicate readings in columns (no plate map), use plate_load_dose_table.",
       {"plate_file": {"type": "string"}, "layout_file": {"type": "string"},
        "name": {"type": "string", "description": "plate name used in artifact IDs (default: file stem)"},
        "reads": {"type": "object", "additionalProperties": {"type": "string"},
                  "description": "{read name: file or file#k}, e.g. {\"firefly\": \"luc.csv#1\", \"renilla\": \"luc.csv#2\"}"},
        "readout": {"type": "string", "enum": ["absorbance", "fluorescence", "luminescence"]},
        "reader_max": {"type": "number", "description": "the reader's saturation value; wells at or above it are "
-                      "saturated (default 3.5 OD for absorbance, none otherwise: only OVRFLW-type entries)"},
+                      "saturated. Default: a maximum stated in the export, else a plateau of identical top readings, "
+                      "else 5 OD for absorbance (none otherwise); OVRFLW-type entries always. Kept OD > 4 is flagged"},
        "plate_format": {"type": "integer", "enum": [96, 384, 1536], "description": "default: from the wells used"}},
       ["layout_file"])
 def plate_load(ws, layout_file, plate_file=None, name=None, reads=None, readout="absorbance", reader_max=None,
@@ -67,6 +69,42 @@ def plate_load(ws, layout_file, plate_file=None, name=None, reads=None, readout=
     s = _sess(ws, create=True)
     return _run(ws, s.load, name, layout_file, plate_file=plate_file, reads=reads, readout=readout,
                 reader_max=reader_max, plate_format_=plate_format)
+
+
+@tool("Load a dose-response WORKBOOK laid out with doses in rows and replicate readings in columns (no plate map, no "
+      "well positions): every block becomes its own plate, named from its title rows and header (e.g. "
+      "'5-8F_24_hours_of_treatment_CDDP'). A block is a column of >= 4 doses in order ('0', '1.25', '0 + 3', "
+      "'10 uM'; 0 / 'vehicle' / 'DMSO' rows = vehicle 100%, 'blank' rows = blank), the replicate values to its right, "
+      "a header above (the dose column's header names the series and units: 'CDDP (uM)') and title rows above that "
+      "('5-8F', '24 hours of treatment'); blocks may sit side by side or stacked, titles carry down. Returns each "
+      "plate with its titles, doses, replicates and saturated readings; then call plate_dose_response per plate. "
+      "plate_write_table adds title_1, title_2, ... (and title_<k>_value, the first number in the title) and series "
+      "to every row.",
+      {"file": {"type": "string"}, "sheet": {"type": "string", "description": "sheet name or number (default: all)"},
+       "readout": {"type": "string", "enum": ["absorbance", "fluorescence", "luminescence"]},
+       "reader_max": {"type": "number", "description": "saturation value (default as in plate_load)"},
+       "units": {"type": "string", "description": "dose units (default: from the block header, else uM)"},
+       "prefix": {"type": "string", "description": "prefix for the plate names"}},
+      ["file"])
+def plate_load_dose_table(ws, file, sheet=None, readout="absorbance", reader_max=None, units=None, prefix=None):
+    s = _sess(ws, create=True)
+    return _run(ws, s.load_dose_table, file, sheet=sheet, readout=readout, reader_max=reader_max, units=units,
+                prefix=prefix)
+
+
+def _register_step_meta():
+    """The step card of plate_load_dose_table (kept here until step_meta.py lists it itself)."""
+    from . import step_meta as sm
+    if "plate_load_dose_table" not in sm.REGISTRY:
+        sm._reg("plate_load_dose_table", "Load the dose table", "{count:plate/*/block} dose blocks", kind="load",
+                assay="platereader",
+                params=[sm.P("file", "Workbook", type="text", adjustable=False),
+                        sm.P("sheet", "Sheet", type="text", adjustable=False),
+                        sm.P("reader_max", "Reader saturation", min=0, max=1e9,
+                             does="Readings at or above this are saturated.")])
+
+
+_register_step_meta()
 
 
 @tool("Assay quality for one plate (and read): Z'-factor from vehicle vs positive-control wells (< 0.5 warns, "
@@ -106,7 +144,8 @@ OUTLIER_Q_DOC = {"type": "number", "description": "ROUT Q in % (default 1)"}
       {"plate": {"type": "string"}, "read": {"type": "string"},
        "compounds": {"type": "array", "items": {"type": "string"}, "description": "default: all"},
        "direction": {"type": "string", "enum": ["inhibition", "activation"]},
-       "units": {"type": "string", "description": "concentration units of the plate map (default uM)"},
+       "units": {"type": "string", "description": "concentration units of the plate map (default uM, or the "
+                                                  "dose-table header's)"},
        "constrain": {"type": "string", "enum": ["auto", "none", "both"],
                      "description": "auto: fix only plateaus the data do not reach; none: all free; both: fix "
                                     "top and bottom at the controls"},
@@ -121,7 +160,7 @@ OUTLIER_Q_DOC = {"type": "number", "description": "ROUT Q in % (default 1)"}
                  "description": "parameters fitted once for all compounds (global fit)"},
        "outliers": OUTLIER_DOC, "outlier_q": OUTLIER_Q_DOC,
        "blank_subtract": {"type": "boolean"}, "exclude_wells": EXCLUDE_DOC}, ["plate"])
-def plate_dose_response(ws, plate, read=None, compounds=None, direction="inhibition", units="uM", constrain="auto",
+def plate_dose_response(ws, plate, read=None, compounds=None, direction="inhibition", units=None, constrain="auto",
                         blank_subtract=True, exclude_wells=None, ic50_type="relative", top=None, bottom=None, hill=None,
                         constraints=None, share=None, outliers="rout", outlier_q=1.0):
     s = _sess(ws)
@@ -234,8 +273,15 @@ TABLE_FIELDS = {
                  "control", "pair_ratio", "pair_pct", "control_ratio_mean", "n_control"],
     "kinetic": ["plate", "condition", "vmax", "vmax_sd", "vmax_n", "lag", "lag_sd", "time_to_threshold",
                 "time_to_threshold_sd", "time_to_threshold_text", "mu_max", "doubling_time", "doubling_time_sd", "n"],
+    "doses": ["plate", "compound", "conc", "n", "mean_pct", "sd_pct", "role", "wells"],
 }
+# forgiving field names (sheet name -> field), passed to tablecols.select_columns
+FIELD_ALIASES = {"ic50_ci_low": "ci_low", "ic50_ci_high": "ci_high", "ec50": "ic50", "ec50_ci_low": "ci_low",
+                 "ec50_ci_high": "ci_high", "concentration": "conc", "fold_change": "fold", "readthrough_pct": "pair_pct",
+                 "construct": "condition", "dose": "conc", "viability_pct_mean": "mean_pct",
+                 "viability_pct_sd": "sd_pct", "mean": "mean_pct", "sd": "sd_pct"}
 ALIASES = {"ec50": "ic50", "dose_response": "ic50", "viability": "ic50", "bca": "protein", "conc": "protein",
+           "per_dose": "doses", "dose_means": "doses",
            "fold": "reporter", "luciferase": "reporter", "reporter_pairs": "reporter", "readthrough": "reporter", "vmax": "kinetic", "growth": "kinetic"}
 
 
@@ -262,56 +308,64 @@ def _rows(s, what, plate):
         for pname, res in s.kinetic_res.items():
             if not plate or pname == plate:
                 out += [{"plate": pname, **{k: r.get(k) for k in TABLE_FIELDS["kinetic"][1:]}} for r in res["rows"]]
+    elif what == "doses":
+        for pname, comps in s.dose_rows.items():
+            if not plate or pname == plate:
+                out += [{"plate": pname, **{k: r.get(k) for k in TABLE_FIELDS["doses"][1:]}}
+                        for rows in comps.values() for r in rows]
+    for r in out:       # a dose-table block's titles (title_1, title_1_value, ..., series)
+        r.update(getattr(s.plates.get(r["plate"]), "labels", None) or {})
     return out
 
 
 @tool("Write a plate-reader results table to a CSV. what='ic50' (one row per compound: ic50, ci_low, ci_high, hill, "
       "top, bottom, r2, status; out-of-range IC50s are empty with status '> max dose'/'< min dose'), 'protein' "
-      "(one row per sample: conc, status, dilution), 'reporter' (one row per condition: fold, CI, ratio) or 'kinetic' "
-      "(one row per condition: vmax, lag, time_to_threshold, doubling_time). ic50 rows also carry ic50_type, "
-      "ic50_relative/ic50_absolute (with _text and status_relative/status_absolute) and auc. All "
-      "plates unless plate is given. columns: the output columns in order, each a field name or {output name: "
-      "field}, e.g. [\"compound\", \"ic50\", {\"ci_low\": \"ci_low\"}]; default: every field. Excluded "
-      "compounds/samples keep their row with empty values and status 'excluded'.",
+      "(one row per sample: conc, status, dilution), 'reporter' (one row per condition: fold, CI, ratio), 'kinetic' "
+      "(one row per condition: vmax, lag, time_to_threshold, doubling_time) or 'doses' (one row per dose of each "
+      "dose-response, vehicle first: conc, n, mean_pct, sd_pct of % viability/effect, wells). ic50 rows also carry "
+      "ic50_type, ic50_relative/ic50_absolute (with _text and status_relative/status_absolute) and auc; plates from "
+      "plate_load_dose_table add title_1, title_1_value, ... and series. All plates unless plate is given. columns: "
+      "the output columns in order, each a field name (case-insensitive) or {output name: field}, with optional "
+      "reshaping 'field|first' (first of 'A3;A4'), |last, |count, |round:N, or {\"col\": \"const:X\"}, e.g. "
+      "[\"compound\", {\"cell_line\": \"title_1\"}, {\"time_h\": \"title_2_value\"}, {\"ic50_uM\": \"ic50|round:3\"}]; "
+      "default: every field. Excluded compounds/samples keep their row with empty values and status 'excluded'.",
       {"filename": {"type": "string"},
-       "what": {"type": "string", "enum": ["ic50", "protein", "reporter", "kinetic"]},
+       "what": {"type": "string", "enum": ["ic50", "protein", "reporter", "kinetic", "doses"]},
        "plate": {"type": "string"},
-       "columns": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}, "description": "field names, or {output: field} objects"}},
+       "columns": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]},
+                   "description": "field names, {output: field} objects, 'field|first', |round:N, const:X"}},
       ["filename", "what"])
 def plate_write_table(ws, filename, what, plate=None, columns=None):
+    from .tablecols import ColumnError, select_columns
     s = _sess(ws)
     what = ALIASES.get(what, what)
     if what not in TABLE_FIELDS:
-        raise ToolError("what is 'ic50', 'protein', 'reporter' or 'kinetic'")
+        raise ToolError("what is 'ic50', 'protein', 'reporter', 'kinetic' or 'doses'")
     plate = clean_id_part(plate) if plate else None
     rows = _rows(s, what, plate)
     if not rows:
         need = {"ic50": "plate_dose_response", "protein": "plate_protein_quant", "reporter": "plate_reporter",
-                "kinetic": "plate_kinetic"}[what]
+                "kinetic": "plate_kinetic", "doses": "plate_dose_response"}[what]
         raise ToolError(f"no {what} results" + (f" for plate {plate}" if plate else "") + f"; run {need} first")
-    key = {"ic50": "compound", "protein": "sample", "reporter": "condition", "kinetic": "condition"}[what]
+    key = {"ic50": "compound", "protein": "sample", "reporter": "condition", "kinetic": "condition",
+           "doses": "compound"}[what]
+    labels = {k for r in rows for k in (getattr(s.plates.get(r["plate"]), "labels", None) or {})}
     for r in rows:
         if r[key] in ws.excluded:
             for k in r:
-                if k not in ("plate", key):
+                if k not in ("plate", key) and k not in labels:
                     r[k] = None
             r["status"] = "excluded"
             r["note"] = "excluded: " + ws.excluded[r[key]]
-    fields = TABLE_FIELDS[what] + (["note"] if any("note" in r for r in rows) else [])
-    spec = []
-    for c in (columns or fields):
-        if isinstance(c, dict):
-            spec += [(str(k), str(v)) for k, v in c.items()]
-        else:
-            spec.append((str(c), str(c)))
-    # forgiving names for the CI columns of the ic50 table (ic50_ci_low -> ci_low)
-    spec = [(o, {"ic50_ci_low": "ci_low", "ic50_ci_high": "ci_high", "ec50": "ic50", "ec50_ci_low": "ci_low",
-                 "ec50_ci_high": "ci_high", "concentration": "conc", "fold_change": "fold", "readthrough_pct": "pair_pct",
-                 "construct": "condition"}.get(f, f)) for o, f in spec]
-    bad = [f for _, f in spec if f not in fields]
-    if bad:
-        raise ToolError(f"unknown fields {bad}; fields for {what}: {fields}")
-    df = pd.DataFrame([{o: r.get(f) for o, f in spec} for r in rows])
+    extra = []
+    for r in rows:
+        extra += [k for k in r if k not in TABLE_FIELDS[what] and k not in extra and k != "note"]
+    fields = TABLE_FIELDS[what] + extra + (["note"] if any("note" in r for r in rows) else [])
+    table = pd.DataFrame([{f: r.get(f) for f in fields} for r in rows], columns=fields)
+    try:
+        df = select_columns(table, fields, columns, aliases=FIELD_ALIASES, what=what)
+    except ColumnError as e:
+        raise ToolError(str(e)) from e
     p = ws.out_path(filename)
     df.to_csv(p, index=False)
     ws.outputs.append(p.name)

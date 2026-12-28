@@ -10,11 +10,12 @@ import functools
 import json
 from pathlib import Path
 
-import pandas as pd
 
 from .artifacts import clean_id_part
 from .assays.scrna import DE_METHODS, MARKERS_BUDGET, TABLES, ScrnaError, ScrnaSession
+from .tablecols import ColumnError, select_columns
 from .tools import ToolError, tool
+from .tools_bulkrna import COLUMNS_DOC, COLUMNS_SCHEMA, column_spec
 
 COUNT_SUFFIXES = (".h5ad", ".h5", ".hdf5", ".loom")
 # names a sheet may use for the column the tables call `sample` (one biological sample / donor per value)
@@ -327,24 +328,20 @@ def scrna_composition(ws, group_key, group_a, group_b, sample_key="sample", name
 @tool("Write a result table to a CSV in the output directory. what: cell_labels (cell_id,sample,cluster,"
       "cell_type), proportions (sample,cell_type,n_cells,pct_of_cells; format wide = one row per sample), de "
       "(a pseudobulk DE result; `result` picks it by cell type or contrast, default the latest), composition, "
-      "markers, qc (per-cell QC metrics and pass/fail), clusters. Excluded samples get a note column.",
+      "markers, qc (per-cell QC metrics and pass/fail), clusters. Excluded samples get a note column. "
+      + COLUMNS_DOC + " donor/patient/subject names map to the sample column.",
       {"filename": {"type": "string"}, "what": {"type": "string", "enum": list(TABLES)},
        "result": {"type": "string"}, "format": {"type": "string", "enum": ["long", "wide"]},
-       "columns": {"type": "object", "additionalProperties": {"type": "string"},
-                   "description": "pick and rename columns when the sheet names them: {output column: table "
-                                  "column}, e.g. {\"donor_id\": \"sample\", \"cell_type\": \"cell_type\", "
-                                  "\"pct_of_cells\": \"pct_of_cells\"}"}},
+       "columns": {**COLUMNS_SCHEMA, "description": "table columns or {output column: table column} objects, e.g. "
+                   "[{\"donor_id\": \"sample\"}, \"cell_type\", \"pct_of_cells|round:2\"]"}},
       ["filename", "what"])
 @_safe
 def scrna_write_table(ws, filename, what, result=None, format="long", columns=None):
-    if isinstance(columns, str) and columns.strip()[:1] in "{[":
-        columns = json.loads(columns)
-    cmap = None
-    if columns:
-        cmap = {str(c): str(c) for c in columns} if isinstance(columns, list) else \
-            {str(k): str(v) for k, v in columns.items()}
+    spec = column_spec(columns)
+    pairs = [(str(k), str(v)) for c in spec for k, v in (c.items() if isinstance(c, dict) else [(c, c)])]
+    fields = {v.split("|", 1)[0].strip() for _, v in pairs if not v.startswith("const:")}
     notes = []
-    if cmap and what == "proportions" and format == "wide" and set(cmap.values()) & LONG_PROPORTION_COLUMNS:
+    if spec and what == "proportions" and format == "wide" and {f.lower() for f in fields} & LONG_PROPORTION_COLUMNS:
         # the columns asked for (cell_type, pct_of_cells, ...) exist only in the long table
         format = "long"
         notes.append("columns name long-table columns (one row per sample and cell type), so the long table was "
@@ -354,16 +351,18 @@ def scrna_write_table(ws, filename, what, result=None, format="long", columns=No
         excl = {clean_id_part(s): r for s, r in ws.excluded.items()}
         df = df.copy()
         df["note"] = [("excluded: " + excl[s]) if s in excl else "" for s in df["sample"].astype(str)]
-    if cmap:
-        for k, v in list(cmap.items()):
-            if v not in df.columns and "sample" in df.columns and v.strip().lower() in SAMPLE_SYNONYMS:
-                cmap[k] = "sample"          # the table's sample column holds the donor / sample of each row
+    if spec:
+        low = {str(c).lower() for c in df.columns}
+        for k, v in pairs:
+            f = v.split("|", 1)[0].strip()
+            if f.lower() not in low and "sample" in df.columns and f.lower() in SAMPLE_SYNONYMS:
                 notes.append(f"{k!r} written from the table's 'sample' column")
-        unknown = sorted({v for v in cmap.values() if v not in df.columns})
-        if unknown:
-            raise ToolError(f"no column(s) {unknown} in the {what} table; its columns are {list(df.columns)}")
-        out = pd.DataFrame({k: df[v].to_numpy() for k, v in cmap.items()})
-        if "note" in df.columns and "note" not in cmap and (df["note"].astype(str) != "").any():
+        try:
+            out = select_columns(df, list(df.columns), spec, aliases={n: "sample" for n in SAMPLE_SYNONYMS},
+                                 what=f"the {what} table")
+        except ColumnError as e:
+            raise ToolError(str(e)) from None
+        if "note" in df.columns and "note" not in out.columns and (df["note"].astype(str) != "").any():
             out["note"] = df["note"].to_numpy()      # why a row is excluded stays visible
         df = out
     p = ws.out_path(filename)

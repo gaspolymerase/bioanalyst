@@ -20,9 +20,10 @@ Published numbers compared (8 IC50s and the 4 IC50 fold shifts they imply):
 Module run (parameters fixed from the Methods before comparing): one plate per cell line x time x series, its
 0-uM CDDP wells (for the combination: the 3-MA-only wells) as the vehicle (100%), no blank or positive wells
 (0% = zero signal), readout absorbance, module defaults otherwise (4PL, constrain auto, relative IC50 primary,
-ROUT outliers proposed only). Wells are laid out row-wise (the workbook gives no positions). The default reader
-ceiling (3.5 OD) is kept for the primary `module` run; a second run (`module --reader-max 4.5`, label
-module_readermax) keeps the 48-h wells above 3.5 OD to show what the fit gives when the analyst overrides it.
+ROUT outliers proposed only). The workbook is read as laid out by the dose-table reader (load_dose_table; the
+workbook gives no well positions). The primary `module` run uses the default saturation rule (overflow markers,
+a stated maximum or a clipped plateau; the 48-h wells at 4.1-4.2 OD are kept and flagged plate.high_od); a second
+run (`module --reader-max 4.5`, label module_readermax) gives an explicit ceiling.
 
 Accuracy = fraction of the 12 quantities within 20% relative error of the published value (8 IC50s, 4 fold
 shifts IC50(CDDP)/IC50(CDDP+3-MA)). An IC50 reported as text ("> 40 uM") or missing counts as not OK.
@@ -132,31 +133,24 @@ def parse_workbook(path):
 
 
 def module(reader_max=None):
+    """The workbook read as it is with plate_load_dose_table's reader (PlateSession.load_dose_table): every block
+    (cell line x time x series) is its own plate, its 0-uM rows the vehicle (100%), no blank, readout absorbance,
+    module defaults otherwise. (Before the dose-table reader this built a long table and plate map per series.)"""
     label = "module" if reader_max is None else "module_readermax"
     out = MOD if reader_max is None else SCRATCH / "module" / f"{TASK}_readermax"
     work = out / "work"
     work.mkdir(parents=True, exist_ok=True)
-    data = parse_workbook(TASKS / XLSX)
-    wells96 = [f"{r}{c}" for r in "ABCDEFGH" for c in range(1, 13)]
+    s = pr.PlateSession(ArtifactStore(work / "store"), resolve=lambda n: TASKS / n)
+    loaded = s.load_dose_table(XLSX, sheet="CCK-8 results", readout="absorbance", reader_max=reader_max)
     ic_rows, via_rows, findings = [], [], {}
-    for (cell, t, treat), d in data.items():
-        tag = f"{cell}_{t}h_{treat}".replace("+", "_").replace("-", "")
-        it = iter(wells96)
-        reads, lay = [], []
-        for dose in DOSES:
-            for od in d[dose]:
-                w = next(it)
-                reads.append({"well": w, "od450": od})
-                lay.append({"well": w, "role": "vehicle" if dose == 0 else "compound",
-                            "name": "untreated" if dose == 0 else "CDDP", "conc": "" if dose == 0 else dose})
-        pd.DataFrame(reads).to_csv(work / f"{tag}_reads.csv", index=False)
-        pd.DataFrame(lay).to_csv(work / f"{tag}_map.csv", index=False)
-        s = pr.PlateSession(ArtifactStore(work / f"store_{tag}"), resolve=lambda n: work / n)
-        s.load(tag, f"{tag}_map.csv", plate_file=f"{tag}_reads.csv", readout="absorbance", reader_max=reader_max)
+    for blk in loaded["plates"]:
+        tag, (cell, time) = blk["plate"], blk["titles"][:2]
+        t = int(float(time.split()[0]))
+        treat = _norm_treat(blk["series"])
         row = {"cell_line": cell, "time_h": t, "treatment": treat, "ic50_uM": None, "ic50_text": None,
                "hill": None, "r2": None, "n_doses": 6}
         try:
-            res = s.dose_response(tag, units="uM")
+            res = s.dose_response(tag)
             c = res["compounds"][0]
             row.update(ic50_uM=c.get("ic50") if c.get("status") == "ok" else None, ic50_text=c.get("ic50_text"),
                        hill=c.get("hill"), r2=c.get("r2"), n_doses=c.get("n_doses", 6),
@@ -164,20 +158,13 @@ def module(reader_max=None):
                        status=c.get("status"), top=c.get("top"), bottom=c.get("bottom"))
         except pr.PlateError as e:
             row.update(ic50_text=f"not determined: {e}", status="error")
-        for f in s.verify():
-            findings.setdefault(f.code, []).append(tag)
         ic_rows.append(row)
-        # viability per dose, the module's normalization (vehicle mean = 100%, no blank): kept wells only
-        p = s.plate(tag)
-        usable = p.usable(p.read(None)[0])
-        veh = [usable[w] for w in p.role_wells("vehicle") if w in usable]
-        vm = np.mean(veh) if veh else np.nan
-        for dose in DOSES:
-            ws = [r["well"] for r, l_ in zip(reads, lay) if (l_["conc"] or 0) == dose]
-            vals = [100 * usable[w] / vm for w in ws if w in usable]
-            via_rows.append({"cell_line": cell, "time_h": t, "treatment": treat, "cddp_uM": dose,
-                             "viability_pct_mean": float(np.mean(vals)) if vals else None,
-                             "viability_pct_sd": float(np.std(vals, ddof=1)) if len(vals) > 1 else None})
+        for comp_rows in s.dose_rows.get(tag, {}).values():
+            for r in comp_rows:
+                via_rows.append({"cell_line": cell, "time_h": t, "treatment": treat, "cddp_uM": r["conc"],
+                                 "viability_pct_mean": r["mean_pct"], "viability_pct_sd": r["sd_pct"]})
+    for f in s.verify():
+        findings.setdefault(f.code, []).extend(f.samples)
     pd.DataFrame(ic_rows).to_csv(out / "ic50.csv", index=False)
     pd.DataFrame(via_rows).to_csv(out / "viability.csv", index=False)
     (out / "findings.json").write_text(json.dumps(findings, indent=1))

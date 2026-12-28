@@ -149,7 +149,7 @@ def test_scrna_write_table_renames_columns(tmp_path):
     assert (ws.out_dir / "proportions.csv").read_text().splitlines()[0] == "donor_id,cell_type,pct_of_cells"
     text, err = T.execute(ws, "scrna_write_table", {"filename": "p2.csv", "what": "proportions",
                                                     "columns": '{"donor_id": "nope"}'})
-    assert err and "no column" in text
+    assert err and "unknown fields" in text and "sample" in text   # the shared tablecols error names the fields
 
 
 def test_hint_maps_donor_id_to_sample(tmp_path):

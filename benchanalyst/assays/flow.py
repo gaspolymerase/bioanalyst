@@ -757,12 +757,19 @@ class FlowSession:
         return fid
 
     # --------------------------------------------------------------- gates
-    def gate(self, name, parent, rules, samples=None):
+    def gate(self, name, parent, rules, samples=None, if_no_valley="skip"):
         """Define population `name` inside `parent` by ANDed threshold rules.
 
         rules: [{"channel": "CD45.1", "op": ">", "threshold": 400}] where threshold is
-        a number, a {sample: number} map, or "auto" (optionally with "range": [lo, hi]).
+        a number, a {sample: number} map, "auto" (optionally with "range": [lo, hi]), or "control": one cut-off
+        from a control tube applied to every sample, {"threshold": "control", "control": "FMO APC", "k": 3}
+        (mean + k SD of the control's events in control_parent, default the gate's parent) or with
+        "percentile": 99.5 instead of k.
+        if_no_valley: "skip" (an 'auto' rule with no valley in a sample leaves the population undefined there and
+        reports it) or "error" (no gate at all).
         """
+        if if_no_valley not in ("skip", "error"):
+            raise FlowError("if_no_valley is skip or error")
         name = str(name)
         if name == ROOT or not name:
             raise FlowError("choose another population name")
@@ -771,8 +778,7 @@ class FlowSession:
                             f"{self.gates[name]['parent']!r}; use a new name or redo that gate")
         if not rules:
             raise FlowError("a gate needs at least one rule")
-        samples = self._samples(samples)
-        self._need_pop(parent, samples)
+        samples, undefined = self._where_defined([parent], samples)   # unnamed: the tubes where parent exists
         norm_rules = []
         for r in rules:
             if "channel" not in r:
@@ -783,10 +789,14 @@ class FlowSession:
                 raise FlowError(f"rule op must be '>' or '<', got {r.get('op')!r}")
             i = self.channel_index(r["channel"])
             th = r.get("threshold", "auto")
-            norm_rules.append({"channel": self.channels[i], "idx": i, "op": op, "threshold": th,
-                               "range": r.get("range")})
+            nr = {"channel": self.channels[i], "idx": i, "op": op, "threshold": th, "range": r.get("range")}
+            ctrl = self._control_spec(r, parent)
+            if ctrl:
+                nr["control_cut"] = self._control_cut(i, ctrl)
+                nr["threshold"] = nr["control_cut"]["value"]
+            norm_rules.append(nr)
 
-        thresholds, cut_density, problems = {}, {}, []
+        thresholds, cut_density, problems, skipped = {}, {}, [], {}
         new_masks = {}
         for s in samples:
             parent_mask = self.pops[s][parent]
@@ -803,8 +813,12 @@ class FlowSession:
                     lo, hi = (r["range"] or [None, None])
                     best = density.best_valley(v_parent, lo, hi)
                     if best is None:
-                        problems.append(f"{s}: no density valley on {r['channel']} in {parent}"
-                                        + (f" within {r['range']}" if r["range"] else ""))
+                        msg = (f"no density valley on {r['channel']} in {parent}"
+                               + (f" within {r['range']}" if r["range"] else ""))
+                        if if_no_valley == "skip":
+                            skipped.setdefault(s, []).append(msg)
+                        else:
+                            problems.append(f"{s}: {msg}")
                         continue
                     th = best["at"]
                 th = float(th)
@@ -821,21 +835,49 @@ class FlowSession:
                 thresholds[s][r["channel"]] = round(th, 2)
                 cut_density[s][r["channel"]] = round(density.density_at(v_parent, th) or 0.0, 3)
             new_masks[s] = mask
+        if skipped and len(skipped) == len(samples) and not problems:
+            problems = [f"{s}: {'; '.join(m)}" for s, m in skipped.items()]
         if problems:
             raise FlowError("gate not created: " + "; ".join(problems) +
                             ". Thresholds must be on the channel's current scale (channel_summary "
                             "shows it); for 'auto', give a number instead (see the right-tail "
                             "fall-off points) or widen the range.")
-        for s, mask in new_masks.items():
-            self.pops[s][name] = mask
+        asked = samples
+        samples = [s for s in samples if s not in skipped]
+        for s in samples:
+            self.pops[s][name] = new_masks[s]
+        for s in skipped:                 # a re-gate must not leave an old mask behind in a tube it now skips
+            self.pops[s].pop(name, None)
+            thresholds.pop(s, None)
+            cut_density.pop(s, None)
         copied = self._copied_cuts(name, parent, norm_rules, samples)
+        old = self.gates.get(name, {})
         self.gates[name] = {"parent": parent,
                             "rules": [{k: v for k, v in r.items() if k != "idx"} for r in norm_rules],
-                            "thresholds": {**self.gates.get(name, {}).get("thresholds", {}), **thresholds},
-                            "cut_density": {**self.gates.get(name, {}).get("cut_density", {}), **cut_density},
-                            **({"copied_cut": copied} if copied else {})}
-        self._record("gate", name=name, parent=parent, rules=rules, samples=samples)
+                            "thresholds": {**{k: v for k, v in old.get("thresholds", {}).items() if k not in skipped},
+                                           **thresholds},
+                            "cut_density": {**{k: v for k, v in old.get("cut_density", {}).items()
+                                               if k not in skipped}, **cut_density},
+                            **({"copied_cut": copied} if copied else {}),
+                            **({"skipped": {s: m for s, m in skipped.items()}} if skipped else {})}
+        self._record("gate", name=name, parent=parent, rules=rules, samples=asked,
+                     **({"if_no_valley": if_no_valley} if if_no_valley != "skip" else {}))
         rep = self._gate_report(name, samples)
+        if undefined:
+            rep["parent_not_defined_in"] = undefined
+        if skipped:
+            rep["skipped_samples"] = {s: "; ".join(m) for s, m in skipped.items()}
+            rep["skipped_note"] = (f"{name} is not defined in {len(skipped)} tube(s) without a density valley "
+                                   f"({', '.join(list(skipped)[:6])}{'…' if len(skipped) > 6 else ''}): gate them "
+                                   "with a number ({sample: number} threshold) or a control cut-off, or leave them "
+                                   "out and say so; later steps skip them.")
+        ctl = [r["control_cut"] for r in norm_rules if r.get("control_cut")]
+        if ctl:
+            rep["control_cut"] = ctl
+            for c in ctl:
+                self.store.number(f"flow/gate/{clean_id_part(name)}/{clean_id_part(c['channel'])}/control_cut",
+                                  c["value"], "", f"{name} cut-off on {c['channel']} from {c['control']} "
+                                  f"({c['rule']})", {"tool": "gate", **{k: v for k, v in c.items() if k != 'value'}})
         if copied:
             rep["copied_cut"] = [c["text"] for c in copied]
         notes = self._panel_notes(samples, [r["channel"] for r in norm_rules])
@@ -845,6 +887,61 @@ class FlowSession:
         if comp:
             rep["compensation_warning"] = comp
         return rep
+
+    def _control_spec(self, r, parent):
+        """The control-tube cut-off a rule asks for, or None: {"threshold": "control", "control": tube, "k": 3 |
+        "percentile": p, "control_parent": population} or "threshold": {"control": tube, ...}."""
+        th = r.get("threshold")
+        keys = {"control", "k", "sd", "percentile", "control_parent", "population"}
+        if isinstance(th, dict) and isinstance(th.get("control"), str) and set(th) <= keys:
+            src = th
+        elif th == "control":
+            src = r
+        else:
+            return None
+        tube = src.get("control")
+        if not tube:
+            raise FlowError("a control cut-off needs the control tube: {\"threshold\": \"control\", \"control\": "
+                            "\"<FMO or unstained sample>\", \"k\": 3}")
+        pct = src.get("percentile")
+        k = src.get("k", src.get("sd"))
+        if pct is not None and k is not None:
+            raise FlowError("give k (mean + k SD) or percentile for a control cut-off, not both")
+        return {"control": self._sample_named(tube), "percentile": None if pct is None else float(pct),
+                "k": None if pct is not None else float(3 if k is None else k),
+                "population": src.get("control_parent") or src.get("population") or parent}
+
+    def _sample_named(self, name):
+        if name in self.samples:
+            return name
+        key = _norm(name)
+        hits = [s for s in self.samples if key and key in _norm(s)]
+        if len(hits) == 1:
+            return hits[0]
+        raise FlowError(f"no single sample matches the control {name!r}" + (f" (matches {hits})" if hits else "")
+                        + f"; samples are {list(self.samples)}")
+
+    def _control_cut(self, idx, spec):
+        """mean + k SD (population SD, as numpy and FlowCal) or a percentile of channel idx in the control tube's
+        population, on the channel's current scale."""
+        ctrl, pop = spec["control"], spec["population"]
+        if pop not in self.pops[ctrl]:
+            raise FlowError(f"population {pop!r} is not defined in the control {ctrl!r}: gate the control like the "
+                            "samples first (or give control_parent)")
+        v = self._values(ctrl, idx, pop)
+        v = v[np.isfinite(v)]
+        if len(v) < 20:
+            raise FlowError(f"the control {ctrl!r} has {len(v)} events in {pop}: too few for a cut-off")
+        mean, sd = float(np.mean(v)), float(np.std(v))
+        if spec["percentile"] is not None:
+            value, rule = float(np.percentile(v, spec["percentile"])), f"{spec['percentile']:g}th percentile"
+        else:
+            value, rule = mean + spec["k"] * sd, f"mean + {spec['k']:g} SD"
+        t = self.transforms.get(self.channels[idx])
+        return {"channel": self.channels[idx], "control": ctrl, "population": pop, "rule": rule,
+                "k": spec["k"], "percentile": spec["percentile"], "mean": _sig(mean, 6), "sd": _sig(sd, 6),
+                "n": int(len(v)), "value": float(value),
+                "scale": f"{t['kind']} (cofactor {t['cofactor']:g})" if t else "as stored"}
 
     def _copied_cuts(self, name, parent, norm_rules, samples):
         """A typed cut that equals another gate's cut on the same channel inside a different parent (a cut set on
@@ -880,13 +977,15 @@ class FlowSession:
         return out
 
     # ------------------------------------------------------------ 2-D gates
-    def gate_2d(self, name, parent, x, y, polygon=None, rectangle=None, ellipse=None, samples=None):
+    def gate_2d(self, name, parent, x, y, polygon=None, rectangle=None, ellipse=None, samples=None, density=None):
         """Define population `name` inside `parent` as the events inside a shape on channels x (horizontal) and
         y (vertical), on their current (transformed) scale.
 
         polygon: [[x, y], ...] (3+ vertices) or {sample: [[x, y], ...]} ("*" = every sample not listed)
         rectangle: [[x0, y0], [x1, y1]] (two opposite corners) or {sample: ...}
         ellipse: {"center": [x, y], "axes": [a, b] (half-lengths), "angle": degrees counter-clockwise} or {sample: ...}
+        density: the densest fraction of each sample's parent events (FlowCal density2d), e.g. 0.97 or
+            {"fraction": 0.97, "bins": 1024, "sigma": 10, "scale": "logicle" | "linear" | "current"}
         """
         name = str(name)
         if name == ROOT or not name:
@@ -894,16 +993,21 @@ class FlowSession:
         if name in self.gates and self.gates[name]["parent"] != parent:
             raise FlowError(f"population {name!r} already exists with parent "
                             f"{self.gates[name]['parent']!r}; use a new name or redo that gate")
-        given = [(k, v) for k, v in (("polygon", polygon), ("rectangle", rectangle), ("ellipse", ellipse)) if v is not None]
+        given = [(k, v) for k, v in (("polygon", polygon), ("rectangle", rectangle), ("ellipse", ellipse),
+                                     ("density", density)) if v is not None]
         if len(given) != 1:
-            raise FlowError("give exactly one shape: polygon, rectangle or ellipse")
+            raise FlowError("give exactly one shape: polygon, rectangle, ellipse or density")
         kind, value = given[0]
-        samples = self._samples(samples)
-        self._need_pop(parent, samples)
+        samples, undefined = self._where_defined([parent], samples)
         ix, iy = self.channel_index(x), self.channel_index(y)
         if ix == iy:
             raise FlowError("x and y must be two different channels")
         px, py = self.channels[ix], self.channels[iy]
+        if kind == "density":
+            rep = self._gate_density(name, parent, ix, iy, normalize_density(value), samples, value)
+            if undefined:
+                rep["parent_not_defined_in"] = undefined
+            return rep
         per = shape_map(kind, value, samples)
         problems, masks, verts, meds = [], {}, {}, {}
         for s in samples:
@@ -936,6 +1040,8 @@ class FlowSession:
         self._record("gate_2d", name=name, parent=parent, x=px, y=py, **{kind: value}, samples=samples)
         rep = self._gate_report(name, samples)
         rep.update({"x": self.channel_labels()[ix], "y": self.channel_labels()[iy], "shape": kind})
+        if undefined:
+            rep["parent_not_defined_in"] = undefined
         for s in samples:
             aid = self.store.table(f"flow/{clean_id_part(s)}/{clean_id_part(name)}/polygon",
                                    pd.DataFrame(verts[s], columns=[px, py]),
@@ -948,6 +1054,61 @@ class FlowSession:
         notes = self._panel_notes(samples, [px, py])
         if notes:
             rep["panel_notes"] = notes
+        comp = self._compensation_note(samples, [px, py])
+        if comp:
+            rep["compensation_warning"] = comp
+        return rep
+
+    def _gate_density(self, name, parent, ix, iy, spec, samples, given):
+        """gate_2d with density=: per sample, the densest spec['fraction'] of the parent's events on x and y."""
+        px, py = self.channels[ix], self.channels[iy]
+        masks, verts, meds, infos = {}, {}, {}, {}
+        for s in samples:
+            smp = self.samples[s]
+            vx, vy = self._values(s, ix, parent), self._values(s, iy, parent)
+            if len(vx) < 10:
+                raise FlowError(f"gate not created: {s} has {len(vx)} events in {parent}, too few for a density gate")
+            rng, scales = [], []
+            for i, v in ((ix, vx), (iy, vy)):
+                transformed = smp.pnn[i] in self.transforms
+                if spec["scale"] == "current" or transformed:
+                    rng.append((float(np.min(v)), float(np.max(v))))
+                    scales.append("linear")
+                else:
+                    try:
+                        top = float(smp.pnr[i]) if smp.pnr[i] not in (None, "") else float(np.max(v))
+                    except (TypeError, ValueError):
+                        top = float(np.max(v))
+                    rng.append((min(0.0, float(np.min(v))), max(top, float(np.max(v)))))
+                    scales.append(spec["scale"])
+            m, outline, info = density_gate(vx, vy, spec["fraction"], spec["bins"], spec["sigma"], rng[0], rng[1],
+                                            scales[0], scales[1])
+            full = np.zeros(smp.n, dtype=bool)
+            full[np.nonzero(self.pops[s][parent])[0][m]] = True
+            masks[s] = full
+            verts[s] = outline
+            infos[s] = info
+            meds[s] = {px: _sig(float(np.median(vx[m]))), py: _sig(float(np.median(vy[m])))} if m.any() else {}
+        for s, m in masks.items():
+            self.pops[s][name] = m
+        prev = self.gates.get(name, {})
+        keep = prev.get("kind") == "2d" and prev.get("x") == px and prev.get("y") == py and prev.get("shape") == "density"
+        self.gates[name] = {"kind": "2d", "parent": parent, "x": px, "y": py, "shape": "density",
+                            "geometry": {**(prev.get("geometry", {}) if keep else {}), **{s: spec for s in samples}},
+                            "polygons": {**(prev.get("polygons", {}) if keep else {}), **verts},
+                            "rules": [], "thresholds": {}, "cut_density": {}}
+        self._record("gate_2d", name=name, parent=parent, x=px, y=py, density=given, samples=samples)
+        rep = self._gate_report(name, samples)
+        rep.update({"x": self.channel_labels()[ix], "y": self.channel_labels()[iy], "shape": "density",
+                    "density": spec})
+        for s in samples:
+            aid = self.store.table(f"flow/{clean_id_part(s)}/{clean_id_part(name)}/polygon",
+                                   pd.DataFrame(verts[s], columns=[px, py]),
+                                   f"{name} density gate outline on {px} vs {py} in {s} (largest region)",
+                                   {"tool": "gate_2d", "shape": "density", "spec": spec})
+            rep["samples"][s]["density"] = infos[s]
+            rep["samples"][s]["medians_inside"] = meds[s]
+            rep["samples"][s]["ids"]["polygon"] = aid
         comp = self._compensation_note(samples, [px, py])
         if comp:
             rep["compensation_warning"] = comp
@@ -1402,6 +1563,96 @@ def merge_polygon(op, new):
     else:
         base = {s: shape_polygon(kind, normalize_shape(kind, v)) for s, v in old.items()}
     return {**base, **new}
+
+
+DENSITY_DEFAULTS = {"fraction": 0.65, "bins": 1024, "sigma": 10.0, "scale": "logicle"}   # FlowCal density2d's
+LOGICLE_DECADES = 4.5
+
+
+def normalize_density(v):
+    """{fraction, bins, sigma, scale} of a density gate from a number (the fraction) or a dict; FlowCal's defaults
+    (bins 1024, sigma 10 bins, logicle scale) for the rest."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        v = {"fraction": v}
+    if not isinstance(v, dict):
+        raise FlowError('density must be the fraction of events to keep (e.g. 0.97) or {"fraction": .., "bins": .., '
+                        '"sigma": .., "scale": "logicle" | "linear" | "current"}')
+    out = {**DENSITY_DEFAULTS, **{k: v[k] for k in DENSITY_DEFAULTS if v.get(k) is not None}}
+    try:
+        out["fraction"], out["bins"], out["sigma"] = float(out["fraction"]), int(out["bins"]), float(out["sigma"])
+    except (TypeError, ValueError):
+        raise FlowError(f"bad density gate {v!r}") from None
+    if out["fraction"] > 1 and out["fraction"] <= 100:     # 97 (%) read as 0.97
+        out["fraction"] /= 100
+    if not 0 < out["fraction"] <= 1:
+        raise FlowError("density fraction must be in (0, 1], e.g. 0.97 to keep the densest 97% of events")
+    if not 8 <= out["bins"] <= 4096 or out["sigma"] < 0:
+        raise FlowError("density bins must be 8-4096 and sigma >= 0")
+    if out["scale"] not in ("logicle", "linear", "current"):
+        raise FlowError("density scale is logicle, linear or current")
+    return out
+
+
+def _bin_scale(scale, top):
+    """(forward, inverse) of the scale the density histogram is binned on. 'logicle' is approximated by asinh with a
+    linear region near 0 and LOGICLE_DECADES decades up to the channel's range `top` (FlowCal's logicle default for
+    data without negative values behaves the same above the linear region)."""
+    if scale != "logicle":
+        return (lambda z: z), (lambda z: z)
+    c = max(2.0 * float(top) / 10 ** LOGICLE_DECADES, 1e-9)
+    return (lambda z: np.arcsinh(np.asarray(z, float) / c)), (lambda z: c * np.sinh(np.asarray(z, float)))
+
+
+def density_gate(x, y, fraction, bins=1024, sigma=10.0, xrange=None, yrange=None, xscale="logicle",
+                 yscale="logicle"):
+    """The densest `fraction` of the events (x, y), as FlowCal.gate.density2d: a bins x bins histogram over the
+    channel ranges on the given scale, smoothed by a Gaussian of sigma bins, bins taken from the densest down until
+    they hold fraction of all events. Returns (mask, outline [[x, y], ...] of the largest accepted region on the
+    input scale, info)."""
+    from scipy import ndimage
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    n = len(x)
+    mask = np.zeros(n, dtype=bool)
+    if n == 0:
+        return mask, [], {"events": 0}
+    ok = np.isfinite(x) & np.isfinite(y)
+    (x0, x1) = xrange or (float(np.min(x[ok])), float(np.max(x[ok])))
+    (y0, y1) = yrange or (float(np.min(y[ok])), float(np.max(y[ok])))
+    fx, ix_ = _bin_scale(xscale, x1)
+    fy, iy_ = _bin_scale(yscale, y1)
+    xe = np.linspace(float(fx(x0)), float(fx(x1)), bins + 1)
+    ye = np.linspace(float(fy(y0)), float(fy(y1)), bins + 1)
+    tx, ty = fx(x), fy(y)
+    H, _, _ = np.histogram2d(tx[ok], ty[ok], bins=[xe, ye])
+    bx = np.clip(np.searchsorted(xe, tx, side="right") - 1, 0, bins - 1)
+    by = np.clip(np.searchsorted(ye, ty, side="right") - 1, 0, bins - 1)
+    inside = ok & (tx >= xe[0]) & (tx <= xe[-1]) & (ty >= ye[0]) & (ty <= ye[-1])
+    sH = ndimage.gaussian_filter(H, sigma=sigma, order=0, mode="constant", cval=0.0, truncate=6.0) if sigma > 0 else H
+    D = sH / sH.sum() if sH.sum() > 0 else sH
+    order = np.argsort(D.ravel(), kind="stable")[::-1]
+    csum = np.cumsum(H.ravel()[order])
+    k = int(np.searchsorted(csum, fraction * n, side="left"))
+    k = min(k, len(order) - 1)
+    keep = np.zeros(H.size, dtype=bool)
+    keep[order[:k + 1]] = True
+    keep = keep.reshape(H.shape)
+    mask[inside] = keep[bx[inside], by[inside]]
+    outline = []
+    try:
+        from skimage import measure
+        cs = measure.find_contours(np.pad(keep.astype(float), 1), 0.5)
+        if cs:
+            c = max(cs, key=len) - 1                    # bin index coordinates (row = x bin, col = y bin)
+            step = max(1, len(c) // 200)
+            c = c[::step]
+            xc = np.interp(c[:, 0] + 0.5, np.arange(bins + 1), xe)
+            yc = np.interp(c[:, 1] + 0.5, np.arange(bins + 1), ye)
+            outline = [[_sig(float(a)), _sig(float(b))] for a, b in zip(ix_(xc), iy_(yc))]
+    except ImportError:   # the outline is for drawing only
+        outline = []
+    info = {"events": n, "kept": int(mask.sum()), "kept_pct": round(100 * float(mask.mean()), 2),
+            "density_cut": float(D.ravel()[order[k]])}
+    return mask, outline, info
 
 
 def _peaks_2d(vx, vy, xr, yr, bins=48, max_peaks=6):

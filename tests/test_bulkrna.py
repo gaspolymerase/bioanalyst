@@ -201,7 +201,7 @@ def test_de_methods_find_the_planted_genes_and_several_groups(tmp_path):
     s.filter(group_field="condition")
     s.normalize()
     de = set(tr["de_genes"])
-    for m in ("voom", "trend", "nb_glm"):
+    for m in ("voom", "trend", "nb_glm", "edger_ql"):
         r = s.de("condition", method=m, lfc_shrink=True)
         c = r["contrasts"][0]
         assert c["contrast"].startswith("treated vs control")
@@ -357,8 +357,9 @@ def test_agent_run_end_to_end_with_methods_figures_and_reproduce(tmp_path):
     assert "The data folder holds bulk RNA-seq count tables" in system
     tools_offered = {t for t in json.dumps(client.seen[0]).split('"') if t.startswith(("bulk_", "prot_"))}
     txt = methods_markdown(run)
-    # no method given and groups of 4 or fewer: the counts model, cited as DESeq2
-    assert "Bulk RNA-seq" in txt and "negative-binomial GLM" in txt and "filterByExpr" in txt and "Love MI" in txt
+    # no method given and groups of 4 or fewer: the counts model, edgeR's quasi-likelihood F-test (was the DESeq2-style
+    # Wald GLM before the recent-papers evaluation: it called extra genes on low counts)
+    assert "Bulk RNA-seq" in txt and "quasi-likelihood" in txt and "glmQLFTest" in txt and "filterByExpr" in txt
     meta_f = figures.build(run)
     ids = {p["id"] for p in meta_f["panels"]}
     assert {"bulk_pca", "bulk_correlation", "bulk_volcano_treated_vs_control", "bulk_ma_treated_vs_control",

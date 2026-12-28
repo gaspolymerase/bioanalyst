@@ -24,7 +24,8 @@ scrna = ["scanpy", "anndata", "networkx"]
 # without it). Pinned to the versions in the evaluated checkouts (eval-v1.4-rc1 .. eval-v1.6), so the app clusters
 # exactly as the evaluated version did; part of "all" so the app and demo environments have it.
 leiden = ["igraph==1.0.0", "leidenalg==0.11.0"]
-ihc = ["scikit-image", "tifffile"]
+# imagecodecs: tifffile needs it to read LZW / Deflate / JPEG-compressed TIFFs (Phenix, Opera, ImageXpress, OME-TIFF)
+ihc = ["scikit-image", "tifffile", "imagecodecs"]
 web = ["fastapi", "uvicorn", "python-multipart"]
 # CellTypist reference annotation, used as evidence beside marker scores (code MIT; each model has its own source and
 # licence, recorded with the model). Models are downloaded once into a local folder; analyses run offline.
@@ -79,6 +80,7 @@ constraint-dependencies = [
     "httpx2==2.17.0",
     "idna==3.20",
     "igraph==1.0.0",
+    "imagecodecs==2026.11.11",
     "imageio==2.38.2",
     "iniconfig==2.3.1",
     "interface-meta==2.0.1",

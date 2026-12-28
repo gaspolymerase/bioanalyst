@@ -379,12 +379,16 @@ SCHEMA = (
 # bulk RNA-seq and proteomics (tools_bulkrna.py, tools_proteomics.py)
 SCHEMA = SCHEMA + (
     Setting("bulkrna.de_method", "bulkrna", "Differential expression method",
-            "Unset: nb_glm (negative-binomial GLM, the counts model) when a group has 4 or fewer samples, voom "
-            "(limma-voom) otherwise. Or always voom, trend (limma-trend on log-CPM) or nb_glm.", "choice", None, choices=("voom", "trend", "nb_glm"), tool="bulk_de", arg="method",
+            "Unset: edger_ql (edgeR quasi-likelihood F-test) when a group has 4 or fewer samples, voom "
+            "(limma-voom) otherwise. Or always voom, trend (limma-trend on log-CPM), edger_ql or nb_glm "
+            "(DESeq2-style negative-binomial GLM, Wald test).", "choice", None,
+            choices=("voom", "trend", "edger_ql", "nb_glm"), tool="bulk_de", arg="method",
             words=("de method", "differential expression method", "rna-seq method"),
             choice_words=_choice_words(("voom", "limma-voom", "voom|limma-voom|limma voom"),
                                        ("trend", "limma-trend", "limma-trend|limma trend|trend"),
-                                       ("nb_glm", "negative-binomial GLM", "deseq2|edger|nb glm|negative binomial"))),
+                                       ("edger_ql", "edgeR quasi-likelihood",
+                                        "edger|quasi-likelihood|quasi likelihood|glmqlf|ql f-test"),
+                                       ("nb_glm", "negative-binomial GLM", "deseq2|nb glm|negative binomial|wald"))),
     Setting("bulkrna.normalization", "bulkrna", "Library normalization", "TMM (edgeR) or median of ratios (DESeq2).",
             "choice", None, choices=("tmm", "median_ratio"), tool="bulk_normalize", arg="method",
             words=("normalization", "library normalization")),

@@ -5,7 +5,7 @@ The session lives in ws.assays["proteomics"]; every number is stored as an artif
 
 from .assays.proteomics import IMPUTE, NORMALIZE, TABLES, ProtError, ProtSession, find_protein_files
 from .tools import ToolError, tool
-from .tools_bulkrna import _support, write_df
+from .tools_bulkrna import COLUMNS_DOC, COLUMNS_SCHEMA, _support, write_df
 
 
 def _sess(ws) -> ProtSession:
@@ -81,7 +81,7 @@ def prot_filter(ws, group_field=None, min_valid=2, min_valid_mode="any_group", s
 
 @tool("log2-transform and normalize the kept protein groups. normalization 'auto' (default): none when the engine "
       "already normalized (MaxLFQ: MaxQuant LFQ intensity, DIA-NN, FragPipe MaxLFQ; Spectronaut), else median "
-      "centring; 'median' or 'none' to choose (median on MaxLFQ values is reported as normalizing twice). Values "
+      "centring; 'median', 'quantile' (limma normalizeQuantiles) or 'none' to choose (median on MaxLFQ values is reported as normalizing twice). Values "
       "already on a log scale are not transformed again. TMT: with a reference channel (pool/ref/bridge names, or "
       "reference_channel = a channel number or sample names) each channel becomes a log2 ratio to its plex's "
       "reference; several plexes without one are centred within plex. Stores prot/expr/log2.",
@@ -126,7 +126,8 @@ def prot_impute(ws, method, shift=1.8, width=0.3, k=5):
       "is the main factor; contrasts 'B - A' / 'B vs A' / a list / 'all_pairs' (default: each group against the "
       "reference, control-like or named by reference); covariates (e.g. batch) and block (pairs, e.g. donor) as fixed "
       "effects. Groups with fewer than 3 samples are not tested; a confounded design is refused. Without imputation a "
-      "protein needs >= min_obs observed values in each compared group. Stores prot/de/<b>_vs_<a>/n_sig|n_up|n_down|"
+      "protein needs >= min_obs observed values in each compared group; the table has n_obs_<group> per protein and "
+      "each top protein its n_obs [b, a]. Stores prot/de/<b>_vs_<a>/n_sig|n_up|n_down|"
       "n_tested (n_imputation_dependent), top proteins' log2fc, ci_low, ci_high, p, fdr, and the table.",
       {"group_field": {"type": "string"},
        "contrasts": {"description": "'B - A', 'B vs A', a list, or 'all_pairs'"},
@@ -136,9 +137,33 @@ def prot_impute(ws, method, shift=1.8, width=0.3, k=5):
 def prot_de(ws, group_field, contrasts=None, covariates=None, block=None, reference=None, fdr=0.05, min_obs=2,
             name=None):
     s = _sess(ws)
-    return _run(ws, s.de, group_field=group_field, contrasts=contrasts, covariates=covariates, block=block,
-                levels=[reference] if reference else None, conditions=ws.conditions or None,
-                excluded=list(ws.excluded), fdr=fdr, min_obs=min_obs, name=name)
+    res = _run(ws, s.de, group_field=group_field, contrasts=contrasts, covariates=covariates, block=block,
+               levels=[reference] if reference else None, conditions=ws.conditions or None,
+               excluded=list(ws.excluded), fdr=fdr, min_obs=min_obs, name=name)
+    return with_observations(s, res, min_obs)
+
+
+def with_observations(s, res, min_obs):
+    """Each top protein's observed values per group ([b, a]), and how many proteins were tested (and called) with
+    fewer than 3 observed values in a group: a fold change from 2 values is fragile."""
+    for c in res.get("contrasts", []) if isinstance(res, dict) else []:
+        run = s.de_runs.get(c.get("key")) if c.get("tested") else None
+        if not run:
+            continue
+        t = run["table"]
+        cb, ca = f"n_obs_{run['b']}", f"n_obs_{run['a']}"
+        if cb not in t.columns or ca not in t.columns:
+            continue
+        obs = t.set_index("label")[[cb, ca]]
+        obs = obs[~obs.index.duplicated()]
+        for p in c.get("top_proteins", []):
+            if p.get("protein") in obs.index:
+                p["n_obs"] = [int(obs.at[p["protein"], cb]), int(obs.at[p["protein"], ca])]
+        few = t["p"].notna() & (t[[cb, ca]].min(axis=1) < 3)
+        c["tested_with_under_3_values"] = int(few.sum())
+        c["called_with_under_3_values"] = int((few & (t["fdr"] < run.get("fdr", 0.05))).sum())
+        c["ids"] = {**c.get("ids", {}), "observations": f"table columns {cb}, {ca}"}
+    return res
 
 
 @tool("Gene-set analysis of a proteomics DE result by gene name against a GMT in the data folder: 'gsea' "
@@ -154,18 +179,23 @@ def prot_genesets(ws, gmt, de=None, method="gsea", direction=None, fdr=0.05, min
                 max_size=max_size, resolve=ws.data_path)
 
 
+# names a sheet often uses for the DE table's columns
+PROT_ALIASES = {"protein": "feature", "protein_id": "feature", "gene": "label", "gene_name": "label", "pvalue": "p",
+                "p_value": "p", "padj": "fdr", "adj_p": "fdr", "qvalue": "fdr", "logfc": "log2fc"}
+
+
 @tool("Write a proteomics table to a CSV: what='de' (one row per protein group: feature (its majority protein IDs), "
       "protein_ids (the table's Protein IDs: every protein of the group; the column to give when a sheet asks for the "
       "protein IDs), label (the gene name, else the first ID: for reading, not an identifier), log2fc, se, ci_low, ci_high, t, p, fdr, "
-      "observed values per group, single_peptide, imputation columns when imputed), 'proteins' (annotation and kept "
-      "flag), 'intensities' (log2, imputed when imputation was chosen), 'qc', 'missingness', 'gsea', 'ora'. columns "
-      "picks and renames: {output column: table column} or a list.",
+      "n_obs_<group> (observed values in each group), single_peptide, imputation columns when imputed), 'proteins' (annotation and kept "
+      "flag), 'intensities' (log2, imputed when imputation was chosen), 'qc', 'missingness', 'gsea', 'ora'. "
+      + COLUMNS_DOC,
       {"filename": {"type": "string"}, "what": {"type": "string", "enum": list(TABLES)}, "de": {"type": "string"},
-       "columns": {"type": "object", "additionalProperties": {"type": "string"}}}, ["filename", "what"])
+       "columns": COLUMNS_SCHEMA}, ["filename", "what"])
 def prot_write_table(ws, filename, what, de=None, columns=None):
     s = _sess(ws)
     try:
         df = s.table(what, de)
     except ProtError as e:
         raise ToolError(str(e)) from None
-    return write_df(ws, df, filename, what, columns)
+    return write_df(ws, df, filename, what, columns, aliases=PROT_ALIASES)

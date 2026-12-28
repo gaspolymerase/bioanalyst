@@ -119,6 +119,24 @@ WEAK_SEED_SNR = 10.0            # a real transient: peak of its high-passed mean
 SOMA_CUT = 0.3                  # a correlation ROI is cut at this fraction of its seed's score (half-maximum left
                                 # three in ten ROIs under 40% of a soma's area on Neurofinder 00.00)
 RESPONDER_MIN_TRIALS_WILCOXON = 6
+# one-photon / wide-field movies (miniscope, epifluorescence): cell bodies barely show in the mean image above a bright
+# out-of-focus background, and that background fluctuates broadly. A movie is treated as one-photon when all three
+# hold: (1) the mean image's cell-scale structure is under ONE_PHOTON_HF_REL of its broad level, (2) over
+# ONE_PHOTON_BG_VAR of a median pixel's high-passed variance is spatially smooth (Gaussian 2 cell diameters), and (3)
+# the ROIs' median mean-image contrast is under ONE_PHOTON_ROI_CONTRAST. (Measured 2026-12-28, thresholds set between
+# them, not fitted: DANDI 000718 UCLA Miniscope CA1 0.059 / 0.53 / 0.012; Neurofinder 00.00 two-photon (900 frames)
+# 0.37 / 0.018 / 0.17; the synthetic two-photon movies of the tests >= 0.10 / - / >= 0.30.) There the shape check on
+# the mean image (no_soma_in_mean_image) and the
+# neuropil-ring check flag real cells, so they are not used to call ROIs "not cells".
+ONE_PHOTON_HF_REL = 0.15
+ONE_PHOTON_BG_VAR = 0.05
+ONE_PHOTON_ROI_CONTRAST = 0.1
+MODALITIES = ("auto", "one_photon", "two_photon")
+ONE_PHOTON_WORDS = ("one-photon", "one photon", "1-photon", "1p ", "miniscope", "mini-scope", "inscopix", "nvista",
+                    "widefield", "wide-field", "wide field", "epifluorescence", "epi-fluorescence", "single-photon",
+                    "fiber photometry")
+TWO_PHOTON_WORDS = ("two-photon", "two photon", "2-photon", "2p ", "multiphoton", "multi-photon", "three-photon",
+                    "resonant scan", "scanimage", "galvo")
 ARTIFACT_MARGIN_S = 2.0         # no event peaks within this of an artifact frame (blank, residual motion, dimmed)
 DIM_FRAME_Z = 6.0               # a frame whose field mean is this many robust SD below the median is dimmed
 BG_SITES_MIN = 20               # background sites needed to calibrate the 'active' call (else: at least one event)
@@ -628,6 +646,8 @@ class Movie:
         self.stim = None
         self.sync = None
         self.qc = {}
+        self.modality = None               # 'one_photon' / 'two_photon' (detect_rois), with the reason
+        self.modality_info = {}
 
     @property
     def shape(self):
@@ -1329,8 +1349,13 @@ class CalciumSession:
         return float((hp.max() - np.median(hp)) / max(_mad_sd(hp), 1e-9))
 
     def detect_rois(self, method="auto", cell_diameter_um=None, cell_diameter_px=None, threshold="auto",
-                    label_file=None, grid_px=None, min_area_px=None, max_area_px=None, images=None):
+                    label_file=None, grid_px=None, min_area_px=None, max_area_px=None, images=None, modality="auto"):
         method = str(method or "auto").lower()
+        modality = str(modality or "auto").lower().replace("-", "_").replace(" ", "_")
+        modality = {"1p": "one_photon", "onephoton": "one_photon", "miniscope": "one_photon", "widefield": "one_photon",
+                    "wide_field": "one_photon", "2p": "two_photon", "twophoton": "two_photon"}.get(modality, modality)
+        if modality not in MODALITIES:
+            raise CalciumError("modality is 'auto', 'one_photon' (miniscope, wide-field) or 'two_photon'")
         if method == "auto":
             method, why = ("cellpose", None) if cellpose_ready() else ("correlation", cellpose_missing())
             if why:
@@ -1361,15 +1386,96 @@ class CalciumSession:
             m.diameter_px = d
             if m.corr_img is None or m.mean_img is None:
                 self._summary_images(m)
-            out.append(self._rois_one(m, method, d, threshold, label_file, grid_px, min_area_px, max_area_px))
+            out.append(self._rois_one(m, method, d, threshold, label_file, grid_px, min_area_px, max_area_px,
+                                      modality))
             self._motion_findings(m)
         self._record("detect_rois", method=method, cell_diameter_um=cell_diameter_um,
                      cell_diameter_px=cell_diameter_px, threshold=threshold,
                      label_file=Path(str(label_file)).name if label_file else None, grid_px=grid_px,
-                     min_area_px=min_area_px, max_area_px=max_area_px, images=images)
+                     min_area_px=min_area_px, max_area_px=max_area_px, images=images,
+                     **({"modality": modality} if modality != "auto" else {}))
         return {"movies": out}
 
-    def _rois_one(self, m, method, d, threshold, label_file, grid_px, min_area, max_area):
+    def _sheet_modality(self):
+        """'one_photon' / 'two_photon' when the folder's sheet (.md/.txt/.yaml) names only one kind, else None."""
+        found = set()
+        d = self.data_dir
+        for p in sorted(d.iterdir()) if d is not None and d.is_dir() else []:
+            if p.is_file() and p.suffix.lower() in (".md", ".txt", ".yaml", ".yml"):
+                try:
+                    t = " " + re.sub(r"\s+", " ", p.read_text(errors="replace").lower()) + " "
+                except OSError:
+                    continue
+                if any(w in t for w in ONE_PHOTON_WORDS):
+                    found.add("one_photon")
+                if any(w in t for w in TWO_PHOTON_WORDS):
+                    found.add("two_photon")
+        return found.pop() if len(found) == 1 else None
+
+    def _modality_stats(self, m, d):
+        """The image measures of ONE_PHOTON_*: the mean image's cell-scale structure relative to its broad level, and
+        the median fraction of a pixel's high-passed variance that is spatially smooth (at most 300 binned frames)."""
+        v = m.valid
+        if v is None or not v.any():
+            return {}
+        mi = np.where(v, m.mean_img.astype(float), float(np.median(m.mean_img[v])))
+        bg = ndi.gaussian_filter(mi, 2 * d)
+        hf = ndi.gaussian_filter(mi, max(0.6, d / 10)) - bg
+        hf_rel = float(np.std(hf[v]) / max(abs(float(np.mean(bg[v]))), 1e-9))
+        wk = m.work()
+        T = wk.shape[0]
+        b = max(1, T // 300)
+        Tb = T // b
+        if Tb < 10:
+            return {"mean_image_structure": round(hf_rel, 4)}
+        Y, X = wk.shape[1:]
+        mv = np.empty((Tb, Y, X), np.float32)
+        for a in range(0, Tb, 64):
+            n = min(64, Tb - a)
+            mv[a:a + n] = wk[a * b:(a + n) * b].reshape(n, b, Y, X).mean(1) if b > 1 else wk[a:a + n]
+        rate_b = (m.frame_rate_hz / b) if m.frame_rate_hz else None
+        w = int(max(3, min(Tb // 4, round(30 * rate_b) if rate_b else Tb // 4)))
+        mv -= ndi.uniform_filter1d(mv, size=w, axis=0, mode="nearest")
+        mv -= mv.mean(0)
+        tot = mv.var(0)
+        low = ndi.gaussian_filter(np.where(v[None], mv, 0), (0, 2 * d, 2 * d))
+        frac = float(np.median((low.var(0) / np.maximum(tot, 1e-12))[v]))
+        return {"mean_image_structure": round(hf_rel, 4), "smooth_background_var_frac": round(frac, 4)}
+
+    def _set_modality(self, m, d, want):
+        """m.modality from the argument, else the sheet, else the image measures (ONE_PHOTON_*); on one-photon movies the
+        mean-image soma flag is taken off the ROIs (cells do not stand out from the out-of-focus background there)."""
+        if want in ("one_photon", "two_photon"):
+            m.modality, m.modality_info = want, {"source": "stated (modality)"}
+        else:
+            sheet = self._sheet_modality()
+            st = self._modality_stats(m, d)
+            c = pd.to_numeric(m.rois["mean_image_contrast"], errors="coerce") if m.rois is not None else pd.Series()
+            st["roi_contrast_median"] = _r(float(np.nanmedian(c)), 4) if c.notna().any() else None
+            if sheet:
+                m.modality, m.modality_info = sheet, {"source": "the sheet", **st}
+            else:
+                one = (st.get("mean_image_structure", 1) < ONE_PHOTON_HF_REL
+                       and st.get("smooth_background_var_frac", 0) > ONE_PHOTON_BG_VAR
+                       and st["roi_contrast_median"] is not None and st["roi_contrast_median"] < ONE_PHOTON_ROI_CONTRAST)
+                m.modality, m.modality_info = ("one_photon" if one else "two_photon"), {"source": "the images", **st}
+        if m.modality == "one_photon" and m.rois is not None and len(m.rois):
+            m.rois["flags"] = [",".join(x for x in str(f).split(",") if x and x != "no_soma_in_mean_image")
+                               for f in m.rois["flags"]]
+            self._add(Finding("calcium.one_photon", "info",
+                              f"{m.name}: treated as a one-photon / wide-field recording ({m.modality_info['source']}"
+                              + (f"; mean-image structure {m.modality_info.get('mean_image_structure')}, smooth "
+                                 f"background {m.modality_info.get('smooth_background_var_frac')} of the variance"
+                                 if m.modality_info.get("source") == "the images" else "")
+                              + "): cell bodies barely stand out in the mean image and the out-of-focus background "
+                              "moves with the cells, so ROIs are not flagged for a missing soma or for neuropil "
+                              "correlation, and the ring subtraction removes only part of the background. Give "
+                              "modality='two_photon' to calcium_detect_rois if this is a two-photon movie.",
+                              [m.name], dict(m.modality_info)))
+        else:
+            self._drop("calcium.one_photon", [m.name])
+
+    def _rois_one(self, m, method, d, threshold, label_file, grid_px, min_area, max_area, modality="auto"):
         from skimage.feature import peak_local_max
         from skimage.segmentation import watershed
         Y, X = m.valid.shape
@@ -1502,6 +1608,7 @@ class CalciumSession:
         m.removed = {}
         m.tr = m.ev = m.stim = m.sync = None
         self._roi_table(m, method)
+        self._set_modality(m, d, modality)
         n = len(m.rois)
         P = self._P(m)
         self._num(f"{P}/rois_detected", n, "", f"ROIs found in {m.name} ({method})", "calcium_detect_rois")
@@ -1519,18 +1626,26 @@ class CalciumSession:
             self._drop("calcium.no_rois", [m.name])
         if len(flagged) and method in ("correlation", "mean", "labels", "cellpose"):
             ex = flagged.head(8)
+            one = m.modality == "one_photon"
+            # the flags are a heuristic: removing the ROIs is suggested (two-photon), never forced; on one-photon movies
+            # (where shape on a blurred background misleads) it is only a prompt to review them
+            ev = {"rois": dict(zip(flagged.roi, flagged["flags"])), "modality": m.modality}
+            if not one:
+                ev.update(rerun_args={"remove_rois": "flagged"}, rerun_tool="calcium_traces", rerun_removes_data=True)
             self._add(Finding("calcium.rois_not_cells", "warn",
                               f"{m.name}: {len(flagged)} of {n} ROI(s) do not look like cell bodies (" + "; ".join(
-                                  f"{r.roi}: {r.flags}" for r in ex.itertuples()) + "). They may be dendrites, "
-                              "vessels, merged cells or neuropil. Remove them (calcium_traces remove_rois='flagged' "
-                              "or the review) or say why they are kept.", [m.name],
-                              {"rois": dict(zip(flagged.roi, flagged["flags"])), "rerun_args": {"remove_rois": "flagged"},
-                               "rerun_tool": "calcium_traces"}))
+                                  f"{r.roi}: {r.flags}" for r in ex.itertuples()) + "). " + (
+                                  "On a one-photon recording shape flags are unreliable: review them and remove only "
+                                  "ROIs that are clearly not cells (calcium_traces remove_rois=[...]), or say why "
+                                  "they are kept." if one else
+                                  "They may be dendrites, vessels, merged cells or neuropil. Check them; remove those "
+                                  "that are not cells (calcium_traces remove_rois='flagged' or the review) or say why "
+                                  "they are kept."), [m.name], ev))
         else:
             self._drop("calcium.rois_not_cells", [m.name])
         if self.figures:
             self._roi_figure(m)
-        return {"movie": m.name, "method": method, "cell_diameter_px": _r(d, 1), "rois": n,
+        return {"movie": m.name, "method": method, "modality": m.modality, "cell_diameter_px": _r(d, 1), "rois": n,
                 "flagged_not_cells": {r.roi: r.flags for r in flagged.head(20).itertuples()},
                 "threshold": thr_used, "ids": {"table": f"{P}/rois", "count": f"{P}/rois_detected"}}
 
@@ -1863,7 +1978,19 @@ class CalciumSession:
         else:
             self._drop("calcium.baseline_not_positive", [m.name])
         hi = used & (npc > NP_CORR_WARN) & (npr < NP_FLUCT_RATIO)
-        if used.sum() and hi.sum() >= 1 and mode == "neuropil":
+        if used.sum() and hi.sum() >= 1 and mode == "neuropil" and m.modality == "one_photon":
+            ids = list(rois.roi[hi])
+            # one-photon: the out-of-focus background around every cell moves with it, so a high correlation with the
+            # ring is expected of real cells; a note, not a call that they are not cells
+            self._add(Finding("calcium.neuropil_contamination", "info",
+                              f"{m.name}: {len(ids)} of {int(used.sum())} ROI(s) have traces correlated > "
+                              f"{NP_CORR_WARN} with their surrounding ring ({ids[:10]}). On a one-photon recording "
+                              "the out-of-focus background moves with the cells, so this is expected and does not "
+                              f"mean they are not cells; the ring subtraction (r = {r:g}) removes only part of that "
+                              "background, so dF/F amplitudes are approximate.", [m.name],
+                              {"rois": ids, "np_corr": dict(zip(ids, np.round(npc[hi], 3).tolist())),
+                               "fraction": round(float(hi.sum() / used.sum()), 3), "modality": "one_photon"}))
+        elif used.sum() and hi.sum() >= 1 and mode == "neuropil":
             ids = list(rois.roi[hi])
             self._add(Finding("calcium.neuropil_contamination", "warn",
                               f"{m.name}: {len(ids)} of {int(used.sum())} ROI(s) have traces correlated > "

@@ -6,8 +6,6 @@ cites. Tools return compact JSON a text-only model can judge: thresholds,
 quantiles, split quality and findings, never pixels.
 """
 
-import pandas as pd
-
 from .assays.ihc import IhcSession, _maybe_json, find_images
 from .tools import ToolError, tool
 
@@ -42,6 +40,23 @@ def _run(ws, fn, *a, **kw):
         else:
             res["findings"] = found
     return res
+
+
+def _select(df, columns, what, keep=("excluded",)):
+    """The writer's columns via tablecols.select_columns (rename, case-insensitive, |first, |round:N, const:X);
+    the columns that say why a row is empty (`keep`) stay when they hold anything."""
+    from .tablecols import ColumnError, select_columns
+    spec = [columns] if isinstance(columns, dict) else list(columns) if isinstance(columns, (list, tuple)) \
+        else [columns]
+    df = df.reset_index(drop=True)
+    try:
+        out = select_columns(df, list(df.columns), spec, what=f"the {what} table")
+    except ColumnError as e:
+        raise ToolError(str(e)) from None
+    for k in keep:
+        if k in df.columns and k not in out.columns and (df[k].astype(str) != "").any():
+            out[k] = df[k].to_numpy()
+    return out
 
 
 def _trim(res, keep):
@@ -132,17 +147,21 @@ def ihc_qc(ws, images=None, tissue_od=None):
       "while 'od' (all stains) also segments DAB-stained neuropil and background as nuclei and inflates counts; "
       "the harness cross-checks 'od' against hematoxylin and flags a large excess. Use 'od' only when "
       "hematoxylin clearly misses nuclei. Fluorescence: the default channel is the nuclear stain (DAPI/Hoechst), "
-      "searched over the whole field.",
+      "searched over the whole field. exclude_border=true drops nuclei touching the image edge (CellProfiler's "
+      "default for per-cell measurements: cut nuclei have wrong sizes and intensities; counts and densities then "
+      "cover whole nuclei only). Default false.",
       {"method": {"type": "string", "enum": ["skimage", "cellpose", "stardist"]},
        "channel": {"type": "string"},
        "nucleus_diameter_um": {"type": "number"}, "nucleus_diameter_px": {"type": "number"},
        "threshold": {"type": "string", "description": "'auto' or a number in the channel's units"},
+       "exclude_border": {"type": "boolean", "description": "drop nuclei touching the image edge (default false)"},
        "images": IMAGES_DOC})
 def ihc_segment(ws, method="skimage", channel=None, nucleus_diameter_um=None, nucleus_diameter_px=None,
-                threshold="auto", images=None):
+                threshold="auto", images=None, exclude_border=False):
     s = _sess(ws)
     return _trim(_run(ws, s.segment, method=method, channel=channel, nucleus_diameter_um=nucleus_diameter_um,
-                      nucleus_diameter_px=nucleus_diameter_px, threshold=threshold, images=images),
+                      nucleus_diameter_px=nucleus_diameter_px, threshold=threshold, images=images,
+                      exclude_border=exclude_border),
                  ["image", "count", "median_diameter_um", "density_per_mm2"])
 
 
@@ -289,12 +308,13 @@ def ihc_summarize(ws, group_by="sample"):
       "'groups' (after ihc_summarize with group_by), 'objects' (one row per object: the latest ihc_measure_objects "
       "table, else nuclei with their positive calls; pick another with objects=) or 'cells' (fluorescence: "
       "one row per cell with intensities and marker calls). Excluded images keep their row with empty values "
-      "and the reason. columns picks and renames columns when the sheet names them: {output column: table "
-      "column}, e.g. {\"double_pos_pct\": \"gfp_pos_rfp_pos_pct_of_cells\", \"pearson_r\": \"coloc_gfp_rfp_pearson\"}.",
+      "and the reason. columns picks, renames and reshapes (case-insensitive): a list of table columns, "
+      "{output column: table column} (e.g. {\"double_pos_pct\": \"gfp_pos_rfp_pos_pct_of_cells\"}), "
+      "\"col|first\" / |last / |count, \"col|round:N\", {\"col\": \"const:X\"}.",
       {"filename": {"type": "string"},
        "what": {"type": "string", "enum": ["images", "samples", "groups", "objects", "cells"]},
-       "columns": {"type": "object", "additionalProperties": {"type": "string"},
-                   "description": "{output column: table column}; a list of table columns keeps those as they are"},
+       "columns": {"description": "list of table columns or {output: column} entries (or one {output: column} "
+                                  "object); \"col|round:N\", {\"col\": \"const:X\"}"},
        "objects": {"type": "string",
                    "description": "for what='objects': 'nuclei', 'cells', a population from ihc_count_objects, or a "
                                   "positive-cell population (default: the latest measured objects)"}},
@@ -330,16 +350,7 @@ def ihc_write_table(ws, filename, what="images", columns=None, objects=None):
         raise ToolError("what is 'images', 'samples', 'groups', 'objects' or 'cells'")
     columns = _maybe_json(columns)
     if columns:
-        cmap = {str(c): str(c) for c in columns} if isinstance(columns, list) else \
-            {str(k): str(v) for k, v in columns.items()}
-        unknown = sorted({v for v in cmap.values() if v not in df.columns})
-        if unknown:
-            raise ToolError(f"no column(s) {unknown} in the {what} table; its columns are {list(df.columns)}")
-        out = pd.DataFrame({k: df[v].to_numpy() for k, v in cmap.items()})
-        for keep in ("excluded", "note"):     # why a row is empty stays visible
-            if keep in df.columns and keep not in cmap and (df[keep].astype(str) != "").any():
-                out[keep] = df[keep].to_numpy()
-        df = out
+        df = _select(df, columns, what, keep=("excluded", "note"))
     p = ws.out_path(filename)
     df.to_csv(p, index=False)
     ws.outputs.append(p.name)
@@ -368,10 +379,14 @@ def ihc_flatfield(ws, apply="on", dark=None, sigma_frac=None, method="polynomial
 
 
 @tool("Fluorescence/IF translocation readout (e.g. FOXO/FKHR-GFP, NF-kB p65, NFAT): per cell the nuclear / "
-      "cytoplasmic ratio of one channel = mean intensity in the nucleus (shrunk by 1 px) over the mean in a "
-      "cytoplasmic ring around it (1 px gap, width half a nucleus diameter unless given, not overlapping "
-      "neighbours), on flat-field corrected images without background subtraction (the standard, CellProfiler "
-      "style; 'percentile' subtracts the background first). Run ihc_segment on the nuclear channel first. Per image: "
+      "cytoplasmic ratio of one channel = mean intensity in the nucleus (shrunk by 1 px) over the mean in the "
+      "cytoplasm, on flat-field corrected images without background subtraction (the standard, CellProfiler "
+      "style; 'percentile' subtracts the background first). cytoplasm 'ring' (default): a ring around the nucleus "
+      "(1 px gap, width half a nucleus diameter unless given, not overlapping neighbours); 'cell': the whole cell "
+      "propagated from each nucleus over the thresholded cell signal (cell_channel, e.g. a membrane/actin or "
+      "cytoplasmic stain; default the mean of the non-nuclear channels) minus the nucleus, like CellProfiler's "
+      "Cytoplasm = Cells - Nuclei; use it when the sheet asks for the cell's cytoplasm and a cell-outline stain "
+      "exists. Run ihc_segment on the nuclear channel first. Per image: "
       "median and mean of the per-cell ratios, median nuclear fraction, % of cells nuclear-enriched (ratio > 1). "
       "This, not '% nuclear-positive', measures translocation (nuclear intensity alone also follows expression "
       "level). Stored as ihc/<image>/translocation/<channel>/ratio_median|ratio_mean|nuclear_fraction_median|"
@@ -382,12 +397,15 @@ def ihc_flatfield(ws, apply="on", dark=None, sigma_frac=None, method="polynomial
        "gap_px": {"type": "integer", "description": "gap between nucleus and ring (default 1)"},
        "nucleus_shrink_px": {"type": "integer", "description": "default 1"},
        "background": {"type": "string", "enum": ["none", "percentile"]},
+       "cytoplasm": {"type": "string", "enum": ["ring", "cell"]},
+       "cell_channel": {"type": "string", "description": "for cytoplasm='cell': the channel outlining cells"},
        "images": IMAGES_DOC}, ["channel"])
 def ihc_translocation(ws, channel, ring_px=None, ring_um=None, gap_px=1, nucleus_shrink_px=1, background="none",
-                      images=None):
+                      images=None, cytoplasm="ring", cell_channel=None):
     s = _sess(ws)
     return _trim(_run(ws, s.translocation, channel=channel, ring_px=ring_px, ring_um=ring_um, gap_px=gap_px,
-                      nucleus_shrink_px=nucleus_shrink_px, background=background, images=images),
+                      nucleus_shrink_px=nucleus_shrink_px, background=background, images=images,
+                      cytoplasm=cytoplasm, cell_channel=cell_channel),
                  ["image", "cells_measured", "ratio_median"])
 
 

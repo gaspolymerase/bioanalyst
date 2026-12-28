@@ -238,7 +238,11 @@ def readiness(ws):
     def item(f):
         d = {"key": log.key(f), "severity": f.severity, "message": f.message}
         r = reruns.get(d["key"])
-        if r and not r["done"]:          # a concrete fix: do it rather than acknowledge (tools._track_reruns)
+        if r and not r["done"] and r.get("optional"):     # removes data on a heuristic: suggested, never forced
+            d["action"] = (f"suggested after checking the flagged items: {r['tool']}("
+                           f"{', '.join(f'{k}={v!r}' for k, v in r['suggested'].items())}); or acknowledge with the "
+                           "reason they are kept")
+        elif r and not r["done"]:          # a concrete fix: do it rather than acknowledge (tools._track_reruns)
             d["action"] = (f"re-run {r['tool']} with {r['rerun_args']} instead of acknowledging: "
                            f"{r['tool']}({', '.join(f'{k}={v!r}' for k, v in r['suggested'].items())})")
         return d

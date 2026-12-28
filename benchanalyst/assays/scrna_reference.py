@@ -45,7 +45,19 @@ TISSUE_WORDS = {
     "heart": ("heart", "cardiac", "ventricle", "atrium", "atrial", "myocard"),
     "muscle": ("skeletal muscle", "intercostal", "quadriceps", "gastrocnemius", "vastus", "diaphragm", "deltoid",
                "biceps", "psoas", "tibialis", "muscle tissue", "muscle of"),
+    # blood and lymphoid organs: no types of their own; they drop the solid-tissue types (HEME_ONLY below). Round 1 of
+    # the recent-papers evaluation (RA PBMC, CELLxGENE tissue 'blood'): with no tag, 1,234 B and T cells were suggested
+    # 'skeletal muscle fiber' / 'slow muscle cell'
+    "blood": ("blood", "pbmc", "mononuclear cell", "buffy coat", "leukapheresis", "apheresis"),
+    "lymphoid": ("bone marrow", "spleen", "splen", "lymph node"),
 }
+# phrases that contain a tag's word but are not that tissue (removed from the text before matching that tag)
+TISSUE_NOT_WORDS = {"blood": ("blood vessel", "blood-brain", "blood brain")}
+# blood (PBMC, whole blood): only hematopoietic types; lymphoid organs keep their stroma and vessels but no muscle,
+# neural, glial or epithelial types. Applied only when no solid tissue is named next to them (a mixed-tissue dataset
+# keeps everything).
+HEME_GROUPS = ("lymphoid", "myeloid", "erythroid", "progenitor")
+LYMPHOID_ORGAN_DROP = ("muscle", "neural", "glial", "epithelial", "neural crest", "nephrogenic")
 
 CYCLING = ["MKI67", "TOP2A", "CENPF", "NUSAP1", "UBE2C", "BIRC5", "TPX2", "CDK1"]
 
@@ -275,7 +287,25 @@ IMMUNE_GROUPS = ("lymphoid", "myeloid", "progenitor")
 def tissue_tags(text):
     """Tags (TISSUE_WORDS keys) whose words occur in a tissue description."""
     low = str(text or "").lower()
-    return {tag for tag, words in TISSUE_WORDS.items() if any(w in low for w in words)}
+    out = set()
+    for tag, words in TISSUE_WORDS.items():
+        t = low
+        for nw in TISSUE_NOT_WORDS.get(tag, ()):
+            t = t.replace(nw, " ")
+        if any(w in t for w in words):
+            out.add(tag)
+    return out
+
+
+def heme_restriction(tags):
+    """The lineage groups dropped for these tags: everything non-hematopoietic for blood, solid-organ parenchyma for
+    lymphoid organs; nothing when a solid tissue is tagged too."""
+    tags = set(tags or ()) - {"developing", "no_new_types"}
+    if not tags or not tags <= {"blood", "lymphoid"}:
+        return None
+    if "blood" in tags and "lymphoid" not in tags:
+        return lambda group: group not in HEME_GROUPS
+    return lambda group: group in LYMPHOID_ORGAN_DROP
 
 
 def family_parents(ref):
@@ -413,8 +443,11 @@ def reference_for(tags=None):
     """The reference entries usable for data from tissues with these tags: the cross-tissue types, plus the
     tissue-specific types of those tissues (none when the tissue is unknown)."""
     tags = set(tags or ())
+    drop = heme_restriction(tags)
     out = {}
     for name, e in REFERENCE.items():
+        if drop is not None and drop(e.get("group")):
+            continue
         t = set(e.get("tissues", ()))
         if t and not (t & tags):
             continue

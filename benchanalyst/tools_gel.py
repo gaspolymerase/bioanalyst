@@ -11,8 +11,11 @@ same changes ({"kind": "gel_calls" | "gel_exclude", ...}) make a new version of 
 (revise.regate, through the hook registered at the bottom of this file).
 """
 
+import json
+
 from .assays import gel as gm
 from .assays.gel import GelError, GelSession, find_images
+from .tablecols import ColumnError, select_columns
 from .tools import INTERACTIVE_TOOLS, ToolError, tool
 
 LANES_DOC = {"type": "array", "items": {"type": "integer"}, "description": "lane numbers (default: every sample lane)"}
@@ -86,7 +89,9 @@ def gel_detect_lanes(ws, gel, n_lanes=None, lane_labels=None, lane_boundaries=No
       "default, 'southern', 'piecewise_loglinear'; a global log-linear fit is the check). Give every ladder lane: with "
       "two (one at each side) sizes are corrected lane by lane for a smile or tilt. Reports bands matched, bands not "
       "seen, leave-one-out residuals (%) and R^2. top_band_bp = the size of the top ladder band visible, when bands ran "
-      "off or the match is ambiguous.",
+      "off or the match is ambiguous. Ladder not recorded: leave ladder and sizes_bp out and every ladder in the table "
+      "is tried; the best fit is used and named (gel.ladder_assumed; gel.ladder_ambiguous when another fits about as "
+      "well with different sizes).",
       {"gel": {"type": "string"}, "lanes": {"type": "array", "items": {"type": "integer"}},
        "ladder": {"type": "string"}, "sizes_bp": {"type": "array", "items": {"type": "number"}},
        "top_band_bp": {"type": "number"},
@@ -148,13 +153,36 @@ def gel_digest(ws, gel, expected, tolerance_pct=10.0, uncut_bp=None, lanes=None)
     return _run(ws, _sess(ws).digest, gel, expected, tolerance_pct=tolerance_pct, uncut_bp=uncut_bp, lanes=lanes)
 
 
+COLUMNS_SCHEMA = {"anyOf": [{"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}},
+                             {"type": "object", "additionalProperties": {"type": "string"}}],
+                  "description": 'output columns in order: table columns, or {"output name": "column"}; '
+                                 '"col|first", "col|round:N", {"col": "const:X"}'}
+
+
+def column_spec(columns):
+    """The columns argument as tablecols takes it: a list of names / {out: field} dicts (a dict alone, a JSON string or
+    a comma-separated string are accepted too)."""
+    if isinstance(columns, str):
+        t = columns.strip()
+        if t[:1] in "{[":
+            try:
+                columns = json.loads(t)
+            except ValueError:
+                raise ToolError(f"columns is not valid JSON: {t[:80]}") from None
+        else:
+            columns = [c.strip() for c in t.split(",") if c.strip()]
+    if isinstance(columns, dict):
+        return [columns]
+    return list(columns or [])
+
+
 @tool("Write a gel results table to a CSV: what='genotypes' (gel, lane, sample, role, genotype, auto_call, status, "
       "bands, unexpected, het_molar_ratio), 'bands' (every band: size_bp, size_unc_bp, size text, intensity, fraction, "
-      "flags), 'digest' or 'ladder'. columns = {output name: table column} writes exactly those columns, in that "
-      "order (e.g. {\"lane\": \"lane\", \"sample\": \"sample\", \"genotype\": \"genotype\"}). Excluded samples keep "
-      "their row with no genotype.",
+      "flags), 'digest' or 'ladder'. columns: the output columns in order, each a table column (case-insensitive), "
+      '{"output name": "column"} to rename (e.g. {"lane": "lane", "genotype": "genotype"}), or a reshape: "col|first" / '
+      '|last / |count, "col|round:N", {"col": "const:X"}. Excluded samples keep their row with no genotype.',
       {"filename": {"type": "string"}, "what": {"type": "string", "enum": ["genotypes", "bands", "digest", "ladder"]},
-       "columns": {"type": "object", "additionalProperties": {"type": "string"}}}, ["filename"])
+       "columns": COLUMNS_SCHEMA}, ["filename"])
 def gel_write_table(ws, filename, what="genotypes", columns=None):
     s = _sess(ws)
     try:
@@ -164,13 +192,10 @@ def gel_write_table(ws, filename, what="genotypes", columns=None):
         raise ToolError("what is 'genotypes', 'bands', 'digest' or 'ladder'") from None
     except GelError as e:
         raise ToolError(str(e)) from None
-    if isinstance(columns, (list, tuple)):
-        columns = {c: c for c in columns}
-    if columns:
-        bad = [v for v in columns.values() if v not in df.columns]
-        if bad:
-            raise ToolError(f"no column(s) {bad}; columns are {list(df.columns)}")
-        df = df[list(columns.values())].set_axis(list(columns), axis=1)    # exactly the columns the sheet names
+    try:
+        df = select_columns(df, list(df.columns), column_spec(columns), what=f"the {what} table")
+    except ColumnError as e:
+        raise ToolError(str(e)) from None
     p = ws.out_path(filename)
     df.to_csv(p, index=False)
     ws.outputs.append(p.name)

@@ -54,7 +54,8 @@ Rules:
 - Before each threshold, look at the channel with flow_channel_summary inside the parent
   population. Put thresholds in valleys between peaks. If a channel has no valley (one
   broad peak with a tail, typical for a viability dye), pick a point where the density
-  has fallen off on the right of the main peak and say so in the report.
+  has fallen off on the right of the main peak and say so in the report. When the sheet names a control tube
+  (FMO, unstained), take the cut-off from it with a flow_gate rule {"threshold": "control", "control": <tube>, "k": 3}.
 - Compensation: if flow_load shows a spillover matrix for the files (or the sheet gives one), call
   flow_compensate (matrix "file") right after loading and declaring the panel, before flow_set_transform and any
   gate. Do not compensate data the sheet says are already compensated. Acknowledge flow.spillover_differs and
@@ -63,7 +64,7 @@ Rules:
   FSC-A vs FSC-H, diagonal marker populations). Look at flow_scatter_summary first and draw the polygon around the
   peak it reports (between the peaks, not through one), on the channels' current scale. Use one population name
   across samples; per-sample shapes only when the populations move between files ({sample: polygon}, "*" for
-  the rest).
+  the rest). For a scatter or singlet gate without a drawn shape, flow_gate_2d density=0.97 keeps the densest events.
 - Gate in the order a flow analyst would: remove dead cells/debris first, then lineage
   markers, then subsets, within the live parent.
 - Data problems are part of the answer. Read every finding the tools return. If a file is
@@ -95,7 +96,9 @@ Rules:
   there, call review_qpcr after relative expression and before writing outputs.
 - Plate-reader assays: plate_load each plate with its own name (reads={...} for dual-luciferase), then
   plate_dose_response / plate_protein_quant / plate_reporter; kinetic reads (a time series per well: enzyme rates,
-  growth curves) with plate_load_kinetic then plate_kinetic. Cite plate/... IDs. Both IC50s are always stored:
+  growth curves) with plate_load_kinetic then plate_kinetic. A workbook with doses in rows and replicate readings in
+  columns: plate_load_dose_table, then plate_dose_response per plate; plate_write_table columns can map title_1 /
+  title_2_value / series. Cite plate/... IDs. Both IC50s are always stored:
   ic50_rel (curve midpoint) and ic50_abs (dose giving 50% viability); ic50 is the one ic50_type chose (relative by
   default). Use ic50_type="absolute" when the sheet asks for "absolute IC50", "GI50-style 50% viability", or compares
   with GDSC; say in the report which one is reported (plate/<p>/<c>/ic50_type). An IC50 stored as text ("> 10 uM",
@@ -116,7 +119,8 @@ Rules:
   columns={...} to write exactly the columns the sheet names.
 - Western blots: wb_load, then wb_detect_lanes with the lane count from the sheet on the loading-control image
   (lanes_from= for other images of the same membrane), wb_detect_bands, wb_quantify, wb_normalize to the loading
-  control and the control lane. Saturated bands are not quantified; blots, not lanes, are replicates.
+  control and the control lane. Saturated bands are not quantified; blots, not lanes, are replicates. A sideways,
+  tilted or multi-strip scan: wb_load transform={blot: {rotate, deskew: 'auto', crop: [x0, y0, x1, y1]}} first.
 - Western blots, total protein: when the sheet or the files include a total-protein image (REVERT, stain-free, Ponceau S,
   Coomassie; often a separate scan of the same membrane), normalize to total protein: quantify the target, then
   `wb_total_protein(blot=<stain image>, target_blot=<target image>)` (it registers the lanes; check
@@ -158,7 +162,12 @@ Rules:
   first or in the same call (finish(report=..., acknowledge=[{key, handling}, ...]); verify lists them). Once the
   outputs are written and pass the check, stop refining. read_file also reads the outputs you wrote.
 - A finding that comes with a suggested re-run (harness_action in a tool result, action in verify) is fixed by making
-  that call, not by acknowledging it; then report the re-run's values.
+  that call, not by acknowledging it; then report the re-run's values. Exception: a re-run that removes data (cells,
+  ROIs, samples) on a heuristic flag is only suggested: check the flagged items, and if they are real keep them and
+  acknowledge the finding with the reason.
+- When the sheet names exact output columns, write them with the assay writer's columns argument (rename
+  {"sheet name": "field"}, reshape "field|first", |round:N, const:X), not a custom step. Groups the sheet says to
+  analyse separately (strains, genomes, batches, plates) are analysed separately, one analysis per group.
 
 The report should cover: what was done (gating strategy or curve fit, with thresholds),
 the requested results per sample, data-quality concerns, and what the numbers can and
@@ -409,9 +418,10 @@ The data folder holds calcium-imaging movies:
 - Use the calcium_ tools: calcium_load (frame_rate_hz from the sheet when the files lack it; sample_map {movie:
   animal/slice/culture} when several movies come from one sample; ratio_channels for Fura-2 340/380),
   calcium_motion_correct, calcium_detect_rois (cell_diameter_um from the sheet; method 'mean' for dye-loaded or silent
-  cells, 'grid'/'whole_field' for synchronous cultures, 'labels' with label_file when the sheet gives ROIs),
-  calcium_traces (neuropil_r 0.7 unless the sheet says otherwise; remove_rois='flagged' when calcium.rois_not_cells
-  lists ROIs that are not cells), calcium_events, calcium_stimulus when the sheet gives stimulus times,
+  cells, 'grid'/'whole_field' for synchronous cultures, 'labels' with label_file when the sheet gives ROIs;
+  modality='one_photon' for miniscope / wide-field movies), calcium_traces (neuropil_r 0.7 unless the sheet says
+  otherwise; remove_rois only for flagged ROIs you checked are not cells: the flags are heuristics),
+  calcium_events, calcium_stimulus when the sheet gives stimulus times,
   calcium_synchrony for network activity, calcium_summarize and calcium_write_table; cite calcium/... IDs.
 - Without a frame rate no rates or kinetics exist: report counts and amplitudes and say so. Samples (animals, slices,
   cultures) are the replicates: record_conditions per sample and compare_groups on calcium/sample/{sample}/<metric>,

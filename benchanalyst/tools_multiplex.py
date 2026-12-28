@@ -141,6 +141,7 @@ def multiplex_analyze(ws, plate=None, model="auto", models=None, exclude_analyte
 
 LONG_FIELDS = ["plate", "sample", "kind", "analyte", "conc", "status", "conc_text", "units", "dilution", "net_mfi",
                "cv_pct", "beads_min", "low_beads", "wells", "vendor_conc"]
+# fields every row also offers (not written by default): well = the first of the replicate wells
 ANALYTE_FIELDS = ["plate", "analyte", "status", "reason", "model", "rule", "r2_log_mfi", "lloq", "uloq", "units",
                   "blank_mfi", "n_samples", "n_in_range", "n_below_lloq", "n_above_uloq", "median_beads",
                   "low_bead_wells", "standards_out_of_spec", "hook"]
@@ -148,18 +149,24 @@ STANDARD_FIELDS = ["plate", "analyte", "label", "conc", "n", "mean_net_mfi", "cv
                    "recovery_pct", "in_range", "hook", "wells"]
 ALIASES = {"concentration": "conc", "value": "conc", "mfi": "net_mfi", "beads": "beads_min", "cv": "cv_pct",
            "recovery": "recovery_pct", "name": "sample", "sample_id": "sample", "cytokine": "analyte"}
+STANDARD_ALIASES = {**ALIASES, "standard": "label", "level": "label", "sample": "label", "conc_nominal": "conc",
+                    "nominal": "conc", "nominal_conc": "conc", "expected": "conc", "expected_conc": "conc",
+                    "back_calculated": "back_calc", "value": "back_calc", "concentration": "conc"}
 
 
 @tool("Write multiplex results to a CSV. what='long' (one row per sample and analyte: conc, status, conc_text such as "
       "'<3.2', units, dilution, net_mfi, cv_pct, beads_min, low_beads), 'wide' (one row per sample, a column per "
       "analyte: the concentration, or its <LLOQ/>ULOQ text), 'analytes' (one row per analyte: model, rule, R^2, LLOQ, "
-      "ULOQ, counts per status) or 'standards' (each standard's back-calculated recovery). columns: output columns in "
-      "order, each a field or {output name: field}, e.g. [\"sample\", \"analyte\", {\"concentration\": \"conc\"}, "
-      "\"status\"]. Excluded samples keep their row with status 'excluded'. Controls are left out of 'long' and 'wide' "
-      "unless controls=true.",
+      "ULOQ, counts per status) or 'standards' (each standard: label, nominal conc, back_calc, recovery_pct). 'long' "
+      "and 'standards' rows have wells ('A3;A4') and well (the first of them). columns: output columns in order, each "
+      "a field (case-insensitive) or {output name: field}, with reshaping 'field|first', |last, |count, |round:N or "
+      "{\"col\": \"const:X\"}, e.g. [\"sample\", \"analyte\", {\"concentration\": \"conc|round:2\"}, \"status\"]. "
+      "Excluded samples keep their row with status 'excluded'. Controls are left out of 'long' and 'wide' unless "
+      "controls=true.",
       {"filename": {"type": "string"}, "what": {"type": "string", "enum": ["long", "wide", "analytes", "standards"]},
        "plate": {"type": "string"},
-       "columns": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}},
+       "columns": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]},
+                   "description": "fields, {output: field} objects, 'field|first', |round:N, const:X"},
        "controls": {"type": "boolean"}}, ["filename"])
 def multiplex_write_table(ws, filename, what="long", plate=None, columns=None, controls=False):
     s = _sess(ws)
@@ -170,6 +177,7 @@ def multiplex_write_table(ws, filename, what="long", plate=None, columns=None, c
         rows = [dict(r) for pn in plates for o in s.results[pn].values() for r in o["samples"]
                 if controls or r["kind"] == "sample"]
         for r in rows:
+            r["well"] = str(r.get("wells") or "").split(";")[0] or None
             if r["sample"] in ws.excluded:
                 r.update(conc=None, conc_text="", status="excluded", note="excluded: " + ws.excluded[r["sample"]])
         if what == "long":
@@ -198,8 +206,9 @@ def multiplex_write_table(ws, filename, what="long", plate=None, columns=None, c
                                  "mean_net_mfi": r["mean_net"], "cv_pct": r["cv_pct"],
                                  "conc_cv_pct": r.get("conc_cv_pct"), "back_calc": r.get("back_calc"),
                                  "recovery_pct": r.get("recovery_pct"), "in_range": r.get("in_range", False),
-                                 "hook": r["hook"], "wells": ";".join(r["wells"])})
-        df = _columns(pd.DataFrame(rows), STANDARD_FIELDS, columns)
+                                 "hook": r["hook"], "wells": ";".join(r["wells"]),
+                                 "well": r["wells"][0] if r["wells"] else None})
+        df = _columns(pd.DataFrame(rows), STANDARD_FIELDS, columns, STANDARD_ALIASES)
     else:
         raise ToolError("what is 'long', 'wide', 'analytes' or 'standards'")
     p = ws.out_path(filename)
@@ -209,20 +218,12 @@ def multiplex_write_table(ws, filename, what="long", plate=None, columns=None, c
     return {"wrote": p.name, "rows": len(df), "columns": list(df.columns), "rows_preview": head.to_dict("records")}
 
 
-def _columns(df, fields, columns):
-    if not columns:
-        return df[[f for f in fields if f in df.columns]]
-    spec = []
-    for c in columns:
-        if isinstance(c, dict):
-            spec += [(str(k), str(v)) for k, v in c.items()]
-        else:
-            spec.append((str(c), str(c)))
-    spec = [(o, f if f in df.columns else ALIASES.get(f.lower(), f)) for o, f in spec]
-    bad = [f for _, f in spec if f not in df.columns]
-    if bad:
-        raise ToolError(f"unknown fields {bad}; fields: {list(df.columns)}")
-    return pd.DataFrame({o: df[f] for o, f in spec})
+def _columns(df, fields, columns, aliases=ALIASES):
+    from .tablecols import ColumnError, select_columns
+    try:
+        return select_columns(df, fields, columns, aliases=aliases)
+    except ColumnError as e:
+        raise ToolError(str(e)) from e
 
 
 @tool("Compare each analyte's concentration between groups with compare_groups (after record_conditions): one test per "

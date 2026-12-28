@@ -12,7 +12,8 @@ intestinal epithelium) refines a few broad names (`parents`) into subtypes score
 score in a group is the mean, over its four best markers, of half the share of cells detecting the marker and half its
 detection above the family's median group (so it works in a dataset of one subtype and separates subtypes in a mixed
 one), minus half the mean detection of its negative markers. The best subtype is taken when it scores at least
-SUB_MIN and leads the next by SUB_MARGIN; otherwise the broad name stays. Panels and thresholds come from the
+SUB_MIN and leads the next by SUB_MARGIN; otherwise the broad name stays. Level-2 families (PBMC subsets: naive / memory T and B cells,
+CD56bright / CD56dim NK, cDC1 / cDC2; blood and lymphoid-organ data only) then refine a level-1 subtype by the same rule. Panels and thresholds come from the
 literature (sources in the panel file), not from evaluation labels.
 """
 
@@ -202,17 +203,26 @@ def is_developing(stage_text, P=None):
     return False
 
 
-def family_of(label, tags=(), developing=False):
-    """(family key, family dict) whose parents include this name (tissue-specific families only for their tissue)."""
+def family_of(label, tags=(), developing=False, level=1):
+    """(family key, family dict) whose parents include this name (tissue-specific families only for their tissue).
+    Level-1 families refine broad names; level-2 families (level: 2 in the panel file) refine a level-1 subtype further
+    (CD4 T into naive / central memory / effector memory). At level 1 a level-2 subtype name counts as its family's
+    first parent, so 'naive B cell' and 'memory B cell' are one B-lineage family for the mixed-cluster rules."""
     import os
     tags = set(tags or ())
     for k, f in panels()["families"].items():
+        if f.get("level", 1) != level:
+            continue
         if f.get("tissues") and not (set(f["tissues"]) & tags):
             continue
         if k == "skin_epidermis" and "no_new_types" in os.environ.get("BA_SCRNA_ABLATE", ""):
             continue          # evaluation switch (eval/SCRNA-DIAGNOSIS-4.md ablations)
         if label in f["parents"] or label in f["subtypes"]:
             return k, f
+    if level == 1:
+        for f in panels()["families"].values():
+            if f.get("level", 1) == 2 and label in f["subtypes"] and label not in f["parents"]:
+                return family_of(f["parents"][0], tags, developing, 1)
     return None, None
 
 

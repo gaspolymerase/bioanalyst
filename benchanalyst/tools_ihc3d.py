@@ -5,9 +5,7 @@ The session lives in ws.assays["ihc3d"]; every number a tool returns is stored a
 loads them into the 2-D session (ws.assays["ihc"]) so the ihc_ tools work on them.
 """
 
-import pandas as pd
-
-from .assays.ihc import IhcSession
+from .assays.ihc import IhcSession, _maybe_json
 from .assays.ihc3d import UNDERCOUNT_NOTE, Ihc3dSession, find_stacks
 from .tools import ToolError, tool
 
@@ -217,12 +215,13 @@ def ihc3d_summarize(ws, group_by="sample"):
 
 @tool("Write a 3-D results table to a CSV: what='stacks' (one row per stack), 'samples', 'groups' (after "
       "ihc3d_summarize with group_by), 'objects' (one row per 3-D object with measurements, positive calls and "
-      "spot counts) or 'spots' (one row per spot). columns picks and renames columns: {output column: table "
-      "column}, or a list of table columns.",
+      "spot counts) or 'spots' (one row per spot). columns picks, renames and reshapes (case-insensitive): a list "
+      "of table columns, {output column: table column}, \"col|first\" / |last / |count, \"col|round:N\", "
+      "{\"col\": \"const:X\"}.",
       {"filename": {"type": "string"},
        "what": {"type": "string", "enum": ["stacks", "samples", "groups", "objects", "spots"]},
-       "columns": {"type": "object", "additionalProperties": {"type": "string"},
-                   "description": "{output column: table column}; a list keeps those columns as they are"}},
+       "columns": {"description": "list of table columns or {output: column} entries (or one {output: column} "
+                                  "object); \"col|round:N\", {\"col\": \"const:X\"}"}},
       ["filename", "what"])
 def ihc3d_write_table(ws, filename, what, columns=None):
     s = _sess(ws)
@@ -246,16 +245,10 @@ def ihc3d_write_table(ws, filename, what, columns=None):
             df = df[[not s.is_excluded(n, ws.excluded) for n in df["stack"]]]
     else:
         raise ToolError("what is 'stacks', 'samples', 'groups', 'objects' or 'spots'")
+    columns = _maybe_json(columns)
     if columns:
-        cmap = {str(c): str(c) for c in columns} if isinstance(columns, list) else \
-            {str(k): str(v) for k, v in columns.items()}
-        unknown = sorted({v for v in cmap.values() if v not in df.columns})
-        if unknown:
-            raise ToolError(f"no column(s) {unknown} in the {what} table; its columns are {list(df.columns)}")
-        out = pd.DataFrame({k: df[v].to_numpy() for k, v in cmap.items()})
-        if "excluded" in df.columns and "excluded" not in cmap and (df["excluded"].astype(str) != "").any():
-            out["excluded"] = df["excluded"].to_numpy()
-        df = out
+        from .tools_ihc import _select       # tools_ihc imports this module (circular at import time)
+        df = _select(df, columns, what)
     p = ws.out_path(filename)
     df.to_csv(p, index=False)
     ws.outputs.append(p.name)

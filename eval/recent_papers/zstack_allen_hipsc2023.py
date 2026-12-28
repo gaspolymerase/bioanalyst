@@ -11,7 +11,7 @@ Data     Allen Institute for Cell Science "hiPSC single-cell image dataset" (pub
          nuclear instance segmentation, one integer per cell).
 Subset   The first 3 FOVs (sorted object key) imaged at 100X that have a matching segmentation file; only the DNA
          channel (H3342 = Hoechst 33342, channel index 5) is read, over HTTP range requests (LZW decoding needs the
-         `imagecodecs` package: fetch puts it in $RP_SCRATCH/pylib if it is missing). Each stack is written as a
+         `imagecodecs` package, installed with the `ihc` extra). Each stack is written as a
          plain ZYX uint16 OME-TIFF with the voxel size (75 MB each).
 
 What is compared (reference = the authors' nuclear segmentation, the one the paper's nuclear shape analysis uses):
@@ -32,7 +32,6 @@ import io
 import json
 import os
 import re
-import subprocess
 import sys
 import time
 import urllib.parse
@@ -47,7 +46,6 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SCR = Path(os.environ.get("RP_SCRATCH", "/tmp/claude-0/s/571551301729/scratchpad/rp"))
 RAW, TASKD, MODD = SCR / "raw" / TASK, SCR / "tasks" / TASK, SCR / "module" / TASK
-PYLIB = SCR / "pylib"
 BUCKET = "https://allencell.s3.amazonaws.com/"
 PREFIX = "aics/hipsc_single_cell_image_dataset/"
 N_FOV = 3
@@ -173,14 +171,8 @@ def _listall(prefix, maxn):
 def _need_imagecodecs():
     try:
         import imagecodecs  # noqa: F401
-        return
     except ImportError:
-        pass
-    if not (PYLIB / "imagecodecs").exists():
-        subprocess.run(["uv", "pip", "install", "--python", sys.executable, "--target", str(PYLIB), "--no-deps",
-                        "imagecodecs"], check=True)
-    sys.path.insert(0, str(PYLIB))
-    import imagecodecs  # noqa: F401
+        raise SystemExit("LZW-compressed OME-TIFFs need imagecodecs: uv sync --extra ihc") from None
 
 
 def fetch():

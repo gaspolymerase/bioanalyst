@@ -96,6 +96,8 @@ REFERENCES = {
 REFERENCES.update({
     "smyth": "Smyth GK. Linear models and empirical Bayes methods for assessing differential expression in microarray "
              "experiments. Stat Appl Genet Mol Biol. 2004;3:Article3.",
+    "edger_ql": "Lun ATL, Chen Y, Smyth GK. It's DE-licious: a recipe for differential expression analyses of RNA-seq "
+                "experiments using quasi-likelihood methods in edgeR. Methods Mol Biol. 2016;1418:391-416.",
     "voom": "Law CW, Chen Y, Shi W, Smyth GK. voom: precision weights unlock linear model analysis tools for RNA-seq "
             "read counts. Genome Biol. 2014;15:R29.",
     "tmm": "Robinson MD, Oshlack A. A scaling normalization method for differential expression analysis of RNA-seq "
@@ -136,6 +138,25 @@ def _num(x, nd=3):
     if isinstance(x, (int, float)):
         return f"{x:.{nd}g}"
     return str(x)
+
+
+def _rule_thr(r):
+    """A gate rule's cut-off as text, including a cut-off taken from a control tube (FMO/unstained)."""
+    th = r.get("threshold", "auto")
+    if th == "control":
+        ctrl = r.get("control", "the control tube")
+        where = f" within {r['control_parent']}" if r.get("control_parent") else ""
+        if r.get("percentile") is not None:
+            return f"the {_num(r['percentile'])}th percentile of {r['channel']} in {ctrl}{where}"
+        return f"mean + {_num(r.get('k', 3))} SD of {r['channel']} in {ctrl}{where}"
+    return _thr(th)
+
+
+def _density_text(d):
+    frac = d.get("fraction", d) if isinstance(d, dict) else d
+    pct = _num(100 * float(frac)) if isinstance(frac, (int, float)) else str(frac)
+    return (f"a density gate keeping the densest {pct}% of events (FlowCal density2d-style: 2-D histogram on an "
+            "asinh scale, Gaussian smoothing, densest bins until they hold the fraction)")
 
 
 def _thr(th):
@@ -190,8 +211,14 @@ def flow_text(rec, reviews, excluded):
     if gates2d:
         parts = []
         for name, o in gates2d.items():
+            if o.get("density") is not None:
+                parent = "all events" if o["parent"] == "root" else o["parent"]
+                parts.append(f"{name} ({_density_text(o['density'])} on {o['x']} versus {o['y']}, within {parent})")
+                continue
             kind = next((k for k in ("polygon", "rectangle", "ellipse") if o.get(k) is not None), "polygon")
-            v = o[kind]
+            v = o.get(kind)
+            if v is None:
+                continue
             per = isinstance(v, dict) and not (kind == "ellipse" and "center" in v)
             if kind == "polygon" and not per:
                 shape = f"a {len(v)}-vertex polygon"
@@ -205,8 +232,7 @@ def flow_text(rec, reviews, excluded):
     if gates:
         parts = []
         for name, o in gates.items():
-            rules = " and ".join(f"{r['channel']} {r.get('op', '>')} {_thr(r.get('threshold', 'auto'))}"
-                                 for r in o["rules"])
+            rules = " and ".join(f"{r['channel']} {r.get('op', '>')} {_rule_thr(r)}" for r in o["rules"])
             parent = "all events" if o["parent"] == "root" else o["parent"]
             parts.append(f"{name} ({rules}, within {parent})")
         s.append("Populations were defined by sequential threshold gates, each placed after inspecting the "
@@ -642,6 +668,8 @@ def methods_markdown(run_dir):
                 refs.append("tmm")
             if any(o.get("method", "voom") == "voom" for o in de):
                 refs.append("voom")
+            if any(o.get("method") == "edger_ql" for o in de):
+                refs.append("edger_ql")
             if any(o.get("method") == "nb_glm" for o in de) or any(o["op"] == "normalize" and
                                                                    o.get("method") == "median_ratio" for o in o_ops):
                 refs.append("deseq2")
@@ -715,13 +743,13 @@ def steps(run_dir):
             out.append(f"Transform {o['channel']} ({o.get('kind', 'asinh')}, cofactor {o.get('cofactor')})")
         elif o["op"] == "gate":
             out.append(f"Gate {o['name']} inside {o['parent']}: " + " and ".join(
-                f"{r['channel']} {r.get('op', '>')} {_thr(r.get('threshold', 'auto'))}" for r in o["rules"]))
+                f"{r['channel']} {r.get('op', '>')} {_rule_thr(r)}" for r in o["rules"]))
         elif o["op"] == "compensate":
             out.append("Compensate spillover with " + ("each file's own spillover matrix" if o.get("matrix", "file") == "file"
                                                        else "the matrix given for the experiment"))
         elif o["op"] == "gate_2d":
-            shape = next((k for k in ("polygon", "rectangle", "ellipse") if o.get(k) is not None), "polygon")
-            per = isinstance(o.get(shape), dict) and not ({"center", "axes"} & set(o.get(shape) or {}))
+            shape = next((k for k in ("density", "polygon", "rectangle", "ellipse") if o.get(k) is not None), "polygon")
+            per = shape != "density" and isinstance(o.get(shape), dict) and not ({"center", "axes"} & set(o.get(shape) or {}))
             out.append(f"Gate {o['name']} inside {o['parent']}: {shape} on {o['x']} vs {o['y']}"
                        + (" (drawn per sample)" if per else ""))
         elif o["op"] == "combine":

@@ -174,27 +174,8 @@ def build():
     print("task written:", TASKD, len(list(TASKD.glob('*.tiff'))), "tiffs")
 
 
-def _imagecodecs_on_path():
-    """The Phenix TIFFs are LZW-compressed: tifffile needs imagecodecs, which BioAnalyst does not depend on (the ihc
-    extra is scikit-image + tifffile). Without it ihc load refuses every file. For the module run it is put on
-    sys.path from $RP_SCRATCH/pylib (installed there with uv if missing) BEFORE tifffile is imported."""
-    try:
-        import imagecodecs  # noqa: F401
-        return "installed"
-    except ImportError:
-        pass
-    pylib = SCR / "pylib"
-    if not (pylib / "imagecodecs").exists():
-        import subprocess
-        subprocess.run(["uv", "pip", "install", "--python", sys.executable, "--target", str(pylib), "--no-deps",
-                        "imagecodecs"], check=True)
-    sys.path.insert(0, str(pylib))
-    import imagecodecs  # noqa: F401
-    return f"from {pylib}"
-
-
 def module():
-    codecs = _imagecodecs_on_path()
+    # the Phenix TIFFs are LZW-compressed: read with imagecodecs (now in the ihc extra) or the loader's Pillow fallback
     sys.path.insert(0, str(ROOT))
     from benchanalyst.artifacts import ArtifactStore
     from benchanalyst.assays import ihc
@@ -223,7 +204,7 @@ def module():
     codes = {}
     for f in find:
         codes[f["code"]] = codes.get(f["code"], 0) + 1
-    meta = {"seconds": round(time.time() - t0, 1), "imagecodecs": codecs, "flatfield": {k: (s.flatfield_res.get("all") or {}).get(k)
+    meta = {"seconds": round(time.time() - t0, 1), "flatfield": {k: (s.flatfield_res.get("all") or {}).get(k)
                                                                  for k in ("applied", "why")},
             "finding_counts": codes, "findings": find[:40], "coloc_example": co["images"][0]}
     (MODD / "module_meta.json").write_text(json.dumps(meta, indent=1, default=str))

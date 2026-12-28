@@ -245,6 +245,26 @@ def classify(label):
     return "sample"
 
 
+def _label_range(labels):
+    return ", ".join(labels) if len(labels) <= 4 else f"{labels[0]} ... {labels[-1]} ({len(labels)} levels)"
+
+
+def _standards_needing_conc(df):
+    """{"standards_without_conc": {labels, wells, analytes}} for standard wells (by kind or by name, Standard1,
+    Std2, ...) that have no expected concentration for some analyte; {} when every standard has one."""
+    st = df[df["kind"] == "standard"]
+    miss = st[~np.isfinite(st["expected"].astype(float))]
+    if not len(miss):
+        return {}
+    labels = sorted(set(miss["sample"].astype(str)), key=lambda x: (_std_level(x) is None, _std_level(x) or 0, x))
+    analytes = sorted(set(miss["analyte"].astype(str)))
+    every = set(analytes) == set(df["analyte"].astype(str))
+    return {"standards_without_conc": {
+        "labels": labels, "wells": int(miss["well"].nunique()),
+        "analytes": "all" if every else analytes,
+        "how": "give standards_file (analyte, standard, conc), standards={analyte: {label: conc}} or serial"}}
+
+
 # ------------------------------------------------------------------ reading
 COLS = ["plate", "well", "sample", "kind", "analyte", "mfi", "count", "expected", "dilution", "vendor_conc",
         "vendor_text"]                    # vendor_*: the instrument software's own concentration, when the file has it
@@ -1018,8 +1038,9 @@ class MultiplexSession:
                         "samples": sorted({s for s, k in zip(df["sample"], df["kind"]) if k == "sample"})[:60],
                         "controls": sorted({s for s, k in zip(df["sample"], df["kind"]) if k == "control"}),
                         "blank_wells": sorted(df[df.kind == "blank"]["well"].unique().tolist()),
-                        "standard_levels": {k: _r(v) for k, v in levels.items()} if len(levels) else
+                        "standard_levels": {k: _r(v) for k, v in levels.items()} if levels.notna().any() else
                         "none: give standards_file, standards or serial",
+                        **_standards_needing_conc(df),
                         "units": sorted(set(p.units.values())) or None,
                         "bead_counts": ({"median": _r(float(cnt.median())), "min": _r(float(cnt.min())),
                                          f"wells_below_{self.settings['min_beads']:g}": int(
@@ -1422,10 +1443,17 @@ class MultiplexSession:
                         "35-50 beads per region).",
                         {"plates": [pn], "wells": sorted(lowc["well"].tolist())[:96], "fraction": round(frac, 3),
                          "min_beads": min_b})
-            if not (df.kind == "standard").any():
+            has_exp = (df.kind == "standard") & np.isfinite(df["expected"].astype(float))
+            if not has_exp.any():
+                need = _standards_needing_conc(df).get("standards_without_conc")
                 add("multiplex.no_standards", "block", None,
-                    f"{pn}: no standard wells with expected concentrations; give standards_file, standards or serial "
-                    "to multiplex_load.", {"plates": [pn]})
+                    f"{pn}: no standard wells with expected concentrations"
+                    + (f"; the wells named {_label_range(need['labels'])} ({need['wells']} wells) are standards by "
+                       "name but the export gives no concentrations for them" if need else "")
+                    + ". Give each standard's concentration per analyte to multiplex_load (standards_file with "
+                    "analyte, standard, conc; standards={analyte: {Standard1: conc, ...}}; or serial={top, factor, levels} "
+                    "for a dilution series), e.g. from the kit's lot-specific certificate.",
+                    {"plates": [pn], **({"standards_without_conc": need} if need else {})})
         # analyte names: the sheet's against the file's
         if self.sheet_analytes:
             have = {norm_analyte(a): a for a in self.analytes()}

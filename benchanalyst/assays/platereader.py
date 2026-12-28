@@ -82,7 +82,14 @@ NAME_ROLE_RE = [   # roles recognized from a label when the map has no role colu
     ("standard", re.compile(r"^(std|standard|cal)[_ ]?\d*$", re.I)),
 ]
 
-DEFAULT_READER_MAX = {"absorbance": 3.5}   # OD; fluorescence/luminescence ceilings depend on the reader
+# Saturation. A reader at its ceiling reports an overflow marker (OVRFLW, Range?, ...) or clips to one value, so with
+# no reader_max given the ceiling is, in order: a maximum the export states ("Max OD: 4.0"), a plateau of identical
+# top readings (inferred from the data), else the default below. A spread of values near 4 OD is a measurement, not
+# saturation (Gen5/Epoch report up to ~4.2 OD); kept readings above ABS_HIGH_OD are flagged, not dropped.
+DEFAULT_READER_MAX = {"absorbance": 5.0}   # OD: above any absorbance reader's range; fluor./lum. depend on the reader
+ABS_HIGH_OD = 4.0           # kept absorbance readings above this are flagged (outside most readers' linear range)
+PLATEAU_MIN_WELLS = 3       # >= 3 wells at one identical top value is a clipped ceiling ...
+PLATEAU_MIN_ABS = 2.0       # ... (absorbance: only at OD >= 2; 2 wells suffice when the value is round, e.g. 4.000)
 CV_WARN = 15.0              # % replicate CV
 ZPRIME_WARN = 0.5           # Z' below this: marginal assay window
 ZPRIME_BLOCK = 0.0          # Z' below this: controls overlap, no usable window
@@ -100,6 +107,10 @@ NO_CURVE_R2 = 0.50          # 4PL R^2 below this: no curve, no IC50 number
 PROTEIN_R2_WARN = 0.98
 F_TEST_P = 0.05             # quadratic standard curve only when it fits significantly better
 LOW_NORMALIZER_FRAC = 0.10  # renilla below 10% of the plate median: transfection failed in that well
+
+
+_CEIL_SRC = {"reader_max": "reader_max given", "export": "maximum stated in the export",
+             "plateau": "a plateau of identical top readings", "default": "default ceiling"}
 
 
 class PlateError(ValueError):
@@ -220,6 +231,55 @@ def read_plate(path, kind="number", block=1):
             if v != "":
                 out[f"{ROW_LABELS[r]}{c}"] = _cast(v, kind)
     return out
+
+
+_CEIL_RE = re.compile(r"^\s*(max(imum)?[ _.]*(od|abs(orbance)?|value|signal|rlu|rfu|reading|range)|upper[ _]+(limit|range)"
+                      r"|saturation([ _]+(value|limit|level))?|overflow([ _]+(value|limit|level))?)\s*[:=]?\s*"
+                      r"(?P<v>\d+(\.\d+)?)?\s*(od|rlu|rfu)?\s*$", re.I)
+
+
+def export_ceiling(path):
+    """The reader maximum an export states (a cell 'Max OD: 4.0', or 'Max OD' with the number in the next cell),
+    else None."""
+    try:
+        cells = _cells(Path(path))
+    except PlateError:
+        return None
+    for row in cells[:400]:
+        for j, c in enumerate(row):
+            m = _CEIL_RE.match(str(c)) if c else None
+            if not m:
+                continue
+            v = m.group("v")
+            if v is None:
+                nxt = next((x for x in row[j + 1:] if str(x).strip() != ""), None)
+                v = _num_or_none(nxt) if nxt is not None else None
+            v = _num_or_none(v)
+            if v is not None and v > 0:
+                return v
+    return None
+
+
+def plateau_ceiling(values, readout="absorbance"):
+    """The clipped ceiling of a read, inferred from the data: its top value shared exactly by
+    >= PLATEAU_MIN_WELLS wells (2 when the value is round, as 4.000 or 65535), else None. Values spread near the
+    top (4.11, 4.14, 4.20) are measurements, not a plateau."""
+    v = np.array([x for x in values if x is not None and np.isfinite(x)], float)
+    if len(v) < 3 or len(np.unique(v)) < 3:
+        return None
+    top = float(v.max())
+    n = int(np.sum(np.isclose(v, top, rtol=1e-9, atol=0)))
+    if readout == "absorbance" and top < PLATEAU_MIN_ABS:
+        return None
+    return top if n >= PLATEAU_MIN_WELLS or (n >= 2 and _round_ceiling(top, readout)) else None
+
+
+def _round_ceiling(top, readout):
+    """A value a reader clips to: 4.0 / 3.5 OD, or a detector maximum such as 65535 or 999999 counts."""
+    if readout == "absorbance":
+        return abs(top * 10 - round(top * 10)) < 1e-9
+    t = int(round(top))
+    return top == t and t >= 1000 and ((t + 1) & t == 0 or set(str(t)) == {"9"})
 
 
 def _num_or_none(v):
@@ -819,6 +879,160 @@ def _finish_series(series, path):
 
 # --------------------------------------------------------------- helpers
 IC50_TYPES = ("relative", "absolute")
+# ------------------------------------------------- dose-in-rows workbooks (no plate map)
+DOSE_LABEL_RE = re.compile(r"^\s*(?P<d>\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*(?P<rest>[a-zA-Z\u00b5\u03bc/%]+|\+.*)?\s*$")
+UNIT_RE = re.compile(r"(?<![A-Za-z])(pM|nM|[u\u00b5\u03bc]M|mM|M|ng/ml|[u\u00b5\u03bc]g/ml|mg/ml|%)(?![A-Za-z])", re.I)
+DOSE_TABLE_MIN_ROWS = 4     # a block is >= 4 dose rows (vehicle + 3 doses) ...
+DOSE_TABLE_MIN_DOSES = 3    # ... with >= 3 distinct non-zero doses written in order (ascending or descending)
+
+
+def _sheet_grids(path, sheet=None):
+    """[(sheet name, padded cells)] of a workbook (each sheet separately; `sheet` = a name or 1-based number) or
+    [(None, cells)] of a CSV/TSV."""
+    from ..tabular import _text, is_excel
+    path = Path(path)
+    if not is_excel(path):
+        return [(None, _cells(path))]
+    try:
+        sheets = pd.read_excel(path, header=None, sheet_name=None, dtype=object)
+    except Exception as e:      # noqa: BLE001 - any reader failure is a user-facing file problem
+        raise PlateError(f"{path.name}: cannot read the workbook ({e})") from e
+    names = list(sheets)
+    if sheet is not None:
+        key = str(sheet).strip()
+        hit = [n for n in names if str(n).strip().lower() == key.lower()]
+        if not hit and key.isdigit() and 1 <= int(key) <= len(names):
+            hit = [names[int(key) - 1]]
+        if not hit:
+            raise PlateError(f"{path.name}: no sheet {sheet!r}; sheets: {names}")
+        names = hit
+    out = []
+    for n in names:
+        rows = [[_text(None if (isinstance(c, float) and math.isnan(c)) else c) for c in r]
+                for r in sheets[n].values.tolist()]
+        w = max((len(r) for r in rows), default=0)
+        out.append((str(n), [r + [""] * (w - len(r)) for r in rows]))
+    return out
+
+
+def _dose_cell(c):
+    """(dose, role) for a dose-column cell: a number (with units or '+ 3' after it), or a vehicle/blank word."""
+    c = str(c).strip()
+    if not c:
+        return None
+    m = DOSE_LABEL_RE.match(c)
+    if m:
+        d = float(c[:m.end("d")] + (m.group(3) or ""))
+        return d, ("vehicle" if d == 0 else "compound")
+    for role in ("vehicle", "blank"):
+        if dict(NAME_ROLE_RE)[role].match(c) or c.lower() in ("control", "ctrl", "untreated", "0 um", "no drug"):
+            return 0.0, role if role == "blank" else "vehicle"
+    return None
+
+
+def _is_value(c):
+    c = str(c).strip()
+    return bool(c) and (c.upper() in OVERFLOW or c.startswith(">") or _num_or_none(c.replace(",", "")) is not None)
+
+
+def _header_parts(h):
+    """'CDDP (uM) + 3MA (mM)' -> ('CDDP + 3MA', 'uM')."""
+    h = str(h or "").replace("\uff08", "(").replace("\uff09", ")")
+    m = UNIT_RE.search(" ".join(re.findall(r"\(([^)]*)\)", h)) or "")
+    units = m.group(1).replace("\u00b5", "u").replace("\u03bc", "u") if m else None
+    if units and units.lower() in ("um", "nm", "pm", "mm"):
+        units = units[0].lower() + "M"
+    name = re.sub(r"\s+", " ", re.sub(r"\([^)]*\)", " ", h)).strip(" :")
+    return name, units
+
+
+def read_dose_table(path, sheet=None):
+    """Dose-response blocks of a workbook laid out with doses in rows and replicate readings in columns, no plate
+    map: per block a dose column (numbers, '0 + 3', 'DMSO'/'vehicle' for 0, 'blank'), the replicate values to its
+    right, a header row above (the dose column's header names the series, e.g. 'CDDP (uM)') and title rows above
+    that ('5-8F', '24 hours of treatment'), side by side or stacked. Titles carry down: a title group replaces as
+    many innermost titles as it has rows. Returns [{sheet, titles, header, compound, units, value_header, cells,
+    rows: [(label, dose, role, [values])]}]."""
+    grids = _sheet_grids(path, sheet)
+    out = []
+    for sname, g in grids:
+        if not g:
+            continue
+        nr, nc = len(g), len(g[0])
+        runs = []
+        for j in range(nc - 1):
+            i = 0
+            while i < nr:
+                ok = lambda r: (_dose_cell(g[r][j]) is not None and (j == 0 or not g[r][j - 1].strip())  # noqa: E731
+                                and _is_value(g[r][j + 1]))
+                if not ok(i):
+                    i += 1
+                    continue
+                i0 = i
+                while i < nr and ok(i):
+                    i += 1
+                runs.append((i0, i, j))
+        blocks = []
+        for i0, i1, j in runs:
+            cells = [_dose_cell(g[r][j]) for r in range(i0, i1)]
+            doses = [d for d, role in cells if role == "compound"]
+            if i1 - i0 < DOSE_TABLE_MIN_ROWS or len(set(doses)) < DOSE_TABLE_MIN_DOSES:
+                continue
+            steps = np.sign(np.diff(doses))
+            if not (np.all(steps >= 0) or np.all(steps <= 0)):
+                continue
+            jr = j + 1
+            while jr + 1 < nc and any(_is_value(g[r][jr + 1]) for r in range(i0, i1)):
+                jr += 1
+            h = next((r for r in range(i0 - 1, max(-1, i0 - 3), -1) if any(g[r][j:jr + 1])), None)
+            if h is not None and _is_value(g[h][j]):
+                h = None
+            blocks.append({"r0": i0, "r1": i1, "j": j, "jr": jr, "h": h})
+        if not blocks:
+            continue
+        occupied = set()
+        for b in blocks:
+            occupied |= set(range(b["h"] if b["h"] is not None else b["r0"], b["r1"]))
+        titles = [r for r in range(nr) if r not in occupied and any(g[r]) and not any(_is_value(c) for c in g[r])]
+        for b in blocks:
+            top = b["h"] if b["h"] is not None else b["r0"]
+            stack, group, last = [], [], -1
+            for r in [t for t in titles if t < top] + [None]:
+                if r is None or (group and any(x in occupied for x in range(last + 1, r))):
+                    if group:
+                        stack = (stack[:-len(group)] if len(group) < len(stack) else []) + group
+                    group = []
+                if r is None:
+                    break
+                cell = next((g[r][k] for k in range(b["jr"], -1, -1) if g[r][k].strip()), None)
+                if cell:
+                    group.append(cell.strip())
+                last = r
+            hdr = g[b["h"]][b["j"]].strip() if b["h"] is not None else ""
+            name, units = _header_parts(hdr)
+            vh = next((g[b["h"]][k].strip() for k in range(b["j"] + 1, b["jr"] + 1) if g[b["h"]][k].strip()), "") \
+                if b["h"] is not None else ""
+            rows = []
+            for r in range(b["r0"], b["r1"]):
+                d, role = _dose_cell(g[r][b["j"]])
+                vals = [_cast(g[r][k], "number") for k in range(b["j"] + 1, b["jr"] + 1)]
+                rows.append((g[r][b["j"]].strip(), d, role, vals))
+            col = lambda k: (chr(65 + k) if k < 26 else chr(64 + k // 26) + chr(65 + k % 26))  # noqa: E731
+            out.append({"sheet": sname, "titles": stack, "header": hdr, "compound": name or "compound",
+                        "units": units, "value_header": vh, "rows": rows,
+                        "cells": f"{col(b['j'])}{b['r0'] + 1}:{col(b['jr'])}{b['r1']}"})
+    if not out:
+        raise PlateError(f"{Path(path).name}: no dose block found (a column of >= {DOSE_TABLE_MIN_ROWS} doses in "
+                         "order, 0 or 'vehicle' for the control, with replicate readings in the columns to its "
+                         "right and an empty cell to its left)")
+    return out
+
+
+def _first_number(s):
+    m = re.search(r"[-+]?\d+(\.\d+)?", str(s))
+    return float(m.group(0)) if m else None
+
+
 RECOVERY = (80.0, 120.0)    # back-calculated standards within 80-120% define LLOQ/ULOQ ...
 LOQ_CV = 20.0               # ... with a CV of the back-calculated replicates <= 20%
 REVIEW_CURVE_POINTS = 60
@@ -882,9 +1096,13 @@ class Plate:
             raise PlateError(f"plate {self.name} has no read {read!r}; reads: {list(self.reads)}")
         return read, self.reads[read]
 
+    def ceiling(self, read):
+        """(value or None, source) of the saturation ceiling of a read: reader_max, export, plateau or default."""
+        return (getattr(self, "ceilings", None) or {}).get(read, (self.reader_max, "reader_max"))
+
     def saturated(self, read):
         vals = self.reads[read]
-        top = self.reader_max
+        top = self.ceiling(read)[0]
         return sorted((w for w in self.layout if w in vals and (vals[w] == float("inf")
                                                                 or (top is not None and vals[w] >= top))),
                       key=_well_order)
@@ -924,6 +1142,7 @@ class PlateSession:
         self.kinetic_res: dict[str, dict] = {}
         self.outliers: dict[str, dict] = {}  # plate -> proposed outlier wells of its latest analysis (never removed)
         self.curves: dict[str, dict] = {}    # plate -> in-memory curve data for figures and the review card
+        self.dose_rows: dict[str, dict] = {}  # plate -> {compound: per-dose rows (vehicle first), % response}
 
     # -- bookkeeping --------------------------------------------------------
     def _flag(self, f: Finding):
@@ -947,6 +1166,20 @@ class PlateSession:
         return sorted(names)
 
     # -- load ---------------------------------------------------------------
+    @staticmethod
+    def _ceiling(reader_max, readout, path, values):
+        """(ceiling, source) for one read: the user's reader_max, the export's stated maximum, a plateau of
+        identical top readings, else the default for the readout."""
+        if reader_max is not None:
+            return float(reader_max), "reader_max"
+        c = export_ceiling(path)
+        if c is not None:
+            return c, "export"
+        c = plateau_ceiling(list(values), readout)
+        if c is not None:
+            return c, "plateau"
+        return DEFAULT_READER_MAX.get(readout), "default"
+
     def load(self, name, layout_file, plate_file=None, reads=None, readout="absorbance", reader_max=None,
              plate_format_=None):
         specs = dict(reads or {})
@@ -959,10 +1192,12 @@ class PlateSession:
         if readout not in ("absorbance", "fluorescence", "luminescence"):
             raise PlateError("readout is absorbance, fluorescence or luminescence")
         top = float(reader_max) if reader_max is not None else DEFAULT_READER_MAX.get(readout)
-        vals = {}
+        vals, ceilings = {}, {}
         for rname, spec in specs.items():
             f, k = split_spec(spec)
-            vals[clean_id_part(rname)] = read_plate(self.resolve(f), "number", k)
+            rid = clean_id_part(rname)
+            vals[rid] = read_plate(self.resolve(f), "number", k)
+            ceilings[rid] = self._ceiling(reader_max, readout, self.resolve(f), vals[rid].values())
         fl, _ = split_spec(layout_file)
         layout = read_layout(self.resolve(fl))
         fmt = int(plate_format_) if plate_format_ else plate_format(list(layout) + [w for v in vals.values() for w in v])
@@ -973,6 +1208,7 @@ class PlateSession:
             if missing:
                 raise PlateError(f"plate map uses wells with no reading in read {rname!r}: {missing[:12]}")
         p = Plate(name, vals, layout, readout, top, {"layout": layout_file, **specs}, fmt)
+        p.ceilings = ceilings
         self.plates[name] = p
         self._record("load", name=name, layout_file=layout_file, plate_file=plate_file, reads=reads,
                      readout=readout, reader_max=reader_max, plate_format_=plate_format_)
@@ -981,12 +1217,30 @@ class PlateSession:
         sat = {r: p.saturated(r) for r in vals}
         if any(sat.values()):
             n = sum(len(v) for v in sat.values())
+            cs = {r: p.ceiling(r) for r in vals if sat[r]}
+            how = "; ".join(f">= {c:g} ({_CEIL_SRC[src]})" for c, src in sorted(set(cs.values()), key=str)
+                            if c is not None)
             self._flag(Finding(
                 "plate.saturated_wells", "warn",
-                f"{name}: {n} well(s) read at the reader's maximum (overflow"
-                + (f" or >= {top:g}" if top is not None else "") + "); their true signal is unknown, so they "
-                "are left out of every calculation. Re-read with lower gain or dilute.",
-                [name], {"wells": {r: w for r, w in sat.items() if w}}))
+                f"{name}: {n} well(s) read at the reader's maximum (overflow" + (f" or {how}" if how else "")
+                + "); their true signal is unknown, so they are left out of every calculation. Re-read with lower "
+                "gain or dilute.",
+                [name], {"wells": {r: w for r, w in sat.items() if w},
+                         "ceiling": {r: {"value": c, "source": src} for r, (c, src) in cs.items()}}))
+        if readout == "absorbance":
+            high = {r: sorted((w for w in layout if w in v and np.isfinite(v[w]) and v[w] > ABS_HIGH_OD
+                               and w not in set(sat[r])), key=_well_order) for r, v in vals.items()}
+            high = {r: w for r, w in high.items() if w}
+            if high:
+                n = sum(len(w) for w in high.values())
+                self._flag(Finding(
+                    "plate.high_od", "warn",
+                    f"{name}: {n} well(s) read above {ABS_HIGH_OD:g} OD with no overflow marker or clipped plateau, "
+                    "so they are kept as measurements. Absorbance this high is outside most readers' linear range "
+                    "(it can under-read the true signal); if these wells define 100% (vehicle) or a top standard, "
+                    "say so, and re-read diluted or after a shorter incubation when possible. Give reader_max to "
+                    "treat them as saturated instead.",
+                    [name], {"wells": high, "max_od": max(vals[r][w] for r, ws in high.items() for w in ws)}))
         roles = {}
         for i in layout.values():
             roles[i.role] = roles.get(i.role, 0) + 1
@@ -995,7 +1249,9 @@ class PlateSession:
             if i.role == "compound":
                 comps.setdefault(i.name, set()).add(i.conc)
         return {"plate": name, "format": fmt, "readout": readout, "reads": list(vals),
-                "reader_max": top, "wells_by_role": roles,
+                "reader_max": top if len({c for c, _ in ceilings.values()}) != 1 else next(iter(ceilings.values()))[0],
+                "reader_max_source": sorted({_CEIL_SRC[src] for _, src in ceilings.values()}),
+                "wells_by_role": roles,
                 "compounds": {c: {"doses": len(v), "min": min(v), "max": max(v)} for c, v in comps.items()},
                 "samples": sorted({i.name for i in layout.values() if i.role == "sample"}),
                 "standards": sorted({(i.name, i.conc) for i in layout.values() if i.role == "standard"},
@@ -1086,7 +1342,7 @@ class PlateSession:
                 b = blank or 0.0
                 diffs.append((WellInfo(*k).label(), (np.mean(o) - b) / (np.mean(i) - b) - 1))
         out["edge"] = {"conditions_compared": len(diffs)}
-        if len(diffs) >= EDGE_MIN_GROUPS:
+        if len(diffs) >= EDGE_MIN_GROUPS and getattr(p, "positional", True):
             d = np.array([x for _, x in diffs])
             med = float(np.median(d))
             same = float(np.mean(np.sign(d) == np.sign(med))) if med != 0 else 0.0
@@ -1172,13 +1428,37 @@ class PlateSession:
             "exclude it explicitly (exclude_wells, or the scientist's review) and say so in the report.",
             [p.name], {"plate": p.name, "wells": [r["well"] for r in rows], "method": method, "details": rows}))
 
+    def _saturated_vehicle(self, p, read, exclude_wells, blank):
+        """Every vehicle well saturated: degrade instead of failing. The saturated readings (or, for overflow
+        markers, the ceiling) are used as 100%, which is then a lower bound, and a finding says so."""
+        ex = set(exclude_wells or ())
+        vals = p.reads[read]
+        top = p.ceiling(read)[0]
+        ws = [w for w in p.role_wells("vehicle") if w not in ex and w in vals]
+        got = {w: (vals[w] if np.isfinite(vals[w]) else top) for w in ws
+               if np.isfinite(vals[w]) or (top is not None and np.isfinite(top))}
+        if not got:
+            return []
+        self._flag(Finding(
+            "plate.vehicle_saturated", "warn",
+            f"{p.name}: every vehicle well is saturated ({', '.join(sorted(got, key=_well_order))}); their "
+            + ("readings" if all(np.isfinite(vals[w]) for w in got) else "readings (overflow wells at the ceiling)")
+            + f" ({min(got.values()):.4g}-{max(got.values()):.4g}) are used as 100% anyway. The true vehicle signal "
+            "is at least this high, so viability near the top is overstated and the IC50 may shift; treat the "
+            "numbers as approximate. Re-read with lower gain, dilute, or shorten the incubation; give reader_max if "
+            "the ceiling is wrong.",
+            [p.name], {"wells": sorted(got, key=_well_order), "values": {w: float(x) for w, x in got.items()},
+                       "ceiling": top}))
+        return [x - blank for x in got.values()]
+
     # -- dose-response ------------------------------------------------------
-    def dose_response(self, plate, read=None, compounds=None, direction="inhibition", units="uM",
+    def dose_response(self, plate, read=None, compounds=None, direction="inhibition", units=None,
                       constrain="auto", blank_subtract=True, exclude_wells=None, ic50_type="relative",
                       top=None, bottom=None, hill=None, constraints=None, share=None, outliers="rout",
                       outlier_q=1.0):
         p = self.plate(plate)
         read, _ = p.read(read)
+        units = units or getattr(p, "units", None) or "uM"
         if direction not in ("inhibition", "activation"):
             raise PlateError("direction is 'inhibition' (viability falls: IC50) or 'activation' (EC50)")
         if constrain not in ("auto", "none", "both"):
@@ -1205,6 +1485,8 @@ class PlateSession:
         blank, nb = self._blank(p, read, v, blank_subtract)
         veh = [v[w] - blank for w in p.role_wells("vehicle") if w in v]
         pos = [v[w] - blank for w in p.role_wells("positive") if w in v]
+        if not veh:
+            veh = self._saturated_vehicle(p, read, exclude_wells, blank)
         if not veh:
             raise PlateError(f"{p.name}: no usable vehicle (negative control) wells; the plate map needs role "
                              "'vehicle' wells to define 100%")
@@ -1252,6 +1534,14 @@ class PlateSession:
                                   f"sd_{resp}_pct": float(y[x == c].std(ddof=1)) if (x == c).sum() > 1 else None,
                                   "wells": ";".join(w for w, xx in zip(wells, x) if xx == c)} for c, m in zip(doses, dmeans)])
             self.store.table(f"{P}/{cid}/doses", dtab, f"{cname}: mean {resp} per dose ({p.name})", prov)
+            vy = [norm(x) for x in veh]
+            self.dose_rows.setdefault(p.name, {})[cname] = (
+                [{"compound": "vehicle", "conc": 0.0, "n": len(vy), "mean_pct": float(np.mean(vy)),
+                  "sd_pct": float(np.std(vy, ddof=1)) if len(vy) > 1 else None, "role": "vehicle",
+                  "wells": ";".join(w for w in p.role_wells("vehicle") if w in v)}]
+                + [{"compound": cname, "conc": r_["conc"], "n": r_["n"], "mean_pct": r_[f"mean_{resp}_pct"],
+                    "sd_pct": r_[f"sd_{resp}_pct"], "role": "compound", "wells": r_["wells"]}
+                   for r_ in dtab.to_dict("records")])
             r = {"compound": cname, "id": f"{P}/{cid}/{what}", "n_doses": len(doses), "n_wells": len(wells),
                  "min_dose": min(doses) if doses else None, "max_dose": max(doses) if doses else None,
                  "units": units, "ic50_type": ic50_type}
@@ -1937,6 +2227,101 @@ class PlateSession:
                 "excluded_low_normalizer": low, "conditions": [_rounded(r_) for r_ in rows]}
 
     # -- kinetic reads --------------------------------------------------------
+    def load_dose_table(self, file, sheet=None, readout="absorbance", reader_max=None, units=None, prefix=None):
+        """Every dose block of a dose-in-rows workbook (read_dose_table) as its own plate, ready for dose_response:
+        dose 0 / 'vehicle' rows are the vehicle (100%), 'blank' rows the blank, other rows the compound (the
+        block's series). Wells are numbered in reading order (A1, A2, ...): they are not plate positions, so no
+        edge-effect check is made. Each plate keeps its block's titles (title_1, title_2, ..., with the first
+        number of each as title_<k>_value) for the tables."""
+        readout = (readout or "absorbance").lower()
+        if readout not in ("absorbance", "fluorescence", "luminescence"):
+            raise PlateError("readout is absorbance, fluorescence or luminescence")
+        f, _ = split_spec(file)
+        path = self.resolve(f)
+        blocks = read_dose_table(path, sheet)
+        multi_sheet = len({b["sheet"] for b in blocks}) > 1
+        self._record("load_dose_table", file=file, sheet=sheet, readout=readout, reader_max=reader_max,
+                     units=units, prefix=prefix)
+        allvals = [v for b in blocks for r in b["rows"] for v in r[3]]
+        ceiling = self._ceiling(reader_max, readout, path, allvals)
+        plates, used = [], set(self.plates)
+        for b in blocks:
+            titles = ([b["sheet"]] if multi_sheet else []) + b["titles"]
+            base = clean_id_part(" ".join([prefix or ""] + titles + [b["compound"]]).strip())
+            name, k = base, 2
+            while name in used:
+                name, k = f"{base}_{k}", k + 1
+            used.add(name)
+            nwell = sum(len(r[3]) for r in b["rows"])
+            fmt = 96 if nwell <= 96 else 384 if nwell <= 384 else 1536
+            nrow, ncol = FORMATS[fmt]
+            wells = (f"{ROW_LABELS[i // ncol]}{i % ncol + 1}" for i in range(nrow * ncol))
+            layout, vals, dose_rows = {}, {}, []
+            for lab, d, role, vs in b["rows"]:
+                ws = []
+                for v in vs:
+                    if isinstance(v, float) and math.isnan(v):
+                        continue
+                    w = next(wells)
+                    ws.append(w)
+                    layout[w] = (WellInfo("compound", b["compound"], d) if role == "compound" else
+                                 WellInfo(role, "vehicle" if role == "vehicle" else "blank"))
+                    vals[w] = v
+                dose_rows.append({"label": lab, "dose": d, "role": role, "wells": ";".join(ws)})
+            p = Plate(name, {"signal": vals}, layout, readout, ceiling[0],
+                      {"layout": f"{f} {b['cells']}", "signal": f"{f} {b['cells']}"}, fmt)
+            p.ceilings = {"signal": ceiling}
+            p.positional = False
+            p.units = units or b["units"]
+            p.labels = {"block": b["header"], "series": b["compound"], "cells": b["cells"],
+                        **({"sheet": b["sheet"]} if b["sheet"] else {})}
+            for i, t in enumerate(titles, 1):
+                p.labels[f"title_{i}"] = t
+                p.labels[f"title_{i}_value"] = _first_number(t)
+            self.plates[name] = p
+            self.store.table(f"plate/{name}/block", pd.DataFrame(dose_rows),
+                             f"dose rows of block {b['cells']} ({name})", {"tool": "plate_load_dose_table", "file": f})
+            sat = p.saturated("signal")
+            plates.append({"plate": name, "titles": titles, "series": b["compound"], "header": b["header"],
+                           "units": p.units, "cells": (f"{b['sheet']}!" if b["sheet"] else "") + b["cells"],
+                           "doses": sorted({d for _, d, r, _ in b["rows"] if r == "compound"}),
+                           "replicates": max(len(r[3]) for r in b["rows"]),
+                           "vehicle_wells": sum(1 for i in layout.values() if i.role == "vehicle"),
+                           "blank_wells": sum(1 for i in layout.values() if i.role == "blank"),
+                           "saturated_wells": sat})
+        sat_n = sum(len(x["saturated_wells"]) for x in plates)
+        if sat_n:
+            self._flag(Finding(
+                "plate.saturated_wells", "warn",
+                f"{Path(f).name}: {sat_n} reading(s) at the reader's maximum (overflow or >= {ceiling[0]:g}, "
+                f"{_CEIL_SRC[ceiling[1]]}); their true signal is unknown, so they are left out of every calculation.",
+                [x["plate"] for x in plates if x["saturated_wells"]],
+                {"wells": {x["plate"]: x["saturated_wells"] for x in plates if x["saturated_wells"]},
+                 "ceiling": {"value": ceiling[0], "source": ceiling[1]}}))
+        if readout == "absorbance":
+            high = {x["plate"]: [w for w, v in self.plates[x["plate"]].reads["signal"].items()
+                                 if np.isfinite(v) and v > ABS_HIGH_OD and w not in x["saturated_wells"]]
+                    for x in plates}
+            high = {k: v for k, v in high.items() if v}
+            if high:
+                self._flag(Finding(
+                    "plate.high_od", "warn",
+                    f"{Path(f).name}: {sum(map(len, high.values()))} reading(s) above {ABS_HIGH_OD:g} OD with no "
+                    "overflow marker or clipped plateau, kept as measurements. Absorbance this high is outside most "
+                    "readers' linear range (it can under-read the true signal); if these define 100% (vehicle), say "
+                    "so in the report. Give reader_max to treat them as saturated instead.",
+                    list(high), {"wells": high}))
+        nov = [x["plate"] for x in plates if not x["vehicle_wells"]]
+        if nov:
+            self._flag(Finding(
+                "plate.no_vehicle_rows", "warn",
+                f"{Path(f).name}: block(s) {nov} have no 0-dose or vehicle row, so dose_response has no 100% "
+                "reference for them.", nov, {}))
+        return {"file": Path(f).name, "plates": plates, "reader_max": ceiling[0],
+                "reader_max_source": _CEIL_SRC[ceiling[1]],
+                "next": "plate_dose_response(plate=...) for each plate (units default to the block header's); "
+                        "plate_write_table what='ic50' / 'doses' writes all of them with their titles"}
+
     def load_kinetic(self, name, layout_file, kinetic_file, readout="absorbance", time_units="min", reader_max=None,
                      plate_format_=None):
         """A kinetic read (a time series per well): a long table (well, time, value), a reader export with one
@@ -1948,9 +2333,10 @@ class PlateSession:
             raise PlateError("readout is absorbance, fluorescence or luminescence")
         if time_units not in TIME_UNITS:
             raise PlateError(f"time_units is one of {sorted(TIME_UNITS)}")
-        top = float(reader_max) if reader_max is not None else DEFAULT_READER_MAX.get(readout)
         f, _ = split_spec(kinetic_file)
         series = read_kinetic(self.resolve(f), time_units)
+        top, src = self._ceiling(reader_max, readout, self.resolve(f),
+                                 [x for _, y in series.values() for x in np.asarray(y, float).tolist()])
         fl, _ = split_spec(layout_file)
         layout = read_layout(self.resolve(fl))
         missing = sorted((w for w in layout if w not in series), key=_well_order)
@@ -1959,6 +2345,7 @@ class PlateSession:
         fmt = int(plate_format_) if plate_format_ else plate_format(list(layout) + list(series))
         final = {w: float(y[np.isfinite(y)][-1]) if np.isfinite(y).any() else float("nan") for w, (t, y) in series.items()}
         p = Plate(name, {"final": final}, layout, readout, top, {"layout": layout_file, "kinetic": kinetic_file}, fmt)
+        p.ceilings = {"final": (top, src)}
         p.kinetic, p.time_units = series, time_units
         self.plates[name] = p
         self._record("load_kinetic", name=name, layout_file=layout_file, kinetic_file=kinetic_file, readout=readout,
@@ -2402,13 +2789,22 @@ def methods_text(recipe) -> str:
         parts = []
         for o in loads:
             reads = list((o.get("reads") or {}).keys()) or ["one read"]
-            top = o.get("reader_max", DEFAULT_READER_MAX.get(o.get("readout", "absorbance")))
+            top = o.get("reader_max")
             parts.append(f"{o['name']} ({o.get('readout', 'absorbance')}; "
                          + (", ".join(reads) if o.get("reads") else "one read")
                          + (f"; reader maximum {_g(top)}" if top is not None else "") + ")")
         s.append(f"Plate-reader data ({len(loads)} plate{'s' * (len(loads) > 1)}: " + "; ".join(parts) + ") were "
-                 "analyzed in BioAnalyst. Wells reported as overflow or at the reader maximum were treated as "
-                 "saturated and left out of all calculations.")
+                 "analyzed in BioAnalyst. Wells reported as overflow or at the reader maximum (given, stated in the "
+                 "export, or a plateau of identical top readings) were treated as saturated and left out of all "
+                 "calculations.")
+    for o in [o for o in ops if o["op"] == "load_dose_table"]:
+        s.append(f"Dose-response readings in {Path(str(o['file'])).name}"
+                 + (f" (sheet {o['sheet']})" if o.get("sheet") else "") + " were read as laid out (doses in rows, "
+                 "replicate readings in columns, one block per series): the 0-dose (vehicle) rows of each block "
+                 "define 100%, and each block was analyzed as its own plate. Readings marked as overflow, at "
+                 + (f"the reader maximum ({_g(o['reader_max'])})" if o.get("reader_max") is not None else
+                    "a maximum stated in the export, or on a plateau of identical top readings")
+                 + " were treated as saturated.")
     if any(o["op"] in ("qc", "dose_response", "protein_quant", "reporter") for o in ops):
         s.append(f"Each plate was checked for assay quality: the Z'-factor from vehicle and positive-control wells "
                  f"(Z' = 1 - 3(SD_pos + SD_neg)/|mean_pos - mean_neg|; below {ZPRIME_WARN:g} flagged, below "

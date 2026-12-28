@@ -68,8 +68,11 @@ def test_ladder_table_resolution_and_sources():
         assert lad["source_url"], lid
         if lad["verified"]:
             assert lad["sizes_bp"] == sorted(lad["sizes_bp"], reverse=True) and len(lad["sizes_bp"]) >= 10, lid
+        elif lad["sizes_bp"]:                            # the vendor's list entered from knowledge: says so
+            assert lad["sizes_bp"] == sorted(lad["sizes_bp"], reverse=True) and len(lad["sizes_bp"]) >= 5, lid
+            assert lad["provenance"].startswith("recalled"), lid
         else:
-            assert lad["sizes_bp"] == [], lid            # never sizes from anywhere but the vendor
+            assert lad["sizes_bp"] == [], lid
     kinds = {lad["kind"] for lad in lads.values() if lad["verified"]}
     assert {"1kb", "1kb_plus", "100bp", "50bp"} <= kinds
     cases = {"GeneRuler 1 kb Plus DNA Ladder (Thermo Scientific, SM1331)": "thermo_generuler_1kb_plus",
@@ -80,9 +83,9 @@ def test_ladder_table_resolution_and_sources():
         assert gm.resolve_ladder(name)[0]["id"] == want, name
     lad, how, assumed = gm.resolve_ladder("1 kb ladder")
     assert assumed and lad["id"] == "thermo_generuler_1kb" and "assumed" in how
-    with pytest.raises(GelError, match="sizes_bp"):          # known by name, sizes not verified from the vendor
-        gm.resolve_ladder("1 kb Plus DNA Ladder (NEB, N3200)")
-    with pytest.raises(GelError, match="sizes_bp"):
+    lad, how, _ = gm.resolve_ladder("1 kb Plus DNA Ladder (NEB, N3200)")   # sizes not re-read from the vendor
+    assert lad["id"] == "neb_1kb_plus" and "check the datasheet" in how
+    with pytest.raises(GelError, match="sizes_bp"):          # known by name only
         gm.resolve_ladder("Low Molecular Weight DNA Ladder (NEB)")
     with pytest.raises(GelError, match="not one BioAnalyst knows"):
         gm.resolve_ladder("my homemade marker")
@@ -505,6 +508,6 @@ def test_tool_errors_are_readable(tmp_path):
     T.execute(ws, "gel_detect_lanes", {"gel": "gel1", "n_lanes": 15})
     txt, err = T.execute(ws, "gel_genotype", {"gel": "gel1", "alleles": ALLELES})
     assert err and "gel_detect_bands" in txt
-    txt, err = T.execute(ws, "gel_ladder", {"gel": "gel1", "lanes": [1], "ladder": "NEB 1 kb Plus"})
+    txt, err = T.execute(ws, "gel_ladder", {"gel": "gel1", "lanes": [1], "ladder": "NEB Low Molecular Weight"})
     assert err and "sizes_bp" in txt
     assert truth_path(d).exists() and not (d / truth_path(d).name).exists()

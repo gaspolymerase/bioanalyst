@@ -97,7 +97,8 @@ def _groups_from(ws, control_group, group_field, s):
       "Amplification Data, Melt Curve Raw Data), Bio-Rad CFX exports (Quantification Cq Results, Melt Curve Peak "
       "Results, Quantification Amplification Results, Melt Curve Derivative Results; give all files of a run), "
       "LightCycler 480 text, or any CSV with well and Ct/Cq columns ('Undetermined'/blank = not detected). "
-      "Default: every data file that looks like one. plate_map: sample/target/task/quantity per well when the export "
+      "Default: every data file that looks like one. plate_map: sample/target/task/quantity per well (per plate and "
+      "well with a plate column) when the export "
       "lacks them. NTC wells (task NTC or sample NTC/H2O/water) are no-template controls; STANDARD wells with a "
       "quantity are the dilution series. Summarizes technical replicates per sample x target (mean Ct, SD); a set "
       "with SD > rep_sd_max is a finding that proposes the replicate furthest from the median as the outlier, but "
@@ -105,7 +106,8 @@ def _groups_from(ws, control_group, group_field, s):
       "and checks melt curves when the file has them (peaks, Tm, primer-dimers). Stored as "
       "qpcr/<target>/<sample>/ct_mean and ct_sd.",
       {"files": {"type": "array", "items": {"type": "string"}},
-       "plate_map": {"type": "string", "description": "CSV with a well column and sample/target/task/quantity"},
+       "plate_map": {"type": "string", "description": "CSV with a well column and sample/target/task/quantity; a "
+                     "plate column (plate name, file name or number) maps each plate's wells separately"},
        "ntc_samples": {"type": "array", "items": {"type": "string"},
                        "description": "sample names that are no-template controls, if not marked in the export"},
        "standards": {"type": "object", "additionalProperties": {"type": "number"},
@@ -227,18 +229,26 @@ def qpcr_relative_expression(ws, reference_genes, control_group=None, group_fiel
     return res
 
 
+QPCR_COLUMN_ALIASES = {"gene": "target", "cq": "ct", "fc": "fold_change", "log2fc": "log2_fold_change",
+                       "delta_ct": "dct", "delta_delta_ct": "ddct"}
+
+
 @tool("Write a qPCR results table to a CSV: what='fold_changes' (one row per sample x target: sample, group, "
       "target, ct_target, ct_reference, dct, ddct, fold_change, log2_fold_change, log2_fold_change_se, fc_ci_low, "
       "fc_ci_high, nrq, status), 'groups' (one row per target x group: fold_change, fc_ci_low, fc_ci_high, p), "
       "'replicates' (mean Ct and SD per sample x target), 'standard_curves', 'wells', 'melt' (Tm and peaks per "
-      "well), 'reference_stability' (geNorm M, NormFinder per gene) or 'absolute' (quantities). columns "
-      "renames/selects output columns, e.g. {\"sample\": \"sample\", \"gene\": \"target\", \"fold_change\": "
-      "\"fold_change\"} (output name: table column). Excluded samples keep their row with empty values and the "
-      "reason.",
+      "well), 'reference_stability' (geNorm M, NormFinder per gene) or 'absolute' (quantities). columns picks, "
+      "orders and renames output columns: a list of field names (case-insensitive) and {output name: field} "
+      "objects, or one {output: field} object, e.g. [\"sample\", {\"gene\": \"target\"}, \"fold_change|round:3\"]; "
+      "reshaping 'field|first' (first of 'A3;A4'), |last, |count, |round:N, {\"col\": \"const:X\"}. Excluded samples "
+      "keep their row with empty values and the reason.",
       {"filename": {"type": "string"},
        "what": {"type": "string", "enum": ["fold_changes", "groups", "replicates", "standard_curves", "wells", "melt",
                                            "reference_stability", "absolute"]},
-       "columns": {"type": "object", "additionalProperties": {"type": "string"}}}, ["filename"])
+       "columns": {"anyOf": [{"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}},
+                             {"type": "object", "additionalProperties": {"type": "string"}}],
+                   "description": "field names, {output: field} objects, 'field|first', |round:N, const:X"}},
+      ["filename"])
 def qpcr_write_table(ws, filename, what="fold_changes", columns=None):
     s = _sess(ws)
     try:
@@ -246,11 +256,12 @@ def qpcr_write_table(ws, filename, what="fold_changes", columns=None):
     except QpcrError as e:
         raise ToolError(str(e)) from e
     if columns:
-        bad = [c for c in columns.values() if c not in df.columns]
-        if bad:
-            raise ToolError(f"columns {bad} are not in the {what} table; columns: {list(df.columns)}")
-        df = df[list(columns.values())].copy()
-        df.columns = list(columns.keys())
+        from .tablecols import ColumnError, select_columns
+        try:
+            df = select_columns(df, list(df.columns), [columns] if isinstance(columns, dict) else columns,
+                                aliases=QPCR_COLUMN_ALIASES, what=what)
+        except ColumnError as e:
+            raise ToolError(str(e)) from e
     p = ws.out_path(filename)
     df.to_csv(p, index=False)
     ws.outputs.append(p.name)

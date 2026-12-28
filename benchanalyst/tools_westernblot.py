@@ -12,8 +12,11 @@ session's recorded operations and replaying them. The same changes, as {"kind": 
 (revise.regate, through the hook registered at the bottom of this file).
 """
 
+import json
+
 from .assays import westernblot as wbm
 from .assays.westernblot import WbError, WesternBlotSession, find_images
+from .tablecols import ColumnError, select_columns
 from .tools import INTERACTIVE_TOOLS, ToolError, tool
 
 LANES_DOC = {"type": "array", "items": {"type": "integer"}, "description": "lane numbers (default: all sample lanes)"}
@@ -46,7 +49,8 @@ def _run(ws, fn, *a, **kw):
       "blot (or one exposure/channel of a membrane, or a total-protein stain image). Images with dark bands on a "
       "light background are detected and inverted so that more protein = larger value. Reports size, bit depth and "
       "its ceiling (for the saturation check), whether it was inverted, whether it looks like film, and the "
-      "strongest band rows of each image.",
+      "strongest band rows of each image. transform turns (90/180/270), deskews or crops a blot before lanes are "
+      "found.",
       {"files": {"type": "array", "items": {"type": "string"}},
        "names": {"type": "object", "additionalProperties": {"type": "string"},
                  "description": "{file: blot name} (default: the file name without extension)"},
@@ -57,8 +61,12 @@ def _run(ws, fn, *a, **kw):
        "imaging": {"type": "string", "enum": ["auto", "film", "digital"],
                    "description": "'film' for X-ray film scans (nonlinear response: flagged as semi-quantitative, "
                    "flat-topped bands reported), 'digital' for CCD/CMOS imagers and laser scanners; 'auto' (default) "
-                   "treats 8-bit images with dark bands on a light background as film"}})
-def wb_load(ws, files=None, names=None, inverted="auto", channel=None, imaging="auto"):
+                   "treats 8-bit images with dark bands on a light background as film"},
+       "transform": {"type": "object", "additionalProperties": {"type": "object"},
+                     "description": "{blot: {\"rotate\": 90|180|270 (clockwise), \"deskew\": \"auto\" or degrees "
+                     "clockwise, \"crop\": [x0, y0, x1, y1] px of the turned image}}: turn a film scanned sideways, "
+                     "level tilted bands, cut out one membrane or strip; applied after loading, before lanes"}})
+def wb_load(ws, files=None, names=None, inverted="auto", channel=None, imaging="auto", transform=None):
     if files:
         paths = [ws.data_path(f) for f in files]
     else:
@@ -69,21 +77,39 @@ def wb_load(ws, files=None, names=None, inverted="auto", channel=None, imaging="
         inverted = inverted.lower() == "true"
     s = WesternBlotSession(ws.store)
     ws.assays["westernblot"] = s
-    return _run(ws, s.load, paths, names=names, inverted=inverted, channel=channel, imaging=imaging)
+    res = _run(ws, s.load, paths, names=names, inverted=inverted, channel=channel, imaging=imaging)
+    if transform:
+        if isinstance(transform, str):
+            try:
+                transform = json.loads(transform)
+            except ValueError:
+                raise ToolError("transform is {blot: {rotate, deskew, crop}}") from None
+        done = []
+        for blot, t in transform.items():
+            if not isinstance(t, dict) or set(t) - {"rotate", "deskew", "crop"}:
+                raise ToolError(f"transform for {blot!r} is {{rotate, deskew, crop}}; got {t!r}")
+            r = _run(ws, s.transform, blot, **t)
+            res["findings"] += r.pop("findings", [])
+            done.append(r)
+        res["transformed"] = done
+        res["blots"] = s.describe()["blots"]
+    return res
 
 
 @tool("Find the lanes of a blot from its column intensity profile, fitted to a regular lane grid. Give n_lanes "
       "(count every lane, ladder included) when the sheet states it: an empty lane then keeps its place. Or give "
       "lane_boundaries [[x0, x1], ...] in pixels, or lanes_from=<other blot> for another image of the same membrane "
       "and size (a reprobe or the loading-control channel: detect lanes on the image with the strongest, most even "
-      "bands, usually the loading control, and copy them). lane_labels names the lanes left to right (sample names). "
+      "bands, usually the loading control, and copy them). Without rows the profile is taken over the image's band "
+      "rows (the row showing the most lanes), and without n_lanes the lanes are the regular comb that explains the "
+      "clear peaks. lane_labels names the lanes left to right (sample names). "
       "exclude_lanes keeps lanes in place but leaves them out of quantification. Returns each lane's columns and its "
       "column signal relative to the median lane (near 0 = empty lane), and the image's band rows.",
       {"blot": {"type": "string"}, "n_lanes": {"type": "integer"},
        "lane_boundaries": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}},
        "lanes_from": {"type": "string"},
        "rows": {"type": "array", "items": {"type": "integer"}, "description": "[top, bottom] rows to build the "
-                "column profile from (default: the whole image)"},
+                "column profile from (default: the band rows)"},
        "lane_labels": {"type": "array", "items": {"type": "string"}},
        "width_frac": {"type": "number", "description": "fraction of the lane spacing integrated (default 0.8)"},
        "exclude_lanes": {"type": "array", "items": {"type": "integer"},
@@ -108,7 +134,8 @@ def wb_ladder(ws, blot, lane, sizes_kda, rows=None):
 
 
 @tool("Locate one protein's band in every lane: within rows=[top, bottom], around position (a row) +- window px, at "
-      "mw_kda (after wb_ladder), or, with none of these, around the image's single strong band row. The band is "
+      "mw_kda (after wb_ladder), or, with none of these, around the image's single strong band row (else the band "
+      "row found in most lanes, a warning finding). The band is "
       "followed lane by lane (smiling gels). Reports per lane whether a band is present (height over noise), its "
       "row and the rows integrated. Findings: missing band, empty lane, smiling/skewed bands.",
       {"blot": {"type": "string"}, "target": {"type": "string", "description": "protein name, e.g. pAKT or GAPDH"},
@@ -214,15 +241,38 @@ def wb_summarize(ws, target=None):
     return _run(ws, _sess(ws).summarize, target=target, excluded=ws.excluded)
 
 
+COLUMNS_SCHEMA = {"anyOf": [{"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}},
+                             {"type": "object", "additionalProperties": {"type": "string"}}],
+                  "description": 'output columns in order: table columns, or {"output name": "column"}; '
+                                 '"col|first", "col|round:N", {"col": "const:X"}'}
+
+
+def column_spec(columns):
+    """The columns argument as tablecols takes it: a list of names / {out: field} dicts (a dict alone, a JSON string or
+    a comma-separated string are accepted too)."""
+    if isinstance(columns, str):
+        t = columns.strip()
+        if t[:1] in "{[":
+            try:
+                columns = json.loads(t)
+            except ValueError:
+                raise ToolError(f"columns is not valid JSON: {t[:80]}") from None
+        else:
+            columns = [c.strip() for c in t.split(",") if c.strip()]
+    if isinstance(columns, dict):
+        return [columns]
+    return list(columns or [])
+
+
 @tool("Write a results table to a CSV: what='lanes' (one row per normalized lane: blot, lane, label, target, "
       "loading, target_density, loading_density, ratio_raw, target_over_loading (relative to control), status; "
       "tp_factor with total-protein normalization), 'bands' (every band found, normalized or not) or 'samples' "
-      "(after wb_summarize). columns renames output columns {new_name: existing_name}, e.g. "
-      "{\"relative_pakt\": \"target_over_loading\"}. Excluded lanes (exclude_samples with 'lane3' or "
-      "'<blot>/lane3') keep their row with empty values.",
+      "(after wb_summarize). columns: the output columns in order, each a table column (case-insensitive), "
+      '{"output name": "column"} to rename (e.g. {"relative_pakt": "target_over_loading"}), or a reshape: '
+      '"col|first" / |last / |count, "col|round:N", {"col": "const:X"}. Excluded lanes (exclude_samples with '
+      "'lane3' or '<blot>/lane3') keep their row with empty values.",
       {"filename": {"type": "string"}, "what": {"type": "string", "enum": ["lanes", "bands", "samples"]},
-       "target": {"type": "string"},
-       "columns": {"type": "object", "additionalProperties": {"type": "string"}}}, ["filename"])
+       "target": {"type": "string"}, "columns": COLUMNS_SCHEMA}, ["filename"])
 def wb_write_table(ws, filename, what="lanes", target=None, columns=None):
     s = _sess(ws)
     if what == "lanes":
@@ -235,13 +285,10 @@ def wb_write_table(ws, filename, what="lanes", target=None, columns=None):
         df = s.summary
     else:
         raise ToolError("what is 'lanes', 'bands' or 'samples'")
-    if isinstance(columns, (list, tuple)):          # a list of names: keep those columns, as named
-        columns = {c: c for c in columns}
-    if columns:
-        bad = [v for v in columns.values() if v not in df.columns]
-        if bad:
-            raise ToolError(f"no column(s) {bad}; columns are {list(df.columns)}")
-        df = df.rename(columns={v: k for k, v in columns.items()})
+    try:
+        df = select_columns(df, list(df.columns), column_spec(columns), what=f"the {what} table")
+    except ColumnError as e:
+        raise ToolError(str(e)) from None
     p = ws.out_path(filename)
     df.to_csv(p, index=False)
     ws.outputs.append(p.name)

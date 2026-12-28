@@ -63,8 +63,16 @@ COX_EPV = 10                    # events per Cox coefficient
 BASELINE_RATIO = 1.3            # group geometric means of the starting volume further apart than this: a finding
 FOLLOWUP_RATIO = 0.6            # a group's median follow-up below this fraction of the others': a finding
 N_BOOT = 2000
+SYNERGY_DAYS = 10               # default number of days the synergy model is refitted at (the last always included)
 CONTROL = re.compile(r"^\s*(wt|wild[ _-]?type|control|ctrl|ctl|vehicle|veh|untreated|mock|sham|placebo|naive|saline|"
-                     r"pbs|dmso|isotype|igg|.*\bcontrols?\b|.*\bvehicle\b)\s*$", re.I)
+                     r"pbs|dmso|isotype|igg|.*\bcontrols?\b|.*\bvehicle\b|.*\bplacebo\b.*|"
+                     # clinical comparator arms, as the whole name ("pembrolizumab + standard care" is not one)
+                     r"(the\s+)?standard[ _-]+(of[ _-]+)?(care|therapy|treatment)|soc|chemo(therapy)?|"
+                     r"best[ _-]+supportive[ _-]+care|bsc|usual[ _-]+care|observation|"
+                     r"physician'?s?[ _-]+choice)(\s+(alone|only|arm))?\s*$", re.I)
+COMBO_SPLIT = re.compile(r"\s*(?:\+|_|&|/|\bplus\b|\band\b|\bwith\b)\s*", re.I)
+TIME_UNITS = (("months", r"months?|mos?|mths?"), ("weeks", r"weeks?|wks?"), ("years", r"years?|yrs?"),
+              ("days", r"days?|d"))
 
 # column names by role (normalized: lower case, non-alphanumerics -> _)
 ROLE_NAMES = {
@@ -85,7 +93,10 @@ ROLE_NAMES = {
     "day": ("day", "days", "study_day", "dpi", "day_post_implant", "days_post_implant", "days_post_inoculation",
             "days_post_treatment", "time_day", "time_days", "timepoint", "time_point", "day_of_study"),
     "time": ("time", "survival_time", "time_to_event", "tte", "os", "os_days", "survival_days", "days_survived",
-             "futime", "follow_up", "followup", "follow_up_days", "time_days", "days", "day", "survival"),
+             "futime", "follow_up", "followup", "follow_up_days", "time_days", "days", "day", "survival",
+             "efs", "pfs", "dfs", "rfs", "dss", "mfs", "ttp", "ttf", "months", "time_months", "weeks", "years",
+             "os_months", "efs_months", "pfs_months", "dfs_months", "rfs_months", "survival_months",
+             "follow_up_months", "followup_months", "time_weeks", "time_years", "os_time", "efs_time", "pfs_time"),
     "volume": ("volume", "volume_mm3", "tumor_volume", "tumour_volume", "tv", "vol", "tumor_volume_mm3",
                "tumour_volume_mm3", "tumor_vol", "tumour_vol"),
     "length": ("length", "length_mm", "l", "l_mm", "tumor_length", "tumour_length", "long_axis", "major",
@@ -104,6 +115,10 @@ ROLE_FALLBACK = {
     "censor": r"censor",
     "reason": r"(reason|cause|fate|removal)",
     "date": r"(^|_)date(_|$)",
+    # an endpoint's time in any unit: efs_months, pfs_days, os_time, time_to_progression_weeks, survival_years ...
+    "time": r"^(efs|pfs|os|dfs|rfs|dss|mfs|ttp|ttf|survival|follow_?up|time(_to_[a-z]+)?)(_(time|months?|mos?|mths?|"
+            r"weeks?|wks?|years?|yrs?|days?|d))?$",
+    "event": r"^(efs|pfs|os|dfs|rfs|dss|mfs|ttp|survival)_?(event|status|flag|ind(icator)?)$",
 }
 EVENT_WORDS = ("dead", "died", "death", "deceased", "event", "yes", "true", "y", "endpoint", "humane endpoint",
                "euthanized", "euthanised", "found dead", "moribund", "progressed", "progression", "relapse", "failed")
@@ -339,6 +354,29 @@ def control_of(groups):
     return next((g for g in groups if CONTROL.match(str(g))), None)
 
 
+def time_unit_of(name):
+    """'months', 'weeks', 'years' or 'days' from a column name such as efs_months, OS (mo), time_wk; None if it
+    names no unit."""
+    n = _norm(name)
+    for unit, pat in TIME_UNITS:
+        if re.search(rf"(^|_)({pat})(_|$)", n) and not (unit == "days" and n in ("d",)):
+            return unit
+    return None
+
+
+def time_unit_from_text(text):
+    """The time unit a sheet states for survival times ('time in months', 'follow-up (weeks)', 'months from
+    randomisation'), or None."""
+    t = str(text or "").lower()
+    for unit, word in (("months", "month"), ("weeks", "week"), ("years", "year"), ("days", "day")):
+        if re.search(rf"\b(survival|time|follow[- ]?up|efs|pfs|os|dfs|rfs|event[- ]free|progression[- ]free)\b"
+                     rf"[^.\n]{{0,40}}\b{word}s?\b|\b{word}s\b[^.\n]{{0,20}}\b(from|since|after)\b"
+                     rf"[^.\n]{{0,30}}\b(randomi[sz]ation|enrol+ment|diagnosis|surgery|treatment|inoculation|"
+                     rf"implant)", t):
+            return unit
+    return None
+
+
 def _override(ev, reasons, event_reasons=None, censor_reasons=None):
     """The scientist's endpoint definition: reasons they listed as events (or as censoring) set the event indicator,
     whatever the status column says. Only their lists count here, not the default reading of reason words. Returns
@@ -413,11 +451,17 @@ class SurvivalSession:
     @_op
     def load(self, files=None, columns=None, event_values=None, censor_values=None, invert_event=False,
              event_reasons=None, censor_reasons=None, volume_formula=DEFAULT_FORMULA, day_zero=None,
-             weight_loss_limit_pct=WEIGHT_LOSS_LIMIT, _paths=None, _sheet=""):
+             weight_loss_limit_pct=WEIGHT_LOSS_LIMIT, time_unit=None, subjects=None, _paths=None, _sheet=""):
         """Read the tables (paths in _paths; names in files), map the columns, code the events, compute volumes and
-        the per-animal survival table, and run the data checks."""
+        the per-animal survival table, and run the data checks. time_unit (days, weeks, months, years) is the unit
+        of survival times, by default from the time column's name, then the sheet, then days; subjects ('animals' or
+        'patients') is the noun for counts, by default patients when the id column, the unit or the sheet says so."""
         if volume_formula not in VOLUME_FORMULAS:
             raise SurvivalError(f"volume_formula is one of {sorted(VOLUME_FORMULAS)}")
+        if time_unit not in (None, "", "auto", "days", "weeks", "months", "years"):
+            raise SurvivalError("time_unit is one of days, weeks, months, years (or auto)")
+        if subjects not in (None, "", "auto", "animals", "patients", "subjects"):
+            raise SurvivalError("subjects is one of animals, patients, subjects (or auto)")
         paths = [Path(p) for p in (_paths or [])]
         if not paths:
             raise SurvivalError("no table files to load")
@@ -449,11 +493,54 @@ class SurvivalSession:
             .reset_index(drop=True) if self.animals["time"].notna().any() else None
         if self.endpoints["survival"] is None or self.endpoints["survival"].empty:
             self.endpoints.pop("survival")
+        self._units(time_unit, subjects, _sheet)
         self._checks(weight_loss_limit_pct, _sheet)
         self._resolved = {"tables": self.info["tables"], "coding": self.info.get("coding"),
-                          "study_end": self.info.get("study_end")}
+                          "study_end": self.info.get("study_end"), "time_unit": self.info["time_unit"],
+                          "subjects": self.info["subjects"]}
         self._store_load()
         return self.describe()
+
+    def _units(self, time_unit, subjects, sheet):
+        """The unit of survival times and the noun for counts, with where each came from (info time_unit, subjects,
+        units_from)."""
+        tabs = self.info["tables"].values()
+        surv_cols = [t["columns"].get("time") or t["columns"].get("day") or t["columns"].get("death_day")
+                     for t in tabs if t["kind"] == "survival"]
+        id_cols = [t["columns"].get("animal") for t in tabs if t["columns"].get("animal")]
+        src = {}
+        unit = time_unit if time_unit not in (None, "", "auto") else None
+        if unit:
+            src["time_unit"] = "given"
+        else:
+            from_col = next((u for u in (time_unit_of(c) for c in surv_cols if c) if u), None)
+            if from_col:
+                unit, src["time_unit"] = from_col, "column name"
+            elif surv_cols and time_unit_from_text(sheet):
+                unit, src["time_unit"] = time_unit_from_text(sheet), "sheet"
+            else:   # measurement tables count days (dates are converted to days)
+                unit, src["time_unit"] = "days", "default"
+        noun = subjects if subjects not in (None, "", "auto") else None
+        if noun:
+            src["subjects"] = "given"
+        else:
+            sh = str(sheet or "").lower()
+            if any(re.search(r"(^|_)(patient|pt|participant|case)s?(_|$)", _norm(c)) for c in id_cols):
+                noun, src["subjects"] = "patients", "id column"
+            elif self.long is None and unit in ("months", "years"):
+                noun, src["subjects"] = "patients", f"times in {unit}"
+            elif re.search(r"\b(patients?|participants?|clinical trial|randomi[sz]ed trial|phase (i{1,3}|[123]))\b",
+                           sh) and not re.search(r"\b(mice|mouse|rats?|animals?|xenograft)\b", sh):
+                noun, src["subjects"] = "patients", "sheet"
+            else:
+                noun, src["subjects"] = "animals", "default"
+        self.info.update(time_unit=unit, subjects=noun, units_from=src)
+
+    def _tu(self):
+        return self.info.get("time_unit") or "days"
+
+    def _subj(self):
+        return self.info.get("subjects") or "animals"
 
     @staticmethod
     def _kind(df, m):
@@ -760,12 +847,13 @@ class SurvivalSession:
         few = {g: int(k) for g, k in n.items() if k < MIN_ANIMALS}
         if few and len(n) > 1:
             self._add(Finding("survival.too_few_animals", "warn",
-                              f"Groups with fewer than {MIN_ANIMALS} animals: "
+                              f"Groups with fewer than {MIN_ANIMALS} {self._subj()}: "
                               + ", ".join(f"{g} (n = {k})" for g, k in few.items())
-                              + ". Medians, hazard ratios and growth comparisons from so few animals are imprecise; "
+                              + f". Medians, hazard ratios and growth comparisons from so few {self._subj()} are "
+                                "imprecise; "
                                 "report them with their CIs and do not over-interpret a non-significant test.",
                               [], {"n": {g: int(k) for g, k in n.items()}}))
-        if sheet:
+        if sheet and self._subj() == "animals":   # ARRIVE is for animal research
             self.arrive_check(sheet)
 
     def _coding_checks(self):
@@ -799,9 +887,9 @@ class SurvivalSession:
             if timing:
                 why.append(f"{n_ev_end} of {int(ev.sum())} 'events' are at the last follow-up time ({end:g}), where "
                            f"censoring (alive at the end of the study) is expected, while "
-                           f"{int(ce.sum()) - n_ce_end} of {int(ce.sum())} 'censored' animals stop earlier")
+                           f"{int(ce.sum()) - n_ce_end} of {int(ce.sum())} 'censored' {self._subj()} stop earlier")
             if by_reason:
-                why.append(f"for {len(conflicts)} of {judged} animals the reason for removal contradicts the coding "
+                why.append(f"for {len(conflicts)} of {judged} {self._subj()} the reason for removal contradicts the coding "
                            "(e.g. 'end of study' coded as an event, 'humane endpoint' as censored)")
             self._add(Finding("survival.censoring_backwards", "warn",
                               "The event/censoring coding looks inverted: " + "; ".join(why) + ". If 1 means "
@@ -836,7 +924,9 @@ class SurvivalSession:
     def describe(self):
         an = self.animals
         out = {"files": self.info["tables"], "animals": int(an["animal"].nunique()), "groups": [],
-               "event_coding": self.info.get("coding"), "study_end": self.info.get("study_end")}
+               "event_coding": self.info.get("coding"), "study_end": self.info.get("study_end"),
+               "time_unit": self.info.get("time_unit"), "subjects": self.info.get("subjects"),
+               "units_from": self.info.get("units_from")}
         for g in self.groups():
             sub = an[an["group"] == g]
             row = {"group": g, "animals": int(len(sub))}
@@ -864,9 +954,9 @@ class SurvivalSession:
         for g in self.groups():
             sub = an[an["group"] == g]
             gid = clean_id_part(g)
-            self._num(f"survival/group/{gid}/animals", len(sub), "animals", f"animals in {g}", prov)
+            self._num(f"survival/group/{gid}/animals", len(sub), self._subj(), f"{self._subj()} in {g}", prov)
             if sub["event"].notna().any():
-                self._num(f"survival/group/{gid}/events", int((sub["event"] == 1).sum()), "animals",
+                self._num(f"survival/group/{gid}/events", int((sub["event"] == 1).sum()), self._subj(),
                           f"events in {g}", prov)
         cols = [c for c in an.columns if c != "groups_seen"]
         self.store.table("survival/animals", an[cols], "one row per animal: group, time, event, reason", prov)
@@ -917,10 +1007,11 @@ class SurvivalSession:
         df = ep[ok].copy()
         df["label"] = lab[ok]
         if df.empty:
-            raise SurvivalError("no animals with a time and a group")
+            raise SurvivalError(f"no {self._subj()} with a time and a group")
         levels = self.groups(df.rename(columns={"group": "_g", "label": "group"}))
         epid = clean_id_part(endpoint)
-        prov = {"tool": "survival_km", "endpoint": endpoint, "group_by": gname}
+        prov = {"tool": "survival_km", "endpoint": endpoint, "group_by": gname, "time_unit": self._tu()}
+        tu, subj = self._tu(), self._subj()
         curve_rows, cens_rows, risk_rows, groups_out = [], [], [], []
         tmax = float(df["time"].max())
         ticks = ss.nice_ticks(tmax)
@@ -931,11 +1022,11 @@ class SurvivalSession:
             med, lo, hi = ss.km_quantile(c)
             gid = clean_id_part(g)
             base = f"survival/{epid}/{gid}"
-            self._num(f"{base}/n", c["n"], "animals", f"animals in {g}", prov)
-            self._num(f"{base}/events", c["events"], "animals", f"events in {g}", prov)
-            self._num(f"{base}/median", med, "days", f"median {endpoint} in {g}", prov)
-            self._num(f"{base}/median_ci_low", lo, "days", f"median 95% CI low in {g}", prov)
-            self._num(f"{base}/median_ci_high", hi, "days", f"median 95% CI high in {g}", prov)
+            self._num(f"{base}/n", c["n"], subj, f"{subj} in {g}", prov)
+            self._num(f"{base}/events", c["events"], subj, f"events in {g}", prov)
+            self._num(f"{base}/median", med, tu, f"median {endpoint} in {g}", prov)
+            self._num(f"{base}/median_ci_low", lo, tu, f"median 95% CI low in {g}", prov)
+            self._num(f"{base}/median_ci_high", hi, tu, f"median 95% CI high in {g}", prov)
             xs, ys, los, his, marks = ss.step_points(c, sub["time"], sub["event"])
             for x, y, l, h in zip(xs, ys, los, his):
                 curve_rows.append({"group": g, "time": x, "surv": y, "lower": l, "upper": h})
@@ -954,7 +1045,7 @@ class SurvivalSession:
                     self._num(f"{base}/surv/{tid}_ci_high", r["upper"], "", f"95% CI high at {r['time']:g} in {g}", prov)
                     row["at"].append({k: _r(v) for k, v in r.items()})
             fu[g] = ss.reverse_km_median(sub["time"], sub["event"])
-            self._num(f"{base}/median_followup", fu[g], "days", f"median follow-up (reverse KM) in {g}", prov)
+            self._num(f"{base}/median_followup", fu[g], tu, f"median follow-up (reverse KM) in {g}", prov)
             row["median_followup"] = _r(fu[g], 2)
             groups_out.append(row)
         self.store.table(f"survival/{epid}/curve", pd.DataFrame(curve_rows), f"Kaplan-Meier curves ({endpoint})", prov)
@@ -962,7 +1053,7 @@ class SurvivalSession:
                          f"censoring marks ({endpoint})", prov)
         self.store.table(f"survival/{epid}/risk", pd.DataFrame(risk_rows), f"numbers at risk ({endpoint})", prov)
         self.store.text(f"survival/{epid}/group_by", gname, "grouping of the curves", prov)
-        out = {"endpoint": endpoint, "group_by": gname, "groups": groups_out,
+        out = {"endpoint": endpoint, "group_by": gname, "time_unit": tu, "subjects": subj, "groups": groups_out,
                "risk_table": {"times": ticks, **{g: [r["n_risk"] for r in risk_rows if r["group"] == g] for g in levels}},
                "artifact_prefix": f"survival/{epid}/"}
         self.results.setdefault("km", {})[endpoint] = {"group_by": gname, "levels": levels}
@@ -985,9 +1076,9 @@ class SurvivalSession:
                 if ref > 0 and v / ref < FOLLOWUP_RATIO:
                     self._add(Finding("survival.followup_differs", "warn",
                                       f"{endpoint}: {g} was followed for less time than the other groups (median "
-                                      f"follow-up {v:g} vs {ref:g} days, reverse Kaplan-Meier). Late differences "
+                                      f"follow-up {v:g} vs {ref:g} {tu}, reverse Kaplan-Meier). Late differences "
                                       "between the curves are then not comparable; check whether the group was "
-                                      "censored early (study stopped, animals moved) and restrict comparisons to the "
+                                      f"censored early (study stopped, {subj} moved) and restrict comparisons to the "
                                       "shared follow-up.", [g], {"endpoint": endpoint, "median_followup": _r(v, 2),
                                                                  "others": _r(ref, 2)}))
         if len(levels) >= 2:
@@ -1044,7 +1135,7 @@ class SurvivalSession:
                 df.loc[df[c].astype(str).isin(["nan", "None", ""]), c] = np.nan
         df = df.dropna(subset=need + ["time", "event"]).reset_index(drop=True)
         if df.empty:
-            raise SurvivalError("no animals with all covariates present")
+            raise SurvivalError(f"no {self._subj()} with all covariates present")
         ref = dict(reference or {}) if isinstance(reference, dict) else ({"group": reference} if reference else {})
         if "group" in covariates and "group" not in ref:
             ctrl = control_of(df["group"].unique())
@@ -1122,8 +1213,8 @@ class SurvivalSession:
             self._num(f"{base}/{k}/chisq", res[k]["chisq"], "", f"{k} test chi-square", prov)
             self._num(f"{base}/{k}/p", res[k]["p"], "", f"{k} test p", prov)
         self._num(f"{base}/concordance", res["concordance"], "", "Harrell's concordance", prov)
-        self._num(f"{base}/n", res["n"], "animals", "animals in the model", prov)
-        self._num(f"{base}/events", res["events"], "animals", "events in the model", prov)
+        self._num(f"{base}/n", res["n"], self._subj(), f"{self._subj()} in the model", prov)
+        self._num(f"{base}/events", res["events"], self._subj(), "events in the model", prov)
         zprov = {**prov, "tool": "survival_cox (proportional hazards)", "transform": ph_transform}
         zout = {"transform": ph_transform, "terms": {}, "global": {}}
         for term, v in z["terms"].items():
@@ -1527,39 +1618,71 @@ class SurvivalSession:
         return out
 
     # ------------------------------------------------------------ mixed model on log volume
-    @_op
-    def mixed_model(self, until_day=None, random="auto", control=None):
-        from .. import stats as stats_mod
-        L = self._vol(until_day)
-        levels = self.groups(L)
-        control = control or control_of(levels) or levels[0]
+    def _lmm_frame(self, L, levels, control):
         fl = self._floor(L)
-        df = pd.DataFrame({"logv": np.log(np.maximum(L["volume"].to_numpy(float), fl)), "day": L["day"].to_numpy(float),
-                           "group": pd.Categorical(L["group"], categories=[control] + [g for g in levels if g != control]),
-                           "animal": L["animal"].to_numpy()})
-        if df["group"].nunique() < 2:
-            raise SurvivalError("the mixed model compares groups: only one group has measurements")
+        return pd.DataFrame({"logv": np.log(np.maximum(L["volume"].to_numpy(float), fl)),
+                             "day": L["day"].to_numpy(float),
+                             "group": pd.Categorical(L["group"], categories=[control] + [g for g in levels
+                                                                                         if g != control]),
+                             "animal": L["animal"].to_numpy()})
+
+    @staticmethod
+    def _fit_lmm(df, random="auto"):
+        """log volume ~ group * day with a random intercept and slope per animal ('auto': a random intercept only when
+        the slope model fails or does not converge). Returns (fit, used, rejected [(structure, why)])."""
+        from .. import stats as stats_mod
         formula = "logv ~ group * day"
         tries = [("slope", "~day"), ("intercept", None)] if random == "auto" else \
             [("slope", "~day")] if random == "slope" else [("intercept", None)]
-        fit, used, errs = None, None, []
+        fit, used, errs, rejected = None, None, [], []
         for nm, ref in tries:
             try:
                 f = stats_mod.mixed_model(df, formula, "animal", ref)
             except stats_mod.StatsError as e:
                 errs.append(str(e))
+                rejected.append((nm, str(e)))
                 continue
             if f["converged"] or nm == tries[-1][0]:
                 fit, used = f, nm
                 break
+            rejected.append((nm, "; ".join(f["warnings"]) or "did not converge"))
         if fit is None:
             raise SurvivalError("; ".join(errs) or "the mixed model could not be fitted")
+        return fit, used, rejected
+
+    @_op
+    def mixed_model(self, until_day=None, random="auto", control=None):
+        L = self._vol(until_day)
+        levels = self.groups(L)
+        control = control or control_of(levels) or levels[0]
+        df = self._lmm_frame(L, levels, control)
+        if df["group"].nunique() < 2:
+            raise SurvivalError("the mixed model compares groups: only one group has measurements")
+        formula = "logv ~ group * day"
+        fit, used, rejected = self._fit_lmm(df, random)
         self._resolved = {"random": used}
+        self._drop("tumour.mixed_random_fallback")
         prov = {"tool": "tumour_mixed_model", "formula": formula, "random": fit["random"], "until_day": until_day,
-                "control": control}
+                "control": control, "random_requested": random}
         terms = fit["terms"]
         out = {"formula": "log(volume) ~ group × day, random " + fit["random"] + " per animal", "control": control,
-               "n_obs": fit["n_obs"], "animals": fit["n_groups"], "converged": fit["converged"], "groups": []}
+               "n_obs": fit["n_obs"], "animals": fit["n_groups"], "converged": fit["converged"],
+               "random_structure": used, "random_requested": random, "groups": []}
+        if fit.get("notes"):
+            out["notes"] = fit["notes"]
+        if rejected and used == "intercept":
+            why = "; ".join(f"{nm}: {msg}" for nm, msg in rejected)[:300]
+            out["random_fallback"] = why
+            out["warning"] = ("the random slope per animal could not be fitted (" + why + "), so the model "
+                                       "uses a random intercept only: it treats each animal's growth rate as the "
+                                       "group's, and the group × day p-values are too small when animals grow at "
+                                       "different rates")
+            self._add(Finding("tumour.mixed_random_fallback", "warn",
+                              "The mixed model fell back from a random intercept and slope per animal to a random "
+                              "intercept only (" + why + "). Rate differences are kept, but their CIs and p-values "
+                              "ignore animal-to-animal variation in growth rate and are too optimistic; report the "
+                              "per-animal growth rates (tumour_growth) alongside.",
+                              evidence={"rejected": [nm for nm, _ in rejected]}))
         slope = terms.get("day", {})
         self._num(f"tumour/mixed/{clean_id_part(control)}/log_growth_rate", slope.get("coef"), "per day",
                   f"log volume slope per day ({control})", prov)
@@ -1586,8 +1709,155 @@ class SurvivalSession:
                 row["day0_log_volume_diff"] = _r(terms[k0]["coef"], 4)
             out["groups"].append(row)
         if not fit["converged"]:
-            out["warning"] = "the model did not converge cleanly: " + "; ".join(fit["warnings"])
+            out["warning"] = "; ".join(x for x in (out.get("warning"), "the model did not converge cleanly: "
+                                                   + "; ".join(fit["warnings"])) if x)
+        self.store.text("tumour/mixed/random_structure", fit["random"], "random effects per animal used by the mixed "
+                        "model" + (" (fallback from a random slope)" if out.get("random_fallback") else ""), prov)
         out["artifact_prefix"] = "tumour/mixed/"
+        return out
+
+    # ------------------------------------------------------------ in vivo drug combination: Bliss / HSA
+    def _combinations(self, levels, control, combinations):
+        """{combination group: (drug A group, drug B group)} from combinations (a list of combination group names,
+        or {combination: [A, B]}) or, when none are given, every group whose name joins two other groups' names with
+        +, _, &, /, 'and', 'plus' or 'with' (Her_Trast = Her + Trast)."""
+        lower = {str(g).strip().lower(): g for g in levels if g != control}
+
+        def split(name):
+            parts = [p for p in COMBO_SPLIT.split(str(name).strip()) if p]
+            if len(parts) == 2 and all(p.lower() in lower for p in parts):
+                return lower[parts[0].lower()], lower[parts[1].lower()]
+            return None
+        out = {}
+        if isinstance(combinations, dict):
+            for c, ab in combinations.items():
+                if c not in levels:
+                    raise SurvivalError(f"no group {c!r}; groups are {levels}")
+                ab = [x.strip() for x in COMBO_SPLIT.split(ab)] if isinstance(ab, str) else list(ab or [])
+                bad = [x for x in ab if x not in levels]
+                if len(ab) != 2 or bad:
+                    raise SurvivalError(f"{c}: give the two single-agent groups, e.g. {{'{c}': ['A', 'B']}}; groups "
+                                        f"are {levels}")
+                out[c] = (ab[0], ab[1])
+        elif combinations:
+            for c in ([combinations] if isinstance(combinations, str) else combinations):
+                if c not in levels:
+                    raise SurvivalError(f"no group {c!r}; groups are {levels}")
+                ab = split(c)
+                if ab is None:
+                    raise SurvivalError(f"cannot tell the single agents of {c!r} from its name: give "
+                                        f"combinations={{'{c}': ['A', 'B']}} (groups {levels})")
+                out[c] = ab
+        else:
+            out = {g: ab for g in levels if g != control and (ab := split(g))}
+        if not out:
+            raise SurvivalError("no combination group found (a group named like A_B or A + B where A and B are groups); "
+                                f"give combinations={{'combination': ['A', 'B']}}; groups are {levels}")
+        return out
+
+    @_op
+    def synergy(self, combinations=None, model="both", days=None, until_day=None, random="auto", control=None):
+        """Drug-combination synergy on exponential tumour growth rates, as SynergyLMM (Romero-Becerra et al. 2025):
+        for each combination AB of drugs A and B, a mixed model on log volume ~ group * day (random intercept and slope
+        per animal) over the control, A, B and AB animals, refitted with the data up to each day. Expected growth rate
+        of AB: Bliss independence beta_A + beta_B - beta_C (relative volumes multiply); highest single agent (HSA)
+        min(beta_A, beta_B). The combination index CI(t) = exp((beta_AB - beta_expected) * t) is the observed / expected
+        relative volume at day t (< 1 synergy, > 1 antagonism); its 95% CI and z-test p come from the fixed effects'
+        covariance."""
+        from scipy import stats as sps_
+        models = ["bliss", "hsa"] if model in (None, "both") else [model]
+        if any(m not in ("bliss", "hsa") for m in models):
+            raise SurvivalError("model is bliss, hsa or both")
+        L = self._vol(until_day)
+        levels = self.groups(L)
+        control = control or control_of(levels) or levels[0]
+        combos = self._combinations(levels, control, combinations)
+        prov = {"tool": "tumour_synergy", "model": models, "random_requested": random, "until_day": until_day,
+                "control": control, "reference": "SynergyLMM (Romero-Becerra et al., Nat Commun 2025)"}
+        rows, used_all, out = [], {}, {"control": control, "models": models, "combinations": []}
+        for combo, (a, b) in combos.items():
+            sub = L[L["group"].isin([control, a, b, combo])]
+            t0 = float(sub["day"].min())
+            all_days = sorted(float(d) for d in sub["day"].unique())
+            if days:
+                want = sorted(float(d) for d in days)
+            else:   # every measurement day from the third on; at most SYNERGY_DAYS of them, the last always
+                cand = all_days[2:]
+                idx = np.unique(np.round(np.linspace(0, len(cand) - 1, min(len(cand), SYNERGY_DAYS))).astype(int))
+                want = [cand[i] for i in idx] if cand else []
+            res_c = {"combination": combo, "drug_a": a, "drug_b": b, "days": []}
+            for d in want:
+                part = sub[sub["day"] <= d + 1e-9]
+                if part["day"].nunique() < 3 or part["group"].nunique() < 4:
+                    continue
+                df = self._lmm_frame(part, [control, a, b, combo], control)
+                try:
+                    fit, used, rejected = self._fit_lmm(df, random)
+                except SurvivalError as e:
+                    res_c["days"].append({"day": d, "error": str(e)[:200]})
+                    continue
+                used_all[f"{combo}/day{_fmt_level(d)}"] = used
+                names = fit["cov_fe"]["names"]
+                cov = np.asarray(fit["cov_fe"]["matrix"], float) if fit["cov_fe"]["matrix"] is not None else None
+                beta = np.array([fit["terms"][n]["coef"] for n in names])
+
+                def vec(g):
+                    v = np.zeros(len(names))
+                    v[names.index("day")] = 1.0
+                    if g != control:
+                        v[names.index(f"group[T.{g}]:day")] = 1.0
+                    return v
+                rate = {g: float(vec(g) @ beta) for g in (control, a, b, combo)}
+                dt = d - t0
+                row_d = {"day": d, "random": used, "rates": {g: _r(v, 5) for g, v in rate.items()}}
+                for m in models:
+                    if m == "bliss":
+                        c = vec(combo) - vec(a) - vec(b) + vec(control)
+                        expected = rate[a] + rate[b] - rate[control]
+                    else:
+                        best = a if rate[a] <= rate[b] else b
+                        c = vec(combo) - vec(best)
+                        expected = rate[best]
+                    delta = float(c @ beta)
+                    se = float(np.sqrt(max(c @ cov @ c, 0.0))) if cov is not None else float("nan")
+                    z = delta / se if se > 0 else float("nan")
+                    p = float(2 * sps_.norm.sf(abs(z))) if np.isfinite(z) else float("nan")
+                    ci = math.exp(delta * dt)
+                    lo, hi = (math.exp((delta - 1.959964 * se) * dt), math.exp((delta + 1.959964 * se) * dt)) \
+                        if np.isfinite(se) else (float("nan"), float("nan"))
+                    call = ("synergy" if ci < 1 else "antagonism") if p < 0.05 else "no evidence against " + \
+                        ("Bliss independence" if m == "bliss" else "the highest single agent")
+                    base = f"tumour/synergy/{clean_id_part(combo)}/{m}/day{_fmt_level(d)}"
+                    for k, v, unit, lab in (("combination_index", ci, "", "combination index (observed / expected "
+                                             "relative volume)"), ("ci_low", lo, "", "95% CI low"),
+                                            ("ci_high", hi, "", "95% CI high"), ("p", p, "", "z-test p"),
+                                            ("rate_diff", delta, "per day", "observed - expected log growth rate"),
+                                            ("expected_rate", expected, "per day", "expected log growth rate")):
+                        self._num(f"{base}/{k}", v, unit, f"{lab}, {m.upper()} {combo} = {a} + {b}, day {d:g}", prov)
+                    row_d[m] = {"combination_index": _r(ci, 4), "ci": [_r(lo, 4), _r(hi, 4)], "p": _r(p, 6),
+                                "rate_diff": _r(delta, 5), "rate_diff_se": _r(se, 5), "call": call}
+                    rows.append({"combination": combo, "drug_a": a, "drug_b": b, "model": m, "day": d,
+                                 "combination_index": ci, "ci_low": lo, "ci_high": hi, "p": p, "rate_diff": delta,
+                                 "rate_diff_se": se, "observed_rate": rate[combo], "expected_rate": expected,
+                                 "random": used, "call": call})
+                res_c["days"].append(row_d)
+            last = next((x for x in reversed(res_c["days"]) if "error" not in x), None)
+            if last:
+                res_c["last_day"] = {k: last[k] for k in ["day", "random"] + models}
+            out["combinations"].append(res_c)
+        if not rows:
+            raise SurvivalError("no day had enough measurements (3 time points in the control, both single agents and "
+                                "the combination) for the synergy model")
+        self._resolved = {"random": used_all}
+        self.store.table("tumour/synergy/table", pd.DataFrame(rows),
+                         "drug-combination synergy (Bliss / HSA on mixed-model growth rates) per combination and day",
+                         prov)
+        self.results["synergy"] = True
+        fall = sorted(k for k, v in used_all.items() if v == "intercept" and random == "auto")
+        if fall:
+            out["note"] = (f"{len(fall)} of {len(used_all)} fits fell back to a random intercept (too few time "
+                           "points or animals for a random slope): " + ", ".join(fall[:6]))
+        out["artifact_prefix"] = "tumour/synergy/"
         return out
 
     # ------------------------------------------------------------ time to a volume threshold
@@ -1748,10 +2018,14 @@ class SurvivalSession:
             return pd.DataFrame(rows)
         if what == "waterfall":
             return _read_art(self.store, "tumour/waterfall")
+        if what == "synergy":
+            if not self.results.get("synergy"):
+                raise SurvivalError("call tumour_mixed_model with synergy first")
+            return _read_art(self.store, "tumour/synergy/table")
         if what == "body_weight":
             return _read_art(self.store, "tumour/weight/summary")
         raise SurvivalError("what is animals, medians, km, risk, hazard_ratios, growth, growth_available, growth_locf, "
-                            "growth_rates, tgi, waterfall or body_weight")
+                            "growth_rates, tgi, waterfall, body_weight or synergy")
 
     # ------------------------------------------------------------ verify / recipe
     def verify(self, ws=None) -> list[Finding]:
@@ -1836,7 +2110,7 @@ def _run_ops(sess, ops, paths, sheet=""):
             use = [p for p in (find(n) for n in want) if p is not None] or list(paths)
             sess.load(**kw, files=want or None, _paths=use, _sheet=sheet)
             continue
-        if op["op"] == "mixed_model" and (op.get("_resolved") or {}).get("random"):
+        if op["op"] == "mixed_model" and isinstance((op.get("_resolved") or {}).get("random"), str):
             kw["random"] = op["_resolved"]["random"]
         getattr(sess, op["op"])(**kw)
 
@@ -1879,6 +2153,8 @@ REFERENCES = {
               "reporting animal research. PLoS Biol. 2020;18:e3000410.",
     "schemper": "Schemper M, Smith TL. A note on quantifying follow-up in studies of failure time. Control Clin "
                 "Trials. 1996;17:343-346.",
+    "synergylmm": "Romero-Becerra R, Zhao Z, Nebdal D, et al. Improved analysis of in vivo drug combination "
+                  "experiments with a comprehensive statistical framework and web-tool. Nat Commun. 2025;16:10151.",
 }
 
 
@@ -1893,13 +2169,16 @@ def methods_text(recipe):
         res = load.get("_resolved") or {}
         c = res.get("coding") or {}
         files = ", ".join(load.get("files") or list((res.get("tables") or {}).keys())) or "the data tables"
-        s.append(f"Animal data ({files}) were analysed in BioAnalyst.")
+        subj = res.get("subjects") or "animals"
+        s.append(f"{'Patient' if subj == 'patients' else 'Animal' if subj == 'animals' else 'Subject'} data ({files}) "
+                 "were analysed in BioAnalyst" + (f"; times are in {res['time_unit']}" if res.get("time_unit")
+                                                  and res["time_unit"] != "days" else "") + ".")
         if c:
             ev = ", ".join(map(str, c.get("event_values") or [])) or "none"
             ce = ", ".join(map(str, c.get("censor_values") or [])) or "none"
             s.append(f"Events were read from the {c.get('column') or c.get('role')} column ({c.get('rule')}; event: "
                      f"{ev}; censored: {ce})" + (", with the file's coding inverted (1 = censored in the file)" if
-                                                 c.get("inverted") else "") + "; animals without an event were "
+                                                 c.get("inverted") else "") + f"; {subj} without an event were "
                      "censored at their last observation.")
         if load.get("event_reasons") or load.get("censor_reasons"):
             s.append("Reasons for removal counted as events: " + (", ".join(load.get("event_reasons") or []) or "none")
@@ -1960,6 +2239,18 @@ def methods_text(recipe):
                  "(REML; statsmodels MixedLM); the group × day terms are differences in log growth rate from the "
                  "control." + (f" Data up to day {float(o['until_day']):g} were used." if o.get("until_day") else ""))
         refs.append("statsmodels")
+    for o in [o for o in ops if o["op"] == "synergy"]:
+        m = o.get("model") or "both"
+        s.append("Drug-combination effects were tested on exponential growth rates as in SynergyLMM: for each "
+                 "combination, the same mixed model (random intercept and slope per animal, a random intercept where "
+                 "the slope could not be fitted) was fitted to the control, single-agent and combination animals with "
+                 "the data up to each day; the expected combination growth rate was "
+                 + {"bliss": "β_A + β_B − β_control (Bliss independence)", "hsa": "the lower single-agent rate (highest "
+                    "single agent)"}.get(m, "β_A + β_B − β_control (Bliss independence) or the lower single-agent rate "
+                                            "(highest single agent)")
+                 + ", and the combination index exp((β_AB − β_expected)·t) was tested with a Wald z-test from the "
+                   "fixed effects' covariance.")
+        refs += ["synergylmm", "statsmodels"]
     for o in [o for o in ops if o["op"] == "threshold"]:
         s.append(f"Time to reach {float(o['threshold_mm3']):g} mm³ was the first measurement day at or above it (event); "
                  "animals that never reached it were censored at their last measurement.")

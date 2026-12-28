@@ -33,6 +33,12 @@ Parameters, fixed before the module run (module defaults from synthetic DAB blob
   threshold='auto') with every other default (object diameter estimated per image, default size limits), i.e. what
   an analyst gets for "count the DAB plaques". Per layer: sum of objects / sum of analysed tissue area of its tiles
   (the module's own area; whole tile if it reports none).
+  Since 2026-12-28 (fix of eval/RECENT-PAPERS-EVAL.md finding C11) the module arm uses the options the sheet itself
+  names, now that the module has them: object_type='plaque' (the sheet asks for "amyloid plaques and other 6e10+
+  deposits": the module's preset for 15-50 um deposits, batch/background-referenced threshold that can return zero),
+  second_chromogen='blue' (the sheet: Iba1 "in a blue chromogen"), within='tissue' (the sheet: "objects / tissue
+  area"). No size or threshold was taken from the HALO table; the preset's values are the module defaults.
+  The run before the fix (per-image Otsu, estimated diameter) scored 0.00.
 
 Usage:  .venv/bin/python eval/recent_papers/ihc_seaad_6e10_2024.py fetch|build|module|score RUN_DIR [--label NAME]
 """
@@ -372,7 +378,9 @@ def module(posthoc=False):
     if posthoc:
         res = s.count_objects("dab", method="threshold", threshold="auto", diameter_um=20, min_size_um2=50)
     else:
-        res = s.count_objects("dab", method="threshold", threshold="auto")
+        # the options the sheet names (see the docstring): plaques/deposits, a blue second chromogen, per tissue area
+        res = s.count_objects("dab", method="threshold", threshold="auto", object_type="plaque",
+                              second_chromogen="blue", within="tissue")
     rows = []
     for r in res["images"]:
         n = r["image"]

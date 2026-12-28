@@ -1,6 +1,6 @@
 {
-  "version": "2026-12-04",
-  "about": "Curated marker panels for scRNA annotation: (1) lineage panels for the lineage vetoes of scrna_annotate (a name of a lineage needs that lineage's markers), (2) subtype families for subtype refinement (scrna_subtypes and the refinement of accepted suggestions). Built from the literature and marker databases listed under sources, never from evaluation labels. Gene symbols are human; matching is case-insensitive. 'neg' genes count against a subtype.",
+  "version": "2026-12-28",
+  "about": "Curated marker panels for scRNA annotation: (1) lineage panels for the lineage vetoes of scrna_annotate (a name of a lineage needs that lineage's markers), (2) subtype families for subtype refinement (scrna_subtypes and the refinement of accepted suggestions). Built from the literature and marker databases listed under sources, never from evaluation labels. Gene symbols are human; matching is case-insensitive. 'neg' genes count against a subtype. Families with level 2 refine a level-1 subtype further (PBMC subsets: naive / central memory / effector memory / TEMRA T cells, MAIT, CD56bright / CD56dim NK, cDC1 / cDC2, naive / memory B); they apply to blood and lymphoid-organ data (tissue tags blood, lymphoid).",
   "sources": {
     "panglao": "PanglaoDB, Franzen et al. 2019, Database baz046 (CC BY 4.0 data)",
     "cellmarker2": "CellMarker 2.0, Hu et al. 2023, Nucleic Acids Res 51:D870",
@@ -31,7 +31,10 @@
     "cheng2018": "Cheng et al. 2018, Cell Rep 25:871 (human epidermis single-cell: basal KRT15/COL17A1 vs spinous and granular KRT1/KRT10/KRTDAP keratinocytes)",
     "litvinukova2020": "Litvinukova et al. 2020, Nature 588:466 (human heart: cardiomyocyte, endothelial and mural markers)",
     "decelis2020": "De Micheli et al. 2020, Cell Rep 30:3583 / Rubenstein et al. 2020, Sci Rep 10:229 (human skeletal muscle: myonuclei and satellite cells)",
-    "sun2022": "Sun et al. 2022 / Ochocka & Kaminska 2021 (microglia vs macrophage: P2RY12, TMEM119, CX3CR1 vs CD163, MRC1, LYVE1)"
+    "sun2022": "Sun et al. 2022 / Ochocka & Kaminska 2021 (microglia vs macrophage: P2RY12, TMEM119, CX3CR1 vs CD163, MRC1, LYVE1)",
+    "monaco2019": "Monaco et al. 2019, Cell Rep 26:1627 (RNA-seq of 29 sorted PBMC subsets: naive, central and effector memory, TEMRA T cells, MAIT, gamma-delta, NK, DC and B subsets)",
+    "zheng2021": "Zheng et al. 2021, Science 374:eabe6474 (pan-cancer T-cell atlas: naive TCF7/LEF1/CCR7, Tem GZMK, Temra GZMH/FGFBP2/CX3CR1, MAIT SLC4A10/KLRB1)",
+    "smith2019": "Smith et al. 2019 / Crinier et al. 2018, Immunity 49:971 (human NK: CD56bright XCL1/GZMK/SELL vs CD56dim FCGR3A/FGFBP2/SPON2)"
   },
   "lineages": {
     "immune": {
@@ -209,6 +212,61 @@
         "enteroendocrine cell": {"markers": ["CHGA", "CHGB", "NEUROD1", "PCSK1N", "SCG3", "SCG5", "INSM1"], "neg": [], "source": ["haber2017", "smillie2019"]},
         "BEST4+ enterocyte": {"markers": ["BEST4", "OTOP2", "CA7", "SPIB", "MEIS1"], "neg": ["MUC2"], "source": ["smillie2019"]},
         "paneth cell": {"markers": ["DEFA5", "DEFA6", "REG3A", "ITLN2", "LYZ"], "neg": [], "source": ["haber2017"]}
+      }
+    },
+    "cd4_t_subsets": {
+      "level": 2,
+      "lineage": "immune",
+      "tissues": ["blood", "lymphoid"],
+      "parents": ["CD4-positive, alpha-beta T cell"],
+      "subtypes": {
+        "naive thymus-derived CD4-positive, alpha-beta T cell": {"markers": ["CCR7", "LEF1", "SELL", "TCF7", "NOSIP", "PIK3IP1", "FHIT"], "neg": ["S100A4", "ANXA1", "KLRB1", "GZMK", "CCL5"], "source": ["hao2021", "monaco2019"]},
+        "central memory CD4-positive, alpha-beta T cell": {"markers": ["ITGB1", "AQP3", "S100A4", "ANXA1", "CD28", "LTB", "CCR7"], "neg": ["LEF1", "GZMK", "CCL5", "NKG7"], "source": ["hao2021", "monaco2019"]},
+        "effector memory CD4-positive, alpha-beta T cell": {"markers": ["GZMK", "CCL5", "KLRB1", "GZMA", "CCR6", "CST7"], "neg": ["CCR7", "LEF1", "SELL", "TCF7"], "source": ["hao2021", "monaco2019"]},
+        "regulatory T cell": {"markers": ["FOXP3", "IL2RA", "CTLA4", "IKZF2", "RTKN2"], "neg": ["CD8A", "CD8B"], "source": ["hao2021"]}
+      }
+    },
+    "cd8_t_subsets": {
+      "level": 2,
+      "lineage": "immune",
+      "tissues": ["blood", "lymphoid"],
+      "parents": ["CD8-positive, alpha-beta T cell"],
+      "subtypes": {
+        "naive thymus-derived CD8-positive, alpha-beta T cell": {"markers": ["CCR7", "LEF1", "SELL", "TCF7", "S100B", "NOSIP", "RGS10"], "neg": ["GZMK", "GZMH", "CCL5", "NKG7", "KLRB1"], "source": ["hao2021", "monaco2019"]},
+        "central memory CD8-positive, alpha-beta T cell": {"markers": ["IL7R", "ANXA1", "LTB", "CD27", "CD28", "SELL"], "neg": ["LEF1", "GZMH", "FGFBP2", "GNLY", "SLC4A10"], "source": ["hao2021", "monaco2019"]},
+        "effector memory CD8-positive, alpha-beta T cell": {"markers": ["GZMK", "CCL5", "CD27", "CD28", "DUSP2", "CST7"], "neg": ["CCR7", "LEF1", "FGFBP2", "CX3CR1", "SLC4A10"], "source": ["hao2021", "zheng2021"]},
+        "effector memory CD8-positive, alpha-beta T cell, terminally differentiated": {"markers": ["GZMH", "FGFBP2", "CX3CR1", "GZMB", "GNLY", "PRF1", "ASCL2"], "neg": ["GZMK", "CCR7", "IL7R", "LEF1"], "source": ["hao2021", "zheng2021", "monaco2019"]},
+        "mucosal invariant T cell": {"markers": ["SLC4A10", "TRAV1-2", "KLRB1", "NCR3", "ZBTB16", "RORC", "IL23R"], "neg": ["CCR7", "LEF1", "TRDC"], "source": ["hao2021", "zheng2021"]}
+      }
+    },
+    "nk_subsets": {
+      "level": 2,
+      "lineage": "immune",
+      "tissues": ["blood", "lymphoid"],
+      "parents": ["natural killer cell"],
+      "subtypes": {
+        "CD16-negative, CD56-bright natural killer cell, human": {"markers": ["XCL1", "XCL2", "GZMK", "SELL", "NCAM1", "KLRC1", "IL7R"], "neg": ["FCGR3A", "FGFBP2", "CX3CR1", "SPON2"], "source": ["hao2021", "smith2019"]},
+        "CD16-positive, CD56-dim natural killer cell, human": {"markers": ["FCGR3A", "FGFBP2", "CX3CR1", "SPON2", "GZMB", "PRF1"], "neg": ["XCL1", "GZMK", "SELL"], "source": ["hao2021", "smith2019"]}
+      }
+    },
+    "dc_subsets": {
+      "level": 2,
+      "lineage": "immune",
+      "tissues": ["blood", "lymphoid"],
+      "parents": ["conventional dendritic cell", "dendritic cell", "myeloid dendritic cell"],
+      "subtypes": {
+        "CD141-positive myeloid dendritic cell": {"markers": ["CLEC9A", "XCR1", "CADM1", "IDO1", "C1orf54", "DNASE1L3", "BATF3"], "neg": ["CD1C", "FCER1A", "CLEC10A"], "source": ["villani2017", "hao2021"]},
+        "CD1c-positive myeloid dendritic cell": {"markers": ["CD1C", "FCER1A", "CLEC10A", "ENHO", "CD1E", "HLA-DQA1"], "neg": ["CLEC9A", "XCR1", "CD14"], "source": ["villani2017", "hao2021"]}
+      }
+    },
+    "b_subsets": {
+      "level": 2,
+      "lineage": "immune",
+      "tissues": ["blood", "lymphoid"],
+      "parents": ["B cell"],
+      "subtypes": {
+        "naive B cell": {"markers": ["IGHD", "TCL1A", "FCER2", "IL4R", "YBX3", "PLPP5", "BACH2"], "neg": ["CD27", "TNFRSF13B", "AIM2", "IGHA1", "IGHG1"], "source": ["hao2021", "monaco2019"]},
+        "memory B cell": {"markers": ["CD27", "TNFRSF13B", "AIM2", "SSPN", "IGHA1", "IGHG1", "CRIP1"], "neg": ["IGHD", "TCL1A", "FCER2"], "source": ["hao2021", "monaco2019"]}
       }
     }
   }

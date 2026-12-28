@@ -55,7 +55,7 @@ from .omics_detect import sniff_format
 
 FORMATS = ("maxquant", "diann_pg_matrix", "diann_report", "fragpipe", "spectronaut", "matrix")
 IMPUTE = ("none", "downshift", "knn")
-NORMALIZE = ("auto", "median", "none")
+NORMALIZE = ("auto", "median", "quantile", "none")
 CONTAMINANT_PCT = 10.0       # contaminant share of a sample's intensity above this: a finding
 KERATIN_PCT = 5.0            # keratins alone
 FEW_IDS = 0.7                # a sample with fewer than 0.7 x the median identifications
@@ -575,6 +575,10 @@ class ProtSession:
                                  f"The values ({self.quantity}) were already normalized by the search engine and were "
                                  "median-centred again: normalizing twice. With MaxLFQ it usually changes little; say "
                                  "so in the report, or use normalization='auto'/'none'.", [], {"quantity": self.quantity}))
+        elif meth == "quantile":
+            from . import omics_de as ode
+            Y = pd.DataFrame(ode.normalize_quantiles(Y.to_numpy(dtype=float)), index=Y.index, columns=Y.columns)
+            notes.append("quantile-normalized (limma normalizeQuantiles)")
         else:
             notes.append("not normalized" + (" (the engine already normalized: " + str(self.quantity) + ")"
                                              if self.engine_normalized else ""))
@@ -1033,6 +1037,7 @@ def methods_text(recipe):
         norm = pr.get("normalization", "auto")
         s.append("Intensities were log2-transformed and "
                  + ({"median": "median-centred per sample", "none": "not further normalized",
+                     "quantile": "quantile-normalized across samples (limma normalizeQuantiles; missing values kept)",
                      "auto": "normalized by median centring unless the search engine had already normalized them "
                              "(MaxLFQ), in which case they were left as they were"}[norm])
                  + (f"; TMT channels were expressed relative to the reference channel {pr['reference_channel']}"

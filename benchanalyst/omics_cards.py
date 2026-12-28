@@ -34,6 +34,7 @@ def omics_cards(ctx):
             else:
                 sent.t(".")
             meth = {"voom": "limma-voom moderated t", "trend": "limma-trend moderated t",
+                    "edger_ql": "edgeR quasi-likelihood F-test",
                     "nb_glm": "negative-binomial GLM, Wald test"}.get(prov.get("method"), "limma-trend moderated t"
                                                                        if prefix == "prot" else "moderated t")
             stats = ctx.line().t(meth + ", BH FDR")

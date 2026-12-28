@@ -37,6 +37,20 @@ DENSE_PCT = 25.0           # % of spots within DENSE_NN diameters of their neigh
 DENSE_NN = 1.5             # LoG resolves spots about one diameter apart: detections packed this close are merging
 LOG_NOISE_SD = 5.0         # LoG auto threshold never below this many robust SDs of the LoG response
 SAT_OBJ_PCT = 1.0          # an object with more than this % of its pixels saturated is flagged
+# object_type='plaque' (alias 'deposit'): amyloid plaques and other extracellular deposits are 15-50 um across; the
+# preset counts at a 25 um working diameter (smoothing, watershed scale) and drops objects smaller than a 15 um disk
+OBJECT_TYPES = ("cell", "plaque")
+OBJECT_ALIASES = {"cells": "cell", "nucleus": "cell", "nuclei": "cell", "plaques": "plaque", "deposit": "plaque",
+                  "deposits": "plaque", "aggregate": "plaque", "aggregates": "plaque"}
+PLAQUE_DIAMETER_UM = 25.0
+PLAQUE_MIN_DIAMETER_UM = 15.0
+BG_REF_SD = 5.0            # background-referenced threshold: tissue background median + this many robust SDs ...
+#                            (and, for brightfield stains, at least POS_FLOOR_OD above the background median)
+# second chromogen of a duplex stain, as RGB optical-density vectors (ImageJ Colour Deconvolution, Ruifrok & Johnston)
+CHROMOGENS = {"blue": [0.74862, 0.60624, 0.26706],      # Fast Blue / alkaline-phosphatase blue
+              "red": [0.21393, 0.85112, 0.47794],       # Fast Red
+              "aec": [0.2743, 0.6796, 0.6803],          # AEC (red-brown)
+              "green": [0.98003, 0.144316, 0.133146]}   # methyl green
 OBJ_CODES = ("ihc.objects_at_size_limit", "ihc.objects_dense", "ihc.objects_weak_split", "ihc.objects_no_pixel_size",
              "ihc.objects_none_found")
 
@@ -224,10 +238,52 @@ def _estimate_diameter(s, img, ch):
     return float(2 * np.sqrt(np.median(areas) / np.pi)), f"estimated from the image ({len(areas)} components)"
 
 
-def _thr_prep(s, img, ch, d_px, region):
-    p = ndi.gaussian_filter(s.plane(img, ch), max(0.7, d_px / 12))
+def _thr_prep(s, img, ch, d_px, region, other=None):
+    sig = max(0.7, d_px / 12)
+    p = ndi.gaussian_filter(s.plane(img, ch), sig)
     v = p[region] if region.sum() > 100 else p.ravel()
-    return {"p": p, "vals": v}
+    # pixels of a second chromogen are taken out of the objects only (hematoxylin-coloured background is closer
+    # to a blue chromogen than to DAB too, so the threshold statistics keep every pixel)
+    excl = _other_chromogen_mask(s, img, ch, other, sig) if other is not None else None
+    # background reference: the smoothed plane in the tissue (brightfield) or the field (fluorescence)
+    bgm = s.tissue(img) if img.modality != "fluorescence" else np.ones(img.shape, bool)
+    bv = p[bgm][::5] if bgm.sum() > 100 else p.ravel()[::5]
+    return {"p": p, "vals": v, "excl": excl, "bg_median": float(np.median(bv)), "bg_sd": float(_robust_sd(bv))}
+
+
+def _chromogen_vector(spec):
+    v = _maybe_json(spec)
+    if isinstance(v, str):
+        key = v.strip().lower()
+        if key not in CHROMOGENS:
+            raise IhcError(f"second_chromogen is one of {list(CHROMOGENS)} or an RGB optical-density vector "
+                           f"[r, g, b], not {spec!r}")
+        return key, np.asarray(CHROMOGENS[key], float)
+    try:
+        a = np.asarray(v, float).ravel()
+    except (TypeError, ValueError):
+        a = np.array([])
+    if a.shape != (3,) or not np.isfinite(a).all() or (a < 0).any() or not a.any():
+        raise IhcError(f"second_chromogen is one of {list(CHROMOGENS)} or three non-negative RGB optical densities, "
+                       f"not {spec!r}")
+    return f"[{', '.join(f'{x:g}' for x in a)}]", a
+
+
+def _other_chromogen_mask(s, img, ch, other, sigma):
+    """Pixels whose colour (smoothed RGB optical density) is closer in angle to the second chromogen than to the
+    counted stain: in a duplex (e.g. DAB with a blue chromogen) the dark second chromogen leaks into the
+    deconvolved stain plane, because three colour channels cannot separate four absorbers."""
+    if ch not in s.stain_names:
+        raise IhcError(f"second_chromogen needs a stain plane of the brightfield stain matrix ({s.stain_names}), "
+                       f"not {ch!r}")
+    own = np.asarray(s.stain_m[s.stain_names.index(ch)], float)
+    bg = s._background(img).astype(np.float32)
+    od = np.clip(-np.log10(np.clip(s._arr(img), 1, None) / bg), 0, None)
+    od = np.stack([ndi.gaussian_filter(od[..., i], sigma) for i in range(3)], -1)
+    nrm = np.linalg.norm(od, axis=-1) + 1e-9
+    a = od @ (own / np.linalg.norm(own)).astype(np.float32)
+    b = od @ (other / np.linalg.norm(other)).astype(np.float32)
+    return (b > a) & (nrm > 1e-3)
 
 
 def _thr_auto(img, v):
@@ -235,6 +291,19 @@ def _thr_auto(img, v):
     if img.modality != "fluorescence":
         t = max(t, POS_FLOOR_OD)
     return t
+
+
+def _bg_reference(img, preps):
+    """(threshold, how) referenced to the tissue background of the batch: median over the images of their
+    background median + max(BG_REF_SD robust SDs, POS_FLOOR_OD for brightfield stains). Unlike Otsu it does not
+    have to split anything: a batch without stained objects gets a threshold above its background."""
+    med = float(np.median([p["bg_median"] for p in preps]))
+    sd = float(np.median([p["bg_sd"] for p in preps]))
+    step = BG_REF_SD * sd
+    if img.modality != "fluorescence":
+        step = max(step, POS_FLOOR_OD)
+    return med + step, (f"tissue background of the batch {med:.3g} + {step:.3g} (max of {BG_REF_SD:g} robust SDs"
+                        + (f" and {POS_FLOOR_OD} OD" if img.modality != "fluorescence" else "") + ")")
 
 
 def _watershed(fg, d_px):
@@ -270,9 +339,17 @@ def _disks(shape, coords, radii):
 
 
 def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=None, threshold="auto",
-                  min_size_um2=None, max_size_um2=None, within="image", name=None, images=None):
+                  min_size_um2=None, max_size_um2=None, within="image", name=None, images=None, object_type=None,
+                  second_chromogen=None):
     _ensure_state(s)
     s._need()
+    otype = None
+    if object_type not in (None, "", "auto"):
+        otype = str(object_type).strip().lower()
+        otype = OBJECT_ALIASES.get(otype, otype)
+        if otype not in OBJECT_TYPES:
+            raise IhcError(f"object_type is 'cell' (default behaviour) or 'plaque' (alias 'deposit': amyloid plaques "
+                           f"and other 15-50 um deposits), not {object_type!r}")
     if not channel:
         raise IhcError("give the channel to count in (a fluorescence channel such as 'GFP', or a stain: 'dab', "
                        "'hematoxylin', 'eosin', 'od')")
@@ -289,6 +366,26 @@ def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=
     names = s._images(_list(images))
     first = s.images[names[0]]
     ch0 = s._resolve_channel(first, channel)
+    preset = None
+    if otype == "plaque":
+        if method == "log":
+            raise IhcError("object_type='plaque' counts blobs: use method 'threshold' (LoG is for spots)")
+        no_ps = [n for n in names if not s.images[n].pixel_size_um]
+        if no_ps and not d_px_arg:
+            raise IhcError(f"object_type='plaque' sizes objects in um: give pixel_size_um to ihc_load (no pixel size "
+                           f"for {no_ps[:3]}), or give diameter_px")
+        preset = {}
+        if not (d_um or d_px_arg):
+            d_um = PLAQUE_DIAMETER_UM
+            preset["diameter_um"] = d_um
+        if mn_um2 is None and not no_ps:
+            mn_um2 = float(np.pi * (PLAQUE_MIN_DIAMETER_UM / 2) ** 2)
+            preset["min_size_um2"] = round(mn_um2, 1)
+    other = other_name = None
+    if second_chromogen not in (None, "", "none"):
+        if any(s.images[n].modality != "brightfield" for n in names):
+            raise IhcError("second_chromogen applies to brightfield (colour) images only")
+        other_name, other = _chromogen_vector(second_chromogen)
     key = clean_id_part(name or f"{ch0}_{'spots' if method == 'log' else 'objects'}").lower()
     if key in RESERVED_NAMES:
         raise IhcError(f"name {key!r} is reserved; give another name, e.g. '{ch0}_puncta'")
@@ -313,7 +410,7 @@ def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=
         else:
             d_px, d_src = _estimate_diameter(s, img, ch)
         region, rdesc = _region(s, img, within)
-        pr = _log_prep(s, img, ch, d_px, region) if method == "log" else _thr_prep(s, img, ch, d_px, region)
+        pr = _log_prep(s, img, ch, d_px, region) if method == "log" else _thr_prep(s, img, ch, d_px, region, other)
         pr.update(ch=ch, d_px=d_px, d_src=d_src, region=region, rdesc=rdesc)
         prep[n] = pr
         spec = threshold
@@ -321,17 +418,27 @@ def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=
             spec = next((spec[k] for k in (n, img.sample, img.path.name, img.path.stem) if k in spec),
                         spec.get("*", "auto"))
         spec_of[n] = spec
-    pooled = None
-    if any(str(v).lower() == "auto_batch" for v in spec_of.values()):
+    modes = {str(v).lower() for v in spec_of.values() if isinstance(v, str)}
+    if otype == "plaque" and "auto" in modes:
+        modes.add("auto_batch")
+        modes.add("background")
+    if method == "log" and "background" in modes:
+        raise IhcError("threshold 'background' is for method 'threshold'; LoG's 'auto' is already referenced to "
+                       "the noise of the filter response")
+    pooled = bgref = None
+    if "auto_batch" in modes:
         if method == "log":
             allv = np.concatenate([p["vals"] for p in prep.values()])
             pooled = _log_auto(allv, float(np.median([p["floor"] for p in prep.values()])))
         else:
             allv = np.concatenate([np.asarray(p["vals"])[::7] for p in prep.values()])
             pooled = _thr_auto(first, allv)
+    if "background" in modes:
+        bgref = _bg_reference(first, list(prep.values()))
     rec = s.objects.setdefault(key, {"params": {}, "images": {}, "labels": {}, "tables": {}})
     rec["params"] = {"channel": channel, "method": method, "diameter_um": d_um, "diameter_px": d_px_arg,
-                     "threshold": threshold, "min_size_um2": mn_um2, "max_size_um2": mx_um2, "within": within}
+                     "threshold": threshold, "min_size_um2": mn_um2, "max_size_um2": mx_um2, "within": within,
+                     "object_type": otype, "second_chromogen": other_name}
     _clear(s, OBJ_CODES, key)
     out, flags = [], {c: {} for c in OBJ_CODES}
     for n in names:
@@ -339,7 +446,11 @@ def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=
         pr = prep[n]
         spec = spec_of[n]
         mode = str(spec).lower() if isinstance(spec, str) else None
-        if mode in ("auto", "otsu"):
+        if mode == "auto" and otype == "plaque":
+            t = max(pooled, bgref[0])
+            how = (f"plaque preset: the higher of Otsu on all images pooled ({pooled:.3g}) and the "
+                   f"{bgref[1]}; zero objects is a valid result")
+        elif mode in ("auto", "otsu"):
             if method == "log":
                 t, how = _log_auto(pr["vals"], pr["floor"]), (f"per image: Otsu on the LoG peak responses, not below "
                                                              f"{LOG_NOISE_SD:g} noise SDs")
@@ -348,22 +459,35 @@ def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=
                     f" (OD floor {POS_FLOOR_OD})" if img.modality != "fluorescence" else "")
         elif mode == "auto_batch":
             t, how = pooled, "one threshold from all images pooled"
+        elif mode == "background":
+            t, how = bgref[0], bgref[1] + "; zero objects is a valid result"
         else:
             try:
                 t, how = float(spec), "given"
             except (TypeError, ValueError):
-                raise IhcError("threshold is 'auto', 'auto_batch', a number, or {image or sample: one of these, "
-                               "'*': the rest}") from None
+                raise IhcError("threshold is 'auto', 'auto_batch', 'background', a number, or {image or sample: one "
+                               "of these, '*': the rest}") from None
+        if other is not None:
+            how += f"; pixels coloured like the {other_name} chromogen excluded"
         res = _count_one(s, img, key, method, pr, t, how, mn_um2, mx_um2, within, flags)
+        if mode in ("background",) or (mode == "auto" and otype == "plaque") or mode == "auto_batch":
+            res["threshold_referenced"] = True
         rec["images"][n] = res
         out.append(res)
-    _count_findings(s, key, method, flags)
+    _count_findings(s, key, method, flags, referenced=all(r.get("threshold_referenced") for r in out))
     s._record("count_objects", channel=channel, method=method, diameter_um=diameter_um, diameter_px=diameter_px,
               threshold=threshold, min_size_um2=min_size_um2, max_size_um2=max_size_um2, within=within, name=name,
-              images=images)
-    return {"name": key, "method": method, "within": within, "images": out,
-            "id_pattern": f"ihc/<image>/{key}/count|density_per_mm2|size_um2_median|threshold"
-            + ("|per_cell_mean|per_cell_median|pct_cells_with_any" if within == "cells" else "")}
+              images=images, object_type=object_type, second_chromogen=second_chromogen)
+    res = {"name": key, "method": method, "within": within, "images": out,
+           "id_pattern": f"ihc/<image>/{key}/count|density_per_mm2|size_um2_median|threshold"
+           + ("|per_cell_mean|per_cell_median|pct_cells_with_any" if within == "cells" else "")}
+    if otype:
+        res["object_type"] = otype
+    if preset:
+        res["preset_defaults"] = preset
+    if other is not None:
+        res["second_chromogen"] = other_name
+    return res
 
 
 def _relabel_keep(lab, keep_labels):
@@ -420,7 +544,10 @@ def _count_one(s, img, key, method, pr, t, how, mn_um2, mx_um2, within, flags):
         sq_basis = "LoG peak responses (log10)"
     else:
         p = pr["p"]
-        fg = ndi.binary_fill_holes((p > t) & region) if np.isfinite(t) else np.zeros(img.shape, bool)
+        hit = (p > t) & region
+        if pr.get("excl") is not None:
+            hit &= ~pr["excl"]
+        fg = ndi.binary_fill_holes(hit) if np.isfinite(t) else np.zeros(img.shape, bool)
         floor_px = min_px if min_px else max(4.0, 0.25 * exp_area)
         fg = _drop_small(fg, max(2, int(0.5 * floor_px)))
         lab = _watershed(fg, d_px) if fg.any() else np.zeros(img.shape, np.int32)
@@ -537,7 +664,7 @@ def _count_one(s, img, key, method, pr, t, how, mn_um2, mx_um2, within, flags):
     return r
 
 
-def _count_findings(s, key, method, flags):
+def _count_findings(s, key, method, flags, referenced=False):
     msgs = {
         "ihc.objects_at_size_limit": ("warn", lambda ev: (
             f"{key}: many objects sit at the size limits or are far larger than the median ({ev}): touching objects "
@@ -556,6 +683,11 @@ def _count_findings(s, key, method, flags):
         "ihc.objects_none_found": ("warn", lambda ev: (
             f"{key}: no objects found in {sorted(ev)} ({ev}). Check the channel, the threshold and the diameter.")),
     }
+    if referenced:
+        # a batch/background-referenced threshold: images without objects are a result (e.g. plaque-free tissue)
+        msgs["ihc.objects_none_found"] = ("info", lambda ev: (
+            f"{key}: no objects above the batch/background-referenced threshold in {sorted(ev)}: these images "
+            "have none (a valid result, e.g. plaque-free tissue); check the overlay if objects were expected."))
     for code, ev in flags.items():
         if ev:
             sev, fn = msgs[code]
@@ -892,13 +1024,27 @@ def objects_methods_text(recipe_ops) -> str:
                      f"Laplacian-of-Gaussian filter matched to a diameter of {d} (sigma = diameter / 2√2), above "
                      f"{th_txt}" + (", set once for all images" if batch else "") + ".")
         else:
-            th_txt = (("an automatic (Otsu) threshold" + (", set once for all images" if batch else ", set per image"))
-                      if auto else f"a threshold of {th}")
+            plaque = OBJECT_ALIASES.get(str(o.get("object_type") or "").lower(), o.get("object_type")) == "plaque"
+            bgtxt = (f"a threshold referenced to the tissue background of the batch (median + the larger of "
+                     f"{BG_REF_SD:g} robust SDs and {POS_FLOOR_OD} OD for brightfield stains)")
+            if isinstance(th, str) and th.lower() == "background":
+                th_txt = bgtxt
+            elif plaque and isinstance(th, str) and th.lower() == "auto":
+                th_txt = f"the higher of an Otsu threshold set once for all images and {bgtxt}"
+            else:
+                th_txt = (("an automatic (Otsu) threshold" + (", set once for all images" if batch else
+                                                               ", set per image")) if auto else f"a threshold of {th}")
             lim = ""
-            if o.get("min_size_um2") or o.get("max_size_um2"):
-                lim = f", keeping objects of {o.get('min_size_um2') or 0} to {o.get('max_size_um2') or 'any'} µm²"
-            s.append(f"Objects in the {ch} channel were counted after Gaussian smoothing with {th_txt}, splitting "
+            mn = o.get("min_size_um2") or (round(float(np.pi * (PLAQUE_MIN_DIAMETER_UM / 2) ** 2), 1) if plaque
+                                           else None)
+            if mn or o.get("max_size_um2"):
+                lim = f", keeping objects of {mn or 0} to {o.get('max_size_um2') or 'any'} µm²"
+            what = "Plaques/deposits" if plaque else "Objects"
+            s.append(f"{what} in the {ch} channel were counted after Gaussian smoothing with {th_txt}, splitting "
                      f"touching objects by a distance-transform watershed{lim}.")
+            if o.get("second_chromogen"):
+                s.append(f"Pixels whose optical-density colour was closer to the second chromogen "
+                         f"({o['second_chromogen']}) than to the counted stain were not counted.")
         w = o.get("within", "image")
         if w == "cells":
             s.append("Each object was assigned to the segmented cell containing its centre, and objects per cell "

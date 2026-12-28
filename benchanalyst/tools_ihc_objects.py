@@ -31,9 +31,15 @@ def ihc_split_channels(ws, images=None, format="tif", previews=True):
 @tool("Count objects in any channel or stain plane, not only nuclei. method 'log': spots/puncta/foci by "
       "Laplacian-of-Gaussian detection at the given spot diameter (diameter_um or diameter_px required). method "
       "'threshold' (default): blobs such as plaques, cells, colonies: smoothing, threshold ('auto' = Otsu per image, "
-      "'auto_batch' = one threshold for all images, or a number in the channel's units: OD for brightfield stains, "
-      "0-1 of the camera range for fluorescence), distance-transform watershed for touching objects, size filter "
-      "(min/max_size_um2; default drops objects under a quarter of the expected area). within: 'image' (whole field), "
+      "'auto_batch' = one threshold for all images, 'background' = tissue background of the batch + max(5 robust SD, "
+      "0.1 OD), or a number in the channel's units: OD for brightfield stains, 0-1 of the camera range for "
+      "fluorescence), distance-transform watershed for touching objects, size filter (min/max_size_um2; default drops "
+      "objects under a quarter of the expected area). Per-image Otsu always splits something, so it counts specks in "
+      "images that have no objects. For amyloid plaques or other extracellular deposits (6e10, 4G8, Abeta, tau "
+      "plaques) use object_type='plaque': 25 um working diameter, objects under a 15 um disc (177 um^2) dropped, and "
+      "'auto' becomes the higher of the batch Otsu and the background threshold, so plaque-free tissue gives zero. "
+      "In a duplex stain give second_chromogen (e.g. 'blue' for a blue Iba1/AP chromogen) so that its pixels are not "
+      "counted as DAB. within: 'image' (whole field), "
       "'tissue' (brightfield tissue mask; density per mm^2 of tissue) or 'cells' (needs ihc_segment, and "
       "ihc_cell_intensities for whole cells: each object is assigned to the cell its centre falls in, and objects per "
       "cell are reported: mean, median, % of cells with >= 1, distribution). Per image: count, density per mm^2 (needs "
@@ -48,19 +54,28 @@ def ihc_split_channels(ws, images=None, format="tif", previews=True):
        "method": {"type": "string", "enum": ["threshold", "log"]},
        "diameter_um": {"type": "number", "description": "object/spot diameter in um (needs a pixel size)"},
        "diameter_px": {"type": "number", "description": "object/spot diameter in px"},
-       "threshold": {"type": "string", "description": "'auto', 'auto_batch' or a number (log: the minimum filter "
-                                                      "response, about half a spot's peak height above background)"},
+       "threshold": {"type": "string", "description": "'auto', 'auto_batch', 'background' or a number (log: the "
+                                                      "minimum filter response, about half a spot's peak height above "
+                                                      "background)"},
+       "object_type": {"type": "string", "enum": ["cell", "plaque"],
+                       "description": "'plaque' (alias 'deposit'): preset for 15-50 um deposits that can return zero; "
+                                      "explicit diameter/min_size/threshold override it. Default: as 'cell'"},
+       "second_chromogen": {"type": "string",
+                            "description": "brightfield duplex: the other chromogen not to count, 'blue', 'red', "
+                                           "'aec', 'green' or an RGB OD vector '[r, g, b]'"},
        "min_size_um2": {"type": "number"}, "max_size_um2": {"type": "number"},
        "within": {"type": "string", "enum": ["image", "tissue", "cells"]},
        "name": {"type": "string", "description": "population name (default <channel>_objects or <channel>_spots)"},
        "images": IMAGES_DOC}, ["channel"])
 def ihc_count_objects(ws, channel, method="threshold", diameter_um=None, diameter_px=None, threshold="auto",
-                      min_size_um2=None, max_size_um2=None, within="image", name=None, images=None):
+                      min_size_um2=None, max_size_um2=None, within="image", name=None, images=None, object_type=None,
+                      second_chromogen=None):
     s = _sess(ws)
-    a = _args(images=images, threshold=threshold)
+    a = _args(images=images, threshold=threshold, second_chromogen=second_chromogen)
     return _trim(_run(ws, s.count_objects, channel, method=method, diameter_um=diameter_um, diameter_px=diameter_px,
                       threshold=a["threshold"], min_size_um2=min_size_um2, max_size_um2=max_size_um2, within=within,
-                      name=name, images=a["images"]),
+                      name=name, images=a["images"], object_type=object_type,
+                      second_chromogen=a["second_chromogen"]),
                  ["image", "count", "density_per_mm2", "threshold", "per_cell"])
 
 

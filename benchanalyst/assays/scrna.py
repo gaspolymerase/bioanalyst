@@ -1594,7 +1594,36 @@ class ScrnaSession:
                         if v["label"] in panel_only:
                             v.update(refined_from=v.get("refined_from") or v["label"], label=f["generic"],
                                      weak_family=True)
+        self._refine_level2(sug, Pd, pres, tags, canon, scores, dev)
         return sug
+
+    def _refine_level2(self, sug, Pd, pres, tags, canon, scores, dev):
+        """Second refinement level (scrna_panels.json families with level 2, blood and lymphoid tissue only): a group
+        named a level-2 family's parent (CD4 T, CD8 T, NK, conventional DC, B cell) takes the clear best subset
+        (naive / central memory / effector memory, CD56bright / CD56dim, cDC1 / cDC2, naive / memory B), scored over
+        all the groups with that parent by scrna_subtypes.pick_subtype's rule; otherwise the level-1 name stays."""
+        members = {}
+        for g, v in sug.items():
+            k, f = subtypes.family_of(v["label"], tags, dev, level=2)
+            if k is not None and v["label"] in f["parents"]:
+                members.setdefault(k, []).append(g)
+        fams = subtypes.panels()["families"]
+        for k, gs in members.items():
+            f = fams[k]
+            S = subtypes.subtype_scores(Pd, gs, f, tags, dev)
+            if S.empty or not len(S.columns):
+                continue
+            for g in gs:
+                v = sug[g]
+                row = S.loc[g].sort_values(ascending=False)
+                v["subset_family"] = k
+                v["subset_scores"] = {t: round(float(x), 3) for t, x in row.head(3).items()}
+                pk = subtypes.pick_subtype(row)
+                if pk is None or pk[0] == v["label"] or self._label_check(pk[0], g, canon, pres, scores):
+                    continue
+                v.update(subset_of=v["label"], refined_from=v.get("refined_from") or v["label"], label=pk[0],
+                         subset_score=pk[1], subset_margin=pk[2], subset_next=pk[3],
+                         markers=subtypes.subtype_markers(Pd, g, f, pk[0]))
 
     def _split(self, cluster, resolution=SPLIT_RESOLUTION, seed=0, groupby=CLUSTER):
         """Leiden on the kNN graph of one cluster's own cells (its PCA coordinates). Returns sub-labels or None."""
@@ -1741,7 +1770,10 @@ class ScrnaSession:
           innate lymphoid cell);
         - otherwise, when a supported cluster has the same suggested type, the unsupported one is kept apart as
           '<type> (low confidence)' (round 1: 2,000 fetal nephron-progenitor cells scored 0.08 for fibroblast and were
-          merged with the real fibroblasts; hepatic stellate cells scored as hepatocyte through ambient RNA).
+          merged with the real fibroblasts; hepatic stellate cells scored as hepatocyte through ambient RNA);
+        - otherwise it takes the best reference type of the broad type its canonical markers clearly show
+          (_canonical_fallback), or else '<type> (low confidence)': never its plain name.
+        A suggestion scoring below its next type is flagged low confidence (below_next).
         Returns (suggestions, reference result)."""
         ref = self._reference(groupby)
         sug = {g: dict(v) for g, v in ref["suggested"].items()}
@@ -1765,7 +1797,41 @@ class ScrnaSession:
         for g in sorted(unsup - inherited, key=_natural):
             if sug[g]["label"] in supported:
                 sug[g].update(kept_apart=sug[g]["label"], label=f"{sug[g]['label']} {LOW_CONFIDENCE_TAG}")
+                continue
+            # alone, an unsupported suggestion is never accepted under its plain name: it takes the best reference type
+            # of the broad type its canonical markers clearly show, or else the low-confidence tag (recent-papers RA
+            # PBMC set: B-cell clusters were suggested 'skeletal muscle fiber' at a low score and accepted as such)
+            fb = self._canonical_fallback(g, sug[g]["label"], ref)
+            if fb is not None:
+                sug[g].update(unsupported_from=sug[g]["label"], label=fb[0], canonical_type=fb[1], low_confidence=True)
+            else:
+                sug[g].update(unsupported_alone=sug[g]["label"], label=f"{sug[g]['label']} {LOW_CONFIDENCE_TAG}",
+                              low_confidence=True)
+        # a suggestion scoring below the next type of another group (after a lineage-check fallback or a refinement)
+        # is flagged: the reference itself prefers the other type
+        for v in sug.values():
+            if v.get("next_score") is not None and v.get("score") is not None and v["score"] < v["next_score"]:
+                v.update(below_next=True, low_confidence=True)
         return sug, ref
+
+    def _canonical_fallback(self, g, label, ref):
+        """(reference type, canonical type) for group g when its canonical markers clearly show a broad type other than
+        the label's (best z >= CONTRADICT_MIN, CONTRADICT_GAP above the label's own type, which is not up): the
+        best-scoring reference type of that broad type that the label check does not rule out. None otherwise."""
+        canon, S = ref.get("canon"), ref.get("scores")
+        if canon is None or S is None or g not in canon.index or g not in S.index:
+            return None
+        cs = canon.loc[g].round(2)
+        best = cs.idxmax()
+        own = canonical_type(label)
+        if best == own or cs[best] < CONTRADICT_MIN:
+            return None
+        if own is not None and own in cs.index and (cs[best] - cs[own] < CONTRADICT_GAP or cs[own] >= LABEL_OWN_MAX):
+            return None
+        for t in S.loc[g].sort_values(ascending=False).index:
+            if canonical_type(t) == best and not self._label_check(t, g, canon, ref.get("presence"), S):
+                return t, best
+        return None
 
     def _suggestion_text(self, v):
         txt = f"{v['label']} ({', '.join(f'{g} {100 * p:.0f}%' for g, p in v['markers'])})"
@@ -1777,8 +1843,16 @@ class ScrnaSession:
         elif v.get("kept_apart"):
             txt += (f"; its markers do not support {v['kept_apart']} (score {v['score']:.2f}, next {v['next']}): kept "
                     f"apart from the {v['kept_apart']} clusters; name it from its top markers if they show a type")
+        elif v.get("unsupported_from"):
+            txt += (f"; its markers do not support {v['unsupported_from']} (score {v['score']:.2f}) and its canonical "
+                    f"{v['canonical_type']} markers are clearly up, so the best {v['canonical_type']} type")
+        elif v.get("unsupported_alone"):
+            txt += (f"; its markers do not support {v['unsupported_alone']} (score {v['score']:.2f}, next {v['next']}): "
+                    "name it from its top markers if they show a type")
         elif v["low_confidence"]:
             txt += f"; low confidence, next {v['next']}"
+        if v.get("below_next"):
+            txt += f"; scores below the next type ({v['next']} {v['next_score']:.2f})"
         if v.get("ambiguous"):
             txt += (f"; the reference said {v['refined_from']}, but its panel cannot tell that from the next subtype "
                     "while other clusters carry it clearly, so the generic name")
@@ -1789,6 +1863,8 @@ class ScrnaSession:
                     "data, so the generic name")
         elif v.get("refined_from") and v.get("sub_margin") is not None:
             txt += f"; subtype of {v['refined_from']} by its panel (next {v.get('sub_next')}, margin {v['sub_margin']:.2f})"
+        if v.get("subset_of"):
+            txt += f"; subset of {v['subset_of']} by its panel (next {v.get('subset_next')}, margin {v['subset_margin']:.2f})"
         if v.get("malignant"):
             txt += f"; tumour sample: {v['cnv_text']} (markers alone: {v['cnv_from']}; see scrna_cnv)"
         if v.get("celltypist"):
