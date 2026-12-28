@@ -1,10 +1,11 @@
 """What the layouts share: overrides (hand moves and relabels), labels, relation arrows and the key."""
 
 import math
+import re
 
 from .. import glyphs as G
 from .. import styles as S
-from ..svg import esc, f, measure
+from ..svg import Doc, esc, f, measure
 
 MARGIN = 6.0           # pt around the figure
 
@@ -506,9 +507,7 @@ def rel_key_items(relations):
         if r["type"] not in seen and r["type"] in RELATIONS:
             seen.add(r["type"])
             items.append((r["type"], names.get(r["type"], r["type"])))
-    if any(r.get("hypothesis") for r in relations):
-        items.append(("hypothesis", "hypothesised"))
-    return items
+    return items            # what is proposed has its own key, for the whole figure (render.py: seen / proposed)
 
 
 def badge_row(doc, states, x, y, size=7.0):
@@ -548,3 +547,68 @@ def pack_1d(desired, widths, gap, lo, hi):
         k = (hi - lo) / (right - left)
         pos = [lo + (p - left) * k for p in pos]
     return pos
+
+
+def seen_key(doc, x_right, cy, size=None, labels=("seen", "proposed"), eid="seen-key", anchor="end"):
+    """The key every Claude Conjectures figure carries: a solid box for what was seen and a dashed one for what is
+    proposed, drawn the way the figure draws them. Ends at x_right (or starts there with anchor "start").
+    Returns (svg, width)."""
+    st = doc.style
+    size = size or st.small_size
+    bw, bh = size * 1.5, size * 0.95
+    w1, w2 = measure(labels[0], size), measure(labels[1], size)
+    total = bw + size * .45 + w1 + size * 1.1 + bw + size * .45 + w2
+    x = x_right - total if anchor == "end" else x_right
+    edge = st.edge or st.ink
+    sw = max(st.stroke, .5)
+    rx = min(st.radius, bh / 3)
+    out = [f'<rect x="{f(x)}" y="{f(cy - bh / 2)}" width="{f(bw)}" height="{f(bh)}" rx="{f(rx)}" fill="none" '
+           f'stroke="{edge}" stroke-width="{f(sw)}"/>',
+           doc.text(x + bw + size * .45, cy, labels[0], size=size, anchor="start", color=st.muted, eid=f"{eid}-seen")]
+    x2 = x + bw + size * .45 + w1 + size * 1.1
+    out.append(f'<rect x="{f(x2)}" y="{f(cy - bh / 2)}" width="{f(bw)}" height="{f(bh)}" rx="{f(rx)}" fill="none" '
+               f'stroke="{edge}" stroke-width="{f(sw * st.proposed_stroke)}" stroke-dasharray="{st.dash}"/>')
+    out.append(doc.text(x2 + bw + size * .45, cy, labels[1], size=size, anchor="start", color=st.muted,
+                        eid=f"{eid}-proposed"))
+    doc.box(eid, x, cy - bh / 2, total, bh, kind="key", label=f"{labels[0]} / {labels[1]}")
+    return f'<g id="{esc(eid)}" class="sc-el sc-key sc-seen-key" data-kind="key">{"".join(out)}</g>', total
+
+
+def embed(doc, sub_spec, x, y, w, prefix, layer="items", max_h=None):
+    """Another schematic (a model, a map, a concept ...) laid out w wide and drawn at (x, y) inside this one, at
+    the same type size, its element ids prefixed so they stay unique. Shrunk to max_h when it is taller.
+    Returns the height it takes."""
+    from ..spec import normalize
+    from . import concept, experiment, model, sequence
+    sub, _ = normalize(dict(sub_spec, style=doc.style.key if doc.style.key in S.STYLES else None))
+    mods = {"model": model, "sequence": sequence, "experiment": experiment, "concept": concept}
+    L = mods.get(sub["kind"])
+    if L is None:
+        doc.add(layer, doc.text(x + w / 2, y + 10, f"a {sub['kind']} cannot be drawn inside another figure",
+                                color=doc.style.color("inhibit")))
+        return 20
+    if sub["kind"] == "model" and "legend" not in sub_spec:
+        sub["legend"] = False
+    sd = Doc(doc.style, w, w * .5)
+    sd.defs = doc.defs
+    sd._n = doc._n + 1000
+    try:
+        L.layout(sd, sub, w)
+    except Exception as e:      # a figure that cannot be drawn: say so in its place
+        doc.add(layer, doc.text(x + w / 2, y + 10, f"{sub['kind']}: {e}", color=doc.style.color("inhibit")))
+        return 20
+    doc._n = sd._n
+    s = min(1.0, max_h / sd.h) if max_h and sd.h > 0 else 1.0
+    ox = x + (w - w * s) / 2
+    pre = f"{prefix}--"
+    inner = "".join(svg for _key, _lab, items in sd.layers for svg in items)
+    inner = re.sub(r'(\sid=")', r"\1" + pre, inner)
+    inner = re.sub(r'(\sdata-(?:from|to)=")', r"\1" + pre, inner)
+    doc.add(layer, f'<g id="{esc(prefix)}-figure" class="sc-el sc-embedded" data-kind="{sub["kind"]}" '
+                   f'transform="translate({f(ox)} {f(y)}) scale({f(s)})">{inner}</g>')
+    for (eid, tx, ty, tw, th, ts) in sd.texts:
+        doc.texts.append((pre + eid if eid else "", ox + tx * s, y + ty * s, tw * s, th * s, ts * s))
+    for eid, b in sd.boxes.items():
+        doc.box(pre + eid, ox + b["x"] * s, y + b["y"] * s, b["w"] * s, b["h"] * s,
+                **{k: v for k, v in b.items() if k not in ("x", "y", "w", "h")})
+    return sd.h * s

@@ -1,6 +1,6 @@
 # Schematics
 
-Schematics draws five kinds of scientific figure from their logic:
+Schematics draws six kinds of scientific figure from their logic:
 
 - **Experiment designs**: subjects, groups, a timeline or numbered steps, and readouts.
 - **Gene, protein and construct maps**: SBOL Visual parts on one baseline, fusion constructs as abutting boxes,
@@ -18,6 +18,18 @@ Schematics draws five kinds of scientific figure from their logic:
   - `zoom`: an organism or organ on top, its detail enlarged below, which can be a whole working model;
   - `timeline`: stages over a darkening time arrow;
   - `hub`: one subject with data layers in round badges around it.
+- **Claim and evidence** (`argument`): one argument in three steps, as the figures of Anthropic's Claude Conjectures
+  catalog make it. Panel a draws the claim: the known case first and the new case beside it, with the same shapes
+  in the same order, so the one difference shows. Panels b and c each give one piece of evidence as a small bar
+  chart.
+  - Cases stand side by side (`columns`) or stacked (`rows`); the steps they share are named once, at the edge.
+  - An item can be seen, proposed (dashed and pale), absent (an empty box with a cross) or unknown (a "?").
+  - Panel a can instead hold a whole model, map or concept (`claim.figure`).
+  - A bar carries its name, its sample size and "control" in grey, a range, and its value when it is too short
+    to see. What chance would give is a dashed bar.
+  - Colour is a role in the argument (`subject`, `reference`, `control`, `third`), not a kind of molecule.
+  - The checks ask that the claim says "may", that evidence titles state what was seen, and that every chart has
+    a control and sample sizes.
 
   Any arrangement can add a headline (a bold line, a banner, or a causal chain of terms with up and down marks), numbered steps, blocked steps, rows of pictograms for counts, a key
   and a take-home band.
@@ -69,18 +81,23 @@ graphical-abstract size is marked "(confirm)" until checked against the journal'
 
 | key | for | look |
 |---|---|---|
-| `conjecture` | default | warm paper, flat fills, hairline ink, sentence case: the restraint of Anthropic's published research figures |
+| `conjecture` | default | white, flat fills in four hues (orange, blue, warm grey, yellow), one dark-grey outline, Inter, nothing bold but a panel letter: measured from the Claude Conjectures figures |
 | `nature` | journal figures | white, flat, Helvetica-like, 0.5 pt lines |
 | `cell` | graphical abstracts | soft tints, rounded shapes, gentle gradients |
 | `line` | line art | ink outlines only: for a journal that prints in black and white, or as a base to colour by hand |
 | `soft3d` | slides, posters | gradients, highlights and soft shadows |
 | `dark` | talks | dark ground, luminous fills |
 
-The `conjecture` style is *inferred*. It comes from Anthropic's public brand palette (warm off-white `#FAF9F5`, ink
-`#141413`, clay `#D97757`, muted greens and blues) and the restraint of its research figures. The Claude Conjectures
-figures have since been measured (see "Claude Conjectures" in `SCHEMATICS-DESIGN-STUDY.md`), and the built-in style
-does not yet follow those measurements. To match a figure exactly today, drop a screenshot of it onto **From an
-example** and save the result as a lab style.
+The `conjecture` style is measured from the 270 figures of the Claude Conjectures catalog (see "Claude Conjectures"
+in `SCHEMATICS-DESIGN-STUDY.md`). Its sizes are the figures' own at half scale: their 15-unit labels are 7.5 pt here.
+
+Three things those figures do are now done by every style:
+
+- **Proposed is drawn differently from seen.** Anything marked `"hypothesis": true` (or `"proposed"` in a claim) gets
+  a dashed, heavier outline round a pale flat fill, and a small "seen / proposed" key is added. `"key": false`
+  leaves the key out.
+- **Colour can be a role.** Every style names a `subject`, a `reference`, a `control` and a `third` colour.
+- **Data marks are flat.** Bars in a claim-and-evidence figure have no gradient or shadow in any style.
 
 Lab styles are saved under `<home>/schematic_styles/` and appear next to the built-in ones.
 

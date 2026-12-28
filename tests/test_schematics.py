@@ -631,3 +631,128 @@ def test_an_animal_keeps_its_natural_colours_until_it_is_given_its_own():
     assert "8a6a4e" in brown                                      # a brown mouse, still with pink ears
     assert P.normalize({"kind": "abstract", "panels": [{"items": ["macaque", "Xenopus", "larva"]}]}
                        )[0]["panels"][0]["items"][0]["glyph"] == "monkey"
+
+
+# ------------------------------------------------------------------ a claim and its evidence
+ARG = ("arg-compare", "arg-lineages", "arg-model")
+
+
+def test_a_claim_and_its_evidence_draws_in_every_style():
+    for tid in ARG:
+        for style in S.STYLES:
+            r = render(T.get(tid)["spec"], style)
+            svg = r["svg"]
+            assert r["problems"] == [] and r["notes"] == [], (tid, style, r["problems"], r["notes"])
+            assert "NaN" not in svg and "Layout failed" not in svg
+            # panel a over panels b and c, each with a letter (the only bold text) and a sentence for a title
+            letters = re.findall(r'class="sc-label sc-panel-letter"[^>]*>([a-h])<', svg)
+            assert letters == ["a", "b", "c"], (tid, style, letters)
+            assert 'id="claim-title"' in svg and 'id="ev1-title"' in svg and 'id="ev2-title"' in svg
+            assert 'id="seen-key"' in svg                       # the seen / proposed key
+            assert r["boxes"]["ev1"]["y"] > r["boxes"]["claim-title"]["y"]
+            bars = [b for b in r["boxes"].values() if b["kind"] == "bar"]
+            assert len(bars) >= 4 and all(b["w"] > 0 for b in bars)
+            assert not [c for c in r["checks"] if c["level"] == "fail"], (tid, style, r["checks"])
+
+
+def test_what_is_proposed_is_dashed_and_pale_in_every_style():
+    from benchanalyst.schematics.svg import Doc
+    for style in S.STYLES:
+        st = S.get(style)
+        doc = Doc(st, 100, 100)
+        seen = G.draw(doc, "protein", 50, 50, color=st.color("subject"))
+        prop = G.draw(doc, "protein", 50, 50, color=st.color("subject"), proposed=True)
+        assert "stroke-dasharray" not in seen
+        assert f'stroke-dasharray="{st.dash}"' in prop and "sc-proposed" in prop
+        assert "url(#" not in prop                               # flat, even where the style shades
+        assert doc.proposed is False                             # the mode ends with the glyph
+    r = render(T.get("arg-compare")["spec"])
+    item = re.search(r'<g id="colonized-mice-metabolite-m"[^>]*>.*?</g>', r["svg"], re.S).group(0)
+    assert "sc-proposed" in item and "stroke-dasharray" in item
+    seen_item = re.search(r'<g id="colonized-mice-commensal"[^>]*>.*?</g>', r["svg"], re.S).group(0)
+    assert "stroke-dasharray" not in seen_item
+    arrow = re.search(r'<g id="arrow-colonized-mice-metabolite-m"[^>]*>.*?</g>', r["svg"], re.S).group(0)
+    assert "stroke-dasharray" in arrow and "may secrete" in arrow
+    # the bar that stands for chance is dashed too
+    chance = re.search(r'<g id="ev2-by-chance"[^>]*>.*?</g>', r["svg"], re.S).group(0)
+    assert "stroke-dasharray" in chance
+
+
+def test_argument_spec_is_repaired_and_roles_are_colours():
+    sp, notes = P.normalize({"claim": "A may do B", "cases": [
+        {"title": "Usual", "items": ["gene: lacZ", None, {"label": "Protein X", "glyph": "box"}]},
+        {"title": "New", "items": [{"glyph": "gene", "absent": True}, {"glyph": "nosuchthing", "label": "RNA"},
+                                   {"label": "?", "unknown": True}]}],
+        "evidence": [{"title": "Reads carry it", "axis": "Reads (%)", "bars": [
+            {"label": "With", "n": 6773, "value": 96}, {"label": "Shuffled", "value": 3},
+            {"label": "Expected", "value": 5}, {"label": "broken"}]}]})
+    assert sp["kind"] == "argument" and sp["claim"]["title"] == "A may do B"
+    c0, c1 = sp["claim"]["cases"]
+    assert (c0["role"], c1["role"]) == ("reference", "subject")   # the known case first, the new one after
+    assert c0["items"][1] is None and c0["items"][2]["glyph"] == "box"
+    assert c1["items"][0]["absent"] and c1["items"][2]["unknown"]
+    assert any("nosuchthing" in n for n in notes) and any("no value" in n for n in notes)
+    b = sp["evidence"][0]["bars"]
+    assert [x["role"] for x in b] == ["subject", "control", "control"] and b[2]["expected"] and not b[1]["expected"]
+    assert b[0]["n"] == "n = 6,773"
+    assert P.normalize(sp)[0] == sp                               # idempotent
+    assert P.validate(sp) == []
+    assert any(p["path"] == "evidence" for p in P.validate(P.normalize({"kind": "argument", "claim": "X"})[0]))
+    for style in S.STYLES:
+        st = S.get(style)
+        cols = {st.color(r) for r in ("subject", "reference", "control", "third")}
+        assert len(cols) == 4, style                              # four roles, four colours, in every style
+    r = render(sp)
+    assert r["problems"] == []
+    subj = S.get("conjecture").color("subject")
+    assert re.search(r'<g id="ev1-with"[^>]*>\s*<rect[^>]*fill="' + subj, r["svg"])
+
+
+def test_argument_checks_keep_the_doubt_in_the_claim():
+    base = json.loads(json.dumps(T.get("arg-compare")["spec"]))
+    ids = lambda r: {c["id"].rsplit("_ev", 1)[0]: c["level"] for c in r["checks"]}     # noqa: E731
+    assert ids(render(base))["claim_hedge"] == "ok"
+    flat = json.loads(json.dumps(base))
+    flat["claim"]["title"] = "A gut commensal sets the phase of the intestinal clock"
+    assert ids(render(flat))["claim_hedge"] == "warn"            # drawn as proposed, stated as fact
+    hedged = json.loads(json.dumps(base))
+    hedged["evidence"][0]["title"] = "Colonized mice may keep a stronger rhythm"
+    assert ids(render(hedged))["evidence_title"] == "warn"       # evidence is stated flat
+    bare = json.loads(json.dumps(base))
+    bare["evidence"][0]["bars"] = [{"label": "Colonized", "value": 3.4}]
+    got = ids(render(bare))
+    assert got["evidence_control"] == "warn" and got["evidence_n"] == "warn"
+    solid = json.loads(json.dumps(base))
+    for it in solid["claim"]["cases"][1]["items"]:
+        it.pop("proposed", None)
+    solid["evidence"][1]["bars"].pop()
+    r = render(solid)
+    assert ids(r)["claim_proposed"] == "warn" and 'id="seen-key"' not in r["svg"]
+
+
+def test_models_and_concepts_key_what_they_propose():
+    il6 = json.loads(json.dumps(T.get("model-il6")["spec"]))
+    r = render(il6)
+    assert 'id="seen-key"' in r["svg"] and "hypothesised" not in r["svg"]
+    il6["entities"][2]["hypothesis"] = True
+    r2 = render(il6, "cell")
+    ent = re.search(r'<g id="jak"[^>]*>.*?</g>', r2["svg"], re.S).group(0)
+    assert "stroke-dasharray" in ent                              # a proposed entity is drawn proposed
+    il6["key"] = False
+    assert 'id="seen-key"' not in render(il6)["svg"]
+    plain = json.loads(json.dumps(T.get("model-mtor")["spec"]))
+    for rel in plain["relations"]:
+        rel.pop("hypothesis", None)
+    assert 'id="seen-key"' not in render(plain)["svg"]            # nothing proposed, no key
+    assert 'id="seen-key"' in render(T.get("concept-conjecture")["spec"])["svg"]
+
+
+def test_the_conjecture_style_is_the_measured_one():
+    st = S.get("conjecture")
+    assert (st.color("subject"), st.color("reference")) == ("#E08057", "#557795")
+    assert st.bg == "#FFFFFF" and st.ink == "#1F1E1D" and st.muted == "#5E5D59" and st.edge == "#4D4C48"
+    assert st.fill == "flat" and st.title_weight == "normal" and "Inter" in st.title_font
+    assert st.dash == "2 1.5" and st.proposed_stroke == 1.5      # the figures' 4 3 at 1.5, at half scale
+    svg = render(T.get("arg-compare")["spec"])["svg"]
+    assert len(re.findall(r'font-weight="bold"', svg)) == 3       # nothing bold but the three panel letters
+    assert "Gradient" not in svg and "filter=" not in svg

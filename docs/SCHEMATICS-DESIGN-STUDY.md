@@ -215,8 +215,8 @@ so it was studied on its own, and only in Cell itself (not the Cell Press family
 Anthropic's Claude Conjectures catalog (Catalog I, published 2026-12-17) gives each of its 270 conjectures one figure.
 All 270 were read here: every SVG was measured by script, every figure was looked at as a thumbnail, and six
 (22, 38, 42, 54, 152, 273) were read at full size. The figures are © Anthropic PBC and none is kept in this
-repository; they are cited below by conjecture id. The built-in `conjecture` style was drawn before this study and
-does not yet follow it (see the end of this section).
+repository; they are cited below by conjecture id. The `argument` kind (`layouts/argument.py`) and the
+`conjecture` style are built from this section; its last table says where each rule lives.
 
 **The figure is an argument in three steps.** Panel a draws the claim, and panels b and c each give one piece of
 evidence for it. 268 of the 270 figures have exactly the panels a, b and c.
@@ -309,15 +309,21 @@ DNA, a line or wave for RNA, a rounded blob for a protein, a cloverleaf for tRNA
 rounded outline for a cell or virus particle, scissors for a cut. Arrows are thin with small solid heads and run
 straight or at right angles.
 
-**What this means for the `conjecture` style here.** The built-in style differs from the figures in these ways:
+**Where each rule lives in the code.**
 
-| Built-in style today | The figures |
+| Rule | Code |
 |---|---|
-| Ivory ground `#FAF9F5`; clay `#D97757` with sage, sky and olive, one colour per kind of molecule | No ground; orange `#E08057`, blue `#557795`, warm greys and yellow, one colour per role in the argument |
-| A serif title | Inter for everything; the title is a sentence at 19 units, not bold |
-| Open arrowheads; outlines 0.6; dash 2.5 2.5 | Small solid arrowheads; outlines 1 in `#4D4C48`; dash 4 3 at 1.5 |
-| `hypothesis: true` dashes a step and adds "?", with no key | The same idea, plus a pale fill and a "seen / proposed" key in every figure |
-| A schematic on its own | A claim panel above two evidence charts, with sentence titles |
+| A claim panel over evidence panels, each with a bold letter and a sentence for a title | `layouts/argument.py`: `_Argument.draw`, `_panel_title` |
+| The known case first, the new one beside it, in the same shapes and order; stages named once at the edge | `_columns`, `_rows`; `spec._Norm.argument` gives the first case the role `reference` |
+| Seen is solid; proposed is dashed (heavier) round a pale flat fill, in every style | `svg.Doc.paint` with `doc.proposed`; `glyphs.draw(..., proposed=True)`; style tokens `dash`, `proposed_tint`, `proposed_stroke` |
+| The seen / proposed key | `layouts/common.seen_key`; `render._seen_key` adds it under models and concepts that propose something |
+| Absent is an empty box with a cross; unknown is a dashed outline with "?" | `_Argument._item` |
+| A dashed frame round what a case proposes as one thing | `_Argument._frame` |
+| Colour is a role: subject, reference, control, third | `styles.ARGUMENT_ROLES` and each palette |
+| One job per type size (1.4, 1.27, 1.13, 1 and 0.93 of the label size); only the letter is bold | `layouts/argument._K` |
+| Bars sideways, the name at the left with n and "control" in grey under it, one axis with its unit, the value beside a bar too short to see, chance as a dashed bar | `_Argument._chart` |
+| The claim says "may"; evidence titles do not; every chart has a control and sample sizes | `lint._argument` |
+| Four hues on white, one dark-grey outline, Inter, flat fills | `styles.STYLES["conjecture"]` |
 
 ## What was dropped
 

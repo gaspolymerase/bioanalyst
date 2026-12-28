@@ -9,6 +9,7 @@ layers. The spec that made the figure is kept in <metadata>, so an exported SVG 
 """
 
 import importlib.util
+import contextvars
 import json
 import math
 import os
@@ -60,11 +61,15 @@ def char_widths(bold=False):
     return _WIDTHS[k]
 
 
+_FONT_WIDTH = contextvars.ContextVar("schematic_font_width", default=1.0)
+
+
 def measure(text, size, bold=False):
-    """The width in pt of one line of text at this size (Helvetica metrics; other sans fonts are within ~5%)."""
+    """The width in pt of one line of text at this size: Helvetica metrics, times the width of the style's font
+    relative to Helvetica (Style.font_width; Inter runs about 7% wider), which a Doc sets when it is made."""
     w = char_widths(bold)
     avg = 0.61 if bold else 0.56
-    return sum(w.get(ch, avg if ord(ch) < 0x2E80 else 1.0) for ch in str(text)) * size
+    return sum(w.get(ch, avg if ord(ch) < 0x2E80 else 1.0) for ch in str(text)) * size * _FONT_WIDTH.get()
 
 
 def _pieces(word, max_w, size, bold):
@@ -123,6 +128,7 @@ class Doc:
 
     def __init__(self, style, w, h):
         self.style = S.get(style)
+        _FONT_WIDTH.set(self.style.font_width)
         self.w, self.h = float(w), float(h)
         self.defs = {}
         self.layers = []                     # [(id, label, [svg strings])]
@@ -131,6 +137,7 @@ class Doc:
         self.texts = []                      # (id, x, y, w, h, size) for overlap and size checks
         self.moved = set()                   # ids whose hand moves the layout applied itself
         self.flat = False                    # True: gradients drawn as flat colour (maps, where shading reads as noise)
+        self.proposed = False                # True: shapes are drawn as proposed (a dashed outline round a pale fill)
         self._n = 0
 
     # layers ---------------------------------------------------------------
@@ -184,9 +191,12 @@ class Doc:
         return f"url(#{key})"
 
     def paint(self, color, kind="radial", stroke_scale=1.0, fill_alpha=None):
-        """fill/stroke attributes for a shape of this colour in the style's fill mode."""
+        """fill/stroke attributes for a shape of this colour in the style's fill mode. While doc.proposed is set
+        the shape is drawn as proposed instead, in every style: a pale flat fill and a dashed, heavier outline."""
         st = self.style
         mode = st.fill
+        if self.proposed:
+            return self._proposed_paint(color, stroke_scale, fill_alpha)
         if mode == "gradient" and self.flat:
             mode = "flat"
         if mode == "none":
@@ -200,7 +210,7 @@ class Doc:
         if st.outline == "none" or st.stroke <= 0:
             stroke, sw = "none", 0
         elif st.outline == "ink" or mode == "none":
-            stroke, sw = (color if mode == "none" and st.key != "line" else st.ink), st.stroke
+            stroke, sw = (color if mode == "none" and st.key != "line" else (st.edge or st.ink)), st.stroke
         else:
             stroke, sw = S.darker(color, 0.38), st.stroke
         a = f'fill="{fill}"'
@@ -209,6 +219,29 @@ class Doc:
         if stroke != "none":
             a += f' stroke="{stroke}" stroke-width="{f(sw * stroke_scale)}" stroke-linejoin="round"'
         return a
+
+    def proposed_edge(self, color):
+        """The colour of a proposed shape's dashed outline: its own colour, darkened on a light ground."""
+        st = self.style
+        if st.fill == "none" and st.key == "line":
+            return st.ink
+        return S.darker(color, 0.42) if S.luminance(st.bg) > 0.4 else S.lighter(color, 0.15)
+
+    def proposed_fill(self, color):
+        return S.mix(color, self.style.bg, self.style.proposed_tint)
+
+    def _proposed_paint(self, color, stroke_scale=1.0, fill_alpha=None):
+        st = self.style
+        if st.fill == "none":
+            fill = "none" if fill_alpha is None else st.bg
+        else:
+            fill = self.proposed_fill(color)
+        sw = max(st.stroke, 0.5) * st.proposed_stroke * min(stroke_scale, 1.0)
+        a = f'fill="{fill}"'
+        if fill_alpha is not None and fill != "none" and fill_alpha < 1:
+            a += f' fill-opacity="{f(fill_alpha)}"'
+        return a + (f' stroke="{self.proposed_edge(color)}" stroke-width="{f(sw)}" stroke-linejoin="round" '
+                    f'stroke-dasharray="{st.dash}"')
 
     def line_paint(self, color=None, w=None, dash=None):
         st = self.style

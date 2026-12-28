@@ -37,6 +37,8 @@ def render(spec, style=None, *, check=True):
             from .layouts import sequence as L
         elif kind == "abstract":
             from .layouts import abstract as L
+        elif kind == "argument":
+            from .layouts import argument as L
         else:
             from .layouts import concept as L
         L.layout(doc, clean, W)
@@ -44,6 +46,7 @@ def render(spec, style=None, *, check=True):
         problems.append({"path": kind, "message": f"the layout failed: {type(e).__name__}: {e}",
                          "fix": "simplify the spec, or report this"})
         doc.add("error", doc.text(W / 2, H0 / 2, f"Layout failed: {e}", color=st.color("inhibit")))
+    _seen_key(doc, clean, W)
     if h_mm:
         doc.h = max(doc.h, h_mm * PT_PER_MM) if clean.get("size", {}).get("h_mm") else doc.h
     if clean.get("show_title") and clean.get("title"):
@@ -59,6 +62,25 @@ def render(spec, style=None, *, check=True):
         from . import lint
         res["checks"] = lint.check(doc, clean, w_mm, out_h_mm)
     return res
+
+
+def _seen_key(doc, spec, W):
+    """Under a model or a concept that proposes something: the key that tells what was seen (solid) from what is
+    proposed (dashed), as every Claude Conjectures figure carries it. A claim-and-evidence figure draws its own;
+    "key": false leaves it out."""
+    from .layouts.common import MARGIN, seen_key
+    from .lint import _has_proposed
+    if spec["kind"] not in ("model", "concept") or spec.get("key") is False or "seen-key" in doc.boxes:
+        return
+    if (spec.get("overrides") or {}).get("seen-key", {}).get("hidden") or not _has_proposed(spec):
+        return
+    st = doc.style
+    o = (spec.get("overrides") or {}).get("seen-key") or {}
+    y = doc.h + st.small_size * .2
+    svg, _w = seen_key(doc, W - MARGIN - 2 + float(o.get("dx") or 0), y + float(o.get("dy") or 0), st.small_size)
+    doc.moved.add("seen-key")
+    doc.add("key", svg)
+    doc.h = y + st.small_size * 1.4
 
 
 def _apply_moves(svg, spec, doc):

@@ -15,8 +15,8 @@ const BA = () => window.BA;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const enc = encodeURIComponent;
 const $ = (s, r = document) => r.querySelector(s);
-const KIND_NAME = { experiment: 'Experiment design', sequence: 'Gene, protein and construct maps', model: 'Working models', concept: 'Concepts and claims', abstract: 'Graphical abstracts (Cell first-page models)' };
-const KIND_SHORT = { experiment: 'Experiment', sequence: 'Sequence map', model: 'Working model', concept: 'Concept', abstract: 'Graphical abstract' };
+const KIND_NAME = { experiment: 'Experiment design', sequence: 'Gene, protein and construct maps', model: 'Working models', concept: 'Concepts and claims', abstract: 'Graphical abstracts (Cell first-page models)', argument: 'Claim and evidence (a claim panel over evidence charts)' };
+const KIND_SHORT = { experiment: 'Experiment', sequence: 'Sequence map', model: 'Working model', concept: 'Concept', abstract: 'Graphical abstract', argument: 'Claim and evidence' };
 const STATES = [['phospho', 'P'], ['ubiquitin', 'Ub'], ['acetyl', 'Ac'], ['methyl', 'Me']];
 const PT_PER_MM = 72 / 25.4;
 
@@ -37,7 +37,7 @@ function clone(o) { return JSON.parse(JSON.stringify(o)); }
 export async function renderSchematicsList() {
   const { main, api } = BA();
   main().innerHTML = `<div class="page sch-page"><div class="page-head"><h1>Schematics</h1></div>
-    <div class="page-meta">Experiment designs, gene and protein maps, working models, concept figures (claims, study overviews) and square graphical abstracts in Cell's arrangements. Each is drawn from its logic (what is in it and how the parts relate), so it restyles in one click and every element stays editable, here and in Illustrator, Inkscape or Figma.</div>
+    <div class="page-meta">Experiment designs, gene and protein maps, working models, concept figures (claims, study overviews), square graphical abstracts in Cell's arrangements, and claim-and-evidence figures (a claim panel over small evidence charts, with what is proposed dashed). Each is drawn from its logic (what is in it and how the parts relate), so it restyles in one click and every element stays editable, here and in Illustrator, Inkscape or Figma.</div>
     <div class="sch-start">
       <section class="sch-card sch-describe"><h3>${icon('message-square', 16)} Describe it</h3>
         <textarea id="sch-desc" rows="4" placeholder="e.g. C57BL/6 mice, vehicle or drug X daily from day 7 to 21 after MC38 tumour injection; harvest on day 21 for flow cytometry and scRNA-seq"></textarea>
@@ -422,6 +422,13 @@ function addGlyph(name, pt) {
     let panel = panels.find((p) => hit && p.id === hit[0]) || panels[panels.length - 1];
     if (!panel) { panel = { id: 'panel1', title: 'Panel', items: [] }; panels.push(panel); }
     (panel.items = panel.items || []).push({ id, glyph: name, label });
+  } else if (E.spec.kind === 'argument' && E.spec.claim && (E.spec.claim.cases || []).length) {
+    // into the case it was dropped on (else the last case): a new item at the end of its steps
+    const cases = E.spec.claim.cases;
+    const near = Object.entries(E.res.boxes).filter(([k, b]) => b.kind === 'case' && cases.some((c) => c.id === k))
+      .sort((a, b) => Math.hypot(a[1].x + a[1].w / 2 - pt.x, a[1].y - pt.y) - Math.hypot(b[1].x + b[1].w / 2 - pt.x, b[1].y - pt.y))[0];
+    const c = cases.find((x) => near && x.id === near[0]) || cases[cases.length - 1];
+    (c.items = c.items || []).push({ id, glyph: name, label });
   } else {
     (E.spec.extras = E.spec.extras || []).push({ id, glyph: name, label: '', x: +(pt.x / PT_PER_MM).toFixed(1), y: +(pt.y / PT_PER_MM).toFixed(1) });
   }

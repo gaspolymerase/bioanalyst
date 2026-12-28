@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-Schematics: experiment designs, gene and protein maps, working models, concept figures and graphical abstracts, drawn from their logic
-and from how the journals draw them.
+Schematics: experiment designs, gene and protein maps, working models, concept figures, graphical abstracts and
+claim-and-evidence figures, drawn from their logic and from how the journals draw them.
 
 - **A figure is a spec, not a drawing.** You (or any model) say what is in it and how the parts relate. Layout engines
   place everything, so the figure restyles in one click and every element stays a named, editable SVG group with real
@@ -41,6 +41,20 @@ and from how the journals draw them.
   - A headline can be a bold line, a banner, or a causal chain with up and down marks.
   - Panel tints are measured from Cell's own abstracts. Text is checked against abstract sizes (8–14 pt), not
     figure sizes.
+- **Claim and evidence**, a sixth kind (`argument`), built from a study of all 270 figures of Anthropic's Claude
+  Conjectures catalog (`docs/SCHEMATICS-DESIGN-STUDY.md`).
+  - Panel a draws the claim as cases side by side or stacked; panels b and c are small bar charts of evidence.
+  - Items can be seen, proposed (dashed and pale), absent (a crossed box) or unknown ("?").
+  - Bars carry their sample size, "control", a range, and what chance would give as a dashed bar.
+  - New checks: the claim says "may", the evidence is stated flat, and every chart has a control.
+  - Three templates. Panel a can also hold a whole working model, map or concept.
+- **The `conjecture` style is now measured from those figures**: white ground, orange, blue, warm greys and yellow,
+  one dark-grey outline, Inter, flat fills, nothing bold but a panel letter. Figures in this style look different
+  from before.
+- **In every style, what is proposed is drawn differently from what was seen.** A hypothesised entity, stage or step
+  gets a dashed, heavier outline round a pale fill, and models and concepts that propose something carry a small
+  "seen / proposed" key (`"key": false` leaves it out). Every style also names a subject, a reference, a control and
+  a third colour.
 - **The animals were redrawn.** Mouse, rat, zebrafish, fruit fly, *C. elegans*, the human figure and the mouse cage
   are now clean illustrations in each animal's own proportions, with soft shading and natural accents (pink ears
   and tail, blue stripes, red eyes), in every style. New: rabbit, pig, macaque, frog, zebrafish larva, mouse embryo

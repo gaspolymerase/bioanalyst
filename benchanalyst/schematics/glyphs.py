@@ -151,8 +151,12 @@ class Pen:
         self.out.append(f'<circle cx="{f(self.X(cx))}" cy="{f(self.Y(cy))}" r="{f(r * k)}" fill="{color}"/>')
 
     def line(self, color=None, w=None, dash=None):
+        w = w if w is not None else max(self.st.stroke, .5)
+        if self.doc.proposed and dash is None and w >= max(self.st.stroke, .5) * .95:
+            # a proposed glyph made of strokes (a strand, a wave) is dashed like a proposed outline
+            return self.doc.line_paint(color or self.doc.proposed_edge(self.color), w, self.st.dash)
         return self.doc.line_paint(color or (S.darker(self.color, .38) if self.st.fill != "none" else self.st.ink),
-                                   w if w is not None else max(self.st.stroke, .5), dash)
+                                   w, dash)
 
     # shapes
     def path(self, path, paint=None):
@@ -1853,8 +1857,10 @@ def register(g):
     _INDEX = None
 
 
-def draw(doc, name, x, y, w=None, h=None, color=None, eid=None, params=None, label=None, cls="sc-el"):
-    """The glyph centred at (x, y), w x h pt (its default size when not given), as an SVG group."""
+def draw(doc, name, x, y, w=None, h=None, color=None, eid=None, params=None, label=None, cls="sc-el",
+         proposed=False):
+    """The glyph centred at (x, y), w x h pt (its default size when not given), as an SVG group. proposed: drawn
+    as something proposed, not seen (a dashed outline round a pale fill, in every style)."""
     g = find(name) or GLYPHS["protein"]
     w = w or g.w
     h = h or g.h
@@ -1862,10 +1868,17 @@ def draw(doc, name, x, y, w=None, h=None, color=None, eid=None, params=None, lab
     pen = Pen(doc, x - w / 2, y - h / 2, w, h, col, params)
     # natural colours unless the element was given a colour of its own (the role's colour is not one)
     pen.natural = color is None or str(color).lower() == str(doc.style.color(g.role)).lower()
-    g.draw(pen)
+    was = doc.proposed
+    doc.proposed = bool(proposed) or was
+    try:
+        g.draw(pen)
+    finally:
+        doc.proposed = was
     body = pen.svg()
     filt = ""
-    if doc.style.shadow and not doc.flat and g.category not in ("genetic", "symbols", "states", "readouts", "nucleic"):
+    if proposed:
+        cls += " sc-proposed"
+    if doc.style.shadow and not doc.flat and not proposed and g.category not in ("genetic", "symbols", "states", "readouts", "nucleic"):
         filt = f' filter="{doc.shadow_filter()}"'
     rot = (params or {}).get("rotate")
     tr = f' transform="rotate({f(rot)} {f(x)} {f(y)})"' if rot else ""

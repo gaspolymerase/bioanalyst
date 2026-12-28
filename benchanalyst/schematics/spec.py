@@ -5,7 +5,7 @@ molecules and how they act on each other; the stages of a concept) and never WHE
 place everything. What a person moves or relabels by hand is kept apart in "overrides", keyed by element id, so the
 logic can change and the hand edits survive a re-layout.
 
-Five kinds:
+Six kinds:
 
     experiment   who (subjects, groups), what happens when (a timeline or a chain of steps), and what is measured
     sequence     tracks: genetic constructs (SBOL Visual parts), genes (exons, introns, sites), proteins (domains,
@@ -17,6 +17,9 @@ Five kinds:
     abstract     a graphical abstract (the square first-page working model of a Cell paper): panels of items in
                  one of Cell's arrangements (bands, compare, flow, zoom, timeline, hub), with a headline, numbered
                  steps, a table of outcomes, a key and a take-home band
+    argument     a claim and its evidence (the figure of a Claude Conjectures page): panel a draws the claim, as
+                 cases set side by side with what is seen solid and what is proposed dashed; panels b, c ... each
+                 give one piece of evidence as a small bar chart with its control
 
 Common fields: kind, title, style (a style key or tokens), size ({"preset"} or {"w_mm", "h_mm"}), extras (free
 glyphs: [{id, glyph, label, x, y, w}] in mm from the top left), notes ([{id, text, x, y, size}]), overrides
@@ -36,7 +39,7 @@ import re
 from . import glyphs as G
 from . import styles as S
 
-KINDS = ("experiment", "sequence", "model", "concept", "abstract")
+KINDS = ("experiment", "sequence", "model", "concept", "abstract", "argument")
 
 # page sizes in mm. Widths are the journals' column widths; graphical abstracts are as the journals' artist pages gave
 # them when written (verified: False: confirm on the journal's current guide before submitting).
@@ -49,11 +52,12 @@ SIZES = {
     "science_single": {"w_mm": 57, "name": "One column (Science, 5.7 cm)", "verified": True},
     "science_double": {"w_mm": 121, "name": "Two columns (Science, 12.1 cm)", "verified": True},
     "abstract": {"w_mm": 140, "h_mm": 140, "name": "Graphical abstract (square)", "verified": False},
+    "argument": {"w_mm": 141, "name": "Claim and evidence (141 mm)", "verified": True},
     "slide": {"w_mm": 254, "h_mm": 142.9, "name": "Slide (16:9)", "verified": True},
     "poster_panel": {"w_mm": 280, "name": "Poster panel (280 mm)", "verified": True},
 }
 DEFAULT_SIZE = {"experiment": "double", "sequence": "double", "model": "onehalf", "concept": "double",
-                "abstract": "abstract"}
+                "abstract": "abstract", "argument": "argument"}
 
 RELATIONS = {
     # type: (line, head, meaning)
@@ -231,7 +235,11 @@ def _kind_of(raw):
          "graphical abstract": "abstract", "abstract": "abstract", "visual abstract": "abstract",
          "ga": "abstract", "first-page model": "abstract", "overview": "concept", "conjecture": "concept",
          "claim": "concept", "hypothesis": "concept", "chain": "concept", "study design": "concept",
-         "summary": "concept"}.get(k, k)
+         "summary": "concept", "claim and evidence": "argument", "claim + evidence": "argument",
+         "claim+evidence": "argument", "evidence": "argument", "conjecture figure": "argument",
+         "claim figure": "argument"}.get(k, k)
+    if k in ("concept", "") and (raw.get("evidence") or raw.get("cases") or isinstance(raw.get("claim"), dict)):
+        k = "argument"           # a claim with cases or evidence charts is the claim-and-evidence figure
     if k == "abstract" and raw.get("stages") and not raw.get("panels"):
         k = "concept"            # stage cards written before graphical abstracts were their own kind
     if k in KINDS:
@@ -261,6 +269,8 @@ def normalize(raw):
     for k in ("caption", "show_title"):
         if k in raw:
             out[k] = raw[k]
+    if raw.get("key") is False and kind != "argument":
+        out["key"] = False                   # no seen / proposed key under the figure
     st = raw.get("style")
     if isinstance(st, str) and st not in S.STYLES and not st.startswith("lab-"):   # lab-: a saved lab style
         m = {"nature": "nature", "journal": "nature", "clean": "nature", "flat": "nature", "cell": "cell",
@@ -796,6 +806,151 @@ class _Norm:
                             for a, b in zip(ps_, ps_[1:])]
 
 
+    @staticmethod
+    def argument(raw, out, ids, notes):
+        claim = raw.get("claim") or {}
+        if isinstance(claim, str):
+            claim = {"title": claim}
+        title = str(claim.get("title") or claim.get("text") or raw.get("headline") or raw.get("title") or "").strip()
+        arr = str(claim.get("arrange") or claim.get("arrangement") or raw.get("arrange")
+                  or raw.get("arrangement") or "").lower().strip()
+        arr = {"rows": "rows", "row": "rows", "bands": "rows", "stacked": "rows", "lineages": "rows",
+               "columns": "columns", "column": "columns", "side by side": "columns", "compare": "columns"}.get(arr)
+        stages = [str(x.get("label") or x.get("title") or "") if isinstance(x, dict) else str(x)
+                  for x in _list(claim.get("stages") or claim.get("rows") or raw.get("stages"))][:6]
+        cases = []
+        raw_cases = _list(claim.get("cases") or raw.get("cases") or claim.get("conditions") or raw.get("conditions"))
+        for i, c in enumerate(raw_cases[:5]):
+            if isinstance(c, str):
+                c = {"title": c}
+            if not isinstance(c, dict):
+                continue
+            ctitle = str(c.get("title") or c.get("label") or c.get("name") or "")
+            cid = ids.take(c.get("id") or ctitle or f"case{i + 1}", f"case{i + 1}")
+            role = _arg_role(c.get("role"))
+            if not role:
+                role = "subject" if (i > 0 or len(raw_cases) == 1) else "reference"
+            cprop = bool(c.get("proposed") or c.get("hypothesis"))
+            items = []
+            raw_items = c.get("items") or c.get("elements") or c.get("cells") or []
+            if isinstance(raw_items, (str, dict)):
+                raw_items = [raw_items]
+            for j, it in enumerate(raw_items[:8]):
+                if it is None or it == "" or it is False:
+                    items.append(None)          # nothing at this stage in this case
+                    continue
+                it = _abstract_item(it)
+                if not it:
+                    items.append(None)
+                    continue
+                lbl = str(it.get("label") or it.get("name") or it.get("title") or "")
+                g_raw = it.get("glyph") or it.get("icon") or it.get("type")
+                box = str(g_raw or "").lower() in ("box", "pill", "text", "label") or (not g_raw and it.get("box"))
+                iid = ids.take(it.get("id") or (f"{cid}-{lbl}" if lbl else None) or f"{cid}-item{j + 1}",
+                               f"{cid}-item{j + 1}")
+                mark = str(it.get("mark") or "").lower().strip() or None
+                mark = MARK_ALIASES.get(mark, mark)
+                items.append({
+                    "id": iid,
+                    "glyph": "box" if box else _glyph(g_raw or _guess_glyph(lbl), notes,
+                                                      f"claim.cases[{i}].items[{j}]", "protein"),
+                    "label": lbl, "note": str(it.get("note") or it.get("sub") or it.get("caption") or ""),
+                    "proposed": bool(it.get("proposed") or it.get("hypothesis") or it.get("predicted")
+                                     or (cprop and it.get("proposed") is not False)),
+                    "role": _arg_role(it.get("role")), "color": it.get("color"),
+                    "absent": bool(it.get("absent") or it.get("lost") or it.get("missing")),
+                    "unknown": bool(it.get("unknown")) or mark == "?",
+                    "mark": mark if mark in ("x", "check", "up", "down") else None,
+                    "via": str(it.get("via") or it.get("arrow") or ""),
+                    "count": max(1, min(6, int(_num(it.get("count"), 1) or 1))),
+                    "italic": bool(it.get("italic") or it.get("gene"))})
+            icon = c.get("icon") or c.get("organism") or c.get("glyph")
+            cases.append({"id": cid, "title": ctitle, "icon": _glyph(icon, notes, f"claim.cases[{i}].icon", "cell")
+                          if icon else None, "role": role, "proposed": cprop, "items": items,
+                          "note": str(c.get("note") or c.get("sub") or ""),
+                          "frame": str(c.get("frame") or ""),
+                          "result": str(c.get("result") or c.get("outcome") or ""),
+                          "arrows": "none" if str(c.get("arrows") or "").lower() in ("none", "no", "false", "off")
+                          or c.get("arrows") is False else "chain"})
+        fig = claim.get("figure") or claim.get("model") or raw.get("figure")
+        out["claim"] = {"title": title, "stages": stages, "cases": cases,
+                        "arrange": arr or ("rows" if len(cases) > 3 else "columns")}
+        if isinstance(fig, dict) and not cases:
+            if "kind" not in fig and claim.get("model"):
+                fig = dict(fig, kind="model")
+            out["claim"]["figure"] = fig
+        out["title"] = out["title"] or title
+        ev = []
+        raw_ev = _list(raw.get("evidence") or raw.get("charts") or raw.get("panels"))
+        for i, e in enumerate(raw_ev[:4]):
+            if isinstance(e, str):
+                e = {"title": e}
+            if not isinstance(e, dict):
+                continue
+            eid = ids.take(e.get("id") or f"ev{i + 1}", f"ev{i + 1}")
+            bars = []
+            raw_bars = e.get("bars") or e.get("values") or e.get("data") or []
+            if isinstance(raw_bars, dict):
+                raw_bars = [{"label": k_, "value": v_} for k_, v_ in raw_bars.items()]
+            for j, b in enumerate(_list(raw_bars)[:8]):
+                if not isinstance(b, dict):
+                    b = {"value": b}
+                lbl = str(b.get("label") or b.get("name") or "")
+                note = str(b.get("note") or b.get("sub") or "")
+                words = f"{lbl} {note}".lower()
+                expected = bool(b.get("expected") or b.get("proposed") or b.get("null")
+                                or re.search(r"\b(expected|by chance|if inherited|predicted)\b", words))
+                role = _arg_role(b.get("role"))
+                if not role:
+                    ctrl = (b.get("control") or expected
+                            or re.search(r"\b(control|chance|shuffled|random|scrambled|background|decoy)", words))
+                    role = "control" if ctrl else "subject"
+                n = b.get("n")
+                if isinstance(n, (int, float)) and not isinstance(n, bool):
+                    n = f"n = {n:,}" if float(n).is_integer() else f"n = {n}"
+                segs = []
+                for sg in _list(b.get("segments") or b.get("parts")):
+                    if isinstance(sg, dict) and _num(sg.get("value")) is not None:
+                        segs.append({"value": _num(sg.get("value")), "role": _arg_role(sg.get("role")) or "subject",
+                                     "color": sg.get("color"), "label": str(sg.get("label") or "")})
+                rng = b.get("range") or b.get("error")
+                rng = [_num(rng[0]), _num(rng[1])] if isinstance(rng, list) and len(rng) == 2 else None
+                if rng and (rng[0] is None or rng[1] is None):
+                    rng = None
+                val = _num(b.get("value"))
+                if val is None and not segs:
+                    notes.append(f"evidence[{i}].bars[{j}]: no value, left out")
+                    continue
+                gl = b.get("glyph") or b.get("icon")
+                bars.append({"id": ids.take(b.get("id") or (f"{eid}-{lbl}" if lbl else None) or f"{eid}-bar{j + 1}",
+                                            f"{eid}-bar{j + 1}"),
+                             "label": lbl, "n": str(n or ""), "note": note,
+                             "value": val if val is not None else sum(x["value"] for x in segs),
+                             "segments": segs[:5], "role": role, "color": b.get("color"), "expected": expected,
+                             "range": rng, "text": str(b.get("text") if b.get("text") is not None else ""),
+                             "glyph": _glyph(gl, notes, f"evidence[{i}].bars[{j}].glyph") if gl else None,
+                             "italic": bool(b.get("italic") or b.get("gene"))})
+            ev.append({"id": eid, "title": str(e.get("title") or e.get("finding") or e.get("label") or ""),
+                       "axis": str(e.get("axis") or e.get("xlabel") or e.get("measure") or e.get("unit") or ""),
+                       "max": _num(e.get("max")), "bars": bars})
+        out["evidence"] = ev
+        key = raw.get("key")
+        if key is False or (isinstance(key, str) and key.lower() in ("none", "no", "false", "off")):
+            out["key"] = False
+        else:
+            key = key if isinstance(key, dict) else {}
+            out["key"] = {"seen": str(key.get("seen") or "seen"), "proposed": str(key.get("proposed") or "proposed")}
+
+
+def _arg_role(r):
+    k = str(r or "").lower().strip()
+    return {"subject": "subject", "new": "subject", "proposed": "subject", "focus": "subject", "accent": "subject",
+            "reference": "reference", "known": "reference", "usual": "reference", "typical": "reference",
+            "ref": "reference", "control": "control", "context": "control", "neutral": "control",
+            "background": "control", "third": "third", "other": "third", "site": "third",
+            "highlight": "third"}.get(k)
+
+
 ARRANGEMENTS = {"bands": "bands", "rows": "bands", "stacked": "bands", "stack": "bands", "conditions": "bands",
                 "compare": "compare", "comparison": "compare", "side by side": "compare", "side-by-side": "compare",
                 "versus": "compare", "vs": "compare", "columns": "compare",
@@ -975,6 +1130,26 @@ def validate(spec):
                 add(f"panels.{p_['id']}", "a panel has neither items nor a title", "give it items")
         if spec.get("arrangement") == "zoom" and len(ps) < 2:
             add("zoom", "a zoom needs a context panel and a detail panel", "add a second panel")
+    elif k == "argument":
+        cl = spec.get("claim") or {}
+        if not cl.get("title"):
+            add("claim.title", "the claim has no title", 'add "claim": {"title": "X may do Y", ...}: the claim '
+                'as one sentence')
+        if not cl.get("cases") and not cl.get("figure"):
+            add("claim.cases", "the claim has nothing drawn", 'add "cases": [{"title": "Usual", "items": [...]}, '
+                '{"title": "Proposed", "items": [...]}] or "figure": a whole model, sequence or concept spec')
+        for c in cl.get("cases", []):
+            if not [it for it in c["items"] if it]:
+                add(f"claim.cases.{c['id']}", "a case has no items", "give it items, one per stage")
+        if not spec.get("evidence"):
+            add("evidence", "a claim needs evidence panels", 'add "evidence": [{"title": "what was seen", "axis": '
+                '"Reads (%)", "bars": [{"label": "...", "n": 75, "value": 51}, {"label": "...", "note": "control", '
+                '"value": 5}]}]')
+        for e in spec.get("evidence", []):
+            if not e["bars"]:
+                add(f"evidence.{e['id']}", "an evidence panel has no bars", 'add "bars": [{"label", "value"}]')
+            if not e["title"]:
+                add(f"evidence.{e['id']}", "an evidence panel has no title", "say what was seen, as a sentence")
     return p
 
 
@@ -1035,6 +1210,27 @@ EXAMPLES = {
                   {"from": "dna", "to": "out"}],
         "phases": [{"title": "Shown", "stages": ["src", "fac"]}, {"title": "Proposed", "stages": ["dna", "out"]}],
         "conclusion": "One secreted protein could explain the sex-ratio shift"},
+    "argument": {
+        "kind": "argument",
+        "claim": {"title": "A gut commensal may set the phase of the intestinal clock",
+                  "stages": ["Lumen", "Epithelium", "Clock"],
+                  "cases": [
+                      {"title": "Germ-free mice", "icon": "mouse", "role": "reference", "items": [
+                          None,
+                          {"glyph": "epithelium", "label": "No signal"},
+                          {"glyph": "clock", "label": "Damped rhythm"}]},
+                      {"title": "Colonized mice", "icon": "mouse", "role": "subject", "items": [
+                          {"glyph": "bacterium", "label": "Commensal"},
+                          {"glyph": "small_molecule", "label": "Metabolite M", "proposed": True, "via": "may secrete"},
+                          {"glyph": "clock", "label": "Robust rhythm", "via": "may entrain", "proposed": True}]}]},
+        "evidence": [
+            {"title": "Colonized mice keep a stronger rhythm", "axis": "Per2 amplitude (fold)", "bars": [
+                {"label": "Colonized", "n": 12, "value": 3.4},
+                {"label": "Germ-free", "n": 12, "note": "control", "value": 1.2}]},
+            {"title": "The rhythm returns with the commensal", "axis": "Rhythmic genes (%)", "bars": [
+                {"label": "Recolonized", "n": 8, "value": 61},
+                {"label": "Heat-killed", "n": 8, "note": "control", "value": 14},
+                {"label": "By chance", "value": 5, "expected": True}]}]},
     "abstract": {
         "kind": "abstract", "headline": "A gut microbe tunes host circadian feeding",
         "arrangement": "compare",
@@ -1113,6 +1309,19 @@ hub (one subject, what was measured around it); left out, it is chosen from the 
 "headline"? (a bold line across the top; a list such as ["Microbe", "up clock output", "down weight gain"]
 draws a causal chain with up / down marks and arrows); "takeaway"? (the message, in a band at the bottom).
 2-4 panels and 2-4 items a panel read best at abstract size.""")
+    if "argument" in kinds:
+        parts.append("""
+kind "argument" (a claim and its evidence): "claim" {title (one sentence, with "may" when not shown yet),
+stages? [the steps the cases share, e.g. "DNA", "mRNA", "Protein"], cases: [{title (e.g. "Typical animals"),
+icon? (a glyph: who it is about), role: reference (the known case, first) | subject (the new one) | control |
+third, items: [one per stage, null where a case has nothing: {glyph (or "box": the label in a box), label, note?,
+proposed? (not seen: dashed and pale), absent? (looked for, not found: a crossed box), unknown? (a "?"), via?
+(words on the arrow into it, e.g. "may cut")}], result?, frame? (names a dashed box round the case)}], arrange?
+"columns" (cases side by side) | "rows" (cases stacked)}, or "claim" {title, figure: a whole model / sequence /
+concept spec}. "evidence" [2 read best: {title (what was seen, stated flat: no "may"), axis (the measure and its
+unit), max?, bars: [{label, n?, note? (e.g. "control"), value, role?, expected? (what chance would give:
+dashed), range? [lo, hi], text?, glyph?}]}]. Every chart needs a control or an expected bar. Draw the same
+shapes in the same order in every case, so the one difference shows.""")
     cats = None
     if kinds == ["sequence"]:
         cats = {"genetic"}

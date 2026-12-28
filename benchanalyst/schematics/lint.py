@@ -10,6 +10,7 @@ than ~6 colours in a schematic, colour pairs that stay apart for deuteranopes, f
 
 import math
 
+import re
 from . import styles as S
 
 MIN_PT, MAX_PT = 5.0, 9.0
@@ -124,6 +125,69 @@ def check(doc, spec, w_mm, h_mm):
         n = len(spec.get("panels", []))
         if n > (9 if spec.get("arrangement") == "hub" else 5):
             out.append({"id": "density", "level": "warn", "text": f"{n} panels: a graphical abstract reads best with 2-4"})
+    if spec["kind"] == "argument":
+        out.extend(_argument(spec))
+    elif _has_proposed(spec):
+        out.append({"id": "proposed", "level": "ok", "text": "What is proposed is dashed and pale, and keyed"})
+    return out
+
+
+HEDGE = re.compile(r"\b(may|might|could|appears? to|seems? to|possibl\w*|probabl\w*|likely|perhaps|putative)\b", re.I)
+
+
+def _has_proposed(spec):
+    """True when anything in the spec is marked as proposed (hypothesis / proposed / expected), at any depth."""
+    def walk(o):
+        if isinstance(o, dict):
+            if any(o.get(k) is True for k in ("hypothesis", "proposed", "expected", "unknown")) or o.get("frame"):
+                return True
+            return any(walk(v) for k, v in o.items() if k != "overrides")
+        if isinstance(o, list):
+            return any(walk(v) for v in o)
+        return False
+    return walk(spec)
+
+
+def _argument(spec):
+    """The rules a claim-and-evidence figure keeps (measured on the Claude Conjectures figures): doubt is spoken
+    once, in the claim; the evidence is stated flat; every chart has its control and its sample sizes."""
+    out = []
+    claim = spec.get("claim") or {}
+    title = claim.get("title") or ""
+    proposed = _has_proposed({k: v for k, v in spec.items() if k != "evidence"})
+    if proposed and not HEDGE.search(title):
+        out.append({"id": "claim_hedge", "level": "warn",
+                    "text": "Part of the claim is drawn as proposed, but its title states it as fact: say \"may\""})
+    elif not proposed and (claim.get("cases") or claim.get("figure")):
+        out.append({"id": "claim_proposed", "level": "warn",
+                    "text": "Nothing is drawn as proposed: mark what the data do not show (\"proposed\": true), "
+                            "so the reader can tell it from what was seen"})
+    else:
+        out.append({"id": "claim_hedge", "level": "ok", "text": "The claim is hedged once, in its title; what is "
+                    "proposed is dashed and keyed"})
+    letters = "bcdefgh"
+    for i, e in enumerate(spec.get("evidence", [])):
+        L = letters[i % len(letters)]
+        if HEDGE.search(e["title"]):
+            out.append({"id": f"evidence_title_{e['id']}", "level": "warn",
+                        "text": f"Panel {L}'s title hedges: evidence is stated as what was seen (the doubt belongs "
+                                f"to the claim)"})
+        bars = e["bars"]
+        if bars and not any(b["role"] == "control" or b["expected"] for b in bars):
+            out.append({"id": f"evidence_control_{e['id']}", "level": "warn",
+                        "text": f"Panel {L} has no control and no expected bar: a bar means little without one"})
+        if bars and not any(b["n"] for b in bars):
+            out.append({"id": f"evidence_n_{e['id']}", "level": "warn",
+                        "text": f"Panel {L} gives no sample size: add \"n\" to its bars"})
+        if len(bars) > 6:
+            out.append({"id": f"evidence_density_{e['id']}", "level": "warn",
+                        "text": f"Panel {L} has {len(bars)} bars: three or four are read in one look"})
+        if bars and not e["axis"]:
+            out.append({"id": f"evidence_axis_{e['id']}", "level": "warn",
+                        "text": f"Panel {L}'s axis has no name: say what is measured, with its unit"})
+    n = len(spec.get("evidence", []))
+    if n > 3:
+        out.append({"id": "density", "level": "warn", "text": f"{n} evidence panels: two are usual, three the most"})
     return out
 
 
@@ -146,4 +210,12 @@ def _used_colors(spec, st):
         for g in spec.get("groups", []):
             if g.get("color"):
                 cols.add(S.resolve_color(g["color"], st))
+    elif spec["kind"] == "argument":
+        for c in (spec.get("claim") or {}).get("cases", []):
+            for it in c["items"]:
+                if it:
+                    cols.add(S.resolve_color(it.get("color"), st, it.get("role") or c["role"]))
+        for e in spec.get("evidence", []):
+            for b in e["bars"]:
+                cols.add(S.resolve_color(b.get("color"), st, b["role"]))
     return {c for c in cols if c != st.ink}

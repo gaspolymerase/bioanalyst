@@ -322,21 +322,25 @@ def _card(ctx, s, p, rank, head_h, ib, pad):
     col = ctx.color(s["id"], s.get("color"), STAGE_ROLES[rank % len(STAGE_ROLES)])
     x, y, w, h = p["x"], p["y"], p["w"], p["h"]
     r = max(st.radius * 1.4, 3)
-    dash = ' stroke-dasharray="3 2"' if s.get("hypothesis") else ""
+    hyp = bool(s.get("hypothesis"))
+    dash = f' stroke-dasharray="{st.dash}"' if hyp else ""
     line = st.fill == "none"
     body_fill = st.bg if line else S.mix(col, st.bg, .9)
     edge = st.ink if line else S.mix(col, st.bg, .35)
+    sw = max(.5, st.stroke)
+    if hyp:                 # proposed, not seen: a dashed, heavier outline (the card is pale already)
+        edge, sw = doc.proposed_edge(col), sw * st.proposed_stroke
     out = [f'<rect x="{f(x)}" y="{f(y)}" width="{f(w)}" height="{f(h)}" rx="{f(r)}" fill="{body_fill}" '
-           f'stroke="{edge}" stroke-width="{f(max(.5, st.stroke))}"{dash}/>']
+           f'stroke="{edge}" stroke-width="{f(sw)}"{dash}/>']
     cy = y
     title = ctx.label(s["id"], s["title"])
     if title:
-        hf = st.bg if line else col
+        hf = st.bg if line else (doc.proposed_fill(col) if hyp else col)
         out.append(f'<path d="M{f(x)},{f(y + head_h)} L{f(x)},{f(y + r)} Q{f(x)},{f(y)} {f(x + r)},{f(y)} '
                    f'L{f(x + w - r)},{f(y)} Q{f(x + w)},{f(y)} {f(x + w)},{f(y + r)} L{f(x + w)},{f(y + head_h)} Z" '
-                   f'fill="{hf}" stroke="{edge}" stroke-width="{f(max(.5, st.stroke))}"{dash}/>')
+                   f'fill="{hf}" stroke="{edge}" stroke-width="{f(sw)}"{dash}/>')
         out.append(doc.text(x + w / 2, y + head_h / 2, title, weight="bold", max_w=w - 2 * pad,
-                            color=st.ink if line else S.text_on(col, st), eid=f"lbl-{s['id']}"))
+                            color=st.ink if line else S.text_on(hf, st), eid=f"lbl-{s['id']}"))
         cy += head_h
     if s["glyphs"]:
         cy += 4
@@ -346,7 +350,7 @@ def _card(ctx, s, p, rank, head_h, ib, pad):
         gx = x + w / 2 - tot / 2
         for g, (gw, gh) in zip(s["glyphs"], sizes):
             gc = ctx.color(f"{s['id']}-{g}", None, (G.find(g) or G.GLYPHS["protein"]).role)
-            out.append(G.draw(doc, g, gx + gw / 2, cy + ib / 2, gw, gh, color=gc, cls="sc-glyph"))
+            out.append(G.draw(doc, g, gx + gw / 2, cy + ib / 2, gw, gh, color=gc, cls="sc-glyph", proposed=hyp))
             gx += gw + 6
         cy += ib + 4
     if s["caption"]:

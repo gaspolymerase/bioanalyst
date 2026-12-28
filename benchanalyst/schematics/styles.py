@@ -12,12 +12,17 @@ Roles (the palette keys every style fills): protein, receptor, ligand, kinase, e
 small_molecule, drug, lipid, cell, cell_2, cell_3, nucleus, organelle, mitochondrion, membrane, pathogen, organism,
 tissue, equipment, liquid, accent, accent_2, activate, inhibit, neutral, highlight.
 
+Roles of an argument (what a thing is in the claim, not what molecule it is): subject (the new thing the figure is
+about), reference (the known thing it is compared with), control, third (one more thing worth marking). A palette
+that does not name them gets accent, accent_2, neutral and highlight.
+
 Sources: the journal styles follow what the journals' own figure guides ask (sans-serif 5-7 pt, lines at least
-0.25-0.5 pt, colour-blind-safe colours, no shadows in data figures); "Conjecture" is inferred from Anthropic's public
-brand palette (ivory paper, slate ink, a clay accent, sage, sky and olive secondaries) and the flat, sparse look of
-its research pages. It was drawn before the Conjectures figures themselves were measured and does not yet follow
-them (docs/SCHEMATICS-DESIGN-STUDY.md lists the differences): to match one today, drop it on the Schematics page's
-Example tab and save the result as a lab style.
+0.25-0.5 pt, colour-blind-safe colours, no shadows in data figures). "Conjecture" is measured from the 270 figures of
+Anthropic's Claude Conjectures catalog (docs/SCHEMATICS-DESIGN-STUDY.md): four hues on white (orange for the subject,
+blue for the reference, warm greys for context and controls, yellow for a third thing), flat fills, one dark-grey
+outline, Inter throughout, and nothing bold but a panel letter. Its sizes are the figures' own at half scale (their
+15-unit labels are 7.5 pt here). Every style draws a proposed thing the way those figures do: a dashed, heavier
+outline round a pale fill (Doc.paint with doc.proposed set).
 """
 
 from dataclasses import dataclass, field
@@ -26,6 +31,7 @@ ROLES = ("protein", "receptor", "ligand", "kinase", "enzyme", "tf", "antibody", 
          "small_molecule", "drug", "lipid", "cell", "cell_2", "cell_3", "nucleus", "organelle", "mitochondrion",
          "membrane", "pathogen", "organism", "tissue", "equipment", "liquid", "accent", "accent_2", "activate",
          "inhibit", "neutral", "highlight")
+ARGUMENT_ROLES = {"subject": "accent", "reference": "accent_2", "control": "neutral", "third": "highlight"}
 
 SANS = "Helvetica Neue, Helvetica, Arial, sans-serif"
 
@@ -41,6 +47,7 @@ class Style:
     rule: str = "#D9D9D9"                # hairlines, compartment fills' edges
     font: str = SANS
     title_font: str = SANS
+    font_width: float = 1.0              # how wide the font runs next to Helvetica (Inter: 1.07)
     font_size: float = 7.0               # pt: the label size (journals: 5-7 pt at print size)
     title_size: float = 9.0
     small_size: float = 6.0
@@ -53,17 +60,21 @@ class Style:
     fill: str = "tint"                   # flat | tint | gradient | none (outline only)
     tint: float = 0.0                    # 0-1: mix the role colour with the background (tint mode)
     outline: str = "darker"              # darker (the fill, darker) | ink | none
+    edge: str = ""                       # with outline "ink": the outline colour, when it is not the ink
     shadow: bool = False
     highlight: bool = False              # a soft specular highlight on round glyphs (3-D looks)
     arrow_head: str = "filled"           # filled | open | chevron
     arrow_size: float = 4.0              # pt
     curve: float = 0.35                  # 0 straight .. 1 very curved relation arrows
-    dash: str = "3 2"                    # hypothesised / predicted steps
+    dash: str = "3 2"                    # proposed things: hypothesised steps, predicted parts
+    proposed_tint: float = 0.72          # a proposed shape's fill: its colour mixed this far toward the background
+    proposed_stroke: float = 1.5         # and its dashed outline, this many times the usual weight
     compartment_fill: float = 0.08       # how strongly compartments are tinted
     palette: dict = field(default_factory=dict)
 
     def color(self, role, default=None):
-        return self.palette.get(role) or self.palette.get(default or "neutral") or self.ink
+        c = self.palette.get(role) or self.palette.get(ARGUMENT_ROLES.get(role, ""))
+        return c or self.palette.get(default or "neutral") or self.ink
 
     def tokens(self):
         return {k: getattr(self, k) for k in self.__dataclass_fields__ if k not in ("key", "name", "use")}
@@ -80,16 +91,18 @@ _JOURNAL = {
     "cell_3": "#A8D5A2", "nucleus": "#C9B6E4", "organelle": "#B9D7B0", "mitochondrion": "#E99B83",
     "membrane": "#E7C98F", "pathogen": "#7FB069", "organism": "#BDBDBD", "tissue": "#F3C6C1",
     "equipment": "#A9B4BF", "liquid": "#9CC3E4", "accent": "#C4573A", "accent_2": "#2F6EA8", "activate": "#1A1A1A",
-    "inhibit": "#C4573A", "neutral": "#9A9A9A", "highlight": "#F0C419"}
+    "inhibit": "#C4573A", "neutral": "#9A9A9A", "highlight": "#F0C419",
+    "subject": "#C4573A", "reference": "#2F6EA8", "control": "#C9CDD2", "third": "#E0A030"}
 
-_CONJECTURE = {   # Anthropic's public brand colours: ivory, slate, clay (book cloth), kraft, manilla, sage, sky, olive
-    "protein": "#6A9BCC", "receptor": "#5A7FA6", "ligand": "#D97757", "kinase": "#5E8C88", "enzyme": "#788C5D",
-    "tf": "#CC785C", "antibody": "#87867F", "gene": "#3D3D3A", "dna": "#6A9BCC", "rna": "#D97757",
-    "small_molecule": "#D4A27F", "drug": "#D97757", "lipid": "#EBDBBC", "cell": "#E8E6DC", "cell_2": "#EBDBBC",
-    "cell_3": "#DDE3D1", "nucleus": "#E3DACC", "organelle": "#C9D3BC", "mitochondrion": "#E2B59A",
-    "membrane": "#D4A27F", "pathogen": "#788C5D", "organism": "#B0AEA5", "tissue": "#E9C6B6",
-    "equipment": "#B0AEA5", "liquid": "#BCD1E6", "accent": "#D97757", "accent_2": "#6A9BCC", "activate": "#3D3D3A",
-    "inhibit": "#BF4D43", "neutral": "#B0AEA5", "highlight": "#D97757"}
+_CONJECTURE = {   # measured on the Claude Conjectures figures: orange, blue, warm greys, yellow, and their pale tints
+    "protein": "#557795", "receptor": "#37556E", "ligand": "#E08057", "kinase": "#3F4A9A", "enzyme": "#5F8A3A",
+    "tf": "#E08057", "antibody": "#87867F", "gene": "#4D4C48", "dna": "#557795", "rna": "#E08057",
+    "small_molecule": "#F0D174", "drug": "#E08057", "lipid": "#F0D174", "cell": "#F0EEE6", "cell_2": "#FADFCE",
+    "cell_3": "#CBD9E5", "nucleus": "#DEDCD1", "organelle": "#F8F0C9", "mitochondrion": "#FADFCE",
+    "membrane": "#D1CFC5", "pathogen": "#5F8A3A", "organism": "#87867F", "tissue": "#FADFCE",
+    "equipment": "#D1CFC5", "liquid": "#CBD9E5", "accent": "#E08057", "accent_2": "#557795", "activate": "#4D4C48",
+    "inhibit": "#7B3C20", "neutral": "#87867F", "highlight": "#F0D174",
+    "subject": "#E08057", "reference": "#557795", "control": "#DEDCD1", "third": "#F0D174"}
 
 _CELL = {   # brighter and rounder, as Cell Press graphical abstracts tend to be
     "protein": "#3C8DD6", "receptor": "#1F5FA8", "ligand": "#F5A623", "kinase": "#7B4FC9", "enzyme": "#14A38B",
@@ -98,10 +111,12 @@ _CELL = {   # brighter and rounder, as Cell Press graphical abstracts tend to be
     "cell_3": "#C3EBC0", "nucleus": "#D9C7F2", "organelle": "#BEE3B4", "mitochondrion": "#F6A18A",
     "membrane": "#F7C873", "pathogen": "#6CC24A", "organism": "#C7C7C7", "tissue": "#F9C9C3",
     "equipment": "#9FB2C4", "liquid": "#9ED2F5", "accent": "#E5533D", "accent_2": "#1F5FA8", "activate": "#2B2B2B",
-    "inhibit": "#E5533D", "neutral": "#9AA5B1", "highlight": "#FFC93C"}
+    "inhibit": "#E5533D", "neutral": "#9AA5B1", "highlight": "#FFC93C",
+    "subject": "#E5533D", "reference": "#1F5FA8", "control": "#C5CCD4", "third": "#F5A623"}
 
 _LINE = {k: "#1A1A1A" for k in ROLES}
-_LINE.update({"accent": "#D55E00", "inhibit": "#D55E00", "highlight": "#D55E00", "neutral": "#8A8A8A"})
+_LINE.update({"accent": "#D55E00", "inhibit": "#D55E00", "highlight": "#D55E00", "neutral": "#8A8A8A",
+              "subject": "#D55E00", "reference": "#1A1A1A", "control": "#C4C4C4", "third": "#8A8A8A"})
 
 _DARK = {
     "protein": "#7FB8F0", "receptor": "#5B9BE0", "ligand": "#FFC15E", "kinase": "#B39DF2", "enzyme": "#5ED1B8",
@@ -110,16 +125,19 @@ _DARK = {
     "cell_3": "#2F6E4A", "nucleus": "#4E3F74", "organelle": "#3F6E4E", "mitochondrion": "#8A4636",
     "membrane": "#C9A253", "pathogen": "#8BD86A", "organism": "#8C96A3", "tissue": "#7A4A55",
     "equipment": "#6F7F90", "liquid": "#4F86B8", "accent": "#FF8A6B", "accent_2": "#7FB8F0", "activate": "#E8E8E8",
-    "inhibit": "#FF6B6B", "neutral": "#8C96A3", "highlight": "#FFD166"}
+    "inhibit": "#FF6B6B", "neutral": "#8C96A3", "highlight": "#FFD166",
+    "subject": "#FF8A6B", "reference": "#7FB8F0", "control": "#5A6470", "third": "#FFC15E"}
 
 STYLES = {
     "conjecture": Style(
-        "conjecture", "Conjecture", "Flat and sparse on warm paper, one clay accent; labels set beside the elements",
-        bg="#FAF9F5", ink="#141413", muted="#73726C", rule="#DEDCD1",
-        font="Inter, Helvetica Neue, Arial, sans-serif", title_font="Georgia, 'Times New Roman', serif",
-        font_size=7.5, title_size=11, title_weight="normal", stroke=0.6, line=0.75, radius=4, fill="flat",
-        outline="darker", arrow_head="open", arrow_size=4.5, curve=0.45, dash="2.5 2.5", compartment_fill=0.0,
-        palette=_CONJECTURE),
+        "conjecture", "Conjecture", "Flat fills in four hues on white, one dark-grey outline, nothing bold: a claim "
+        "and its evidence",
+        bg="#FFFFFF", ink="#1F1E1D", muted="#5E5D59", rule="#D1CFC5", edge="#4D4C48",
+        font="Inter, Helvetica Neue, Arial, sans-serif", title_font="Inter, Helvetica Neue, Arial, sans-serif",
+        font_width=1.07, font_size=7.5, title_size=9.5, small_size=7, title_weight="normal", stroke=0.5, line=0.5,
+        radius=1.5,
+        fill="flat", outline="ink", arrow_head="filled", arrow_size=3.6, curve=0.3, dash="2 1.5",
+        compartment_fill=0.0, palette=_CONJECTURE),
     "nature": Style(
         "nature", "Journal (clean)", "Flat colour, thin outlines, Helvetica 7 pt: a two-column paper's schematic",
         font_size=7, title_size=8, stroke=0.5, line=0.6, radius=2.5, fill="flat", outline="darker",

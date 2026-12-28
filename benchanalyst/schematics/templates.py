@@ -124,6 +124,57 @@ TEMPLATES = [
               "links": [{"from": "c", "to": "g"}, {"from": "c", "to": "s"}, {"from": "g", "to": "i"},
                         {"from": "s", "to": "i"}, {"from": "i", "to": "v", "label": "top hits"}],
               "phases": [{"title": "Discovery", "stages": ["c", "g", "s", "i"]}, {"title": "Validation", "stages": ["v"]}]}},
+    {"id": "arg-compare", "kind": "argument", "name": "Claim and evidence: two cases",
+     "use": "The known case and the new one side by side, what is proposed dashed, and two charts of evidence",
+     "spec": EXAMPLES["argument"]},
+    {"id": "arg-lineages", "kind": "argument", "name": "Claim and evidence: lineages in rows",
+     "use": "Cases stacked as rows with what each has or lacks, a dashed frame round what is proposed",
+     "spec": {"kind": "argument",
+              "claim": {"title": "Three fin enhancers may be lost together in fish that do not regenerate",
+                        "arrange": "rows",
+                        "cases": [
+                            {"title": "Regenerating fish", "icon": "zebrafish", "role": "reference",
+                             "result": "fin regrows", "arrows": "none", "items": [
+                                 {"glyph": "box", "label": "Enhancer 1"}, {"glyph": "box", "label": "Enhancer 2"},
+                                 {"glyph": "box", "label": "Enhancer 3"}]},
+                            {"title": "Non-regenerating fish", "icon": "zebrafish", "role": "subject",
+                             "result": "no regrowth", "arrows": "none", "frame": "possible joint loss", "items": [
+                                 {"glyph": "box", "label": "Enhancer 1", "absent": True},
+                                 {"glyph": "box", "label": "Enhancer 2", "absent": True},
+                                 {"glyph": "box", "label": "Enhancer 3", "absent": True}]}]},
+              "evidence": [
+                  {"title": "The three enhancers are lost together", "axis": "Lineages (%)", "bars": [
+                      {"label": "All three lost", "n": 14, "value": 71},
+                      {"label": "One or two lost", "n": 14, "value": 14, "role": "third"},
+                      {"label": "Expected if independent", "value": 12, "expected": True}]},
+                  {"title": "Each enhancer is active in the wound", "axis": "Reporter signal (fold over control)",
+                   "bars": [
+                       {"label": "Enhancer 1", "value": 8.2, "role": "reference"},
+                       {"label": "Enhancer 2", "value": 6.5, "role": "reference"},
+                       {"label": "Enhancer 3", "value": 5.1, "role": "reference"},
+                       {"label": "Flanking DNA", "note": "control", "value": 1, "text": "control = 1"}]}]}},
+    {"id": "arg-model", "kind": "argument", "name": "Claim and evidence: a working model as the claim",
+     "use": "Panel a is a whole working model with its proposed step dashed; the charts sit under it",
+     "spec": {"kind": "argument",
+              "claim": {"title": "A Wnt-induced repressor may switch the reporter off in old organoids",
+                        "figure": {"kind": "model", "layout": "flow", "entities": [
+                            {"id": "wnt", "label": "Wnt", "glyph": "ligand"},
+                            {"id": "fzd", "label": "Frizzled", "glyph": "receptor"},
+                            {"id": "bcat", "label": "\u03b2-catenin", "glyph": "tf"},
+                            {"id": "rep", "label": "Repressor R", "glyph": "protein"},
+                            {"id": "gfp", "label": "Reporter", "glyph": "gene"}],
+                            "relations": [
+                                {"from": "wnt", "to": "fzd", "type": "binds"},
+                                {"from": "fzd", "to": "bcat", "type": "activates"},
+                                {"from": "bcat", "to": "rep", "type": "expresses"},
+                                {"from": "rep", "to": "gfp", "type": "inhibits", "hypothesis": True}]}},
+              "evidence": [
+                  {"title": "Old organoids lose the reporter", "axis": "GFP-positive cells (%)", "bars": [
+                      {"label": "Day 5", "n": 6, "value": 82, "role": "reference"},
+                      {"label": "Day 30", "n": 6, "value": 9}]},
+                  {"title": "The loss needs Wnt", "axis": "GFP-positive cells at day 30 (%)", "bars": [
+                      {"label": "Wnt inhibitor", "n": 6, "value": 74},
+                      {"label": "Vehicle", "n": 6, "note": "control", "value": 9}]}]}},
     {"id": "ga-compare", "kind": "abstract", "name": "Two conditions compared",
      "use": "Two conditions side by side under coloured headers, the outcomes in a table under them",
      "spec": dict(EXAMPLES["abstract"], style="cell")},

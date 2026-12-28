@@ -120,11 +120,16 @@ def _draw_entity(ctx, e, n, label_pos="below"):
     if e["glyph"] in TEXT_GLYPHS:
         fill = S.mix(color, st.bg, .78) if e.get("color") or st.fill != "none" else st.bg
         stroke = S.darker(color, .3) if e["glyph"] == "box" else "none"
-        dash = f' stroke-dasharray="{st.dash}"' if e.get("hypothesis") else ""
+        sw = max(st.stroke, .5)
+        dash = ""
+        if e.get("hypothesis"):      # proposed, not seen: a dashed, heavier outline round a paler fill
+            dash = f' stroke-dasharray="{st.dash}"'
+            stroke, sw = doc.proposed_edge(color), sw * st.proposed_stroke
+            fill = S.mix(color, st.bg, max(.78, st.proposed_tint)) if st.fill != "none" else st.bg
         if e["glyph"] == "box":
             parts.append(f'<rect x="{f(x - w / 2)}" y="{f(y - h / 2)}" width="{f(w)}" height="{f(h)}" '
                          f'rx="{f(min(st.radius * 1.5, h / 2))}" fill="{fill}" stroke="{stroke}" '
-                         f'stroke-width="{f(max(st.stroke, .5))}"{dash}/>')
+                         f'stroke-width="{f(sw)}"{dash}/>')
         parts.append(doc.text(x, y, lbl, max_w=n.get("bw") or (w - 10), eid=f"lbl-{eid}", weight=st.label_weight))
         label_pos = None
     else:
@@ -134,10 +139,8 @@ def _draw_entity(ctx, e, n, label_pos="below"):
         cnt = e.get("count", 1)
         for i in range(cnt):
             ox = (i - (cnt - 1) / 2) * gw * .45
-            parts.append(G.draw(doc, e["glyph"], x + ox, y, gw, gh, color=color if i % 2 == 0 else S.darker(color, .12)))
-        if e.get("hypothesis"):
-            parts.append(f'<ellipse cx="{f(x)}" cy="{f(y)}" rx="{f(w / 2 + 3)}" ry="{f(h / 2 + 3)}" fill="none" '
-                         f'stroke="{st.muted}" stroke-width="{f(st.line * .8)}" stroke-dasharray="{st.dash}"/>')
+            parts.append(G.draw(doc, e["glyph"], x + ox, y, gw, gh, proposed=bool(e.get("hypothesis")),
+                                color=color if i % 2 == 0 else S.darker(color, .12)))
     if e.get("highlight"):
         parts.append(f'<ellipse cx="{f(x)}" cy="{f(y)}" rx="{f(w / 2 + 4)}" ry="{f(h / 2 + 4)}" fill="none" '
                      f'stroke="{st.color("highlight")}" stroke-width="{f(st.line * 1.6)}"/>')
@@ -446,7 +449,7 @@ def _key(ctx, rels, H, W):
     if not rels or ctx.spec.get("legend") is False or ctx.hidden("key"):
         return H
     items = rel_key_items(rels)
-    if len(items) < 2 and not any(r.get("hypothesis") for r in rels):
+    if len(items) < 2:
         return H
     x, y = ctx.at("key", MARGIN + 2, H + 2)
     svg, h = legend(ctx.doc, items, x, y, W - 2 * MARGIN)
