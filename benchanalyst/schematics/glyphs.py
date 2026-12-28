@@ -415,6 +415,19 @@ def _lnp(p):
         p.stroke(d, rna, w=max(.6, p.st.line * 1.2))
 
 
+@glyph("nucleotide", "molecules", "Nucleotide", 22, 16, "small_molecule", aliases=("nucleoside", "ntp", "atp", "gtp",
+                                                                              "camp", "nad", "dntp"))
+def _nucleotide(p):
+    p.space(132, 96)
+    line = S.darker(p.color, .32) if p.st.fill != "none" else p.st.ink
+    ph = _c(p, "accent") if p.st.fill != "none" else p.color
+    for x in (14, 36):
+        p.circ(x, 62, 11, p.solid(ph))
+    p.stroke("M47,62 L58,62 M82,52 L92,40", line, w=max(.5, p.st.line))
+    p.path("M70,46 L84,58 L79,76 L61,76 L56,58 Z", p.solid(S.lighter(p.color, .35)))
+    p.path("M100,8 L118,18 L118,38 L100,48 L84,38 L84,18 Z", p.solid())
+
+
 @glyph("cas9", "molecules", "Cas9 with guide RNA", 26, 22, "enzyme", aliases=("crispr", "cas", "cas9 rnp", "cas12"))
 def _cas9(p):
     # two lobes (recognition above, nuclease below) round a channel where the guide RNA meets the DNA
@@ -489,6 +502,19 @@ def _cytokine_receptor(p):
     p.rect(44, 67, 9, 8, 20, p.paint(p.tone(-.05), "linear"))
     jak = _c(p, "kinase") if p.st.fill != "none" else p.color
     p.path("M48,74 C30,72 18,80 20,88 C22,97 44,99 54,94 C64,90 66,78 58,75 C55,74 52,74 48,74 Z", p.paint(jak))
+
+
+@glyph("car", "membrane", "Chimeric antigen receptor", 16, 40, "receptor", membrane=True,
+       aliases=("chimeric antigen receptor", "car construct", "synthetic receptor", "engineered receptor"))
+def _car(p):
+    line = S.darker(p.color, .3) if p.st.fill != "none" else p.st.ink
+    p.stroke("M50,6 L50,96", line, w=max(.6, p.st.line * 1.2))
+    p.ell(34, 9, 15, 8, p.paint(_c(p, "antibody")))                     # the antibody fragment: two small domains
+    p.ell(66, 9, 15, 8, p.paint(S.lighter(_c(p, "antibody"), .25)))
+    p.rect(40, 19, 20, 11, 30, p.paint(p.tone(.25), "linear"))          # hinge
+    _tm_helix(p, 50, 14)
+    for y, role in ((70, "kinase"), (80, "enzyme"), (90, "accent")):    # co-stimulatory and signalling domains
+        p.rect(28, y, 44, 8.5, 30, p.paint(_c(p, role), "linear"))
 
 
 @glyph("gpcr", "membrane", "GPCR (7TM)", 34, 36, "receptor", membrane=True,
@@ -705,6 +731,33 @@ def _fork(p):
     p.ell(92, 65, 17, 21, p.solid(_c(p, "enzyme")))
 
 
+@glyph("stem_loop", "nucleic", "RNA stem-loop", 20, 30, "rna", aliases=("hairpin", "guide rna", "trna", "aptamer",
+                                                                    "rna structure", "crrna", "shrna"))
+def _stem_loop(p):
+    p.space(100, 150)
+    c = p.color if p.st.fill != "none" else p.st.ink
+    w = max(.8, p.st.line * 1.8)
+    p.stroke("M4,144 L38,144 L38,52 C38,40 26,36 26,24 C26,10 38,4 50,4 C62,4 74,10 74,24 C74,36 62,40 62,52 "
+             "L62,144 L96,144", c, w=w)
+    for y in (64, 80, 96, 112, 128):
+        p.stroke(f"M40,{y} L60,{y}", S.lighter(c, .3) if p.st.fill != "none" else p.st.muted, w=_thin(p, .7))
+
+
+@glyph("duplex", "nucleic", "Base-paired duplex", 44, 12, "rna", aliases=("rna-dna hybrid", "heteroduplex",
+                                                                         "guide-target duplex", "base pairing",
+                                                                         "r-loop"))
+def _duplex(p):
+    p.space(220, 60)
+    ink = p.st.fill == "none"
+    top = p.st.ink if ink else p.color
+    bot = p.st.ink if ink else _c(p, "gene")
+    w = max(.8, p.st.line * 1.8)
+    p.stroke("M24,16 L196,16 C210,16 214,8 218,2", top, w=w)
+    p.stroke("M2,44 L218,44", bot, w=w)
+    for x in range(34, 196, 12):
+        p.stroke(f"M{x},20 L{x},40", p.st.muted, w=_thin(p, .7))
+
+
 # ================================================================== modifications (badges)
 def _badge(text, role="accent"):
     def fn(p):
@@ -759,6 +812,17 @@ def _cancer(p):
     p.path("M38,34 C48,28 64,32 68,42 C72,54 66,68 54,70 C42,72 30,64 30,52 C30,44 32,38 38,34 Z",
            p.paint(_c(p, "nucleus")))
     p.ell(56, 46, 6, 5, p.paint(S.darker(_c(p, "nucleus"), .25)))
+
+
+@glyph("apoptotic_cell", "cells", "Apoptotic cell", 36, 34, "neutral", aliases=("dead cell", "dying cell", "apoptosis",
+                                                                            "cell death", "necrotic cell"))
+def _apoptotic(p):
+    p.space(126, 120)
+    p.path("M36,30 C30,14 50,6 60,18 C70,4 92,10 90,28 C108,28 114,50 100,60 C112,74 100,94 84,88 C80,104 56,108 50,92 "
+           "C34,102 14,88 24,72 C8,64 14,38 36,30 Z", p.solid())
+    p.path("M50,46 C58,40 70,44 72,54 C74,64 64,72 54,68 C46,64 44,52 50,46 Z", p.solid(S.darker(p.color, .25)))
+    for x, y, r in ((112, 96, 7), (16, 104, 5.5), (108, 14, 5), (10, 24, 4.5)):
+        p.circ(x, y, r, p.solid())
 
 
 @glyph("stem_cell", "cells", "Stem cell", 40, 40, "cell_3", aliases=("progenitor", "ipsc", "es cell"))
@@ -1019,6 +1083,23 @@ def _neut(p):
         p.circ(x, y, 13, p.paint(_c(p, "nucleus")))
     for x, y in ((24, 30), (76, 32), (28, 72), (74, 76), (60, 22)):
         p.circ(x, y, 3, p.paint(p.tone(-.35)))
+
+
+@glyph("fdc", "immune", "Follicular dendritic cell", 44, 40, "cell_2", aliases=("follicular dendritic cell",
+                                                                                "stromal cell network"))
+def _fdc(p):
+    p.space(132, 120)
+    arms = [(-100, 54, 15, 3), (-30, 60, 15, -3), (40, 54, 15, 3), (110, 56, 15, -3), (175, 58, 15, 3)]
+    for a, ln, w0, bend in arms:
+        r = math.radians(a)
+        ux, uy = math.cos(r), math.sin(r)
+        q = [(66, 60), (66 + ux * ln * .4 - uy * bend, 60 + uy * ln * .4 + ux * bend),
+             (66 + ux * ln * .75, 60 + uy * ln * .75), (66 + ux * ln, 60 + uy * ln)]
+        _ribbon(p, q, lambda t, w0=w0: w0 * (1 - .25 * t), p.solid(), n=10)
+        p.circ(q[3][0], q[3][1], 7.2, p.solid())
+        p.ell(q[2][0], q[2][1], 4.5, 3, p.solid(_c(p, "accent")))
+    p.circ(66, 60, 22, p.solid())
+    p.circ(66, 60, 10, p.solid(_c(p, "nucleus")))
 
 
 @glyph("monocyte", "immune", "Monocyte", 34, 34, "cell_2", aliases=("mono",))
@@ -2294,6 +2375,124 @@ def _camera(p):
     p.dot(118, 36, 4, _c(p, "accent"))
 
 
+@glyph("plate_3d", "lab", "Well plate (angled)", 40, 22, "equipment", aliases=("96-well plate", "384-well plate",
+                                                                           "microplate", "screening plate",
+                                                                           "multiwell plate"))
+def _plate3d(p):
+    p.space(200, 110)
+    p.path("M36,14 L196,14 L164,84 L4,84 Z", p.solid(S.mix(p.color, p.st.bg, .45), kind="linear"))
+    p.path("M4,84 L164,84 L164,98 L4,98 Z", p.solid(p.tone(-.05), kind="linear"))
+    p.path("M164,84 L196,14 L196,28 L164,98 Z", p.solid(p.tone(-.18), kind="linear"))
+    liq = p.p.get("liquid") or _c(p, "liquid")
+    for r in range(4):
+        for c in range(8):
+            x = 44 + c * 18.5 - r * 7.6
+            y = 26 + r * 16
+            col = _c(p, "accent") if (r, c) in ((1, 2), (2, 5), (0, 6)) else liq
+            p.out.append(f'<ellipse cx="{f(p.X(x))}" cy="{f(p.Y(y))}" rx="{f(p.sx(6))}" ry="{f(p.sy(4.4))}" '
+                         f'fill="{col if p.st.fill != "none" else p.st.bg}" stroke="{S.darker(p.color, .3)}" '
+                         f'stroke-width="{f(_thin(p, .5))}"/>')
+
+
+@glyph("column", "lab", "Chromatography column", 9, 40, "equipment", aliases=("chromatography", "purification column",
+                                                                           "size exclusion", "affinity column",
+                                                                           "fplc", "hplc"))
+def _column(p):
+    p.space(45, 200)
+    p.path("M8,4 L37,4 L37,24 L8,24 Z", p.solid(_c(p, "accent_2"), kind="linear"))
+    p.path("M13,24 L32,24 L32,168 L13,168 Z", p.solid(S.mix(p.color, p.st.bg, .7), kind="linear"))
+    p.path("M14,60 L31,60 L31,167 L14,167 Z", p.fill_only(S.mix(p.p.get("liquid") or _c(p, "ligand"), p.st.bg, .45)))
+    p.path("M14,96 L31,96 L31,112 L14,112 Z", p.fill_only(_c(p, "accent")))
+    p.path("M13,168 L32,168 L26,184 L26,196 L19,196 L19,184 Z", p.solid(p.tone(-.1), kind="linear"))
+
+
+@glyph("infusion_bag", "lab", "Infusion bag", 16, 34, "equipment", aliases=("iv bag", "infusion", "transfusion",
+                                                                          "cell product", "blood bag"))
+def _infusion(p):
+    p.space(80, 170)
+    line = S.darker(p.color, .32) if p.st.fill != "none" else p.st.ink
+    p.stroke("M40,4 C30,4 30,18 40,18 C50,18 50,4 40,4 M40,18 L40,28", line, w=max(.5, p.st.line))
+    p.path("M14,28 L66,28 C72,28 74,32 74,38 L74,108 C74,118 66,122 58,122 L22,122 C14,122 6,118 6,108 L6,38 "
+           "C6,32 8,28 14,28 Z", p.solid(S.mix(p.color, p.st.bg, .7), kind="linear"))
+    p.path("M8,62 L72,62 L72,108 C72,116 66,120 58,120 L22,120 C14,120 8,116 8,108 Z",
+           p.fill_only(p.p.get("liquid") or S.mix(_c(p, "ligand"), p.st.bg, .3)))
+    p.stroke("M40,122 L40,150 M34,150 L46,150 M40,150 L40,168", line, w=max(.5, p.st.line))
+
+
+@glyph("sorter", "lab", "Cell sorter", 34, 30, "equipment", aliases=("facs sorting", "cell sorting", "sorting",
+                                                                   "fluorescence-activated cell sorting"))
+def _sorter(p):
+    p.space(170, 150)
+    ink = S.darker(p.color, .45) if p.st.fill != "none" else p.st.ink
+    p.path("M66,4 L104,4 L96,34 L74,34 Z", p.solid(p.tone(-.2)))
+    p.stroke("M40,48 L130,48", _c(p, "accent"), w=max(.5, p.st.line))
+    for y in (42, 56, 68):
+        p.dot(85, y, 3.2, ink)
+    p.path("M36,62 L46,62 L46,100 L36,100 Z", p.solid())
+    p.path("M124,62 L134,62 L134,100 L124,100 Z", p.solid())
+    for (x0, x1), col in (((80, 40), _c(p, "accent_2")), ((85, 85), p.st.muted), ((90, 130), _c(p, "accent"))):
+        for t in (.3, .55, .8):
+            p.dot(x0 + (x1 - x0) * t, 72 + (118 - 72) * t, 3, col)
+    for x, col in ((40, _c(p, "accent_2")), (130, _c(p, "accent"))):
+        p.path(f"M{x - 13},118 L{x + 13},118 L{x + 13},136 C{x + 13},150 {x - 13},150 {x - 13},136 Z",
+               p.solid(S.mix(p.color, p.st.bg, .6)))
+        p.dot(x - 4, 138, 3, col)
+        p.dot(x + 5, 134, 3, col)
+
+
+@glyph("speaker", "lab", "Sound stimulus", 20, 18, "equipment", aliases=("tone", "auditory cue", "sound", "audio"))
+def _speaker(p):
+    p.space(110, 100)
+    ink = S.darker(p.color, .5) if p.st.fill != "none" else p.st.ink
+    p.path("M8,36 L30,36 L56,14 L56,86 L30,64 L8,64 Z", p.solid(p.tone(-.3)))
+    p.stroke("M68,36 C76,44 76,56 68,64 M80,26 C94,40 94,60 80,74 M92,16 C112,36 112,64 92,84", ink,
+             w=max(.6, p.st.line * 1.2))
+
+
+@glyph("house", "lab", "House", 24, 22, "equipment", aliases=("home", "household", "community", "building"))
+def _house(p):
+    p.space(120, 110)
+    p.path("M20,50 L100,50 L100,104 L20,104 Z", p.solid(S.mix(p.color, p.st.bg, .45)))
+    p.path("M6,54 L60,8 L114,54 L104,54 L60,20 L16,54 Z", p.solid(p.tone(-.25)))
+    p.path("M50,70 L70,70 L70,104 L50,104 Z", p.solid(p.tone(-.1)))
+
+
+@glyph("phone", "lab", "Phone", 12, 22, "equipment", aliases=("smartphone", "app", "mobile", "wearable"))
+def _phone(p):
+    p.space(60, 110)
+    p.path("M12,4 L48,4 C54,4 56,8 56,12 L56,98 C56,104 52,106 48,106 L12,106 C8,106 4,104 4,98 L4,12 C4,8 6,4 12,4 Z",
+           p.solid(p.tone(-.35)))
+    p.path("M10,16 L50,16 L50,90 L10,90 Z", p.solid(S.mix(_c(p, "accent_2"), p.st.bg, .55)))
+    p.dot(30, 98, 3, S.mix(p.color, p.st.bg, .5))
+
+
+@glyph("pills", "lab", "Compound library", 26, 20, "drug", aliases=("drug library", "compounds", "capsules", "tablets",
+                                                                  "small-molecule library", "pill"))
+def _pills(p):
+    p.space(130, 100)
+
+    def cap(x, y, a, c1, c2):
+        r = math.radians(a)
+        ux, uy = math.cos(r) * 22, math.sin(r) * 22
+        edge = S.darker(c1, .3) if p.st.fill != "none" else p.st.ink
+        for (xa, ya, xb, yb), c in (((x - ux, y - uy, x + ux, y + uy), None), ((x - ux, y - uy, x, y), c1),
+                                    ((x, y, x + ux, y + uy), c2)):
+            if c is None:
+                wo = p.sx(19) + 2 * max(p.st.stroke, .4)
+                p.out.append(f'<path d="{p.d(f"M{xa:.1f},{ya:.1f} L{xb:.1f},{yb:.1f}")}" stroke="{edge}" '
+                             f'stroke-width="{f(wo)}" stroke-linecap="round" fill="none"/>')
+            else:
+                cap_ = "round" if c is c1 else "butt"
+                p.out.append(f'<path d="{p.d(f"M{xa:.1f},{ya:.1f} L{xb:.1f},{yb:.1f}")}" stroke="{c}" '
+                             f'stroke-width="{f(p.sx(19))}" stroke-linecap="{cap_}" fill="none"/>')
+        p.out.append(f'<circle cx="{f(p.X(x + ux))}" cy="{f(p.Y(y + uy))}" r="{f(p.sx(9.5))}" fill="{c2}"/>')
+    white = p.st.bg if p.st.fill == "none" else S.lighter(p.color, .8)
+    c = p.color if p.st.fill != "none" else p.st.bg
+    cap(38, 34, 20, c, white)
+    cap(92, 40, -35, _c(p, "accent_2") if p.st.fill != "none" else p.st.bg, white)
+    cap(60, 74, 5, _c(p, "highlight") if p.st.fill != "none" else p.st.bg, white)
+
+
 @glyph("transwell", "lab", "Transwell insert", 30, 30, "equipment", aliases=("insert", "boyden chamber", "migration assay"))
 def _transwell(p):
     p.path("M6,30 L94,30 L94,96 L6,96 Z", p.paint(S.mix(p.color, p.st.bg, .6), kind="linear"))
@@ -2410,6 +2609,89 @@ def _hist(p):
     _axes(p)
     p.path("M12,90 C30,88 34,20 46,20 C58,20 60,86 74,88 L96,90 Z", p.paint(p.color, alpha=.55))
     p.path("M30,90 C46,88 56,40 66,40 C76,40 78,86 92,88 L96,90 Z", p.paint(_c(p, "accent"), alpha=.55))
+
+
+@glyph("facs_plot", "readouts", "Flow plot with a gate", 26, 24, "accent_2", aliases=("flow plot", "gate", "facs",
+                                                                                "sorting gate", "cytometry plot"))
+def _facs_plot(p):
+    _axes(p)
+    pts = ((30, 70), (36, 62), (28, 58), (40, 72), (44, 64), (34, 76), (48, 58), (24, 66), (38, 54), (46, 74),
+           (66, 34), (72, 28), (62, 26), (76, 38), (70, 20), (80, 30), (58, 34), (68, 42), (84, 22), (74, 46))
+    for i, (x, y) in enumerate(pts):
+        p.circ(x, y, 2.6, f'fill="{p.color if i > 9 else S.mix(p.st.muted, p.st.bg, .35)}"')
+    p.out.append(f'<path d="{p.d("M54,14 L90,12 L92,48 L62,52 L52,36 Z")}" fill="none" stroke="{_c(p, "accent")}" '
+                 f'stroke-width="{f(max(.5, p.st.line))}" stroke-linejoin="round"/>')
+
+
+@glyph("radar_chart", "readouts", "Radar chart", 26, 26, "accent_2", aliases=("spider plot", "breadth", "radar"))
+def _radar(p):
+    p.space(100, 100)
+    def spoke(i, r):
+        a = i * 2 * math.pi / 5
+        return f"{50 + r * math.sin(a):.1f},{50 - r * math.cos(a):.1f}"
+
+    def poly(rs):
+        return "M" + " L".join(spoke(i, r) for i, r in enumerate(rs)) + " Z"
+    grid = p.st.rule if p.st.fill != "none" else p.st.muted
+    for r in (44, 29, 14):
+        p.stroke(poly([r] * 5), grid, w=_thin(p, .6))
+    for i in range(5):
+        p.stroke(f"M50,50 L{spoke(i, 44)}", grid, w=_thin(p, .6))
+    for rs, c in (((40, 34, 22, 30, 38), p.color), ((26, 14, 10, 12, 20), _c(p, "accent"))):
+        p.out.append(f'<path d="{p.d(poly(rs))}" fill="{c}" fill-opacity="{0 if p.st.fill == "none" else .3}" '
+                     f'stroke="{c if p.st.fill != "none" else p.st.ink}" stroke-width="{f(max(.5, p.st.line))}" '
+                     f'stroke-linejoin="round"/>')
+
+
+@glyph("contact_map", "readouts", "Contact map (Hi-C)", 34, 18, "accent", aliases=("hi-c", "tad map", "hic",
+                                                                                "3d genome map"))
+def _contact_map(p):
+    p.space(170, 90)
+    c = p.color if p.st.fill != "none" else p.st.ink
+    p.path("M4,84 L85,4 L166,84 Z", p.solid(S.mix(c, p.st.bg, .82)))
+    for x0, x1, t in ((4, 70, .45), (70, 124, .3), (124, 166, .5), (22, 52, .12), (84, 112, .1)):
+        m = (x0 + x1) / 2
+        p.path(f"M{x0},84 L{m},{84 - (x1 - x0) / 2 * .987:.1f} L{x1},84 Z", p.fill_only(S.mix(c, p.st.bg, t)))
+    p.stroke("M4,84 L166,84", S.darker(c, .3) if p.st.fill != "none" else p.st.ink, w=_thin(p, .8))
+
+
+@glyph("reads", "readouts", "Sequencing reads", 26, 16, "accent_2", aliases=("aligned reads", "read pile-up",
+                                                                          "sequencing coverage", "variants"))
+def _reads(p):
+    p.space(130, 80)
+    c = p.color if p.st.fill != "none" else p.st.bg
+    for i, (x, w, dots) in enumerate(((6, 78, (40,)), (30, 84, (52, 92)), (14, 70, (58,)), (46, 78, (70,)))):
+        y = 6 + i * 19
+        p.path(f"M{x},{y} L{x + w},{y} L{x + w},{y + 11} L{x},{y + 11} Z", p.solid(c, kind="linear"))
+        for d in dots:
+            p.dot(d, y + 5.5, 3.6, _c(p, "accent"))
+
+
+@glyph("gauge", "readouts", "Level gauge", 14, 32, "highlight", aliases=("rheostat", "level", "dial", "threshold",
+                                                                       "set point"))
+def _gauge(p):
+    p.space(70, 160)
+    p.stroke("M35,16 L35,144 M24,16 L46,16 M24,144 L46,144", p.st.ink, w=max(.5, p.st.line))
+    lvl = float(p.p.get("level", .7))
+    y = 144 - 128 * max(0, min(1, lvl))
+    p.path(f"M22,{y - 11:.1f} L48,{y - 11:.1f} L48,{y + 11:.1f} L22,{y + 11:.1f} Z", p.solid())
+
+
+@glyph("neural_net", "readouts", "Neural network", 34, 24, "accent_2", aliases=("machine learning", "deep learning",
+                                                                             "model training", "classifier", "ai"))
+def _neural_net(p):
+    p.space(170, 120)
+    layers = ((22, (24, 60, 96)), (66, (14, 44, 76, 106)), (110, (14, 44, 76, 106)), (150, (40, 80)))
+    line = p.st.muted
+    d = ""
+    for (x0, ys0), (x1, ys1) in zip(layers, layers[1:]):
+        for y0 in ys0:
+            for y1 in ys1:
+                d += f"M{x0},{y0} L{x1},{y1} "
+    p.stroke(d, line, w=_thin(p, .45))
+    for i, (x, ys) in enumerate(layers):
+        for y in ys:
+            p.circ(x, y, 9, p.solid(p.color if i in (1, 2) else _c(p, "accent") if i == 3 else S.lighter(p.color, .5)))
 
 
 # ================================================================== genetic parts (SBOL Visual)
@@ -2542,6 +2824,18 @@ def _sgrna(p):
     p.stroke(f"M50,{BASE - 14} L50,{BASE + 16}", p.st.ink, w=max(.5, p.st.line), dash="1.5 1.5")
 
 
+@glyph("crispr_array", "genetic", "CRISPR array", 40, 22, "rna", baseline=True,
+       aliases=("repeat-spacer array", "crispr locus", "direct repeats", "spacers"))
+def _crispr_array(p):
+    _bl(p)
+    cols = (_c(p, "accent_2"), _c(p, "pathogen"), _c(p, "kinase"), _c(p, "accent"))
+    for i in range(4):
+        x = 10 + i * 24
+        p.path(f"M{x},{BASE} L{x + 5},{BASE - 14} L{x + 10},{BASE} L{x + 5},{BASE + 14} Z", p.solid(_c(p, "gene")))
+        if i < 3:
+            p.rect(x + 12, BASE - 10, 10, 20, 0, p.solid(cols[i], kind="linear"))
+
+
 # ================================================================== symbols
 @glyph("question", "symbols", "Question (hypothesis)", 12, 12, "accent", aliases=("hypothesis", "unknown", "?"))
 def _question(p):
@@ -2574,6 +2868,19 @@ def _check(p):
 @glyph("stimulus", "symbols", "Stimulus (lightning)", 12, 18, "highlight", aliases=("lightning", "stress", "damage", "signal"))
 def _stim(p):
     p.path("M58,2 L18,56 L46,56 L34,98 L84,38 L54,38 L70,2 Z")
+
+
+@glyph("gradient", "symbols", "Gradient wedge", 44, 9, "accent_2", aliases=("wedge", "dose gradient", "concentration "
+                                                                          "gradient", "increasing", "affinity"))
+def _gradient(p):
+    p.space(220, 45)
+    gid = p.doc.uid("gw")
+    c = p.color if p.st.fill != "none" else p.st.bg
+    p.doc.defs[gid] = (f'<linearGradient id="{gid}" x1="0" y1="0" x2="1" y2="0">'
+                       f'<stop offset="0" stop-color="{p.st.bg}"/><stop offset="1" stop-color="{c}"/></linearGradient>')
+    edge = S.darker(p.color, .3) if p.st.fill != "none" else p.st.ink
+    p.out.append(f'<path d="{p.d("M4,41 L216,41 L216,4 Z")}" fill="url(#{gid})" stroke="{edge}" '
+                 f'stroke-width="{f(max(p.st.stroke, .4))}" stroke-linejoin="round"/>')
 
 
 @glyph("magnifier", "symbols", "Zoom in", 18, 18, "neutral", aliases=("zoom", "inset", "detail", "magnify"))

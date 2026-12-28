@@ -66,6 +66,12 @@ class Style:
     arrow_head: str = "filled"           # filled | open | chevron
     arrow_size: float = 4.0              # pt
     curve: float = 0.35                  # 0 straight .. 1 very curved relation arrows
+    flow_arrow: str = "line"             # line | block: how the steps of a workflow are joined (a block arrow is a
+                                         # fat grey arrow that carries the step's caption, e.g. "4 days")
+    step_number: str = "plain"           # plain | circle | badge | none: how the steps of a workflow are numbered
+                                         # (circle: a ringed number; badge: white on a filled disc)
+    ground: str = ""                     # the page of a graphical abstract, when it is tinted and not the background
+    panel_case: str = "lower"            # lower | upper: panel letters (a, b, c or A, B, C)
     dash: str = "3 2"                    # proposed things: hypothesised steps, predicted parts
     proposed_tint: float = 0.72          # a proposed shape's fill: its colour mixed this far toward the background
     proposed_stroke: float = 1.5         # and its dashed outline, this many times the usual weight
@@ -104,15 +110,26 @@ _CONJECTURE = {   # measured on the Claude Conjectures figures: orange, blue, wa
     "inhibit": "#7B3C20", "neutral": "#87867F", "highlight": "#F0D174",
     "subject": "#E08057", "reference": "#557795", "control": "#DEDCD1", "third": "#F0D174"}
 
-_CELL = {   # brighter and rounder, as Cell Press graphical abstracts tend to be
-    "protein": "#3C8DD6", "receptor": "#1F5FA8", "ligand": "#F5A623", "kinase": "#7B4FC9", "enzyme": "#14A38B",
-    "tf": "#E5533D", "antibody": "#6C7A89", "gene": "#2B2B2B", "dna": "#3C8DD6", "rna": "#E5533D",
-    "small_molecule": "#F5A623", "drug": "#E5533D", "lipid": "#F7D58B", "cell": "#BFE0F7", "cell_2": "#FFD3A8",
-    "cell_3": "#C3EBC0", "nucleus": "#D9C7F2", "organelle": "#BEE3B4", "mitochondrion": "#F6A18A",
-    "membrane": "#F7C873", "pathogen": "#6CC24A", "organism": "#C7C7C7", "tissue": "#F9C9C3",
-    "equipment": "#9FB2C4", "liquid": "#9ED2F5", "accent": "#E5533D", "accent_2": "#1F5FA8", "activate": "#2B2B2B",
-    "inhibit": "#E5533D", "neutral": "#9AA5B1", "highlight": "#FFC93C",
-    "subject": "#E5533D", "reference": "#1F5FA8", "control": "#C5CCD4", "third": "#F5A623"}
+_CELL = {   # Cell, the main journal: 50 papers' graphical abstracts and model figures (the blue family leads; brick,
+    # purple, gold and olive carry the conditions; grey is structural)
+    "protein": "#537ABC", "receptor": "#393987", "ligand": "#CE8D37", "kinase": "#7B32AA", "enzyme": "#397B6F",
+    "tf": "#9E3432", "antibody": "#5E6E8F", "gene": "#2B2B2B", "dna": "#A5825A", "rna": "#579549",
+    "small_molecule": "#E0B565", "drug": "#C461D7", "lipid": "#F1E7C8", "cell": "#C3D1EF", "cell_2": "#E0BCB7",
+    "cell_3": "#CFDDB5", "nucleus": "#9B93C2", "organelle": "#E3D6A8", "mitochondrion": "#D1A56D",
+    "membrane": "#BEBEBE", "pathogen": "#BB5B58", "organism": "#A3A3A3", "tissue": "#E0BCB7",
+    "equipment": "#B8BEC8", "liquid": "#C3D1EF", "accent": "#9E3432", "accent_2": "#393987", "activate": "#1A1A1A",
+    "inhibit": "#9E3432", "neutral": "#A3A3A3", "highlight": "#E8C24F",
+    "subject": "#9E3432", "reference": "#393987", "control": "#C9CCD3", "third": "#CE8D37"}
+
+_SCIENCE = {   # Science: pale fills, grey for context, one saturated colour for the thing the figure is about
+    "protein": "#96C8D2", "receptor": "#8A96C6", "ligand": "#F0C08A", "kinase": "#B3A0C4", "enzyme": "#A9D69E",
+    "tf": "#ECB48B", "antibody": "#8A8A8A", "gene": "#4D4D4D", "dna": "#424E96", "rna": "#C5181D",
+    "small_molecule": "#E2AB26", "drug": "#EA7E2A", "lipid": "#F6DEBA", "cell": "#D2EAAE", "cell_2": "#C6D2EA",
+    "cell_3": "#EABABA", "nucleus": "#B4BCD8", "organelle": "#D2DEEA", "mitochondrion": "#F1D0C1",
+    "membrane": "#CFCFCF", "pathogen": "#F0C08A", "organism": "#B5B5B5", "tissue": "#F6C6C6",
+    "equipment": "#D6D6D6", "liquid": "#C6E2F3", "accent": "#EA7E2A", "accent_2": "#424E96", "activate": "#1A1A1A",
+    "inhibit": "#C5181D", "neutral": "#BABABA", "highlight": "#F2D43D",
+    "subject": "#EA7E2A", "reference": "#424E96", "control": "#CFCFCF", "third": "#E2AB26"}
 
 _LINE = {k: "#1A1A1A" for k in ROLES}
 _LINE.update({"accent": "#D55E00", "inhibit": "#D55E00", "highlight": "#D55E00", "neutral": "#8A8A8A",
@@ -143,9 +160,18 @@ STYLES = {
         font_size=7, title_size=8, stroke=0.5, line=0.6, radius=2.5, fill="flat", outline="darker",
         arrow_head="filled", arrow_size=3.6, curve=0.3, compartment_fill=0.07, palette=_JOURNAL),
     "cell": Style(
-        "cell", "Graphical abstract", "Rounder and brighter with soft shading, larger labels: graphical abstracts, talks",
-        font_size=8, title_size=10, stroke=1.0, line=1.1, radius=6, fill="gradient", outline="darker",
-        highlight=True, arrow_head="filled", arrow_size=5.0, curve=0.4, compartment_fill=0.12, palette=_CELL),
+        "cell", "Cell", "Soft shading on a pale tinted page, bold headings, numbered badges: Cell's graphical "
+        "abstracts and models",
+        ink="#1A1A1A", muted="#5F6670", rule="#C4C8D0", font_size=8, title_size=10, small_size=6.8, stroke=0.6,
+        line=0.9, radius=5, fill="gradient", outline="darker", highlight=True, arrow_head="filled", arrow_size=4.6,
+        curve=0.35, step_number="badge", panel_case="upper", ground="#EDF3F9", compartment_fill=0.12,
+        palette=_CELL),
+    "science": Style(
+        "science", "Science", "Pale flat fills with thin outlines, grey block arrows, one strong colour: a compact "
+        "panel beside the data",
+        ink="#111111", muted="#666666", rule="#D9D9D9", font_size=6.5, title_size=7.5, small_size=5.8, stroke=0.45,
+        line=0.55, radius=2, fill="flat", outline="darker", arrow_head="filled", arrow_size=3.2, curve=0.2,
+        flow_arrow="block", step_number="circle", panel_case="upper", compartment_fill=0.06, palette=_SCIENCE),
     "line": Style(
         "line", "Line art", "Black outlines without fills and one accent colour: print, methods figures, patents",
         stroke=0.6, line=0.6, radius=2, fill="none", outline="ink", arrow_head="filled", arrow_size=3.4, curve=0.25,

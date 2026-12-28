@@ -74,9 +74,17 @@ def layout(doc, spec, W):
     for i, p in enumerate(panels):
         p["_role"] = PANEL_ROLES[i % len(PANEL_ROLES)]
         p["items"] = [it for it in p["items"] if not ctx.hidden(it["id"])]
+    doc.layer("ground")
     A = _Abstract(ctx, K, spec, panels, W, H)
     A.draw()
     doc.h = max(H, A.bottom + K.m)
+    ground = spec.get("ground") if spec.get("ground") is not None else st.ground
+    if ground and st.fill != "none" and not ctx.hidden("ground"):
+        # Cell's abstracts sit on one flat pale tint with a thin grey keyline round the square
+        col = S.resolve_color(ground, st, "cell") if ground is not True else st.ground or A.tint(st.color("cell"))
+        doc.add("ground", f'<rect id="ground" class="sc-el sc-ground" data-kind="ground" x="{f(K.line * .4)}" '
+                          f'y="{f(K.line * .4)}" width="{f(W - K.line * .8)}" height="{f(doc.h - K.line * .8)}" '
+                          f'fill="{col}" stroke="{st.rule}" stroke-width="{f(K.line * .8)}"/>')
 
 
 class _Abstract:

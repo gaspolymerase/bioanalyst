@@ -104,6 +104,7 @@ class _Argument:
         """A bold panel letter and, beside it, the panel's title as a sentence. Returns the y under them."""
         K, doc = self.K, self.doc
         base = y + K.letter * .78
+        letter = letter.upper() if doc.style.panel_case == "upper" else letter.lower()
         doc.add("labels", doc.text(x, base, letter, size=K.letter, weight="bold", anchor="start",
                                    baseline="alphabetic", cls="sc-label sc-panel-letter", eid=f"{eid}-letter"))
         tx = x + K.letter * 1.15

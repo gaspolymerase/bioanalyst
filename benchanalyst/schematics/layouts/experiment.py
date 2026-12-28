@@ -22,7 +22,7 @@ import math
 from .. import glyphs as G
 from .. import styles as S
 from ..svg import esc, f, measure, wrap
-from .common import MARGIN, Ctx, bracket, bus, fit_glyph, poly_path
+from .common import MARGIN, Ctx, block_arrow, bracket, bus, fit_glyph, poly_path, step_badge
 
 UNIT = {"day": "Day", "days": "Day", "d": "Day", "week": "Week", "weeks": "Week", "wk": "Week", "hour": "h",
         "hours": "h", "h": "h", "min": "min", "minute": "min", "minutes": "min", "month": "Month", "months": "Month",
@@ -475,13 +475,18 @@ def _steps(ctx, steps, x0, x1, top, k, ib):
     gs = 28 * k                                        # the icon box: every step's icon the same size
     bold = st.key in ("cell", "soft3d")
     arrows = [ctx.label(s["id"] + "-arrow", s.get("arrow", "")) for s in steps]
+    block = st.flow_arrow == "block"
+    bh = max(st.small_size * 2.1, 9 * k)               # a block arrow's height at the head
     min_col = max(gs + 22 * k, 54 * k, max(measure(a, st.small_size) + 14 for a in arrows) + gs * .6)
+    if block:
+        min_col = max(min_col, gs + 26 * k, max(measure(a, st.small_size) for a in arrows) + bh * .9 + gs + 12 * k)
+    blen = max([measure(a, st.small_size) + bh * .9 + 4 for a in arrows if a] + [20 * k])
     per_row = max(1, min(len(steps), int((x1 - x0) // min_col)))
     nrows = math.ceil(len(steps) / per_row)
     per_row = math.ceil(len(steps) / nrows)            # balance the rows
     colw = (x1 - x0) / per_row
     capw = colw - 10
-    y = top + (st.small_size * 1.4 if any(arrows) else 2)
+    y = top + (st.small_size * 1.4 if any(arrows) and not block else 2)
     centers, row_bottom = {}, []
     for r in range(nrows):
         row = steps[r * per_row:(r + 1) * per_row]
@@ -506,8 +511,14 @@ def _steps(ctx, steps, x0, x1, top, k, ib):
         if s.get("detail"):
             body += doc.text(cx, ly + nl * fs * 1.18 + 1, s["detail"], size=st.small_size, color=st.muted,
                              max_w=capw, baseline="top")
-        num = doc.text(cx - gs / 2 - 1, cy - gs / 2 + st.small_size * .5, str(i + 1), size=st.small_size,
-                       color=st.muted, anchor="end", weight="bold")
+        if st.step_number in ("circle", "badge"):
+            num = step_badge(doc, cx - gs / 2 - 1, cy - gs / 2 + st.small_size * .3, i + 1,
+                             filled=st.step_number == "badge")
+        elif st.step_number == "none":
+            num = ""
+        else:
+            num = doc.text(cx - gs / 2 - 1, cy - gs / 2 + st.small_size * .5, str(i + 1), size=st.small_size,
+                           color=st.muted, anchor="end", weight="bold")
         doc.add("steps", f'<g id="{esc(s["id"])}" class="sc-el sc-step" data-kind="step" data-glyph="{s["glyph"]}" '
                          f'data-label="{esc(lbl)}">{num}{body}</g>')
         doc.box(s["id"], cx - gs / 2, cy - gs / 2, gs, gs, kind="step", label=lbl)
@@ -516,6 +527,14 @@ def _steps(ctx, steps, x0, x1, top, k, ib):
             row = i // per_row
             col = st.muted
             m = f' marker-end="{doc.marker("arrow", col)}"'
+            if row == prow and block:
+                a, b = px + pw / 2 + 5, cx - gw / 2 - 5
+                if b - a > blen:                        # every block arrow the same length, centred in its gap
+                    a, b = (a + b) / 2 - blen / 2, (a + b) / 2 + blen / 2
+                doc.add("connectors", f'<g id="{esc(s["id"])}-arrow" class="sc-el sc-flow" data-kind="flow">'
+                                      + block_arrow(doc, a, b, cy, bh, arrows[i], eid=f"lbl-{s['id']}-arrow") + '</g>')
+                prev = (cx, cy, gw, i // per_row)
+                continue
             if row == prow:
                 a, b = px + pw / 2 + 4, cx - gw / 2 - 5
                 doc.add("connectors", f'<path d="M{f(a)},{f(cy)} L{f(b)},{f(cy)}" {doc.line_paint(col, st.line)}{m}/>')

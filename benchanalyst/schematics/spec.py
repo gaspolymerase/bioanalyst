@@ -762,6 +762,11 @@ class _Norm:
         ps_ = PANEL_STYLES.get(str(raw.get("panel_style") or raw.get("panels_style") or "").lower().strip())
         if ps_:
             out["panel_style"] = ps_
+        gr_ = raw.get("ground") if "ground" in raw else raw.get("background")
+        if gr_ is False or (isinstance(gr_, str) and gr_.lower() in ("none", "white", "no")):
+            out["ground"] = False                 # a white page even where the style tints it
+        elif isinstance(gr_, str) and gr_:
+            out["ground"] = gr_
         hs_ = str(raw.get("headline_style") or "").lower()
         if hs_ in ("banner", "bar", "box"):
             out["headline_style"] = "banner"

@@ -465,6 +465,39 @@ def hbracket(doc, x0, x1, y, below=True, tick=3.0, color=None, w=None):
             f'{doc.line_paint(color or st.muted, w if w is not None else max(.5, st.line * .8))}/>')
 
 
+def block_arrow(doc, x0, x1, cy, h, label="", color=None, eid=None):
+    """A block arrow from x0 to x1 centred on cy, h tall at the head: flat grey with a thin darker edge, its caption
+    inside when it fits and above it when not (how Science joins the steps of a workflow)."""
+    st = doc.style
+    col = color or (S.mix(st.color("neutral"), st.bg, .35) if st.fill != "none" else st.bg)
+    edge = S.darker(col, .28) if st.fill != "none" else st.ink
+    t = h * .31                                       # half the shaft
+    hl = min((x1 - x0) * .45, h * .62)
+    bx = x1 - hl
+    pts = [(x0, cy - t), (bx, cy - t), (bx, cy - h / 2), (x1, cy), (bx, cy + h / 2), (bx, cy + t), (x0, cy + t)]
+    out = (f'<path d="M{" L".join(f"{f(x)},{f(y)}" for x, y in pts)} Z" fill="{col}" stroke="{edge}" '
+           f'stroke-width="{f(max(.3, st.stroke * .7))}" stroke-linejoin="round"/>')
+    if label:
+        size = st.small_size
+        if measure(label, size) <= (bx - x0) - 3 and size * 1.05 <= 2 * t:
+            out += doc.text((x0 + bx) / 2 + 1, cy, label, size=size, color=S.text_on(col, st), eid=eid)
+        else:
+            out += doc.text((x0 + x1) / 2, cy - h / 2 - size * .55, label, size=size, color=st.muted, eid=eid)
+    return out
+
+
+def step_badge(doc, x, y, n, r=None, filled=False):
+    """A step's number in a small circle (centre x, y); filled: white on a disc of the accent colour."""
+    st = doc.style
+    r = r or st.small_size * .72
+    if filled and st.fill != "none":
+        return (f'<circle cx="{f(x)}" cy="{f(y)}" r="{f(r * 1.1)}" fill="{S.darker(st.color("accent"), .1)}"/>'
+                + doc.text(x, y, str(n), size=r * 1.4, weight="bold", color="#FFFFFF"))
+    return (f'<circle cx="{f(x)}" cy="{f(y)}" r="{f(r)}" fill="{st.bg}" stroke="{st.ink}" '
+            f'stroke-width="{f(max(.4, st.stroke * .8))}"/>'
+            + doc.text(x, y, str(n), size=r * 1.3, color=st.ink))
+
+
 def fit_glyph(name, box):
     """A glyph's (w, h) scaled to fit a square box, keeping its proportions: icons in one row share one size."""
     g = G.find(name) or G.GLYPHS["protein"]

@@ -645,8 +645,9 @@ def test_a_claim_and_its_evidence_draws_in_every_style():
             assert r["problems"] == [] and r["notes"] == [], (tid, style, r["problems"], r["notes"])
             assert "NaN" not in svg and "Layout failed" not in svg
             # panel a over panels b and c, each with a letter (the only bold text) and a sentence for a title
-            letters = re.findall(r'class="sc-label sc-panel-letter"[^>]*>([a-h])<', svg)
-            assert letters == ["a", "b", "c"], (tid, style, letters)
+            letters = re.findall(r'class="sc-label sc-panel-letter"[^>]*>([a-hA-H])<', svg)
+            upper = S.get(style).panel_case == "upper"          # Cell and Science letter their panels A, B, C
+            assert letters == (["A", "B", "C"] if upper else ["a", "b", "c"]), (tid, style, letters)
             assert 'id="claim-title"' in svg and 'id="ev1-title"' in svg and 'id="ev2-title"' in svg
             assert 'id="seen-key"' in svg                       # the seen / proposed key
             assert r["boxes"]["ev1"]["y"] > r["boxes"]["claim-title"]["y"]
