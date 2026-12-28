@@ -210,6 +210,74 @@ so it was studied on its own, and only in Cell itself (not the Cell Press family
 | A headline can itself be the causal chain: terms in bold, an up or down arrow before each that changes, thin arrows between. | PMC9596383 | `_headline_chain` |
 | A key sits in a rounded strip at the bottom. | PMC8639396, PMC9240327, PMC9439721 | `_legend` |
 
+## Cell, Nature and Science, each studied on its own (`styles.py`: `cell`, `nature`, `science`)
+
+The corpus above is mostly the sister journals. To give each flagship a style of its own, 50 papers with a
+well-drawn schematic were chosen from each of Cell, Nature and Science (the main journals only), studied apart, and
+measured. Selection was by looking: every candidate figure in the open-access subset was put on contact sheets
+(698 candidates for Nature, 175 for Science, the 78 graphical abstracts plus in-paper model figures for Cell), the
+promising ones were viewed at full size, and 50 per journal were kept. Counts below are over those 50 unless a
+smaller number is given; "by eye" counts can be off by two or three.
+
+A caution about Science: its open-access papers of 2020 to 2022 are mostly SARS-CoV-2 work, so the Science sample
+leans on virology and structural biology more than the journal does.
+
+### What differs
+
+| | Cell | Nature | Science |
+|---|---|---|---|
+| Where the schematic lives | the graphical abstract: one square, unlettered block (44 of 50); in-paper model panels are lettered | a panel or a whole figure; 10 of 50 are Extended Data | one panel, usually A, of a composite that is otherwise data |
+| Ground | one flat tint in about 30 of 44 abstracts, pale blue-grey most often (`#EDF3F9`) | white in 46 | white in 49 |
+| How regions are held | flat tinted bands and rounded sub-panels with a faint keyline | a tint with no outline; frames only for a zoom, a legend, a condition | nothing, or a thin keyline; pale washes in the few editorial figures |
+| Hues in one figure | 5 to 8, each bound to a legend | median 3; 28 of 50 use three or fewer | about 4 or 5; restrained ones 2 or 3 |
+| Fills | flat or softly shaded; mid-to-pale (median saturation 0.34) | fully flat in 31; small things saturated, large areas pale | flat in most; pastel in about half, saturated primaries in the other half |
+| Outlines | none, or a darker tone of the fill | black hairline in about 22, darker tone in 11, none in 17 | thin black keyline or none; a darker tone is uncommon |
+| Outline weight | thin, with one heavy register for transitions | one hairline for outlines, arrows and leaders, equal to the text stem (0.15 to 0.3% of the width) | light and even |
+| Labels | sentence case; bold for titles and key nouns; capitals for emphasis | regular weight, sentence case, one size (x-height about 1.0% of the width); label text in its object's colour in about 22 | regular; bold titles over panel groups are common |
+| Panel letters | bold capitals (in-paper panels only) | bold lower case (38 of 38 lettered) | bold capitals (all lettered figures in the second 26) |
+| Arrows between steps | thin black, plus a block arrow for the big transitions (navy, or white with a keyline) | thin black with small filled heads; curves inside cells and cycles | thin black with filled heads; a grey block arrow carrying a time in about 10 of 50 |
+| Step numbers | red or maroon discs with a white numeral | none in most; "(1)" or small discs in about 10 | none in most; small circled numbers in a few |
+| Reversible steps | rare | a pair of half-headed arrows (6 figures) | rare |
+
+### What each style takes from this
+
+- **`cell`**: a tinted ground, gradient fills with a darker-tone outline, tinted cards with coloured titles, badge
+  numbers, block arrows between panels, capital panel letters. The layout it was built for is the graphical
+  abstract (the section above).
+- **`nature`**: the palette is the set of flat colours that recur across the 50 (cyan-blue `#27AAE1` in 8 figures,
+  blue `#1C75BC`, orange `#F7931E` in 5, red `#BE1E2D`, magenta `#EC008C`, teal `#00A99D`, green `#39B54A`,
+  yellow `#FFDB0F`; neutral fills `#E7E7E7` and `#B1B1B1`; pale grounds `#E1F3FF`, `#CFD5ED`). Flat fills, a black
+  hairline of one weight for outlines and arrows, 7 pt regular labels, lower-case panel letters, no cards, no step
+  numbers, plain titles. Things are held by nothing at all (`card: "plain"`).
+- **`science`**: pastel fills with one saturated accent, a darker-tone outline, 6.5 pt labels, capital panel
+  letters, white boxes with a thin keyline where a box is wanted (`card: "outline"`), thin arrows and no step
+  numbers by default. Grey block arrows and circled numbers were the default after the first 24 papers; the
+  second 26 showed neither (0 of 26), so they are now something a spec asks for.
+
+### Layouts the three journals use that the engine did not have
+
+Found while re-drawing ten figures per journal (the test loop below) and from the "could not express" lists of the
+three studies:
+
+- **A state series** (Nature, 12 of 50: PMC9385479, PMC9556331, PMC10033409): the same object redrawn in
+  successive states on one baseline, only the changed part moving or changing colour.
+- **A cycle** (Nature, 4; Cell, about 4): stages on a ring. Now `concept` with `arrangement: "cycle"`.
+- **A grid of drawings and scores** (Cell, about 6: PMC8733787, PMC8769922; Nature PMC7095142): conditions by
+  readouts, cells holding a pictogram, "+++" or a mark. Now `abstract` with `arrangement: "grid"`.
+- **Lanes on one time axis** (Science, 5 of the second 26; PMC11022498): one ticked axis shared by several group
+  rows, each carrying dose marks. Events with `groups` and a `marker` now draw in their rows.
+- **A scene** (Cell: the reused motif, such as a vessel in every panel, PMC9240327): a frame with kinds of cells
+  scattered in it. Now an `abstract` item with `scene`.
+- **People as data** (Science: PMC9835930, PMC7164555, PMC7857410): a block of figures coloured by state, and a
+  number set large (PMC9799368). Now `pictogram` and `stat` on a `concept` stage.
+- **Reversible steps** (Nature, 6): two half-headed arrows. Now the relation type `reversible`.
+- **Domain bars that butt against each other** with numbers above (Nature PMC9581776; Cell PMC9135795), and site
+  call-outs on angled leaders.
+
+Still out of reach: interlocking custom protein shapes with chemistry inside (PMC9492545), a cartoon registered
+over its own micrograph, kinetic schemes with equations as part of the drawing (PMC9021019), and a posable part of
+a glyph that carries the result (PMC10033409).
+
 ## Claude Conjectures: how 270 figures make one argument each
 
 Anthropic's Claude Conjectures catalog (Catalog I, published 2026-12-17) gives each of its 270 conjectures one figure.

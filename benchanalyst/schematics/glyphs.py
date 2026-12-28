@@ -647,12 +647,16 @@ def _mrna(p):
 def _plasmid(p):
     k = min(p.w, p.h) / 100
     cx, cy, r = p.X(50), p.Y(50), 38 * k
+    ring = p.color if p.st.fill != "none" else p.st.ink
+    col = p.st.color("accent")
+    if p.st.outline == "ink" and p.st.fill != "none":
+        # the plain manner: a grey ring, and the one part that matters as a coloured arc
+        ring, col = p.st.color("neutral"), (p.color if not p.natural else col)
     p.out.append(f'<circle cx="{f(cx)}" cy="{f(cy)}" r="{f(r)}" fill="none" '
-                 f'stroke="{p.color if p.st.fill != "none" else p.st.ink}" stroke-width="{f(p.st.line * 2)}"/>')
+                 f'stroke="{ring}" stroke-width="{f(p.st.line * (3 if ring != p.color else 2))}"/>')
     a0, a1 = -1.9, -0.2
     x0, y0 = cx + r * math.cos(a0), cy + r * math.sin(a0)
     x1, y1 = cx + r * math.cos(a1), cy + r * math.sin(a1)
-    col = p.st.color("accent")
     p.out.append(f'<path d="M{f(x0)},{f(y0)} A{f(r)},{f(r)} 0 0 1 {f(x1)},{f(y1)}" fill="none" stroke="{col}" '
                  f'stroke-width="{f(p.st.line * 4)}" stroke-linecap="butt"/>')
     p.out.append(f'<path d="M{f(x1 - 4 * k * 10 * .1)},{f(y1 - 3)} L{f(x1 + 2)},{f(y1 + 4)} L{f(x1 - 5)},{f(y1 + 3)} Z" '
@@ -2146,6 +2150,16 @@ def _tube(p):
     p.path("M19,52 L81,52 L80,60 L58,94 L42,94 L20,60 Z", p.paint(p.p.get("liquid") or _c(p, "liquid"), kind="linear"))
 
 
+@glyph("culture_tube", "lab", "Round-bottom tube", 12, 34, "equipment", aliases=("test tube", "round-bottom tube",
+                                                                              "facs tube", "glass tube"))
+def _culture_tube(p):
+    p.path("M14,6 L86,6 L86,62 C86,84 70,97 50,97 C30,97 14,84 14,62 Z",
+           p.paint(S.mix(p.color, p.st.bg, .6), kind="linear"))
+    p.path("M15,44 L85,44 L85,62 C85,83 69,96 50,96 C31,96 15,83 15,62 Z",
+           p.paint(p.p.get("liquid") or _c(p, "liquid"), kind="linear"))
+    p.rect(8, 2, 84, 7, 3)
+
+
 @glyph("falcon", "lab", "Conical tube", 14, 40, "equipment", aliases=("falcon tube", "15 ml tube", "50 ml tube"))
 def _falcon(p):
     p.rect(14, 2, 72, 10, 2, p.paint(_c(p, "accent_2")))
@@ -2604,6 +2618,19 @@ def _blot(p):
 
 @glyph("gel", "readouts", "Gel", 26, 30, "neutral", aliases=("agarose gel", "dna gel", "pcr product", "electrophoresis"))
 def _gel(p):
+    if p.st.outline == "ink" or p.st.fill == "none" or not p.natural:
+        # the drawn gel of a plain figure: a pale slab with a hairline, bands in one colour, the ladder at the left
+        base = p.color if not p.natural else _c(p, "protein")
+        line = p.st.fill == "none"
+        p.rect(2, 2, 96, 96, 2, f'fill="{p.st.bg if line else S.mix(base, p.st.bg, .88)}" stroke="{p.st.ink}" '
+                                f'stroke-width="{f(p.st.stroke)}"')
+        for i in range(5):
+            p.rect(8 + i * 18, 6, 14, 4, 0, f'fill="{p.st.ink if line else S.mix(base, p.st.bg, .6)}"')
+        for i, ys in enumerate(((20, 34, 50, 70, 86), (40,), (40, 66), (52,), ())):
+            for y in ys:
+                band = p.st.ink if line else (S.mix(base, p.st.bg, .35) if i == 0 else base)
+                p.rect(8 + i * 18, y, 14, 3.5, 0, f'fill="{band}"')
+        return
     p.rect(2, 2, 96, 96, 2, f'fill="{S.mix("#1A1A1A", p.st.bg, .15)}"')
     for i in range(5):
         p.rect(8 + i * 18, 6, 14, 5, 0, f'fill="{S.mix("#1A1A1A", p.st.bg, .4)}"')
