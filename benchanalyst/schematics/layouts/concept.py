@@ -55,6 +55,8 @@ def layout(doc, spec, W):
     ctx = Ctx(doc, spec)
     st = doc.style
     k = max(.85, min(1.5, W / 480))
+    if spec.get("arrangement") == "cycle" and len([s for s in spec["stages"] if not ctx.hidden(s["id"])]) >= 2:
+        return _cycle(ctx, spec, W, k)
     stages = [s for s in spec["stages"] if not ctx.hidden(s["id"])]
     sid = {s["id"]: s for s in stages}
     links = [l_ for l_ in spec["links"] if l_["from"] in sid and l_["to"] in sid and not ctx.hidden(l_["id"])]
@@ -149,10 +151,17 @@ def layout(doc, spec, W):
         lbl = ctx.label(ph["id"], ph["title"])
         tw = measure(lbl, st.small_size, True) + 12
         th = st.small_size * 1.6
+        bare = st.card != "tint"
         body = (f'<rect x="{f(x_0)}" y="{f(y_0)}" width="{f(x_1 - x_0)}" height="{f(y_1 - y_0)}" rx="{f(st.radius * 2)}" '
-                f'fill="{S.mix(col, st.bg, .94) if st.fill != "none" else "none"}" stroke="{edge}" '
+                f'fill="{S.mix(col, st.bg, .94) if st.fill != "none" and not bare else "none"}" '
+                f'stroke="{edge if not bare else st.muted}" '
                 f'stroke-width="{f(max(.5, st.stroke))}" stroke-dasharray="3 2"/>')
-        if lbl:
+        if lbl and bare:       # the phase named in plain type over a gap in its frame
+            body += (f'<rect x="{f(x_0 + 6)}" y="{f(y_0 - th / 2)}" width="{f(tw)}" height="{f(th)}" fill="{st.bg}"/>'
+                     + doc.text(x_0 + 6 + tw / 2, y_0, lbl, size=st.small_size,
+                                weight="bold" if st.card == "outline" else None, color=st.ink,
+                                eid=f"lbl-{ph['id']}"))
+        elif lbl:
             body += (f'<rect x="{f(x_0 + 6)}" y="{f(y_0 - th / 2)}" width="{f(tw)}" height="{f(th)}" rx="{f(th / 2)}" '
                      f'fill="{edge if st.fill != "none" else st.bg}" stroke="{edge}" stroke-width="{f(max(.4, st.stroke * .8))}"/>'
                      + doc.text(x_0 + 6 + tw / 2, y_0, lbl, size=st.small_size, weight="bold",
@@ -183,7 +192,7 @@ def layout(doc, spec, W):
         col = st.color("inhibit") if head == "tbar" and st.key != "line" else st.color("activate")
         if l_.get("color"):
             col = S.resolve_color(l_["color"], st, "activate")
-        dash = st.dash if (line == "dashed" or l_["hypothesis"]) else None
+        dash = st.dash if (line == "dashed" or l_["hypothesis"] or l_.get("dashed")) else None
         return col, head, dash
 
     def draw(l_, pts, lab_at=None):
@@ -199,7 +208,12 @@ def layout(doc, spec, W):
         if l_["hypothesis"]:
             body += G.draw(doc, "question", lab_at[0], lab_at[1] + (0 if not lab else -st.small_size * 1.25), 8, 8,
                            color=st.color("accent"), cls="sc-glyph")
-        if lab:
+        if lab and st.card != "tint":     # a bare label over the line (Nature, Science: no pill)
+            lines = wrap(lab, 80 * k, st.small_size)
+            th = len(lines) * st.small_size * 1.2
+            body += doc.text(lab_at[0], lab_at[1] - th / 2 - 2.5, "\n".join(lines), size=st.small_size,
+                             color=st.ink, eid=f"lbl-{l_['id']}", halo=st.bg)
+        elif lab:
             lines = wrap(lab, 80 * k, st.small_size)
             tw = max(measure(t, st.small_size) for t in lines) + 8
             th = len(lines) * st.small_size * 1.2 + 4
@@ -301,14 +315,21 @@ def layout(doc, spec, W):
         cy = y + 16 * k
         x_0, x_1 = MARGIN + 2, W - MARGIN - 2
         fill = S.mix(col, st.bg, .82) if st.fill != "none" else st.bg
-        body = (f'<path d="M{f(W / 2 - 9 * k)},{f(y + 3)} L{f(W / 2 + 9 * k)},{f(y + 3)} L{f(W / 2)},{f(cy - 2)} Z" '
-                f'fill="{S.mix(col, st.bg, .35) if st.fill != "none" else st.muted}"/>'
-                f'<rect x="{f(x_0)}" y="{f(cy)}" width="{f(x_1 - x_0)}" height="{f(bh)}" rx="{f(min(bh / 2, 8))}" '
-                f'fill="{fill}" stroke="{S.mix(col, st.bg, .3) if st.fill != "none" else st.ink}" '
-                f'stroke-width="{f(max(.5, st.stroke))}"/>'
-                + doc.text(W / 2, cy + bh / 2, "\n".join(lines), weight="bold", color=st.ink if st.fill == "none"
-                           else S.darker(col, .45) if S.contrast(S.darker(col, .45), fill) >= 4.5 else st.ink,
-                           eid="lbl-conclusion"))
+        if st.card != "tint":     # one centred line under a thin rule: no band, no chevron
+            cy = y + 8 * k
+            body = (f'<path d="M{f(x_0)},{f(cy)} L{f(x_1)},{f(cy)}" {doc.line_paint(st.rule, max(.4, st.stroke))}/>'
+                    + doc.text(W / 2, cy + bh / 2, "\n".join(lines), color=st.ink,
+                               weight="bold" if st.card == "outline" else None, eid="lbl-conclusion"))
+        else:
+            body = (f'<path d="M{f(W / 2 - 9 * k)},{f(y + 3)} L{f(W / 2 + 9 * k)},{f(y + 3)} '
+                    f'L{f(W / 2)},{f(cy - 2)} Z" '
+                    f'fill="{S.mix(col, st.bg, .35) if st.fill != "none" else st.muted}"/>'
+                    f'<rect x="{f(x_0)}" y="{f(cy)}" width="{f(x_1 - x_0)}" height="{f(bh)}" rx="{f(min(bh / 2, 8))}" '
+                    f'fill="{fill}" stroke="{S.mix(col, st.bg, .3) if st.fill != "none" else st.ink}" '
+                    f'stroke-width="{f(max(.5, st.stroke))}"/>'
+                    + doc.text(W / 2, cy + bh / 2, "\n".join(lines), weight="bold", color=st.ink if st.fill == "none"
+                               else S.darker(col, .45) if S.contrast(S.darker(col, .45), fill) >= 4.5 else st.ink,
+                               eid="lbl-conclusion"))
         doc.add("conclusion", f'<g id="conclusion" class="sc-el sc-conclusion" data-kind="conclusion" '
                               f'data-label="{esc(txt)}">{body}</g>')
         doc.box("conclusion", x_0, cy, x_1 - x_0, bh, kind="conclusion", label=txt)
@@ -334,7 +355,18 @@ def _card(ctx, s, p, rank, head_h, ib, pad):
            f'stroke="{edge}" stroke-width="{f(sw)}"{dash}/>']
     cy = y
     title = ctx.label(s["id"], s["title"])
-    if title:
+    if st.card != "tint" and not line:
+        # Science: a white box with one thin grey keyline and a bold black title. Nature: nothing round the stage,
+        # the title in regular type over the drawing.
+        out = []
+        if st.card == "outline" or hyp:
+            out = [f'<rect x="{f(x)}" y="{f(y)}" width="{f(w)}" height="{f(h)}" rx="{f(r)}" fill="{st.bg}" '
+                   f'stroke="{doc.proposed_edge(col) if hyp else st.rule}" stroke-width="{f(sw)}"{dash}/>']
+        if title:
+            out.append(doc.text(x + w / 2, y + head_h / 2, title, weight="bold" if st.card == "outline" else None,
+                                max_w=w - 2 * pad, color=st.ink, eid=f"lbl-{s['id']}"))
+            cy += head_h
+    elif title:
         hf = st.bg if line else (doc.proposed_fill(col) if hyp else col)
         out.append(f'<path d="M{f(x)},{f(y + head_h)} L{f(x)},{f(y + r)} Q{f(x)},{f(y)} {f(x + r)},{f(y)} '
                    f'L{f(x + w - r)},{f(y)} Q{f(x + w)},{f(y)} {f(x + w)},{f(y + r)} L{f(x + w)},{f(y + head_h)} Z" '
@@ -368,3 +400,157 @@ def _card(ctx, s, p, rank, head_h, ib, pad):
     doc.add("stages", f'<g id="{esc(s["id"])}" class="sc-el sc-stage" data-kind="stage" data-label="{esc(title)}">'
                       f'{"".join(out)}</g>')
     doc.box(s["id"], x, y, w, h, kind="stage", label=title)
+
+
+# ------------------------------------------------------------------ a cycle
+def _cycle(ctx, spec, W, k):
+    """The stages on a ring, read clockwise from the top, joined by arcs of one weight that follow the ring, each
+    link's label outside its arc, and a line of text in the middle (Nature PMC8612924: a transposition cycle).
+    Nothing is boxed: a stage is its drawing with its title and caption under it."""
+    import math
+    doc, st = ctx.doc, ctx.st
+    for key in ("links", "stages", "conclusion"):
+        doc.layer(key)
+    stages = [s for s in spec["stages"] if not ctx.hidden(s["id"])]
+    sid = {s["id"]: i for i, s in enumerate(stages)}
+    links = [l_ for l_ in spec["links"] if l_["from"] in sid and l_["to"] in sid and not ctx.hidden(l_["id"])]
+    n = len(stages)
+    avail = W - 2 * MARGIN
+    ib = min(40 * k, avail * .16)
+    bold = "bold" if st.card != "plain" else None
+    tw_max = min(110 * k, avail * .3)
+    blocks = []
+    for s in stages:
+        sizes = [fit_glyph(g, ib if len(s["glyphs"]) == 1 else ib * .8) for g in s["glyphs"]]
+        gw = sum(w_ for w_, _ in sizes) + 5 * max(0, len(sizes) - 1)
+        gh = max([h_ for _, h_ in sizes] + [0])
+        tl = wrap(ctx.label(s["id"], s["title"]), tw_max, st.font_size, bool(bold)) if s["title"] else []
+        cl = wrap(s["caption"], tw_max, st.small_size) if s["caption"] else []
+        w = max([gw] + [measure(t, st.font_size, bool(bold)) for t in tl] + [measure(t, st.small_size) for t in cl])
+        h = gh + (3 if gh and (tl or cl) else 0) + len(tl) * st.font_size * 1.2 + len(cl) * st.small_size * 1.25
+        blocks.append({"s": s, "sizes": sizes, "gw": gw, "gh": gh, "tl": tl, "cl": cl,
+                       "w": max(w, 12), "h": max(h, 12)})
+    labs = {}
+    for l_ in links:
+        lab = ctx.label(l_["id"], l_["label"])
+        labs[l_["id"]] = wrap(lab, 78 * k, st.small_size) if lab else []
+    lab_w = max([measure(t, st.small_size) for ls in labs.values() for t in ls] + [0])
+    side = max(max(b["w"] for b in blocks) / 2, lab_w * .75 + 6) + 4
+    rx = max(40 * k, min(avail / 2 - side, 150 * k))
+    ry = rx * (.74 if n > 2 else .5)
+
+    def at(t):
+        return rx * math.cos(t), ry * math.sin(t)
+    ang = [-math.pi / 2 + 2 * math.pi * i / n for i in range(n)]
+    for b, t in zip(blocks, ang):
+        b["x"], b["y"] = at(t)
+
+    def clear(i, t, step):
+        """Walk along the ring from stage i until the point is outside its block."""
+        b = blocks[i]
+        for _ in range(170):
+            x, y = at(t)
+            if abs(x - b["x"]) > b["w"] / 2 + 5 or abs(y - b["y"]) > b["h"] / 2 + 5:
+                return t
+            t += step
+        return t
+    out_links, rects = [], []
+    for l_ in links:
+        i, j = sid[l_["from"]], sid[l_["to"]]
+        line, head, _ = RELATIONS.get(l_["type"], ("solid", "arrow", ""))
+        col = st.color("inhibit") if head == "tbar" and st.key != "line" else st.color("activate")
+        if l_.get("color"):
+            col = S.resolve_color(l_["color"], st, "activate")
+        dash = st.dash if (line == "dashed" or l_["hypothesis"] or l_.get("dashed")) else None
+        m = "" if head in ("none", "equil") else f' marker-end="{doc.marker(head, col)}"'
+        fwd = (j - i) % n == 1
+        back = (i - j) % n == 1 and not fwd
+        if fwd or back:
+            d = 1 if fwd else -1
+            t0 = clear(i, ang[i], d * math.radians(1.5))
+            t1 = ang[j] if (ang[j] - ang[i]) * d > 0 else ang[j] + d * 2 * math.pi
+            t1 = clear(j, t1, -d * math.radians(1.5)) - d * math.radians(2.2 / max(rx, 1) * 57.3)
+            (xa, ya), (xb, yb) = at(t0), at(t1)
+            big = 1 if abs(t1 - t0) > math.pi else 0
+            path = f"M{f(xa)},{f(ya)} A{f(rx)},{f(ry)} 0 {big} {1 if d > 0 else 0} {f(xb)},{f(yb)}"
+            tm = (t0 + t1) / 2
+        else:                          # a chord across the ring
+            a_, b_ = blocks[i], blocks[j]
+            from .common import clip_to_box
+            xa, ya = clip_to_box(a_["x"], a_["y"], a_["w"], a_["h"], b_["x"], b_["y"], pad=3)
+            xb, yb = clip_to_box(b_["x"], b_["y"], b_["w"], b_["h"], a_["x"], a_["y"], pad=5)
+            path = f"M{f(xa)},{f(ya)} L{f(xb)},{f(yb)}"
+            tm = None
+        body = f'<path d="{path}" {doc.line_paint(col, st.line * 1.15, dash)}{m}/>'
+        ls = labs[l_["id"]]
+        if ls:
+            lw = max(measure(t, st.small_size) for t in ls)
+            lh = len(ls) * st.small_size * 1.2
+            if tm is None:
+                lx, ly, anc = (xa + xb) / 2, (ya + yb) / 2 - lh / 2 - 3, "middle"
+            else:
+                c, sn = math.cos(tm), math.sin(tm)
+                off = 6
+                lx, ly = (rx + off) * c, (ry + off) * sn
+                anc = "start" if c > .25 else "end" if c < -.25 else "middle"
+                ly += (lh / 2) * sn if anc != "middle" else (lh / 2 + 1) * (1 if sn > 0 else -1)
+            x0_ = lx - (lw if anc == "end" else lw / 2 if anc == "middle" else 0)
+            rects.append((x0_, ly - lh / 2, x0_ + lw, ly + lh / 2))
+            body += doc.text(lx, ly, "\n".join(ls), size=st.small_size, anchor=anc, color=st.ink,
+                             eid=f"lbl-{l_['id']}")
+        if l_["hypothesis"] and tm is not None:
+            qx, qy = at(tm)
+            body += G.draw(doc, "question", qx, qy, 8, 8, color=st.color("accent"), cls="sc-glyph")
+        out_links.append((l_, body))
+    # everything was placed round (0, 0): move it onto the page
+    xs0 = [b["x"] - b["w"] / 2 for b in blocks] + [r_[0] for r_ in rects]
+    xs1 = [b["x"] + b["w"] / 2 for b in blocks] + [r_[2] for r_ in rects]
+    ys0 = [b["y"] - b["h"] / 2 for b in blocks] + [r_[1] for r_ in rects]
+    ys1 = [b["y"] + b["h"] / 2 for b in blocks] + [r_[3] for r_ in rects]
+    top = MARGIN + (st.title_size * 2 if spec.get("show_title") and spec.get("title") else 0)
+    ox = W / 2 - (min(xs0) + max(xs1)) / 2
+    oy = top - min(ys0)
+    for l_, body in out_links:
+        doc.add("links", f'<g id="{esc(l_["id"])}" class="sc-el sc-relation" data-kind="link" data-type="{l_["type"]}" '
+                         f'data-from="{esc(l_["from"])}" data-to="{esc(l_["to"])}" '
+                         f'transform="translate({f(ox)} {f(oy)})">{body}</g>')
+    for i, b in enumerate(blocks):
+        s = b["s"]
+        cx, cy = ctx.at(s["id"], b["x"] + ox, b["y"] + oy)
+        col = ctx.color(s["id"], s.get("color"), STAGE_ROLES[i % len(STAGE_ROLES)])
+        y = cy - b["h"] / 2
+        parts = []
+        gx = cx - b["gw"] / 2
+        for g, (gw, gh) in zip(s["glyphs"], b["sizes"]):
+            gc = ctx.color(f"{s['id']}-{g}", s.get("color"), (G.find(g) or G.GLYPHS["protein"]).role)
+            parts.append(G.draw(doc, g, gx + gw / 2, y + b["gh"] / 2, gw, gh, color=gc, cls="sc-glyph",
+                                proposed=bool(s.get("hypothesis"))))
+            gx += gw + 5
+        y += b["gh"] + (3 if b["gh"] and (b["tl"] or b["cl"]) else 0)
+        if b["tl"]:
+            parts.append(doc.text(cx, y, "\n".join(b["tl"]), weight=bold, baseline="top", lh=1.2,
+                                  color=st.ink if st.card != "tint" else S.darker(col, .35),
+                                  eid=f"lbl-{s['id']}"))
+            y += len(b["tl"]) * st.font_size * 1.2
+        if b["cl"]:
+            parts.append(doc.text(cx, y, "\n".join(b["cl"]), size=st.small_size, baseline="top", lh=1.25,
+                                  color=st.ink if st.card == "plain" else st.muted))
+        title = ctx.label(s["id"], s["title"])
+        doc.add("stages", f'<g id="{esc(s["id"])}" class="sc-el sc-stage" data-kind="stage" '
+                          f'data-label="{esc(title)}">{"".join(parts)}</g>')
+        doc.box(s["id"], cx - b["w"] / 2, cy - b["h"] / 2, b["w"], b["h"], kind="stage", label=title)
+    if spec.get("center") and not ctx.hidden("center"):
+        txt = ctx.label("center", spec["center"])
+        lines = wrap(txt, rx * 1.25, st.font_size)
+        doc.add("stages", f'<g id="center" class="sc-el sc-center" data-kind="center" data-label="{esc(txt)}">'
+                + doc.text(ox, oy, "\n".join(lines), eid="lbl-center", lh=1.25) + "</g>")
+    y = oy + max(ys1)
+    if spec.get("conclusion") and not ctx.hidden("conclusion"):
+        txt = ctx.label("conclusion", spec["conclusion"])
+        lines = wrap(txt, avail - 30, st.font_size, bool(bold))
+        y += 10 * k
+        body = doc.text(W / 2, y, "\n".join(lines), weight=bold, baseline="top", eid="lbl-conclusion", lh=1.25)
+        doc.add("conclusion", f'<g id="conclusion" class="sc-el sc-conclusion" data-kind="conclusion" '
+                              f'data-label="{esc(txt)}">{body}</g>')
+        y += len(lines) * st.font_size * 1.25
+    doc.h = y + MARGIN

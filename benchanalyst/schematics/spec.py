@@ -616,8 +616,15 @@ class _Norm:
             return x if x in known else alias.get(x, alias.get(x.lower(), x))
         links = []
         raw_links = raw.get("links") or raw.get("relations") or raw.get("edges") or raw.get("arrows")
-        if raw_links is None:                       # a chain in the order given
+        arr = str(raw.get("arrangement") or raw.get("layout") or "").lower().strip()
+        cyc = arr in ("cycle", "ring", "circle", "loop", "circular")
+        if raw_links is None:                       # a chain in the order given (a ring, for a cycle)
             raw_links = [{"from": a["id"], "to": b["id"]} for a, b in zip(out["stages"], out["stages"][1:])]
+            if cyc and len(out["stages"]) > 2:
+                raw_links.append({"from": out["stages"][-1]["id"], "to": out["stages"][0]["id"]})
+        if cyc:
+            out["arrangement"] = "cycle"
+            out["center"] = str(raw.get("center") or raw.get("centre") or raw.get("middle") or "")
         for i, l_ in enumerate(_list(raw_links)):
             if not isinstance(l_, dict):
                 continue
@@ -631,7 +638,8 @@ class _Norm:
                 ty = "activates"
             links.append({"id": ids.take(l_.get("id") or f"link-{a}-{b}", "link"), "from": a, "to": b, "type": ty,
                           "label": str(l_.get("label") or ""), "color": l_.get("color"),
-                          "hypothesis": bool(l_.get("hypothesis") or l_.get("proposed") or l_.get("dashed"))})
+                          "dashed": bool(l_.get("dashed")),
+                          "hypothesis": bool(l_.get("hypothesis") or l_.get("proposed"))})
         out["links"] = links
         out["phases"] = []
         for i, ph in enumerate(_list(raw.get("phases") or raw.get("groups") or raw.get("bands"))):
@@ -763,6 +771,9 @@ class _Norm:
         out["links"] = links
         if grid_rows is not None:
             out["grid_rows"] = grid_rows
+        pr_ = raw.get("per_row") if raw.get("per_row") is not None else raw.get("columns")
+        if isinstance(pr_, (int, float)) and not isinstance(pr_, bool) and pr_ >= 1:
+            out["per_row"] = int(pr_)
         rows = []
         for r in _list(raw.get("compare") or raw.get("outcomes") or raw.get("table")):
             if isinstance(r, dict) and (r.get("label") or r.get("measure")):
@@ -1330,7 +1341,8 @@ kind "concept" (a claim, graphical abstract or study overview, left to right): "
 words), glyph or glyphs [up to 3], caption (one short sentence), items? [short bullets], hypothesis?}];
 "links" [{from, to, label? (1-3 words), hypothesis?}] (left out: a chain in stage order; one stage to several
 splits along a spine); "phases"? [{title, stages: [ids]}] (a dashed frame round consecutive stages);
-"conclusion"? (the take-home line). 3-6 stages read best.""")
+"conclusion"? (the take-home line); "arrangement": "cycle" puts the stages on a ring, read clockwise, with
+"center"? (a line of text in the middle). 3-6 stages read best.""")
     if "abstract" in kinds:
         parts.append("""
 kind "abstract" (a graphical abstract: Cell's square first-page working model): "panels" [{id, title (1-4
@@ -1338,7 +1350,8 @@ words), items: [{id, glyph, label (1-3 words), sub?, mark? up|down|x|check|block
 e.g. 10 people), highlight? (how many of them in colour), step? (a red numbered circle)}], arrows? "chain"|"none",
 note?, model? (a whole "model" spec: a membrane, receptors, nucleus ... drawn inside the panel)}];
 "arrangement": bands (conditions stacked, each a chain left to right) | compare (two conditions side by side) |
-flow (panels in order with block arrows) | zoom (a context on top, its enlarged detail below) | timeline |
+flow (panels in order with block arrows; "per_row"? how many to a row) |
+zoom (a context on top, its enlarged detail below) | timeline |
 hub (one subject, what was measured around it) | grid (a table: the panels are its columns, "rows": [row names],
 item i of a column sits in row i; an item may be null (empty) or {"text": "+++"} / {"mark": "up"}, a score with
 no drawing); left out, it is chosen from the content.

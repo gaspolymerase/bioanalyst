@@ -60,6 +60,11 @@ class _K:
         self.sub = max(st.small_size, 7.2) * k        # sub-labels, link labels, the key
         self.big = max(st.title_size, 12.5) * k       # the headline
         self.line = max(st.line, 1.0) * k
+        if st.card != "tint":       # Nature and Science: the journal's own sizes, one hairline, no display type
+            kt = max(1.0, min(k, 1.3))                # print sizes do not shrink with the page
+            self.head, self.lab, self.sub = st.font_size * 1.08 * kt, st.font_size * kt, st.small_size * kt
+            self.big = st.title_size * 1.1 * kt
+            self.line = st.line * 1.15 * kt
         self.r = max(st.radius, 4) * k
 
 
@@ -76,6 +81,10 @@ def layout(doc, spec, W):
         p["items"] = [it for it in p["items"] if not ctx.hidden(it["id"])]
     doc.layer("ground")
     A = _Abstract(ctx, K, spec, panels, W, H)
+    if st.card != "tint" and not size.get("h_mm") and size.get("preset") != "abstract":
+        need = A.need_height()         # a panel in a paper's figure is as tall as its content, not a square
+        if need:
+            A.H = H = min(W * 1.1, max(need, W * .22))
     A.draw()
     doc.h = max(H, A.bottom + K.m)
     ground = spec.get("ground") if spec.get("ground") is not None else st.ground
@@ -95,6 +104,38 @@ class _Abstract:
         self.rects = {}               # panel id -> (x, y, w, h)
         self.bottom = H
         self.glyph_max = 60 * K.k
+
+    def need_height(self):
+        """The height the content asks for, for the arrangements whose panels say how tall they want to be."""
+        K, spec, ps = self.K, self.spec, self.panels
+        n = len(ps)
+        if not n:
+            return None
+        w = self.W - 2 * K.m
+        arr = spec.get("arrangement") or "flow"
+        if arr == "bands":
+            body = sum(self._row_need(p, w) for p in ps) + K.gap * (n - 1)
+        elif arr == "flow":
+            cols = n if n <= 3 else 2 if n == 4 else 3
+            if spec.get("per_row"):
+                cols = max(1, min(n, int(spec["per_row"])))
+            cw = (w - 16 * K.k * (cols - 1)) / cols
+            rows = [ps[i:i + cols] for i in range(0, n, cols)]
+            body = sum(max(self._row_need(p, cw) for p in row) for row in rows) + 16 * K.k * (len(rows) - 1)
+        elif arr in ("compare", "timeline"):
+            cw = (w - K.gap * (n - 1)) / n
+            body = max(self._row_need(p, cw) for p in ps)
+            rows = [r for r in spec.get("compare") or [] if r.get("label")]
+            body += (K.lab * 2.3 * len(rows) + K.pad + K.gap) if rows and arr == "compare" else 0
+            body += 40 * K.k if arr == "timeline" else 0
+        else:
+            return None
+        head = 0
+        if spec.get("headline") and not self.ctx.hidden("headline"):
+            head = len(_balanced(spec["headline"], w - 4 * K.pad, K.big, True)) * K.big * 1.22 + K.gap
+        tail = (self._takeaway_h(w) + K.gap) if spec.get("takeaway") and not self.ctx.hidden("takeaway") else 0
+        tail += (K.sub * 2.6 + K.gap) if spec.get("legend") else 0
+        return 2 * K.m + head + body + tail
 
     # ------------------------------------------------------------------ colours
     def pcol(self, p):
@@ -184,9 +225,13 @@ class _Abstract:
         if self.spec.get("headline_chain") and "label" not in self.ctx.o("headline"):
             return self._headline_chain(x0, x1, y)
         lines = _balanced(txt, x1 - x0 - 4 * K.pad, K.big, True)
-        if self.spec.get("headline_style") != "banner":     # a bold line of text, the commoner way in Cell
+        if self.spec.get("headline_style") != "banner" or st.card != "tint":
+            # a bold line of text, the commoner way in Cell (in Nature: a regular line)
+            if st.card == "plain":
+                lines = _balanced(txt, x1 - x0 - 4 * K.pad, K.big, False)
             h = len(lines) * K.big * 1.22
-            body = self.doc.text((x0 + x1) / 2, y + h / 2, "\n".join(lines), size=K.big, weight="bold",
+            body = self.doc.text((x0 + x1) / 2, y + h / 2, "\n".join(lines), size=K.big,
+                                 weight="bold" if st.card != "plain" else None,
                                  color=st.ink, eid="headline-text", lh=1.22)
             self.doc.add("headline", f'<g id="headline" class="sc-el sc-headline" data-kind="headline" '
                                      f'data-label="{esc(txt)}">{body}</g>')
@@ -307,6 +352,8 @@ class _Abstract:
         K = self.K
         n = len(self.panels)
         cols = n if n <= 3 else 2 if n == 4 else 3
+        if self.spec.get("per_row"):
+            cols = max(1, min(n, int(self.spec["per_row"])))
         nrows = math.ceil(n / cols)
         arrow = 16 * K.k                          # the gap a block arrow sits in
         gw, gh = arrow if n > 1 else K.gap, arrow if nrows > 1 else K.gap
@@ -317,10 +364,7 @@ class _Abstract:
         y = y0
         for r, row in enumerate(rows_items):
             for c, p in enumerate(row):
-                cc = c if r % 2 == 0 else cols - 1 - c          # a snake: the next panel always beside the last
-                if len(row) < cols and r % 2 == 1:
-                    cc = cols - 1 - c
-                x = x0 + cc * (cw + gw)
+                x = x0 + c * (cw + gw)       # row by row, each read left to right (Cell PMC8598942: 1 2 / 3 4)
                 self._panel(p, x, y, cw, hs[r], orient="row", header="inline" if n > 1 else "inline")
             y += hs[r] + gh
         self._links()
@@ -488,16 +532,19 @@ class _Abstract:
         self.rects[p["id"]] = (x, y, w, h)
         col = self.pcol(p)
         line = st.fill == "none"
-        ps = self.spec.get("panel_style") or "tint"
-        if ps == "rules":                  # no boxes: dashed rules between the panels (drawn by _rules)
+        ps = self.spec.get("panel_style") or {"outline": "outline", "plain": "plain"}.get(st.card, "tint")
+        soft = st.card != "tint"           # Nature, Science: black titles, no coloured bars
+        tw_ = "bold" if st.card != "plain" else None
+        if ps in ("rules", "plain"):       # no boxes (rules: dashed rules between the panels, drawn by _rules)
             plain = True
+        if ps in ("rules", "plain") or soft:
             header = "center" if header in ("bar", "tab") else header
         fill = "none" if plain else self.tint(col)
         edge = "none" if plain else self.edge(col)
         if ps == "cards" and not plain and not line:     # grey cards, the title in the panel colour
             fill, edge = S.mix(st.rule, st.bg, .45), st.rule
         elif ps == "outline" and not plain:
-            fill, edge = st.bg, st.muted if not line else st.ink
+            fill, edge = st.bg, (st.rule if soft else st.muted) if not line else st.ink
         title = self.ctx.label(p["id"], p["title"])
         out = []
         if not plain:
@@ -526,13 +573,13 @@ class _Abstract:
                                     color=st.ink if line else "#FFFFFF", eid=f"lbl-{p['id']}"))
                 top = y + bh / 2 + K.pad * .7
             elif header == "center":
-                out.append(doc.text(x + w / 2, top, "\n".join(lines), size=K.head, weight="bold", baseline="top",
-                                    color=self.deep(col) if not line else st.ink, eid=f"lbl-{p['id']}"))
+                out.append(doc.text(x + w / 2, top, "\n".join(lines), size=K.head, weight=tw_, baseline="top",
+                                    color=self.deep(col) if not (line or soft) else st.ink, eid=f"lbl-{p['id']}"))
                 top += th + K.pad * .6
             else:
                 tx = x + K.pad + (K.head * 1.6 if p.get("step") else 0)
-                out.append(doc.text(tx, top, "\n".join(lines), size=K.head, weight="bold", anchor="start",
-                                    baseline="top", color=self.deep(col) if not line else st.ink,
+                out.append(doc.text(tx, top, "\n".join(lines), size=K.head, weight=tw_, anchor="start",
+                                    baseline="top", color=self.deep(col) if not (line or soft) else st.ink,
                                     eid=f"lbl-{p['id']}"))
                 top += th + K.pad * .6
         if p.get("step"):
@@ -886,7 +933,14 @@ class _Abstract:
             col = st.muted
         L = 13 * K.k
         T = 7 * K.k                      # half the shaft's thickness
-        if bx >= ax + aw - 1:            # to the right
+        if by >= ay + ah - 1 and (bx + bw <= ax + 1 or bx >= ax + aw - 1):
+            # the next row, and not straight below: a down arrow between the rows, half way between the two
+            xx = (ax + aw / 2 + bx + bw / 2) / 2
+            c = (ay + ah + by) / 2
+            d = _chevron(xx, c - L / 2, xx, c + L / 2, T)
+            lab_at = (xx + T + 3 * K.k, c)
+            bx, bw = ax, aw              # (the label sits beside it, as for any down arrow)
+        elif bx >= ax + aw - 1:          # to the right
             gx0, gx1 = ax + aw, bx
             yy = (max(ay, by) + min(ay + ah, by + bh)) / 2
             c = (gx0 + gx1) / 2
@@ -962,7 +1016,11 @@ class _Abstract:
         d = (f"M{f(x0)},{f(y + h * .2)} L{f(x1 - head)},{f(y + h * .2)} L{f(x1 - head)},{f(y - h * .05)} "
              f"L{f(x1)},{f(y + h / 2)} L{f(x1 - head)},{f(y + h * 1.05)} L{f(x1 - head)},{f(y + h * .8)} "
              f"L{f(x0)},{f(y + h * .8)} Z")
-        body = f'<path d="{d}" fill="{"none" if st.fill == "none" else f"url(#{gid})"}" ' \
+        flat = st.card != "tint"         # Nature, Science: one flat colour, no gradient
+        if flat:
+            doc.defs.pop(gid, None)
+            hi = col if st.fill != "none" else st.ink
+        body = f'<path d="{d}" fill="{"none" if st.fill == "none" else (hi if flat else f"url(#{gid})")}" ' \
                f'stroke="{st.ink if st.fill == "none" else "none"}" stroke-width="{f(K.line * .6)}"/>'
         for tx in ticks:
             body += (f'<path d="M{f(tx)},{f(ptop + 1.5 * K.k)} L{f(tx)},{f(y + h * .2)}" '
@@ -1087,10 +1145,17 @@ class _Abstract:
         fill = "#E3E3E3" if st.fill != "none" and st.key != "dark" else st.bg
         if st.key == "dark":
             fill = st.rule
-        body = (f'<rect x="{f(x0)}" y="{f(y)}" width="{f(x1 - x0)}" height="{f(h)}" rx="{f(K.r * .6)}" '
-                f'fill="{fill}" stroke="{st.ink if st.fill == "none" else "none"}" stroke-width="{f(K.line * .7)}"/>'
-                + doc.text((x0 + x1) / 2, y + h / 2, "\n".join(lines), size=K.head, weight="bold", eid="takeaway-text",
-                           lh=1.22))
+        if st.card != "tint":         # a line of text over a thin rule, no band
+            body = (f'<path d="M{f(x0)},{f(y + K.line)} L{f(x1)},{f(y + K.line)}" '
+                    f'{doc.line_paint(st.rule, K.line * .7)}/>'
+                    + doc.text((x0 + x1) / 2, y + h / 2 + K.line, "\n".join(lines), size=K.head,
+                               weight="bold" if st.card != "plain" else None, eid="takeaway-text", lh=1.22))
+        else:
+            body = (f'<rect x="{f(x0)}" y="{f(y)}" width="{f(x1 - x0)}" height="{f(h)}" rx="{f(K.r * .6)}" '
+                    f'fill="{fill}" stroke="{st.ink if st.fill == "none" else "none"}" '
+                    f'stroke-width="{f(K.line * .7)}"/>'
+                    + doc.text((x0 + x1) / 2, y + h / 2, "\n".join(lines), size=K.head, weight="bold",
+                               eid="takeaway-text", lh=1.22))
         doc.add("takeaway", f'<g id="takeaway" class="sc-el sc-takeaway" data-kind="takeaway" '
                             f'data-label="{esc(txt)}">{body}</g>')
         doc.box("takeaway", x0, y, x1 - x0, h, kind="takeaway", label=txt)

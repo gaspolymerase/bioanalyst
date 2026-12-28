@@ -821,3 +821,76 @@ def test_a_grid_abstract_is_a_table_of_drawings_and_scores():
         assert ">+++<" in r["svg"] and ">Virus in lung<" in r["svg"]
     assert P.normalize({"kind": "abstract", "arrangement": "grid", "panels": [{"title": "A"}, {"title": "B"}]})[0][
         "arrangement"] == "flow"                                    # no rows named: panels in order, as before
+
+
+def test_sub_and_superscripts_are_real_tspans_and_measure_as_small_type():
+    from benchanalyst.schematics import svg as V
+    assert V.plain("T_{FH} cell, Ca^{2+}") == "TFH cell, Ca2+"
+    assert V.measure("T_{FH}", 8) < V.measure("TFH", 8)
+    spec = {"kind": "model", "compartments": [{"id": "c", "kind": "cytoplasm"}],
+            "entities": [{"id": "a", "label": "T_{FH} cell", "glyph": "t_cell", "in": "c"},
+                         {"id": "b", "label": "Ca^{2+}", "glyph": "ion", "in": "c"}],
+            "relations": [{"from": "a", "to": "b", "type": "activates"}]}
+    r = render(spec, "nature")
+    assert re.search(r'>T<tspan dy="[\d.]+" font-size="[\d.]+">FH</tspan>', r["svg"])      # lowered, smaller
+    assert re.search(r'>Ca<tspan dy="-[\d.]+" font-size="[\d.]+">2\+</tspan>', r["svg"])   # raised
+    assert not [t for t in re.findall(r"<text.*?</text>", r["svg"], re.S) if "_{" in t or "^{" in t]
+
+
+def test_wrapping_never_cuts_a_name_and_hyphenates_long_words_at_a_syllable():
+    from benchanalyst.schematics import svg as V
+    lines = V.wrap("Homogenization", V.measure("Homogenization", 7) * .7, 7)
+    assert len(lines) == 2 and lines[0].endswith("-") and len(lines[0]) > 4 and len(lines[1]) > 3
+    assert V.wrap("CRISPR-Cas9", 6, 7) in (["CRISPR-", "Cas9"], ["CRISPR-Cas9"])
+    assert V.wrap("SMARCA4", 4, 7) == ["SMARCA4"]                   # a symbol is never broken
+    for word in ("organogenesis", "chromatography"):
+        a, b = V.wrap(word, V.measure(word, 7) * .7, 7)
+        assert a.endswith("-") and (a[:-1] + b) == word and a[-2] in "aeiouy"
+
+
+def test_a_cycle_concept_is_a_ring_with_a_closing_link():
+    spec = {"kind": "concept", "arrangement": "ring", "center": "Germinal centre cycle",
+            "stages": [{"label": "Antigen capture", "glyph": "b_cell"}, {"label": "T cell help", "glyph": "t_cell"},
+                       {"label": "Proliferation", "glyph": "cell"}, {"label": "Mutation", "glyph": "dna"}]}
+    s, _ = P.normalize(spec)
+    assert s["arrangement"] == "cycle" and len(s["links"]) == 4
+    assert (s["links"][-1]["from"], s["links"][-1]["to"]) == (s["stages"][-1]["id"], s["stages"][0]["id"])
+    for style in ("nature", "cell", "conjecture"):
+        r = render(spec, style)
+        assert not r["problems"]
+        assert len(re.findall(r'class="sc-el sc-relation"[^>]*>\s*<path d="M[-\d.]+,[-\d.]+ A', r["svg"])) == 4
+        assert ">Germinal centre cycle<" in r["svg"]
+    assert "cycle" in P.guide()
+
+
+def test_a_dashed_link_is_not_called_proposed():
+    spec = {"kind": "concept", "stages": [{"id": "a", "label": "One"}, {"id": "b", "label": "Two"}],
+            "links": [{"from": "a", "to": "b", "dashed": True}]}
+    s, _ = P.normalize(spec)
+    assert s["links"][0]["dashed"] and not s["links"][0].get("hypothesis")
+    r = render(spec, "nature")
+    assert "stroke-dasharray" in r["svg"]
+    assert not [t for t in re.findall(r"<text.*?</text>", r["svg"], re.S) if "roposed" in t]
+
+
+def test_cards_are_tinted_outlined_or_plain_by_style():
+    assert (S.get("cell").card, S.get("science").card, S.get("nature").card) == ("tint", "outline", "plain")
+    spec = {"kind": "abstract", "arrangement": "flow", "per_row": 2, "size": {"preset": "single"},
+            "headline": "Four steps to a result",
+            "panels": [{"title": t, "items": [{"glyph": g, "label": t}]}
+                       for t, g in (("Sample", "mouse"), ("Sort", "facs"), ("Sequence", "sequencer"),
+                                    ("Read out", "heatmap"))],
+            "takeaway": "A plain line under a rule"}
+    s, _ = P.normalize(spec)
+    assert s["per_row"] == 2
+    out = {name: render(spec, name) for name in ("cell", "science", "nature")}
+    for r in out.values():
+        assert not r["problems"]
+    def panel(svg, i):
+        m = re.search(rf'<g id="{s["panels"][i]["id"]}"[^>]*transform="translate\(([\d.]+)[ ,]([\d.]+)\)', svg)
+        return (float(m.group(1)), float(m.group(2))) if m else None
+    # row-major reading order: the third panel starts the second row at the left, under the first
+    for name in ("science", "nature"):
+        size = re.search(r'<svg[^>]*width="([\d.]+)mm" height="([\d.]+)mm"', out[name]["svg"])
+        assert abs(float(size.group(1)) - 89) < .5 and float(size.group(2)) < 100   # height follows the content
+    assert out["nature"]["svg"].count("sc-panel-bar") == 0

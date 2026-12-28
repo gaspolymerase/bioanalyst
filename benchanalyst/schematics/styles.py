@@ -72,6 +72,8 @@ class Style:
                                          # (circle: a ringed number; badge: white on a filled disc)
     ground: str = ""                     # the page of a graphical abstract, when it is tinted and not the background
     panel_case: str = "lower"            # lower | upper: panel letters (a, b, c or A, B, C)
+    card: str = "tint"                   # tint | outline | plain: what holds a stage or a panel (a tinted box
+    #                                      with a coloured header; a white box with a thin grey keyline; nothing)
     dash: str = "3 2"                    # proposed things: hypothesised steps, predicted parts
     proposed_tint: float = 0.72          # a proposed shape's fill: its colour mixed this far toward the background
     proposed_stroke: float = 1.5         # and its dashed outline, this many times the usual weight
@@ -160,7 +162,7 @@ STYLES = {
         "rationed to a few hues: a panel in a two-column paper",
         ink="#111111", muted="#6B6B6B", rule="#D5D5D5", font_size=7, title_size=8, small_size=6, stroke=0.45,
         line=0.5, radius=2, fill="flat", outline="ink", arrow_head="filled", arrow_size=3.2, curve=0.3,
-        compartment_fill=0.5, palette=_NATURE),
+        compartment_fill=0.5, card="plain", step_number="none", title_weight="normal", palette=_NATURE),
     "cell": Style(
         "cell", "Cell", "Soft shading on a pale tinted page, bold headings, numbered badges: Cell's graphical "
         "abstracts and models",
@@ -173,7 +175,8 @@ STYLES = {
         "panel beside the data",
         ink="#111111", muted="#666666", rule="#D9D9D9", font_size=6.5, title_size=7.5, small_size=5.8, stroke=0.45,
         line=0.55, radius=2, fill="flat", outline="darker", arrow_head="filled", arrow_size=3.2, curve=0.2,
-        flow_arrow="block", step_number="circle", panel_case="upper", compartment_fill=0.06, palette=_SCIENCE),
+        flow_arrow="block", step_number="circle", panel_case="upper", compartment_fill=0.06, card="outline",
+        palette=_SCIENCE),
     "line": Style(
         "line", "Line art", "Black outlines without fills and one accent colour: print, methods figures, patents",
         stroke=0.6, line=0.6, radius=2, fill="none", outline="ink", arrow_head="filled", arrow_size=3.4, curve=0.25,

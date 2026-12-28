@@ -67,7 +67,7 @@ def check(doc, spec, w_mm, h_mm):
     st = doc.style
     out = []
     sizes = [t[5] for t in doc.texts]
-    if sizes and spec.get("kind") == "abstract":
+    if sizes and spec.get("kind") == "abstract" and st.card == "tint":
         # a graphical abstract is read on a screen at a few centimetres: Cell's are set far larger than a figure
         # (labels about a fortieth of the width, headers a thirtieth: 8-14 pt on the 140 mm square)
         lo, hi = min(sizes), max(sizes)
@@ -117,11 +117,14 @@ def check(doc, spec, w_mm, h_mm):
         n = len(spec.get("stages", []))
         if n > 7:
             out.append({"id": "density", "level": "warn", "text": f"{n} stages: a concept reads best with 3-6"})
-    if spec["kind"] == "abstract":
+    if spec["kind"] == "abstract" and st.card != "tint":
+        pass          # a panel in a Nature or Science figure: as tall as its content, at the journal's type size
+    elif spec["kind"] == "abstract":
         sq = abs(h_mm - w_mm) / w_mm
         out.append({"id": "square", "level": "ok" if sq < .03 or (spec.get("size") or {}).get("h_mm") else "warn",
                     "text": "Square, as Cell's graphical abstracts are" if sq < .03 else
                     f"{w_mm:.0f} x {h_mm:.0f} mm: the content does not fit the square; drop items or shorten labels"})
+    if spec["kind"] == "abstract":
         n = len(spec.get("panels", []))
         if n > (9 if spec.get("arrangement") == "hub" else 5):
             out.append({"id": "density", "level": "warn", "text": f"{n} panels: a graphical abstract reads best with 2-4"})

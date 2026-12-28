@@ -64,17 +64,72 @@ def char_widths(bold=False):
 _FONT_WIDTH = contextvars.ContextVar("schematic_font_width", default=1.0)
 
 
+SCRIPT = re.compile(r"([\^_])\{([^{}]*)\}")      # "NH_{4}^{+}": a subscript and a superscript
+SCRIPT_SIZE = 0.68
+
+
+def plain(text):
+    """The text without its sub- and superscript marks."""
+    return SCRIPT.sub(r"\2", str(text))
+
+
 def measure(text, size, bold=False):
     """The width in pt of one line of text at this size: Helvetica metrics, times the width of the style's font
-    relative to Helvetica (Style.font_width; Inter runs about 7% wider), which a Doc sets when it is made."""
+    relative to Helvetica (Style.font_width; Inter runs about 7% wider), which a Doc sets when it is made.
+    Sub- and superscripts ("T_{FH}", "Ca^{2+}") count at their smaller size."""
     w = char_widths(bold)
     avg = 0.61 if bold else 0.56
-    return sum(w.get(ch, avg if ord(ch) < 0x2E80 else 1.0) for ch in str(text)) * size * _FONT_WIDTH.get()
+    text = str(text)
+    if "{" in text and SCRIPT.search(text):
+        tot, pos = 0.0, 0
+        for m in SCRIPT.finditer(text):
+            tot += measure(text[pos:m.start()], size, bold) + measure(m.group(2), size * SCRIPT_SIZE, bold)
+            pos = m.end()
+        return tot + measure(text[pos:], size, bold)
+    return sum(w.get(ch, avg if ord(ch) < 0x2E80 else 1.0) for ch in text) * size * _FONT_WIDTH.get()
+
+
+def _scripts(line, size):
+    """A line as SVG: its sub- and superscripts as smaller, shifted tspans, the baseline restored after each."""
+    if "{" not in line or not SCRIPT.search(line):
+        return esc(line)
+    out, pos = [], 0
+    for m in SCRIPT.finditer(line):
+        out.append(esc(line[pos:m.start()]))
+        dy = -size * .36 if m.group(1) == "^" else size * .2
+        out.append(f'<tspan dy="{f(dy)}" font-size="{f(size * SCRIPT_SIZE)}">{esc(m.group(2))}</tspan>'
+                   f'<tspan dy="{f(-dy)}">\u200b</tspan>')
+        pos = m.end()
+    out.append(esc(line[pos:]))
+    return "".join(out)
+
+
+_SUFFIX = ("genesis", "graphy", "fection", "scopy", "metry", "lysis", "plasm", "cytes", "cyte", "blast", "somes",
+           "some", "ation", "ition", "tion", "sion", "ment", "ling", "ning", "ting", "ring", "ness", "logy", "ical",
+           "ase", "ing")
+_PREFIX = ("trans", "organo", "chromato", "micro", "macro", "immuno", "electro", "phospho", "inter", "intra", "multi",
+           "poly", "neuro", "cardio", "hepato", "hetero", "homo", "hyper", "hypo", "super", "under", "over", "anti",
+           "auto", "endo", "exo", "cyto", "bio", "sub", "pre", "post", "non", "co", "de", "re")
+
+
+def _hyphen_at(word, fits):
+    """Where to hyphenate a long ordinary word, among the places that fit: before a common ending, after a common
+    prefix, between two consonants after a vowel, before a consonant-vowel pair; the latest such place."""
+    low = word.lower()
+    v = "aeiouy"
+    for group in ([len(word) - len(x) for x in _SUFFIX if low.rstrip(".,;:)").endswith(x)],
+                  [len(x) for x in _PREFIX if low.startswith(x)],
+                  [i for i in fits if low[i - 2] in v and low[i - 1] not in v and low[i] not in v],
+                  [i for i in fits if low[i - 1] in v and low[i] not in v and low[i + 1] in v]):
+        ok = [i for i in group if i in fits]
+        if ok:
+            return max(ok)
+    return max(fits)
 
 
 def _pieces(word, max_w, size, bold):
-    """A word too long for a line, cut after its hyphens, slashes or underscores (pLV-EF1a-mScarlet-…), or failing
-    that between letters."""
+    """A word too long for a line, cut after its hyphens, slashes or underscores (pLV-EF1a-mScarlet-…); failing
+    that an ordinary long word is hyphenated, and anything else is left whole."""
     if measure(word, size, bold) <= max_w:
         return [word]
     parts = [p for p in re.split(r"(?<=[-/_])", word) if p]
@@ -87,12 +142,15 @@ def _pieces(word, max_w, size, bold):
             cur += p
     out.append(cur)
     fixed = []
-    for p in out:                     # a piece still too long (no break points): by letters
-        while measure(p, size, bold) > max_w and len(p) > 1:
-            i = len(p) - 1
-            while i > 1 and measure(p[:i], size, bold) > max_w:
-                i -= 1
-            fixed.append(p[:i])
+    for p in out:
+        # a piece still too long: a long ordinary word takes a hyphen (organo-genesis); a name, a symbol or a
+        # number (mTORC1, OXPHOS, IS605) is never cut, and runs past the line instead
+        while measure(p, size, bold) > max_w and len(p) >= 10 and re.fullmatch(r"[A-Za-z]?[a-z]+[.,;:)]?", p):
+            fits = [i for i in range(4, len(p) - 3) if measure(p[:i] + "-", size, bold) <= max_w]
+            if not fits:
+                break
+            i = _hyphen_at(p, fits)
+            fixed.append(p[:i] + "-")
             p = p[i:]
         fixed.append(p)
     return fixed
@@ -277,9 +335,9 @@ class Doc:
                       f'paint-order="stroke"')
         idattr = f' id="{esc(eid)}"' if eid else ""
         if n == 1:
-            body = esc(lines[0])
+            body = _scripts(lines[0], size)
         else:
-            body = "".join(f'<tspan x="{f(x)}" dy="{f(0 if i == 0 else step)}">{esc(l)}</tspan>'
+            body = "".join(f'<tspan x="{f(x)}" dy="{f(0 if i == 0 else step)}">{_scripts(l, size)}</tspan>'
                            for i, l in enumerate(lines))
         w = max(measure(l, size, weight == "bold") for l in lines) if lines else 0
         x0 = x - w / 2 if anchor == "middle" else (x - w if anchor == "end" else x)
