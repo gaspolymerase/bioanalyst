@@ -129,7 +129,9 @@ class _Abstract:
             body = max(self._row_need(p, cw) for p in ps)
             rows = [r for r in spec.get("compare") or [] if r.get("label")]
             body += (K.lab * 2.3 * sum(_row_units(rows)) + K.pad + K.gap) if rows and arr == "compare" else 0
-            body += 40 * K.k if arr == "timeline" else 0
+            body += (40 * K.k if spec.get("timeline") or not spec.get("tracks") else 8 * K.k) \
+                if arr == "timeline" else 0
+            body += self._tracks_h(spec.get("tracks") or []) if arr == "timeline" else 0
         elif arr == "grid":
             body = self._grid_need(w)
         else:
@@ -503,17 +505,75 @@ class _Abstract:
     def _timeline(self, x0, y0, x1, y1):
         K = self.K
         tl = self.spec.get("timeline") or {}
-        bar_h = 15 * K.k
+        tracks = [t for t in self.spec.get("tracks") or [] if not self.ctx.hidden(t["id"])]
+        bar = bool(self.spec.get("timeline")) or not tracks
+        bar_h = 15 * K.k if bar else 0
         lab_h = K.sub * 1.6 if (tl.get("start") or tl.get("end")) else 0
-        yb = y1 - bar_h - lab_h
+        th = self._tracks_h(tracks)
+        yb = y1 - bar_h - lab_h - th
         n = len(self.panels)
         cw = (x1 - x0 - K.gap * (n - 1)) / n
-        ph = yb - y0 - 12 * K.k
+        ph = yb - y0 - (12 * K.k if bar else 4 * K.k)
         for i, p in enumerate(self.panels):
             orient = "column" if len(p["items"]) > 1 and ph / len(p["items"]) > cw * .5 else "row"
             self._panel(p, x0 + i * (cw + K.gap), y0, cw, ph, orient=orient, header="inline")
-        self._bar(tl, x0, x1, yb, bar_h, [(x0 + i * (cw + K.gap) + cw / 2) for i in range(n)], y0 + ph)
+        if bar:
+            self._bar(tl, x0, x1, yb, bar_h, [(x0 + i * (cw + K.gap) + cw / 2) for i in range(n)], y0 + ph)
+        if tracks:
+            self._tracks(tracks, x0, x1, y1 - th, {p["id"]: x0 + i * (cw + K.gap) + cw / 2
+                                                    for i, p in enumerate(self.panels)})
         self._links()
+
+    def _tracks_h(self, tracks):
+        K = self.K
+        return sum(K.lab * 1.7 + (K.sub * 1.35 if t["note"] else 0) for t in tracks) + (K.pad if tracks else 0)
+
+    def _tracks(self, tracks, x0, x1, y0, centre):
+        """Long coloured arrows in lanes under the panels: each from one panel's middle (or the left edge) to
+        another's (or on past the last, with an arrowhead); one that branches leaves its parent's line at its
+        own start and steps to its own lane. The name at the left, a note under the line."""
+        K, st, doc = self.K, self.st, self.doc
+        gut = max([measure(t["label"], K.lab) for t in tracks] + [0]) + (K.pad if any(t["label"] for t in tracks)
+                                                                        else 0)
+        sw = max(K.line * 2.6, 2.2 * K.k)
+        hd = sw * 2.6
+        ys, y = {}, y0 + K.pad * .6
+        for t in tracks:
+            ys[t["id"]] = y + K.lab * .85
+            y += K.lab * 1.7 + (K.sub * 1.35 if t["note"] else 0)
+        for i, t in enumerate(tracks):
+            col = self.ctx.color(t["id"], t.get("color"), ("accent_2", "accent", "protein", "enzyme", "rna",
+                                                           "ligand")[i % 6])
+            if st.fill == "none":
+                col = st.ink
+            ty = ys[t["id"]]
+            xa = centre.get(t["from"], x0 + gut)
+            xb = centre.get(t["to"], x1)
+            open_end = t["to"] not in centre
+            par = ys.get(t["branch"])
+            pts = [(xa, ty), (xb - (hd * .7 if open_end else 0), ty)]
+            if par is not None and abs(par - ty) > 1:
+                dx = min(abs(par - ty) * 1.2, max(4 * K.k, (xb - xa) * .25))
+                pts = [(xa, par), (xa + dx, ty)] + pts[1:]
+            d = "M" + " L".join(f"{f(px)},{f(py)}" for px, py in pts)
+            dash = f' stroke-dasharray="{f(sw * 1.6)} {f(sw * 1.2)}"' if t.get("dashed") else ""
+            body = (f'<path d="{d}" fill="none" stroke="{col}" stroke-width="{f(sw)}" stroke-linejoin="round" '
+                    f'stroke-linecap="butt"{dash}/>')
+            if open_end:
+                body += (f'<path d="M{f(xb)},{f(ty)} L{f(xb - hd)},{f(ty - hd * .5)} '
+                         f'L{f(xb - hd)},{f(ty + hd * .5)} Z" '
+                         f'fill="{col}"/>')
+            if t["label"]:
+                body += doc.text(x0, ty, self.ctx.label(t["id"], t["label"]), size=K.lab, anchor="start",
+                                 color=st.ink, eid=f"lbl-{t['id']}")
+            if t["note"]:
+                nx = (max(pts[-2][0], x0 + gut) + xb) / 2
+                body += doc.text(nx, ty + sw / 2 + K.sub * .95, t["note"], size=K.sub, color=st.ink,
+                                 eid=f"{t['id']}-note")
+            doc.add("timeline", f'<g id="{esc(t["id"])}" class="sc-el sc-track" data-kind="track" '
+                                f'data-label="{esc(t["label"])}">{body}</g>')
+            doc.box(t["id"], min(p_[0] for p_ in pts), ty - sw, xb - min(p_[0] for p_ in pts), sw * 2,
+                    kind="track", label=t["label"])
 
     def _hub(self, x0, y0, x1, y1):
         K, st = self.K, self.st

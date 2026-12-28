@@ -825,6 +825,31 @@ class _Norm:
         if isinstance(tl, dict):
             out["timeline"] = {k: str(tl.get(k) or "") for k in ("start", "end", "label")}
             out["timeline"]["color"] = tl.get("color")
+        # tracks: long coloured arrows in lanes under the panels (lineages, treatments, phases), each from one
+        # panel to another or to the end, and one may branch off another
+        tracks, tnames = [], {}
+        for i, t in enumerate(_list(raw.get("tracks") or raw.get("lineages") or raw.get("lanes"))[:6]):
+            t = {"label": t} if isinstance(t, str) else t if isinstance(t, dict) else None
+            if not t:
+                continue
+            lbl = str(t.get("label") or t.get("name") or t.get("title") or "")
+            tid = ids.take(t.get("id") or (f"track-{lbl}" if lbl else None) or f"track{i + 1}", f"track{i + 1}")
+            for k_ in (t.get("id"), lbl):
+                if k_:
+                    tnames[str(k_).lower()] = tid
+            a_, b_ = find(t.get("from") or t.get("start")), find(t.get("to") or t.get("end"))
+            br = t.get("branch") or t.get("from_track") or t.get("branches_from") or t.get("parent")
+            tracks.append({"id": tid, "label": lbl, "color": t.get("color"),
+                           "from": a_ if a_ in known_p else None, "to": b_ if b_ in known_p else None,
+                           "branch": str(br).lower() if br else None,
+                           "note": str(t.get("note") or t.get("caption") or t.get("detail") or ""),
+                           "dashed": bool(t.get("dashed"))})
+        for t in tracks:                    # a track may branch off one that is listed after it
+            t["branch"] = tnames.get(t["branch"], t["branch"] if t["branch"] in {x["id"] for x in tracks} else None)
+            if t["branch"] == t["id"]:
+                t["branch"] = None
+        if tracks:
+            out["tracks"] = tracks
         z = raw.get("zoom") or raw.get("inset") or raw.get("callout")
         if isinstance(z, dict):
             out["zoom"] = {"from": find(z.get("from") or z.get("item")), "to": find(z.get("to") or z.get("panel"))}
@@ -868,7 +893,7 @@ class _Norm:
             n = len(out["panels"])
             if out.get("zoom"):
                 arr = "zoom"
-            elif out.get("timeline"):
+            elif out.get("timeline") or out.get("tracks"):
                 arr = "timeline"
             elif raw.get("hub") or raw.get("center") or raw.get("centre"):
                 arr = "hub"
@@ -1455,6 +1480,9 @@ no drawing); left out, it is chosen from the content.
 "compare"? [{label (the measure), values: [left, right], colors? [left, right]}]: each value up|down|x|check,
 text such as "+++", or a number (numbers are drawn as bars to one scale);
 "zoom"? {from: item id, to: panel id}; "timeline"? {start, end, label}; "legend"? true or [{glyph, label}];
+"tracks"? [{label, color, from? (panel), to? (panel; left out: runs on, with an arrowhead), branch? (another
+track's label: it splits off that track at "from"), note? (words under the line)}] with arrangement timeline:
+long coloured arrows in lanes under the panels (lineages that diverge, treatments that start and stop);
 "headline"? (a bold line across the top; a list such as ["Microbe", "up clock output", "down weight gain"]
 draws a causal chain with up / down marks and arrows); "takeaway"? (the message, in a band at the bottom).
 2-4 panels and 2-4 items a panel read best at abstract size.""")

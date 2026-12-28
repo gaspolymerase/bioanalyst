@@ -86,3 +86,28 @@ def test_a_link_on_itself_loops_and_a_pair_of_links_keeps_apart():
     bars = re.findall(r'<rect[^>]*height="([\d.]+)"[^>]*/>', re.search(r'<g id="compare".*?</g>', r["svg"],
                                                                        re.S).group(0))
     assert len(bars) >= 3                                           # the frame and two bars for the numbers
+
+
+def test_tracks_run_in_lanes_under_the_panels_and_may_branch():
+    spec = {"kind": "abstract", "size": {"preset": "double"},
+            "panels": [{"id": "s1", "title": "Day 3", "items": [{"glyph": "embryo", "label": "Morula"}]},
+                       {"id": "s2", "title": "Day 5", "items": [{"glyph": "blastocyst", "label": "Blastocyst"}]},
+                       {"id": "s3", "title": "Day 7", "items": [{"glyph": "blastocyst", "label": "Hatched"}]}],
+            "tracks": [{"label": "Outer", "color": "#1C75BC", "branch": "Inner", "from": "s1"},
+                       {"label": "Inner", "color": "#FFDB0F", "note": "marker A^{+}"},
+                       {"label": "Late", "color": "#EC008C", "branch": "Inner", "from": "s2", "to": "s3"}]}
+    s, _ = P.normalize(spec)
+    assert s["arrangement"] == "timeline"
+    assert [t["branch"] for t in s["tracks"]] == ["track-inner", None, "track-inner"]
+    assert P.normalize(s)[0]["tracks"] == s["tracks"]
+    for style in ("nature", "cell", "line"):
+        r = render(spec, style)
+        assert not r["problems"]
+        paths = {t["id"]: re.search(rf'<g id="{t["id"]}" class="sc-el sc-track".*?<path d="([^"]+)"', r["svg"],
+                                    re.S).group(1) for t in s["tracks"]}
+        assert paths["track-outer"].count("L") == 2 and paths["track-inner"].count("L") == 1
+        y_inner = paths["track-inner"].split(",")[1].split(" ")[0]
+        assert paths["track-outer"].startswith("M") and f",{y_inner} " in paths["track-outer"]   # leaves its parent
+        heads = len(re.findall(r'class="sc-el sc-track"[^>]*>.*?</g>', r["svg"], re.S))
+        assert heads == 3
+    assert "tracks" in P.guide()
