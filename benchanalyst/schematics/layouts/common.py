@@ -184,18 +184,23 @@ def _unit(a, b):
     return dx / ln, dy / ln
 
 
-def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None, ends=None, avoid=None):
+def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None, ends=None, avoid=None,
+             label_ids=False, label_avoid=None):
     """An arrow from box a to box b ({x, y, w, h} centred), drawn in the relation's line and head. route is
     (p0, p1, d0, d1) for a cubic, or ("arc", p0, p1, depth) for a loop out to one side and back; ends replaces
     the clipped end points of the plain bow. avoid: rects (x0, y0, x1, y1) of other elements and labels: a plain
     bow takes the side that crosses fewest of them, and the relation's label the place along it that overlaps
-    least."""
+    least. The relation's own "color" (a palette role or a hex) paints the line, the head and the label; "dashed"
+    dashes the line without calling it proposed. label_ids: the label's text gets the id lbl-<eid>.
+    label_avoid: more rects that only the label keeps clear of (the labels of relations already drawn)."""
     st = doc.style
+    lab_avoid = list(avoid or []) + list(label_avoid or [])
     line, head, _ = reltypes.get(r["type"], ("solid", "arrow", ""))
     col = st.color("inhibit") if head == "tbar" and st.key not in ("line",) else st.color("activate")
     if r.get("color"):
         col = S.resolve_color(r["color"], st, "activate")
-    dash = st.dash if (line == "dashed" or r.get("hypothesis")) else None
+    dash = st.dash if (line == "dashed" or r.get("hypothesis") or r.get("dashed")) else None
+    lab_col = col if r.get("color") else st.muted      # a coloured relation carries its label in its colour
     if route is not None and route[0] == "poly":       # right angles with rounded corners
         pts = route[1]
         m = "" if head == "none" else f' marker-end="{doc.marker(head, col)}"'
@@ -217,11 +222,13 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
             else:
                 spots = [((mx + gap, my, "start"), (mx + gap, my - th / 2, mx + gap + tw, my + th / 2)),
                          ((mx - gap, my, "end"), (mx - gap - tw, my - th / 2, mx - gap, my + th / 2))]
-            if avoid:
-                spots.sort(key=lambda sp: sum(_overlap(sp[1], q) for q in avoid))
-            (lx, ly, anc), _ = spots[0]
-            out.append(doc.text(lx, ly, lbl, size=st.small_size, anchor=anc, color=st.muted, italic=True,
-                                cls="sc-rel-label"))
+            if lab_avoid:
+                spots.sort(key=lambda sp: sum(_overlap(sp[1], q) for q in lab_avoid))
+            (lx, ly, anc), spot = spots[0]
+            if label_avoid is not None:
+                label_avoid.append(spot)
+            out.append(doc.text(lx, ly, lbl, size=st.small_size, anchor=anc, color=lab_col, italic=True,
+                                cls="sc-rel-label", eid=f"lbl-{eid}" if eid and label_ids else None))
         ida = f' id="{esc(eid)}"' if eid else ""
         return (f'<g{ida} class="sc-el sc-relation" data-kind="relation" data-type="{r["type"]}" '
                 f'data-from="{esc(r.get("from", ""))}" data-to="{esc(r.get("to", ""))}">{"".join(out)}</g>')
@@ -262,18 +269,29 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
         tw, th = measure(lbl, st.small_size), st.small_size * 1.2
         gap = 8 if r.get("hypothesis") else (6 if head == "equil" else 4)
 
-        def place(t):
+        def span(x):         # the highest and lowest point of the line under a label centred at x
+            ys = [q[1] for q in (pt(i / 40) for i in range(41)) if abs(q[0] - x) <= tw / 2 + 1]
+            return (min(ys), max(ys)) if ys else None
+
+        def place(t, flip=False):
             x, y = pt(t)
             if across:       # a horizontal-ish line: the label centred over it (under a loop that dips below)
-                ly = y + (st.small_size + 3 if below else -gap)
+                y0 = y1 = y
+                if label_avoid is not None and span(x):       # a sloping line: clear of all of it, not of one point
+                    y0, y1 = span(x)
+                ly = (y1 + st.small_size + 3) if below != flip else (y0 - gap)
                 return (x, ly, "middle"), (x - tw / 2, ly - th / 2, x + tw / 2, ly + th / 2)
             return (x + gap, y, "start"), (x + gap, y - th / 2, x + gap + tw, y + th / 2)
         spots = [place(t) for t in (.5, .4, .6, .3, .7)]
-        if avoid:
-            spots.sort(key=lambda sp: sum(_overlap(sp[1], q) for q in avoid))   # stable: the middle when clear
-        (lx, ly, anc), _ = spots[0]
-        out.append(doc.text(lx, ly, lbl, size=st.small_size, anchor=anc, color=st.muted, italic=True,
-                            cls="sc-rel-label"))
+        if label_avoid is not None and across:      # with other labels to keep clear of: the line's other side too
+            spots += [place(t, True) for t in (.5, .4, .6)]
+        if lab_avoid:
+            spots.sort(key=lambda sp: sum(_overlap(sp[1], q) for q in lab_avoid))   # stable: the middle when clear
+        (lx, ly, anc), spot = spots[0]
+        if label_avoid is not None:
+            label_avoid.append(spot)
+        out.append(doc.text(lx, ly, lbl, size=st.small_size, anchor=anc, color=lab_col, italic=True,
+                            cls="sc-rel-label", eid=f"lbl-{eid}" if eid and label_ids else None))
     ida = f' id="{esc(eid)}"' if eid else ""
     return (f'<g{ida} class="sc-el sc-relation" data-kind="relation" data-type="{r["type"]}" '
             f'data-from="{esc(r.get("from", ""))}" data-to="{esc(r.get("to", ""))}">{"".join(out)}</g>')
@@ -336,6 +354,8 @@ def poly_at(pts, t):
 def longest_run(pts):
     """The middle of a polyline's longest run, and whether it is horizontal (for a connector's label)."""
     pts = _clean(pts)
+    if len(pts) < 2:                    # a route of no length (two boxes that touch): its one point
+        return (pts[0] if pts else (0.0, 0.0)), True
     a, b = max(zip(pts, pts[1:]), key=lambda s: math.dist(*s))
     return ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), abs(b[1] - a[1]) <= abs(b[0] - a[0])
 

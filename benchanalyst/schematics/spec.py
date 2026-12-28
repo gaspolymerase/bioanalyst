@@ -233,6 +233,142 @@ def _glyph(name, notes, where, default="protein"):
     return n
 
 
+MODEL_LAYOUTS = {"cell": "cell", "cells": "cell", "bands": "cell", "flow": "flow", "chain": "flow",
+                 "states": "states", "state series": "states", "series": "states", "state_series": "states",
+                 "closed": "closed", "outline": "closed", "closed cell": "closed", "cell outline": "closed",
+                 "bacterium": "closed", "whole cell": "closed"}
+_TEXT_NAMES = ("text", "label", "plain", "word", "metabolite text", "none")
+_BOX_NAMES = ("box", "statement", "concept", "process", "phenotype", "outcome", "node")
+
+
+def _side(v):
+    return {"left": "left", "west": "left", "right": "right", "east": "right", "top": "top", "north": "top",
+            "up": "top", "above": "top", "bottom": "bottom", "south": "bottom", "down": "bottom",
+            "below": "bottom"}.get(str(v or "").lower().strip())
+
+
+def _entity_glyph(gname, notes, where):
+    g = str(gname or "").lower().strip()
+    if g in _BOX_NAMES:
+        return "box"
+    if g in _TEXT_NAMES:
+        return "text"
+    return _glyph(gname, notes, where, "protein")
+
+
+def _entity_place(where, comps, ids, notes, at):
+    """The id of the compartment an entity names (by id, type or a synonym), added when it is a known type."""
+    if not where:
+        return None
+    w = str(where)
+    ty = COMP_ALIASES.get(w.lower(), w.lower())
+    match = next((c["id"] for c in comps if c["id"] == w or c["type"] == ty), None)
+    if not match and ty in COMPARTMENTS and ids is not None:
+        comps.append({"id": ids.take(ty, ty), "type": ty, "label": COMPARTMENTS[ty][2], "color": None})
+        match = comps[-1]["id"]
+        notes.append(f"{at}: compartment '{w}' added")
+    return match
+
+
+def _entity_states(e):
+    state = e.get("state") or e.get("states") or e.get("modifications") or []
+    if isinstance(state, str):
+        state = [s_.strip() for s_ in re.split(r"[,+ ]+", state) if s_.strip()]
+    return [_state(s_) for s_ in _list(state) if _state(s_)]
+
+
+def _model_entity(e, i, ids, notes, comps, alias):
+    """One entity of a model, cleaned. alias collects the names a relation may use for it."""
+    if isinstance(e, str):
+        e = {"label": e}
+    want = e.get("id") or e.get("label") or e.get("name")
+    eid = ids.take(want, f"e{i + 1}")
+    if e.get("id"):                     # an id names its entity whatever another entity's label says ("per", "PER")
+        alias[str(e["id"])] = eid
+    for k in (e.get("id"), e.get("label"), e.get("name")):
+        if k:
+            alias.setdefault(str(k), eid)
+            alias.setdefault(str(k).lower(), eid)
+    g = _entity_glyph(e.get("glyph") or e.get("shape") or e.get("type") or e.get("kind"), notes, f"entities[{i}]")
+    where = _entity_place(e.get("in") or e.get("compartment") or e.get("location"), comps, ids, notes,
+                          f"entities[{i}]")
+    if not where and g in G.GLYPHS and G.GLYPHS[g].membrane:
+        where = next((c["id"] for c in comps if c["type"] == "membrane"), None)
+    # a label given as "" stays empty (a bare shape); only a missing label falls back on the name or the id
+    lab = e["label"] if e.get("label") is not None else (e.get("name") or e.get("id") or "")
+    ent = {"id": eid, "label": str(lab).strip(), "glyph": g, "in": where, "color": e.get("color"),
+           "state": _entity_states(e),
+           "knockout": bool(e.get("knockout") or e.get("ko")),
+           "highlight": bool(e.get("highlight")), "hypothesis": bool(e.get("hypothesis")),
+           "count": max(1, min(4, int(_num(e.get("count"), 1)))),
+           "detail": str(e.get("detail") or "")}
+    if e.get("label_color") or e.get("text_color"):
+        ent["label_color"] = e.get("label_color") or e.get("text_color")
+    if _side(e.get("side")):
+        ent["side"] = _side(e.get("side"))          # which wall of a closed cell it sits on (or lies outside of)
+    if e.get("outside"):
+        ent["outside"] = True                       # in a flow with a container: drawn outside the outline
+    return ent
+
+
+def _entity_change(v, notes, at, comps):
+    """What a state changes on an entity: only the fields given, cleaned as an entity's are."""
+    ch = {}
+    if v.get("label") is not None:
+        ch["label"] = str(v["label"]).strip()
+    if v.get("glyph") or v.get("shape"):
+        ch["glyph"] = _entity_glyph(v.get("glyph") or v.get("shape"), notes, at)
+    if v.get("in") or v.get("compartment") or v.get("location") or v.get("moved_to"):
+        where = _entity_place(v.get("in") or v.get("compartment") or v.get("location") or v.get("moved_to"), comps,
+                              None, notes, at)
+        if where:
+            ch["in"] = where
+        else:
+            notes.append(f"{at}: no such compartment, the entity stays where it is")
+    for k in ("color", "label_color", "detail"):
+        if v.get(k) is not None:
+            ch[k] = v[k]
+    for k in ("knockout", "highlight", "hypothesis"):
+        if k in v:
+            ch[k] = bool(v[k])
+    if "state" in v or "states" in v or "modifications" in v:
+        ch["state"] = _entity_states(v)
+    if "count" in v:
+        ch["count"] = max(1, min(4, int(_num(v.get("count"), 1))))
+    if _side(v.get("side")):
+        ch["side"] = _side(v.get("side"))
+    return ch
+
+
+def _model_relations(raw_rels, ids, notes, alias, at):
+    rels = []
+    for i, r in enumerate(_list(raw_rels)):
+        if not isinstance(r, dict):
+            continue
+        a = alias.get(str(r.get("from") or r.get("source"))) or alias.get(str(r.get("from") or r.get("source")).lower())
+        b = alias.get(str(r.get("to") or r.get("target"))) or alias.get(str(r.get("to") or r.get("target")).lower())
+        if not a or not b:
+            notes.append(f"{at}[{i}]: '{r.get('from') or r.get('source')}' or "
+                         f"'{r.get('to') or r.get('target')}' is not an entity, left out")
+            continue
+        ty = str(r.get("type") or r.get("kind") or r.get("relation") or "activates").lower().strip()
+        ty = REL_ALIASES.get(ty, ty)
+        if ty not in RELATIONS:
+            notes.append(f"{at}[{i}]: type '{ty}' drawn as 'activates'")
+            ty = "activates"
+        rel = {"id": ids.take(r.get("id") or f"rel-{a}-{b}", "rel"), "from": a, "to": b, "type": ty,
+               "label": str(r.get("label") or ""),
+               "hypothesis": bool(r.get("hypothesis") or r.get("hypothetical") or r.get("predicted")
+                                  or str(r.get("evidence", "")).lower() in
+                                  ("hypothesis", "predicted", "proposed", "conjecture"))}
+        if r.get("dashed") or str(r.get("line") or "").lower() in ("dashed", "dotted"):
+            rel["dashed"] = True                # a line style (something moving, an indirect step), not a claim
+        if r.get("color"):
+            rel["color"] = r["color"]           # a palette role or a hex: the line, its head and its label
+        rels.append(rel)
+    return rels
+
+
 def _kind_of(raw):
     k = str(raw.get("kind") or raw.get("type") or "").lower().strip()
     k = {"design": "experiment", "experimental design": "experiment", "timeline": "experiment",
@@ -767,79 +903,143 @@ class _Norm:
             cid = c.get("id") or ty
             cid = ids.take(cid, ty) if cid in seen or cid in ids.used else (ids.used.add(slug(cid)) or slug(cid))
             seen.add(cid)
-            comps.append({"id": cid, "type": ty, "label": str(c.get("label") if c.get("label") is not None
-                                                             else COMPARTMENTS[ty][2]),
-                          "color": c.get("color")})
-        ents = []
+            comp = {"id": cid, "type": ty, "label": str(c.get("label") if c.get("label") is not None
+                                                        else COMPARTMENTS[ty][2]),
+                    "color": c.get("color")}
+            env = str(c.get("envelope") or c.get("outline") or "").lower()
+            if env in ("double", "single"):
+                comp["envelope"] = env          # a closed outline: one line, or two for a bacterial envelope
+            side = _side(c.get("beside") or c.get("side"))
+            if side:
+                comp["beside"] = side           # a region set beside the cell (a neighbouring cell or tissue)
+            comps.append(comp)
         alias = {}
-        for i, e in enumerate(_list(raw.get("entities") or raw.get("nodes"))):
-            if isinstance(e, str):
-                e = {"label": e}
-            want = e.get("id") or e.get("label") or e.get("name")
-            eid = ids.take(want, f"e{i + 1}")
-            for k in (e.get("id"), e.get("label"), e.get("name")):
-                if k:
-                    alias[str(k)] = eid
-                    alias[str(k).lower()] = eid
-            gname = e.get("glyph") or e.get("shape") or e.get("type") or e.get("kind")
-            if str(gname or "").lower() in ("box", "statement", "concept", "process", "phenotype", "outcome", "node"):
-                g = "box"
-            elif str(gname or "").lower() in ("text", "label", "plain"):
-                g = "text"
-            else:
-                g = _glyph(gname, notes, f"entities[{i}]", "protein")
-            where = e.get("in") or e.get("compartment") or e.get("location")
-            if where:
-                w = str(where)
-                match = next((c["id"] for c in comps if c["id"] == w or c["type"] == COMP_ALIASES.get(w.lower(), w.lower())), None)
-                if not match:
-                    ty = COMP_ALIASES.get(w.lower(), w.lower())
-                    if ty in COMPARTMENTS:
-                        comps.append({"id": ids.take(ty, ty), "type": ty, "label": COMPARTMENTS[ty][2], "color": None})
-                        match = comps[-1]["id"]
-                        notes.append(f"entities[{i}]: compartment '{w}' added")
-                where = match
-            if not where and g in G.GLYPHS and G.GLYPHS[g].membrane:
-                where = next((c["id"] for c in comps if c["type"] == "membrane"), None)
-            state = e.get("state") or e.get("states") or e.get("modifications") or []
-            if isinstance(state, str):
-                state = [s_.strip() for s_ in re.split(r"[,+ ]+", state) if s_.strip()]
-            ents.append({"id": eid, "label": str(e.get("label") or e.get("name") or e.get("id") or ""),
-                         "glyph": g, "in": where, "color": e.get("color"),
-                         "state": [_state(s_) for s_ in state if _state(s_)],
-                         "knockout": bool(e.get("knockout") or e.get("ko")),
-                         "highlight": bool(e.get("highlight")), "hypothesis": bool(e.get("hypothesis")),
-                         "count": max(1, min(4, int(_num(e.get("count"), 1)))),
-                         "detail": str(e.get("detail") or "")})
-        rels = []
-        for i, r in enumerate(_list(raw.get("relations") or raw.get("edges") or raw.get("interactions"))):
-            if not isinstance(r, dict):
-                continue
-            a = alias.get(str(r.get("from") or r.get("source"))) or alias.get(str(r.get("from") or r.get("source")).lower())
-            b = alias.get(str(r.get("to") or r.get("target"))) or alias.get(str(r.get("to") or r.get("target")).lower())
-            if not a or not b:
-                notes.append(f"relations[{i}]: '{r.get('from') or r.get('source')}' or "
-                             f"'{r.get('to') or r.get('target')}' is not an entity, left out")
-                continue
-            ty = str(r.get("type") or r.get("kind") or r.get("relation") or "activates").lower().strip()
-            ty = REL_ALIASES.get(ty, ty)
-            if ty not in RELATIONS:
-                notes.append(f"relations[{i}]: type '{ty}' drawn as 'activates'")
-                ty = "activates"
-            rels.append({"id": ids.take(r.get("id") or f"rel-{a}-{b}", "rel"), "from": a, "to": b, "type": ty,
-                         "label": str(r.get("label") or ""),
-                         "hypothesis": bool(r.get("hypothesis") or r.get("hypothetical") or r.get("predicted")
-                                            or r.get("dashed") or str(r.get("evidence", "")).lower() in
-                                            ("hypothesis", "predicted", "proposed", "conjecture"))})
-        lay = str(raw.get("layout") or "").lower()
-        if lay not in ("cell", "flow", "cells"):
-            lay = "cell" if comps else "flow"
+        ents = [_model_entity(e, i, ids, notes, comps, alias) for i, e in
+                enumerate(_list(raw.get("entities") or raw.get("nodes")))]
+        rels = _model_relations(raw.get("relations") or raw.get("edges") or raw.get("interactions"), ids, notes,
+                                alias, "relations")
+        lay = str(raw.get("layout") or "").lower().strip()
+        lay = MODEL_LAYOUTS.get(lay, lay)
+        if lay not in ("cell", "flow", "states", "closed"):
+            lay = "states" if raw.get("states") else ("cell" if comps else "flow")
         if lay == "cell" and not comps:
             lay = "flow"
         out["routing"] = "curved" if str(raw.get("routing") or "").lower() in ("curved", "curve", "bezier", "smooth") \
             else "orthogonal"
         out.update({"layout": lay, "compartments": comps, "entities": ents, "relations": rels,
                     "direction": "down" if str(raw.get("direction", "")).lower() in ("down", "tb", "vertical") else "right"})
+        if raw.get("legend") is False or str(raw.get("legend", "")).lower() in ("false", "none", "off", "no"):
+            out["legend"] = False               # no key of the relation types under the figure
+        # entities on a ring, joined by curved arrows (a metabolic cycle, the cell cycle)
+        cycles = []
+        named = {}
+        for e, src in zip(ents, _list(raw.get("entities") or raw.get("nodes"))):
+            if isinstance(src, dict) and src.get("cycle"):
+                named.setdefault(str(src["cycle"]), []).append(e["id"])
+        raw_cycles = _list(raw.get("cycles") or raw.get("cycle") or raw.get("rings"))
+        raw_cycles += [{"label": k, "members": v} for k, v in named.items()]
+        for i, c in enumerate(raw_cycles):
+            if isinstance(c, list):
+                c = {"members": c}
+            if not isinstance(c, dict):
+                continue
+            mem = []
+            for m in _list(c.get("members") or c.get("entities") or c.get("nodes")):
+                m = alias.get(str(m)) or alias.get(str(m).lower())
+                if m and m not in mem and not any(m in c2["members"] for c2 in cycles):
+                    mem.append(m)
+            if len(mem) < 3:
+                notes.append(f"cycles[{i}]: a ring needs three or more entities, left out")
+                continue
+            lab = c.get("label") if c.get("label") is not None else (c.get("center") or c.get("centre") or "")
+            cycles.append({"id": ids.take(c.get("id") or f"cycle-{lab or i + 1}", "cycle"), "members": mem,
+                           "label": str(lab), "clockwise": c.get("clockwise") is not False})
+        if cycles:
+            out["cycles"] = cycles
+        cont = raw.get("container")
+        if cont and lay == "flow":
+            if not isinstance(cont, dict):
+                cont = {"label": "" if cont is True else str(cont)}
+            g = str(cont.get("glyph") or cont.get("type") or "cell").lower()
+            out["container"] = {"id": ids.take(cont.get("id") or "container", "container"),
+                                "label": str(cont.get("label") or ""), "color": cont.get("color"),
+                                "envelope": "double" if g in ("bacterium", "bacteria", "envelope", "double")
+                                or str(cont.get("envelope") or "").lower() == "double" else "single"}
+        if lay != "states":
+            return
+        # a state series: the scene above written once, each state listing what differs
+        scene = MODEL_LAYOUTS.get(str(raw.get("scene") or "").lower(), "")
+        has_mem = any(e["glyph"] in G.GLYPHS and G.GLYPHS[e["glyph"]].membrane for e in ents)
+        out["scene"] = scene if scene in ("cell", "flow", "closed") else ("cell" if comps or has_mem else "flow")
+        states, added = [], {}
+        for i, s_ in enumerate(_list(raw.get("states"))):
+            if isinstance(s_, str):
+                s_ = {"title": s_}
+            if not isinstance(s_, dict):
+                continue
+            sid = ids.take(s_.get("id") or f"state{i + 1}", "state")
+            changes = {}
+            ch = s_.get("changes") or s_.get("change") or {}
+            for k, v in (ch.items() if isinstance(ch, dict) else
+                         [(c.get("id"), c) for c in _list(ch) if isinstance(c, dict)]):
+                eid = alias.get(str(k)) or alias.get(str(k).lower())
+                if not eid or not isinstance(v, dict):
+                    notes.append(f"states[{i}].changes: '{k}' is not an entity, left out")
+                    continue
+                changes[eid] = _entity_change(v, notes, f"states[{i}].changes.{k}", comps)
+            add = []
+            for j, e in enumerate(_list(s_.get("add") or s_.get("adds"))):
+                if isinstance(e, str):
+                    e = {"label": e}
+                key = str(e.get("id") or e.get("label") or "")
+                if key in added:                    # the same thing added in a later state: one entity, one place
+                    ent = dict(_model_entity(dict(e, id=None), j, _Ids(), notes, comps, {}), id=added[key])
+                else:
+                    ent = _model_entity(e, len(ents) + len(added) + j, ids, notes, comps, alias)
+                    added[key] = ent["id"]
+                add.append(ent)
+            remove = []
+            for k in _list(s_.get("remove") or s_.get("hide") or s_.get("without")):
+                if isinstance(k, dict):             # a relation named by its ends: {"from": "A", "to": "B"}
+                    ends = [alias.get(str(k.get(e_))) or alias.get(str(k.get(e_)).lower()) for e_ in ("from", "to")]
+                    hit = [r["id"] for r in rels if [r["from"], r["to"]] == ends]
+                else:
+                    eid = alias.get(str(k)) or alias.get(str(k).lower())
+                    hit = [eid] if eid else [r["id"] for r in rels if r["id"] in (str(k), slug(str(k)))]
+                if hit:
+                    remove.extend(hit)
+                else:
+                    notes.append(f"states[{i}].remove: '{k}' is not an entity or a relation, left out")
+            res = s_.get("result") if s_.get("result") is not None else s_.get("outcome")
+            if isinstance(res, str):
+                res = {"text": res}
+            state = {"id": sid, "title": str(s_.get("title") or s_.get("label") or s_.get("name") or ""),
+                     "changes": changes, "add": add, "remove": remove,
+                     "relations": _model_relations(s_.get("relations") or s_.get("add_relations"), ids, notes, alias,
+                                                   f"states[{i}].relations"),
+                     "result": {"text": str(res.get("text") or res.get("label") or ""), "color": res.get("color")}
+                     if isinstance(res, dict) else None}
+            states.append(state)
+        if len(states) > 5:
+            notes.append("states: more than 5 states, the first 5 drawn")
+            states = states[:5]
+        out["states"] = states
+        tr = raw.get("transitions") if raw.get("transitions") is not None else raw.get("transition")
+        trs = []
+        for i in range(max(len(states) - 1, 0)):
+            t = tr[i] if isinstance(tr, list) and i < len(tr) else (None if isinstance(tr, list) else tr)
+            if isinstance(t, str) or t is None or t is False or t is True:
+                t = {"type": t}
+            ty = str(t.get("type") if t.get("type") not in (None, True) else "arrow").lower()
+            ty = {"equilibrium": "reversible", "reversible": "reversible", "both": "reversible", "<->": "reversible",
+                  "none": "none", "false": "none", "off": "none", "": "none"}.get(ty, "arrow")
+            trs.append({"id": ids.take(f"transition{i + 1}", "transition"), "type": ty,
+                        "label": str(t.get("label") or t.get("caption") or ""), "color": t.get("color"),
+                        "dashed": bool(t.get("dashed"))})
+        out["transitions"] = trs
+        cl = str(raw.get("compartment_labels") if raw.get("compartment_labels") is not None else "first").lower()
+        out["compartment_labels"] = {"all": "all", "true": "all", "none": "none", "false": "none",
+                                     "off": "none"}.get(cl, "first")
 
     @staticmethod
     def concept(raw, out, ids, notes):
@@ -1687,6 +1887,15 @@ def validate(spec):
         for r in spec.get("relations", []):
             if r["from"] not in ids_ or r["to"] not in ids_:
                 add(f"relations.{r['id']}", "a relation names an entity that does not exist", "fix from/to")
+        if spec.get("layout") == "states":
+            if len(spec.get("states", [])) < 2:
+                add("states", "a state series needs two or more states",
+                    'add "states": [{"title": "Resting"}, {"title": "Active", "changes": {"R": {"state": ["P"]}}}]')
+            size = spec.get("size") or {}
+            w_mm = size.get("w_mm") or (SIZES.get(size.get("preset") or "") or {}).get("w_mm") or 120
+            if w_mm / max(len(spec.get("states", [])), 1) < 28:
+                add("states", f"{len(spec['states'])} states on {w_mm:g} mm: each is too narrow to read",
+                    "use a wider size or fewer states")
     elif k == "concept":
         if not spec.get("stages"):
             add("stages", "a concept needs stages", 'add "stages": [{"title": "...", "glyph": "cell", "caption": "..."}]')
@@ -1887,13 +2096,30 @@ kind "sequence": "tracks" [...], each one of
   Top level: "same_scale": true draws all proteins (genes) to one scale, not each to full width.""")
     if "model" in kinds:
         parts.append("""
-kind "model" (a working model): "layout": "cell" (compartments as bands, top to bottom) or "flow" (a plain
-left-to-right chain); "compartments" [{type: extracellular|membrane|cytoplasm|mitochondrion|er|golgi|
-endosome|lysosome|nucleus, label?}] in order outside to inside; "entities" [{id, label, glyph, in (a
-compartment), state? ["P","Ub","Ac","Me"], knockout?, highlight?, count? 1-4}]. glyph "box" is a statement
-in a rounded box and "text" plain text: use them for concepts, phenotypes and outcomes; "relations" [{from, to, type:
-""" + "|".join(RELATIONS) + """, label?, hypothesis?}]. Membrane proteins (receptor, receptor_dimer,
-cytokine_receptor, gpcr, channel, transporter) go "in": "membrane"; a target gene is glyph "gene". Arrows run at
+kind "model" (a working model): "layout": "cell" (compartments as bands, top to bottom), "flow" (a plain
+left-to-right chain), "closed" (one cell as a closed rounded outline that fills the figure) or "states" (the
+same scene drawn once per state, side by side); "compartments" [{type: extracellular|membrane|cytoplasm|
+mitochondrion|er|golgi|endosome|lysosome|nucleus, label?}] in order outside to inside; "entities" [{id, label
+("" for none), glyph, in (a compartment), color?, label_color?, state? ["P","Ub","Ac","Me"], knockout?,
+highlight?, count? 1-4}]. glyph "box" is a statement in a rounded box and "text" a bare word with no shape (a
+metabolite, a phenotype, an outcome; its "color" colours the word); "relations" [{from, to, type:
+""" + "|".join(RELATIONS) + """, label?, hypothesis? (proposed: dashed with a "?"), dashed? (only a
+dashed line: something moving, an indirect step), color? (a role such as "ligand" or a hex: line, head and
+label)}]. Membrane proteins (receptor, receptor_dimer, cytokine_receptor, gpcr, channel, transporter) go "in":
+"membrane"; a target gene is glyph "gene". "legend": false leaves out the key of relation types.
+"cycles"? [{members: [entity ids in order], label? (the name in the middle, e.g. "Clock"), clockwise? false}]: the
+members sit on a ring joined by curved arrows; other relations reach them from outside (any layout).
+layout "closed": compartments [{type: "cell", label?, envelope? "double" (two lines, a bacterium)}, {type:
+"membrane"}, {type: "region", label, beside: "right"|"left", color?} (a neighbouring cell or tissue as a soft tint
+beside the cell)]; a membrane entity takes "side": left|right|top|bottom (the wall it sits on); entities "in" the
+region or "extracellular" lie outside the wall they face ("side" too); the rest are inside.
+layout "flow" takes "container"? {label, glyph: "cell"|"bacterium"}: the chain drawn inside one cell outline; an
+entity with "outside": true stays out of it.
+layout "states": write the scene once (compartments, entities, relations), then "states" [{title, changes?
+{entity id: {color?, label?, glyph?, in? (moved to that compartment), state?, knockout?, highlight?}}, remove?
+[entity or relation ids], add? [entities only this state has], relations? [only this state's], result? {text,
+color?} (a line under the state)}] (2-4 states) and "transitions": "arrow"|"reversible"|"none" or one per gap
+[{type, label?}]; "compartment_labels": "first" (named once, the default)|"all"|"none". Arrows run at
 right angles; "routing": "curved" for curves. 5-15 entities read best.""")
     if "concept" in kinds:
         parts.append("""
