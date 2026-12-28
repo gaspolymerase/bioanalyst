@@ -706,13 +706,21 @@ class _Norm:
             arr = "flow"
         alias = {}
         out["panels"] = []
+        # a strip: one more panel, drawn across the full width above the arrangement (the mechanism over the
+        # conditions it explains); normalised with the panels, then taken out again below
+        strip = raw.get("strip") or raw.get("mechanism") or raw.get("lead")
+        strip = dict(strip, _strip=True) if isinstance(strip, dict) and (
+            strip.get("items") or strip.get("model") or strip.get("glyph")) else None
+        if strip:
+            panels = [strip] + list(panels)
         for i, p in enumerate(panels):
             if isinstance(p, str):
                 p = {"title": p}
             if not isinstance(p, dict):
                 continue
             title = str(p.get("title") or p.get("label") or p.get("name") or "")
-            pid = ids.take(p.get("id") or title or f"panel{i + 1}", f"panel{i + 1}")
+            pid = ids.take(p.get("id") or title or ("strip" if p.get("_strip") else f"panel{i + 1}"),
+                           f"panel{i + 1}")
             for k_ in (p.get("id"), title):
                 if k_:
                     alias.setdefault(str(k_), pid)
@@ -778,8 +786,10 @@ class _Norm:
             if isinstance(p.get("model"), dict):
                 entry["model"] = p["model"]
             out["panels"].append(entry)
-        known_p = {p_["id"] for p_ in out["panels"]}
         known_i = {it["id"] for p_ in out["panels"] for it in p_["items"]}
+        if strip and out["panels"]:
+            out["strip"] = out["panels"].pop(0)
+        known_p = {p_["id"] for p_ in out["panels"]}
 
         def find(x):
             x = str(x or "")
@@ -1480,6 +1490,8 @@ no drawing); left out, it is chosen from the content.
 "compare"? [{label (the measure), values: [left, right], colors? [left, right]}]: each value up|down|x|check,
 text such as "+++", or a number (numbers are drawn as bars to one scale);
 "zoom"? {from: item id, to: panel id}; "timeline"? {start, end, label}; "legend"? true or [{glyph, label}];
+"strip"? {title, items, arrows} (one more panel across the full width above the others: the mechanism
+over the conditions it explains);
 "tracks"? [{label, color, from? (panel), to? (panel; left out: runs on, with an arrowhead), branch? (another
 track's label: it splits off that track at "from"), note? (words under the line)}] with arrangement timeline:
 long coloured arrows in lanes under the panels (lineages that diverge, treatments that start and stop);

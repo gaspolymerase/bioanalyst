@@ -106,6 +106,10 @@ class _Abstract:
         self.rects = {}               # panel id -> (x, y, w, h)
         self.bottom = H
         self.glyph_max = 60 * K.k
+        self.strip = spec.get("strip") if spec.get("strip") and not ctx.hidden(spec["strip"]["id"]) else None
+        if self.strip:
+            self.strip["_role"] = "neutral"
+            self.strip["items"] = [it for it in self.strip["items"] if not ctx.hidden(it["id"])]
 
     def need_height(self):
         """The height the content asks for, for the arrangements whose panels say how tall they want to be."""
@@ -139,6 +143,8 @@ class _Abstract:
         head = 0
         if spec.get("headline") and not self.ctx.hidden("headline"):
             head = len(_balanced(spec["headline"], w - 4 * K.pad, K.big, True)) * K.big * 1.22 + K.gap
+        if self.strip:
+            head += self._row_need(self.strip, w) + K.gap
         tail = (self._takeaway_h(w) + K.gap) if spec.get("takeaway") and not self.ctx.hidden("takeaway") else 0
         tail += (K.sub * 2.6 + K.gap) if spec.get("legend") else 0
         return 2 * K.m + head + body + tail
@@ -200,6 +206,11 @@ class _Abstract:
         y0, y1 = K.m, self.H - K.m
         if spec.get("headline") and not self.ctx.hidden("headline"):
             y0 = self._headline(x0, x1, y0) + K.gap
+        strip = self.strip
+        if strip:                         # the mechanism, across the full width above the arrangement
+            sh = self._row_need(strip, x1 - x0)
+            self._panel(strip, x0, y0, x1 - x0, sh, orient="row", header="inline")
+            y0 += sh + K.gap
         # the bottom strips, measured first, drawn last
         tail = []
         if spec.get("takeaway") and not self.ctx.hidden("takeaway"):
@@ -1513,7 +1524,7 @@ class _Abstract:
             if label and key not in seen and label not in [o[1] for o in out]:
                 seen.add(key)
                 out.append((glyph, label, color))
-        for p in self.panels:
+        for p in ([self.strip] if self.strip else []) + self.panels:
             for it in p["items"]:
                 if it.get("scene"):
                     for c in it["scene"]["contents"]:

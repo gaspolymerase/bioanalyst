@@ -111,3 +111,24 @@ def test_tracks_run_in_lanes_under_the_panels_and_may_branch():
         heads = len(re.findall(r'class="sc-el sc-track"[^>]*>.*?</g>', r["svg"], re.S))
         assert heads == 3
     assert "tracks" in P.guide()
+
+
+def test_a_strip_sits_above_the_arrangement_and_is_not_one_of_its_panels():
+    spec = {"kind": "abstract", "arrangement": "grid", "rows": ["Early", "Late"],
+            "strip": {"title": "Mechanism", "items": [{"glyph": "rnap", "label": "Polymerase"},
+                                                      {"glyph": "proteasome", "label": "Proteasome"}]},
+            "columns": [{"title": "Wild type", "items": [{"text": "+"}, {"text": "+++"}]},
+                        {"title": "Mutant", "items": [{"text": "+"}, {"mark": "x"}]}]}
+    s, _ = P.normalize(spec)
+    assert s["strip"]["id"] == "mechanism" and [p["title"] for p in s["panels"]] == ["Wild type", "Mutant"]
+    assert s["arrangement"] == "grid"
+    s2, _ = P.normalize(s)
+    assert s2["strip"] == s["strip"] and s2["panels"] == s["panels"]
+    for style in ("cell", "science"):
+        r = render(spec, style)
+        assert not r["problems"]
+        top = float(re.search(r'<g id="mechanism"[^>]*>\s*<rect x="[\d.]+" y="([\d.]+)"', r["svg"]).group(1)) \
+            if style == "cell" else 0
+        col = float(re.search(r'<g id="wild-type"[^>]*>\s*<rect x="[\d.]+" y="([\d.]+)"', r["svg"]).group(1))
+        assert col > top + 20 and ">Polymerase<" in r["svg"]
+    assert "strip" in P.guide()
