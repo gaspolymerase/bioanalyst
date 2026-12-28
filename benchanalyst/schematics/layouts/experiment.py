@@ -722,6 +722,31 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
             else:
                 pad1 = max(pad1, min(hw - (box_hi - x1) + 1, span * .14))
     sc, _mode, breaks = _scale(ts, x0, x1, pad0, pad1)
+    if lead and len(ts) > 2:
+        # only the times at which a group has something drawn must clear the words at the start of the lanes:
+        # earlier times (an infection, a start of treatment for all) spread over those words
+        tg = min([e["t"] for e in events if e.get("groups")] + [ts[-1]])
+        j = ts.index(tg) if tg in ts else 0
+        sc0, mode0, breaks0 = _scale(ts, x0, x1, pad0 - lead, pad1)
+        if j and mode0 == "ordinal" and sc0(tg) < x0 + lead:
+            a_pre, a_post = x0 + pad0 - lead, x0 + lead + 5 * k
+            post = ts[j:]
+            step = (x1 - pad1 - a_post) / max(1, len(post) - 1)
+            xs_ = {t: a_pre + (x0 + lead - 6 * k - a_pre) * i / j for i, t in enumerate(ts[:j])}
+            xs_.update({t: a_post + step * i for i, t in enumerate(post)})
+
+            def sc(t, xs_=xs_):
+                if t in xs_:
+                    return xs_[t]
+                for a, b in zip(ts, ts[1:]):
+                    if a <= t <= b:
+                        return xs_[a] + (xs_[b] - xs_[a]) * (t - a) / (b - a)
+                return x0 if t < ts[0] else x1
+            gaps = [b - a for a, b in zip(ts, ts[1:])]
+            med = sorted(gaps)[len(gaps) // 2]
+            breaks = [(sc(a) + sc(b)) / 2 for a, b in zip(ts, ts[1:]) if b - a > 2.5 * med]
+        elif sc0(tg) >= x0 + lead:
+            sc, breaks = sc0, breaks0
     marks = tl.get("breaks")
     if marks is False:
         breaks = []
@@ -834,16 +859,24 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
         merged.setdefault(e["t"], []).append(e)
     spots = sorted(merged.items())
     xs = [sc(t) for t, _ in spots]
-    labs = []
-    for i, (t, es) in enumerate(spots):
-        room = min([abs(xs[i] - xs[j]) for j in (i - 1, i + 1) if 0 <= j < len(xs)] + [140 * k]) - 6
-        room = max(44 * k, min(118 * k, room))
-        lines = []
-        for e in es:
-            lines += wrap(ctx.label(e["id"], e["label"]), room, fs)
-        w = max([measure(l, fs) for l in lines] + [0])
-        lx = min(max(xs[i], page0 + w / 2), page1 - w / 2)      # a label over the last tick stays on the page
-        labs.append({"x": xs[i], "lx": lx, "lines": lines, "w": w, "es": es, "t": t})
+
+    def labels_at(whole):
+        res = []
+        for i, (t, es) in enumerate(spots):
+            room = min([abs(xs[i] - xs[j]) for j in (i - 1, i + 1) if 0 <= j < len(xs)] + [140 * k]) - 6
+            room = 1e6 if whole else max(44 * k, min(118 * k, room))
+            lines = []
+            for e in es:
+                lines += wrap(ctx.label(e["id"], e["label"]), room, fs)
+            w = max([measure(l, fs) for l in lines] + [0])
+            lx = min(max(xs[i], page0 + w / 2), page1 - w / 2)  # a label over the last tick stays on the page
+            res.append({"x": xs[i], "lx": lx, "lines": lines, "w": w, "es": es, "t": t})
+        return res
+    # every label on one line when they then stand clear of each other in one row; else wrapped to their ticks
+    labs = labels_at(True)
+    if any(abs(p["lx"] - q["lx"]) < (p["w"] + q["w"]) / 2 + 5 for p, q in zip(labs, labs[1:])) \
+            or any(abs(L["lx"] - L["x"]) > L["w"] * .35 for L in labs):
+        labs = labels_at(False)
     placed = []
     for L in labs:                                # greedy levels: level 0 sits on the icons
         lv = 0
