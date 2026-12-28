@@ -1362,7 +1362,30 @@ class _Abstract:
         arrows = []
         for n_, ln in enumerate(links):
             # an arrow between two kinds inside: the nearest pair, a gentle curve, its label beside the middle
-            if ln.get("touching"):
+            if ln.get("touching"):       # no arrow; its label (a step number) beside the point of contact
+                lab = self.ctx.label(f"{it['id']}-link{n_ + 1}", ln["label"])
+                pr = [m_ for e_ in ln.get("_pair") or () for m_ in mem if m_["eid"] == e_]
+                if lab and len(pr) == 2:
+                    a_, b_ = pr
+                    dist = math.hypot(a_["x"] - b_["x"], a_["y"] - b_["y"]) or 1
+                    ux, uy = (b_["x"] - a_["x"]) / dist, (b_["y"] - a_["y"]) / dist
+                    qx, qy = (a_["x"] + b_["x"]) / 2, (a_["y"] + b_["y"]) / 2
+                    tw = measure(lab, K.sub)
+                    off = min(a_["r"], b_["r"]) * .8 + abs(uy) * tw / 2 + abs(ux) * K.sub * .6 + K.sub * .3
+                    tried = []
+                    for s_ in (-1, 1, -1.5, 1.5):
+                        lx, ly = qx - uy * off * s_, qy + ux * off * s_
+                        bx = (lx - tw / 2, ly - K.sub * .6, lx + tw / 2, ly + K.sub * .6)
+                        tried.append((lx, ly, bx))
+                        if clear(bx, pad=K.k * .3):
+                            break
+                    else:
+                        tried = [min(tried, key=lambda q: cost(q[2]))]
+                    lx, ly, bx = tried[-1]
+                    taken.append(bx)
+                    lid = f"{it['id']}-link{n_ + 1}"
+                    out.append(f'<g id="{esc(lid)}" class="sc-el sc-relation" data-kind="link">'
+                               + doc.text(lx, ly, lab, size=K.sub, color=st.ink, eid=f"lbl-{lid}") + '</g>')
                 continue
             pairs = [(math.hypot(a_[0] - b_[0], a_[1] - b_[1]), a_, b_) for a_ in places.get(ln["a"], [])
                      for b_ in places.get(ln["b"], []) if a_ is not b_]
@@ -1499,7 +1522,7 @@ class _Abstract:
         g = G.find(it["glyph"]) or G.GLYPHS["protein"]
         col = self.ctx.color(it["id"], it.get("color"), g.role)
         cx, cy = self.ctx.at(it["id"], cx, cy)
-        body = G.draw(doc, g.name, cx, cy, gw, gh, color=col, cls="sc-glyph")
+        body = G.draw(doc, g.name, cx, cy, gw, gh, color=col, cls="sc-glyph", params=it.get("pose"))
         if it.get("mark"):
             body += self._mark(it["mark"], cx + gw / 2 + 1 * K.k, cy - gh / 2, min(14 * K.k, max(9 * K.k, gh * .4)),
                                it.get("mark_color"))

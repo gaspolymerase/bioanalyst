@@ -387,7 +387,8 @@ def _card(ctx, s, p, rank, head_h, ib, pad):
         gx = x + w / 2 - tot / 2
         for g, (gw, gh) in zip(s["glyphs"], sizes):
             gc = ctx.color(f"{s['id']}-{g}", None, (G.find(g) or G.GLYPHS["protein"]).role)
-            out.append(G.draw(doc, g, gx + gw / 2, cy + ib / 2, gw, gh, color=gc, cls="sc-glyph", proposed=hyp))
+            out.append(G.draw(doc, g, gx + gw / 2, cy + ib / 2, gw, gh, color=gc, cls="sc-glyph", proposed=hyp,
+                              params=s.get("pose")))
             gx += gw + 6
         cy += ib + 4
     if s.get("pictogram"):
@@ -612,7 +613,7 @@ def _cycle(ctx, spec, W, k):
         for g, (gw, gh) in zip(s["glyphs"], b["sizes"]):
             gc = ctx.color(f"{s['id']}-{g}", s.get("color"), (G.find(g) or G.GLYPHS["protein"]).role)
             parts.append(G.draw(doc, g, gx + gw / 2, y + b["gh"] / 2, gw, gh, color=gc, cls="sc-glyph",
-                                proposed=bool(s.get("hypothesis"))))
+                                proposed=bool(s.get("hypothesis")), params=s.get("pose")))
             gx += gw + 5
         y += b["gh"] + (3 if b["gh"] and (b["tl"] or b["cl"]) else 0)
         if b["tl"]:

@@ -377,3 +377,30 @@ def test_scene_members_can_be_placed_and_labels_fall_back_to_the_least_covered_s
     assert svg.count('id="gc-3-') == 4        # one placed, three scattered
     # a lone scene with placed members is the figure: the frame takes most of the column
     assert b["w"] > out["w_pt"] * .55
+
+
+def test_poses_reach_abstract_items_and_concept_stages_and_a_contact_carries_its_label():
+    from benchanalyst.schematics.render import render
+    ab = render({"kind": "abstract", "style": "nature", "arrangement": "flow", "legend": False,
+                 "panels": [{"title": "", "items": [
+                     {"id": "m", "glyph": "morula", "label": "B1", "pose": {"inner": "#F58220"}},
+                     {"id": "b", "glyph": "late_blastocyst", "label": "B6",
+                      "pose": {"epi": "#FFD400", "pre": "#EC008C"}},
+                     {"id": "s", "scene": "circle", "contents": [
+                         {"glyph": "disc", "label": "B cell", "at": [.4, .5]},
+                         {"glyph": "disc", "label": "T cell", "at": [.6, .5], "color": "green"}],
+                      "links": [{"from": "B cell", "to": "T cell", "touching": True, "label": "(2)"}]}]}]})
+    assert not ab["problems"], ab["problems"]
+    for hexc in ("#F58220", "#FFD400", "#EC008C"):
+        assert hexc in ab["svg"] or hexc.lower() in ab["svg"]
+    assert ">(2)<" in ab["svg"]
+    cy = render({"kind": "concept", "arrangement": "cycle", "style": "nature", "stages": [
+        {"id": "a", "title": "In the duplex", "glyph": "te_duplex", "pose": {"site": "TTGAT"}},
+        {"id": "b", "title": "At the fork", "glyph": "te_fork", "pose": {"lower_copy": True, "cuts": True}},
+        {"id": "c", "title": "Cut out", "glyph": "te_excised"}]})
+    assert not cy["problems"] and ">TTGAT<" in cy["svg"]
+    plain = render({"kind": "concept", "arrangement": "cycle", "style": "nature", "stages": [
+        {"id": "a", "title": "In the duplex", "glyph": "te_duplex"},
+        {"id": "b", "title": "At the fork", "glyph": "te_fork"},
+        {"id": "c", "title": "Cut out", "glyph": "te_excised"}]})
+    assert len(cy["svg"]) > len(plain["svg"]) and ">TTGAT<" not in plain["svg"]

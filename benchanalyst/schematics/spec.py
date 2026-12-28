@@ -1445,6 +1445,8 @@ class _Norm:
                 "items": [str(x) for x in items[:6]], "color": st_.get("color"),
                 "hypothesis": bool(st_.get("hypothesis") or st_.get("proposed")),
                 "pictogram": pic, "stat": stat if stat and stat.get("value") else None})
+            if _pose(st_):
+                out["stages"][-1]["pose"] = _pose(st_)
         known = {s_["id"] for s_ in out["stages"]}
 
         def find(x):
@@ -1571,6 +1573,8 @@ class _Norm:
                     "highlight_style": it.get("highlight_style"), "highlight_color": it.get("highlight_color"),
                     "mark": mark, "mark_color": it.get("mark_color"), "step": it.get("step"),
                     "color": it.get("color"), "bold": bool(it.get("bold")), "legend": it.get("legend")})
+                if _pose(it):
+                    items[-1]["pose"] = _pose(it)
                 asm = it.get("assembly") or it.get("subunits") or (it.get("parts") if isinstance(
                     it.get("parts"), list) and all(isinstance(q, str) for q in it["parts"]) else None)
                 if isinstance(asm, list) and len(asm) >= 2:
@@ -2518,7 +2522,10 @@ by data as "hypothesis": true (drawn dashed with a question mark).
 
 Common fields: "kind", "title", "style" (one of: """ + ", ".join(S.STYLES) + """), "size": {"preset": one of """
                  + ", ".join(SIZES) + """, "scale"? 1.2-1.6 (type and elements that much larger on the same page: for a
-figure with few elements, which the journals draw large)}; "letter"? "a" (the panel letter, bold at the top left)."""]
+figure with few elements, which the journals draw large)}; "letter"? "a" (the panel letter, bold at the top left).
+An element (a model entity, an abstract item, a concept stage) takes "pose"? {...}: how it is drawn this time.
+morula, early_blastocyst: {"inner": colour}; late_blastocyst: {"epi": colour, "pre": colour}; te_duplex: {"site":
+"TTGAT"}; te_fork: {"lower_copy": true, "cuts": true, "site"}; te_excised: {"lower_copy": true}; gpcr: see model."""]
     if "experiment" in kinds:
         parts.append("""
 kind "experiment": "subjects" {glyph, label, n}; "groups" [{id, label, detail?}]; either "timeline"

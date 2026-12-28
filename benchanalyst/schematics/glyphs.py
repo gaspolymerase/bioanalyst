@@ -806,6 +806,22 @@ def _fork(p):
 
 
 
+def _pc(p, key, role):
+    """A part's colour when the element's pose names one ("inner": "#F5A623"), else that role's colour."""
+    v = p.p.get(key)
+    return S.resolve_color(v, p.st, role) if isinstance(v, str) and v else _c(p, role)
+
+
+def _te_site(p, x, y, w, ink):
+    """pose "site": the target site's sequence over a small bracket above it; "cuts": a filled triangle at each
+    end of the element."""
+    if p.p.get("site"):
+        sz = max(3.6, min(p.w * .11, p.st.small_size * .9))
+        p.stroke(f"M{x - 6},{y - 3} L{x - 6},{y - 7} L{x + 14},{y - 7} L{x + 14},{y - 3}", ink, w=w * .7)
+        p.out.append(f'<text x="{f(p.X(x + 4))}" y="{f(p.Y(y - 9))}" font-family="{esc(p.st.font)}" '
+                     f'font-size="{f(sz)}" text-anchor="middle" fill="{ink}">{esc(str(p.p["site"])[:12])}</text>')
+
+
 # ---- a mobile element through its cycle: in the duplex, folded at a replication fork, cut out as a loop
 def _te_hairpins(p, x, y, red, blue, w):
     """The element's two ends folded on one strand: a double hairpin and a single one, standing on the line."""
@@ -838,6 +854,7 @@ def _te_duplex(p):
         p.out.append(f'<rect x="{f(p.X(x0))}" y="{f(p.Y(16))}" width="{f(p.sx(x1 - x0))}" height="{f(p.sy(16))}" '
                      f'fill="{col if p.st.fill != "none" or col == ink else p.st.bg}" '
                      f'{flat if p.st.fill != "none" else p.doc.line_paint(ink, w * .6)}/>')
+    _te_site(p, 51, 16, w, ink)
 
 
 @glyph("te_fork", "nucleic", "Element folded at a replication fork", 50, 20, "dna",
@@ -853,6 +870,14 @@ def _te_fork_g(p):
     _te_hairpins(p, 58, 30, red, blue, w * 1.2)
     p.stroke("M56,35 L56,39 L112,39 L112,35", "#9A9A9A" if p.st.fill != "none" else ink, w=w * .8)
     p.rect(44, 27, 9, 6, r=0, paint=f'fill="{ink}"')
+    if p.p.get("lower_copy"):            # the element still whole on the lower strand: red end, grey body, blue end
+        p.rect(44, 59, 9, 6, r=0, paint=f'fill="{ink}"')
+        for x0, x1, col in ((53, 68, red), (68, 100, "#B4B4B4"), (100, 115, blue)):
+            p.stroke(f"M{x0},62 L{x1},62", col if p.st.fill != "none" else ink, w=w * 2.6)
+    if p.p.get("cuts"):                  # where the strand is cut: a triangle at each end of the element
+        for x0 in (56, 112):
+            p.path(f"M{x0 - 4},14 L{x0 + 4},14 L{x0},22 Z", f'fill="{red}"')
+    _te_site(p, 44, 27, w, ink)
 
 
 @glyph("te_excised", "nucleic", "Element cut out as a loop", 50, 24, "dna",
@@ -868,6 +893,10 @@ def _te_excised(p):
     p.out.append(f'<g transform="translate(0 {f(p.sy(16))})">')
     _te_fork(p, ink, w)
     p.rect(60, 27, 9, 6, r=0, paint=f'fill="{ink}"')
+    if p.p.get("lower_copy"):
+        p.rect(44, 59, 9, 6, r=0, paint=f'fill="{ink}"')
+        for x0, x1, col in ((53, 68, red), (68, 100, "#B4B4B4"), (100, 115, blue)):
+            p.stroke(f"M{x0},62 L{x1},62", col if p.st.fill != "none" else ink, w=w * 2.6)
     p.out.append("</g>")
     grey = "#9A9A9A" if p.st.fill != "none" else ink
     p.stroke("M70,4 L132,4 C146,4 146,34 132,34 L70,34 C56,34 56,4 70,4 Z", grey, w=w)
@@ -1259,7 +1288,7 @@ def _morula(p):
     for i in range(10):
         a = i / 10 * 2 * math.pi + .2
         p.circ(60 + 33 * math.cos(a), 60 + 33 * math.sin(a), 12.5, p.solid(S.lighter(p.color, .25)))
-    _blastomeres(p, ((48, 50), (72, 52), (58, 72), (62, 40)), 12.5, _c(p, "cell_2"), nuclei=False)
+    _blastomeres(p, ((48, 50), (72, 52), (58, 72), (62, 40)), 12.5, _pc(p, "inner", "cell_2"), nuclei=False)
 
 
 def _trophectoderm(p, n, r, rx, ry):
@@ -1278,8 +1307,8 @@ def _early_blastocyst(p):
     _zona(p)
     p.circ(60, 60, 49, p.solid(p.st.bg if p.st.fill == "none" else S.lighter(p.color, .82)))
     _trophectoderm(p, 12, 40, 12, 8.5)
-    _blastomeres(p, ((44, 44), (62, 40), (40, 62), (58, 58), (48, 78), (66, 72), (76, 54)), 10.5, _c(p, "cell_2"),
-                 nuclei=False)
+    _blastomeres(p, ((44, 44), (62, 40), (40, 62), (58, 58), (48, 78), (66, 72), (76, 54)), 10.5,
+                 _pc(p, "inner", "cell_2"), nuclei=False)
 
 
 @glyph("late_blastocyst", "cells", "Late blastocyst", 32, 32, "cell_3",
@@ -1290,8 +1319,9 @@ def _late_blastocyst(p):
     p.space(120, 120)
     p.circ(60, 60, 58, p.solid(p.st.bg if p.st.fill == "none" else S.lighter(p.color, .86)))
     _trophectoderm(p, 18, 53, 9.5, 4.6)
-    _blastomeres(p, ((44, 96), (58, 100), (72, 97), (50, 106), (66, 106)), 8.5, _c(p, "cell_2"), nuclei=False)
-    _blastomeres(p, ((36, 86), (48, 84), (60, 86), (72, 85), (83, 88)), 6.8, _c(p, "accent_2"), nuclei=False)
+    _blastomeres(p, ((44, 96), (58, 100), (72, 97), (50, 106), (66, 106)), 8.5,
+                 _pc(p, "epi", "cell_2") if p.p.get("epi") else _pc(p, "inner", "cell_2"), nuclei=False)
+    _blastomeres(p, ((36, 86), (48, 84), (60, 86), (72, 85), (83, 88)), 6.8, _pc(p, "pre", "accent_2"), nuclei=False)
 
 
 
