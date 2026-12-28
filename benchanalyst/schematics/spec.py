@@ -2044,11 +2044,16 @@ def _scene(it, notes, where):
             q = {"label": q} if isinstance(q, str) else q if isinstance(q, dict) else {}
             if q.get("label"):
                 calls.append({"label": str(q["label"]), "side": str(q.get("side") or "").lower()})
+        at = c.get("at") or c.get("position") or c.get("positions") or []
+        if isinstance(at, (list, tuple)) and len(at) == 2 and all(isinstance(v, (int, float)) for v in at):
+            at = [at]                    # where a member sits in the frame: [x, y] from 0 to 1, or one pair each
+        at = [[max(0.0, min(1.0, float(q[0]))), max(0.0, min(1.0, float(q[1])))] for q in _list(at)
+              if isinstance(q, (list, tuple)) and len(q) == 2 and all(isinstance(v, (int, float)) for v in q)][:40]
         contents.append({"glyph": _glyph(g_raw, notes, where, "round_cell") if g_raw else "round_cell",
                          "count": max(1, min(40, int(_num(c.get("count") or c.get("n"),
-                                                          len(names) or len(cols) or 1) or 1))),
+                                                          len(names) or len(cols) or len(at) or 1) or 1))),
                          "names": names, "named": mode if mode in ("once", "each", "none") else None,
-                         "colors": cols, "callouts": calls,
+                         "colors": cols, "callouts": calls, "at": at,
                          "color": c.get("color"), "label": lbl,
                          "size": max(.4, min(2.5, _num(c.get("size"), 1) or 1)),
                          "zone": znames.get(zk, _ZONE.get(zk, 0)) if len(zones) == 2 else 0})
@@ -2659,7 +2664,9 @@ an item may instead be a small scene: {"scene": vessel|tissue|dish|circle|cell|r
 (default round_cell; "disc" is a flat cell with no nucleus), count, color, label (for the legend; without a
 legend each kind is named once in place; "named": each|once|none says otherwise), colors? [one per member: a
 ramp of shades], callouts? ["BCR"] (a part of one member named on a short leader), names? ["A", "B"] (a letter
-beside each one: people in a room)}] (scattered inside), "icon"? (scene "room": a place's sign on its top edge,
+beside each one: people in a room), at? [[x, y], ...] (where each member sits in the frame, 0 to 1 from its top
+left: use it when the composition matters; the rest are scattered)}] (scattered inside), "icon"? (scene
+"room": a place's sign on its top edge,
 house|train|building|hospital), "links"? [{from, to (labels of contents), label? "(1)", dashed?, type?
 "inhibits", touching? true (the two drawn in contact, no arrow)}] (arrows between the kinds inside; linked
 kinds are placed near each other), "lining"? {glyph, count, color}

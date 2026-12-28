@@ -88,7 +88,8 @@ def layout(doc, spec, W):
     if st.card != "tint" and not size.get("h_mm") and size.get("preset") != "abstract":
         need = A.need_height()         # a panel in a paper's figure is as tall as its content, not a square
         if need:
-            A.H = H = min(W * 1.1, max(need, W * .22))
+            # (bands stacked in one column may run taller than wide: a round scene over a strip)
+            A.H = H = min(W * (1.5 if spec.get("arrangement") == "bands" else 1.1), max(need, W * .22))
     A.draw()
     doc.h = max(H, A.bottom + K.m)
     ground = spec.get("ground") if spec.get("ground") is not None else st.ground
@@ -646,7 +647,9 @@ class _Abstract:
         if any(it.get("callouts") for it in p["items"]):      # an element with its parts named is the panel's subject
             gl = max(gl, min(slot * .5, 110 * K.k))
         if any(it.get("scene") for it in p["items"]):
-            gl = max(gl, max(min(slot * .86, (300 if it["scene"].get("links") else 220) * K.k)
+            # (a scene that is the panel's only drawing, with steps or placed members inside, is the figure)
+            gl = max(gl, max(min(slot * .86, (1e4 if n == 1 and (it["scene"].get("links") or any(
+                c.get("at") for c in it["scene"]["contents"])) else 300 if it["scene"].get("links") else 220) * K.k)
                              * _SCENE_RATIO[it["scene"]["frame"]] for it in p["items"] if it.get("scene")))
         return h + gl + labs * K.lab * 1.2 + subs * K.sub * 1.2 + 2 * K.pad + (K.sub * 2.4 if p.get("note") else 0)
 
@@ -1169,13 +1172,29 @@ class _Abstract:
             my = cy + (j - (len(mids) - 1) / 2) * s_ * 1.3
             drawn.append((my, cx, ci, s_))
             holes.append((cx - gg.w * u / 2, my - gg.h * u / 2, cx + gg.w * u / 2, my + gg.h * u / 2))
+        fixed = []                           # members given a place: [x, y] in the frame, 0 to 1
         for k_, (x_, y_, w_, h_) in enumerate(rooms):
             kinds = [c for c in sc["contents"] if c["zone"] == k_]
-            n = sum(c["count"] for c in kinds)
-            if not n:
+            n_all = sum(c["count"] for c in kinds)
+            n = sum(max(0, c["count"] - len(c.get("at") or [])) for c in kinds)
+            if not n_all:
                 continue
             area = w_ * h_ * (.72 if ell else 1)
-            which = [ci for ci, c in enumerate(sc["contents"]) if c["zone"] == k_ for _ in range(c["count"])]
+            airy = bool(sc.get("links")) or (not self.spec.get("legend") and any(c["label"] for c in kinds))
+            s_fix = min(math.sqrt(area * (.2 if airy else .34) / n_all), h_ * (.4 if airy else .55), w_ * .3,
+                        32 * K.k) * self.ctx.scale(it["id"])
+            for ci, c in enumerate(sc["contents"]):
+                if c["zone"] != k_:
+                    continue
+                for j, (ax_, ay_) in enumerate((c.get("at") or [])[:c["count"]]):
+                    px, py = x0 + ax_ * w, y0 + ay_ * h
+                    fixed.append((px, py, ci, s_fix, j + 1))
+                    r_ = s_fix * c["size"] * .6
+                    holes.append((px - r_, py - r_, px + r_, py + r_))
+            if not n:
+                continue
+            which = [ci for ci, c in enumerate(sc["contents"]) if c["zone"] == k_
+                     for _ in range(max(0, c["count"] - len(c.get("at") or [])))]
             if any(c.get("names") for c in kinds):
                 # individuals with a letter each (people in a room): an even grid read row by row, kind after kind
                 g0 = G.find(kinds[0]["glyph"]) or G.GLYPHS["round_cell"]
@@ -1200,11 +1219,8 @@ class _Abstract:
                     py = y_ + h_ / 2 + (r_ - (rows_ - 1) / 2) * ch_g
                     drawn.append((r_ * 1e6 + px, px, ci, s, py))
                 continue
-            area = w_ * h_ * (.72 if ell else 1)
             # arrows between the kinds, or names under them, need air: smaller cells, set well apart
-            airy = bool(sc.get("links")) or (not self.spec.get("legend") and any(c["label"] for c in kinds))
-            s = min(math.sqrt(area * (.2 if airy else .34) / n), h_ * (.4 if airy else .55), w_ * .3,
-                    32 * K.k) * self.ctx.scale(it["id"])
+            s = s_fix
             pts = []
             for _ in range(14):
                 d = s * (1.45 if airy else 1.2)
@@ -1262,8 +1278,10 @@ class _Abstract:
                 drawn.append((py, px, ci, s))
         # every member: where it is, how big, which kind
         mem, seen, places = [], {}, {}
-        for py, px, ci, s, *at in sorted(drawn):
-            py = at[0] if at else py     # (a named one sorts by its place in the reading order, not by its y)
+        placed = [(py, px, ci, s, None, True) for px, py, ci, s, _j in sorted(fixed, key=lambda q: (q[2], q[4]))]
+        for py, px, ci, s, *at in placed + sorted(drawn):
+            pinned = len(at) == 2
+            py = at[0] if at and not pinned else py     # (a named one sorts by its place in the reading order)
             c = sc["contents"][ci]
             gg = G.find(c["glyph"]) or G.GLYPHS["round_cell"]
             u = s * c["size"] / math.sqrt(gg.w * gg.h)
@@ -1271,12 +1289,13 @@ class _Abstract:
             eid = f"{it['id']}-{ci + 1}-{seen[ci]}"
             px, py = self.ctx.at(eid, px, py)
             r_m = max(gg.w, gg.h) * u / 2
-            if ell and c["size"] > 1.1 and "dx" not in self.ctx.o(eid):
+            if ell and (c["size"] > 1.1 or pinned) and "dx" not in self.ctx.o(eid):
                 for _ in range(14):      # a large one near the rim of a round frame: back inside
                     if ((px - cx) / max(1e-6, rx_ - r_m * .9)) ** 2 + ((py - cy) / max(1e-6, ry_ - r_m * .9)) ** 2 <= 1:
                         break
                     px, py = px + (cx - px) * .07, py + (cy - py) * .07
-            mem.append({"x": px, "y": py, "ci": ci, "k": seen[ci], "gg": gg, "u": u, "eid": eid, "r": r_m})
+            mem.append({"x": px, "y": py, "ci": ci, "k": seen[ci], "gg": gg, "u": u, "eid": eid, "r": r_m,
+                        "pinned": pinned})
         links = sc.get("links") or []
         for ln in links:                 # in contact: the nearer of the pair is drawn against the other
             if not ln.get("touching"):
@@ -1290,8 +1309,10 @@ class _Abstract:
             want = (min(a_["gg"].w, a_["gg"].h) * a_["u"] + min(b_["gg"].w, b_["gg"].h) * b_["u"]) / 2 * .96
             if dist > want and dist > 1e-6:
                 ux, uy = (a_["x"] - b_["x"]) / dist, (a_["y"] - b_["y"]) / dist
-                if "dx" not in self.ctx.o(b_["eid"]):
+                if "dx" not in self.ctx.o(b_["eid"]) and not b_.get("pinned"):
                     b_["x"], b_["y"] = b_["x"] + ux * (dist - want), b_["y"] + uy * (dist - want)
+                elif not a_.get("pinned"):
+                    a_["x"], a_["y"] = a_["x"] - ux * (dist - want), a_["y"] - uy * (dist - want)
             ln["_pair"] = (a_["eid"], b_["eid"])
         for m in mem:
             c, gg, u = sc["contents"][m["ci"]], m["gg"], m["u"]
@@ -1325,6 +1346,19 @@ class _Abstract:
             if any(x_a - 1 < qx < x_b + 1 and y_a - 1 < qy < y_b + 1 for o_, qx, qy in trail if o_ != own):
                 return False
             return not any(x_a < t_[2] and t_[0] < x_b and y_a < t_[3] and t_[1] < y_b for t_ in taken)
+
+        def cost(bx, skip=None):
+            """How badly a label would sit here: what it covers of other labels, members and arrows, and far
+            more when it leaves the frame. Used only when no place is clear."""
+            x_a, y_a, x_b, y_b = bx
+            c_ = 0.0 if framed(bx) else 1e4
+            for t_ in taken:
+                c_ += 3 * max(0.0, min(x_b, t_[2]) - max(x_a, t_[0])) * max(0.0, min(y_b, t_[3]) - max(y_a, t_[1]))
+            for m_ in mem:
+                if m_ is not skip:
+                    nx_, ny_ = max(x_a, min(m_["x"], x_b)), max(y_a, min(m_["y"], y_b))
+                    c_ += max(0.0, m_["r"] * .82 - math.hypot(nx_ - m_["x"], ny_ - m_["y"])) * (y_b - y_a)
+            return c_ + sum(K.sub for _o, qx, qy in trail if x_a < qx < x_b and y_a < qy < y_b)
         arrows = []
         for n_, ln in enumerate(links):
             # an arrow between two kinds inside: the nearest pair, a gentle curve, its label beside the middle
@@ -1360,8 +1394,8 @@ class _Abstract:
                 tw = measure(lab, K.sub)
                 off = abs(nx_) * tw / 2 + abs(ny_) * K.sub * .6 + K.sub * .45
                 sgn = math.copysign(1, bend)
-                spot = None
-                for t_ in (.5, .38, .62, .28, .72):
+                spot, tried = None, []
+                for t_ in (.5, .38, .62, .28, .72, .2, .8):
                     for s_ in (sgn, -sgn):
                         qx, qy = on(t_)
                         lx, ly = qx + nx_ * off * s_, qy + ny_ * off * s_
@@ -1369,12 +1403,11 @@ class _Abstract:
                         if clear(bx, pad=K.k, own=lid):
                             spot = (lx, ly, bx)
                             break
+                        tried.append((lx, ly, bx))
                     if spot:
                         break
-                if not spot:
-                    qx, qy = on(.5)
-                    lx, ly = qx + nx_ * off * sgn, qy + ny_ * off * sgn
-                    spot = (lx, ly, (lx - tw / 2, ly - K.sub * .6, lx + tw / 2, ly + K.sub * .6))
+                if not spot:             # nowhere clear: where it covers least
+                    spot = min(tried, key=lambda q: cost(q[2]))
                 taken.append(spot[2])
                 body += doc.text(spot[0], spot[1], lab, size=K.sub, color=st.ink,
                                  halo=st.bg if not line else None, eid=f"lbl-{lid}")
@@ -1399,15 +1432,21 @@ class _Abstract:
             tw = measure(lab, K.sub)
             hw, hh = gg.w * u / 2, gg.h * u / 2
             spots = [(m["x"], m["y"] + hh + K.sub * .75, "middle"), (m["x"], m["y"] - hh - K.sub * .7, "middle"),
-                     (m["x"] + hw + 1.2 * K.k, m["y"], "start"), (m["x"] - hw - 1.2 * K.k, m["y"], "end")]
-            pick = None
+                     (m["x"] + hw + 1.2 * K.k, m["y"], "start"), (m["x"] - hw - 1.2 * K.k, m["y"], "end"),
+                     (m["x"] + hw * .8, m["y"] + hh + K.sub * .3, "start"),
+                     (m["x"] - hw * .8, m["y"] + hh + K.sub * .3, "end"),
+                     (m["x"] + hw * .8, m["y"] - hh - K.sub * .3, "start"),
+                     (m["x"] - hw * .8, m["y"] - hh - K.sub * .3, "end")]
+            pick, tried = None, []
             for tx, ty, anc in spots:
                 x_a = tx - tw / 2 if anc == "middle" else tx - tw if anc == "end" else tx
                 bx = (x_a, ty - K.sub * .6, x_a + tw, ty + K.sub * .6)
                 if clear(bx, skip=m):
                     pick = (tx, ty, anc, bx)
                     break
-                pick = (tx, ty, anc, bx) if (pick is None or (framed(bx) and not framed(pick[3]))) else pick
+                tried.append((tx, ty, anc, bx))
+            if not pick:
+                pick = min(tried, key=lambda q: cost(q[3], m))
             taken.append(pick[3])
             out.append(doc.text(pick[0], pick[1], lab, size=K.sub, color=st.ink, anchor=pick[2],
                                 eid=f"lbl-{m['eid']}"))
@@ -1421,7 +1460,7 @@ class _Abstract:
                 tw = measure(q["label"], K.sub)
                 pref = {"left": (180, 150, 210), "right": (0, -30, 30), "top": (-90, -60, -120),
                         "above": (-90, -60, -120), "bottom": (90, 60, 120), "below": (90, 60, 120)}.get(q["side"], ())
-                best_ = None
+                best_, tried_c = None, []
                 for ang in tuple(pref) + (-40, -140, 40, 140, 0, 180, -90, 90, -65, -115, 65, 115):
                     ang += j * 50 if not pref else 0
                     ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang))
@@ -1439,7 +1478,9 @@ class _Abstract:
                     if clear(bx, skip=m, pad=K.k * .5):
                         best_ = cand
                         break
-                    best_ = cand if (best_ is None or (framed(bx) and not framed(best_[7]))) else best_
+                    tried_c.append(cand)
+                else:
+                    best_ = min(tried_c, key=lambda q: cost(q[7], m))
                 x_a, y_a, x_b, y_b, tx, ty, anc, bx = best_
                 taken.append(bx)
                 trail.append((None, (x_a + x_b) / 2, (y_a + y_b) / 2))

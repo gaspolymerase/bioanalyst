@@ -343,3 +343,37 @@ def test_cycle_sizes_long_drawings_by_area_and_keeps_the_centre_clear():
     top, bottom = bx["a"]["y"] + bx["a"]["h"], bx["c"]["y"]
     assert bottom - top > 3 * 7                                # room for the words in the middle
     assert not [c for c in r["checks"] if c["id"] == "overlap" and c["level"] != "ok"]
+
+
+def test_scene_members_can_be_placed_and_labels_fall_back_to_the_least_covered_spot():
+    """A composition that matters: each member where the spec puts it (0 to 1 in the frame); a placed member is
+    not moved by a contact; the rest are scattered clear of the placed ones."""
+    from benchanalyst.schematics.render import render
+    spec = {"kind": "abstract", "style": "nature", "arrangement": "bands", "size": {"preset": "single"},
+            "legend": False,
+            "panels": [{"title": "", "items": [{"id": "gc", "scene": "circle", "zones": ["Light", "Dark"], "contents": [
+                {"glyph": "disc", "label": "B cell", "zone": "Light", "at": [[.3, .3], [.6, .35]],
+                 "callouts": ["BCR"]},
+                {"glyph": "disc", "label": "T cell", "zone": "Light", "at": [.7, .3], "color": "green"},
+                {"glyph": "disc", "label": "Dividing", "count": 4, "zone": "Dark", "at": [[.5, .7]]}],
+                "links": [{"from": "B cell", "to": "T cell", "touching": True},
+                          {"from": "B cell", "to": "Dividing", "label": "(1)", "dashed": True}]}]}]}
+    out = render(spec)
+    assert not out["problems"], out["problems"]
+    c = out["spec"]["panels"][0]["items"][0]["scene"]["contents"]
+    assert c[0]["count"] == 2 and c[0]["at"] == [[.3, .3], [.6, .35]] and c[1]["at"] == [[.7, .3]]
+    svg = out["svg"]
+    import re
+    b = out["boxes"]["gc"]
+
+    def centre(eid):
+        g = re.search(r'<g id="%s"[^>]*>(.*?)</g>' % re.escape(eid), svg, re.S).group(1)
+        m = re.search(r'c[xy]="([\d.]+)"[^>]*c[xy]="([\d.]+)"', g)
+        return float(m.group(1)), float(m.group(2))
+    x, y = centre("gc-1-1")
+    assert abs((x - b["x"]) / b["w"] - .3) < .03 and abs((y - b["y"]) / b["h"] - .3) < .03
+    x2, y2 = centre("gc-2-1")                 # in contact with a placed one, and placed itself: it stays
+    assert abs((x2 - b["x"]) / b["w"] - .7) < .03
+    assert svg.count('id="gc-3-') == 4        # one placed, three scattered
+    # a lone scene with placed members is the figure: the frame takes most of the column
+    assert b["w"] > out["w_pt"] * .55
