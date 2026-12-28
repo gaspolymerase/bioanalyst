@@ -494,6 +494,8 @@ def _cycle(ctx, spec, W, k):
     avail = W - 2 * MARGIN
     ib = min(40 * k, avail * .16)
     bold = "bold" if st.card != "plain" else None
+    # Nature sets a figure's second lines (arrow labels, captions) at the label size
+    small = st.font_size * .96 if st.card == "plain" else st.small_size
     tw_max = min(110 * k, avail * .3)
 
     def build(q):
@@ -510,9 +512,9 @@ def _cycle(ctx, spec, W, k):
             gw = sum(w_ for w_, _ in sizes) + 5 * max(0, len(sizes) - 1)
             gh = max([h_ for _, h_ in sizes] + [0])
             tl = wrap(ctx.label(s["id"], s["title"]), tw_max * q, st.font_size, bool(bold)) if s["title"] else []
-            cl = wrap(s["caption"], tw_max * q, st.small_size) if s["caption"] else []
-            w = max([gw] + [measure(t, st.font_size, bool(bold)) for t in tl] + [measure(t, st.small_size) for t in cl])
-            h = gh + (3 if gh and (tl or cl) else 0) + len(tl) * st.font_size * 1.2 + len(cl) * st.small_size * 1.25
+            cl = wrap(s["caption"], tw_max * q, small) if s["caption"] else []
+            w = max([gw] + [measure(t, st.font_size, bool(bold)) for t in tl] + [measure(t, small) for t in cl])
+            h = gh + (3 if gh and (tl or cl) else 0) + len(tl) * st.font_size * 1.2 + len(cl) * small * 1.25
             blocks.append({"s": s, "sizes": sizes, "gw": gw, "gh": gh, "tl": tl, "cl": cl,
                            "w": max(w, 12), "h": max(h, 12)})
         return blocks
@@ -520,8 +522,8 @@ def _cycle(ctx, spec, W, k):
     labs = {}
     for l_ in links:
         lab = ctx.label(l_["id"], l_["label"])
-        labs[l_["id"]] = wrap(lab, 78 * k, st.small_size) if lab else []
-    lab_w = max([measure(t, st.small_size) for ls in labs.values() for t in ls] + [0])
+        labs[l_["id"]] = wrap(lab, 78 * k, small) if lab else []
+    lab_w = max([measure(t, small) for ls in labs.values() for t in ls] + [0])
     side = max(max(b["w"] for b in blocks) / 2, lab_w * .75 + 6) + 4
     rx = max(40 * k, min(avail / 2 - side, 150 * k))
     ry = rx * (.74 if n > 2 else .5)
@@ -621,11 +623,11 @@ def _cycle(ctx, spec, W, k):
             xb, yb = clip_to_box(b_["x"], b_["y"], b_["w"], b_["h"], a_["x"], a_["y"], pad=5)
             path = f"M{f(xa)},{f(ya)} L{f(xb)},{f(yb)}"
             tm = None
-        body = f'<path d="{path}" {doc.line_paint(col, st.line * 1.15, dash)}{m}/>'
+        body = f'<path d="{path}" {doc.line_paint(col, st.line * 1.5, dash)}{m}/>'
         ls = labs[l_["id"]]
         if ls:
-            lw = max(measure(t, st.small_size) for t in ls)
-            lh = len(ls) * st.small_size * 1.2
+            lw = max(measure(t, small) for t in ls)
+            lh = len(ls) * small * 1.2
             if tm is None:
                 lx, ly, anc = (xa + xb) / 2, (ya + yb) / 2 - lh / 2 - 3, "middle"
             else:
@@ -636,7 +638,7 @@ def _cycle(ctx, spec, W, k):
                 ly += (lh / 2) * sn if anc != "middle" else (lh / 2 + 1) * (1 if sn > 0 else -1)
             x0_ = lx - (lw if anc == "end" else lw / 2 if anc == "middle" else 0)
             rects.append((x0_, ly - lh / 2, x0_ + lw, ly + lh / 2))
-            body += doc.text(lx, ly, "\n".join(ls), size=st.small_size, anchor=anc, color=st.ink,
+            body += doc.text(lx, ly, "\n".join(ls), size=small, anchor=anc, color=st.ink,
                              eid=f"lbl-{l_['id']}")
         if l_["hypothesis"] and tm is not None:
             qx, qy = at(tm)
@@ -673,7 +675,7 @@ def _cycle(ctx, spec, W, k):
                                   eid=f"lbl-{s['id']}"))
             y += len(b["tl"]) * st.font_size * 1.2
         if b["cl"]:
-            parts.append(doc.text(cx, y, "\n".join(b["cl"]), size=st.small_size, baseline="top", lh=1.25,
+            parts.append(doc.text(cx, y, "\n".join(b["cl"]), size=small, baseline="top", lh=1.25,
                                   color=st.ink if st.card == "plain" else st.muted))
         title = ctx.label(s["id"], s["title"])
         doc.add("stages", f'<g id="{esc(s["id"])}" class="sc-el sc-stage" data-kind="stage" '
