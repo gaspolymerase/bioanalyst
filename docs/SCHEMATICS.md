@@ -92,7 +92,13 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     inputs with `from`. `brackets` group steps under a name.
   - `arrows: "block"|"line"` and `numbering: "circle"|"badge"|"plain"|"none"` override the style.
   - A timeline takes free `ticks`, `boxes: true` (events as boxes above or below the axis), `lanes: true` (a lane
-    per group), `phases` (a chevron band), and events drawn in their groups' rows with a dose `marker`.
+    per group), `phases` (a chevron band), and events drawn in their groups' rows with a dose `marker`. A period
+    is a box from its start tick to its end tick; `breaks` puts an axis break where the scale jumps.
+  - A workflow and a timeline can share one figure (the workflow's last step arrives at the start of the axis),
+    and `timelines` stacks several, each with its own title, axis and group lanes (two studies of one paper).
+  - `headings: "bar"` writes each step's name on a grey bar above its drawing; a step can name its `outputs`;
+    `icons: "line"` draws every icon as black line art; the subject can be a chain of named `parts` through a
+    membrane.
 - **Sequence.** Domains and parts are flat squares that touch (`segments: "spaced"` brings the gaps back).
   - Sites fan out on angled leaders, above or below, with a `marker` and a `group` bracket; a deletion is a dashed
     gap, an insertion opens to its `cassette`.
