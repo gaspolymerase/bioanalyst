@@ -852,6 +852,8 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
         L["lv"] = lv
         placed.append(L)
     nlev = max([L["lv"] for L in labs] + [-1]) + 1
+    # with no icon over any event the labels sit close over the axis: a short arrow, not an icon's height of air
+    ib_e = ib if any(e.get("glyph") for e in points) else ib * .45
     lvl_h = max([len(L["lines"]) for L in labs] + [1]) * line_h + 3
     stem = 8 * k
     if boxed:
@@ -859,7 +861,7 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
         y_axis = y + sum(h_above) + (stem if above else 4 * k)
     else:
         y_ic_top = y + nlev * lvl_h + 3
-        y_axis = y_ic_top + ib + stem
+        y_axis = y_ic_top + ib_e + stem
 
     # the axis, its ticks and times, and its breaks
     parts = [f'<path d="M{f(x0)},{f(y_axis)} L{f(x_end)},{f(y_axis)}" {doc.line_paint(st.ink, st.line * 1.1)} '
@@ -922,9 +924,9 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
             stem_top = y_ic_top
         else:
             aw = st.line * (1.6 if not m["quiet"] or own else 1)
-            out.append(f'<path d="M{f(x)},{f(y_ic_top + ib * .25)} L{f(x)},{f(y_axis - 1.2)}" '
+            out.append(f'<path d="M{f(x)},{f(y_ic_top + ib_e * .25)} L{f(x)},{f(y_axis - 1.2)}" '
                        f'{doc.line_paint(col, aw)} marker-end="{doc.marker("arrow", col)}"/>')
-            stem_top = y_ic_top + ib * .25
+            stem_top = y_ic_top + ib_e * .25
         lb = y_ic_top - 3 - L["lv"] * lvl_h                 # the bottom of this label block
         n = len(L["lines"])
         ly = lb - n * line_h / 2
