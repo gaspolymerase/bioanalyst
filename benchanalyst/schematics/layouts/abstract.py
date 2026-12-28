@@ -886,6 +886,24 @@ class _Abstract:
                        f'{f(y0 + h - r)} L{f(x0 + w)},{f(y0)}" fill="none" stroke="{rim}" '
                        f'stroke-width="{f(lw * 1.2)}" stroke-linecap="round"/>')
             room = (x0 + lw * 2, y0 + h * .26, w - lw * 4, h * .74 - lw * 2)
+        elif frame == "room":             # a place: a white box with a grey keyline, its sign on the top edge
+            ic = G.find(sc.get("icon") or "")
+            ih = min(h * .24, 13 * K.k) if ic else 0
+            y0, h = y0 + ih * .5, h - ih * .5
+            cy = y0 + h / 2
+            edge = st.ink if line else S.mix(st.muted, st.bg, .25)
+            out.append(f'<rect x="{f(x0)}" y="{f(y0)}" width="{f(w)}" height="{f(h)}" rx="{f(K.r * 1.6)}" '
+                       f'fill="{"none" if line else st.bg}" stroke="{edge}" stroke-width="{f(lw * 1.2)}"/>')
+            if ic:
+                iw = ih * 1.25
+                out.append(f'<rect x="{f(cx - iw / 2)}" y="{f(y0 - ih / 2)}" width="{f(iw)}" height="{f(ih)}" '
+                           f'rx="{f(ih * .18)}" fill="{st.bg if line else S.mix(st.muted, st.bg, .78)}" '
+                           f'stroke="{edge}" stroke-width="{f(lw * .8)}"/>')
+                u_ = min(iw * .74 / ic.w, ih * .74 / ic.h)
+                out.append(G.draw(doc, ic.name, cx, y0, ic.w * u_, ic.h * u_, color=st.ink,
+                                  eid=f"{it['id']}-icon", cls="sc-el sc-glyph"))
+            pad_ = K.pad * .6
+            room = (x0 + pad_, y0 + ih * .5 + pad_ * .6, w - 2 * pad_, h - ih * .5 - pad_ * 1.4)
         elif ell:
             room = (x0, y0, w, h)
         else:
@@ -1002,6 +1020,32 @@ class _Abstract:
             if not n:
                 continue
             area = w_ * h_ * (.72 if ell else 1)
+            which = [ci for ci, c in enumerate(sc["contents"]) if c["zone"] == k_ for _ in range(c["count"])]
+            if any(c.get("names") for c in kinds):
+                # individuals with a letter each (people in a room): an even grid read row by row, kind after kind
+                g0 = G.find(kinds[0]["glyph"]) or G.GLYPHS["round_cell"]
+                asp = g0.w / g0.h
+                if ell:
+                    x_, y_, w_, h_ = x_ + w_ * .14, y_ + h_ * .14, w_ * .72, h_ * .72
+                best = (0, 1)
+                for cols in range(1, n + 1):
+                    rows_ = -(-n // cols)
+                    gh_ = min(h_ / (rows_ * 1.18), w_ / (cols * (asp + .62)))
+                    if gh_ > best[0] + 1e-6:
+                        best = (gh_, cols)
+                gh_, cols = best
+                gh_ = min(gh_, 30 * K.k, h_ * .8) * self.ctx.scale(it["id"])
+                rows_ = -(-n // cols)
+                cw_g, ch_g = gh_ * (asp + .62), gh_ * 1.18
+                s = gh_ * math.sqrt(asp)
+                for i, ci in enumerate(which):
+                    r_, c_ = divmod(i, cols)
+                    in_row = min(cols, n - r_ * cols)
+                    px = x_ + w_ / 2 + (c_ - (in_row - 1) / 2) * cw_g - gh_ * .2
+                    py = y_ + h_ / 2 + (r_ - (rows_ - 1) / 2) * ch_g
+                    drawn.append((r_ * 1e6 + px, px, ci, s, py))
+                continue
+            area = w_ * h_ * (.72 if ell else 1)
             s = min(math.sqrt(area * .34 / n), h_ * .55, w_ * .3, 32 * K.k) * self.ctx.scale(it["id"])
             pts = []
             for _ in range(14):
@@ -1022,20 +1066,26 @@ class _Abstract:
                     break
                 s *= .9
             rng.shuffle(pts)
-            which = [ci for ci, c in enumerate(sc["contents"]) if c["zone"] == k_ for _ in range(c["count"])]
             rng.shuffle(which)
             for (px, py), ci in zip(pts, which):
                 drawn.append((py, px, ci, s))
         seen = {}
-        for py, px, ci, s in sorted(drawn):
+        for py, px, ci, s, *at in sorted(drawn):
+            py = at[0] if at else py     # (a named one sorts by its place in the reading order, not by its y)
             c = sc["contents"][ci]
             gg = G.find(c["glyph"]) or G.GLYPHS["round_cell"]
             u = s * c["size"] / math.sqrt(gg.w * gg.h)
             seen[ci] = seen.get(ci, 0) + 1
             eid = f"{it['id']}-{ci + 1}-{seen[ci]}"
             px, py = self.ctx.at(eid, px, py)
-            out.append(G.draw(doc, gg.name, px, py, gg.w * u, gg.h * u, eid=eid, cls="sc-el sc-glyph",
-                              color=self.ctx.color(eid, c.get("color"), gg.role)))
+            col = self.ctx.color(eid, c.get("color"), gg.role)
+            out.append(G.draw(doc, gg.name, px, py, gg.w * u, gg.h * u, eid=eid, cls="sc-el sc-glyph", color=col))
+            names = c.get("names") or []
+            if seen[ci] <= len(names):   # its letter, low at its right, in its own colour
+                out.append(doc.text(px + gg.w * u / 2 + .6 * K.k, py + gg.h * u * .22, names[seen[ci] - 1],
+                                    size=max(K.sub, min(K.head, gg.h * u * .42)), weight="bold",
+                                    color=S.darker(col, .12) if not line else st.ink, anchor="start",
+                                    eid=f"lbl-{eid}"))
         doc.add("items", f'<g id="{esc(it["id"])}" class="sc-el sc-item sc-scene" data-kind="item" '
                          f'data-frame="{frame}" data-label="{esc(it["label"])}">{"".join(out)}</g>')
         doc.box(it["id"], *full, kind="item", label=it["label"], glyph="scene")
@@ -1329,8 +1379,8 @@ class _Abstract:
             seg = (xx, c - L / 2, xx, c + L / 2) if down else (xx, c + L / 2, xx, c - L / 2)
             lab_at = (xx + T + 3 * K.k, c)
         d = _chevron(*seg, T)
-        if st.card == "plain" and l_.get("style") != "block":
-            # the plain manner: a short black hairline arrow, as between any two things in a Nature figure
+        if st.card != "tint" and l_.get("style") != "block":
+            # Nature, Science: a short black thin arrow, as between any two things in their figures
             (x1, y1, x2, y2), hd = seg, st.arrow_size * max(1.0, min(K.k, 1.3)) * 1.1
             ux, uy = (x2 - x1) / L, (y2 - y1) / L
             x1, y1, x2, y2 = x1 - ux * L * .2, y1 - uy * L * .2, x2 + ux * L * .2, y2 + uy * L * .2
@@ -1633,7 +1683,7 @@ class _Abstract:
         doc.box("legend", x0, y, x1 - x0, h, kind="key", label="")
 
 
-_SCENE_RATIO = {"vessel": .4, "dish": .5, "tissue": .6, "none": .6, "circle": 1.0, "cell": .78}
+_SCENE_RATIO = {"vessel": .4, "dish": .5, "tissue": .6, "none": .6, "room": .7, "circle": 1.0, "cell": .78}
 
 
 # ---------------------------------------------------------------------- helpers

@@ -154,3 +154,36 @@ def test_one_cell_in_two_states_side_by_side():
         assert len(re.findall(rf'<g id="{iid}-1-1"', svg)) == 1       # the one across the divide
         ell = re.search(rf'<g id="{iid}".*?<ellipse cx="([\d.]+)" cy="[\d.]+" rx="([\d.]+)"', svg, re.S)
         assert float(ell.group(2)) > 60                               # alone in its panel, it is the drawing
+
+
+def test_a_room_of_named_people_reads_in_order():
+    spec = {"kind": "abstract", "arrangement": "bands", "size": {"preset": "double"},
+            "panels": [{"title": "Day 1", "items": [
+                {"id": "home", "scene": "room", "icon": "house", "label": "Home",
+                 "contents": [{"glyph": "human", "color": "teal", "names": "A B"}]},
+                {"id": "work", "scene": "room", "icon": "building", "label": "Work",
+                 "contents": [{"glyph": "human", "color": "teal", "names": ["A", "C", "D", "E"]}]}]}]}
+    norm, notes = P.normalize(spec)
+    sc = norm["panels"][0]["items"][1]["scene"]
+    assert sc["frame"] == "room" and sc["icon"] == "building"
+    assert sc["contents"][0]["count"] == 4 and sc["contents"][0]["names"] == ["A", "C", "D", "E"]
+    for style in ("science", "nature", "cell", "line"):
+        svg = render(spec, style)["svg"]
+        assert 'id="work-icon"' in svg and 'data-frame="room"' in svg
+        got = [(float(x), n) for n, x in re.findall(r'id="lbl-work-1-(\d)"[^>]*? x="([-\d.]+)"', svg)]
+        if not got:                  # (attribute order differs between writers: take any order)
+            got = [(float(x), n) for x, n in re.findall(r' x="([-\d.]+)"[^>]*?id="lbl-work-1-(\d)"', svg)]
+        assert len(got) == 4
+        x = {n: v for v, n in got}                 # an even grid, read row by row
+        assert x["1"] < x["2"] and x["3"] < x["4"] and abs(x["1"] - x["3"]) < .5 or x["1"] < x["2"] < x["3"] < x["4"]
+    # the sign is optional, and thin arrows join panels in the journals that draw no block arrows
+    flow = {"kind": "abstract", "arrangement": "flow", "size": {"preset": "double"},
+            "panels": [{"title": "One", "items": [{"glyph": "mouse", "label": "Mouse"}]},
+                       {"title": "Two", "items": [{"glyph": "tube", "label": "Sample"}]}]}
+    assert "sc-block" in render(flow, "science")["svg"]
+    assert _block_is_thin(render(flow, "science")["svg"]) and not _block_is_thin(render(flow, "cell")["svg"])
+
+
+def _block_is_thin(svg):
+    g = re.search(r'<g id="[^"]*" class="sc-el sc-relation sc-block".*?</g>', svg, re.S).group(0)
+    return 'stroke-width' in g and g.count("<path") == 2

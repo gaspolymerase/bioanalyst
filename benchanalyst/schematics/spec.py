@@ -1391,7 +1391,8 @@ SCENE_FRAMES = {"vessel": "vessel", "blood vessel": "vessel", "blood": "vessel",
                 "tissue": "tissue", "box": "tissue", "region": "tissue", "niche": "tissue", "medium": "tissue",
                 "dish": "dish", "well": "dish", "culture": "dish", "tube": "dish",
                 "circle": "circle", "round": "circle", "follicle": "circle", "ellipse": "circle",
-                "cell": "cell", "field": "none", "none": "none", "open": "none"}
+                "cell": "cell", "field": "none", "none": "none", "open": "none",
+                "room": "room", "place": "room", "site": "room", "setting": "room", "container": "room"}
 _ZONE = {"top": 0, "upper": 0, "left": 0, "first": 0, "a": 0, "0": 0, "1": 0,
          "bottom": 1, "lower": 1, "right": 1, "second": 1, "b": 1, "2": 1,
          "center": 2, "centre": 2, "both": 2, "middle": 2, "across": 2}
@@ -1405,7 +1406,7 @@ def _scene(it, notes, where):
     frame = str((sc if isinstance(sc, str) else None) or d.get("frame") or d.get("in") or it.get("frame")
                 or "tissue").lower().strip()
     if frame not in SCENE_FRAMES:
-        notes.append(f"{where}: scene frame '{frame}' is not one of vessel, tissue, dish, circle, cell, none; "
+        notes.append(f"{where}: scene frame '{frame}' is not one of vessel, tissue, dish, circle, cell, room, none; "
                      "drawn as a tissue")
     zones = []
     for z in _list(d.get("zones") or it.get("zones"))[:2]:
@@ -1421,8 +1422,11 @@ def _scene(it, notes, where):
         lbl = str(c.get("label") or c.get("name") or "")
         zk = str(c.get("zone") if c.get("zone") is not None else "").lower().strip()
         g_raw = c.get("glyph") or c.get("icon")
+        names = c.get("names")           # one short name beside each individual: ["A", "B"] or "A B"
+        names = [str(n)[:6] for n in (names.split() if isinstance(names, str) else _list(names))][:40]
         contents.append({"glyph": _glyph(g_raw, notes, where, "round_cell") if g_raw else "round_cell",
-                         "count": max(1, min(40, int(_num(c.get("count") or c.get("n"), 1) or 1))),
+                         "count": max(1, min(40, int(_num(c.get("count") or c.get("n"), len(names) or 1) or 1))),
+                         "names": names,
                          "color": c.get("color"), "label": lbl,
                          "size": max(.4, min(2.5, _num(c.get("size"), 1) or 1)),
                          "zone": znames.get(zk, _ZONE.get(zk, 0)) if len(zones) == 2 else 0})
@@ -1436,7 +1440,9 @@ def _scene(it, notes, where):
                   "color": lining.get("color"), "label": str(lining.get("label") or ""),
                   "side": side if side in ("bottom", "top") else "bottom"}
     split = str(d.get("split") or it.get("split") or "horizontal").lower()
+    icon = d.get("icon") or it.get("icon")         # a room's sign on its top edge: house, train, building, hospital
     return {"frame": SCENE_FRAMES.get(frame, "tissue"), "contents": contents, "lining": lining,
+            "icon": _glyph(icon, notes, where, "house") if icon else None,
             "zones": zones if len(zones) == 2 else [],
             "split": "vertical" if split.startswith(("v", "left", "side")) else "horizontal"}
 
@@ -1885,8 +1891,10 @@ kind "abstract" (a graphical abstract: Cell's square first-page working model): 
 words), items: [{id, glyph, label (1-3 words), sub?, mark? up|down|x|check|block|?, count? (a row of pictograms,
 e.g. 10 people), highlight? (how many of them in colour), step? (a red numbered circle)}], arrows? "chain"|"none",
 note?, model? (a whole "model" spec: a membrane, receptors, nucleus ... drawn inside the panel)}];
-an item may instead be a small scene: {"scene": vessel|tissue|dish|circle|cell|none, label, "contents": [{glyph
-(default round_cell), count, color, label (for the legend)}] (scattered inside), "lining"? {glyph, count, color}
+an item may instead be a small scene: {"scene": vessel|tissue|dish|circle|cell|room|none, label, "contents": [{glyph
+(default round_cell), count, color, label (for the legend), names? ["A", "B"] (a letter beside each one: people
+in a room)}] (scattered inside), "icon"? (scene "room": a place's sign on its top edge, house|train|building|
+hospital), "lining"? {glyph, count, color}
 (a row of cells along the bottom: an epithelium, a stroma), "zones"? [two names] with "zone" on each content
 (a circle or tissue in two halves; "split": "vertical" with scene "cell" is one cell in two states, side by
 side: zones take {label, color, result}, and a content with "zone": "center" sits across the divide)}: cells in a

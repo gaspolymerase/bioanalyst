@@ -2538,12 +2538,53 @@ def _speaker(p):
              w=max(.6, p.st.line * 1.2))
 
 
-@glyph("house", "lab", "House", 24, 22, "equipment", aliases=("home", "household", "community", "building"))
+@glyph("house", "lab", "House", 24, 22, "equipment", aliases=("home", "household", "community"))
 def _house(p):
     p.space(120, 110)
     p.path("M20,50 L100,50 L100,104 L20,104 Z", p.solid(S.mix(p.color, p.st.bg, .45)))
     p.path("M6,54 L60,8 L114,54 L104,54 L60,20 L16,54 Z", p.solid(p.tone(-.25)))
     p.path("M50,70 L70,70 L70,104 L50,104 Z", p.solid(p.tone(-.1)))
+
+
+@glyph("building", "lab", "Building", 22, 24, "equipment", aliases=("workplace", "office", "work", "factory",
+                                                                  "institute", "school", "city"))
+def _building(p):
+    p.space(110, 120)
+    wall, dark, pane = S.mix(p.color, p.st.bg, .45), p.tone(-.25), S.mix(p.color, p.st.bg, .88)
+    p.path("M10,112 L10,44 L58,44 L58,112 Z", p.solid(wall))
+    p.path("M58,112 L58,12 L100,12 L100,112 Z", p.solid(S.mix(p.color, p.st.bg, .3)))
+    p.path("M4,112 L106,112 L106,118 L4,118 Z", p.solid(dark))
+    for x, y in [(18, 54), (36, 54), (18, 72), (36, 72), (18, 90), (66, 22), (82, 22), (66, 40), (82, 40),
+                 (66, 58), (82, 58), (66, 76), (82, 76)]:
+        p.path(f"M{x},{y} L{x + 10},{y} L{x + 10},{y + 10} L{x},{y + 10} Z", p.solid(pane))
+    p.path("M72,94 L86,94 L86,112 L72,112 Z", p.solid(dark))
+
+
+@glyph("hospital", "lab", "Hospital", 24, 22, "equipment", aliases=("clinic", "ward", "health centre", "icu"))
+def _hospital(p):
+    p.space(120, 110)
+    wall, dark, pane = S.mix(p.color, p.st.bg, .45), p.tone(-.25), S.mix(p.color, p.st.bg, .88)
+    p.path("M8,104 L8,48 L40,48 L40,104 Z M80,104 L80,48 L112,48 L112,104 Z", p.solid(wall))
+    p.path("M40,104 L40,14 L80,14 L80,104 Z", p.solid(S.mix(p.color, p.st.bg, .3)))
+    p.path("M2,104 L118,104 L118,110 L2,110 Z", p.solid(dark))
+    p.path("M55,24 L65,24 L65,33 L74,33 L74,43 L65,43 L65,52 L55,52 L55,43 L46,43 L46,33 L55,33 Z",
+           p.solid(_c(p, "inhibit")))
+    for x, y in [(16, 58), (16, 78), (94, 58), (94, 78)]:
+        p.path(f"M{x},{y} L{x + 10},{y} L{x + 10},{y + 10} L{x},{y + 10} Z", p.solid(pane))
+    p.path("M52,78 L68,78 L68,104 L52,104 Z", p.solid(dark))
+
+
+@glyph("train", "lab", "Train", 20, 24, "equipment", aliases=("transport", "commute", "railway", "metro", "bus"))
+def _train(p):
+    p.space(100, 120)
+    body, dark, pane = S.mix(p.color, p.st.bg, .4), p.tone(-.25), S.mix(p.color, p.st.bg, .88)
+    p.path("M22,6 L78,6 C88,6 92,12 92,22 L92,84 C92,92 86,96 78,96 L22,96 C14,96 8,92 8,84 L8,22 C8,12 12,6 22,6 Z",
+           p.solid(body))
+    p.path("M20,22 L80,22 L80,54 L20,54 Z", p.solid(pane))
+    p.path("M38,10 L62,10 L62,15 L38,15 Z", p.solid(dark))
+    p.dot(26, 76, 6, pane)
+    p.dot(74, 76, 6, pane)
+    p.path("M24,96 L12,116 L22,116 L34,96 Z M76,96 L88,116 L78,116 L66,96 Z", p.solid(dark))
 
 
 @glyph("phone", "lab", "Phone", 12, 22, "equipment", aliases=("smartphone", "app", "mobile", "wearable"))
