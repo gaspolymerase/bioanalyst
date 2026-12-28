@@ -19,14 +19,31 @@ def _width_mm(spec):
     return float(p["w_mm"]), p.get("h_mm")
 
 
+def _scale(spec):
+    """size.scale: type and elements drawn that much larger on the same page (the page is laid out narrower and
+    the drawing enlarged to the width asked for)."""
+    try:
+        return max(.6, min(2.0, float((spec.get("size") or {}).get("scale") or 1)))
+    except (TypeError, ValueError):
+        return 1.0
+
+
 def render(spec, style=None, *, check=True):
     clean, notes = normalize(spec)
     st = S.get(style or clean.get("style"))
     w_mm, h_mm = _width_mm(clean)
-    W = w_mm * PT_PER_MM
-    H0 = (h_mm or w_mm * .6) * PT_PER_MM
+    k = _scale(clean)
+    U = PT_PER_MM / k                    # layout units per printed mm
+    W = w_mm * U
+    H0 = (h_mm or w_mm * .6) * U
     doc = Doc(st, W, H0)
+    doc.scale = k
     problems = validate(clean)
+    final = clean
+    if k != 1:                           # the layouts read the page size from the spec: give them the narrower page
+        sz = dict(clean.get("size") or {})
+        sz.update({kk: sz[kk] / k for kk in ("w_mm", "h_mm") if sz.get(kk)})
+        clean = {**clean, "size": sz}
     kind = clean["kind"]
     try:
         if kind == "model":
@@ -48,12 +65,14 @@ def render(spec, style=None, *, check=True):
         doc.add("error", doc.text(W / 2, H0 / 2, f"Layout failed: {e}", color=st.color("inhibit")))
     _seen_key(doc, clean, W)
     if h_mm:
-        doc.h = max(doc.h, h_mm * PT_PER_MM) if clean.get("size", {}).get("h_mm") else doc.h
+        doc.h = max(doc.h, h_mm * U) if clean.get("size", {}).get("h_mm") else doc.h
     if clean.get("show_title") and clean.get("title"):
         doc.add("title", f'<g id="title" class="sc-el sc-title" data-kind="title">'
                 f'{doc.text(8, 6 + st.title_size, clean["title"], size=st.title_size, anchor="start", weight=st.title_weight, family=st.title_font, baseline="alphabetic", eid="title-text")}</g>')
-    _free(doc, clean)
-    out_h_mm = doc.h / PT_PER_MM
+    _free(doc, clean, U)
+    _letter(doc, clean)
+    clean = final
+    out_h_mm = doc.h / U
     svg = _apply_moves(doc.render(spec=clean, title=clean.get("title") or None, w_mm=w_mm), clean, doc)
     res = {"svg": svg, "spec": clean, "notes": notes, "problems": problems, "boxes": doc.boxes,
            "w_mm": round(w_mm, 2), "h_mm": round(out_h_mm, 2), "style": st.key, "w_pt": round(W, 2),
@@ -107,8 +126,34 @@ def _apply_moves(svg, spec, doc):
     return svg
 
 
-def _free(doc, spec):
+def _letter(doc, spec):
+    """The panel letter of a multi-panel figure ("letter": "a"), bold at the top left as the journals set it. When
+    something already sits in that corner the drawing moves down to make room."""
+    L = spec.get("letter")
+    if not L or (spec.get("overrides") or {}).get("panel-letter", {}).get("hidden"):
+        return
+    st = doc.style
+    size = max(st.title_size, st.font_size * 1.15)
+    w, h = size * .75 * len(L) + 3, size * 1.25
+    busy = any(t[1] < w + 2 and t[2] < h for t in doc.texts if t[3] > 0) or any(
+        b["x"] < w + 2 and b["y"] < h and b["w"] < doc.w * .9 for b in doc.boxes.values())
+    if busy:
+        for _key, _lbl, items in doc.layers:
+            if items:
+                items[:] = [f'<g transform="translate(0 {h:.2f})">{"".join(items)}</g>']
+        for b in doc.boxes.values():
+            b["y"] = round(b["y"] + h, 2)
+        doc.texts = [(t[0], t[1], t[2] + h, *t[3:]) for t in doc.texts]
+        doc.h += h
+    t = doc.text(2, size * .95, L, size=size, anchor="start", weight="bold", baseline="alphabetic",
+                 eid="panel-letter-text")
+    doc.add("labels", f'<g id="panel-letter" class="sc-el sc-letter" data-kind="letter">{t}</g>')
+    doc.box("panel-letter", 2, 0, w, h, kind="letter", label=L)
+
+
+def _free(doc, spec, U=PT_PER_MM):
     """Extras (free glyphs) and notes (free text), placed in mm from the top left, over everything else."""
+    PT_PER_MM = U
     st = doc.style
     ov = spec.get("overrides") or {}
     for e in spec.get("extras") or []:

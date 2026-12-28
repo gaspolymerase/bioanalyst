@@ -351,6 +351,40 @@ def _actin(p):
         p.circ(x, 22.5 + front * dy, 8.6, p.solid())
 
 
+
+@glyph("aster", "molecules", "Actin aster", 26, 26, "protein",
+       aliases=("actin aster", "microtubule aster", "star of filaments", "nucleation centre", "spindle aster"))
+def _aster(p):
+    """Short filaments radiating from one point, some branching once: plain lines in the element's colour."""
+    p.space(100, 100)
+    w = _thin(p, 2.2)
+    col = p.color if p.st.fill != "none" else p.st.ink
+    d = ""
+    for i, ln in enumerate((40, 30, 44, 34, 42, 28, 40, 36, 44)):
+        a = i * 2 * math.pi / 9 + .3
+        ex, ey = 50 + ln * math.cos(a), 50 + ln * math.sin(a)
+        d += f"M50,50 L{ex:.1f},{ey:.1f} "
+        if i % 2 == 0:
+            bx, by = 50 + ln * .55 * math.cos(a), 50 + ln * .55 * math.sin(a)
+            d += f"M{bx:.1f},{by:.1f} L{bx + 16 * math.cos(a + 1.1):.1f},{by + 16 * math.sin(a + 1.1):.1f} "
+    p.stroke(d, col, w=w)
+    p.dot(50, 50, 5, col)
+
+
+@glyph("actin_network", "molecules", "Branched actin network", 44, 30, "protein",
+       aliases=("actin mesh", "branched network", "actin cortex", "filament network", "meshwork",
+                "cytoskeletal network"))
+def _actin_network(p):
+    """A connected mesh of filaments, each branching off another at an angle (as Arp2/3 builds it)."""
+    p.space(160, 110)
+    col = p.color if p.st.fill != "none" else p.st.ink
+    nodes = ((10, 60), (34, 44), (58, 62), (84, 40), (108, 58), (134, 42), (150, 64), (46, 88), (74, 92), (98, 84),
+             (126, 90), (26, 18), (62, 16), (96, 12), (124, 20))
+    edges = ((0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (2, 7), (2, 8), (4, 9), (4, 10), (1, 11), (3, 12),
+             (3, 13), (5, 14), (8, 9), (12, 13), (1, 7), (9, 10))
+    d = " ".join(f"M{nodes[a][0]},{nodes[a][1]} L{nodes[b][0]},{nodes[b][1]}" for a, b in edges)
+    p.stroke(d, col, w=_thin(p, 2.2))
+
 @glyph("microtubule", "molecules", "Microtubule", 56, 11, "protein", aliases=("tubulin", "spindle", "mt"))
 def _microtubule(p):
     p.space(280, 55)
@@ -1137,6 +1171,75 @@ def _late_blastocyst(p):
     _blastomeres(p, ((36, 86), (48, 84), (60, 86), (72, 85), (83, 88)), 6.8, _c(p, "accent_2"), nuclei=False)
 
 
+
+# ---- after implantation: the egg cylinder, the gastrula and the head-fold stage, each as its mid-section
+def _cup(p, x0, x1, y0, y1, paint):
+    """A cylinder closed round at the bottom, flatter at the top (the conceptus in section)."""
+    m, r = (x0 + x1) / 2, (x1 - x0) / 2
+    p.path(f"M{x0},{y0 + r * .7} C{x0},{y0 + r * .1} {m - r * .6},{y0} {m},{y0} "
+           f"C{m + r * .6},{y0} {x1},{y0 + r * .1} {x1},{y0 + r * .7} L{x1},{y1 - r} "
+           f"C{x1},{y1 - r * .45} {m + r * .55},{y1} {m},{y1} C{m - r * .55},{y1} {x0},{y1 - r * .45} {x0},{y1 - r} Z",
+           paint)
+
+
+@glyph("egg_cylinder", "cells", "Egg cylinder (E5.5-E6.5)", 22, 34, "cell_3",
+       aliases=("egg cylinder", "e5.5 embryo", "e5.0 embryo", "e6.0 embryo", "e6.5 embryo", "post-implantation embryo",
+                "pre-streak embryo", "epiblast cup"))
+def _egg_cylinder(p):
+    """Visceral endoderm round a cylinder: extra-embryonic ectoderm above, the epiblast cup below, one narrow
+    cavity through both, the ectoplacental cone as a cap."""
+    p.space(100, 156)
+    line = p.st.fill == "none"
+    p.path("M26,34 C28,8 72,8 74,34 C66,40 34,40 26,34 Z", p.solid(S.lighter(_c(p, "tissue"), .25)))
+    _cup(p, 18, 82, 26, 150, p.solid(S.lighter(p.color, .45)))
+    _cup(p, 25, 75, 33, 143, p.solid(_c(p, "accent_2")))
+    p.path("M25,88 L75,88 L75,60 C75,40 62,33 50,33 C38,33 25,40 25,60 Z", p.solid(S.lighter(_c(p, "cell_2"), .1)))
+    _cup(p, 42, 58, 52, 128, p.solid(p.st.bg if line else S.lighter(p.color, .92)))
+
+
+@glyph("gastrula", "cells", "Gastrula (E7.5)", 28, 36, "cell_3",
+       aliases=("gastrulating embryo", "e7.0 embryo", "e7.5 embryo", "primitive streak stage", "mid-streak embryo",
+                "late-streak embryo", "gastruloid stage"))
+def _gastrula(p):
+    """Wider, with three cavities one over another and the mesoderm as a wing between epiblast and endoderm on
+    the streak side."""
+    p.space(120, 156)
+    line = p.st.fill == "none"
+    hollow = p.solid(p.st.bg if line else S.lighter(p.color, .92))
+    p.path("M36,30 C38,6 82,6 84,30 C76,36 44,36 36,30 Z", p.solid(S.lighter(_c(p, "tissue"), .25)))
+    _cup(p, 12, 108, 22, 152, p.solid(S.lighter(p.color, .45)))
+    _cup(p, 19, 101, 29, 145, p.solid(S.lighter(_c(p, "cell_2"), .1)))
+    # the epiblast cup, with the mesoderm spreading up its posterior side
+    p.path("M19,92 L101,92 L101,104 C101,128 82,145 60,145 C38,145 19,128 19,104 Z", p.solid(_c(p, "accent_2")))
+    p.path("M101,66 C96,84 94,104 86,120 C80,131 70,138 60,139 C74,131 82,116 84,98 C85,86 88,74 91,64 Z",
+           p.solid(_c(p, "inhibit")))
+    p.ell(60, 47, 24, 9, hollow)                       # ectoplacental cavity
+    p.path("M30,62 L90,62 C92,72 90,82 86,88 L34,88 C30,82 28,72 30,62 Z", hollow)     # exocoelom
+    p.path("M34,96 L82,96 C82,116 72,130 58,130 C44,130 34,116 34,96 Z", hollow)       # amniotic cavity
+
+
+@glyph("headfold_embryo", "cells", "Head-fold embryo (E8.0)", 34, 34, "cell_3",
+       aliases=("head fold stage", "headfold", "e8.0 embryo", "e8.25 embryo", "early somite embryo",
+                "neural plate stage", "early organogenesis embryo"))
+def _headfold_embryo(p):
+    """Inside the yolk sac: the embryo as a deep U, two head folds at one end, a heart bulge under them, somite
+    blocks along the trunk and the allantois reaching up from the tail end."""
+    p.space(140, 140)
+    line = p.st.fill == "none"
+    p.circ(70, 70, 66, p.solid(S.lighter(p.color, .5)))
+    p.circ(70, 70, 59, p.solid(p.st.bg if line else S.lighter(p.color, .92)))
+    body = _c(p, "accent_2")
+    p.path("M30,40 C22,48 22,64 30,72 C34,92 50,108 72,108 C94,108 110,94 112,74 C113,66 108,60 102,62 "
+           "C98,64 98,70 98,76 C96,88 86,95 72,95 C58,95 46,86 44,72 C50,62 50,48 42,40 C39,36 33,36 30,40 Z",
+           p.solid(body))
+    p.path("M30,40 C24,30 34,22 42,28 C48,33 48,40 42,40 C39,36 33,36 30,40 Z", p.solid(S.lighter(body, .3)))
+    p.ell(52, 70, 9, 8, p.solid(_c(p, "inhibit")))                                       # heart
+    for x, y in ((60, 101), (72, 102), (84, 100), (95, 94)):                              # somites
+        p.rect(x - 4, y - 5, 8, 8, r=1.5, paint=p.solid(S.lighter(_c(p, "cell_2"), .1)))
+    p.path("M104,62 C108,50 102,38 92,36 C88,36 86,40 90,44 C96,48 98,56 98,64 Z",
+           p.solid(S.lighter(_c(p, "tissue"), .25)))                                      # allantois
+
+
 # ================================================================== immune cells
 def _lymph(p, mark):
     _cell_body(p, "M50,8 C74,8 92,26 92,50 C92,74 74,92 50,92 C26,92 8,74 8,50 C8,26 26,8 50,8 Z",
@@ -1675,6 +1778,66 @@ def _worm_w(t):
     tail = 1.0 if t < .55 else max(.03, math.cos((t - .55) / .45 * math.pi / 2) ** 1.3)
     return 19 * head * tail
 
+
+
+@glyph("mosquito", "organisms", "Mosquito", 38, 28, "organism",
+       aliases=("aedes", "anopheles", "culex", "aedes aegypti", "mosquitoes", "vector insect", "gnat"))
+def _mosquito(p):
+    """Side view: a small head with a long proboscis, a humped thorax, a slim banded abdomen, long bent legs and
+    one narrow wing laid back."""
+    p.space(190, 140)
+    body = p.nat("#6B5B4D")
+    dark = S.darker(body, .45) if p.st.fill != "none" else p.st.ink
+    w = _thin(p, 1.5)
+    p.stroke("M78,66 L60,92 L44,128", dark, w=w)
+    p.stroke("M86,68 L88,100 L80,132", dark, w=w)
+    p.stroke("M96,66 L126,44 L150,84 L166,126", dark, w=w)
+    p.path("M96,52 C120,50 152,60 176,78 C150,84 118,80 96,68 Z", p.solid(S.lighter(body, .25)))
+    for x0, y0, x1, y1 in ((112, 54, 110, 74), (128, 58, 124, 78), (144, 64, 140, 81), (158, 70, 156, 82)):
+        p.stroke(f"M{x0},{y0} L{x1},{y1}", dark, w=_thin(p, 1.3))
+    wing = p.doc.paint(p.nat("#DCE6EE") if p.natural else p.tone(.5), fill_alpha=.72)
+    p.path("M88,50 C116,30 156,32 180,46 C158,58 118,60 90,58 Z", wing)
+    p.stroke("M92,52 C120,42 152,42 172,47", S.mix(dark, "#8A949C", .6) if p.natural else dark, w=_thin(p, .5))
+    p.ell(84, 58, 17, 15, p.solid(body))
+    p.circ(60, 50, 9, p.solid(S.darker(body, .15)))
+    p.dot(57, 49, 3.4, dark)
+    p.stroke("M53,54 L18,82", dark, w=_thin(p, 1.6))
+    p.stroke("M56,43 C46,30 34,26 24,30 M58,42 C52,28 44,20 34,18", dark, w=_thin(p, .8))
+
+
+def _mouse_organ(organ):
+    spots = {"lung": ((84, 56, 21, 14),), "liver": ((108, 64, 15, 12),), "gut": ((128, 66, 22, 13),),
+             "brain": ((36, 57, 12, 8),), "heart": ((92, 68, 8, 8),), "spleen": ((118, 52, 11, 5),),
+             "tumour": ((150, 46, 12, 11),)}[organ]
+
+    def fn(p):
+        """A mouse from the side as a plain grey shape, one organ inside it in the element's colour: where
+        something acts, or which tissue changes between two states."""
+        p.space(204, 112)
+        grey = "#8E9499" if p.st.fill != "none" else p.st.bg
+        shape = ("M10,72 C14,60 28,50 44,46 C44,34 56,30 60,42 C90,24 140,22 164,44 C176,56 176,76 166,88 L162,98 "
+                 "L146,98 L150,86 C120,92 92,92 68,88 L64,98 L48,98 L52,84 C36,84 18,80 10,72 Z")
+        p.stroke("M168,62 C186,66 198,52 192,30", S.darker(grey, .1) if p.st.fill != "none" else p.st.ink,
+                 w=_thin(p, 3.2))
+        p.path(shape, p.solid(grey))
+        p.dot(26, 64, 2.4, S.darker(grey, .6) if p.st.fill != "none" else p.st.ink)
+        for cx, cy, rx, ry in spots:
+            p.ell(cx, cy, rx, ry, p.solid(p.color))
+            if organ == "lung":
+                p.stroke(f"M{cx - 6},{cy - ry + 2} C{cx - 2},{cy} {cx - 2},{cy + 4} {cx - 8},{cy + ry - 3}",
+                         S.darker(p.color, .3), w=_thin(p, .8))
+    return fn
+
+
+for _o, _role, _al in (("lung", "accent_2", ("mouse lungs", "lung in mouse", "airway of mouse")),
+                       ("liver", "tissue", ("liver in mouse",)), ("gut", "highlight", ("mouse intestine in body",
+                                                                                       "gut in mouse")),
+                       ("brain", "accent", ("brain in mouse",)), ("heart", "inhibit", ("heart in mouse",)),
+                       ("spleen", "kinase", ("spleen in mouse",)),
+                       ("tumour", "inhibit", ("mouse tumor", "tumour-bearing mouse", "tumor-bearing mouse",
+                                              "xenograft mouse"))):
+    glyph("mouse_cns" if _o == "brain" else f"mouse_{_o}", "organisms", f"Mouse, {_o} shown", 44, 24, _role,
+          aliases=_al)(_mouse_organ(_o))
 
 @glyph("worm", "organisms", "C. elegans", 56, 17, "organism", aliases=("c. elegans", "nematode", "worm", "elegans"))
 def _worm(p):

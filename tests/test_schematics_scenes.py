@@ -235,3 +235,93 @@ def test_parts_of_an_element_named_on_leader_lines():
         {"id": "ace2", "glyph": "receptor", "label": "Receptor"}],
         "relations": [{"from": "virus", "to": "ace2", "type": "binds"}]}
     assert 'id="virus-part1"' in render(model, "science")["svg"]
+
+
+def test_scene_members_are_named_shaded_called_out_and_set_in_contact():
+    spec = {"kind": "abstract", "size": {"preset": "single"}, "legend": False, "panels": [{"title": "", "items": [
+        {"id": "niche", "scene": "circle", "label": "", "contents": [
+            {"glyph": "disc", "label": "Stem cell", "count": 1, "color": "#3BB54A", "callouts": ["Receptor"]},
+            {"glyph": "disc", "label": "Niche cell", "count": 1, "color": "#F6D9C2", "size": 1.4},
+            {"glyph": "disc", "label": "D", "count": 4, "named": "each",
+             "colors": ["#D9F0F6", "#9DD3E3", "#56B2CB", "#2E9BB8"]}],
+         "links": [{"from": "Niche cell", "to": "Stem cell", "touching": True},
+                   {"from": "Stem cell", "to": "D", "label": "(1)", "dashed": True}]}]}]}
+    for style in ("nature", "cell"):
+        r = render(spec, style)
+        assert not r["problems"]
+        svg = r["svg"]
+        assert len(re.findall(r'id="lbl-niche-3-\d"', svg)) == 4          # "each": every member named
+        assert 'id="niche-1-1-callout1"' in svg and "Receptor" in svg
+        assert 'id="niche-link1"' not in svg and 'id="niche-link2"' in svg   # in contact: no arrow drawn
+        for shade in ("#D9F0F6", "#2E9BB8"):
+            assert shade in svg or shade.lower() in svg
+        assert r["boxes"]["niche"]["w"] > 0
+
+
+def test_grid_meter_words_assembly_and_row_wash():
+    spec = {"kind": "abstract", "arrangement": "grid", "size": {"preset": "science_double"},
+            "rows": [{"label": "Complex"}, {"label": "Signal", "color": "#EE9CA7"}, "Outcome"],
+            "panels": [
+                {"title": "Wild type", "items": [{"id": "c1", "assembly": ["Wnt", "Fzd", "LRP"]},
+                                                 {"id": "m1", "meter": "low"}, {"id": "w1", "box": "Homeostasis"}]},
+                {"title": "Mutant", "items": [{"id": "c2", "assembly": [{"label": "Wnt", "color": "#5BB7DB"},
+                                                                        {"label": "Fzd*"}]},
+                                              {"id": "m2", "meter": 0.9, "scale": ["None", "Severe"]},
+                                              {"id": "w2", "glyph": "text", "label": "Overgrowth"}]}]}
+    for style in ("science", "cell", "line"):
+        r = render(spec, style)
+        assert not r["problems"], r["problems"]
+        svg = r["svg"]
+        assert 'class="sc-el sc-item sc-meter"' in svg and "Severe" in svg
+        assert 'id="c1-part3"' in svg and 'id="c2-part2"' in svg
+        assert 'class="sc-el sc-item sc-words"' in svg and "Overgrowth" in svg
+        assert ("sc-row-wash" in svg) == (style != "line")
+    assert r["spec"]["panels"][0]["items"][1]["meter"] == .15
+
+
+def test_scale_letter_track_slope_and_a_map_under_a_panels_items():
+    base = {"kind": "model", "size": {"preset": "single"}, "entities": [
+        {"id": "L", "glyph": "ligand", "label": "Wnt"}, {"id": "R", "glyph": "receptor", "label": "Frizzled"}],
+        "relations": [{"from": "L", "to": "R", "type": "binds"}]}
+    r1 = render(base, "nature")
+    r2 = render({**base, "size": {"preset": "single", "scale": 1.5}, "letter": "a"}, "nature")
+    assert r1["w_mm"] == r2["w_mm"] == 89                     # the page keeps its width
+    assert abs(r2["w_pt"] * 1.5 - r1["w_pt"]) < .5            # the drawing is laid out narrower, then enlarged
+    assert 'id="panel-letter"' in r2["svg"] and r2["spec"]["size"]["scale"] == 1.5
+    r3 = render({**base, "size": {"preset": "single", "scale": 9}}, "nature")
+    assert r3["spec"]["size"]["scale"] == 2 and any("scale" in n for n in r3["notes"])
+    tl = {"kind": "abstract", "arrangement": "timeline", "size": {"preset": "double"}, "panels": [
+        {"id": f"s{i}", "title": t, "items": [{"glyph": g, "label": t}]} for i, (t, g) in enumerate(
+            (("Morula", "morula"), ("Early", "early_blastocyst"), ("Late", "late_blastocyst")), 1)],
+        "tracks": [{"label": "Inner", "from": "s1"},
+                   {"id": "outer", "label": "Outer", "branch": "Inner", "from": "s1", "rise_to": "s3"}]}
+    r = render(tl, "nature")
+    assert not r["problems"] and r["spec"]["tracks"][1]["rise_to"] == "s3"
+    steep = render({**tl, "tracks": [tl["tracks"][0], {k: v for k, v in tl["tracks"][1].items() if k != "rise_to"}]},
+                   "nature")
+    d1 = re.search(r'id="outer"[^>]*>\s*<path d="M([\d.]+),([\d.]+) L([\d.]+),', r["svg"])
+    d2 = re.search(r'id="outer"[^>]*>\s*<path d="M([\d.]+),([\d.]+) L([\d.]+),', steep["svg"])
+    assert float(d1.group(3)) - float(d1.group(1)) > 3 * (float(d2.group(3)) - float(d2.group(1)))
+    ab = {"kind": "abstract", "arrangement": "flow", "size": {"preset": "science_double"}, "panels": [
+        {"id": "v", "title": "Reporter virus", "items": [{"id": "cap", "glyph": "aav", "label": "Capsid"}],
+         "sequence": {"tracks": [{"type": "construct", "label": "", "parts": [
+             {"type": "promoter", "label": "CAG"}, {"type": "cds", "label": "EGFP"}, {"type": "polyA"}]}]}}]}
+    r = render(ab, "science")
+    assert not r["problems"]
+    assert 'data-kind="sequence"' in r["svg"] and "EGFP" in r["svg"] and "Capsid" in r["svg"]
+    assert r["boxes"]["cap"]["y"] < min(b["y"] for k, b in r["boxes"].items() if k.startswith("v--"))
+
+
+def test_new_elements_draw_in_every_style():
+    from benchanalyst.schematics import glyphs as G
+    from benchanalyst.schematics.svg import Doc
+    names = ("mosquito", "egg_cylinder", "gastrula", "headfold_embryo", "aster", "actin_network", "mouse_lung",
+             "mouse_gut", "mouse_tumour", "mouse_cns")
+    for style in ("nature", "cell", "line"):
+        d = Doc(style, 200, 100)
+        for n in names:
+            g = G.find(n)
+            assert g and g.name == n
+            assert len(G.draw(d, n, 50, 50, 40, 40 * g.h / g.w)) > 80
+    assert G.find("aedes").name == "mosquito" and G.find("e7.5 embryo").name == "gastrula"
+    assert G.find("mouse_brain").name == "mouse_brain"       # the organ keeps its name

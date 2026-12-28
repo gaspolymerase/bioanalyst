@@ -436,6 +436,14 @@ def normalize(raw):
     for k in ("w_mm", "h_mm"):
         if _num(size.get(k)):
             out["size"][k] = _num(size.get(k))
+    sc = _num(size.get("scale") or size.get("zoom") or raw.get("scale"))
+    if sc and abs(sc - 1) > .01:
+        if not .6 <= sc <= 2:
+            notes.append(f"size.scale: {sc:g} is outside 0.6-2, using {max(.6, min(2.0, sc)):g}")
+        out["size"]["scale"] = round(max(.6, min(2.0, sc)), 2)
+    letter = raw.get("letter") or raw.get("panel_letter") or raw.get("panel")
+    if isinstance(letter, str) and 0 < len(letter.strip()) <= 3:
+        out["letter"] = letter.strip()
     getattr(_Norm, kind)(raw, out, ids, notes)
     out["extras"] = []
     for i, e in enumerate(_list(raw.get("extras"))):
@@ -1163,6 +1171,9 @@ class _Norm:
             panels = _list(raw.get("columns") or raw.get("panels"))
             grid_rows = [str((r.get("label") or r.get("title") or "") if isinstance(r, dict) else (r or ""))
                          for r in _list(rows_)][:8]
+            row_cols = [(r.get("color") if isinstance(r, dict) else None) for r in _list(rows_)][:8]
+            if any(row_cols):
+                out["grid_row_colors"] = row_cols     # a soft wash behind a row
             arr = "grid"
         elif arr in ("grid", "table", "matrix"):
             arr = "flow"
@@ -1211,6 +1222,14 @@ class _Norm:
                 mark = str(it.get("mark") or it.get("change") or "").lower().strip() or None
                 mark = MARK_ALIASES.get(mark, mark)
                 cnt = int(_num(it.get("count"), 1) or 1)
+                g_word = str(it.get("glyph") or it.get("icon") or it.get("type") or "").lower().strip()
+                words = it.get("box") if isinstance(it.get("box"), str) else None
+                if g_word in ("box", "text", "label", "words") or words:
+                    # words in the place of a drawing: in a keyline box ("box"), or plain ("text")
+                    it = {k_: v for k_, v in it.items() if k_ not in ("glyph", "icon", "type", "text", "box")}
+                    it["_words"] = {"text": words or lbl, "boxed": bool(words) or g_word == "box"}
+                    it["glyph"] = "protein"
+                    lbl = lbl if words else ""
                 items.append({
                     "id": iid, "glyph": _glyph(it.get("glyph") or it.get("icon") or it.get("type") or _guess_glyph(lbl),
                                                notes, f"panels[{i}].items[{j}]", "cell"),
@@ -1219,7 +1238,25 @@ class _Norm:
                     "highlight_style": it.get("highlight_style"), "highlight_color": it.get("highlight_color"),
                     "mark": mark, "mark_color": it.get("mark_color"), "step": it.get("step"),
                     "color": it.get("color"), "bold": bool(it.get("bold")), "legend": it.get("legend")})
-                if it.get("callouts") or it.get("parts"):
+                asm = it.get("assembly") or it.get("subunits") or (it.get("parts") if isinstance(
+                    it.get("parts"), list) and all(isinstance(q, str) for q in it["parts"]) else None)
+                if isinstance(asm, list) and len(asm) >= 2:
+                    # a complex as its named parts, docked: ["ZnF", "vWA", "UIM"] or [{label, color}]
+                    parts_ = [{"label": str(q.get("label") or q.get("name") or ""), "color": q.get("color")}
+                              if isinstance(q, dict) else {"label": str(q), "color": None} for q in asm][:7]
+                    items[-1].update({"glyph": "", "assembly": [q for q in parts_ if q["label"]]})
+                if it.get("_words"):
+                    items[-1].update({"glyph": "", "words": it["_words"]["text"], "boxed": it["_words"]["boxed"]})
+                m_ = it.get("meter") if it.get("meter") is not None else it.get("level")
+                if m_ is not None and not (it.get("glyph") or it.get("icon")):
+                    # a level on a low-to-high scale: a slider in the item's place
+                    v_ = {"low": .15, "medium": .5, "mid": .5, "moderate": .5, "high": .85, "none": 0, "max": 1,
+                          "very high": .95, "very low": .05}.get(str(m_).lower().strip(), _num(m_))
+                    if v_ is not None:
+                        ends = [str(e) for e in _list(it.get("scale") or it.get("ends"))][:2]
+                        items[-1].update({"glyph": "", "meter": max(0.0, min(1.0, v_ / 100 if v_ > 1 else v_)),
+                                          "meter_ends": ends if len(ends) == 2 else ["Low", "High"]})
+                if (it.get("callouts") or it.get("parts")) and not items[-1].get("assembly"):
                     items[-1]["callouts"] = _callouts(it.get("callouts") or it.get("parts"), items[-1]["glyph"],
                                                       notes, f"panels[{i}].items[{j}]")
                 if it.get("scene") or it.get("contents"):
@@ -1250,6 +1287,11 @@ class _Norm:
                      "note": str(p.get("note") or p.get("caption") or ""), "step": p.get("step")}
             if isinstance(p.get("model"), dict):
                 entry["model"] = p["model"]
+            for k_ in ("sequence", "map", "figure", "embed"):   # a map (or another figure) drawn inside the panel
+                if isinstance(p.get(k_), dict) and "model" not in entry:
+                    kind_ = p[k_].get("kind") or ("sequence" if k_ in ("sequence", "map") else _kind_of(p[k_]))
+                    if kind_ in ("model", "sequence", "experiment", "concept"):
+                        entry["model"] = dict(p[k_], kind=kind_)
             out["panels"].append(entry)
         known_i = {it["id"] for p_ in out["panels"] for it in p_["items"]}
         if strip and out["panels"]:
@@ -1317,6 +1359,8 @@ class _Norm:
             tracks.append({"id": tid, "label": lbl, "color": t.get("color"),
                            "from": a_ if a_ in known_p else None, "to": b_ if b_ in known_p else None,
                            "branch": str(br).lower() if br else None,
+                           "rise_to": (lambda r_: r_ if r_ in known_p else None)(
+                               find(t.get("rise_to") or t.get("reaches") or t.get("until"))),
                            "note": str(t.get("note") or t.get("caption") or t.get("detail") or ""),
                            "dashed": bool(t.get("dashed"))})
         for t in tracks:                    # a track may branch off one that is listed after it
@@ -1657,9 +1701,21 @@ def _scene(it, notes, where):
         g_raw = c.get("glyph") or c.get("icon")
         names = c.get("names")           # one short name beside each individual: ["A", "B"] or "A B"
         names = [str(n)[:6] for n in (names.split() if isinstance(names, str) else _list(names))][:40]
+        mode = str(c.get("named") or c.get("naming") or "").lower().strip()
+        if not mode and str(c.get("name") or "").lower() in ("once", "each", "none") and c.get("label"):
+            mode = str(c["name"]).lower()
+        mode = {"all": "each", "every": "each", "no": "none", "false": "none", "first": "once"}.get(mode, mode)
+        cols = [str(v) for v in _list(c.get("colors") or c.get("shades")) if isinstance(v, str)][:40]
+        calls = []                       # a part of one member named on a short leader: "BCR" or {label, side}
+        for q in _list(c.get("callouts") or c.get("callout"))[:3]:
+            q = {"label": q} if isinstance(q, str) else q if isinstance(q, dict) else {}
+            if q.get("label"):
+                calls.append({"label": str(q["label"]), "side": str(q.get("side") or "").lower()})
         contents.append({"glyph": _glyph(g_raw, notes, where, "round_cell") if g_raw else "round_cell",
-                         "count": max(1, min(40, int(_num(c.get("count") or c.get("n"), len(names) or 1) or 1))),
-                         "names": names,
+                         "count": max(1, min(40, int(_num(c.get("count") or c.get("n"),
+                                                          len(names) or len(cols) or 1) or 1))),
+                         "names": names, "named": mode if mode in ("once", "each", "none") else None,
+                         "colors": cols, "callouts": calls,
                          "color": c.get("color"), "label": lbl,
                          "size": max(.4, min(2.5, _num(c.get("size"), 1) or 1)),
                          "zone": znames.get(zk, _ZONE.get(zk, 0)) if len(zones) == 2 else 0})
@@ -1690,6 +1746,7 @@ def _scene(it, notes, where):
             continue
         typ = str(ln.get("type") or "").lower()
         links.append({"a": ends[0], "b": ends[1], "label": str(ln.get("label") or ""),
+                      "touching": bool(ln.get("touching") or ln.get("contact") or typ.startswith(("touch", "contact"))),
                       "dashed": bool(ln.get("dashed") or ln.get("hypothesis")),
                       "head": "tbar" if typ.startswith(("inhib", "block", "repress")) else "arrow"})
     split = str(d.get("split") or it.get("split") or "horizontal").lower()
@@ -1925,7 +1982,8 @@ def validate(spec):
                 add("states", "a state series needs two or more states",
                     'add "states": [{"title": "Resting"}, {"title": "Active", "changes": {"R": {"state": ["P"]}}}]')
             size = spec.get("size") or {}
-            w_mm = size.get("w_mm") or (SIZES.get(size.get("preset") or "") or {}).get("w_mm") or 120
+            w_mm = (size.get("w_mm") or (SIZES.get(size.get("preset") or "") or {}).get("w_mm") or 120) / (
+                size.get("scale") or 1)
             if w_mm / max(len(spec.get("states", [])), 1) < 28:
                 add("states", f"{len(spec['states'])} states on {w_mm:g} mm: each is too narrow to read",
                     "use a wider size or fewer states")
@@ -2079,7 +2137,8 @@ labels short (1-4 words); gene names italic is handled by the renderer. Mark any
 by data as "hypothesis": true (drawn dashed with a question mark).
 
 Common fields: "kind", "title", "style" (one of: """ + ", ".join(S.STYLES) + """), "size": {"preset": one of """
-                 + ", ".join(SIZES) + "}."]
+                 + ", ".join(SIZES) + """, "scale"? 1.2-1.6 (type and elements that much larger on the same page: for a
+figure with few elements, which the journals draw large)}; "letter"? "a" (the panel letter, bold at the top left)."""]
     if "experiment" in kinds:
         parts.append("""
 kind "experiment": "subjects" {glyph, label, n}; "groups" [{id, label, detail?}]; either "timeline"
@@ -2171,14 +2230,19 @@ kind "abstract" (a graphical abstract: Cell's square first-page working model): 
 words), items: [{id, glyph, label (1-3 words), sub?, mark? up|down|x|check|block|?, count? (a row of pictograms,
 e.g. 10 people), highlight? (how many of them in colour), step? (a red numbered circle), callouts? {"spike":
 "S protein", "rna": "Genome"} (labels on leader lines to named parts of the element; or [{"at": [x, y] as
-fractions of its box, label}])}], arrows? "chain"|"none",
-note?, model? (a whole "model" spec: a membrane, receptors, nucleus ... drawn inside the panel)}];
+fractions of its box, label}])}; {"box": "words"} is a keyline box of words, {"glyph": "text", label} plain
+words where a drawing would be, {"assembly": ["ZnF", "vWA", "UIM"], label} a complex as its named parts docked
+together (or [{label, color}])], arrows? "chain"|"none",
+note?, model? (a whole "model" spec: a membrane, receptors, nucleus ... drawn inside the panel), sequence? (a
+whole "sequence" spec: a genome bar or a construct under the panel's items)}];
 an item may instead be a small scene: {"scene": vessel|tissue|dish|circle|cell|room|none, label, "contents": [{glyph
 (default round_cell; "disc" is a flat cell with no nucleus), count, color, label (for the legend; without a
-legend each kind is named once in place), names? ["A", "B"] (a letter beside each one: people
-in a room)}] (scattered inside), "icon"? (scene "room": a place's sign on its top edge, house|train|building|
-hospital), "links"? [{from, to (labels of contents), label? "(1)", dashed?, type? "inhibits"}] (arrows between
-the kinds inside), "lining"? {glyph, count, color}
+legend each kind is named once in place; "named": each|once|none says otherwise), colors? [one per member: a
+ramp of shades], callouts? ["BCR"] (a part of one member named on a short leader), names? ["A", "B"] (a letter
+beside each one: people in a room)}] (scattered inside), "icon"? (scene "room": a place's sign on its top edge,
+house|train|building|hospital), "links"? [{from, to (labels of contents), label? "(1)", dashed?, type?
+"inhibits", touching? true (the two drawn in contact, no arrow)}] (arrows between the kinds inside; linked
+kinds are placed near each other), "lining"? {glyph, count, color}
 (a row of cells along the bottom: an epithelium, a stroma), "zones"? [two names] with "zone" on each content
 (a circle or tissue in two halves; "split": "vertical" with scene "cell" is one cell in two states, side by
 side: zones take {label, color, result}, and a content with "zone": "center" sits across the divide)}: cells in a
@@ -2187,8 +2251,9 @@ vessel, kinds of cell competing in a niche, a tissue's two zones, one cell with 
 flow (panels in order with block arrows; "per_row"? how many to a row) |
 zoom (a context on top, its enlarged detail below) | timeline |
 hub (one subject, what was measured around it) | grid (a table: the panels are its columns, "rows": [row names],
-item i of a column sits in row i; an item may be null (empty) or {"text": "+++"} / {"mark": "up"}, a score with
-no drawing); left out, it is chosen from the content.
+item i of a column sits in row i; an item may be null (empty), {"text": "+++"} / {"mark": "up"} (a score with
+no drawing) or {"meter": low|medium|high|0-1, "scale"? ["Low", "High"]} (a slider on a scale); a row may be
+{label, color} for a soft wash behind it); left out, it is chosen from the content.
 "links"? [{from, to, label?, blocked?, hypothesis?}] between two items (thin arrows) or two panels (block arrows);
 "compare"? [{label (the measure), values: [left, right], colors? [left, right]}]: each value up|down|x|check,
 text such as "+++", or a number (numbers are drawn as bars to one scale);
@@ -2196,7 +2261,8 @@ text such as "+++", or a number (numbers are drawn as bars to one scale);
 "strip"? {title, items, arrows} (one more panel across the full width above the others: the mechanism
 over the conditions it explains);
 "tracks"? [{label, color, from? (panel), to? (panel; left out: runs on, with an arrowhead), branch? (another
-track's label: it splits off that track at "from"), note? (words under the line)}] with arrangement timeline:
+track's label: it splits off that track at "from"; "rise_to"? a later panel: it reaches its own lane only
+there, a shallow slope), note? (words under the line)}] with arrangement timeline:
 long coloured arrows in lanes under the panels (lineages that diverge, treatments that start and stop);
 "headline"? (a bold line across the top; a list such as ["Microbe", "up clock output", "down weight gain"]
 draws a causal chain with up / down marks and arrows); "takeaway"? (the message, in a band at the bottom).

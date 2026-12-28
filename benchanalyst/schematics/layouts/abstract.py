@@ -67,13 +67,15 @@ class _K:
             self.head, self.lab, self.sub = st.font_size * 1.08 * kt, st.font_size * kt, st.small_size * kt
             self.big = st.title_size * 1.1 * kt
             self.line = st.line * 1.15 * kt
+            if st.card == "plain":                    # Nature sets a figure's second lines at the label size
+                self.sub = self.lab * .96
         self.r = max(st.radius, 4) * k
 
 
 def layout(doc, spec, W):
     ctx = Ctx(doc, spec)
     st = doc.style
-    K = _K(st, W)
+    K = _K(st, W * (getattr(doc, "scale", 1) or 1))    # size.scale enlarges type and glyphs, not the page
     size = spec.get("size") or {}
     H = float(size.get("h_mm") or 0) * 72 / 25.4 or (W if (size.get("preset") in (None, "abstract")) else W * .75)
     doc.flat = True if st.fill == "gradient" and st.key not in ("soft3d", "cell", "dark") else doc.flat
@@ -442,6 +444,10 @@ class _Abstract:
         rule = st.rule if not line else st.muted
         for r in range(nr):
             h = hs[r]
+            rc = (self.spec.get("grid_row_colors") or [])[r:r + 1]
+            if rc and rc[0] and not line:
+                out.append(f'<rect class="sc-row-wash" x="{f(x0)}" y="{f(y)}" width="{f(x1 - x0)}" height="{f(h)}" '
+                           f'fill="{S.mix(S.resolve_color(rc[0], st, "highlight"), st.bg, .82)}"/>')
             if r:
                 out.append(f'<path d="M{f(x0)},{f(y)} L{f(x1)},{f(y)}" {doc.line_paint(rule, K.line * .6)}/>')
             if names[r]:
@@ -472,7 +478,8 @@ class _Abstract:
         if any(it.get("scene") for it in cells):
             return max(min((cw - K.pad) * .86, 150 * K.k) * _SCENE_RATIO[it["scene"]["frame"]]
                        for it in cells if it.get("scene")) / .92
-        return min(cw * .5, 44 * K.k) if any(it.get("glyph") for it in cells) else K.head * 2.2
+        return min(cw * .5, 44 * K.k) if any(it.get("glyph") for it in cells) else K.head * 2.2 + (
+            K.sub * 1.2 if any(it.get("meter") is not None for it in cells) else 0)
 
     def _grid_need(self, w):
         """The height a grid asks for (used when the page takes its height from the content)."""
@@ -547,8 +554,8 @@ class _Abstract:
         K, st, doc = self.K, self.st, self.doc
         gut = max([measure(t["label"], K.lab) for t in tracks] + [0]) + (K.pad if any(t["label"] for t in tracks)
                                                                         else 0)
-        sw = max(K.line * 2.6, 2.2 * K.k)
-        hd = sw * 2.6
+        sw = max(K.line * 2.6, 3.0 * K.k)     # about 1% of the width, as the journals draw lineage bands
+        hd = sw * 2.5
         ys, y = {}, y0 + K.pad * .6
         for t in tracks:
             ys[t["id"]] = y + K.lab * .85
@@ -566,6 +573,8 @@ class _Abstract:
             pts = [(xa, ty), (xb - (hd * .7 if open_end else 0), ty)]
             if par is not None and abs(par - ty) > 1:
                 dx = min(abs(par - ty) * 1.2, max(4 * K.k, (xb - xa) * .25))
+                if t.get("rise_to") in centre and centre[t["rise_to"]] > xa + dx:
+                    dx = min(centre[t["rise_to"]], xb - hd * 1.5) - xa      # a shallow slope to its own lane
                 pts = [(xa, par), (xa + dx, ty)] + pts[1:]
             d = "M" + " L".join(f"{f(px)},{f(py)}" for px, py in pts)
             dash = f' stroke-dasharray="{f(sw * 1.6)} {f(sw * 1.2)}"' if t.get("dashed") else ""
@@ -630,7 +639,7 @@ class _Abstract:
         labs = max([len(wrap(it["label"], slot - 4, K.lab)) for it in p["items"] if it["label"]] + [0])
         subs = max([len(wrap(it["sub"], slot - 4, K.sub)) for it in p["items"] if it["sub"]] + [0])
         if p.get("model"):
-            gl = max(gl, 90 * K.k)
+            gl = max(gl, 90 * K.k) if not p["items"] else gl + (self._embed_h(p, w - 2 * K.pad) or 50 * K.k)
         if any(it.get("callouts") for it in p["items"]):      # an element with its parts named is the panel's subject
             gl = max(gl, min(slot * .5, 110 * K.k))
         if any(it.get("scene") for it in p["items"]):
@@ -706,7 +715,15 @@ class _Abstract:
                                       color=st.muted, eid=f"{p['id']}-note", italic=False))
             bot -= len(lines) * K.sub * 1.2 + K.pad * .4
         if p.get("model"):
-            self._embed(p, x + K.pad, top, w - 2 * K.pad, bot - top)
+            if p["items"]:               # drawings above, the map (or model) they belong to under them
+                fh = (bot - top) * (.36 if p["model"].get("kind") == "sequence" else .5)
+                want = self._embed_h(p, w - 2 * K.pad)
+                if want:
+                    fh = min(want, (bot - top) * .6)
+                self._items(p, x + K.pad, top, w - 2 * K.pad, bot - top - fh - K.pad * .4, orient, slots)
+                self._embed(p, x + K.pad, bot - fh, w - 2 * K.pad, fh)
+            else:
+                self._embed(p, x + K.pad, top, w - 2 * K.pad, bot - top)
             return
         self._items(p, x + K.pad, top, w - 2 * K.pad, bot - top, orient, slots)
 
@@ -730,13 +747,23 @@ class _Abstract:
         if orient == "row":
             ag = (20 * K.k) if (chain or linked) else 4 * K.k          # room for an arrow between items
             slot = (w - ag * (n - 1)) / n
-            lab_h = max(self._label_h(it, slot) for it in its)
+            # a scene beside single drawings is the panel's subject: it takes the larger share of the row
+            wide = (not slots and not p.get("_slots") and any(it.get("scene") for it in its)
+                    and not all(it.get("scene") for it in its))
+            wts = [(2.2 if it.get("scene") else 1) if wide else 1 for it in its]
+            unit = (w - ag * (n - 1)) / (sum(wts) if wide else n)
+            lab_h = max(self._label_h(it, unit * wt) for it, wt in zip(its, wts))
             room = max(10 * K.k, h - lab_h)
             self.glyph_max = cap(slot, room)
-            need = max(self._gsize(it, slot * .86, room * .92)[1] for it in its) / .92
+            need = max(self._gsize(it, unit * wt * .86, room * .92)[1] for it, wt in zip(its, wts)) / .92
             gh = min(room, need + 6 * K.k)
             y += (h - gh - lab_h) / 2
-            for it in its:
+            xx = x
+            for it, wt in zip(its, wts):
+                if wide:
+                    self._item(p, it, xx, y, unit * wt, gh, lab_h)
+                    xx += unit * wt + ag
+                    continue
                 cx = x + slot / 2 + at[it["id"]] * (slot + ag)
                 self._item(p, it, cx - slot / 2, y, slot, gh, lab_h)
         else:
@@ -767,6 +794,14 @@ class _Abstract:
             return w, w * _SCENE_RATIO[it["scene"]["frame"]]
         if it.get("count", 1) > 1:
             return box_w, box_h
+        if it.get("assembly"):
+            return box_w * .96, min(box_h, 29 * self.K.k)
+        if it.get("meter") is not None:
+            return min(box_w * .86, 70 * self.K.k), min(box_h, 16 * self.K.k)
+        if it.get("words"):
+            lines = wrap(it["words"], max(20 * self.K.k, box_w - 2 * self.K.pad), self.K.lab)
+            return (max(measure(l_, self.K.lab) for l_ in lines) + 2 * self.K.pad,
+                    len(lines) * self.K.lab * 1.2 + self.K.pad * 1.3)
         cap = .55 if g.name in SMALL else 1.0
         s = min(box_w / g.w, box_h / g.h, self.glyph_max / math.sqrt(g.w * g.h)) * cap * self.ctx.scale(it["id"])
         return g.w * s, g.h * s
@@ -786,7 +821,13 @@ class _Abstract:
         g = G.find(it["glyph"]) or G.GLYPHS["protein"]
         box_w, box_h = w * .86, gh * .92
         cx, cy = x + w / 2, y + gh / 2
-        if not it.get("glyph") and (it.get("score") or it.get("mark")):
+        if it.get("assembly"):
+            gw, gh_ = self._assembly(p, it, cx, cy, box_w, box_h)
+        elif it.get("meter") is not None:
+            gw, gh_ = self._meter(p, it, cx, cy, box_w, box_h)
+        elif it.get("words"):
+            gw, gh_ = self._words(p, it, cx, cy, box_w, box_h)
+        elif not it.get("glyph") and (it.get("score") or it.get("mark")):
             gw, gh_ = self._score(p, it, cx, cy, box_w, box_h)
         elif it.get("scene"):
             gw, gh_ = self._scene(p, it, cx, cy, box_w, box_h)
@@ -821,8 +862,100 @@ class _Abstract:
             ty += len(lines) * K.lab * 1.2 + 2 * K.k
         if it["sub"]:
             lines = wrap(it["sub"], w - 2, K.sub)
-            doc.add("items", doc.text(cx, ty, "\n".join(lines), size=K.sub, baseline="top", color=self.st.muted,
+            doc.add("items", doc.text(cx, ty, "\n".join(lines), size=K.sub, baseline="top",
+                                      color=self.st.ink if self.st.card == "plain" else self.st.muted,
                                       eid=f"sub-{it['id']}", halo=halo))
+
+    def _assembly(self, p, it, cx, cy, bw, bh):
+        """A complex as its named parts, drawn against one another: each a rounded body in its own colour with
+        its name on it, alternately a little higher and lower so the whole reads as one docked assembly."""
+        K, st, doc = self.K, self.st, self.doc
+        cx, cy = self.ctx.at(it["id"], cx, cy)
+        parts = it["assembly"]
+        size = K.lab * .95
+        h = max(size * 1.9, min(bh * .62, 24 * K.k))
+        ws = [max(measure(q["label"], size, True) + size * 1.1, h * .95) for q in parts]
+        k = min(1.0, bw * .96 / sum(ws))
+        ws = [w_ * k for w_ in ws]
+        size *= max(.8, k)
+        roles = ("accent_2", "highlight", "accent", "enzyme", "kinase", "tissue")
+        line = st.fill == "none"
+        x = cx - sum(ws) / 2
+        body = ""
+        for i, (q, w_) in enumerate(zip(parts, ws)):
+            pid = f"{it['id']}-part{i + 1}"
+            col = self.ctx.color(pid, q.get("color"), roles[i % len(roles)])
+            hh = h * (1 if i % 2 == 0 else .8)
+            yy = cy - hh / 2 + (h * .1 if i % 2 else -h * .04)
+            rx = hh * (.5 if i % 2 else .28)
+            lap = 0 if i == 0 else min(w_ * .12, 2.5 * K.k)     # each sits a little into the one before it
+            body += (f'<g id="{esc(pid)}" class="sc-el sc-part" data-kind="part" data-label="{esc(q["label"])}">'
+                     f'<rect x="{f(x - lap)}" y="{f(yy)}" width="{f(w_ + lap)}" height="{f(hh)}" rx="{f(rx)}" '
+                     f'{doc.paint(col, "linear", fill_alpha=1)}/>'
+                     + doc.text(x + (w_ - lap) / 2, yy + hh / 2, q["label"], size=size, weight="bold",
+                                color=st.ink if line else S.text_on(col, st), eid=f"lbl-{pid}") + '</g>')
+            x += w_
+        doc.add("items", f'<g id="{esc(it["id"])}" class="sc-el sc-item sc-assembly" data-kind="item" '
+                         f'data-label="{esc(it["label"])}">{body}</g>')
+        doc.box(it["id"], cx - sum(ws) / 2, cy - h * .6, sum(ws), h * 1.2, kind="item", label=it["label"])
+        return sum(ws), h * 1.2
+
+    def _meter(self, p, it, cx, cy, bw, bh):
+        """A level on a scale: a track from low to high that deepens along its length, a marker at the level, the
+        two ends named in small type."""
+        K, st, doc = self.K, self.st, self.doc
+        cx, cy = self.ctx.at(it["id"], cx, cy)
+        col = self.ctx.color(it["id"], it.get("color"), "inhibit")
+        lo, hi = it.get("meter_ends") or ["Low", "High"]
+        w = min(bw * .86, 70 * K.k)
+        th = max(2.6 * K.k, min(bh * .22, 5 * K.k))
+        x0 = cx - w / 2
+        line = st.fill == "none"
+        y = cy - K.sub * .55
+        n = 12
+        body = ""
+        for i in range(n):               # the scale deepens from pale to full in steps (flat fills, no gradient)
+            body += (f'<rect x="{f(x0 + i * w / n)}" y="{f(y - th / 2)}" width="{f(w / n + .2)}" height="{f(th)}" '
+                     f'fill="{st.bg if line else S.mix(col, st.bg, .88 - .7 * i / (n - 1))}"/>')
+        body += (f'<rect x="{f(x0)}" y="{f(y - th / 2)}" width="{f(w)}" height="{f(th)}" fill="none" '
+                 f'stroke="{st.ink if st.card != "tint" or line else S.darker(col, .2)}" '
+                 f'stroke-width="{f(K.line * .6)}"/>')
+        mx = x0 + w * max(.03, min(.97, it["meter"]))
+        body += (f'<path d="M{f(mx)},{f(y + th * .2)} L{f(mx - th * .75)},{f(y - th * 1.35)} '
+                 f'L{f(mx + th * .75)},{f(y - th * 1.35)} Z" fill="{st.ink}"/>')
+        body += doc.text(x0, y + th / 2 + K.sub * .8, lo, size=K.sub * .92, anchor="start", color=st.ink,
+                         eid=f"{it['id']}-low")
+        body += doc.text(x0 + w, y + th / 2 + K.sub * .8, hi, size=K.sub * .92, anchor="end", color=st.ink,
+                         eid=f"{it['id']}-high")
+        doc.add("items", f'<g id="{esc(it["id"])}" class="sc-el sc-item sc-meter" data-kind="item" '
+                         f'data-label="{esc(it["label"])}">{body}</g>')
+        h = th * 2.4 + K.sub * 1.5
+        doc.box(it["id"], x0, y - th * 1.4, w, h, kind="item", label=it["label"])
+        return w, h
+
+    def _words(self, p, it, cx, cy, bw, bh):
+        """Words where a drawing would be: in a keyline box (an outcome, a readout named, not drawn) or plain."""
+        K, st, doc = self.K, self.st, self.doc
+        cx, cy = self.ctx.at(it["id"], cx, cy)
+        txt = self.ctx.label(it["id"], it["words"])
+        lines = wrap(txt, max(20 * K.k, bw - 2 * K.pad), K.lab)
+        w = max(measure(l_, K.lab) for l_ in lines) + (2 * K.pad if it.get("boxed") else 0)
+        h = len(lines) * K.lab * 1.2 + (K.pad * 1.3 if it.get("boxed") else 0)
+        body = ""
+        if it.get("boxed"):
+            line = st.fill == "none"
+            col = self.ctx.color(it["id"], it.get("color"), "neutral") if it.get("color") else None
+            fill = "none" if line else (S.mix(col, st.bg, .82) if col else
+                                        st.bg if st.card != "tint" else S.mix(st.muted, st.bg, .86))
+            body += (f'<rect x="{f(cx - w / 2)}" y="{f(cy - h / 2)}" width="{f(w)}" height="{f(h)}" '
+                     f'rx="{f(K.r * .7)}" fill="{fill}" '
+                     f'stroke="{st.ink if st.card != "tint" or line else S.mix(st.muted, st.bg, .3)}" '
+                     f'stroke-width="{f(K.line * .7)}"/>')
+        body += doc.text(cx, cy, "\n".join(lines), size=K.lab, color=st.ink, eid=f"lbl-{it['id']}")
+        doc.add("items", f'<g id="{esc(it["id"])}" class="sc-el sc-item sc-words" data-kind="item" '
+                         f'data-label="{esc(txt)}">{body}</g>')
+        doc.box(it["id"], cx - w / 2, cy - h / 2, w, h, kind="item", label=txt)
+        return w, h
 
     def _score(self, p, it, cx, cy, bw, bh):
         """A cell that holds a score and no drawing: "+++", "-", "42%" in bold, or an up / down / check / cross."""
@@ -832,7 +965,7 @@ class _Abstract:
             txt = self.ctx.label(it["id"] + "-score", it["score"])
             size = min(K.head * 1.35, bh * .8, K.head * 1.35 * (bw / max(1.0, measure(txt, K.head * 1.35, True))))
             col = S.resolve_color(it.get("color"), st, "accent") if it.get("color") else st.ink
-            body = doc.text(cx, cy, txt, size=size, weight="bold", color=col)
+            body = doc.text(cx, cy, txt, size=size, weight="bold", color=col, eid=f"{it['id']}-score")
             w, h = measure(txt, size, True), size
         else:
             s = min(bh * .7, bw * .5, 18 * K.k)
@@ -1094,9 +1227,37 @@ class _Abstract:
                                    key=lambda q: min(math.hypot(q[0] - o[0], q[1] - o[1]) for o in far)))
                 pts = far
             rng.shuffle(which)
+            pts = pts[:n]
+            lk = [(l_["a"], l_["b"]) for l_ in sc.get("links") or [] if l_["a"] != l_["b"]]
+            if lk and len(pts) == len(which):
+                # kinds joined by an arrow (or in contact) take neighbouring places: swap while it shortens them
+                def span(asg):
+                    tot = 0.0
+                    for a_, b_ in lk:
+                        pa = [pts[i] for i, c_ in enumerate(asg) if c_ == a_]
+                        pb = [pts[i] for i, c_ in enumerate(asg) if c_ == b_]
+                        if pa and pb:
+                            tot += min(math.hypot(q[0] - o[0], q[1] - o[1]) for q in pa for o in pb)
+                    return tot
+                best_ = span(which)
+                for _ in range(4):
+                    moved = False
+                    for i in range(len(which)):
+                        for j in range(i + 1, len(which)):
+                            if which[i] == which[j]:
+                                continue
+                            which[i], which[j] = which[j], which[i]
+                            c_ = span(which)
+                            if c_ < best_ - 1e-6:
+                                best_, moved = c_, True
+                            else:
+                                which[i], which[j] = which[j], which[i]
+                    if not moved:
+                        break
             for (px, py), ci in zip(pts, which):
                 drawn.append((py, px, ci, s))
-        seen, places = {}, {}
+        # every member: where it is, how big, which kind
+        mem, seen, places = [], {}, {}
         for py, px, ci, s, *at in sorted(drawn):
             py = at[0] if at else py     # (a named one sorts by its place in the reading order, not by its y)
             c = sc["contents"][ci]
@@ -1105,21 +1266,66 @@ class _Abstract:
             seen[ci] = seen.get(ci, 0) + 1
             eid = f"{it['id']}-{ci + 1}-{seen[ci]}"
             px, py = self.ctx.at(eid, px, py)
-            col = self.ctx.color(eid, c.get("color"), gg.role)
-            out.append(G.draw(doc, gg.name, px, py, gg.w * u, gg.h * u, eid=eid, cls="sc-el sc-glyph", color=col))
-            places.setdefault(ci, []).append((px, py, max(gg.w, gg.h) * u / 2))
-            if seen[ci] == 1 and c["label"] and not c.get("names") and not self.spec.get("legend"):
-                # no legend: a kind is named in place, once, under the first of its cells
-                out.append(doc.text(px, py + gg.h * u / 2 + K.sub * .75, self.ctx.label(f"lbl-{eid}", c["label"]),
-                                    size=K.sub, color=st.ink, eid=f"lbl-{eid}"))
-            names = c.get("names") or []
-            if seen[ci] <= len(names):   # its letter, low at its right, in its own colour
-                out.append(doc.text(px + gg.w * u / 2 + .6 * K.k, py + gg.h * u * .22, names[seen[ci] - 1],
-                                    size=max(K.sub, min(K.head, gg.h * u * .42)), weight="bold",
-                                    color=S.darker(col, .12) if not line else st.ink, anchor="start",
-                                    eid=f"lbl-{eid}"))
-        for n_, ln in enumerate(sc.get("links") or []):
+            r_m = max(gg.w, gg.h) * u / 2
+            if ell and c["size"] > 1.1 and "dx" not in self.ctx.o(eid):
+                for _ in range(14):      # a large one near the rim of a round frame: back inside
+                    if ((px - cx) / max(1e-6, rx_ - r_m * .9)) ** 2 + ((py - cy) / max(1e-6, ry_ - r_m * .9)) ** 2 <= 1:
+                        break
+                    px, py = px + (cx - px) * .07, py + (cy - py) * .07
+            mem.append({"x": px, "y": py, "ci": ci, "k": seen[ci], "gg": gg, "u": u, "eid": eid, "r": r_m})
+        links = sc.get("links") or []
+        for ln in links:                 # in contact: the nearer of the pair is drawn against the other
+            if not ln.get("touching"):
+                continue
+            pr = [(math.hypot(a_["x"] - b_["x"], a_["y"] - b_["y"]), i, j) for i, a_ in enumerate(mem)
+                  for j, b_ in enumerate(mem) if a_["ci"] == ln["a"] and b_["ci"] == ln["b"] and i != j]
+            if not pr:
+                continue
+            dist, i, j = min(pr)
+            a_, b_ = mem[i], mem[j]
+            want = (min(a_["gg"].w, a_["gg"].h) * a_["u"] + min(b_["gg"].w, b_["gg"].h) * b_["u"]) / 2 * .96
+            if dist > want and dist > 1e-6:
+                ux, uy = (a_["x"] - b_["x"]) / dist, (a_["y"] - b_["y"]) / dist
+                if "dx" not in self.ctx.o(b_["eid"]):
+                    b_["x"], b_["y"] = b_["x"] + ux * (dist - want), b_["y"] + uy * (dist - want)
+            ln["_pair"] = (a_["eid"], b_["eid"])
+        for m in mem:
+            c, gg, u = sc["contents"][m["ci"]], m["gg"], m["u"]
+            own_c = c["colors"][m["k"] - 1] if m["k"] <= len(c.get("colors") or []) else c.get("color")
+            m["col"] = col = self.ctx.color(m["eid"], own_c, gg.role)
+            out.append(G.draw(doc, gg.name, m["x"], m["y"], gg.w * u, gg.h * u, eid=m["eid"],
+                              cls="sc-el sc-glyph", color=col))
+            places.setdefault(m["ci"], []).append((m["x"], m["y"], m["r"]))
+        # what a label must keep clear of: the members, the arrows, the labels already set
+        taken, trail = list(holes), []
+
+        def framed(bx):                  # the words stay inside the frame
+            if frame == "none":
+                return True
+            if not ell:
+                return (bx[0] >= full[0] + K.k and bx[2] <= full[0] + full[2] - K.k and bx[1] >= y0 + K.k * .5
+                        and bx[3] <= y0 + h - K.k * .5)
+            return all(((qx - cx) / (rx_ - K.k)) ** 2 + ((qy - cy) / (ry_ - K.k)) ** 2 <= 1
+                       for qx in (bx[0], bx[2]) for qy in (bx[1], bx[3]))
+
+        def clear(bx, skip=None, pad=0.0, own=None):
+            x_a, y_a, x_b, y_b = bx
+            if not framed(bx):
+                return False
+            for m_ in mem:
+                if m_ is skip:
+                    continue
+                nx_, ny_ = max(x_a, min(m_["x"], x_b)), max(y_a, min(m_["y"], y_b))
+                if math.hypot(nx_ - m_["x"], ny_ - m_["y"]) < m_["r"] * .82 + pad:
+                    return False
+            if any(x_a - 1 < qx < x_b + 1 and y_a - 1 < qy < y_b + 1 for o_, qx, qy in trail if o_ != own):
+                return False
+            return not any(x_a < t_[2] and t_[0] < x_b and y_a < t_[3] and t_[1] < y_b for t_ in taken)
+        arrows = []
+        for n_, ln in enumerate(links):
             # an arrow between two kinds inside: the nearest pair, a gentle curve, its label beside the middle
+            if ln.get("touching"):
+                continue
             pairs = [(math.hypot(a_[0] - b_[0], a_[1] - b_[1]), a_, b_) for a_ in places.get(ln["a"], [])
                      for b_ in places.get(ln["b"], []) if a_ is not b_]
             if not pairs:
@@ -1137,14 +1343,107 @@ class _Abstract:
             body = (f'<path d="M{f(sx)},{f(sy)} Q{f(mx)},{f(my)} {f(ex)},{f(ey)}" '
                     f'{doc.line_paint(st.ink, K.line, dash=dash)} '
                     f'marker-end="{doc.marker(ln["head"], st.ink)}"/>')
-            lab = self.ctx.label(lid, ln["label"])
+
+            def on(t_, sx=sx, sy=sy, mx=mx, my=my, ex=ex, ey=ey):
+                return ((1 - t_) ** 2 * sx + 2 * t_ * (1 - t_) * mx + t_ * t_ * ex,
+                        (1 - t_) ** 2 * sy + 2 * t_ * (1 - t_) * my + t_ * t_ * ey)
+            trail.extend((lid, *on(k_ / 10)) for k_ in range(11))
+            arrows.append((lid, body, self.ctx.label(lid, ln["label"]), on, (-uy, ux), bend))
+        for lid, body, lab, on, (nx_, ny_), bend in arrows:
             if lab:
-                off = K.sub * .9 + abs(bend) * .5
-                lx, ly = (sx + ex) / 2 - uy * (bend / 2 + math.copysign(off, bend)), \
-                    (sy + ey) / 2 + ux * (bend / 2 + math.copysign(off, bend))
-                body += doc.text(lx, ly, lab, size=K.sub, color=st.ink, halo=st.bg if not line else None,
-                                 eid=f"lbl-{lid}")
+                # beside the curve, on its outer side first, far enough that the words clear the line; the other
+                # side, or a place nearer one end, when a cell or another label is in the way
+                tw = measure(lab, K.sub)
+                off = abs(nx_) * tw / 2 + abs(ny_) * K.sub * .6 + K.sub * .45
+                sgn = math.copysign(1, bend)
+                spot = None
+                for t_ in (.5, .38, .62, .28, .72):
+                    for s_ in (sgn, -sgn):
+                        qx, qy = on(t_)
+                        lx, ly = qx + nx_ * off * s_, qy + ny_ * off * s_
+                        bx = (lx - tw / 2, ly - K.sub * .6, lx + tw / 2, ly + K.sub * .6)
+                        if clear(bx, pad=K.k, own=lid):
+                            spot = (lx, ly, bx)
+                            break
+                    if spot:
+                        break
+                if not spot:
+                    qx, qy = on(.5)
+                    lx, ly = qx + nx_ * off * sgn, qy + ny_ * off * sgn
+                    spot = (lx, ly, (lx - tw / 2, ly - K.sub * .6, lx + tw / 2, ly + K.sub * .6))
+                taken.append(spot[2])
+                body += doc.text(spot[0], spot[1], lab, size=K.sub, color=st.ink,
+                                 halo=st.bg if not line else None, eid=f"lbl-{lid}")
             out.append(f'<g id="{esc(lid)}" class="sc-el sc-relation" data-kind="link">{body}</g>')
+        lg_ = self.spec.get("legend")
+        in_key = {str(e.get("label") or "").lower() for e in lg_} if isinstance(lg_, list) else None
+        # the names: once under the first of a kind when no legend names it, or under each, or not at all
+        for m in mem:
+            c, gg, u = sc["contents"][m["ci"]], m["gg"], m["u"]
+            names = c.get("names") or []
+            if m["k"] <= len(names):     # its letter, low at its right, in its own colour
+                out.append(doc.text(m["x"] + gg.w * u / 2 + .6 * K.k, m["y"] + gg.h * u * .22, names[m["k"] - 1],
+                                    size=max(K.sub, min(K.head, gg.h * u * .42)), weight="bold",
+                                    color=S.darker(m["col"], .12) if not line else st.ink, anchor="start",
+                                    eid=f"lbl-{m['eid']}"))
+                continue
+            mode = c.get("named") or ("none" if names else "once" if (
+                not lg_ or (in_key is not None and c["label"].lower() not in in_key)) else "none")
+            if not c["label"] or mode == "none" or (mode == "once" and m["k"] != 1):
+                continue
+            lab = self.ctx.label(f"lbl-{m['eid']}", c["label"])
+            tw = measure(lab, K.sub)
+            hw, hh = gg.w * u / 2, gg.h * u / 2
+            spots = [(m["x"], m["y"] + hh + K.sub * .75, "middle"), (m["x"], m["y"] - hh - K.sub * .7, "middle"),
+                     (m["x"] + hw + 1.2 * K.k, m["y"], "start"), (m["x"] - hw - 1.2 * K.k, m["y"], "end")]
+            pick = None
+            for tx, ty, anc in spots:
+                x_a = tx - tw / 2 if anc == "middle" else tx - tw if anc == "end" else tx
+                bx = (x_a, ty - K.sub * .6, x_a + tw, ty + K.sub * .6)
+                if clear(bx, skip=m):
+                    pick = (tx, ty, anc, bx)
+                    break
+                pick = (tx, ty, anc, bx) if (pick is None or (framed(bx) and not framed(pick[3]))) else pick
+            taken.append(pick[3])
+            out.append(doc.text(pick[0], pick[1], lab, size=K.sub, color=st.ink, anchor=pick[2],
+                                eid=f"lbl-{m['eid']}"))
+        # a part of a member named on a short leader (a receptor, a complex it carries)
+        for m in mem:
+            c = sc["contents"][m["ci"]]
+            calls = c.get("callouts") or []
+            for j, q in enumerate(calls):
+                if m["k"] != min(j + 1, c["count"]):
+                    continue
+                tw = measure(q["label"], K.sub)
+                pref = {"left": (180, 150, 210), "right": (0, -30, 30), "top": (-90, -60, -120),
+                        "above": (-90, -60, -120), "bottom": (90, 60, 120), "below": (90, 60, 120)}.get(q["side"], ())
+                best_ = None
+                for ang in tuple(pref) + (-40, -140, 40, 140, 0, 180, -90, 90, -65, -115, 65, 115):
+                    ang += j * 50 if not pref else 0
+                    ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+                    r0, r1 = m["r"] * .78, m["r"] + max(K.sub * .9, m["r"] * .45)
+                    ex, ey = m["x"] + ca * r1, m["y"] + sa * r1
+                    left = ca < -.3
+                    mid_ = abs(ca) <= .3
+                    tx = ex + (0 if mid_ else (-1.2 * K.k if left else 1.2 * K.k))
+                    ty = ey + (0 if not mid_ else (K.sub * .7 if sa > 0 else -K.sub * .7))
+                    bx = ((tx - tw / 2, ty - K.sub * .6, tx + tw / 2, ty + K.sub * .6) if mid_ else
+                          (tx - tw, ty - K.sub * .6, tx, ty + K.sub * .6) if left else
+                          (tx, ty - K.sub * .6, tx + tw, ty + K.sub * .6))
+                    cand = (m["x"] + ca * r0, m["y"] + sa * r0, ex, ey, tx, ty,
+                            "middle" if mid_ else ("end" if left else "start"), bx)
+                    if clear(bx, skip=m, pad=K.k * .5):
+                        best_ = cand
+                        break
+                    best_ = cand if (best_ is None or (framed(bx) and not framed(best_[7]))) else best_
+                x_a, y_a, x_b, y_b, tx, ty, anc, bx = best_
+                taken.append(bx)
+                trail.append((None, (x_a + x_b) / 2, (y_a + y_b) / 2))
+                cid = f"{m['eid']}-callout{j + 1}"
+                out.append(f'<g id="{esc(cid)}" class="sc-el sc-callout" data-kind="callout">'
+                           f'<path d="M{f(x_a)},{f(y_a)} L{f(x_b)},{f(y_b)}" {doc.line_paint(st.ink, K.line * .6)}/>'
+                           + doc.text(tx, ty, self.ctx.label(cid, q["label"]), size=K.sub, color=st.ink, anchor=anc,
+                                      eid=f"lbl-{cid}") + '</g>')
         doc.add("items", f'<g id="{esc(it["id"])}" class="sc-el sc-item sc-scene" data-kind="item" '
                          f'data-frame="{frame}" data-label="{esc(it["label"])}">{"".join(out)}</g>')
         doc.box(it["id"], *full, kind="item", label=it["label"], glyph="scene")
@@ -1601,14 +1900,35 @@ class _Abstract:
         doc.box("compare", x0, y0, x1 - x0, y1 - y0, kind="compare", label="")
 
     # ------------------------------------------------------------------ a working model inside a panel
+    def _embed_h(self, p, w):
+        """The height the panel's embedded figure takes at this width (a trial layout, thrown away)."""
+        from ..spec import normalize
+        from . import concept, experiment, model, sequence
+        import dataclasses
+        kind = p["model"].get("kind") if p["model"].get("kind") in ("sequence", "experiment", "concept") else "model"
+        M = {"sequence": sequence, "experiment": experiment, "concept": concept}.get(kind, model)
+        K = self.K
+        big = dataclasses.replace(self.st, font_size=K.lab * .95, small_size=K.sub * .95,
+                                  title_size=K.head, line=K.line, stroke=max(self.st.stroke, .8) * K.k)
+        try:
+            sub, _ = normalize(dict(p["model"], kind=kind, style=self.spec.get("style")))
+            sd = Doc(big, w, w * .6)
+            M.layout(sd, sub, w)
+            return sd.h
+        except Exception:
+            return None
+
     def _embed(self, p, x, y, w, h):
         """A model (membrane, receptors, nucleus ...) drawn by the model layout and fitted into the panel, its
         element ids prefixed with the panel's so they stay unique."""
         from ..spec import normalize
-        from . import model as M
+        from . import concept, experiment, model, sequence
         import dataclasses
-        sub, _ = normalize(dict(p["model"], kind="model", style=self.spec.get("style")))
-        sub["legend"] = False                       # the panel is small: the arrows explain themselves
+        kind = p["model"].get("kind") if p["model"].get("kind") in ("sequence", "experiment", "concept") else "model"
+        M = {"sequence": sequence, "experiment": experiment, "concept": concept}.get(kind, model)
+        sub, _ = normalize(dict(p["model"], kind=kind, style=self.spec.get("style")))
+        if kind == "model":
+            sub["legend"] = False                   # the panel is small: the arrows explain themselves
         K = self.K
         big = dataclasses.replace(self.st, font_size=K.lab * .95, small_size=K.sub * .95,
                                   title_size=K.head, line=K.line, stroke=max(self.st.stroke, .8) * K.k)
@@ -1624,12 +1944,20 @@ class _Abstract:
             return
         self.doc._n = sd._n
         s = min(w / Wsub, h / max(sd.h, 1))
+        if kind != "model" and s < .8:       # a map keeps its type size: laid out again narrower, not shrunk
+            Wsub = max(w * .5, w * s / .8)
+            sd = Doc(big, Wsub, Wsub * .6)
+            sd.defs = self.doc.defs
+            sd._n = self.doc._n + 1
+            M.layout(sd, sub, Wsub)
+            self.doc._n = sd._n
+            s = min(w / Wsub, h / max(sd.h, 1), 1.0)
         ox, oy = x + (w - Wsub * s) / 2, y + (h - sd.h * s) / 2
         pre = f"{p['id']}--"
         inner = "".join(svg for key, _lab, items in sd.layers for svg in items)
         inner = re.sub(r'(\sid=")', r"\1" + pre, inner)
         inner = re.sub(r'(\sdata-(?:from|to)=")', r"\1" + pre, inner)
-        self.doc.add("items", f'<g id="{esc(p["id"])}-model" class="sc-el sc-embedded" data-kind="model" '
+        self.doc.add("items", f'<g id="{esc(p["id"])}-model" class="sc-el sc-embedded" data-kind="{kind}" '
                               f'transform="translate({f(ox)} {f(oy)}) scale({f(s)})">{inner}</g>')
         for (eid, tx, ty, tw, th, ts) in sd.texts:
             self.doc.texts.append((pre + eid if eid else "", ox + tx * s, oy + ty * s, tw * s, th * s, ts * s))

@@ -66,7 +66,8 @@ def _overlaps(texts):
 def check(doc, spec, w_mm, h_mm):
     st = doc.style
     out = []
-    sizes = [t[5] for t in doc.texts]
+    zoom = getattr(doc, "scale", 1) or 1          # size.scale: the printed size is the drawn size times this
+    sizes = [t[5] * zoom for t in doc.texts]
     if sizes and spec.get("kind") == "abstract" and st.card == "tint":
         # a graphical abstract is read on a screen at a few centimetres: Cell's are set far larger than a figure
         # (labels about a fortieth of the width, headers a thirtieth: 8-14 pt on the 140 mm square)
@@ -76,9 +77,13 @@ def check(doc, spec, w_mm, h_mm):
                     "text": f"Text {lo:.1f}-{hi:.1f} pt on a {w_mm:g} mm abstract (Cell's run about 8-14 pt; "
                             f"under 6.5 pt is hard to read at abstract size)"})
     elif sizes:
-        lo, hi = min(sizes), max(sizes)
+        # display type set large on purpose (a headline, a statistic, the panel letter, a score in a table) is
+        # not body text: the upper bound is checked on the rest
+        show = ("headline", "-stat", "panel-letter", "-score", "title")
+        body = [t[5] * zoom for t in doc.texts if not any(k in str(t[0]) for k in show)] or sizes
+        lo, hi = min(sizes), max(body)
         out.append({"id": "text_size", "level": "fail" if lo < MIN_PT else ("warn" if hi > MAX_PT + 3 else "ok"),
-                    "text": f"Text {lo:g}-{hi:g} pt at print size (journals ask for 5-7 pt; 5 pt at least)"})
+                    "text": f"Text {lo:.3g}-{hi:.3g} pt at print size (journals ask for 5-7 pt; 5 pt at least)"})
     lw = [st.line, st.stroke] if st.stroke > 0 else [st.line]
     out.append({"id": "line_weight", "level": "fail" if min(lw) < MIN_LINE else "ok",
                 "text": f"Thinnest line {min(lw):g} pt (at least {MIN_LINE} pt prints)"})
