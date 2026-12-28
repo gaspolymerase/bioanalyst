@@ -846,7 +846,7 @@ def _round_cell(p):
 
 @glyph("neuron", "cells", "Neuron", 56, 34, "cell_3", aliases=("nerve cell", "neural cell", "neurone"))
 def _neuron(p):
-    c = p.color if p.st.fill != "none" else p.st.ink
+    c = p.tone(-.3) if p.st.fill != "none" else p.st.ink       # processes are thin: a darker tone keeps them seen
     for d in ("M24,44 C16,30 12,22 4,16", "M22,52 C12,56 6,62 2,72", "M28,40 C26,24 30,14 34,4",
               "M14,24 L6,26", "M30,16 L22,10"):
         p.stroke(d, c, w=p.st.line * 1.6)
@@ -3062,6 +3062,34 @@ def _index():
     return _INDEX
 
 
+# Named parts of some elements, as fractions of the element's box: where a leader line to a label starts.
+PARTS = {
+    "coronavirus": {"spike": (.88, .28), "envelope": (.24, .66), "rna": (.5, .5), "membrane": (.24, .66),
+                    "genome": (.5, .5), "nucleocapsid": (.5, .5), "s": (.88, .28)},
+    "virus": {"capsid": (.5, .5), "fibre": (.93, .34), "spike": (.93, .34), "fiber": (.93, .34), "genome": (.5, .5)},
+    "aav": {"capsid": (.25, .35), "genome": (.5, .62), "cargo": (.5, .62)},
+    "phage": {"head": (.5, .25), "tail": (.5, .62), "fibres": (.3, .92), "capsid": (.5, .25), "fibers": (.3, .92)},
+    "cell": {"nucleus": (.56, .46), "membrane": (.05, .45), "cytoplasm": (.24, .7), "nucleolus": (.61, .5),
+             "plasma membrane": (.05, .45), "cytosol": (.24, .7)},
+    "round_cell": {"nucleus": (.5, .5), "membrane": (.06, .5), "cytoplasm": (.18, .72)},
+    "nucleus": {"nucleolus": (.47, .42), "envelope": (.03, .5), "chromatin": (.3, .68), "nuclear envelope": (.03, .5)},
+    "neuron": {"soma": (.26, .5), "dendrite": (.08, .22), "axon": (.62, .49), "terminal": (.95, .5),
+               "cell body": (.26, .5), "dendrites": (.08, .22), "synapse": (.95, .5)},
+    "bacterium": {"body": (.4, .5), "flagellum": (.93, .52), "cell": (.4, .5)},
+    "mitochondrion": {"cristae": (.5, .5), "outer membrane": (.04, .5), "matrix": (.5, .5), "membrane": (.04, .5)},
+    "antibody": {"fab": (.2, .2), "fc": (.5, .8), "hinge": (.5, .47), "light chain": (.9, .12),
+                 "heavy chain": (.3, .3), "variable region": (.12, .08), "antigen-binding site": (.12, .08)},
+}
+
+
+def part_at(name, part):
+    """Where a named part of an element lies, as fractions of its box; None when the element names no such part."""
+    g = find(name)
+    k = str(part or "").lower().strip()
+    table = PARTS.get(g.name if g else "", {})
+    return table.get(k) or table.get(k.rstrip("s")) or table.get(k.replace("_", " "))
+
+
 def find(name):
     if not name:
         return None
@@ -3077,7 +3105,7 @@ def nearest(name, default="protein"):
     if g:
         return g.name
     k = _key(name or "")
-    if not k:
+    if len(k) < 3:                    # "A", "B", "II": a letter or a numeral names no element
         return default
     idx = _index()
     for alias, n in sorted(idx.items(), key=lambda kv: -len(kv[0])):

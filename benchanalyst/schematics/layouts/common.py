@@ -5,7 +5,7 @@ import re
 
 from .. import glyphs as G
 from .. import styles as S
-from ..svg import Doc, esc, f, measure
+from ..svg import Doc, esc, f, measure, wrap
 
 MARGIN = 6.0           # pt around the figure
 
@@ -523,6 +523,52 @@ def hbracket(doc, x0, x1, y, below=True, tick=3.0, color=None, w=None):
     s = -1 if below else 1
     return (f'<path d="M{f(x0)},{f(y + s * tick)} L{f(x0)},{f(y)} L{f(x1)},{f(y)} L{f(x1)},{f(y + s * tick)}" '
             f'{doc.line_paint(color or st.muted, w if w is not None else max(.5, st.line * .8))}/>')
+
+
+def callout_room(calls, size, max_w=None):
+    """The width the labels of an element's call-outs need at its left and at its right (a label longer than
+    max_w is set on two or more lines)."""
+    room = [0.0, 0.0]
+    for c in calls or []:
+        k = 0 if (c.get("side") or ("right" if c["at"][0] >= .5 else "left")) == "left" else 1
+        lines = wrap(c["label"], max_w, size) if max_w else [c["label"]]
+        room[k] = max(room[k], max(measure(ln, size) for ln in lines) + size * 1.6)
+    return room[0], room[1]
+
+
+def callouts(doc, calls, cx, cy, gw, gh, eid, size=None, color=None, w=None, max_w=None):
+    """Labels beside an element, each on a hairline leader from a small dot on the part it names. The labels of a
+    side stand in the order of their parts, evenly apart, so no two leaders cross."""
+    st = doc.style
+    size = size or st.font_size * .9
+    color = color or st.ink
+    w = w if w is not None else max(.35, st.line * .7)
+    out = []
+    sides = {"left": [], "right": []}
+    for n, c in enumerate(calls or []):
+        ax, ay = cx + (c["at"][0] - .5) * gw, cy + (c["at"][1] - .5) * gh
+        sides[c.get("side") or ("right" if c["at"][0] >= .5 else "left")].append((ay, ax, n, c))
+    for side, rows in sides.items():
+        rows.sort()
+        texts = ["\n".join(wrap(r[3]["label"], max_w, size)) if max_w else r[3]["label"] for r in rows]
+        ys = [r[0] for r in rows]
+        for i in range(1, len(ys)):                 # push apart, then centre the column back on its parts
+            lines = (texts[i - 1].count("\n") + texts[i].count("\n")) / 2 + 1
+            ys[i] = max(ys[i], ys[i - 1] + size * (1.2 * lines + .3))
+        if rows:
+            shift = (sum(r[0] for r in rows) - sum(ys)) / len(rows)
+            ys = [y + shift for y in ys]
+        for (ay, ax, n, c), ly, txt in zip(rows, ys, texts):
+            lx = cx + (gw / 2 + size * 1.3) * (1 if side == "right" else -1)
+            cid = f"{eid}-part{n + 1}"
+            body = (f'<path d="M{f(ax)},{f(ay)} L{f(lx - (size * .3 if side == "right" else -size * .3))},{f(ly)}" '
+                    f'{doc.line_paint(color, w)}/>'
+                    f'<circle cx="{f(ax)}" cy="{f(ay)}" r="{f(max(.6, w * 1.5))}" fill="{color}"/>'
+                    + doc.text(lx, ly, txt, size=size, color=color,
+                               anchor="start" if side == "right" else "end", eid=f"lbl-{cid}"))
+            out.append(f'<g id="{esc(cid)}" class="sc-el sc-callout" data-kind="callout" '
+                       f'data-label="{esc(c["label"])}">{body}</g>')
+    return "".join(out)
 
 
 def block_arrow(doc, x0, x1, cy, h, label="", color=None, eid=None):

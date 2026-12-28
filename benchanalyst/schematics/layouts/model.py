@@ -18,6 +18,7 @@ from .. import styles as S
 from ..spec import COMPARTMENTS, RELATIONS
 from ..svg import Doc, esc, f, measure, wrap
 from .common import (
+    callouts,
     MARGIN,
     Ctx,
     _equil,
@@ -171,6 +172,8 @@ def _draw_entity(ctx, e, n, label_pos="below"):
             ox = (i - (cnt - 1) / 2) * gw * .45
             parts.append(G.draw(doc, e["glyph"], x + ox, y, gw, gh, proposed=bool(e.get("hypothesis")),
                                 color=color if i % 2 == 0 else S.darker(color, .12)))
+        if e.get("callouts"):
+            parts.append(callouts(doc, e["callouts"], x, y, gw, gh, eid, size=st.font_size * .85))
     if e.get("highlight"):
         parts.append(f'<ellipse cx="{f(x)}" cy="{f(y)}" rx="{f(w / 2 + 4)}" ry="{f(h / 2 + 4)}" fill="none" '
                      f'stroke="{st.color("highlight")}" stroke-width="{f(st.line * 1.6)}"/>')

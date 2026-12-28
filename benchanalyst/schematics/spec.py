@@ -308,6 +308,8 @@ def _model_entity(e, i, ids, notes, comps, alias):
         ent["side"] = _side(e.get("side"))          # which wall of a closed cell it sits on (or lies outside of)
     if e.get("outside"):
         ent["outside"] = True                       # in a flow with a container: drawn outside the outline
+    if e.get("callouts"):
+        ent["callouts"] = _callouts(e["callouts"], g, notes, f"entities[{i}]")
     return ent
 
 
@@ -1217,6 +1219,9 @@ class _Norm:
                     "highlight_style": it.get("highlight_style"), "highlight_color": it.get("highlight_color"),
                     "mark": mark, "mark_color": it.get("mark_color"), "step": it.get("step"),
                     "color": it.get("color"), "bold": bool(it.get("bold")), "legend": it.get("legend")})
+                if it.get("callouts") or it.get("parts"):
+                    items[-1]["callouts"] = _callouts(it.get("callouts") or it.get("parts"), items[-1]["glyph"],
+                                                      notes, f"panels[{i}].items[{j}]")
                 if it.get("scene") or it.get("contents"):
                     items[-1]["scene"] = _scene(it, notes, f"panels[{i}].items[{j}]")
                     if not (it.get("glyph") or it.get("icon")):
@@ -1569,6 +1574,34 @@ PANEL_STYLES = {"tint": "tint", "tinted": "tint", "rules": "rules", "dashed": "r
                 "outline": "outline", "boxes": "outline", "border": "outline"}
 PLOTS = {"bars": "bars", "bar": "bars", "bar chart": "bars", "line": "line", "lines": "line", "curve": "line",
          "dots": "dots", "dot": "dots", "points": "dots"}
+
+
+def _callouts(raw, glyph, notes, where):
+    """Labels on leader lines to parts of one element: {"spike": "S protein"} or [{"part"|"at": [x, y], "label",
+    "side"?}]. A part is one the element names (glyphs.PARTS) or a place in its box as two fractions."""
+    if isinstance(raw, dict):
+        raw = [{"part": k, "label": v} if not isinstance(v, dict) else {"part": k, **v} for k, v in raw.items()]
+    out = []
+    for c in _list(raw)[:10]:
+        if not isinstance(c, dict):
+            continue
+        at = c.get("at")
+        part = str(c.get("part") or c.get("of") or "").strip()
+        if isinstance(at, (list, tuple)) and len(at) == 2 and all(isinstance(v, (int, float)) for v in at):
+            xy = (max(0., min(1., float(at[0]))), max(0., min(1., float(at[1]))))
+        else:
+            xy = G.part_at(glyph, part)
+        if not xy:
+            known = sorted(G.PARTS.get(glyph, {}))
+            notes.append(f"{where}: '{glyph}' names no part '{part}'"
+                         + (f" (it has: {', '.join(known)})" if known else "; give \"at\": [x, y] as fractions")
+                         + "; call-out dropped")
+            continue
+        side = str(c.get("side") or "").lower()
+        out.append({"part": part, "at": [round(xy[0], 3), round(xy[1], 3)],
+                    "label": str(c.get("label") or c.get("text") or part),
+                    "side": side if side in ("left", "right") else None})
+    return out
 
 
 def _abstract_item(it):
@@ -2101,7 +2134,8 @@ left-to-right chain), "closed" (one cell as a closed rounded outline that fills 
 same scene drawn once per state, side by side); "compartments" [{type: extracellular|membrane|cytoplasm|
 mitochondrion|er|golgi|endosome|lysosome|nucleus, label?}] in order outside to inside; "entities" [{id, label
 ("" for none), glyph, in (a compartment), color?, label_color?, state? ["P","Ub","Ac","Me"], knockout?,
-highlight?, count? 1-4}]. glyph "box" is a statement in a rounded box and "text" a bare word with no shape (a
+highlight?, count? 1-4, callouts? {"spike": "S"} (labels on leaders to named parts)}]. glyph "box" is a
+statement in a rounded box and "text" a bare word with no shape (a
 metabolite, a phenotype, an outcome; its "color" colours the word); "relations" [{from, to, type:
 """ + "|".join(RELATIONS) + """, label?, hypothesis? (proposed: dashed with a "?"), dashed? (only a
 dashed line: something moving, an indirect step), color? (a role such as "ligand" or a hex: line, head and
@@ -2135,7 +2169,9 @@ protected) and "stat" {value: "86%", note: "95% CI 81-91"} (the number set large
         parts.append("""
 kind "abstract" (a graphical abstract: Cell's square first-page working model): "panels" [{id, title (1-4
 words), items: [{id, glyph, label (1-3 words), sub?, mark? up|down|x|check|block|?, count? (a row of pictograms,
-e.g. 10 people), highlight? (how many of them in colour), step? (a red numbered circle)}], arrows? "chain"|"none",
+e.g. 10 people), highlight? (how many of them in colour), step? (a red numbered circle), callouts? {"spike":
+"S protein", "rna": "Genome"} (labels on leader lines to named parts of the element; or [{"at": [x, y] as
+fractions of its box, label}])}], arrows? "chain"|"none",
 note?, model? (a whole "model" spec: a membrane, receptors, nucleus ... drawn inside the panel)}];
 an item may instead be a small scene: {"scene": vessel|tissue|dish|circle|cell|room|none, label, "contents": [{glyph
 (default round_cell), count, color, label (for the legend; without a legend, a kind drawn once is named in

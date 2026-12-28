@@ -206,3 +206,32 @@ def test_arrows_between_the_kinds_inside_a_scene():
     assert 'id="gc-link1"' in svg and 'id="gc-link2"' in svg and "stroke-dasharray" in svg
     assert ">Presenter<" in svg and ">Dividing<" not in svg       # one of a kind is named in place; many are not
     assert ">Presenter<" not in render({**spec, "legend": True}, "nature")["svg"].split('id="legend"')[0]
+
+
+def test_parts_of_an_element_named_on_leader_lines():
+    from benchanalyst.schematics import glyphs as G
+    assert G.part_at("coronavirus", "Spike") and G.part_at("sars-cov-2", "rna") and G.part_at("cell", "golgi") is None
+    spec = {"kind": "abstract", "size": {"preset": "double"}, "panels": [
+        {"title": "Virion", "items": [{"id": "v", "glyph": "coronavirus", "label": "Enveloped virus",
+                                       "callouts": {"spike": "Spike", "envelope": "Envelope", "rna": "Genome",
+                                                    "tail": "Tail"}}]},
+        {"title": "Cell", "items": [{"id": "c", "glyph": "cell", "callouts": [
+            {"part": "nucleus", "label": "Nucleus"}, {"at": [0.2, 0.8], "label": "Granule", "side": "right"}]}]}]}
+    norm, notes = P.normalize(spec)
+    v, c = (p["items"][0]["callouts"] for p in norm["panels"])
+    assert [k["part"] for k in v] == ["spike", "envelope", "rna"] and any("'tail'" in n for n in notes)
+    assert c[1]["at"] == [0.2, 0.8] and c[1]["side"] == "right"
+    for style in ("nature", "cell", "line"):
+        r = render(spec, style)
+        svg = r["svg"]
+        assert svg.count('class="sc-el sc-callout"') == 5 and ">Genome<" in svg
+        box = r["boxes"]["v"]
+        # labels stand outside the element they name, and stay on the page
+        xs = [float(x) for x in re.findall(r'id="lbl-v-part\\d"[^>]*? x="([-\\d.]+)"', svg)]
+        if xs:
+            assert all(x < box["x"] or x > box["x"] + box["w"] for x in xs)
+    model = {"kind": "model", "layout": "flow", "entities": [
+        {"id": "virus", "glyph": "coronavirus", "label": "Virus", "callouts": {"spike": "S"}},
+        {"id": "ace2", "glyph": "receptor", "label": "Receptor"}],
+        "relations": [{"from": "virus", "to": "ace2", "type": "binds"}]}
+    assert 'id="virus-part1"' in render(model, "science")["svg"]

@@ -38,7 +38,7 @@ from .. import glyphs as G
 from .. import styles as S
 from ..spec import RELATIONS
 from ..svg import Doc, esc, f, measure, wrap
-from .common import Ctx, poly_path
+from .common import Ctx, callout_room, callouts, poly_path
 
 PANEL_ROLES = ("accent_2", "accent", "cell_3", "highlight", "kinase", "tissue")
 MARKS = {"up": ("up", "enzyme"), "down": ("down", "inhibit"), "up2": ("up", "enzyme"), "down2": ("down", "inhibit"),
@@ -631,6 +631,8 @@ class _Abstract:
         subs = max([len(wrap(it["sub"], slot - 4, K.sub)) for it in p["items"] if it["sub"]] + [0])
         if p.get("model"):
             gl = max(gl, 90 * K.k)
+        if any(it.get("callouts") for it in p["items"]):      # an element with its parts named is the panel's subject
+            gl = max(gl, min(slot * .5, 110 * K.k))
         if any(it.get("scene") for it in p["items"]):
             gl = max(gl, max(min(slot * .86, (300 if it["scene"].get("links") else 220) * K.k)
                              * _SCENE_RATIO[it["scene"]["frame"]] for it in p["items"] if it.get("scene")))
@@ -792,6 +794,17 @@ class _Abstract:
             gw, gh_ = self._pictograms(p, it, g, cx, cy, box_w, box_h)
         elif it.get("plot"):
             gw, gh_ = self._plot(p, it, cx, cy, min(box_w, self.glyph_max * 1.5), min(box_h, self.glyph_max * 1.1))
+        elif it.get("callouts"):
+            # an element with its parts named: the labels stand at its sides, so it gives them the room they need
+            lw, rw = callout_room(it["callouts"], K.sub, box_w * .3)
+            room_w = max(box_w * .34, box_w - lw - rw)
+            cx += (lw - rw) / 2 if room_w + lw + rw <= box_w + .5 else 0
+            s_ = min(room_w / g.w, box_h / g.h, self.glyph_max * 1.7 / math.sqrt(g.w * g.h)) * self.ctx.scale(it["id"])
+            gw, gh_ = g.w * s_, g.h * s_
+            self._glyph_item(p, it, cx, cy, gw, gh_)
+            ox, oy = self.ctx.at(it["id"], cx, cy)
+            self.doc.add("items", callouts(self.doc, it["callouts"], ox, oy, gw, gh_, it["id"], size=K.sub,
+                                           w=K.line * .8, max_w=box_w * .3))
         else:
             gw, gh_ = self._gsize(it, box_w, box_h)
             self._glyph_item(p, it, cx, cy, gw, gh_)
