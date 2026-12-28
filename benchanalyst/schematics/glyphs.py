@@ -769,6 +769,74 @@ def _fork(p):
     p.ell(92, 65, 17, 21, p.solid(_c(p, "enzyme")))
 
 
+
+# ---- a mobile element through its cycle: in the duplex, folded at a replication fork, cut out as a loop
+def _te_hairpins(p, x, y, red, blue, w):
+    """The element's two ends folded on one strand: a double hairpin and a single one, standing on the line."""
+    for x0 in (x, x + 11):
+        p.stroke(f"M{x0},{y} L{x0},{y - 15} C{x0},{y - 23} {x0 + 8},{y - 23} {x0 + 8},{y - 15} L{x0 + 8},{y}",
+                 red, w=w)
+    x1 = x + 44
+    p.stroke(f"M{x1},{y} L{x1},{y - 13} C{x1},{y - 21} {x1 + 8},{y - 21} {x1 + 8},{y - 13} L{x1 + 8},{y}", blue, w=w)
+
+
+def _te_fork(p, ink, w):
+    """Two strands held apart at the left that close into one duplex at the right."""
+    p.stroke("M6,30 L150,30 C160,30 162,40 172,40 L196,40 M6,62 L150,62 C160,62 162,46 172,46 L196,46", ink, w=w)
+    p.stroke("M6,68 L40,68 M34,65 L40,68 L34,71", ink, w=w * .8)          # the new strand under the lower one
+
+
+@glyph("te_duplex", "nucleic", "Mobile element in the duplex", 50, 12, "dna",
+       aliases=("transposon", "mobile element", "insertion sequence", "mge", "transposable element",
+                "integrated element", "is element"))
+def _te_duplex(p):
+    """Two strands as hairlines; the element as a red end, a grey body and a blue end on both; the short target
+    site as a dark block before it."""
+    p.space(200, 48)
+    ink = p.st.ink
+    w = _thin(p, 1.1)
+    red, blue = p.nat("#D6312B"), p.nat("#2B8FD6") if p.natural else S.lighter(p.color, .4)
+    p.stroke("M6,19 L194,19 M6,29 L194,29", ink, w=w)
+    flat = 'stroke="none"'
+    for x0, x1, col in ((50, 60, ink), (60, 82, red), (82, 122, "#B4B4B4"), (122, 144, blue)):
+        p.out.append(f'<rect x="{f(p.X(x0))}" y="{f(p.Y(16))}" width="{f(p.sx(x1 - x0))}" height="{f(p.sy(16))}" '
+                     f'fill="{col if p.st.fill != "none" or col == ink else p.st.bg}" '
+                     f'{flat if p.st.fill != "none" else p.doc.line_paint(ink, w * .6)}/>')
+
+
+@glyph("te_fork", "nucleic", "Element folded at a replication fork", 50, 20, "dna",
+       aliases=("folded element at fork", "hairpin ends at replication fork", "single-strand transposon",
+                "transposon at replication fork", "donor joint", "peel and paste donor"))
+def _te_fork_g(p):
+    """A replication fork; on its upper, single strand the element's ends fold into hairpins over a grey bracket."""
+    p.space(200, 80)
+    ink = p.st.ink
+    w = _thin(p, 1.1)
+    red, blue = p.nat("#D6312B"), p.nat("#2B8FD6") if p.natural else S.lighter(p.color, .4)
+    _te_fork(p, ink, w)
+    _te_hairpins(p, 58, 30, red, blue, w * 1.2)
+    p.stroke("M56,35 L56,39 L112,39 L112,35", "#9A9A9A" if p.st.fill != "none" else ink, w=w * .8)
+    p.rect(44, 27, 9, 6, r=0, paint=f'fill="{ink}"')
+
+
+@glyph("te_excised", "nucleic", "Element cut out as a loop", 50, 24, "dna",
+       aliases=("excised element", "excised transposon", "circular intermediate", "transposon circle",
+                "acceptor joint", "excision product"))
+def _te_excised(p):
+    """The fork with the element gone from the strand: it floats above as a closed grey loop that still carries
+    its two folded ends; the target site stays on the strand."""
+    p.space(200, 96)
+    ink = p.st.ink
+    w = _thin(p, 1.1)
+    red, blue = p.nat("#D6312B"), p.nat("#2B8FD6") if p.natural else S.lighter(p.color, .4)
+    p.out.append(f'<g transform="translate(0 {f(p.sy(16))})">')
+    _te_fork(p, ink, w)
+    p.rect(60, 27, 9, 6, r=0, paint=f'fill="{ink}"')
+    p.out.append("</g>")
+    grey = "#9A9A9A" if p.st.fill != "none" else ink
+    p.stroke("M70,4 L132,4 C146,4 146,34 132,34 L70,34 C56,34 56,4 70,4 Z", grey, w=w)
+    _te_hairpins(p, 72, 34, red, blue, w * 1.2)
+
 @glyph("stem_loop", "nucleic", "RNA stem-loop", 20, 30, "rna", aliases=("hairpin", "guide rna", "trna", "aptamer",
                                                                     "rna structure", "crrna", "shrna"))
 def _stem_loop(p):

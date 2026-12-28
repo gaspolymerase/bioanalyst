@@ -496,7 +496,13 @@ def _cycle(ctx, spec, W, k):
     tw_max = min(110 * k, avail * .3)
     blocks = []
     for s in stages:
-        sizes = [fit_glyph(g, ib if len(s["glyphs"]) == 1 else ib * .8) for g in s["glyphs"]]
+        sizes = []
+        for g in s["glyphs"]:
+            gg = G.find(g) or G.GLYPHS["protein"]
+            box = ib if len(s["glyphs"]) == 1 else ib * .8
+            if gg.w > gg.h * 1.6:        # a long drawing (a strand, a fork) is sized by area, not by its length
+                box = min(box * math.sqrt(gg.w / gg.h), avail * .3)
+            sizes.append(fit_glyph(g, box))
         gw = sum(w_ for w_, _ in sizes) + 5 * max(0, len(sizes) - 1)
         gh = max([h_ for _, h_ in sizes] + [0])
         tl = wrap(ctx.label(s["id"], s["title"]), tw_max, st.font_size, bool(bold)) if s["title"] else []
@@ -513,6 +519,13 @@ def _cycle(ctx, spec, W, k):
     side = max(max(b["w"] for b in blocks) / 2, lab_w * .75 + 6) + 4
     rx = max(40 * k, min(avail / 2 - side, 150 * k))
     ry = rx * (.74 if n > 2 else .5)
+    c_lines = []
+    if spec.get("center") and not ctx.hidden("center"):
+        # the words in the middle get the room between the stages: a ring tall enough, lines no wider than its hole
+        inner = max(50 * k, 2 * rx - max(b["w"] for b in blocks) - 14)
+        c_lines = wrap(ctx.label("center", spec["center"]), min(rx * 1.25, inner), st.font_size)
+        if n > 2:
+            ry = max(ry, max(b["h"] for b in blocks) / 2 + len(c_lines) * st.font_size * .62 + 10)
 
     def at(t):
         return rx * math.cos(t), ry * math.sin(t)
@@ -616,7 +629,7 @@ def _cycle(ctx, spec, W, k):
         doc.box(s["id"], cx - b["w"] / 2, cy - b["h"] / 2, b["w"], b["h"], kind="stage", label=title)
     if spec.get("center") and not ctx.hidden("center"):
         txt = ctx.label("center", spec["center"])
-        lines = wrap(txt, rx * 1.25, st.font_size)
+        lines = c_lines or wrap(txt, rx * 1.25, st.font_size)
         doc.add("stages", f'<g id="center" class="sc-el sc-center" data-kind="center" data-label="{esc(txt)}">'
                 + doc.text(ox, oy, "\n".join(lines), eid="lbl-center", lh=1.25) + "</g>")
     y = oy + max(ys1)

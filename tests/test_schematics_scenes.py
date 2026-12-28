@@ -325,3 +325,21 @@ def test_new_elements_draw_in_every_style():
             assert len(G.draw(d, n, 50, 50, 40, 40 * g.h / g.w)) > 80
     assert G.find("aedes").name == "mosquito" and G.find("e7.5 embryo").name == "gastrula"
     assert G.find("mouse_brain").name == "mouse_brain"       # the organ keeps its name
+
+
+def test_cycle_sizes_long_drawings_by_area_and_keeps_the_centre_clear():
+    spec = {"kind": "concept", "arrangement": "cycle", "size": {"preset": "single"},
+            "center": "A mobile element moves by cut and paste",
+            "stages": [{"id": "a", "title": "In the genome", "glyph": "te_duplex"},
+                       {"id": "b", "title": "At the fork", "glyph": "te_fork"},
+                       {"id": "c", "title": "Cut out", "glyph": "te_excised"},
+                       {"id": "d", "title": "New site", "glyph": "te_fork"}],
+            "links": [{"from": "a", "to": "b", "label": "Replication"}, {"from": "b", "to": "c", "label": "Excision"},
+                      {"from": "c", "to": "d", "label": "Search"}, {"from": "d", "to": "a", "label": "Integration"}]}
+    r = render(spec, "nature")
+    assert not r["problems"]
+    bx = r["boxes"]
+    assert bx["a"]["w"] > 40                                   # the strand is drawn long, not squeezed into a square
+    top, bottom = bx["a"]["y"] + bx["a"]["h"], bx["c"]["y"]
+    assert bottom - top > 3 * 7                                # room for the words in the middle
+    assert not [c for c in r["checks"] if c["id"] == "overlap" and c["level"] != "ok"]
