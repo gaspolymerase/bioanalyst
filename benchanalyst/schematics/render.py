@@ -73,6 +73,10 @@ def render(spec, style=None, *, check=True, _asked=None):
     _letter(doc, clean)
     clean = final
     out_h_mm = doc.h / U
+    # what a layout had to leave out or change says so in the result (a number with no room, a chain that wrapped)
+    for said in [b["note"] for b in doc.boxes.values() if b.get("note")] + list(getattr(doc, "notes", []) or []):
+        if said and said not in notes:
+            notes.append(said)
     svg = _apply_moves(doc.render(spec=clean, title=clean.get("title") or None, w_mm=w_mm), clean, doc)
     res = {"svg": svg, "spec": clean, "notes": notes, "problems": problems, "boxes": doc.boxes,
            "w_mm": round(w_mm, 2), "h_mm": round(out_h_mm, 2), "style": st.key, "w_pt": round(W, 2),

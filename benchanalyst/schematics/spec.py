@@ -978,6 +978,24 @@ class _Norm:
             notes.append(f"labels: '{lab}' is not above or left, left out")
         if raw.get("compact") is True or str(raw.get("compact")).lower() in ("true", "yes"):
             out["compact"] = True
+
+        def keyline(v, where):
+            """"outline": true | "ink" (a dark keyline round every box) | false | "none" -> "ink" | "none" | None."""
+            if v is None or v == "":
+                return None
+            low = str(v).lower()
+            if v is True or low in ("true", "yes", "on", "ink", "black", "dark", "keyline", "line"):
+                return "ink"
+            if v is False or low in ("false", "no", "off", "none"):
+                return "none"
+            notes.append(f"{where}: '{v}' is not true, \"ink\" or false, left out")
+            return None
+
+        def first(d, *keys):
+            return next((d[k_] for k_ in keys if d.get(k_) is not None), None)
+
+        if keyline(first(raw, "outline", "keyline", "outlines"), "outline"):
+            out["outline"] = keyline(first(raw, "outline", "keyline", "outlines"), "")
         for i, t in enumerate(tracks):
             if not isinstance(t, dict):
                 continue
@@ -1010,6 +1028,14 @@ class _Norm:
             seg = _segments(t.get("segments"), notes, f"tracks[{i}].segments")
             if seg:
                 tr["segments"] = seg
+            kl = keyline(first(t, "outline", "keyline", "outlines"), f"tracks[{i}].outline")
+            if kl:
+                tr["outline"] = kl
+            pl = first(t, "letter", "panel_letter", "panel")
+            if isinstance(pl, str) and 0 < len(pl.strip()) <= 3:   # a second panel of the figure starts at this track
+                tr["letter"] = pl.strip()
+            elif pl is not None and pl != "":
+                notes.append(f"tracks[{i}].letter: use one to three characters (\"b\"), left out")
             if t.get("row") is not None and str(t.get("row")).strip() != "":
                 tr["row"] = str(t.get("row"))
             if _num(t.get("width")):
@@ -2220,11 +2246,20 @@ def _part_extras(p, part, notes, where):
             part["repeats"] = int(max(1, min(12, n)))
             if p.get("repeat_label") or p.get("repeat_name"):
                 part["repeat_label"] = str(p.get("repeat_label") or p.get("repeat_name"))
-            if p.get("spacers") is False or str(p.get("spacers")).lower() in ("none", "no", "false"):
+            if p.get("spacers") is False or (p.get("spacers") is not None and
+                                             str(p.get("spacers")).lower() in ("none", "no", "false")):
                 part["spacers"] = False
             cols = p.get("colors") or p.get("repeat_colors")
             if isinstance(cols, list) and cols:
                 part["colors"] = [str(c) for c in cols]
+            sl = p.get("spacer_labels") if p.get("spacer_labels") is not None else \
+                p.get("spacer_label", p.get("spacer_names"))
+            if isinstance(sl, str) and sl.strip():           # one name for every spacer, or a name for each
+                sl = [sl.strip()] * (part["repeats"] - 1)
+            if isinstance(sl, list) and sl and part.get("spacers") is not False:
+                part["spacer_labels"] = [str(v)[:16] for v in sl[:part["repeats"] - 1]]
+            elif sl:
+                notes.append(f"{where}.spacer_labels: needs spacers and a name or a list of names, left out")
         else:
             notes.append(f"{where}.repeats: needs a count of 1 or more, left out")
     elif n is not None:
@@ -2560,7 +2595,9 @@ figure with few elements, which the journals draw large)}; "letter"? "a" (the pa
 A model entity or an abstract item takes "size"? 1.5-2.5 (the figure's subject, drawn that much larger). An
 element (a model entity, an abstract item, a concept stage) takes "pose"? {...}: how it is drawn this time.
 morula, early_blastocyst: {"inner": colour}; late_blastocyst: {"epi": colour, "pre": colour}; te_duplex: {"site":
-"TTGAT"}; te_fork: {"lower_copy": true, "cuts": true, "site"}; te_excised: {"lower_copy": true}; gpcr: see model."""]
+"TTGAT"}; te_fork: {"lower_copy": true, "cuts": true, "site"}; te_excised: {"lower_copy": true}; gpcr: see model;
+coronavirus: {"detail": true (S, M, E, N proteins as distinct shapes and colours; call-outs "S", "M", "E", "N",
+"membrane", "RNA"), "colors"? {"S": colour, ...}, "empty"? true (no genome: a virus-like particle)}."""]
     if "experiment" in kinds:
         parts.append("""
 kind "experiment": "subjects" {glyph, label, n}; "groups" [{id, label, detail?}]; either "timeline"
@@ -2625,7 +2662,12 @@ kind "sequence": "tracks" [...], each one of
   protein/genome also: "number_angle"? 0|45|90 (boundary numbers that would touch are turned to read upward
      instead of dropped; 0 keeps them level), "names"? "below"|"above" (every name outside its segment),
      "height"? "thin"|"tall"|0.6 (the bar; also gene, fusion). A name that does not fit its segment is set
-     smaller, then named outside on a short leader; many such names are turned to read upward.
+     smaller, then turned to read upward inside a bar tall enough ("height": 1.8), then named outside on a
+     short leader. "number_angle": 0 sets touching numbers on two lines, then smaller; none is dropped.
+  Any track: "outline"? true (a dark keyline round every domain / box; false: none; also on the figure for all
+     tracks), "letter"? "b" (a second panel starts at this track: its letter at the top left, as the figure's).
+  crispr_array also "spacer_labels"? "sp" or ["sp1", "sp2"] (a small name under each spacer). Each repeat takes
+     its own name over it; where they would touch, one name over a bracket (spacers likewise).
   sites: [{at, end?, label, kind: mutation|ptm|binding|cleavage|guide|primer|snp|deletion|insertion|loxp|frt,
      side? "above"|"below", marker? tick|lollipop|triangle|star|none, color?, group? "name" (one bracket and
      name for the sites of a group)}]; labels fan out on leaders, so close sites stay readable. A deletion
