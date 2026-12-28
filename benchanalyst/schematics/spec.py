@@ -704,8 +704,15 @@ class _Norm:
         seg = _segments(raw.get("segments"), notes, "segments")
         if seg:
             out["segments"] = seg
-        if str(raw.get("labels") or raw.get("track_labels") or "").lower() in ("above", "top", "over"):
+        lab = str(raw.get("labels") or raw.get("track_labels") or "").lower()
+        if lab in ("above", "top", "over"):
             out["labels"] = "above"
+        elif lab in ("left", "side", "column", "beside"):
+            out["labels"] = "left"
+        elif lab:
+            notes.append(f"labels: '{lab}' is not above or left, left out")
+        if raw.get("compact") is True or str(raw.get("compact")).lower() in ("true", "yes"):
+            out["compact"] = True
         for i, t in enumerate(tracks):
             if not isinstance(t, dict):
                 continue
@@ -715,8 +722,26 @@ class _Norm:
                 ty = "construct" if t.get("parts") else "protein" if t.get("domains") else \
                     "gene" if t.get("exons") else "residues" if t.get("sequence") else "construct"
                 notes.append(f"tracks[{i}]: type set to '{ty}'")
+            ori = str(t.get("orientation") or t.get("direction") or ("vertical" if t.get("vertical") else "")).lower()
+            vertical = ori in ("vertical", "v", "column", "down", "top-down", "top to bottom", "upright")
+            if ori and not vertical and ori not in ("horizontal", "h", "row"):
+                notes.append(f"tracks[{i}].orientation: '{ori}' is not horizontal or vertical, drawn horizontal")
+            if vertical and ty == "construct":
+                ty = "fusion"                    # stood on end, a construct is its parts as named blocks
+                notes.append(f"tracks[{i}]: a vertical construct is drawn as a fusion (named blocks on the chain)")
+            elif vertical and ty != "fusion":
+                vertical = False
+                notes.append(f"tracks[{i}].orientation: only a fusion or a construct stands vertical, drawn horizontal")
             tid = ids.take(t.get("id") or t.get("label") or ty, f"track{i + 1}")
             tr = {"id": tid, "type": ty, "label": str(t.get("label") or t.get("name") or "")}
+            hv = t.get("height") if t.get("height") is not None else t.get("bar")
+            hv = {"thin": .6, "slim": .6, "low": .6, "tall": 1.3, "thick": 1.3, "normal": 1}.get(
+                str(hv).lower(), _num(hv)) if hv is not None else None
+            if hv and ty in ("protein", "genome", "gene", "fusion") and not vertical:
+                tr["height"] = max(.4, min(2.0, hv))
+            elif hv is not None and not hv:
+                notes.append(f"tracks[{i}].height: '{t.get('height', t.get('bar'))}' is not thin, tall or a number, "
+                             f"left out")
             seg = _segments(t.get("segments"), notes, f"tracks[{i}].segments")
             if seg:
                 tr["segments"] = seg
@@ -770,6 +795,7 @@ class _Norm:
                                         "type": g.name, "label": str(p.get("label") or p.get("name") or ""),
                                         "color": p.get("color"), "bp": _num(p.get("bp") or p.get("length")),
                                         "strand": "-" if str(p.get("strand") or "+") in ("-", "reverse", "rev") else "+"})
+                    _part_extras(p, tr["parts"][-1], notes, f"tracks[{i}].parts[{j}]")
                 tr["sites"] = _part_sites(t.get("sites") or t.get("callouts"), tr["parts"], tid, ids, notes, i)
                 tr["regions"] = _part_regions(t.get("regions") or t.get("brackets"), tr["parts"], tid, ids, notes, i)
             elif ty == "fusion":
@@ -795,6 +821,34 @@ class _Norm:
                     tr["parts"].append({"id": ids.take(p.get("id") or f"{tid}-{lbl or kd}", f"{tid}-b{j + 1}"),
                                         "label": lbl, "kind": kd, "color": p.get("color"),
                                         "aa": _num(p.get("aa") or p.get("length"))})
+                    if str(p.get("shape") or "").lower() in ("pair", "double", "two", "scfv", "lobes", "dimer") or \
+                            str(p.get("kind") or p.get("type") or "").lower() == "scfv":
+                        tr["parts"][-1]["shape"] = "pair"
+                if vertical:
+                    tr["vertical"] = True
+                    m = t.get("membrane")
+                    m = {"at": m} if isinstance(m, str) else m if isinstance(m, dict) else None
+                    if m:
+                        btw = m.get("between")
+                        got = {}
+                        if isinstance(btw, (list, tuple)) and len(btw) == 2:
+                            a_, b_ = _part_id(btw[0], tr["parts"]), _part_id(btw[1], tr["parts"])
+                            if a_ and b_:
+                                got = {"between": [a_, b_]}
+                        elif _part_id(m.get("at") or m.get("part") or m.get("on"), tr["parts"]):
+                            got = {"at": _part_id(m.get("at") or m.get("part") or m.get("on"), tr["parts"])}
+                        if got:
+                            if m.get("label"):
+                                got["label"] = str(m["label"])
+                            tr["membrane"] = got
+                        else:
+                            notes.append(f"tracks[{i}].membrane: needs \"at\": a part, or \"between\": two parts; "
+                                         f"left out")
+                    if t.get("sites") or t.get("mutations") or t.get("callouts"):
+                        notes.append(f"tracks[{i}].sites: not drawn on a vertical track")
+                elif t.get("membrane"):
+                    notes.append(f"tracks[{i}].membrane: drawn only on a vertical track (\"orientation\": "
+                                 f"\"vertical\"), left out")
                 tr["sites"] = _part_sites(t.get("sites") or t.get("mutations") or t.get("callouts"), tr["parts"],
                                           tid, ids, notes, i)
                 tr["regions"] = _part_regions(t.get("regions") or t.get("brackets"), tr["parts"], tid, ids, notes, i)
@@ -852,6 +906,20 @@ class _Norm:
                            "unit": str(t.get("unit") or ("aa" if ty == "protein" else "nt")), "numbers": nb})
                 if ty == "genome" and "numbers" not in t:
                     tr["numbers"] = False                      # a genome is read off its ruler
+                ang = t.get("number_angle", t.get("numbers_angle"))
+                if ang is not None:
+                    ang = {"vertical": 90, "upright": 90, "rotated": 90, "angled": 45, "slanted": 45, "diagonal": 45,
+                           "horizontal": 0, "level": 0, "flat": 0}.get(str(ang).lower(), _num(ang))
+                    if ang in (0, 45, 90):
+                        tr["number_angle"] = int(ang)
+                    else:
+                        notes.append(f"tracks[{i}].number_angle: use 0, 45 or 90 (vertical), left out")
+                nm = str(t.get("names") or t.get("domain_labels") or "").lower()
+                nm = {"under": "below", "bottom": "below", "over": "above", "top": "above", "in": "inside"}.get(nm, nm)
+                if nm in ("above", "below"):
+                    tr["names"] = nm
+                elif nm and nm != "inside":
+                    notes.append(f"tracks[{i}].names: '{nm}' is not inside, above or below, left out")
                 for k_ in ("compact", "termini"):
                     if t.get(k_) or (k_ == "termini" and t.get("ends") in (True, "NC", "N-C")):
                         tr[k_] = True
@@ -1768,6 +1836,36 @@ def _site_extras(s):
     return ex
 
 
+REL_LENGTH = {"short": .4, "small": .4, "half": .5, "long": 1.6, "normal": 1, "medium": 1}
+
+
+def _part_extras(p, part, notes, where):
+    """What a construct part may also say: a relative length ("short" for an RNA gene beside protein genes, or
+    a number: 1 is the usual length), and for a repeat-spacer array the number of repeats and their name."""
+    ln = p.get("length") if p.get("length") is not None else p.get("rel", p.get("relative_length", p.get("size")))
+    if isinstance(ln, str) and ln.strip().lower() in REL_LENGTH:
+        part["rel"], part["bp"] = REL_LENGTH[ln.strip().lower()], _num(p.get("bp"))
+    elif _num(ln) is not None and 0 < _num(ln) <= 5:
+        part["rel"], part["bp"] = max(.2, min(3.0, _num(ln))), _num(p.get("bp"))
+    elif isinstance(ln, str) and _num(ln) is None:
+        notes.append(f"{where}.length: '{ln}' is not short, long or a number, left out")
+    n = _num(p.get("repeats") if p.get("repeats") is not None else p.get("repeat_count"))
+    if n is not None and part["type"] == "crispr_array":
+        if n >= 1:
+            part["repeats"] = int(max(1, min(12, n)))
+            if p.get("repeat_label") or p.get("repeat_name"):
+                part["repeat_label"] = str(p.get("repeat_label") or p.get("repeat_name"))
+            if p.get("spacers") is False or str(p.get("spacers")).lower() in ("none", "no", "false"):
+                part["spacers"] = False
+            cols = p.get("colors") or p.get("repeat_colors")
+            if isinstance(cols, list) and cols:
+                part["colors"] = [str(c) for c in cols]
+        else:
+            notes.append(f"{where}.repeats: needs a count of 1 or more, left out")
+    elif n is not None:
+        notes.append(f"{where}.repeats: only a crispr_array has repeats, left out")
+
+
 def _part_id(want, parts):
     """The id of the part a name points at (its id, or its label; None when there is none)."""
     if want is None or want == "":
@@ -2115,7 +2213,20 @@ kind "sequence": "tracks" [...], each one of
   {"type": "genome", label, length (nt), domains: [{start, end, label, color?}] (ORFs to scale), ruler?
      {step: 5000, unit: "nt"|"kb", side: "above"|"below"}}
   {"type": "residues", label, sequence, start, highlights: [{start, end, label}]}
-  {"type": "drawing", label, glyph: "stem_loop"|"duplex"|..., zoom_of}  (one drawn element under a map)
+  {"type": "drawing", label, glyph: "stem_loop"|"duplex"|"rna_fold" (a strand folding into three stems)|
+     "rna_duplex_hairpin" (a hairpin strand paired to a short one)|..., zoom_of}  (one drawn element under a map)
+  More construct parts: {"type": "end", label: "TE"} (the end of a mobile element: a pale square over and
+     under the line; aliases te, ir, tir); {"type": "crispr_array", "repeats": 3, "repeat_label"? "DR",
+     "colors"? [...], "spacers"? false} (that many named diamonds on a thick line, spacer boxes between); any
+     part "length": "short"|"long"|0.5 (relative: a short RNA gene beside protein genes).
+  A fusion (or construct) can stand on end: "orientation": "vertical" stacks the parts top to bottom, pale with
+     a darker outline, each named at its right (a receptor through a membrane, 25-40 mm wide): "membrane":
+     {"at": part label} or {"between": [part, part], "label"?} draws two dashed lines across; part "shape":
+     "pair" is two lobes side by side (an scFv), kind "linker" the bare chain; regions are brackets at the left.
+  protein/genome also: "number_angle"? 0|45|90 (boundary numbers that would touch are turned to read upward
+     instead of dropped; 0 keeps them level), "names"? "below"|"above" (every name outside its segment),
+     "height"? "thin"|"tall"|0.6 (the bar; also gene, fusion). A name that does not fit its segment is set
+     smaller, then named outside on a short leader; many such names are turned to read upward.
   sites: [{at, end?, label, kind: mutation|ptm|binding|cleavage|guide|primer|snp|deletion|insertion|loxp|frt,
      side? "above"|"below", marker? tick|lollipop|triangle|star|none, color?, group? "name" (one bracket and
      name for the sites of a group)}]; labels fan out on leaders, so close sites stay readable. A deletion
@@ -2126,7 +2237,9 @@ kind "sequence": "tracks" [...], each one of
   Any track: "row": 1 (tracks with one row sit side by side); "zoom_of": "earlier track" or {"track",
      "start", "end"} or {"track", "from": part, "to": part} (this track enlarges that region: two hairlines
      join them); "segments": "butted" (default: flat squares sharing edges) | "spaced" (rounded boxes).
-  Top level: "same_scale": true draws all proteins (genes) to one scale, not each to full width.""")
+  Top level: "same_scale": true draws all proteins (genes) to one scale, not each to full width; "compact":
+     true for a map inside a small panel (track names over the tracks, tighter rows); "labels": "above"|"left"
+     (track names over the tracks, the default under about 70 mm, or in a column at the left).""")
     if "model" in kinds:
         parts.append("""
 kind "model" (a working model): "layout": "cell" (compartments as bands, top to bottom), "flow" (a plain

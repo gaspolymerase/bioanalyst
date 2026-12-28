@@ -3077,6 +3077,57 @@ def _crispr_array(p):
             p.rect(x + 12, BASE - 10, 10, 20, 0, p.solid(cols[i], kind="linear"))
 
 
+# ================================================================== sequence-map elements
+@glyph("end", "genetic", "Repeat end of a mobile element", 9, 22, "accent_2", baseline=True,
+       aliases=("te", "ir", "tir", "repeat end", "transposon end", "terminal inverted repeat", "te end"))
+def _repeat_end(p):
+    # the end of a transposon as maps draw it: a pale square over the DNA line and one under it
+    _bl(p)
+    ink = p.st.fill == "none"
+    pale = S.mix(p.color, p.st.bg, .5)
+    paint = (f'fill="{p.st.bg if ink else pale}" stroke="{p.st.ink if ink else pale}" '
+             f'stroke-width="{f(max(.3, p.st.stroke * .6))}"')
+    p.rect(8, 28, 84, 27, 0, paint)
+    p.rect(8, 65, 84, 27, 0, paint)
+
+
+@glyph("rna_fold", "nucleic", "Folded RNA (three stems)", 34, 28, "rna",
+       aliases=("multi-branch rna", "branched rna fold", "rna secondary structure", "structured rna", "ncrna fold",
+                "three-way junction", "cloverleaf"))
+def _rna_fold(p):
+    # a strand that runs in from the left and folds into three stems round one junction, then runs out
+    p.space(122, 100)
+    ink = p.st.fill == "none"
+    c = p.st.ink if ink else p.color
+    lead = p.st.ink if ink else _c(p, "gene")
+    w = max(.8, p.st.line * 1.8)
+    p.stroke("M2,72 L36,72", lead, w=w)
+    p.stroke("M36,72 L36,24 C36,8 52,8 52,24 L52,42 L60,42 L80,22 C88,14 99,25 91,33 L71,53 L71,58 "
+             "L100,58 C116,58 116,74 100,74 L52,74 L52,96", c, w=w)
+    rung = S.lighter(c, .3) if not ink else p.st.muted
+    for d in ("M38,30 L50,30", "M38,40 L50,40", "M69,37 L76,44", "M77,29 L84,36", "M82,60 L82,72", "M94,60 L94,72"):
+        p.stroke(d, rung, w=_thin(p, .7))
+
+
+@glyph("rna_duplex_hairpin", "nucleic", "Paired guide (a hairpin strand on a short strand)", 46, 22, "rna",
+       aliases=("paired guide", "dual guide", "dual rna guide", "guide duplex", "crrna tracrrna",
+                "tracrrna crrna duplex", "hairpin duplex"))
+def _rna_duplex_hairpin(p):
+    # one strand that carries a hairpin, base-paired along its start to a second, shorter strand
+    p.space(138, 66)
+    ink = p.st.fill == "none"
+    a = p.st.ink if ink else p.color
+    b = p.st.ink if ink else _c(p, "gene")
+    w = max(.8, p.st.line * 1.8)
+    p.stroke("M2,62 L18,46 L76,46", b, w=w)
+    p.stroke("M20,30 L88,30 L88,16 C88,0 106,0 106,16 L106,30 L136,30", a, w=w)
+    rung = p.st.muted
+    for x in range(28, 76, 9):
+        p.stroke(f"M{x},33 L{x},43", rung, w=_thin(p, .7))
+    for y in (16, 24):
+        p.stroke(f"M90,{y} L104,{y}", rung, w=_thin(p, .7))
+
+
 # ================================================================== symbols
 @glyph("question", "symbols", "Question (hypothesis)", 12, 12, "accent", aliases=("hypothesis", "unknown", "?"))
 def _question(p):

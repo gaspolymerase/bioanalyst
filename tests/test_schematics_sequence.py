@@ -198,3 +198,137 @@ def test_the_guide_names_the_new_fields():
     g = P.guide("sequence")
     for word in ("zoom_of", '"row"', "ruler", "cassette", '"segments"', "same_scale", "marker", "genome", '"on"'):
         assert word in g
+
+
+# ------------------------------------------------------------------ narrow maps, new parts, a chain stood on end
+CROWDED = {"type": "protein", "label": "Clock kinase", "length": 900, "termini": True, "domains": [
+    {"start": 5, "end": 30, "label": "N"}, {"start": 50, "end": 250, "label": "Kinase", "color": "#F5D547"},
+    {"start": 250, "end": 360, "label": "Interface", "color": "#F08A2E"},
+    {"start": 360, "end": 580, "label": "PAS-A", "color": "#3B6FD4"},
+    {"start": 580, "end": 810, "label": "PAS-B", "color": "#D8362E"},
+    {"start": 810, "end": 900, "label": "Tail", "color": "#3FA24A"}],
+    "sites": [{"at": 500, "label": "S500", "marker": "lollipop"}]}
+
+
+def test_numbers_that_crowd_on_a_narrow_map_are_turned_not_dropped():
+    spec = {"kind": "sequence", "size": {"preset": "science_single"}, "tracks": [CROWDED]}
+    for style in ("science", "nature", "cell"):
+        r = render(spec, style)
+        assert not r["problems"] and _overlap(r) == "ok"
+        nums = re.findall(r'<text transform="rotate\(-90 [^"]*" class="sc-label sc-num"[^>]*>(\d+)<', r["svg"])
+        assert {"30", "50", "250", "360", "580", "810", "900"} <= set(nums)       # every boundary is there
+        assert "page_edge" not in [c["id"] for c in r["checks"]]
+        # the track's name sits over the track in a narrow figure, and is no larger than the names in the bar
+        name = re.search(r'<text[^>]*id="lbl-clock-kinase"[^>]*>', r["svg"]).group(0)
+        assert 'text-anchor="start"' in name
+        size = float(re.search(r'font-size="([\d.]+)"', name).group(1))
+        assert size <= S.get(style).small_size + .5 + 1e-6
+    wide = render({"kind": "sequence", "size": {"preset": "double"}, "tracks": [CROWDED]}, "nature")
+    assert "rotate(-90" not in wide["svg"]                                      # room enough: level numbers
+    level = dict(CROWDED, number_angle=0)
+    r = render({"kind": "sequence", "size": {"preset": "science_single"}, "tracks": [level]}, "science")
+    assert "rotate(" not in r["svg"]
+    slant = dict(CROWDED, number_angle="angled", sites=[])
+    r = render({"kind": "sequence", "size": {"preset": "single"}, "tracks": [slant]}, "cell")
+    assert "rotate(-45" in r["svg"] and not r["problems"]
+
+
+def test_many_outside_names_on_a_narrow_map_read_upward_and_stay_apart():
+    doms = [{"start": 1 + 60 * i, "end": 60 * (i + 1), "label": f"Repeat {i + 1}"} for i in range(14)]
+    spec = {"kind": "sequence", "size": {"w_mm": 60}, "tracks": [
+        {"type": "protein", "label": "Titin fragment", "length": 840, "domains": doms}]}
+    for style in ("nature", "cell", "science"):
+        r = render(spec, style)
+        assert not r["problems"] and _overlap(r) == "ok"
+        assert len(re.findall(r'id="lbl-titin-fragment-repeat-\d+"', r["svg"])) == 14
+        assert next(c for c in r["checks"] if c["id"] == "text_size")["level"] == "ok"
+    below = {"kind": "sequence", "tracks": [dict(PROTEIN, names="below")]}
+    r = render(below, "cell")
+    rgs = r["boxes"]["axin2-rgs"]
+    y = float(re.search(r'<text[^>]*id="lbl-axin2-rgs"[^>]*\by="([\d.]+)"', r["svg"]).group(1))
+    assert y > rgs["y"] + rgs["h"] and _overlap(r) == "ok"                       # every name under its segment
+
+
+def test_templates_stay_clean_at_small_widths_and_compact_puts_names_over_the_tracks():
+    from benchanalyst.schematics import templates as T
+    for t in T.TEMPLATES:
+        if t["spec"]["kind"] != "sequence":
+            continue
+        for w in (60, 90):
+            for style in ("nature", "cell", "science"):
+                r = render(dict(t["spec"], size={"w_mm": w}), style)
+                bad = [c["id"] for c in r["checks"] if c["id"] in ("overlap", "page_edge", "text_size")
+                       and c["level"] != "ok"]
+                assert not r["problems"] and not bad, (t["id"], w, style, bad)
+    spec = {"kind": "sequence", "compact": True, "tracks": [PROTEIN, dict(PROTEIN, label="Axin1")]}
+    r, loose = render(spec, "nature"), render(dict(spec, compact=False), "nature")
+    assert P.normalize(spec)[0]["compact"] is True
+    assert 'text-anchor="start"' in re.search(r'<text[^>]*id="lbl-axin2"[^>]*>', r["svg"]).group(0)
+    assert r["boxes"]["axin2"]["w"] > loose["boxes"]["axin2"]["w"]               # no column of names
+
+
+def test_mobile_element_ends_a_named_repeat_array_a_short_gene_and_the_rna_drawings():
+    spec = {"kind": "sequence", "tracks": [
+        {"type": "construct", "label": "Transposon locus", "parts": [
+            {"type": "promoter"}, {"type": "te", "label": "TE"},
+            {"type": "cds", "id": "guide", "label": "", "length": "short", "color": "#E76363"},
+            {"type": "cds", "label": "tnpB"}, {"type": "repeat end", "id": "te2"},
+            {"type": "crispr_array", "id": "array", "repeats": 3, "colors": ["#4BC3FF", "#7CE37C", "#C9278D"]}]},
+        {"type": "drawing", "glyph": "rna_fold", "label": "guide RNA", "zoom_of": {
+            "track": "Transposon locus", "from": "guide", "to": "guide"}},
+        {"type": "drawing", "glyph": "paired guide", "label": "dual guide"}]}
+    clean, notes = P.normalize(spec)
+    parts = clean["tracks"][0]["parts"]
+    assert [p["type"] for p in parts] == ["promoter", "end", "cds", "cds", "end", "crispr_array"] and not notes
+    assert parts[2]["rel"] == .4 and parts[5]["repeats"] == 3
+    assert clean["tracks"][2]["glyph"] == "rna_duplex_hairpin"
+    for style in ("nature", "science", "cell", "line"):
+        r = render(spec, style)
+        assert not r["problems"] and _overlap(r) == "ok"
+        assert r["boxes"]["guide"]["w"] < r["boxes"]["transposon-locus-cds"]["w"] * .6   # a short RNA gene
+        arr = re.search(r'id="array".*?</g>', r["svg"], re.DOTALL).group(0)
+        assert arr.count('class="sc-repeat"') == 3 and arr.count(">DR<") == 3
+        assert 'class="sc-array-line"' in arr
+        assert 'data-glyph="end"' in r["svg"] and 'sc-glyph-rna_fold' in r["svg"]
+        assert 'id="zoom-guide-rna"' in r["svg"]
+    _, notes = P.normalize({"kind": "sequence", "tracks": [{"type": "construct", "parts": [
+        {"type": "cds", "label": "a", "repeats": 3}, {"type": "cds", "label": "b", "length": "tiny"}]}]})
+    assert any("repeats" in n for n in notes) and any("length" in n for n in notes)
+
+
+def test_a_fusion_stands_on_end_through_a_membrane_at_thirty_millimetres():
+    track = {"type": "fusion", "label": "Reporter receptor", "orientation": "vertical", "parts": [
+        {"label": "nanobody", "shape": "pair", "color": "teal"}, {"label": "hinge", "kind": "linker"},
+        {"label": "Notch core", "color": "orange"}, {"label": "Gal4", "color": "purple"},
+        {"label": "VP64", "color": "red"}],
+        "membrane": {"at": "Notch core"},
+        "regions": [{"from": "Gal4", "to": "VP64", "label": "intracellular"}]}
+    for w in (25, 30, 40):
+        for style in ("nature", "cell", "science", "line"):
+            r = render({"kind": "sequence", "size": {"w_mm": w}, "tracks": [track], "overrides": {
+                "reporter-receptor": {"label": "Receptor"}}}, style)
+            assert not r["problems"] and _overlap(r) == "ok", (w, style)
+            assert "page_edge" not in [c["id"] for c in r["checks"]], (w, style)
+            b = r["boxes"]
+            ys = [b[i]["y"] for i in ("reporter-receptor-nanobody", "reporter-receptor-notch-core",
+                                      "reporter-receptor-gal4", "reporter-receptor-vp64")]
+            assert ys == sorted(ys)                                              # top to bottom
+            core, mem = b["reporter-receptor-notch-core"], b["reporter-receptor-membrane"]
+            assert mem["y"] < core["y"] and mem["y"] + mem["h"] > core["y"] + core["h"]
+            assert mem["x"] < core["x"] and mem["x"] + mem["w"] > core["x"] + core["w"]
+            name = re.search(r'<text[^>]*id="lbl-reporter-receptor-gal4"[^>]*\bx="([\d.]+)"', r["svg"])
+            assert float(name.group(1)) > b["reporter-receptor-gal4"]["x"] + b["reporter-receptor-gal4"]["w"]
+            assert 'stroke-dasharray' in re.search(r'id="reporter-receptor-membrane".*?</g>', r["svg"],
+                                                   re.DOTALL).group(0)
+            assert b["reporter-receptor-intracellular"]["x"] < b["reporter-receptor-gal4"]["x"]
+    gap = dict(track, membrane={"between": ["hinge", "Notch core"], "label": "membrane"})
+    r = render({"kind": "sequence", "size": {"w_mm": 60}, "tracks": [gap]}, "nature")
+    m = r["boxes"]["reporter-receptor-membrane"]
+    assert m["y"] >= r["boxes"]["reporter-receptor-hinge"]["y"] and \
+        m["y"] + m["h"] <= r["boxes"]["reporter-receptor-notch-core"]["y"] + .01 and ">membrane<" in r["svg"]
+    clean, notes = P.normalize({"kind": "sequence", "tracks": [
+        {"type": "construct", "orientation": "vertical", "parts": [{"type": "cds", "label": "GFP"}]},
+        {"type": "protein", "orientation": "vertical", "length": 10, "domains": []},
+        {"type": "fusion", "parts": ["GFP"], "membrane": "GFP"}]})
+    assert clean["tracks"][0]["type"] == "fusion" and clean["tracks"][0]["vertical"] is True
+    assert "vertical" not in clean["tracks"][1] and len(notes) == 3
