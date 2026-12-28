@@ -310,7 +310,66 @@ def _model_entity(e, i, ids, notes, comps, alias):
         ent["outside"] = True                       # in a flow with a container: drawn outside the outline
     if e.get("callouts"):
         ent["callouts"] = _callouts(e["callouts"], g, notes, f"entities[{i}]")
+    ent.update(_entity_reactions(e, notes, f"entities[{i}]"))
     return ent
+
+
+def _entity_reactions(e, notes, at):
+    """What a membrane protein does beside its main arrows: "exchange" (a substrate turned into a product at it: a
+    small curved arrow inside the membrane), "pumps" (an ion carried through the membrane), and "marks" (a small
+    sign at an end of a filament or bar)."""
+    out = {}
+    ex = []
+    for v in _list(e.get("exchange") or e.get("exchanges") or e.get("side_reactions") or e.get("reactions")):
+        if isinstance(v, str):
+            ab = [t_.strip() for t_ in re.split(r"\s*(?:->|=>|→|>|/)\s*", v) if t_.strip()]
+            v = {"in": ab[0], "out": ab[1]} if len(ab) == 2 else {}
+        elif isinstance(v, (list, tuple)) and len(v) == 2:
+            v = {"in": v[0], "out": v[1]}
+        if not isinstance(v, dict):
+            continue
+        a = v.get("in") if v.get("in") is not None else (v.get("from") or v.get("substrate") or "")
+        b = v.get("out") if v.get("out") is not None else (v.get("to") or v.get("product") or "")
+        if str(a).strip() and str(b).strip():
+            ex.append({"in": str(a).strip(), "out": str(b).strip()})
+        else:
+            notes.append(f"{at}.exchange: needs both \"in\" and \"out\", left out")
+    if len(ex) > 3:
+        notes.append(f"{at}.exchange: more than 3 side reactions, the first 3 drawn")
+    if ex:
+        out["exchange"] = ex[:3]
+    pumps = []
+    raw = e.get("pumps") if e.get("pumps") is not None else (e.get("pump") or e.get("ions"))
+    for v in ([raw] if isinstance(raw, (dict, str)) else _list(raw)):
+        if isinstance(v, str):
+            v = {"label": v}
+        if not isinstance(v, dict) or not str(v.get("label") or v.get("ion") or "").strip():
+            continue
+        d = str(v.get("direction") or v.get("dir") or "out").lower().strip()
+        d = {"in": "in", "inward": "in", "import": "in", "imports": "in", "into": "in", "uptake": "in"}.get(d, "out")
+        pm = {"label": str(v.get("label") or v.get("ion")).strip(), "direction": d}
+        if str(v.get("at") or "").lower().strip() in ("in", "inside", "inner"):
+            pm["at"] = "inside"                 # the ion written at the inner end of the arrow
+        pumps.append(pm)
+    if pumps:
+        out["pumps"] = pumps[:2]
+    marks = []
+    for v in _list(e.get("marks") or e.get("ends")):
+        if isinstance(v, str):
+            v = {"text": v}
+        if not isinstance(v, dict) or not str(v.get("text") or v.get("label") or "").strip():
+            continue
+        where = str(v.get("at") or v.get("end") or "end").lower().strip()
+        where = {"start": "start", "left": "start", "minus": "start", "pointed": "start", "end": "end",
+                 "right": "end", "plus": "end", "barbed": "end", "top": "top", "above": "top", "bottom": "bottom",
+                 "below": "bottom"}.get(where)
+        if not where:
+            notes.append(f"{at}.marks: \"at\" is start, end, top or bottom; set at the end")
+            where = "end"
+        marks.append({"at": where, "text": str(v.get("text") or v.get("label")).strip()[:4]})
+    if marks:
+        out["marks"] = marks[:4]
+    return out
 
 
 def _entity_change(v, notes, at, comps):
@@ -342,31 +401,74 @@ def _entity_change(v, notes, at, comps):
     return ch
 
 
-def _model_relations(raw_rels, ids, notes, alias, at):
-    rels = []
+def _model_relations(raw_rels, ids, notes, alias, at, known=()):
+    """The relations of a model, cleaned. A relation may end on another relation ("to": {"relation": [from, to]} or
+    that relation's own "id"): it is then drawn to the middle of that relation's line. "from" may be a list: the
+    sources are gathered by a brace (or a junction) and one arrow leaves it. known: relations read earlier (the
+    scene's, when these are a state's) that one of these may end on."""
+    def ent(v):
+        return alias.get(str(v)) or alias.get(str(v).lower())
+
+    rels, late = [], []
+    named = {}
     for i, r in enumerate(_list(raw_rels)):
         if not isinstance(r, dict):
             continue
-        a = alias.get(str(r.get("from") or r.get("source"))) or alias.get(str(r.get("from") or r.get("source")).lower())
-        b = alias.get(str(r.get("to") or r.get("target"))) or alias.get(str(r.get("to") or r.get("target")).lower())
-        if not a or not b:
-            notes.append(f"{at}[{i}]: '{r.get('from') or r.get('source')}' or "
-                         f"'{r.get('to') or r.get('target')}' is not an entity, left out")
+        src = r.get("from") if r.get("from") is not None else r.get("source")
+        dst = r.get("to") if r.get("to") is not None else r.get("target")
+        srcs = [ent(v) for v in src] if isinstance(src, (list, tuple)) else [ent(src)]
+        srcs = [v for j, v in enumerate(srcs) if v and v not in srcs[:j]]
+        on_rel = isinstance(dst, dict) or (isinstance(dst, str) and not ent(dst))
+        b = None if on_rel else ent(dst)
+        if not srcs or (not b and not on_rel):
+            notes.append(f"{at}[{i}]: '{src}' or '{dst}' is not an entity, left out")
             continue
+        a = srcs[0]
         ty = str(r.get("type") or r.get("kind") or r.get("relation") or "activates").lower().strip()
         ty = REL_ALIASES.get(ty, ty)
         if ty not in RELATIONS:
             notes.append(f"{at}[{i}]: type '{ty}' drawn as 'activates'")
             ty = "activates"
-        rel = {"id": ids.take(r.get("id") or f"rel-{a}-{b}", "rel"), "from": a, "to": b, "type": ty,
+        rel = {"id": ids.take(r.get("id") or f"rel-{a}-{b or 'on'}", "rel"), "from": a, "to": b, "type": ty,
                "label": str(r.get("label") or ""),
                "hypothesis": bool(r.get("hypothesis") or r.get("hypothetical") or r.get("predicted")
                                   or str(r.get("evidence", "")).lower() in
                                   ("hypothesis", "predicted", "proposed", "conjecture"))}
+        if r.get("id"):
+            named[str(r["id"])] = rel["id"]
         if r.get("dashed") or str(r.get("line") or "").lower() in ("dashed", "dotted"):
             rel["dashed"] = True                # a line style (something moving, an indirect step), not a claim
         if r.get("color"):
             rel["color"] = r["color"]           # a palette role or a hex: the line, its head and its label
+        if len(srcs) > 1:
+            rel["from_all"] = srcs[:4]          # several sources gathered into one arrow
+            j = str(r.get("join") or r.get("merge") or "brace").lower()
+            rel["join"] = "junction" if j in ("junction", "node", "point", "bus", "line") else "brace"
+        step = r.get("step") if r.get("step") is not None else r.get("number")
+        if step is not None and str(step).strip() and step is not False:
+            rel["step"] = str(int(step) if isinstance(step, float) and step == int(step) else step).strip()[:3]
+        if on_rel:
+            late.append((i, rel, dst))
+        else:
+            rels.append(rel)
+    for i, rel, dst in late:                    # ends on another relation: found by its id or by its two ends
+        pool = [q for q in list(known) + rels if not q.get("to_relation")]
+        hit = None
+        said = dst
+        if isinstance(dst, dict):
+            ends = dst.get("relation") or dst.get("rel") or dst.get("between") or [dst.get("from"), dst.get("to")]
+            if isinstance(ends, str):
+                dst = ends
+            elif isinstance(ends, (list, tuple)) and len(ends) == 2:
+                want = [ent(ends[0]), ent(ends[1])]
+                hit = next((q["id"] for q in pool if [q["from"], q["to"]] == want), None) \
+                    or next((q["id"] for q in pool if [q["to"], q["from"]] == want), None)
+        if hit is None and isinstance(dst, str):
+            hit = named.get(dst) or next((q["id"] for q in pool if q["id"] in (dst, slug(dst))), None)
+        if not hit:
+            notes.append(f"{at}[{i}]: '{said}' is not an entity or a relation, left out")
+            continue
+        rel.update(to=hit, to_relation=True)
         rels.append(rel)
     return rels
 
@@ -1107,9 +1209,12 @@ class _Norm:
             comp = {"id": cid, "type": ty, "label": str(c.get("label") if c.get("label") is not None
                                                         else COMPARTMENTS[ty][2]),
                     "color": c.get("color")}
-            env = str(c.get("envelope") or c.get("outline") or "").lower()
-            if env in ("double", "single"):
-                comp["envelope"] = env          # a closed outline: one line, or two for a bacterial envelope
+            env = c.get("envelope") if c.get("envelope") is not None else c.get("outline")
+            env = "none" if env is False else str(env or "").lower().strip()
+            env = {"no": "none", "off": "none", "tint": "none", "false": "none", "two": "double"}.get(env, env)
+            if env in ("double", "single", "none"):
+                comp["envelope"] = env          # a closed outline: one line, two for a bacterial envelope, or none
+                #                                 (a tinted region with no line round it: a condensate, a domain)
             side = _side(c.get("beside") or c.get("side"))
             if side:
                 comp["beside"] = side           # a region set beside the cell (a neighbouring cell or tissue)
@@ -1131,6 +1236,23 @@ class _Norm:
                     "direction": "down" if str(raw.get("direction", "")).lower() in ("down", "tb", "vertical") else "right"})
         if raw.get("legend") is False or str(raw.get("legend", "")).lower() in ("false", "none", "off", "no"):
             out["legend"] = False               # no key of the relation types under the figure
+        num = raw.get("numbering") if raw.get("numbering") is not None else raw.get("step_numbers")
+        if num is not None:                     # how the steps written on relations ("step": 1) are numbered
+            num = {"true": "circle", "circled": "circle", "ring": "circle", "false": "none", "off": "none",
+                   "no": "none", "number": "plain", "text": "plain"}.get(str(num).lower().strip(),
+                                                                       str(num).lower().strip())
+            if num in ("circle", "plain", "badge", "none"):
+                out["numbering"] = num
+            else:
+                notes.append("numbering: circle, plain, badge or none; the style's is used")
+        mem = raw.get("membrane")
+        if mem is None:
+            mem = next((c.get("extent") or c.get("length") or ("short" if c.get("short") else None)
+                        for c in _list(raw.get("compartments")) if isinstance(c, dict)
+                        and COMP_ALIASES.get(str(c.get("type") or "").lower(), str(c.get("type") or "").lower())
+                        == "membrane"), None)
+        if str(mem or "").lower().strip() in ("short", "piece", "patch", "local"):
+            out["membrane"] = "short"           # a short piece of bilayer round the membrane proteins, not a band
         # entities on a ring, joined by curved arrows (a metabolic cycle, the cell cycle)
         cycles = []
         named = {}
@@ -1217,7 +1339,7 @@ class _Norm:
             state = {"id": sid, "title": str(s_.get("title") or s_.get("label") or s_.get("name") or ""),
                      "changes": changes, "add": add, "remove": remove,
                      "relations": _model_relations(s_.get("relations") or s_.get("add_relations"), ids, notes, alias,
-                                                   f"states[{i}].relations"),
+                                                   f"states[{i}].relations", known=rels),
                      "result": {"text": str(res.get("text") or res.get("label") or ""), "color": res.get("color")}
                      if isinstance(res, dict) else None}
             states.append(state)
@@ -2198,9 +2320,18 @@ def validate(spec):
             add("entities", "more than 24 entities: a working model reads best with 5-15",
                 "split it into panels or drop minor players")
         ids_ = {e["id"] for e in spec.get("entities", [])}
+        rel_ids = {r["id"] for r in spec.get("relations", []) if not r.get("to_relation")}
         for r in spec.get("relations", []):
-            if r["from"] not in ids_ or r["to"] not in ids_:
+            if r.get("to_relation"):
+                if r["from"] not in ids_ or r["to"] not in rel_ids:
+                    add(f"relations.{r['id']}", "a relation that ends on another relation names one that does not "
+                        "exist", 'fix "to": {"relation": [from id, to id]}')
+            elif r["from"] not in ids_ or r["to"] not in ids_ or any(i not in ids_ for i in r.get("from_all", [])):
                 add(f"relations.{r['id']}", "a relation names an entity that does not exist", "fix from/to")
+        if spec.get("layout") == "closed" and len(spec.get("entities", [])) > 36:
+            add("entities", f"{len(spec['entities'])} entities in one closed cell: it cannot stay within a page",
+                'write cofactors and ions on their transporter ("exchange", "pumps") instead of as entities, or '
+                "split the cell into panels")
         if spec.get("layout") == "states":
             if len(spec.get("states", [])) < 2:
                 add("states", "a state series needs two or more states",
@@ -2453,21 +2584,31 @@ statement in a rounded box and "text" a bare word with no shape (a
 metabolite, a phenotype, an outcome; its "color" colours the word); "relations" [{from, to, type:
 """ + "|".join(RELATIONS) + """, label?, hypothesis? (proposed: dashed with a "?"), dashed? (only a
 dashed line: something moving, an indirect step), color? (a role such as "ligand" or a hex: line, head and
-label)}]. Membrane proteins (receptor, receptor_dimer, cytokine_receptor, gpcr, channel, transporter) go "in":
-"membrane"; a target gene is glyph "gene". "legend": false leaves out the key of relation types.
+label), step? 1 (a ringed number at the start of the arrow; top-level "numbering": "circle"|"plain"|"none")}].
+A relation may end on another relation: "to": {"relation": [from id, to id]} (a regulator of that step, drawn to
+the middle of its line); "from": ["a", "b"] gathers several sources with a brace into one arrow ("join":
+"junction" for plain lines). Membrane proteins (receptor, receptor_dimer, cytokine_receptor, gpcr, channel,
+transporter) go "in": "membrane"; a target gene is glyph "gene". "legend": false leaves out the key of relation
+types. A membrane protein's side reactions are written on it, not as entities: "exchange": [{"in": "ADP", "out":
+"ATP"}] (a small curved arrow on its inner face) and "pumps": {"label": "H^{+}", "direction": "out"|"in"} (a
+short arrow through the membrane, the ion outside). Entity "marks": [{"at": "start"|"end"|"top", "text": "+"}]
+(a small sign at an end of a filament). What binds a membrane protein from inside is drawn docked under it.
 "cycles"? [{members: [entity ids in order], label? (the name in the middle, e.g. "Clock"), clockwise? false}]: the
 members sit on a ring joined by curved arrows; other relations reach them from outside (any layout).
-layout "closed": compartments [{type: "cell", label?, envelope? "double" (two lines, a bacterium)}, {type:
-"membrane"}, {type: "region", label, beside: "right"|"left", color?} (a neighbouring cell or tissue as a soft tint
-beside the cell)]; a membrane entity takes "side": left|right|top|bottom (the wall it sits on); entities "in" the
-region or "extracellular" lie outside the wall they face ("side" too); the rest are inside.
+layout "closed": compartments [{type: "cell", label?, envelope? "double" (two lines, a bacterium) | "none" (with
+"color": a tinted region with no outline: a condensate, a domain), color?}, {type: "membrane"}, {type: "region",
+label, beside: "right"|"left", color?} (a neighbouring cell or tissue as a soft tint beside the cell)]; a membrane
+entity takes "side": left|right|top|bottom (the wall it sits on); entities "in" the region or "extracellular", or
+with "outside": true, lie outside the wall they face ("side" too), beside the wall protein they are linked to; the
+rest are inside, next to the wall they are linked to.
 layout "flow" takes "container"? {label, glyph: "cell"|"bacterium"}: the chain drawn inside one cell outline; an
 entity with "outside": true stays out of it.
 layout "states": write the scene once (compartments, entities, relations), then "states" [{title, changes?
 {entity id: {color?, label?, glyph?, in? (moved to that compartment), state?, knockout?, highlight?}}, remove?
 [entity or relation ids], add? [entities only this state has], relations? [only this state's], result? {text,
 color?} (a line under the state)}] (2-4 states) and "transitions": "arrow"|"reversible"|"none" or one per gap
-[{type, label?}]; "compartment_labels": "first" (named once, the default)|"all"|"none". Arrows run at
+[{type, label?}]; "compartment_labels": "first" (named once, the default)|"all"|"none"; "membrane": "short"
+(only a short piece of bilayer either side of the membrane proteins). Arrows run at
 right angles; "routing": "curved" for curves. 5-15 entities read best.""")
     if "concept" in kinds:
         parts.append("""

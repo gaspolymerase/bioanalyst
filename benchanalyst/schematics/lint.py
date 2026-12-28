@@ -118,6 +118,17 @@ def check(doc, spec, w_mm, h_mm):
             out.append({"id": "density", "level": "warn", "text": f"{n} entities: a working model reads best with 5-15"})
         if any(r.get("hypothesis") for r in spec.get("relations", [])):
             out.append({"id": "hypothesis", "level": "ok", "text": "Hypothesised steps are dashed and keyed"})
+        if spec.get("layout") == "closed" and h_mm > MAX_H_MM:
+            out.append({"id": "closed_fit", "level": "warn",
+                        "text": f"The cell needs {h_mm:.0f} mm with its spacing already closed up: write cofactors "
+                                "and ions on their transporter (\"exchange\", \"pumps\") instead of as entities, "
+                                "or split the cell into panels"})
+        lost = sorted({b.get("label") or i for i, b in doc.boxes.items() if b.get("kind") in ("exchange", "pump")
+                       and (b["x"] < -.5 or b["x"] + b["w"] > doc.w + .5 or b["y"] < -.5)})
+        if lost:
+            out.append({"id": "side_reactions", "level": "warn",
+                        "text": f"{len(lost)} side reaction{'s' if len(lost) > 1 else ''} of a membrane protein "
+                                f"run off the page ({', '.join(map(str, lost[:3]))}): shorten their words"})
         off = sorted({b.get("label") or i for i, b in doc.boxes.items() if b.get("kind") == "entity"
                       and (b["x"] < -.5 or b["x"] + b["w"] > doc.w + .5)}
                      | {t[0] or "a label" for t in doc.texts if t[1] < -1 or t[1] + t[3] > doc.w + 1})

@@ -864,6 +864,25 @@ def _duplex(p):
         p.stroke(f"M{x},20 L{x},40", p.st.muted, w=_thin(p, .7))
 
 
+@glyph("chromosome_loop", "nucleic", "Circular chromosome with a gene", 54, 30, "dna",
+       aliases=("circular chromosome", "bacterial chromosome", "genome loop", "chromosome ring", "nucleoid dna"))
+def _chromosome_loop(p):
+    # a closed DNA ring, wider than tall and a little uneven, as a bacterial chromosome is drawn; one gene on it as
+    # a coloured block with its bent arrow
+    p.space(270, 150)
+    ink = p.st.fill == "none"
+    dna = p.st.ink if ink else (p.st.color("neutral") if p.st.outline == "ink" else S.darker(p.color, .1))
+    gene = p.color if not ink else p.st.ink
+    if p.natural and not ink:
+        gene = _c(p, "gene")
+    w = max(.8, p.st.line * 1.8)
+    p.stroke("M40,44 C70,16 120,34 150,28 C190,20 250,24 256,66 C262,104 226,136 180,126 C150,120 128,138 96,134 "
+             "C50,130 8,112 14,80 C16,64 26,54 40,44 Z", dna, w=w)
+    p.path("M150,16 L206,18 L208,42 L152,40 Z", p.solid(gene))
+    p.stroke("M150,14 L150,2 L170,2", p.st.ink, w=max(.5, p.st.line))
+    p.path("M168,-3 L178,2 L168,7 Z", f'fill="{p.st.ink}"')
+
+
 # ================================================================== modifications (badges)
 def _badge(text, role="accent"):
     def fn(p):
