@@ -43,6 +43,15 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
   - concept: stages on a ring, people as data, a number set large;
   - abstract: scenes (cells in a vessel, a tissue in two zones, a cell in two states, rooms of named people, with
     arrows between the kinds inside), a grid of drawings and scores, a mechanism strip, tracks under a timeline.
+- **Closer to the page, from two more rounds of that comparison:**
+  - `size.scale` draws type and elements larger on the same page, as the journals do in a panel with few
+    elements; `letter` sets the panel letter;
+  - parts of an element can be named on leader lines (`callouts`), in an abstract, a model or a scene;
+  - scenes name each member or one, shade members one by one, set two cells in contact, and keep every label
+    clear of cells, arrows and the frame;
+  - abstract items can be a meter on a scale, a box of words, or a complex as its named parts docked together; a
+    panel can hold a sequence map under its drawings;
+  - sequence maps hold up in a 57 mm column, and a fusion can stand on end through a membrane.
 - **Sub- and superscripts** in any label (`T_{FH}`, `Ca^{2+}`), and wrapping that never cuts a name.
 - **New elements**, among them plant stages, a plain round cell, a culture tube, a building, a hospital
   and a train.

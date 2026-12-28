@@ -83,6 +83,10 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
 
 - **Any label** takes `_{sub}` and `^{sup}` ("T_{FH} cell", "Ca^{2+}"). Words wrap whole; a long ordinary word is
   hyphenated, a name or symbol never.
+- **Any kind.** `size.scale` (0.6 to 2) draws type and elements that much larger on the same page: a panel with
+  few elements is drawn large in the journals, and a label there is about 1.0 to 1.3% of the figure's width.
+  Pick the preset for the printed width first, then the scale. `letter: "a"` sets the panel letter, bold at the
+  top left; the drawing moves down only when that corner is taken.
 - **Experiment.** Workflow icons are sized from the page, with short equal arrows.
   - `sources` converge on the first step; a step's `branches` are parallel arms that rejoin; any step can name its
     inputs with `from`. `brackets` group steps under a name.
@@ -96,12 +100,19 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     (`regions` from part to part).
   - Tracks can share a line (`row`) and one track can be the zoom of part of another (`zoom_of`); a `drawing` track
     places one element (a stem loop under its gene).
+  - Narrow maps hold up (a 57 mm Science column): crowded boundary numbers turn to read upward
+    (`number_angle`), a name that does not fit its segment goes outside on a short leader (`names: "below"` puts
+    them all outside), `height` sets the bar, `compact` tightens the whole map.
+  - A fusion can stand on end through a membrane (`orientation: "vertical"`, `membrane: {"at": part}`), each part
+    named at its right: a chimeric receptor as its domain chain. A part can be a mobile element's `end`, a
+    `crispr_array` with named repeats, or any part made `length: "short"`.
 - **Model.** Relations take a `color` and `dashed`; an entity can be a bare word (`glyph: "text"`).
   - `layout: "closed"` draws one cell as a closed outline with transporters on its wall and a region beside it.
   - `layout: "states"` draws the same scene once per state, with what changes in each and the result under it.
   - `cycles` put entities on a ring; a flow can sit in a `container`.
 - **Concept.** `arrangement: "cycle"` (stages on a ring round a centre); a stage can carry a `pictogram` (people
-  as data, coloured by part) and a `stat` (a number set large); links take `dashed`.
+  as data, coloured by part) and a `stat` (a number set large); links take `dashed`. In a cycle a long drawing
+  (a strand, a fork) is sized by area, and the words in the middle get their own room.
 - **Abstract.**
   - An item can be a `scene`: a vessel, tissue, dish, circle, cell or room with kinds of cells (or people)
     scattered in it, a lining, two zones, a cell split into two states, letters beside individuals (`names`), and
@@ -113,6 +124,15 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     with numbers draw as bars.
   - In `nature` and `science` an abstract takes the height its content needs and its panels are joined by thin
     arrows; a zoom is a small square, two hairlines and a thin frame.
+  - Inside a scene: a kind is named `once`, on `each` member or not at all (`named`); `colors` gives each member
+    its own shade (a ramp); `callouts` name a part of one member on a short leader; a link with `touching` draws
+    the two in contact. Kinds joined by a link take neighbouring places, and every label is placed clear of the
+    cells, the arrows, the other labels and the frame.
+  - An item can also be a `meter` (a marker on a low-to-high scale), a box of words (`box`), plain words
+    (`glyph: "text"`), an element with its parts named on leaders (`callouts`: `{"spike": "S"}` for the parts an
+    element knows, or `[{"at": [x, y], "label"}]`), or an `assembly`: a complex as its named parts docked together.
+  - A grid row can carry a wash (`{"label", "color"}`); a track can reach its lane gradually (`rise_to`); a panel
+    can hold a `sequence` map under its items (a virion with its parts named, over its genome bar).
 
 ## Styles
 
