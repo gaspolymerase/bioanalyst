@@ -1,0 +1,683 @@
+{
+  "task": "qpcr_nugent2025",
+  "paper": "Nugent et al. 2025, Nature Methods 22:1237-1246",
+  "doi": "10.1038/s41592-025-02702-6",
+  "year": 2025,
+  "assay": "qPCR (RT-qPCR relative expression)",
+  "accuracy": 0.9524,
+  "quantities": [
+    {
+      "quantity": "s4a DMSO__NTC globin mean Cq",
+      "reference": 20.3535,
+      "got": 20.353502695883964,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s4a.csv (Extended Data Fig. 4a)"
+    },
+    {
+      "quantity": "s4a DMSO__NTC globin norm (offset-dCt)",
+      "reference": -0.3664,
+      "got": -0.36640406907369893,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s4a.csv (Extended Data Fig. 4a)"
+    },
+    {
+      "quantity": "s4a DMSO__PTC globin mean Cq",
+      "reference": 26.2948,
+      "got": 26.294758487887535,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s4a.csv (Extended Data Fig. 4a)"
+    },
+    {
+      "quantity": "s4a DMSO__PTC globin norm (offset-dCt)",
+      "reference": -4.7959,
+      "got": -4.795895802396171,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s4a.csv (Extended Data Fig. 4a)"
+    },
+    {
+      "quantity": "s4a 4E1RCat__NTC globin mean Cq",
+      "reference": 20.2995,
+      "got": 20.299498058203934,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s4a.csv (Extended Data Fig. 4a)"
+    },
+    {
+      "quantity": "s4a 4E1RCat__NTC globin norm (offset-dCt)",
+      "reference": -0.1086,
+      "got": -0.10862944502913408,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s4a.csv (Extended Data Fig. 4a)"
+    },
+    {
+      "quantity": "s4a 4E1RCat__PTC globin mean Cq",
+      "reference": 24.4183,
+      "got": 24.41830830547637,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s4a.csv (Extended Data Fig. 4a)"
+    },
+    {
+      "quantity": "s4a 4E1RCat__PTC globin norm (offset-dCt)",
+      "reference": -3.1885,
+      "got": -3.188470607866769,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s4a.csv (Extended Data Fig. 4a)"
+    },
+    {
+      "quantity": "s4a eFT226__NTC globin mean Cq",
+      "reference": 21.6026,
+      "got": 21.602611107363,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s4a.csv (Extended Data Fig. 4a)"
+    },
+    {
+      "quantity": "s4a eFT226__NTC globin norm (offset-dCt)",
+      "reference": -0.3952,
+      "got": -0.39523909589649975,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s4a.csv (Extended Data Fig. 4a)"
+    },
+    {
+      "quantity": "s4a eFT226__PTC globin mean Cq",
+      "reference": 23.9664,
+      "got": 23.966386282331598,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s4a.csv (Extended Data Fig. 4a)"
+    },
+    {
+      "quantity": "s4a eFT226__PTC globin norm (offset-dCt)",
+      "reference": -2.3707,
+      "got": -2.3707441832169316,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s4a.csv (Extended Data Fig. 4a)"
+    },
+    {
+      "quantity": "s4a SMG1i__NTC globin mean Cq",
+      "reference": 20.9808,
+      "got": 20.980771105446134,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s4a.csv (Extended Data Fig. 4a)"
+    },
+    {
+      "quantity": "s4a SMG1i__NTC globin norm (offset-dCt)",
+      "reference": -0.9844,
+      "got": -0.984433309791001,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s4a.csv (Extended Data Fig. 4a)"
+    },
+    {
+      "quantity": "s4a SMG1i__PTC globin mean Cq",
+      "reference": 22.612,
+      "got": 22.6120026548387,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s4a.csv (Extended Data Fig. 4a)"
+    },
+    {
+      "quantity": "s4a SMG1i__PTC globin norm (offset-dCt)",
+      "reference": -1.2638,
+      "got": -1.2638360033195042,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s4a.csv (Extended Data Fig. 4a)"
+    },
+    {
+      "quantity": "s5c DMSO__FLUC-1_2 EGR1 mean Cq",
+      "reference": 35.7716,
+      "got": 36.23273298783325,
+      "rel_err": 0.01289,
+      "ok": false,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c DMSO__FLUC-1_2 EGR1 norm (offset-dCt)",
+      "reference": -4.7325,
+      "got": -5.193637412760619,
+      "diff": 0.46111,
+      "ok": false,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c DMSO__GCN1-1_2 EGR1 mean Cq",
+      "reference": 35.478,
+      "got": 35.477958312294135,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c DMSO__GCN1-1_2 EGR1 norm (offset-dCt)",
+      "reference": -3.4717,
+      "got": -3.4717494181208046,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c DMSO__GCN1-3_4 EGR1 mean Cq",
+      "reference": 35.5519,
+      "got": 35.55194739441976,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c DMSO__GCN1-3_4 EGR1 norm (offset-dCt)",
+      "reference": -4.5711,
+      "got": -4.571055690426228,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 100nM__FLUC-1_2 EGR1 mean Cq",
+      "reference": 33.2645,
+      "got": 33.2644679789596,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 100nM__FLUC-1_2 EGR1 norm (offset-dCt)",
+      "reference": -2.6167,
+      "got": -2.6167450590697676,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 100nM__GCN1-1_2 EGR1 mean Cq",
+      "reference": 29.1117,
+      "got": 29.111712272509504,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 100nM__GCN1-1_2 EGR1 norm (offset-dCt)",
+      "reference": 2.0542,
+      "got": 2.0542190500366146,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 100nM__GCN1-3_4 EGR1 mean Cq",
+      "reference": 28.2964,
+      "got": 28.296361274473032,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 100nM__GCN1-3_4 EGR1 norm (offset-dCt)",
+      "reference": 2.6365,
+      "got": 2.6364541392889684,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 1\u03bcM__FLUC-1_2 EGR1 mean Cq",
+      "reference": 32.5526,
+      "got": 32.552575661415695,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 1\u03bcM__FLUC-1_2 EGR1 norm (offset-dCt)",
+      "reference": -1.3091,
+      "got": -1.3090846328379442,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 1\u03bcM__GCN1-1_2 EGR1 mean Cq",
+      "reference": 26.8633,
+      "got": 26.863336403516232,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 1\u03bcM__GCN1-1_2 EGR1 norm (offset-dCt)",
+      "reference": 5.3391,
+      "got": 5.339092920652149,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 1\u03bcM__GCN1-3_4 EGR1 mean Cq",
+      "reference": 27.8885,
+      "got": 27.88853832720475,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 1\u03bcM__GCN1-3_4 EGR1 norm (offset-dCt)",
+      "reference": 4.1825,
+      "got": 4.1824712861887505,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c DMSO__FLUC-1_2 JUN mean Cq",
+      "reference": 28.7472,
+      "got": 28.7471876608399,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c DMSO__FLUC-1_2 JUN norm (offset-dCt)",
+      "reference": 2.2919,
+      "got": 2.291907914232734,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c DMSO__GCN1-1_2 JUN mean Cq",
+      "reference": 28.9307,
+      "got": 28.93065117399043,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c DMSO__GCN1-1_2 JUN norm (offset-dCt)",
+      "reference": 3.0756,
+      "got": 3.0755577201829,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c DMSO__GCN1-3_4 JUN mean Cq",
+      "reference": 27.9576,
+      "got": 27.957552742105097,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c DMSO__GCN1-3_4 JUN norm (offset-dCt)",
+      "reference": 3.0233,
+      "got": 3.023338961888438,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 100nM__FLUC-1_2 JUN mean Cq",
+      "reference": 26.6246,
+      "got": 26.62457155838827,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 100nM__FLUC-1_2 JUN norm (offset-dCt)",
+      "reference": 4.0232,
+      "got": 4.023151361501565,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 100nM__GCN1-1_2 JUN mean Cq",
+      "reference": 22.7211,
+      "got": 22.7210515578568,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 100nM__GCN1-1_2 JUN norm (offset-dCt)",
+      "reference": 8.4449,
+      "got": 8.444879764689318,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 100nM__GCN1-3_4 JUN mean Cq",
+      "reference": 22.4198,
+      "got": 22.419785552932932,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 100nM__GCN1-3_4 JUN norm (offset-dCt)",
+      "reference": 8.513,
+      "got": 8.513029860829068,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 1\u03bcM__FLUC-1_2 JUN mean Cq",
+      "reference": 26.4333,
+      "got": 26.4333002971797,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 1\u03bcM__FLUC-1_2 JUN norm (offset-dCt)",
+      "reference": 4.8102,
+      "got": 4.810190731398052,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 1\u03bcM__GCN1-1_2 JUN mean Cq",
+      "reference": 22.7907,
+      "got": 22.790736255966134,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 1\u03bcM__GCN1-1_2 JUN norm (offset-dCt)",
+      "reference": 9.4117,
+      "got": 9.411693068202247,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 1\u03bcM__GCN1-3_4 JUN mean Cq",
+      "reference": 23.1015,
+      "got": 23.101491456736,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5c 1\u03bcM__GCN1-3_4 JUN norm (offset-dCt)",
+      "reference": 8.9695,
+      "got": 8.9695181566575,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5c.csv (Extended Data Fig. 5c)"
+    },
+    {
+      "quantity": "s5d HHT__FLUC EGR1 mean Cq",
+      "reference": 31.5492,
+      "got": 31.549201743673763,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d HHT__FLUC EGR1 norm (offset-dCt)",
+      "reference": -4.5578,
+      "got": -4.557769404812728,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d HHT__GCN1 EGR1 mean Cq",
+      "reference": 23.739,
+      "got": 23.73902599876747,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d HHT__GCN1 EGR1 norm (offset-dCt)",
+      "reference": 3.7899,
+      "got": 3.789945579006364,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d GCN2iB+HHT__FLUC EGR1 mean Cq",
+      "reference": 30.0256,
+      "got": 30.02556624254737,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d GCN2iB+HHT__FLUC EGR1 norm (offset-dCt)",
+      "reference": -3.4754,
+      "got": -3.4754033020064874,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d GCN2iB+HHT__GCN1 EGR1 mean Cq",
+      "reference": 30.9411,
+      "got": 30.9411418702533,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d GCN2iB+HHT__GCN1 EGR1 norm (offset-dCt)",
+      "reference": -4.4218,
+      "got": -4.421846567499966,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d Nilotinib+HHT__FLUC EGR1 mean Cq",
+      "reference": 29.3987,
+      "got": 29.398713543538236,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d Nilotinib+HHT__FLUC EGR1 norm (offset-dCt)",
+      "reference": -2.9836,
+      "got": -2.9835507192865016,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d Nilotinib+HHT__GCN1 EGR1 mean Cq",
+      "reference": 30.8151,
+      "got": 30.45362066436195,
+      "rel_err": 0.01173,
+      "ok": false,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d Nilotinib+HHT__GCN1 EGR1 norm (offset-dCt)",
+      "reference": -3.1855,
+      "got": -2.824009107730685,
+      "diff": 0.36148,
+      "ok": false,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d Vemurafenib+HHT__FLUC EGR1 mean Cq",
+      "reference": 29.0957,
+      "got": 29.095658714552837,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d Vemurafenib+HHT__FLUC EGR1 norm (offset-dCt)",
+      "reference": -2.7182,
+      "got": -2.718153729651739,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d Vemurafenib+HHT__GCN1 EGR1 mean Cq",
+      "reference": 29.6384,
+      "got": 29.6383799884376,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d Vemurafenib+HHT__GCN1 EGR1 norm (offset-dCt)",
+      "reference": -2.486,
+      "got": -2.4860217441658996,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d HHT__FLUC JUN mean Cq",
+      "reference": 23.5804,
+      "got": 23.580416242099734,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d HHT__FLUC JUN norm (offset-dCt)",
+      "reference": 3.411,
+      "got": 3.4110160967613012,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d HHT__GCN1 JUN mean Cq",
+      "reference": 20.675,
+      "got": 20.675028343265364,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d HHT__GCN1 JUN norm (offset-dCt)",
+      "reference": 6.8539,
+      "got": 6.8539432345084705,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d GCN2iB+HHT__FLUC JUN mean Cq",
+      "reference": 23.7775,
+      "got": 23.777465451857303,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d GCN2iB+HHT__FLUC JUN norm (offset-dCt)",
+      "reference": 2.7727,
+      "got": 2.77269748868358,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d GCN2iB+HHT__GCN1 JUN mean Cq",
+      "reference": 23.7346,
+      "got": 23.734632723782934,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d GCN2iB+HHT__GCN1 JUN norm (offset-dCt)",
+      "reference": 2.7847,
+      "got": 2.7846625789704014,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d Nilotinib+HHT__FLUC JUN mean Cq",
+      "reference": 22.4,
+      "got": 22.400042149841866,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d Nilotinib+HHT__FLUC JUN norm (offset-dCt)",
+      "reference": 4.0151,
+      "got": 4.015120674409868,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d Nilotinib+HHT__GCN1 JUN mean Cq",
+      "reference": 23.2484,
+      "got": 23.248422893027804,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d Nilotinib+HHT__GCN1 JUN norm (offset-dCt)",
+      "reference": 4.3812,
+      "got": 4.38118866360346,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d Vemurafenib+HHT__FLUC JUN mean Cq",
+      "reference": 23.5245,
+      "got": 23.524515615067063,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d Vemurafenib+HHT__FLUC JUN norm (offset-dCt)",
+      "reference": 2.853,
+      "got": 2.8529893698340345,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d Vemurafenib+HHT__GCN1 JUN mean Cq",
+      "reference": 23.0621,
+      "got": 23.0620565411018,
+      "rel_err": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    },
+    {
+      "quantity": "s5d Vemurafenib+HHT__GCN1 JUN norm (offset-dCt)",
+      "reference": 4.0903,
+      "got": 4.090301703169899,
+      "diff": 0.0,
+      "ok": true,
+      "source": "Nugent 2025 source_data/figure_s5d.csv (Extended Data Fig. 5d)"
+    }
+  ],
+  "notes": "BioAnalyst qpcr.QpcrSession.relative_expression (Livak), GAPDH/mCherry reference, technical replicates averaged, outlier wells excluded as the paper's script does. mean-Cq OK at rel.err<0.01, normalized-dCt OK at abs diff<0.05 Cq. Real Bio-Rad CFX Cq exports; published numbers from the paper's source_data."
+}

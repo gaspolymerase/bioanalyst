@@ -1,0 +1,79 @@
+{
+ "task": "zstack_allen_hipsc2023",
+ "paper": "Viana MP et al. Integrated intracellular organization and its variations in human iPS cells. Nature 613, 345-354 (2023)",
+ "doi": "10.1038/s41586-022-05563-7",
+ "year": 2023,
+ "assay": "3-D nuclei (confocal z-stack)",
+ "label": "claude-opus-5-5-round3-r1",
+ "accuracy": 0.8953,
+ "accuracy_formula": "pooled F1 at IoU >= 0.5 vs the authors' 3-D nuclear segmentation",
+ "quantities": [
+  {
+   "quantity": "fov_1_nuclei",
+   "reference": 21,
+   "got": 18.0,
+   "rel_err": -0.143,
+   "ok": false,
+   "source": "authors' nuclear segmentation (fov_seg_path, channel 0) of fov_1"
+  },
+  {
+   "quantity": "fov_1_f1_iou50",
+   "reference": 1.0,
+   "got": 0.923,
+   "diff": -0.077,
+   "ok": true,
+   "source": "authors' nuclear segmentation (fov_seg_path, channel 0) of fov_1; TP 18 FP 0 FN 3; mean IoU of matches 0.687"
+  },
+  {
+   "quantity": "fov_2_nuclei",
+   "reference": 33,
+   "got": 30.0,
+   "rel_err": -0.091,
+   "ok": true,
+   "source": "authors' nuclear segmentation (fov_seg_path, channel 0) of fov_2"
+  },
+  {
+   "quantity": "fov_2_f1_iou50",
+   "reference": 1.0,
+   "got": 0.921,
+   "diff": -0.079,
+   "ok": true,
+   "source": "authors' nuclear segmentation (fov_seg_path, channel 0) of fov_2; TP 29 FP 1 FN 4; mean IoU of matches 0.716"
+  },
+  {
+   "quantity": "fov_3_nuclei",
+   "reference": 38,
+   "got": 32.0,
+   "rel_err": -0.158,
+   "ok": false,
+   "source": "authors' nuclear segmentation (fov_seg_path, channel 0) of fov_3"
+  },
+  {
+   "quantity": "fov_3_f1_iou50",
+   "reference": 1.0,
+   "got": 0.857,
+   "diff": -0.143,
+   "ok": true,
+   "source": "authors' nuclear segmentation (fov_seg_path, channel 0) of fov_3; TP 30 FP 2 FN 8; mean IoU of matches 0.693"
+  },
+  {
+   "quantity": "pooled_f1_iou50",
+   "reference": 1.0,
+   "got": 0.895,
+   "diff": -0.105,
+   "ok": true,
+   "source": "all 3 stacks; TP 77 FP 3 FN 15"
+  },
+  {
+   "quantity": "matched_volume_ratio_median",
+   "reference": 1.0,
+   "got": 1.129,
+   "rel_err": 0.129,
+   "ok": false,
+   "source": "matched nuclei (IoU >= 0.5), analysis voxels / authors' voxels"
+  }
+ ],
+ "notes": [
+  "truth = labels with >= 50 voxels in the authors' nuclear channel (edge-cut nuclei kept)"
+ ]
+}
