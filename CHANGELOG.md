@@ -11,7 +11,7 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
   fully editable. See `docs/SCHEMATICS.md`.
 - **Seven styles** (conjecture, nature, cell, science, line art, soft 3-D, dark), plus lab styles measured from a
   figure you drop in.
-- **About 250 parametric elements**, including SBOL Visual genetic parts. Openly licensed SVG icons can be imported;
+- **About 240 parametric elements**, including SBOL Visual genetic parts. Openly licensed SVG icons can be imported;
   they are sanitized and credited automatically.
 - **Journal checks** on every render: text size, line weight, colours, deuteranopia, contrast, label overlap and page
   height.
@@ -58,7 +58,15 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
   - a model writes a transporter's side reactions on the transporter, lets a relation end on another relation,
     gathers sources with a brace, numbers steps, and docks a binder under its receptor;
   - a receptor's loop can be posed, with labelled sites and a ligand in the pocket, so a state series can carry
-    its result in the part that moves; an entity takes a `size`.
+    its result in the part that moves; an entity takes a `size`;
+  - any element takes a `pose` (embryo stages coloured by lineage, a mobile element with its target site and
+    cuts, genes switched on or off on one line);
+  - scene members can be placed, a contact carries its label, and an abstract item takes a `size`, so one
+    animal or cell can carry a panel; panels can be drawn with no cards (`panel_style: "none"`); one map can
+    run under all the panels (`under`);
+  - labels are no longer hyphenated; enlarging with `size.scale` never re-arranges a figure, and a scale the
+    page cannot hold is stepped down with a note; a cycle in a narrow column grows taller until its arrows
+    have room.
 - **Sub- and superscripts** in any label (`T_{FH}`, `Ca^{2+}`), and wrapping that never cuts a name.
 - **New elements**, among them plant stages, a plain round cell, a culture tube, a building, a hospital
   and a train.

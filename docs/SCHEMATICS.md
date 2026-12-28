@@ -81,12 +81,19 @@ graphical-abstract size is marked "(confirm)" until checked against the journal'
 
 The full list is what a model is given: `spec.guide(kind)`. The parts added from the three-journal study:
 
-- **Any label** takes `_{sub}` and `^{sup}` ("T_{FH} cell", "Ca^{2+}"). Words wrap whole; a long ordinary word is
-  hyphenated, a name or symbol never.
+- **Any label** takes `_{sub}` and `^{sup}` ("T_{FH} cell", "Ca^{2+}"). Words wrap whole and are not hyphenated,
+  as in the journals' figures: a word up to a third wider than its line stays in one piece and its block is set a
+  little smaller; only a word that could never fit is cut, and a name or symbol never.
 - **Any kind.** `size.scale` (0.6 to 2) draws type and elements that much larger on the same page: a panel with
   few elements is drawn large in the journals, and a label there is about 1.0 to 1.3% of the figure's width.
-  Pick the preset for the printed width first, then the scale. `letter: "a"` sets the panel letter, bold at the
-  top left; the drawing moves down only when that corner is taken.
+  Pick the preset for the printed width first, then the scale. Enlarging does not re-arrange a figure. A scale
+  the page cannot hold (a drawing would be crushed under its own label) is stepped down to the largest that
+  fits, and a note says so. `letter: "a"` sets the panel letter, bold at the top left; the drawing moves down
+  only when that corner is taken.
+- **Any element** takes a `pose`: plain values its drawing understands. A receptor's `loop`, `probes` and
+  `ligand`; an embryo stage's `inner`, `epi` and `pre` colours; a mobile element's `site`, `cuts` and
+  `lower_copy`; `gene_states` with `genes: ["on", "off"]` (each gene on one DNA line glows green or red),
+  `strong` and `lesion`. An element that knows none of the values draws as before.
 - **Experiment.** Workflow icons are sized from the page, with short equal arrows.
   - `sources` converge on the first step; a step's `branches` are parallel arms that rejoin; any step can name its
     inputs with `from`. `brackets` group steps under a name.
@@ -131,7 +138,8 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
   - `cycles` put entities on a ring; a flow can sit in a `container`.
 - **Concept.** `arrangement: "cycle"` (stages on a ring round a centre); a stage can carry a `pictogram` (people
   as data, coloured by part) and a `stat` (a number set large); links take `dashed`. In a cycle a long drawing
-  (a strand, a fork) is sized by area, and the words in the middle get their own room.
+  (a strand, a fork) is sized by area, and the words in the middle get their own room. In a narrow column the
+  ring grows taller, then its drawings smaller, until every arrow has room.
 - **Abstract.**
   - An item can be a `scene`: a vessel, tissue, dish, circle, cell or room with kinds of cells (or people)
     scattered in it, a lining, two zones, a cell split into two states, letters beside individuals (`names`), and
@@ -150,8 +158,18 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
   - An item can also be a `meter` (a marker on a low-to-high scale), a box of words (`box`), plain words
     (`glyph: "text"`), an element with its parts named on leaders (`callouts`: `{"spike": "S"}` for the parts an
     element knows, or `[{"at": [x, y], "label"}]`), or an `assembly`: a complex as its named parts docked together.
-  - A grid row can carry a wash (`{"label", "color"}`); a track can reach its lane gradually (`rise_to`); a panel
-    can hold a `sequence` map under its items (a virion with its parts named, over its genome bar).
+  - A grid row can carry a wash (`{"label", "color"}`; a pale colour is used as given); a track can reach its
+    lane gradually (`rise_to`); a panel can hold a `sequence` map under its items (a virion with its parts
+    named, over its genome bar), and `under` sets one map across the full width under all the panels.
+  - Scene members can be placed (`at: [x, y]`, 0 to 1 in the frame; a list places several). The rest scatter
+    round them. A link with `touching` carries its label beside the point of contact. A label with no clear
+    place goes where it covers least. A scene that is a panel's only drawing, or has only a key beside it, takes
+    the room it needs.
+  - An item takes a `size` (`2`, or "hero") and is drawn that much larger than its neighbours: one animal or
+    cell can carry a panel. A label beside a neighbour without one may run over that neighbour's slot.
+  - `panel_style: "none"` draws the panels with no cards and no rules (Science sets many objects free on the
+    page). A link takes a `step` (a numbered badge on the arrow); a counted group and a words item take `mark`
+    and `step` like a single drawing.
 
 ## Styles
 

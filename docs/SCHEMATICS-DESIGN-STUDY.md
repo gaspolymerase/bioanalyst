@@ -286,9 +286,47 @@ three studies:
 - **Rooms of named people** (Science PMC7164555: who met whom, place by place, day by day). Now a `scene` of kind
   `room` with `names` on its contents.
 
+- **A part that moves** (Nature PMC10033409: a receptor's loop, with a dye pair, in a different place in each
+  state). Now `pose` on any element; the receptor reads `loop`, `probes` and `ligand`.
+
 Still out of reach: interlocking custom protein shapes with chemistry inside (PMC9492545), a cartoon registered
-over its own micrograph, kinetic schemes with equations as part of the drawing (PMC9021019), and a posable part of
-a glyph that carries the result (PMC10033409).
+over its own micrograph, kinetic schemes with equations as part of the drawing (PMC9021019), an apparatus drawn
+as a plan (chambers joined by channels, PMC10069481), and editorial illustration (PMC9799368).
+
+### The test loop
+
+Ten figures per journal were picked from the 50 studied, across the kinds each journal draws. For each one a spec
+was written from the original, drawn in that journal's style, and set beside the original. Each pair was scored
+from 1 (a different figure) to 5 (would pass for the journal's own) on layout, elements, type and style, and the
+differences were written down as a gap list tagged LAYOUT, ELEMENT, STYLE, TYPE, SPEC or BUG. The engine was then
+changed and the same ten were drawn again. Each round drew with a frozen copy of the engine. The originals are not
+kept in this repository; the figures are cited by PMCID.
+
+| Journal | Figures (PMCID) | Round 1 | Round 2 | Round 3 |
+|---|---|---|---|---|
+| Cell | 8598942, 9097017, 9596383, 9240327, 8525514, 7103762, 9042943, 9135795, 9439721, 10069481 | 3.2 | 3.4 | 3.9 |
+| Nature | 8636270, 9477739, 12058521, 10033409, 9402440, 8967714, 11922769, 9581776, 8791832, 8612924 | 2.3 | 2.9 | 3.3 |
+| Science | 8607935, 8809056, 9005165, 7164555, 11022498, 10026561, 10028731, 7164392, 9799368, 9007107 | 3.1 | 3.6 | 3.7 |
+
+The numbers are means of ten on one strict scale. Round 1 was re-scored on that scale after round 2. The round-2
+scorers gave Cell and Science 3.9; read again against the round-3 standard they are about 3.4 and 3.6, which is
+what the table shows. Scores are a reader's judgement of a pair of images, so a difference of 0.2 means little; the
+gap lists are the result that was used.
+
+What each round changed, from its gap list:
+
+- **After round 1**: journal type sizes and line weights, cards by style (tinted, outlined, none), scenes,
+  state series, lane timelines, sequence maps at one column.
+- **After round 2**: `size.scale` and panel letters, call-outs to named parts, members named and shaded one by
+  one, meters, assemblies, a workflow that feeds a timeline, side reactions on a transporter, a relation that
+  ends on a relation.
+- **After round 3**: no hyphenation, poses, placed scene members, an item `size`, unframed panels, a shared map
+  under the panels, enlarging that never re-arranges a figure.
+
+What decides the remaining gap is the same in all three journals: a figure whose subject is one **drawn object**
+(a cut-away animal, a molecular complex with shaped subunits, an apparatus) is redrawn here from stock elements
+and arrows, and reads as a diagram of the original, not as the original. Figures that are diagrams to begin with
+(workflows, timelines, domain maps, grids, cycles) score 4 or 5.
 
 ## Claude Conjectures: how 270 figures make one argument each
 
