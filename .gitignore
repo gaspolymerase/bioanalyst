@@ -26,3 +26,6 @@ eval/results/
 docs/poster/poster.pdf
 docs/poster/poster-preview.png
 docs/poster/designs/
+
+# agent worktrees (local scratch checkouts)
+.claude/worktrees/
