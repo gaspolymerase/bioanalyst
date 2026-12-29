@@ -4233,7 +4233,14 @@ one); fdc: {"uneven": true}; mouse, rat: {"facing": "left", "back": "dark"}; pro
 "crescent"|"bean"|"wedge"|"blob"|"trefoil", "glow": colour}; epithelium_section: {"invaders": 3}; vignette (people
 in a place, an editorial picture): {"scene": "park"|"home"|"play"|"street", "color", "ground", "accent"}; adult,
 child: {"pose": "stand"|"wave"|"walk"|"reach"|"sit"}; family: {"count": 4}; virus_mix: {"count": 5}; hand:
-{"sleeve": colour}; pictogram: {"sign": "home"|"train"|"work"|"bluetooth"|"clinic"|"phone"|"school"}."""]
+{"sleeve": colour}; pictogram: {"sign": "home"|"train"|"work"|"bluetooth"|"clinic"|"phone"|"school"};
+mitochondrion: {"cristae": true}, {"damaged": true}; mouse, rat: {"style": "flat", "organ": "lung", "cutaway":
+true}; virus_mix: {"faces": true}; dropper: {"color"}; proteasome: {"caps": true, "bound": true, "debris": true};
+shake_flask, tube_round: {"shading": "soft"}; coronavirus: {"shaded": true, "detail": true, "open": true};
+micrograph(_pair): {"style": "speckled"}; epithelium_section: {"style": "columnar"}; neural_net: {"trained":
+true, "layers": [3, 3, 1]}; scatter_pair: {"points": 7}; blastocysts: {"zona": "faint", "layer": "patchy",
+"tall": 1.1}; fdc: {"dots": "plain"}; vignette: {"detail": "rich"}; gpcr: {"ensemble": 6, "lid": true,
+"lipids": 2}; protein_part: {"shape": "body"|"oval"|"saddle"|"cap"|"shield"|"cloud"|"tricorn"}."""]
     if "experiment" in kinds:
         parts.append("""
 kind "experiment": "subjects" {glyph, label, n}; "groups" [{id, label, detail?}]; either "timeline"
