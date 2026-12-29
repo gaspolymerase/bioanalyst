@@ -120,6 +120,16 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     bracket over its span of the axis. A phase label that does not fit its chevron shrinks, then goes over it.
   - `show_title: true` draws the title as a heading on the panel letter's line. Two `brackets` on one side over
     overlapping steps nest. A timeline (and each of `timelines`) takes its own `letter`.
+  - An apparatus is drawn as a plan: `chambers` (boxes or rounds, with what they `contain` scattered inside),
+    `channels` between them (a tube, a doorway, an open end, a fork of two into one, each with a label and an
+    arrow in or out) and `spans` (a measured stretch under the plan). An olfactometer, a T-maze, a two-chamber
+    box and a flow cell come out of the same three fields.
+  - On stacked timelines a dose series is clustered on the axis, and a group-row event takes a number `inside`
+    its mark. `grow: true` lets staged icons grow along the axis; `axis: {"weight": "bold"}` sets a heavy axis;
+    a boxed event's `color` is used as given.
+  - Steps, sources, readouts and events take `pose`; steps, sources and readouts take `size` (an image pair as
+    a large last step). The n in "(n = 38)" is set italic. Type is never under 5 pt in print: at a scale under
+    1 the page grows instead.
 - **Sequence.** Domains and parts are flat squares that touch (`segments: "spaced"` brings the gaps back).
   - Sites fan out on angled leaders, above or below, with a `marker` and a `group` bracket; a deletion is a dashed
     gap, an insertion opens to its `cassette`.
