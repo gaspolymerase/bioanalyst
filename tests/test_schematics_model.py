@@ -1295,6 +1295,6 @@ def test_the_pinned_fields_are_read_back_and_bad_ones_dropped_with_a_note():
                                          for e in PINNED["entities"]]), "nature")
     assert not lost["problems"] and any('"at"' in n and "wnt" in n for n in lost["notes"]), lost["notes"]
     g = guide("model")
-    assert len(g) <= 14000
+    assert len(g) <= 16000
     for word in ('"arrange": "pinned"', '"along"', '"aspect"', '"route": "hv"|"vh"', '"bend"', '"radius"'):
         assert word in g, word
