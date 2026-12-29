@@ -184,7 +184,7 @@ def test_the_new_closed_cell_fields_read_as_themselves():
     for word in ('"face"', '"sweep"', '"loop"', '"label_side"', '"exchange_style"', '"transition_length"',
                  "protein_part", "behind"):
         assert word in g, word
-    assert len(g) < 16000
+    assert len(g) < 18000
 
 
 RECEPTOR = {

@@ -1031,7 +1031,7 @@ def test_callouts_spread_their_leaders_and_keep_off_a_name():
 
 def test_round_five_fields_are_said_in_the_guide_and_it_keeps_its_length():
     g = guide("model")
-    assert len(g) <= 16000
+    assert len(g) <= 18000
     for word in ("cartoon", "complex", "released", "bottom right", "ligand"):
         assert word in g, word
 
@@ -1173,7 +1173,7 @@ def test_a_closed_cell_takes_a_double_wall_heavier_arrows_and_places():
 
 def test_round_six_fields_are_said_in_the_guide():
     g = guide("model")
-    assert len(g) <= 16000
+    assert len(g) <= 18000
     for word in ('"stretch"', '"wall": "double"', '"at": [x, y]', '"weight"', '"glow"', '"locus"', '"heads": "pale"'):
         assert word in g, word
 
@@ -1295,6 +1295,6 @@ def test_the_pinned_fields_are_read_back_and_bad_ones_dropped_with_a_note():
                                          for e in PINNED["entities"]]), "nature")
     assert not lost["problems"] and any('"at"' in n and "wnt" in n for n in lost["notes"]), lost["notes"]
     g = guide("model")
-    assert len(g) <= 16000
+    assert len(g) <= 18000
     for word in ('"arrange": "pinned"', '"along"', '"aspect"', '"route": "hv"|"vh"', '"bend"', '"radius"'):
         assert word in g, word

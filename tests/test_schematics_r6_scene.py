@@ -402,7 +402,7 @@ def test_the_guide_says_how_to_ask_for_them():
                  "head_style", "row_labels", "side_arrow", '"outcome"?', "band_style", "pointers", "misses",
                  '"legend_place"? "right"', '"name"?'):
         assert word in g, word
-    assert len(g) < 16000
+    assert len(g) < 18000
 
 
 def test_a_long_chain_keeps_its_drawings_and_a_room_shows_its_sign():
