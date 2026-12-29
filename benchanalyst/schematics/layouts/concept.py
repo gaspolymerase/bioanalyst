@@ -621,11 +621,177 @@ def _clear_spot(markup, x0, y0, w, h, need_w, need_h):
     return x0 + (best[1] + cw / 2) * c, y0 + (best[2] + ch / 2) * c
 
 
+def _s7_arc(a, b, bulge=.14):
+    """A circular arc from a to b that bows to the left of the way it runs (outwards, on a round read clockwise):
+    its centre, radius, the two angles (growing clockwise), its middle point and the unit normal outwards."""
+    (xa, ya), (xb, yb) = a, b
+    c = max(math.hypot(xb - xa, yb - ya), 1e-6)
+    sag = max(c * bulge, 1.2)
+    r = (c * c / 4 + sag * sag) / (2 * sag)
+    nx, ny = (yb - ya) / c, -(xb - xa) / c
+    cx, cy = (xa + xb) / 2 - nx * (r - sag), (ya + yb) / 2 - ny * (r - sag)
+    a0, a1 = math.atan2(ya - cy, xa - cx), math.atan2(yb - cy, xb - cx)
+    while a1 < a0:
+        a1 += 2 * math.pi
+    return {"a": a, "b": b, "c": (cx, cy), "r": r, "a0": a0, "a1": a1, "n": (nx, ny), "sag": sag,
+            "mid": ((xa + xb) / 2 + nx * sag, (ya + yb) / 2 + ny * sag), "len": r * (a1 - a0)}
+
+
+def _s7_head(xb, yb, bx, by, hl, col):
+    """A solid arrowhead with its tip at (xb, yb), lying along the line from (bx, by)."""
+    ux, uy = xb - bx, yb - by
+    un = max(math.hypot(ux, uy), 1e-6)
+    ux, uy, hw = ux / un, uy / un, hl * .42
+    return (f'<path class="sc-arrowhead" d="M{f(xb)},{f(yb)} L{f(xb - ux * hl - uy * hw)},{f(yb - uy * hl + ux * hw)} '
+            f'L{f(xb - ux * hl + uy * hw)},{f(yb - uy * hl - ux * hw)} Z" fill="{col}"/>')
+
+
+def _s7_box(blocks, labs, avail, k, lmin, centre, fs):
+    """A cycle laid on a rectangle (as a hand-set cycle of five is: one stage on top, two columns under it): the
+    first stage top centre, the next ones down the right column, the last ones up the left, an even count's
+    middle one bottom centre. Every arc is a bow of one manner, outwards, and no shorter than `lmin`: from the
+    side of (or from under) the top stage down to a column, straight down or up between two rows, and under the
+    lower pair. Each arc's words stand outside it; the words in the middle stand between the two middle rows.
+
+    blocks: the stages with their sizes (x and y are set here, round (0, top)); labs: {i: (lines, size)} for the
+    arc from stage i to the next; centre: (text, asked width or None). Returns {"arcs": {i: arc with "lab":
+    (x, y, anchor, lines) or None}, "centre": (y, lines)}, or None where the page is too narrow for the blocks."""
+    n = len(blocks)
+    m = (n - 1) // 2
+    if m < 1:
+        return None
+    right, left = list(range(1, 1 + m)), [n - 1 - r for r in range(m)]
+    foot = blocks[m + 1] if n % 2 == 0 else None
+    top = blocks[0]
+    wcol = max(blocks[i]["w"] for i in right + left)
+    if 2 * wcol + 12 * k > avail or max(top["w"], foot["w"] if foot else 0) > avail:
+        return None
+    inner = min(avail - 2 * wcol, max(wcol * .9, top["w"] * .8, 60 * k))
+    xr = inner / 2 + wcol / 2
+
+    def size(i, join=False):
+        ls, z = labs.get(i) or ([], fs)
+        if join and len(ls) > 1 and measure(" ".join(ls), z) <= min(78 * k, avail * .6):
+            ls = [" ".join(ls)]                          # over or under the round there is room for one line
+        return ls, z, max([measure(t, z) for t in ls] + [0]), len(ls) * z * 1.2
+
+    def beside(arc, lh, sg, up):
+        """Where an arc's words stand beside a corner arc: level with its middle, just outside the part of the
+        bow that runs past them (so that the words follow a long arc and do not stand off at its end)."""
+        (x0, y0), (x1, y1_) = arc["a"], arc["b"]
+        lo, hi = min(y0, y1_), max(y0, y1_)
+        cy_ = min(arc["mid"][1], hi - 3 - lh / 2) if up else max(arc["mid"][1], lo + 3 + lh / 2)
+        xs = []
+        for q_ in range(25):
+            t = arc["a0"] + (arc["a1"] - arc["a0"]) * q_ / 24
+            px, py = arc["c"][0] + arc["r"] * math.cos(t), arc["c"][1] + arc["r"] * math.sin(t)
+            if (py <= cy_ + lh / 2 + 2) if up else (py >= cy_ - lh / 2 - 2):
+                xs.append(px * sg)
+        return sg * (max(xs + [min(abs(x0), abs(x1))]) + 5), cy_
+
+    def corner(blk, lw, lh):
+        """An arc between a middle stage and the near end of a column: it leaves just under the stage's corner
+        (further in when the column stands close) and lands on the column. Returns the two x and the drop from
+        the stage's edge to the column's (room for the arc's least length, and for its words beside it)."""
+        ex = max(min(xr - wcol * .15, avail / 2 - lw - 8), xr - wcol / 2 + 6)
+        sx = max(min(blk["w"] / 2 + 2, ex - lmin * .62), 4)
+        dx = ex - sx
+        drop = max(math.sqrt(max(lmin * lmin - dx * dx, 0)), .45 * dx, lmin * .5) + 7
+        if lh and ex + 5 < blk["w"] / 2 + 4:             # the words stand under the stage, not beside it
+            drop = max(drop, lh + 5)
+        return sx, ex, drop
+
+    arcs = {}
+    # the top stage and the two arcs beside it (one drop for both, so the round stays level)
+    sx, ex, drop = corner(top, max(size(0)[2], size(n - 1)[2]), max(size(0)[3], size(n - 1)[3]))
+    sy = top["h"] + 3
+    y1 = top["h"] + drop
+    top["x"], top["y"] = 0, top["h"] / 2
+    arcs[0] = _s7_arc((sx, sy), (ex, y1 - 4))
+    arcs[n - 1] = _s7_arc((-ex, y1 - 4), (-sx, sy))
+    for i, sg in ((0, 1), (n - 1, -1)):
+        ls, z, lw, lh = size(i)
+        if ls:
+            arcs[i]["lab"] = (*beside(arcs[i], lh, sg, True), "start" if sg > 0 else "end", ls, lw, lh)
+    # the arcs of one round look alike: none between two rows a stub beside the one on top or the one underneath
+    under_ = 0 if foot else 2 * xr - blocks[right[-1]]["w"] / 2 - blocks[left[-1]]["w"] / 2 + 12
+    reach = max(arcs[0]["len"] * .4, under_ * .3) + 8
+    # the rows: a gap holds an arrow of the least length, its words beside it, and (the middle gap) the centre
+    rh = [max(blocks[right[r]]["h"], blocks[left[r]]["h"]) for r in range(m)]
+    gaps, xa = [], []
+    for r in range(m - 1):
+        (_, _, lw_a, lh_a), (_, _, lw_b, lh_b) = size(right[r]), size(left[r + 1])
+        gaps.append(max(lmin + 8, lh_a + 4, lh_b + 4, reach))
+        xa.append(max(min(xr, avail / 2 - max(lw_a, lw_b) - 11), xr - wcol / 2 + 6))
+    c_txt, c_ask = centre
+    c_lines = []
+    if c_txt:
+        longest = max(measure(w_, fs) for w_ in c_txt.split()) + 2
+        g = m // 2 - 1 if m % 2 == 0 else None           # the middle gap (an even count of rows), else a row
+        for cw in ([c_ask] if c_ask else []) + sorted({inner + wcol * .9, inner + wcol * .5, inner - 8.0, longest},
+                                                      reverse=True):
+            ls = wrap(c_txt, max(cw, longest), fs)
+            hw, hh = max(measure(t, fs) for t in ls) / 2, len(ls) * fs * 1.25 / 2
+            if hw <= inner / 2 - 3:                      # between the two columns
+                c_lines = ls
+                break
+            if g is not None and hw <= xa[g] - 11:       # in the gap between two rows, clear of its arrows
+                c_lines = ls
+                gaps[g] = max(gaps[g], 2 * hh + 7)
+                break
+        else:
+            return None
+    ys = [y1]
+    for r in range(m - 1):
+        ys.append(ys[-1] + rh[r] + gaps[r])
+    for r in range(m):
+        for i, sg in ((right[r], 1), (left[r], -1)):
+            blocks[i]["x"], blocks[i]["y"] = sg * xr, ys[r] + rh[r] / 2
+    for r in range(m - 1):
+        ya, yb = ys[r] + rh[r] + 4, ys[r + 1] - 4
+        arcs[right[r]] = _s7_arc((xa[r], ya), (xa[r], yb), .09)
+        arcs[left[r + 1]] = _s7_arc((-xa[r], yb), (-xa[r], ya), .09)
+        for i, sg in ((right[r], 1), (left[r + 1], -1)):
+            ls, z, lw, lh = size(i)
+            if ls:
+                arcs[i]["lab"] = (sg * (xa[r] + arcs[i]["sag"] + 5), (ya + yb) / 2, "start" if sg > 0 else "end",
+                                  ls, lw, lh)
+    yb = ys[-1] + rh[-1]
+    if m % 2 == 0:
+        c_y = ys[m // 2] - gaps[m // 2 - 1] / 2
+    else:
+        c_y = ys[m // 2] + rh[m // 2] / 2
+    a, b = blocks[right[-1]], blocks[left[-1]]
+    if foot is None:                                     # under the lower pair, from one to the other
+        gapx = 2 * xr - a["w"] / 2 - b["w"] / 2
+        ins = max(6.0, (lmin * 1.3 - gapx) / 2)
+        arcs[right[-1]] = _s7_arc((xr - a["w"] / 2 + ins, yb + 4), (-xr + b["w"] / 2 - ins, yb + 4))
+        ls, z, lw, lh = size(right[-1], True)
+        if ls:
+            mx, my = arcs[right[-1]]["mid"]
+            arcs[right[-1]]["lab"] = (mx, my + 3 + lh / 2, "middle", ls, lw, lh)
+    else:                                                # the two arcs beside the bottom stage, as beside the top
+        sx, ex, drop = corner(foot, max(size(right[-1])[2], size(m + 1)[2]), max(size(right[-1])[3], size(m + 1)[3]))
+        y0, ft = yb + 4, yb + drop
+        sy = ft - 3
+        foot["x"], foot["y"] = 0, ft + foot["h"] / 2
+        arcs[right[-1]] = _s7_arc((ex, y0), (sx, sy))
+        arcs[m + 1] = _s7_arc((-sx, sy), (-ex, y0))
+        for i, sg in ((right[-1], 1), (m + 1, -1)):
+            ls, z, lw, lh = size(i)
+            if ls:
+                arcs[i]["lab"] = (*beside(arcs[i], lh, sg, False), "start" if sg > 0 else "end", ls, lw, lh)
+    return {"arcs": arcs, "centre": (c_y, c_lines)}
+
+
 def _cycle(ctx, spec, W, k):
     """The stages on a ring, read clockwise from the top, joined by arcs of one weight that follow the ring, each
     link's label outside its arc, and a line of text in the middle (Nature PMC8612924: a transposition cycle).
-    Nothing is boxed: a stage is its drawing with its title and caption under it."""
-    import math
+    Nothing is boxed: a stage is its drawing with its title and caption under it.
+
+    "ring": "box" lays the round on a rectangle instead (the first stage top centre, two columns under it): what
+    five or more long drawings get unless "ring": "round" is asked, because wide drawings on a ring leave the
+    arcs at its sides as stubs. There every arc is a bow of one manner and of a least length (_s7_box)."""
     doc, st = ctx.doc, ctx.st
     for key in ("links", "stages", "conclusion"):
         doc.layer(key)
@@ -762,7 +928,30 @@ def _cycle(ctx, spec, W, k):
     done = False
     long_ = any((G.find(g) or G.GLYPHS["protein"]).w > (G.find(g) or G.GLYPHS["protein"]).h * 1.6
                 for s in stages for g in s["glyphs"])
-    for q in ((1.75,) if long_ and lanky > 1.2 else ()) + ((1.5, 1.25) if long_ else ()) + \
+    aw = st.line * (2.1 if st.card == "plain" else 1.5) * (spec.get("arrow_weight") or 1)
+    head_l = max(st.arrow_size * 1.25, aw * 4.4)
+    box = None
+    if n >= 3 and (spec.get("ring") or ("box" if n >= 5 and long_ else "round")) == "box":
+        pair_lab = {}
+        for l_ in links:                 # the words of the arc between two neighbours (either way round)
+            i, j = sid[l_["from"]], sid[l_["to"]]
+            if labs[l_["id"]] and ((j - i) % n == 1 or (i - j) % n == 1):
+                pair_lab.setdefault(i if (j - i) % n == 1 else j, (labs[l_["id"]], lsz[l_["id"]]))
+        for q in ((1.75,) if long_ and lanky > 1.2 else ()) + ((1.5, 1.25) if long_ else ()) + \
+                (1.0, .86, .74, .64):
+            blocks[:] = build(q)
+            if q > 1.5 and not any(b["inside"] for b in blocks):
+                continue
+            box = _s7_box(blocks, pair_lab, avail, k, max(22.0, head_l * 4), (c_txt, avail * spec["center_width"]
+                          if spec.get("center_width") else None), st.font_size)
+            if box:
+                if q < .7:
+                    doc.tight = "the cycle"
+                c_at[0], c_lines = box["centre"]
+                rx = avail / 2
+                done = True
+                break
+    for q in () if box else ((1.75,) if long_ and lanky > 1.2 else ()) + ((1.5, 1.25) if long_ else ()) + \
             (1.0, .86, .74, .64, .55):
         blocks[:] = build(q)
         named_in = any(b["inside"] for b in blocks)
@@ -787,16 +976,18 @@ def _cycle(ctx, spec, W, k):
                 doc.tight = "the cycle"  # render steps the scale down to the largest that keeps them
             break
     else:                                # nothing fits: the plain ring (render steps an enlarged scale down)
-        doc.tight = "the cycle"
-        blocks[:] = build(1.0)
-        rx, ry = radii()
-        ang[:] = even
-        for b, t in zip(blocks, ang):
-            b["x"], b["y"] = at(t)
-        c_lines = centre_fit()
+        if not box:
+            doc.tight = "the cycle"
+            blocks[:] = build(1.0)
+            rx, ry = radii()
+            ang[:] = even
+            for b, t in zip(blocks, ang):
+                b["x"], b["y"] = at(t)
+            c_lines = centre_fit()
     if c_lines is None:
         c_lines = wrap(c_txt, max(50 * k, rx * 1.25), st.font_size)
     out_links, rects = [], []
+    nt0 = len(doc.texts)
     for l_ in links:
         i, j = sid[l_["from"]], sid[l_["to"]]
         line, head, _ = RELATIONS.get(l_["type"], ("solid", "arrow", ""))
@@ -807,9 +998,23 @@ def _cycle(ctx, spec, W, k):
         m = "" if head in ("none", "equil") else f' marker-end="{doc.marker(head, col)}"'
         fwd = (j - i) % n == 1
         back = (i - j) % n == 1 and not fwd
-        aw = st.line * (2.1 if st.card == "plain" else 1.5) * (spec.get("arrow_weight") or 1)
         tip = ""
-        if fwd or back:
+        arc = box["arcs"].get(i if fwd else j) if box and (fwd or back) else None
+        if arc:                        # on the rectangle: a bow between two set points
+            d = 1 if fwd else -1
+            (acx, acy), ar = arc["c"], arc["r"]
+            t0, t1 = (arc["a0"], arc["a1"]) if fwd else (arc["a1"], arc["a0"])
+            (xa, ya), (xb, yb) = (arc["a"], arc["b"]) if fwd else (arc["b"], arc["a"])
+            if st.card == "plain" and head == "arrow":
+                tb = t1 - d * head_l * .9 / ar
+                if (tb - t0) * d > 0:
+                    bx_, by_, m = acx + ar * math.cos(tb), acy + ar * math.sin(tb), ""
+                    tip, (xb, yb) = _s7_head(xb, yb, bx_, by_, head_l, col), (bx_, by_)
+            path = f"M{f(xa)},{f(ya)} A{f(ar)},{f(ar)} 0 0 {1 if d > 0 else 0} {f(xb)},{f(yb)}"
+            tm = 0.0
+            rects.append((min(xa, xb, arc["mid"][0]), min(ya, yb, arc["mid"][1]),
+                          max(xa, xb, arc["mid"][0]), max(ya, yb, arc["mid"][1])))
+        elif fwd or back:
             d = 1 if fwd else -1
             t0 = clear(i, ang[i], d * math.radians(1.5))
             t1 = ang[j] if (ang[j] - ang[i]) * d > 0 else ang[j] + d * 2 * math.pi
@@ -847,6 +1052,15 @@ def _cycle(ctx, spec, W, k):
             lh = len(ls) * small * 1.2
             if tm is None:
                 lx, ly, anc = (xa + xb) / 2, (ya + yb) / 2 - lh / 2 - 3, "middle"
+            elif arc:
+                lx, ly, anc, ls, lw, lh = arc.get("lab") or (*arc["mid"], "middle", ls, lw, lh)
+                if l_["hypothesis"]:   # clear of the question mark on the arc
+                    lx += 4 if anc == "start" else -4 if anc == "end" else 0
+                    ly += 4 if anc == "middle" else 0
+                room = avail / 2 - abs(lx) if anc != "middle" else lw
+                if lw > room > 0:      # no room left beside the arc for its words: set a little smaller
+                    small *= max(.72, room / lw)
+                    lw, lh = lw * small / lsz[l_["id"]], lh * small / lsz[l_["id"]]
             else:
                 c, sn = math.cos(tm), math.sin(tm)
                 off = 6
@@ -875,7 +1089,7 @@ def _cycle(ctx, spec, W, k):
                              eid=f"lbl-{l_['id']}")
         small = small_all
         if l_["hypothesis"] and tm is not None:
-            qx, qy = at(tm)
+            qx, qy = arc["mid"] if arc else at(tm)
             body += G.draw(doc, "question", qx, qy, 8, 8, color=st.color("accent"), cls="sc-glyph")
         out_links.append((l_, body))
     # everything was placed round (0, 0): move it onto the page
@@ -886,6 +1100,8 @@ def _cycle(ctx, spec, W, k):
     top = MARGIN + (st.title_size * 2 if spec.get("show_title") and spec.get("title") else 0)
     ox = W / 2 - (min(xs0) + max(xs1)) / 2
     oy = top - min(ys0)
+    # (the arcs' words were set round (0, 0) too: the checks read them where they stand on the page)
+    doc.texts[nt0:] = [type(t)((t[0], t[1] + ox, t[2] + oy, *t[3:])) for t in doc.texts[nt0:]]
     for l_, body in out_links:
         doc.add("links", f'<g id="{esc(l_["id"])}" class="sc-el sc-relation" data-kind="link" data-type="{l_["type"]}" '
                          f'data-from="{esc(l_["from"])}" data-to="{esc(l_["to"])}" '

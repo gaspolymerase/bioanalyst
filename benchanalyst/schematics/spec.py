@@ -1522,6 +1522,14 @@ class _Norm:
             elif plc:
                 notes.append(f"tracks[{i}].place: left, right or under, on a drawing or fusion that is a zoom; "
                              f"left out")
+            gp_ = first(t, "gap", "gap_above", "space_above")
+            gp = {"close": .35, "tight": .35, "near": .35, "wide": 1.6, "far": 1.6}.get(str(gp_).lower(), _num(gp_)) \
+                if gp_ is not None else None
+            if gp and gp > 0 and gp != 1:
+                tr["gap"] = max(.1, min(3.0, gp))      # the room over this track, relative to the usual
+            elif gp_ not in (None, "") and gp != 1:
+                notes.append(f"tracks[{i}].gap: '{first(t, 'gap', 'gap_above', 'space_above')}' is not close, wide "
+                             f"or a number, left out")
             un = first(t, "under", "continues", "second_row_of")
             if isinstance(un, str) and un.strip():
                 tr["under"] = un.strip()         # a second row of that earlier track: set close under it
@@ -1769,6 +1777,10 @@ class _Norm:
                 tr.update({"glyph": _glyph(gname, notes, f"tracks[{i}]", "stem_loop"), "color": t.get("color")})
                 if _pose(t):
                     tr["pose"] = _pose(t)
+                dz = first(t, "size", "drawing_size")
+                dz = {"small": .67, "large": 1.4, "big": 1.4}.get(str(dz).lower(), _num(dz)) if dz is not None else None
+                if dz and dz != 1:
+                    tr["size"] = max(.3, min(3.0, dz))         # the drawing, relative to its usual size
             else:
                 seq = re.sub(r"\s+", "", str(t.get("sequence") or ""))
                 tr.update({"sequence": seq[:400], "start": int(_num(t.get("start"), 1)),
@@ -2141,6 +2153,13 @@ class _Norm:
             cw = _num(raw.get("center_width") if raw.get("center_width") is not None else raw.get("centre_width"))
             if cw:
                 out["center_width"] = max(.2, min(1.0, cw))       # the middle words' line, as a share of the width
+            rg = str(raw.get("ring") or raw.get("cycle_shape") or raw.get("ring_shape") or "").lower().strip()
+            rg_ = {"box": "box", "rectangle": "box", "rect": "box", "square": "box", "columns": "box",
+                   "round": "round", "circle": "round", "ellipse": "round", "oval": "round", "ring": "round"}.get(rg)
+            if rg_:
+                out["ring"] = rg_                                 # the round on a rectangle, or on an ellipse
+            elif rg and rg != "auto":
+                notes.append(f"ring: '{rg}' is not box or round, the usual round is drawn")
         out["phases"] = []
         for i, ph in enumerate(_list(raw.get("phases") or raw.get("groups") or raw.get("bands"))):
             if not isinstance(ph, dict):
@@ -3475,6 +3494,13 @@ def _part_extras(p, part, notes, where):
         notes.append(f"{where}.length: '{ln}' is not short, long or a number, left out")
     if _pose(p):
         part["pose"] = _pose(p)                  # handed to the part's drawing, as for any element
+    ov = p.get("over") if p.get("over") is not None else p.get("overlap", p.get("overlaps"))
+    if ov is True or (isinstance(ov, str) and ov.strip().lower() in ("true", "yes", "previous", "half")):
+        part["over"] = .5                        # drawn over the part before it, covering that share of it
+    elif _num(ov) and 0 < _num(ov) <= 1:
+        part["over"] = max(.1, float(_num(ov)))
+    elif ov not in (None, False, "", 0):
+        notes.append(f"{where}.over: true or a share from 0.1 to 1 (of the part before it), left out")
     sd = str(p.get("side") or p.get("position") or "").lower()
     if sd in ("below", "under", "bottom", "beneath") and part["type"] == "promoter":
         part["side"] = "below"                   # a bent arrow hung under the line (under the part it drives)
@@ -3966,12 +3992,13 @@ kind "sequence": "tracks" [...], each one of
      {step: 5000, unit: "nt"|"kb", side: "above"|"below"}}
   {"type": "residues", label, sequence, start, highlights: [{start, end, label}]}
   {"type": "drawing", label, glyph: "stem_loop"|"duplex"|"rna_fold" (a strand folding into three stems)|
-     "rna_duplex_hairpin" (a hairpin strand paired to a short one)|..., pose?, zoom_of}  (one drawn element
-     under a map)
+     "rna_duplex_hairpin" (a hairpin strand paired to a short one)|..., pose?, zoom_of, "size"? 0.67 (the
+     drawing smaller or larger)}  (one drawn element under a map)
   More construct parts: {"type": "end", label: "TE"} (the end of a mobile element: a pale square over and
      under the line; aliases te, ir, tir); {"type": "crispr_array", "repeats": 3, "repeat_label"? "DR",
      "colors"? [...], "spacers"? false} (that many named diamonds on a thick line, spacer boxes between); any
-     part "length": "short"|"long"|0.5 (relative: a short RNA gene beside protein genes). A promoter with
+     part "length": "short"|"long"|0.5 (relative: a short RNA gene beside protein genes) and "over": true|0.5
+     (drawn over the part before it, covering half of it: an arrow starting on an end box). A promoter with
      "side": "below" hangs under the gene it drives ("strand": "-": listed after its gene, pointing left).
   A fusion (or construct) can stand on end: "orientation": "vertical" stacks the parts top to bottom, pale with
      a darker outline, each named at its right (a receptor through a membrane, 25-40 mm wide): "membrane":
@@ -3981,20 +4008,23 @@ kind "sequence": "tracks" [...], each one of
      instead of dropped; 0 keeps them level), "names"? "below"|"above" (every name outside its segment),
      "height"? "thin"|"tall"|0.6 (the bar; also gene, fusion, construct). A name that does not fit its segment is set
      smaller, then turned to read upward inside a bar tall enough ("height": 1.8), then named outside on a
-     short leader. "number_angle": 0 sets touching numbers on two lines, then smaller; none is dropped.
+     short leader. "number_angle": 0 keeps touching numbers level: on one line, moved a little apart or set a
+     little smaller, and only then on two lines; none is dropped.
      "numbers": "both": where two domains meet, both numbers as an upright pair (249 250); "numbers_color":
      "ink"; "stagger": true: every second segment a level lower (overlapping fragments). "numbers": "ends":
      only the first and last number; "thousands": "," (1,368). "termini": "stub" joins N and C to the bar by a
      short line; "tail": "AAAAA" (pale letters after the bar); "name_color": "halo" (dark names with a white
      glow on any fill) | "ink" | "white". Not to scale: give every domain "w" (a relative width). A domain may
      take "h" (0.8: its height in bar heights), "dy" (0.15: shifted down, another reading frame) and
-     "label_side": "above"|"below" (the name outside, right over the segment, on a second line where
-     neighbours touch); "names_outside": "above"|"below" for the names that do not fit, or "names_inside":
-     true (kept in their segments: smaller still, up to the edges).
+     "label_side": "above"|"below" (the name outside, right over the segment; a close run of small segments
+     gets one tight line of names, the fewest lifted to a second line on a short stem); "names_outside":
+     "above"|"below" for the names that do not fit, or "names_inside": true (kept in their segments: smaller
+     still, up to the edges).
   Any track: "outline"? true (a dark keyline round every domain / box; false: none; also on the figure for all
      tracks; "tone": each box edged in a darker tone of its fill), "letter"? "b" (a second panel starts at this
      track: its letter at the top left, as the figure's), "site_size"? 0.85 (site labels smaller or larger),
-     "site_labels"? "straight" (each label over its own site, on up to three lines, instead of a fan).
+     "site_labels"? "straight" (each label over its own site, on up to three lines, instead of a fan),
+     "gap"? "close"|0.5 (the room over this track, relative to the usual: a drawing close under its locus).
   crispr_array also "spacer_labels"? "sp" or ["sp1", "sp2"] (a small name under each spacer). Each repeat takes
      its own name over it; where they would touch, one name over a bracket (spacers likewise).
   sites: [{at, end?, label, kind: mutation|ptm|binding|cleavage|guide|primer|snp|deletion|insertion|loxp|frt,
@@ -4095,7 +4125,9 @@ words), glyph or glyphs [up to 3], caption (one short sentence), items? [short b
 splits along a spine); "phases"? [{title, stages: [ids]}] (a dashed frame round consecutive stages);
 "conclusion"? (the take-home line); "arrangement": "cycle" puts the stages on a ring, read clockwise, with
 "center"? (a line of text in the middle; "center_width"? 0.5 of the page for its lines), "label_size"? 1.15
-and "arrow_weight"? 1.3 for the arcs (also "label_size" on one link); on a ring a stage takes "label_side":
+and "arrow_weight"? 1.3 for the arcs (also "label_size" on one link), "ring"? "box"|"round" (box: the first
+stage top centre and two columns under it, every arc a bow of a least length, the centre between the rows; what
+five or more long drawings get by default); on a ring a stage takes "label_side":
 "inside" (its name in clear ground between the drawing's lines, never on one; where a drawing has none at
 the name's size, every name stands under) and "label_color": "grey". A stage may also carry
 "pictogram" {glyph (default human), count,
