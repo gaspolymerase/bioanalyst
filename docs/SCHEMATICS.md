@@ -307,7 +307,7 @@ journal's licence), or your own drawing. Sources include Bioicons, Reactome icon
 
 The model never draws; it writes the spec, which keeps the job small enough for a local model.
 
-- `spec.guide(kind)` is the whole prompt, under 12,000 characters a kind (about 3k tokens): kinds, fields, element names, relation types and one
+- `spec.guide(kind)` is the whole prompt, under 14,000 characters a kind (about 3.5k tokens): kinds, fields, element names, relation types and one
   example per kind.
 - `spec.normalize(raw)` accepts what models actually write:
   - code fences, `<think>` blocks and trailing commas;
