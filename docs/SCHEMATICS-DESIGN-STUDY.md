@@ -302,11 +302,11 @@ differences were written down as a gap list tagged LAYOUT, ELEMENT, STYLE, TYPE,
 changed and the same ten were drawn again. Each round drew with a frozen copy of the engine. The originals are not
 kept in this repository; the figures are cited by PMCID.
 
-| Journal | Figures (PMCID) | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 |
-|---|---|---|---|---|---|---|
-| Cell | 8598942, 9097017, 9596383, 9240327, 8525514, 7103762, 9042943, 9135795, 9439721, 10069481 | 3.2 | 3.4 | 3.9 | 4.1 | 4.2 |
-| Nature | 8636270, 9477739, 12058521, 10033409, 9402440, 8967714, 11922769, 9581776, 8791832, 8612924 | 2.3 | 2.9 | 3.3 | 3.7 | 4.0 |
-| Science | 8607935, 8809056, 9005165, 7164555, 11022498, 10026561, 10028731, 7164392, 9799368, 9007107 | 3.1 | 3.6 | 3.7 | 3.9 | 4.0 |
+| Journal | Figures (PMCID) | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 | Round 6 |
+|---|---|---|---|---|---|---|---|
+| Cell | 8598942, 9097017, 9596383, 9240327, 8525514, 7103762, 9042943, 9135795, 9439721, 10069481 | 3.2 | 3.4 | 3.9 | 4.1 | 4.2 | 4.4 |
+| Nature | 8636270, 9477739, 12058521, 10033409, 9402440, 8967714, 11922769, 9581776, 8791832, 8612924 | 2.3 | 2.9 | 3.3 | 3.7 | 4.0 | 4.2 |
+| Science | 8607935, 8809056, 9005165, 7164555, 11022498, 10026561, 10028731, 7164392, 9799368, 9007107 | 3.1 | 3.6 | 3.7 | 3.9 | 4.0 | 4.1 |
 
 The numbers are means of ten on one strict scale. Round 1 was re-scored on that scale after round 2. The round-2
 scorers gave Cell and Science 3.9; read again against the round-3 standard they are about 3.4 and 3.6, which is
@@ -317,7 +317,10 @@ the second reading). Scores are a reader's judgement of a pair of images, so a d
 the gap lists are the result that was used. Round 5: the scorers' 4.2, 4.0 and 4.0 read about 4.0, 3.8 and 3.7
 on the second reading. In round 5 every figure but one was closer than in round 4, yet only five of the thirty
 moved up a whole score: twenty-eight of the thirty now stand at 4 (right structure and manner, visibly not the
-original) and two at 5.
+original) and two at 5. Round 6: the scorers' 4.4, 4.2 and 4.1 read about 4.3, 4.2 and 4.0 on the second
+reading. All thirty were closer than in round 5 and seven stand at 5 (four in Cell, two in Nature, one in
+Science); for each of the other twenty-three the scorer named the one thing a reader of the journal would stop
+at.
 
 What each round changed, from its gap list:
 
@@ -341,6 +344,12 @@ What each round changed, from its gap list:
   journals' manner); an apparatus drawn as a plan; clustered doses on stacked timelines; motif boxes under a
   dotted bracket, number pairs and tiled fragments on sequence maps; a closed cell filled wall to wall; an
   in-cell molecular cartoon; a free diagram with an inset network inside a zoom; scene frames of any element.
+- **After round 5**, worked from each figure's "for a 5" list: elements in the journals' own manner (about 310
+  now) and small editorial pictures; a panel of an abstract composed freely (drawings at any size and angle,
+  curved and right-angled arrows, tinted regions, links across panels); scenes with tinted halves, receptors
+  that meet at a contact and a gauge in its own box; an experiment step that holds a row of its own; motif
+  boxes at measured sizes and a second zoom row on a sequence map; a closed cell pinned entity by entity, the
+  same at any scale.
 
 What decides the remaining gap is the same in all three journals: a figure whose subject is one **drawn object**
 (a cut-away animal, a molecular complex with shaped subunits, an apparatus) is redrawn here from stock elements
@@ -360,6 +369,15 @@ strand and its loop), (c) the size of the figure's subject (a receptor twice the
 (d) free composition: the illustrated abstracts set their labels and small drawings freely round one subject
 with curved arrows, where the layouts here make rows. An editorial illustration behind a set of numbers
 (PMC9799368) is not attempted.
+
+Left open after round 6. The editorial illustration is now drawn (small vignettes behind the numbers). What a
+reader stops at is one thing a figure: a drawing that is the stock one where the original has its own (a flat
+rodent silhouette, mitochondria with cristae, a columnar epithelium, a node-and-edge network, an ensemble of
+faint loops under a receptor), a subject smaller than the original's (late embryos on a timeline, plants in a
+band, B cells in a scene), or one piece of arrangement (headings in one row along the top, arcs of a ring that
+are not alike, a name against its neighbour on a cell wall, arrows that fan out from one entity to the columns
+of a grid). Two figures (PMC8636270, PMC9477739) are placed by coordinates read off the original, so their
+scores say nothing about a figure nobody has placed by hand.
 
 ## Claude Conjectures: how 270 figures make one argument each
 
