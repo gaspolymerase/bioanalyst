@@ -797,3 +797,146 @@ def test_an_enlarged_item_in_a_band_grows_and_its_band_with_it():
         assert not r["problems"]
         p = r["boxes"]["p"]
         assert p["y"] > 0 and p["y"] + p["h"] < r["h_pt"]
+
+
+# ---- elements drawn from life: posed receptors, animals cut open, tissue strips, ruffled cells
+def _drawn(name, style="nature", color=None, **pose):
+    from benchanalyst.schematics import glyphs as G
+    from benchanalyst.schematics import styles as S
+    from benchanalyst.schematics.svg import Doc
+    doc = Doc(S.get(style), 200, 200)
+    g = G.GLYPHS[name]
+    return G.draw(doc, name, 100, 100, g.w * 2, g.h * 2, color=color, params=pose) + "".join(doc.defs.values())
+
+
+LIFE_POSES = {
+    "gpcr": [{"view": "bundle"}, {"view": "bundle", "loop": "wide"}, {"view": "bundle", "loop": "close"},
+             {"view": "bundle", "loop": "left"}, {"view": "bundle", "loop": "wide", "ghosts": True},
+             {"view": "bundle", "loop": "wide", "loop_color": "#2E66B5"},
+             {"view": "bundle", "loop": "wide", "probes": True},
+             {"view": "bundle", "loop": "wide", "probes": ["#2E9E7A", "#B5338A"]},
+             {"view": "bundle", "ligand": True}, {"view": "bundle", "ligand": {"color": "#D9B36C"}},
+             {"view": "bundle", "ligand": {"color": "#D9B36C", "label": "Agonist"}},
+             {"view": "bundle", "ligand": {"color": "#D9B36C", "label": "Agonist", "side": "left"}},
+             {"loop": "close", "probes": True}, {"loop": "close", "probes": ["#2E9E7A", "#B5338A"]},
+             {"ligand": {"label": "Agonist"}}],
+    "mouse": [{"organ": "lung"}, {"organ": "lung", "cutaway": True}, {"organ": "liver", "cutaway": True},
+              {"organ": "gut", "cutaway": True}, {"organ": "brain", "cutaway": True},
+              {"organ": "lung", "cutaway": True, "organ_color": "#5B8FD9"},
+              {"organ": "lung", "cutaway": True, "arrows": True},
+              {"organ": "lung", "cutaway": True, "arrows": True, "arrow_color": "#5B2D90"}],
+    "rat": [{"organ": "lung"}, {"organ": "gut", "cutaway": True}, {"organ": "brain", "cutaway": True, "arrows": True}],
+    "macrophage_ruffled": [{}, {"blebbing": "right"}, {"blebbing": "left"}, {"blebbing": "all"}, {"nucleus": False},
+                           {"blebbing": "right", "nucleus": False}],
+    "epithelium_section": [{}, {"senescent": 1}, {"senescent": 2}, {"infected": True}, {"signals": 4},
+                           {"signals": 9}, {"cells": 8}, {"senescent": 1, "infected": True, "signals": 12},
+                           {"colors": ["#D9C2F0", "#F2C48D"]}],
+    "coronavirus": [{"shaded": True}, {"shaded": True, "detail": True}, {"shaded": True, "proteins": ["S", "M"]},
+                    {"shaded": True, "empty": True}, {"shaded": True, "detail": True, "empty": True}],
+    "eight_cell": [{"irregular": True}], "blastocyst": [{"irregular": True}],
+    "morula": [{"irregular": True}, {"irregular": True, "inner": "#F26B21"}],
+    "early_blastocyst": [{"irregular": True}, {"irregular": True, "inner": "#F26B21"}],
+    "late_blastocyst": [{"irregular": True}, {"irregular": True, "epi": "#FFD92F"},
+                        {"irregular": True, "epi": "#FFD92F", "pre": "#C2338F"}],
+    "scfv": [{}, {"colors": ["#9BD3E0", "#C9E8EF"]}, {"stalk": False}],
+    "receptor_y": [{}, {"tips": True}],
+    "b_cell": [{"receptors": 6}, {"receptors": 4}, {"receptors": 6, "receptor_color": "#777777"}],
+    "t_cell": [{"receptors": 5}], "disc": [{"receptors": 8}, {"receptors": 8, "receptor_color": "#777777"}],
+    "te_excised": [{"site": "TTGAT"}, {"cuts": True}, {"site": "TTGAT", "cuts": True, "lower_copy": True}],
+    "plant": [{"stage": "juvenile"}, {"stage": "rosette"}, {"stage": "flowering"}, {"stage": "bushy"}],
+    "protein_lobed": [{}, {"lobes": 3}, {"cleft": True}, {"cut": True}, {"lobes": 3, "cleft": True, "cut": True},
+                      {"lobes": 3, "colors": ["#C9C9C9", "#F08A70", "#7FB6D9"]}],
+}
+
+
+def test_every_element_drawn_from_life_is_valid_in_every_style_and_each_pose_key_changes_it():
+    import xml.etree.ElementTree as ET
+    for name, poses in LIFE_POSES.items():
+        seen = {_drawn(name)}                        # the plain drawing; every pose must differ from it
+        for pose in poses:
+            for style in ("nature", "science", "cell", "line", "dark", "soft3d"):
+                svg = _drawn(name, style, **pose)
+                ET.fromstring(f'<svg xmlns="http://www.w3.org/2000/svg">{svg}</svg>')
+                assert not re.search(r"\b[mlcqz]-?\d", svg.split("<defs")[0]) and "nan" not in svg, (name, pose)
+            one = _drawn(name, **pose)
+            assert (one not in seen) or pose == {}, (name, pose)      # each pose is a drawing of its own
+            seen.add(one)
+
+
+def test_an_element_with_no_pose_is_drawn_as_it_always_was():
+    import hashlib
+    # the geometry of the plain drawing (colours and line weights taken out), as it was before poses were added
+    was = {"gpcr": "a48909f3dc35", "mouse": "ca00cb2f5afc", "rat": "da554c58c97b", "disc": "b8527dd6a694",
+           "t_cell": "d3042ea063de", "b_cell": "8e5b77c03b9d", "coronavirus": "ba60866cb5ea",
+           "eight_cell": "605521884976", "morula": "56ce1a2a83fa", "early_blastocyst": "3e1c264035c0",
+           "late_blastocyst": "0c88bbdcd89f", "blastocyst": "64f299498f7a", "te_excised": "68dde6a5ec58",
+           "plant": "c118dd12ee9d"}
+    from benchanalyst.schematics import glyphs as G
+    from benchanalyst.schematics import styles as S
+    from benchanalyst.schematics.svg import Doc
+    for name, digest in was.items():
+        doc = Doc(S.get("nature"), 200, 200)
+        g = G.GLYPHS[name]
+        svg = G.draw(doc, name, 100, 100, g.w * 2, g.h * 2)
+        svg = re.sub(r'#[0-9A-Fa-f]{3,8}|stroke-width="[^"]*"|url\(#[^)]*\)|fill-opacity="[^"]*"', "", svg)
+        assert hashlib.sha1(svg.encode()).hexdigest()[:12] == digest, name
+        # a pose key the element does not know changes nothing
+        assert _drawn(name) == _drawn(name, flavour="none")
+
+
+def test_the_bundle_receptor_is_seven_overlapping_cylinders_taller_than_its_bilayer():
+    bundle = _drawn("gpcr", view="bundle")
+    rods = re.findall(r'<path d="(M[^"]*Q[^"]*)"', bundle)
+    assert len(rods) == 7
+    ys = [float(y) for d in rods for y in re.findall(r"[-\d.]+,([-\d.]+)", d)]
+    h = 72                                               # the element was drawn 72 pt high; its bilayer is 30% of that
+    assert max(ys) - min(ys) > 1.9 * .3 * h
+    xs = sorted((min(float(x) for x in re.findall(r"([-\d.]+),[-\d.]+", d)),
+                 max(float(x) for x in re.findall(r"([-\d.]+),[-\d.]+", d))) for d in rods)
+    assert all(b[0] < a[1] for a, b in zip(xs, xs[1:]))  # each helix overlaps the next one along
+    named = _drawn("gpcr", view="bundle", loop="close", probes=["#2E9E7A", "#B5338A"],
+                   ligand={"color": "#D9B36C", "label": "Agonist"})
+    assert ">Agonist</text>" in named and named.count('fill="#2E9E7A"') == 2 and named.count('fill="#B5338A"') == 2
+    assert _drawn("gpcr", loop="close", probes=True) == _drawn("gpcr", loop="close", probes="yes")
+    from benchanalyst.schematics import glyphs as G
+    assert G.part_at("gpcr", "pocket") and G.part_at("gpcr", "loop tip") != G.part_at("gpcr", "loop tip",
+                                                                                      {"loop": "close"})
+    assert G.part_at("epithelium_section", "senescent cell") and G.part_at("macrophage_ruffled", "blebs")
+    assert G.part_at("macrophage_ruffled", "blebs")[0] > .5 > G.part_at("macrophage_ruffled", "blebs",
+                                                                         {"blebbing": "left"})[0]
+
+
+def test_a_tissue_strip_counts_its_cells_and_a_blebbing_cell_is_dotted_on_that_side():
+    red, tri = "#C9303A", "#B8323A"
+    plain, sick = _drawn("epithelium_section"), _drawn("epithelium_section", senescent=2, signals=7, infected=True)
+    assert red not in plain and sick.count(f'fill="{red}"') == 2 and sick.count(f'fill="{tri}"') == 7
+    assert _drawn("epithelium_section", cells=8).count("<rect") == 8 and plain.count("<rect") == 6
+    whole, half = _drawn("macrophage_ruffled"), _drawn("macrophage_ruffled", blebbing="right")
+    assert "stroke-dasharray" not in whole and half.count("<circle") >= 8
+    xs = [float(x) for x in re.findall(r'<circle cx="([\d.]+)"', half)]
+    assert min(xs) > 100                                  # the free vesicles are all on the blebbing side
+    assert _drawn("macrophage_ruffled", blebbing="left").count("<circle") == half.count("<circle")
+    cut = _drawn("mouse", color="#8E9499", organ="lung", organ_color="#5B8FD9", cutaway=True, arrows=True)
+    assert cut.count('fill="#5B8FD9"') == 1 and len(cut) > len(_drawn("mouse", color="#8E9499", organ="lung"))
+    for n in (4, 6, 9):
+        assert _drawn("disc", receptors=n).count("<path") == n
+
+
+def test_the_new_elements_are_found_by_what_a_model_would_call_them_and_draw_in_a_figure():
+    from benchanalyst.schematics import glyphs as G
+    for said, name in (("ruffled macrophage", "macrophage_ruffled"), ("scFv", "scfv"), ("BCR", "receptor_y"),
+                       ("epithelial barrier", "epithelium_section"), ("lobed protein", "protein_lobed")):
+        assert G.find(said).name == name
+    spec = {"kind": "abstract", "arrangement": "flow", "legend": False, "panels": [
+        {"title": "Healthy", "items": [{"glyph": "epithelium_section", "label": "Barrier"},
+                                       {"glyph": "mouse", "label": "Lung", "pose": {
+                                           "organ": "lung", "cutaway": True, "organ_color": "#5B8FD9"}}]},
+        {"title": "Aged", "items": [{"glyph": "epithelium_section", "label": "Barrier", "pose": {
+            "senescent": 1, "signals": 6}}, {"glyph": "macrophage_ruffled", "label": "Macrophage", "pose": {
+                "blebbing": "right"}}]}]}
+    for style in ("cell", "nature", "science"):
+        r = render(spec, style)
+        assert not r["problems"], r["problems"]
+        assert "sc-glyph-epithelium_section" in r["svg"] and "#5B8FD9" in r["svg"]
+        again = render(r["spec"], style)
+        assert again["spec"] == r["spec"]                 # a saved spec is read as itself, poses included
