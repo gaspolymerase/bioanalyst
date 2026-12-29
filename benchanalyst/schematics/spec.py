@@ -913,6 +913,22 @@ class _Norm:
                 out["arrows"] = a_
             else:
                 notes.append(f"arrows: no arrow form '{v}' (block or line), using the style's")
+        v = raw.get("arrow_tone", raw.get("arrow_color", raw.get("arrows_tone")))
+        if v is not None:                          # block arrows: solid dark grey with a slim shaft, or pale
+            t_ = {"dark": "dark", "solid": "dark", "grey": "dark", "gray": "dark", "black": "dark", "pale": "pale",
+                  "light": "pale"}.get(str(v).lower().strip())
+            if t_ == "dark":
+                out["arrow_tone"] = "dark"
+            elif not t_:
+                notes.append(f"arrow_tone: '{v}' is not dark or pale, drawn pale")
+        v = raw.get("arrow_label_side", raw.get("arrow_labels_at", raw.get("arrow_labels_side")))
+        if v is not None:                          # the words of a block arrow: inside it, or over it
+            s_ = {"above": "above", "over": "above", "top": "above", "inside": "inside", "in": "inside"}.get(
+                str(v).lower().strip())
+            if s_ == "above":
+                out["arrow_label_side"] = "above"
+            elif not s_:
+                notes.append(f"arrow_label_side: '{v}' is not above or inside, set inside")
         v = next((raw[k_] for k_ in ("numbering", "numbers", "step_numbers", "numbered") if k_ in raw), None)
         if v is not None:
             n_ = _Norm.EXP_NUMBERING.get(v if isinstance(v, bool) else str(v).lower().strip())
@@ -927,6 +943,15 @@ class _Norm:
                 out["headings"] = h_
             else:
                 notes.append(f"headings: no form '{v}' (bar, plain or caption), using caption")
+        v = raw.get("heading_row", raw.get("headings_at", raw.get("heading_at", raw.get("headings_row"))))
+        if v is not None:                          # the headings in one row along the top, or each on its step
+            r_ = {"top": "top", "row": "top", "above": "top", "first": "top", "one": "top", "true": "top",
+                  "step": "step", "steps": "step", "each": "step", "own": "step", "false": "step"}.get(
+                      str(v).lower().strip())
+            if r_:
+                out["heading_row"] = r_
+            else:
+                notes.append(f"heading_row: '{v}' is not top or step, chosen by the layout")
         if raw.get("compact") is True or str(raw.get("compact") or "").lower() in ("true", "yes", "tight"):
             out["compact"] = True                  # a workflow's arms drawn compact: names and captions wrap sooner
         v = raw.get("title_weight", raw.get("title_style"))
@@ -1145,9 +1170,15 @@ class _Norm:
                 ev["pose"] = _pose(e)
             sz = _num(e.get("size", e.get("icon_size")))
             if sz and ev["glyph"] and abs(sz - 1) > .01:      # an icon drawn larger or smaller than the others
-                if not .5 <= sz <= 3:
-                    notes.append(f"{where}.events[{i}].size: {sz:g} is outside 0.5-3, using {max(.5, min(3.0, sz)):g}")
-                ev["size"] = round(max(.5, min(3.0, sz)), 2)
+                if not .5 <= sz <= 5:
+                    notes.append(f"{where}.events[{i}].size: {sz:g} is outside 0.5-5, using {max(.5, min(5.0, sz)):g}")
+                ev["size"] = round(max(.5, min(5.0, sz)), 2)
+            tall = _num(e.get("tall", e.get("stretch")))
+            if tall and ev["glyph"] and abs(tall - 1) > .01:      # its drawing that much taller than its element is
+                if not .6 <= tall <= 1.8:
+                    notes.append(f"{where}.events[{i}].tall: {tall:g} is outside 0.6-1.8, "
+                                 f"using {max(.6, min(1.8, tall)):g}")
+                ev["tall"] = round(max(.6, min(1.8, tall)), 2)
             side = _Norm.EXP_SIDE.get(str(e.get("side") or e.get("position") or "").lower())
             if side in ("above", "below"):
                 ev["side"] = side
@@ -1254,9 +1285,21 @@ class _Norm:
                 notes.append(f"{where}.label_size: '{v}' is not \"large\" or a factor from 0.8 to 1.6, left out")
             elif abs(z - 1) > .01:
                 res["label_size"] = round(z, 2)
+        v = tl.get("marks", tl.get("mark_shape", tl.get("marks_as")))
+        if v not in (None, ""):                    # dose marks: upright (as wide as tall), or the wide ones
+            if str(v).lower().strip() in ("tall", "upright", "narrow", "slim"):
+                res["marks"] = "tall"
+            elif str(v).lower().strip() not in ("wide", "default", "flat"):
+                notes.append(f"{where}.marks: '{v}' is not tall or wide, drawn wide")
+        v = tl.get("align", tl.get("icons_align", tl.get("drawings_align")))
+        if v not in (None, ""):                    # drawings under the times: hung from the axis, or centred on a line
+            if str(v).lower().strip() in ("middle", "center", "centre", "centered", "centred", "mid"):
+                res["align"] = "middle"
+            elif str(v).lower().strip() not in ("top", "axis", "hang", "default"):
+                notes.append(f"{where}.align: '{v}' is not middle or top, hung from the axis")
         gr = tl.get("grow")
         if gr:                                     # stage drawings that grow along the axis: to this size at the last
-            res["grow"] = round(max(1.2, min(3.0, 2.2 if gr is True else (_num(gr) or 2.2))), 2)
+            res["grow"] = round(max(1.2, min(5.0, 2.2 if gr is True else (_num(gr) or 2.2))), 2)
         br = tl.get("breaks", tl.get("break", tl.get("axis_breaks")))
         if br is False or (isinstance(br, str) and br.lower().strip() in ("none", "no", "off", "false")):
             res["breaks"] = False                  # no break marks at all
@@ -1362,6 +1405,9 @@ class _Norm:
                 st_["linked"] = False             # no arrow into this step: a stage that stands on its own
             if "number" in s_ and (s_["number"] is False or str(s_["number"]).strip()):
                 st_["number"] = False if s_["number"] is False else str(s_["number"]).strip()[:4]
+            n_ = _num(s_.get("count", s_.get("cluster")))
+            if n_ and glyph and n_ >= 2:          # its drawing as a small cluster of that many (three cells)
+                st_["count"] = int(max(2, min(7, n_)))
             if len(many) > 1 and glyph:           # several drawings side by side in one step
                 st_["glyphs"] = []
                 for j, x in enumerate(many[:4]):
@@ -1397,7 +1443,10 @@ class _Norm:
                         c_["pose"] = _pose(x)
                     z = _num(x.get("size", x.get("icon_size")))
                     if z and abs(z - 1) > .01:
-                        c_["size"] = round(max(.5, min(2.5, z)), 2)
+                        c_["size"] = round(max(.5, min(4.0, z)), 2)
+                    n_ = _num(x.get("count", x.get("cluster")))
+                    if n_ and c_["glyph"] and n_ >= 2:
+                        c_["count"] = int(max(2, min(7, n_)))
                     _Norm._experiment_step_extras(x, c_, f"{where}.chain[{j}]", notes)
                     st_["chain"].append(c_)
                 if len(row) > 8:
@@ -1412,6 +1461,11 @@ class _Norm:
             j = _Norm.EXP_JOIN.get(str(s_.get("join") or s_.get("merge") or "").lower())
             if j:
                 st_["join"] = j
+            v = s_.get("gather", s_.get("shares_arrow", s_.get("arrow_group")))
+            if source and v not in (None, "", False):     # inputs that share ONE arrow into their step
+                st_["gather"] = str(v).strip()[:12]
+            elif v not in (None, "", False):
+                notes.append(f"{where}.gather: only a source shares its arrow with its neighbours, left out")
             steps.append(st_)
             for key in (s_.get("id"), label, st_["id"]):
                 if key and str(key) not in ref:
@@ -1497,6 +1551,14 @@ class _Norm:
                              "label": str(b.get("label") or b.get("text") or ""), "side": side})
             if b.get("line") is False or str(b.get("line", "")).lower() in ("false", "none", "no"):
                 brackets[-1]["line"] = False       # the words alone: a heading over (or under) a group of steps
+            if str(b.get("detail") or b.get("sub") or "").strip():
+                brackets[-1]["detail"] = str(b.get("detail") or b.get("sub")).strip()     # words inside the bracket
+            v = b.get("span", b.get("spans", "arrows" if b.get("arrows") is True else None))
+            if v not in (None, ""):                # over the arrows into its steps (and their words), not the steps
+                if str(v).lower().strip() in ("arrows", "arrow", "captions", "links"):
+                    brackets[-1]["span"] = "arrows"
+                elif str(v).lower().strip() not in ("steps", "step", "icons"):
+                    notes.append(f"brackets[{i}].span: '{v}' is not arrows or steps, set over the steps")
         if brackets:
             out["brackets"] = brackets
 
@@ -4001,64 +4063,68 @@ kind "experiment": "subjects" {glyph, label, n}; "groups" [{id, label, detail?}]
 event is drawn in those groups' rows, e.g. a dose with its amount as the label], marker? up|down|dot|diamond,
 color?, side? above|below}], "ticks"? [times shown with no event: 7, 14 or {t, label: "Screening"} to name a
 tick], "boxes"? true (events as small tinted boxes alternately above and below the axis, each with a leader to
-its tick and its own colour; "side" places one), "lanes"? true (each group's row as a long outlined lane on the
+its tick; "side" places one), "lanes"? true (each group's row as a long outlined lane on the
 axis holding its marks, the group's detail written at its start), "phases"? [{t, t_end, label}] (a band of
 chevrons over the axis: the phases of a protocol)} or
 "steps" [{id?, label, glyph ("none": words alone), detail?, arrow? (a caption on the arrow into it)}] (a
-workflow, left to right; up to 7 steps stay in one row, drawn tighter when they must be; a longer chain
-wraps). "show_title": true writes the title as a heading at the top left, after the panel
-letter. Steps can converge and branch: "sources" [{label,
-detail?, glyph?}] are inputs whose arrows meet on the first step; a step's "branches": [[steps], [steps]] are
+workflow, left to right; up to 7 steps stay in one row; a longer chain wraps). "show_title": true writes the
+title as a heading at the top left, after the panel letter. Steps can converge and branch: "sources" [{label,
+detail?, glyph?}] are inputs whose arrows meet on the first step (sources with the same "gather": "a" share
+ONE arrow); a step's "branches": [[steps], [steps]] are
 arms that each go on with their own steps (the next step joins them again); or give any step "from": [ids] (or
 [{id, label}] to caption each arrow). "join": "bracket" on a step gathers its inputs with a bracket and one
 arrow ("bus": right angles; left out: arrows that fan in). "brackets"? [{steps: [ids], label, side?
-below|above|left|right}] gather steps under one label (two on one side over the same steps are nested: the
-narrower one inside; "line": false: the words alone, a heading for the group). "arrows"? "block"|"line" and
-"numbering"? "circle"|"badge"|"plain"|"none" (or "numbers": true|false) override the style: most styles join
-steps with thin arrows and leave them unnumbered. "readouts" [{label, glyph}].
+below|above|left|right}] gather steps under one label (two over the same steps are nested; "line": false: the
+words alone; "detail": a second line inside the bracket; "span": "arrows": over the arrows into its steps and
+their words, not the steps). "arrows"? "block"|"line" and "numbering"? "circle"|"badge"|"plain"|"none" override
+the style; block arrows take "arrow_tone": "dark" (solid dark grey, slim) and "arrow_label_side": "above" (the
+time over the arrow, not inside). "readouts" [{label, glyph}].
 More for a workflow: "headings": "bar"|"plain" writes each step's label ABOVE its icon (bar: on a pale grey bar,
-as stage headings) and keeps "detail" under it ("caption", the default: both under). A step takes "color" (its
-icon's colour, e.g. two plasmids told apart) and "outputs": ["HSC", "B cell"] (names at the icon's
-outlets; they are not steps). "icons": "line" draws every icon of the figure as black line art.
+as stage headings) and keeps "detail" under it ("caption", the default: both under). "heading_row": "top" sets
+the headings in ONE row along the top, level with the first source (bars beside sources do so; "step": each over
+its step). A step takes "color" (its icon's colour), "outputs": ["HSC", "B cell"] (names at the icon's outlets;
+not steps) and "count": 3 (its drawing as a small cluster). "icons": "line": every icon as black line art.
 More for a timeline: an event with t and t_end is a box or bar from its start tick to its end tick; with "boxes"
-the boxes of one side sit in one row, butted where they meet, and a point event's box is centred on its tick.
+the boxes of one side sit in one row, a point event's centred on its tick; boxes that would touch wrap their words.
 "breaks": [-14] puts an axis break (//) after the tick at that time (gaps drawn much shorter than they are get
 one anyway; "breaks": false for none). "axis_label": "Study week" names the axis at its start.
 Without boxes an event comes onto the axis from above; "side": "below" hangs it (icon, then label) under the
-times, and a period with "side": "above" is a bar over the axis. An event's icon takes "size"? 0.5-3 (a series
-of stages that grows along the axis: 1, 1.3, 1.6 ...). A period with a "glyph" is a device over its span: the
-icon, its name and a bracket on the span (above; "side": "below" for under).
-Several parts in one figure: give "steps" (or "sources") AND a "timeline" and the workflow is drawn first, its
+times, and a period with "side": "above" is a bar over the axis. An event's icon takes "size"? 0.5-5 and "tall":
+1.3 (drawn taller than its element is); a rising series of stages under the times: sizes 2, 2.4, 3 ... with the
+timeline's "align": "middle" (centred on one line; neighbours step aside before they shrink). A period with a
+"glyph" is a device over its span: the icon ("size" 2-3), its name and a bracket (above; "side": "below").
+Several parts in one figure: "steps" (or "sources") AND a "timeline": the workflow is drawn first, its
 last step (or its arms) arriving at the start of the axis ("workflow_at": "left"|"above"; left out: by size).
 "timelines": [{"title": "Study 1", unit, events, ticks, groups? [...], lanes? ...}, {"title": "Study 2", ...}]
 stacks timelines, each with its own title, axis and group rows (top-level "groups" are repeated under each
 timeline that names none; an event's "groups" may use group ids or labels). A timeline takes "letter": "b":
 its own panel letter (a workflow as a, its timeline as b).
 A subject as a chain of parts: "subjects": {"label": "Receptor", "parts": [{"label": "Binder", "color": "teal"},
-{"label": "TM", "membrane": true}, {"label": "Signal"}]} draws the parts stacked, each named at its right, the
-membrane as two dashed lines at the part marked so; "arrow": false: no arrow from the subject into the design.
-An apparatus as a plan (a maze, an olfactometer, a flow cell): "chambers" [{id, label, w, h (relative sizes),
+{"label": "TM", "membrane": true}, {"label": "Signal"}]} draws the parts stacked, named at the right, the
+membrane as two dashed lines; "arrow": false: no arrow from the subject into the design.
+An apparatus as a plan (a maze, a flow cell): "chambers" [{id, label, w, h (relative sizes),
 contains? {glyph, count}, label_side? above|below|inside, shape? "round", color?}] joined left to right by
 "channels" [{from, to, label?, length? (0: a doorway), w?}]: tubes that open into the chambers, one outline.
 Two channels out of one chamber are parallel arms; a trap in an arm is a small chamber. A channel with only
 "to" or only "from" (a list: a fork) is an open end with words and "arrow": "in"|"out"|"none" ("side": "above").
 "spans" [{from, to, label}] are dimension arrows under the plan.
 A step, source, readout, event or the subjects takes "pose" and "color" (handed to its element); a step or
-readout takes "size"? 0.5-2.5 (an image tile such as micrograph_pair as the last step, at 1.8). "(n = 38)" in
-a detail gets an italic n.
+readout takes "size"? 0.5-2.5 (an image tile at 1.8). "(n = 38)" in a detail gets an italic n.
 Dose series: an event in "groups" takes "inside": "25" (the dose inside its mark); marks at consecutive times
-stand close together. A timeline takes "grow": true (its icons grow from first to last: embryo stages) and
+stand close together; "marks": "tall" on the timeline: upright marks, and a second kind at the same times (up,
+then down) stands in the gap after its tick. A timeline takes "grow": true (its icons grow from first to last) and
 "axis": {"weight": "bold"}; with "boxes" a hex "color" (or "pink") is used as given.
-A step, a source or a small step takes "label_side": "above"|"below" (a source's name under its icon; one
-step's caption over its drawing), "weight": "bold"|"regular", "italic": true; words alone take "shape":
+A step, a source or a small step takes "label_side": "above"|"below" (a source's name under its icon),
+"weight": "bold"|"regular", "italic": true; words alone take "shape":
 "circle"|"box"|"pill" (an outline). "glyphs": [{glyph, pose?, color?, label?, size?}, ...] sets several
 drawings side by side in ONE step. "arrow_labels": "label"|"small" sizes the words on arrows.
 A stage: a step with "chain": [{glyph or words, label?, detail?, arrow?}] is a short row of small steps joined
 by thin arrows under ONE number, the step's label its heading ("heading_style": "bold italic"); arms in
-"branches" may be stages (short rows stacked). "arrow": false: no arrow into a step; "number": "2a"|false.
-"compact": true draws a workflow's arms tight (names and arrow words on two lines, short arrows).
+"branches" may be stages (short rows stacked); a small step's drawing takes "size" (to 4: a scatter at 2) and
+"pose". "arrow": false: no arrow into a step; "number": "2a"|false.
+"compact": true draws a workflow's arms tight.
 "show_title" takes "title_weight": "regular"|"bold" and "title_align": "center"|"right".
-A subject's part takes "shape": "pair" (two lobes and a looped linker: an scFv)|"oval", or "glyph" and "pose"
+A subject's part takes "shape": "pair" (two lobes, a looped linker)|"oval", or "glyph" and "pose"
 (an element in its place), and "fill": false (outline only, in its colour).
 A timeline takes "label_size": "large" (its words one size larger); "pack": true (a dose series edge to edge);
 "lane_style": "thin"|"rule" (tighter rows); "axis": {"style": "chevrons"} (each time's name inside a chevron)

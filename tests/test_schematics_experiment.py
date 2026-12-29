@@ -389,7 +389,7 @@ def test_timeline_boxes_sit_in_one_row_and_periods_span_their_ticks():
         assert len({(round(x["y"], 1), round(x["h"], 1)) for x in below}) == 1          # one row, one height
         for p, q in zip(below, below[1:]):
             assert p["x"] + p["w"] <= q["x"] + .01                                       # butted, never overlapping
-        assert below[1]["x"] - (below[0]["x"] + below[0]["w"]) < 2
+        assert below[1]["x"] - (below[0]["x"] + below[0]["w"]) >= 2                       # and standing clear
         made, bag, mon, late = b["cell-manufacturing"], b["infusion"], b["monitoring"], b["second-infusion"]
         assert abs(bag["x"] + bag["w"] / 2 - mon["x"]) < .5                              # a box centred on its tick,
         assert abs(late["x"] + late["w"] / 2 - (mon["x"] + mon["w"])) < .5               # a period from tick to tick
@@ -547,7 +547,7 @@ def test_event_sides_icon_sizes_devices_and_fitted_phase_labels(style):
         assert where["B"] == "in" and (scale < 1.3 or where["Wnt medium, low serum, no feeders"] != "in")
         names = re.findall(r'<text[^>]*id="lbl-(?:medium|wnt-medium)[^"]*"[^>]*>([^<]*)<', r["svg"])
         assert sorted(names) == ["Medium A+inhibitor", "Wnt medium, low serum, no feeders"]     # never cut
-    assert '"size"? 0.5-3' in P.guide("experiment")
+    assert '"size"? 0.5-5' in P.guide("experiment")
 
 
 def test_title_heading_sits_beside_the_letter_and_parts_take_letters():
