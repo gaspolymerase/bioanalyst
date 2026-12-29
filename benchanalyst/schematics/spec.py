@@ -248,7 +248,7 @@ def _side(v):
             "below": "bottom"}.get(str(v or "").lower().strip())
 
 
-def _corner(side, corner=None):
+def _wall_corner(side, corner=None):
     """A corner of a closed cell: "bottom right", "lower-left", or a side with "corner": the wall (top or bottom)
     and the end of it (left or right); None when no corner is named."""
     words = [_side(w) for w in re.split(r"[^a-z]+", f"{side or ''} {corner or ''}".lower().replace("lower", "bottom")
@@ -321,7 +321,7 @@ def _model_entity(e, i, ids, notes, comps, alias):
     if _side(e.get("side")) or _side(at.replace("wall", "").strip()):
         # which wall of a closed cell it sits on (or lies outside of)
         ent["side"] = _side(e.get("side")) or _side(at.replace("wall", "").strip())
-    crn = _corner(e.get("side"), e.get("corner")) or _corner(at.replace("wall", ""))
+    crn = _wall_corner(e.get("side"), e.get("corner")) or _wall_corner(at.replace("wall", ""))
     if crn:                                         # a corner of a closed cell: the wall, and the end of it
         ent["side"], ent["corner"] = crn
     if e.get("outside"):
