@@ -196,7 +196,7 @@ class _Abstract:
             head += self._row_need(self.strip, w * (.8 if ell_ else 1)) * (1.12 if ell_ else 1) + K.gap
         tail = (self._takeaway_h(w) + K.gap) if spec.get("takeaway") and not self.ctx.hidden("takeaway") else 0
         if spec.get("under") and not self.ctx.hidden(spec["under"]["id"]):
-            tail += (self._embed_h(spec["under"], w) or 40 * K.k) + K.gap
+            tail += (self._embed_h(spec["under"], w) or 40 * K.k) + K.gap - _f8_lift(self, spec["under"], w)
         tail += (K.sub * 2.6 + K.gap) if spec.get("legend") and spec.get("legend_place") not in (
             "inside", "right") else 0
         return 2 * K.m + head + body + tail
@@ -270,7 +270,8 @@ class _Abstract:
         tail = []
         under = spec.get("under") if spec.get("under") and not self.ctx.hidden(spec["under"]["id"]) else None
         if under:                         # one map shared by all the panels, across the full width under them
-            tail.append(("under", self._embed_h(under, x1 - x0) or 40 * K.k))
+            lift = _f8_lift(self, under, x1 - x0)   # (a map raised to stand close under the panels)
+            tail.append(("under", (self._embed_h(under, x1 - x0) or 40 * K.k) - lift))
         if spec.get("takeaway") and not self.ctx.hidden("takeaway"):
             tail.append(("takeaway", self._takeaway_h(x1 - x0)))
         legend = self._legend_items()
@@ -290,7 +291,7 @@ class _Abstract:
         y = yb + K.gap
         for name, h in tail:
             if name == "under":
-                self._embed(under, x0, y, x1 - x0, h)
+                self._embed(under, x0, y - lift, x1 - x0, h + lift)
             elif name == "takeaway":
                 self._takeaway(x0, x1, y, h)
             else:
@@ -305,6 +306,8 @@ class _Abstract:
         if self.spec.get("headline_chain") and "label" not in self.ctx.o("headline"):
             return self._headline_chain(x0, x1, y)
         lines = _balanced(txt, x1 - x0 - 4 * K.pad, K.big, True)
+        if self.spec.get("headline_align") or self.spec.get("headline_figure"):
+            return _f8_headline(self, x0, x1, y, txt)      # ranged left or right, or with a drawing in the line
         if self.spec.get("headline_style") != "banner" or st.card != "tint":
             # a bold line of text, the commoner way in Cell (in Nature: a regular line)
             if st.card == "plain":
@@ -801,6 +804,8 @@ class _Abstract:
             gl = max(gl, _free_need(self, p, w - 2 * K.pad))
             if p["diagram"].get("h_mm") and not p["items"]:      # (its box is the height asked for, no more)
                 return _f7_row(self, p, w)
+            if _f8_auto(p["diagram"]["entities"]) and not p["items"]:
+                return _f8_row(self, p, w)
         if any(it.get("chart") for it in p["items"]):
             gl = max(gl, min(62 * K.k, slot * .8))
         if any(it.get("callouts") for it in p["items"]):      # an element with its parts named is the panel's subject
@@ -3538,6 +3543,8 @@ def _free_need(A, p, w):
     enlarged (the words need the room; the drawings stay as they are)."""
     if p["diagram"].get("h_mm"):           # a row height asked for: exactly that, at any type size
         return _f7_pt(A, p["diagram"]["h_mm"])
+    if _f8_auto(p["diagram"]["entities"]):   # scenes and statistics set in their declared order: what they take
+        return _f8_auto_need(A, p, w)
     s = getattr(A.doc, "scale", 1) or 1
     return w * p["diagram"]["aspect"] * (1 + .45 * (s - 1) if s > 1 else 1)
 
@@ -3551,6 +3558,8 @@ def _free_unit(A, w, h):
 def _free_measure(A, e, base, w):
     """What an entity will take: its drawing's box (gw, gh after any turn), the words and their type."""
     K = A.K
+    if e.get("block"):                      # a statistic with its heading, arrow, range and caption: one block
+        return _f8_block_measure(A, e, w)
     size = _free_type_size(K, e.get("label_size"), K.lab)
     bold = bool(e.get("bold"))
     m = {"size": size, "bold": bold, "lines": [], "tw": 0.0, "th": 0.0}
@@ -3567,6 +3576,7 @@ def _free_measure(A, e, base, w):
     if e["glyph"] == "text":
         pad = size * .5 if e.get("box") else 0
         sr = K.head * .62 if e.get("step") else 0          # a numbered badge over the words' first letters
+        _f8_unit_measure(e, m)             # (a statistic's unit sign is set small: the words are narrower)
         m.update(kind="text", gw=m["tw"] + 2 * pad, gh=m["th"] + 2 * pad + (sr * 2.3 if sr else 0), pad=pad, sr=sr)
         return m
     g = G.find(e["glyph"]) or G.GLYPHS["protein"]
@@ -3886,9 +3896,12 @@ def _free_draw(A, p, x, y, w, h):
     dx = _free_axis(A, dg, pid, x, y, w, h, out)     # (what is placed is placed inside the axes)
     x, w = x + dx, w - dx
     ents = [e for e in dg["entities"] if not ctx.hidden(e["id"])]
-    base = _free_unit(A, w, h)
+    auto = _f8_auto(ents)
+    base = _free_unit(A, w, 1e9 if auto else h)
     M = {e["id"]: _free_measure(A, e, base, w) for e in ents}
-    pos = _free_place(ents, dg["relations"], M, w, h, 2.5 * K.k, 15 * K.k)
+    pos = (_f8_arrange(A, ents, M, x, w)[0] if auto else
+           _free_place(ents, dg["relations"], M, w, h, 2.5 * K.k, 15 * K.k))
+    pos = _f8_rows(A, dg, M, pos, w, h)
     centre, rects = _f7_centres(A, ents, M, pos, x, y, w, h)
     dg = _f7_fit_regions(dg, rects, x, y, w, h)      # (a region asked round some entities takes their place)
     _free_regions(A, dg, pid, x, y, w, h, out)
@@ -3920,8 +3933,15 @@ def _free_draw(A, p, x, y, w, h):
             boxes[eid] = {"x": cx, "y": cy, "w": 2 * m["r"], "h": 2 * m["r"]}
             continue
         if m["kind"] == "chart":
-            A._chart(p, {"id": eid, "chart": e["chart"], "label": e["label"]}, cx, cy, m["gw"], m["gh"])
+            kw_ = _f8_chart_key(A, e, cx, cy, m["gw"], m["gh"])       # (its colour key at the right, if asked)
+            A._chart(p, {"id": eid, "chart": dict(e["chart"], title="") if kw_ else e["chart"],
+                         "label": e["label"]}, cx - kw_ / 2, cy, m["gw"] - kw_, m["gh"])
             boxes[eid] = {"x": cx, "y": cy, "w": m["gw"], "h": m["gh"]}
+            continue
+        if m["kind"] == "statblock":
+            out.append(_f8_block_draw(A, e, m, cx, cy))
+            boxes[eid] = {"x": cx, "y": cy, "w": m["gw"], "h": m["gh"]}
+            lab_rects.append((eid, rects[eid]))
             continue
         tcol = S.resolve_color(e.get("label_color") or (col_given if m["kind"] == "text" else None), st, "accent") \
             if (e.get("label_color") or (col_given and m["kind"] == "text")) else st.ink
@@ -3941,9 +3961,12 @@ def _free_draw(A, p, x, y, w, h):
             tx, anc = (cx - m["tw"] / 2, "start") if al == "left" else (cx + m["tw"] / 2, "end") if al == "right" \
                 else (cx, "middle")
             # (a statistic set large is display type: its id says so, and the type check leaves it out)
-            body += doc.text(tx, ty, "\n".join(m["lines"]), size=m["size"], color=tcol,
-                             eid=f"lbl-{eid}" + ("-stat" if e.get("stat") else ""), weight=wt,
-                             italic=bool(e.get("italic")), anchor=anc, lh=1.2)
+            if m.get("unit"):             # its unit sign small, on the number's baseline
+                body += _f8_stat_text(doc, cx - m["tw"] / 2, ty, m["unit"], m["size"], tcol, f"lbl-{eid}-stat", wt)
+            else:
+                body += doc.text(tx, ty, "\n".join(m["lines"]), size=m["size"], color=tcol,
+                                 eid=f"lbl-{eid}" + ("-stat" if e.get("stat") else ""), weight=wt,
+                                 italic=bool(e.get("italic")), anchor=anc, lh=1.2)
             if m["sr"]:
                 body += A._step(cx - m["tw"] / 2 + m["sr"], cy - gh / 2 + m["sr"], e["step"], m["sr"])
             # (words in a box are a flag: it is drawn over the lines, so a path can run through its place)
@@ -4001,6 +4024,8 @@ def _free_draw(A, p, x, y, w, h):
         doc.box(eid, cx - bw_ / 2, cy - bh_ / 2, bw_, bh_, kind="item", label=e["label"], glyph=g.name)
         pad_ = 1.1 * K.k if e.get("highlight") else 0
         boxes[eid] = {"x": cx, "y": cy, "w": bw_ + 2 * pad_, "h": bh_ + 2 * pad_}
+        if ang and not e.get("count") and max(gw, gh) > 2.2 * min(gw, gh):
+            boxes[eid]["turn"] = (gw, gh, ang)       # a long drawing turned: lines end on it, not on its box
     net = dg.get("inset")
     if net and not ctx.hidden(f"{pid}-inset"):
         corner_boxes.append(A._mini_net(net, x, y, w, h, f"{pid}-inset", out))
@@ -4084,6 +4109,7 @@ def _free_rel(A, r, a, b, labs, geom, room, onto=None):
     wt = r.get("weight") or 1
     lab = A.ctx.label(r["id"], r.get("label") or "")
     path = None
+    a, b = _f8_onto(a, b), _f8_onto(b, a)
     doc.style = dataclasses.replace(st, line=K.line * wt, small_size=K.sub, font_size=K.lab,
                                     arrow_size=st.arrow_size * max(1.0, min(K.k, 1.3)) * (1 + .3 * (wt - 1)))
     try:
@@ -4153,6 +4179,7 @@ def _free_rel(A, r, a, b, labs, geom, room, onto=None):
                 path = geom.get("path")
     finally:
         doc.style = st
+    svg = _f8_head(doc, svg, r.get("head"))
     if not path or len(path) < 2:
         return svg
 
@@ -4271,9 +4298,9 @@ def _f7_centres(A, ents, M, pos, x, y, w, h):
         cx, cy = x + pos[e["id"]][0], y + pos[e["id"]][1]
         if e.get("align") and e.get("at") and m["kind"] == "text":    # ranged left: "at" is where the words begin
             cx += m["gw"] / 2 * (1 if e["align"] == "left" else -1)
-        if m["gw"] < w and not e.get("outside"):
+        if m["gw"] < w and not e.get("outside") and not m.get("set"):
             cx = max(x + m["gw"] / 2, min(x + w - m["gw"] / 2, cx))
-        if not e.get("at") and m["gh"] < h:
+        if not e.get("at") and m["gh"] < h and not m.get("set"):
             cy = max(y + m["gh"] / 2, min(y + h - m["gh"] / 2, cy))
         cx, cy = A.ctx.at(e["id"], cx, cy)
         centre[e["id"]] = (cx, cy)
@@ -4457,6 +4484,389 @@ def _f7_frame_on(A, ctxp, src, z, spots):
     side = min(box["w"], box["h"]) * (z.get("size") or .16)
     k_ = .3 if A.st.card != "tint" else .84
     return {"cx": mine[eid][0], "cy": mine[eid][1], "w": side / k_, "h": side / k_, "over": True}
+
+
+# ---------------------------------------------------------------------- the free panel: round 8
+_F8_UNIT = re.compile(r"^(.*\d)\s?(%|\u2030|\u00d7|\u00b0[CF]?)$")
+
+
+def _f8_unit(label, e):
+    """A statistic as (number, unit): "94.4%" -> ("94.4", "%"). The unit sign of a statistic is set at half the
+    number's size on its baseline unless the entity says "unit": false."""
+    m_ = _F8_UNIT.match(label) if e.get("stat") and e.get("unit") is not False and "\n" not in label else None
+    return (m_.group(1), m_.group(2)) if m_ else (label, "")
+
+
+def _f8_unit_w(num, unit, size, bold=False):
+    return measure(num, size, bold) + (size * .05 + measure(unit, size * .5, True) if unit else 0)
+
+
+def _f8_unit_measure(e, m):
+    """A statistic that ends in a unit sign: the words' width with the sign at half size."""
+    num, unit = _f8_unit(e["label"], e) if len(m["lines"]) == 1 else ("", "")
+    if unit:
+        m["unit"] = (num, unit)
+        m["tw"] = _f8_unit_w(num, unit, m["size"], m["bold"])
+
+
+def _f8_stat_text(doc, x, y, parts, size, col, eid, wt=None):
+    """A number with its unit sign small beside it on the same baseline, from x (its left), y its middle."""
+    num, unit = parts
+    out = doc.text(x, y, num, size=size, color=col, anchor="start", eid=eid, weight=wt, lh=.86)
+    if unit:                              # (in the same line of type, so that it follows the number whatever the font)
+        out = out[:-len("</text>")] + (f'<tspan class="sc-stat-unit" dx="{f(size * .04)}" font-size="{f(size * .5)}" '
+                                       f'font-weight="bold">{esc(unit)}</tspan></text>')
+    return out
+
+
+def _f8_block_measure(A, e, w):
+    """A statistic block: a bold heading, a note, a long thin arrow with a broad head, then the number (or two
+    or three side by side, parted by thin rules) with its range and caption under it."""
+    K, b = A.K, e["block"]
+    hs = K.sub
+    vs = _free_type_size(K, e.get("label_size"), K.sub * 3.0)
+    head = wrap(b["heading"], max(hs * 20, w * .3), hs, True) if b["heading"] else []
+    note = [ln for part in b["note"].split("\n") for ln in wrap(part, max(hs * 22, w * .3), hs)] if b["note"] else []
+    cols = []
+    for s in b["stats"]:
+        num, unit = _f8_unit(s["value"], dict(e, stat=True))
+        vw = _f8_unit_w(num, unit, vs)
+        cap = s["caption"].split("\n") if s["caption"] else []
+        cols.append({"parts": (num, unit), "range": s["range"], "cap": cap,
+                     "w": max([vw, measure(s["range"], hs)] + [measure(c, hs) for c in cap])})
+    gap = hs * 3.2
+    tw = max([measure(ln, hs, True) for ln in head] + [measure(ln, hs) for ln in note]
+             + [sum(c["w"] for c in cols) + gap * (len(cols) - 1)])
+    lh = hs * 1.28
+    ah = hs * 2.3 if b["arrow"] else hs * .5
+    rows = (len(head) + len(note)) * lh
+    th = rows + ah + vs * 1.02 + (lh if any(c["range"] for c in cols) else 0) + max(len(c["cap"]) for c in cols) * lh
+    return {"kind": "statblock", "size": vs, "bold": False, "lines": [], "tw": tw, "th": th, "gw": tw, "gh": th,
+            "hs": hs, "lh": lh, "ah": ah, "head": head, "note": note, "cols": cols, "gap": gap, "arrow_len": tw,
+            "arrow_y": rows + ah * .5,
+            "words_w": max([measure(ln, hs, True) for ln in head] + [measure(ln, hs) for ln in note] + [0])}
+
+
+def _f8_arrow(x0, y, x1, lw, hl, hw, col):
+    """A long thin arrow to the right with a broad barbed head."""
+    return (f'<g class="sc-stat-arrow"><path d="M{f(x0)},{f(y)} L{f(x1 - hl * .7)},{f(y)}" fill="none" '
+            f'stroke="{col}" stroke-width="{f(lw)}"/><path d="M{f(x1)},{f(y)} L{f(x1 - hl)},{f(y - hw / 2)} '
+            f'L{f(x1 - hl * .78)},{f(y)} L{f(x1 - hl)},{f(y + hw / 2)} Z" fill="{col}"/></g>')
+
+
+def _f8_block_draw(A, e, m, cx, cy):
+    K, st, doc = A.K, A.st, A.doc
+    b, eid = e["block"], e["id"]
+    x0, yy = cx - m["gw"] / 2, cy - m["gh"] / 2
+    hs, lh, vs = m["hs"], m["lh"], m["size"]
+    col = S.resolve_color(e.get("label_color") or e.get("color"), st, "accent") \
+        if (e.get("label_color") or e.get("color")) else st.ink
+    body = ""
+    for key, lines, wt in (("heading", m["head"], "bold"), ("note", m["note"], None)):
+        if lines:
+            body += doc.text(x0, yy + len(lines) * lh / 2, "\n".join(lines), size=hs, weight=wt, anchor="start",
+                             color=st.ink, eid=f"{eid}-{key}", lh=1.28)
+            yy += len(lines) * lh
+    if b["arrow"]:
+        ac = S.resolve_color(b["arrow_color"], st, "neutral") if b.get("arrow_color") else (
+            S.mix(st.ink, st.bg, .45) if st.fill != "none" else st.ink)
+        body += _f8_arrow(x0, yy + m["ah"] * .5, x0 + m["arrow_len"], max(K.line * 1.5, .9 * K.k), hs * 2.0,
+                          hs * 1.7, ac)
+    yy += m["ah"]
+    xx = x0
+    low = yy + vs * 1.02 + (lh if any(c["range"] for c in m["cols"]) else 0) + max(
+        len(c["cap"]) for c in m["cols"]) * lh
+    for i, c in enumerate(m["cols"]):
+        if i:                             # a thin rule between two numbers
+            body += (f'<path d="M{f(xx - m["gap"] / 2)},{f(yy + vs * .12)} L{f(xx - m["gap"] / 2)},{f(low)}" '
+                     f'{doc.line_paint(S.mix(st.ink, st.bg, .35) if st.fill != "none" else st.ink, K.line * .8)}/>')
+        tag = f"lbl-{eid}-stat" + (f"-{i + 1}" if i else "")
+        body += _f8_stat_text(doc, xx, yy + vs * .5, c["parts"], vs, col, tag)
+        ry = yy + vs * 1.02
+        if c["range"]:
+            body += doc.text(xx, ry + lh / 2, c["range"], size=hs, color=col, anchor="start",
+                             eid=f"{eid}-range" + (f"-{i + 1}" if i else ""))
+            ry += lh
+        if c["cap"]:
+            body += doc.text(xx, ry + len(c["cap"]) * lh / 2, "\n".join(c["cap"]), size=hs, color=st.ink,
+                             anchor="start", eid=f"{eid}-caption" + (f"-{i + 1}" if i else ""), lh=1.28)
+        xx += c["w"] + m["gap"]
+    doc.box(eid, x0, cy - m["gh"] / 2, max(m["gw"], m["arrow_len"] if b["arrow"] else 0), m["gh"], kind="item",
+            label=e["label"])
+    return (f'<g id="{esc(eid)}" class="sc-el sc-item sc-stat-block" data-kind="item" '
+            f'data-label="{esc(e["label"])}">{body}</g>')
+
+
+def _f8_auto(ents):
+    """Whether a diagram is scenes and statistic blocks with no place given: it is then set in the declared
+    order (a scene, the statistic it leads to, the next scene ...), no coordinates needed."""
+    return bool(ents) and any(e.get("block") for e in ents) and not any(e.get("at") for e in ents) and all(
+        e.get("block") or (e["glyph"] not in ("text", "step") and not e.get("chart")) for e in ents)
+
+
+def _f8_grow(m, k):
+    """A measured drawing made k times as large."""
+    m.update(one=(m["one"][0] * k, m["one"][1] * k), gw=m["gw"] * k, gh=m["gh"] * k,
+             spots=[(a * k, b * k) for a, b in m["spots"]])
+
+
+def _f8_arrange(A, ents, M, x, w):
+    """Scenes and statistic blocks in their declared order: one row, the scenes as large as the width allows
+    (a first or last scene runs out to the page's edge when the panel reaches it, and a scene may pass a little
+    behind its neighbours), each block at the top with its arrow running onto the next scene; a much smaller
+    last scene stands at the lower right under the block before it; blocks with no scene after them make a
+    second row whose arrow runs under the scenes, from the first block's left.
+    Returns (places of the middles, from the panel's left and top; the height all of it takes)."""
+    K = A.K
+    edge, lap = 1.5 * K.k, .09            # (lap: the share of a scene's box that may pass behind a neighbour)
+    scenes = [e for e in ents if not e.get("block")]
+    last_scene = max([i for i, e in enumerate(ents) if not e.get("block")] + [-1])
+    row1 = [e for i, e in enumerate(ents) if e.get("block") and i < last_scene]
+    if not row1:
+        row1 = [e for e in ents if e.get("block")]
+    row2 = [e for e in ents if e.get("block") and e not in row1]
+    big = max([e["size"] for e in scenes] + [0])
+    tuck = scenes[-1] if (len(scenes) > 1 and scenes[-1]["size"] < big * .6 and row1
+                          and ents.index(scenes[-1]) > ents.index(row1[-1])) else None
+    main = [e for e in scenes if e is not tuck]
+    seq = [e for e in ents if e in main or e in row1]
+    left = -x + edge if x < A.W * .08 and seq and not seq[0].get("block") else 0.0
+    right = (A.W - x) - edge if x + w > A.W * .92 and seq and not seq[-1].get("block") else w
+    g0 = K.sub * 1.2
+    bh = max([M[e["id"]]["gh"] for e in row1] + [0])
+    if main:                              # the scenes share what the blocks leave, no taller than 2.5 blocks
+        ends_ = sum(1 for e in (seq[0], seq[-1]) if not e.get("block"))    # (no lap over the page's edge)
+        sw = sum(M[e["id"]]["gw"] for e in main) * (1 - 2 * lap) + (
+            M[main[0]["id"]]["gw"] * lap * min(ends_, len(main) * 2))
+        room = (right - left) - sum(M[e["id"]]["gw"] for e in row1) - g0 * (len(seq) - 1)
+        k = max(.3, room / max(sw, 1.0))
+        tall = max(M[e["id"]]["gh"] for e in main)
+        k = min(k, (bh * 2.5 if bh else w * .5) / max(tall, 1.0))
+        for e in scenes:
+            _f8_grow(M[e["id"]], k)
+
+    def laps(e):                          # the lap of a scene at its left and at its right
+        return (0 if e.get("block") or e is seq[0] else lap, 0 if e.get("block") or e is seq[-1] else lap)
+
+    def adv(e):
+        return M[e["id"]]["gw"] * (1 - sum(laps(e)))
+    sh = max([M[e["id"]]["gh"] for e in main] + [0])
+    used = sum(adv(e) for e in seq) + g0 * (len(seq) - 1)
+    slack = max(0.0, (right - left) - used) / max(1, len(row1))      # (what is over lengthens the arrows)
+    pos, cur, ends = {}, left, {}
+    top = sh * .05 if main else 0.0
+    for i, e in enumerate(seq):
+        m = M[e["id"]]
+        m["set"] = True
+        if e.get("block"):
+            pos[e["id"]] = [cur + m["gw"] / 2, top + m["gh"] / 2]
+            nxt = seq[i + 1] if i + 1 < len(seq) else None
+            if nxt is not None and not nxt.get("block"):      # onto the next scene
+                m["arrow_len"] = m["gw"] + slack + g0 + M[nxt["id"]]["gw"] * .12
+            else:
+                m["arrow_len"] = max(m["gw"] * .6, m["gw"] * .78 + slack)
+            ends[e["id"]] = cur + m["arrow_len"]
+            cur += m["gw"] + g0 + slack
+        else:
+            pos[e["id"]] = [cur + m["gw"] * (.5 - laps(e)[0]), sh / 2]
+            cur += adv(e) + g0
+    if tuck:
+        m = M[tuck["id"]]
+        m["set"] = True
+        pos[tuck["id"]] = [right - m["gw"] / 2, max(sh * .97, top + bh + m["gh"]) - m["gh"] / 2]
+    low = max([sh] + ([pos[tuck["id"]][1] + M[tuck["id"]]["gh"] / 2] if tuck else []))
+    y2 = 0.0
+    x2 = pos[row1[0]["id"]][0] - M[row1[0]["id"]]["gw"] / 2 if row1 and row2 else left
+    if row2:                              # the second row: its arrow just under the scenes where its words fit
+        m2 = M[row2[0]["id"]]             # between them, else the whole row under them
+        after = [pos[e["id"]][0] - M[e["id"]]["gw"] * (.5 - lap) for e in main if pos[e["id"]][0] > x2]
+        fits = len(row2) == 1 and (not after or x2 + m2["words_w"] <= min(after))
+        y2 = max(top + bh + K.sub * 1.6, low + K.sub * (.5 if fits else .8) - (m2["arrow_y"] if fits else 0))
+    for e in row2:
+        m = M[e["id"]]
+        m["set"] = True
+        pos[e["id"]] = [x2 + m["gw"] / 2, y2 + m["gh"] / 2]
+        if e is row2[-1] and ends:        # (the last arrow of the second row runs as far as the first row's)
+            m["arrow_len"] = max(m["gw"] * .6, max(ends.values()) - x2)
+        x2 += m["gw"] + K.sub * 4
+    need = max([low, top + bh] + [y2 + M[e["id"]]["gh"] for e in row2])
+    return pos, need
+
+
+def _f8_auto_need(A, p, w):
+    """The height a diagram of scenes and statistics takes at this width."""
+    ents = [e for e in p["diagram"]["entities"] if not A.ctx.hidden(e["id"])]
+    if not _f8_auto(ents):
+        return w * p["diagram"]["aspect"]
+    base = _free_unit(A, w, 1e9)
+    M = {e["id"]: _free_measure(A, e, base, w) for e in ents}
+    return _f8_arrange(A, ents, M, (A.W - w) / 2, w)[1]
+
+
+def _f8_row(A, p, w):
+    """The row of a panel that holds only such a diagram: what it takes and the panel's pads (and title)."""
+    K = A.K
+    th = len(wrap(p["title"], w - 2 * K.pad, K.head, True)) * K.head * 1.2 + K.pad * .6 if p["title"] else 0
+    return th + _f8_auto_need(A, p, w - 2 * K.pad) + 2 * K.pad + (K.sub * 2.4 if p.get("note") else 0)
+
+
+def _f8_onto(box, other):
+    """The end of a line on a long drawing that was turned (a rod at an angle): the point of the drawn shape
+    nearest the other end, not the upright box round it (which stops the line short of the rod)."""
+    if not isinstance(box, dict) or not box.get("turn") or not isinstance(other, dict):
+        return box
+    gw, gh, ang = box["turn"]
+    c, s_ = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+    dx, dy = other["x"] - box["x"], other["y"] - box["y"]
+    lx, ly = dx * c + dy * s_, -dx * s_ + dy * c
+    if abs(lx) <= gw / 2 and abs(ly) <= gh / 2:
+        return box
+    lx, ly = max(-gw * .42, min(gw * .42, lx)), max(-gh / 2, min(gh / 2, ly))
+    out = {k: v for k, v in box.items() if k != "turn"}
+    out.update(x=box["x"] + lx * c - ly * s_, y=box["y"] + lx * s_ + ly * c, w=0, h=0)
+    return out
+
+
+def _f8_rows(A, dg, M, pos, w, h):
+    """Entities set in a row ("rows": [{"y": 0.86, "of": [ids], "align"?, "x"? [0.05, 1]}]): one after another,
+    each as wide as it is drawn, the room between them shared equally (no wider than a twelfth of the panel);
+    the row starts at the panel's left ("align": "center" | "right" moves what is left over)."""
+    if not dg.get("rows"):
+        return pos
+    pos = dict(pos)
+    for row in dg["rows"]:
+        ids = [i for i in row["of"] if i in M]
+        if not ids:
+            continue
+        a, b = row.get("x") or (0.0, 1.0)
+        used = sum(M[i]["gw"] for i in ids)
+        gap = max(A.K.sub * .6, min(w / 12, ((b - a) * w - used) / max(1, len(ids) - 1)))
+        over = (b - a) * w - used - gap * (len(ids) - 1)
+        cur = a * w + {"center": over / 2, "right": over}.get(row.get("align"), 0.0)
+        for i in ids:
+            pos[i] = [cur + M[i]["gw"] / 2, row["y"] * h]
+            M[i]["set"] = True
+            cur += M[i]["gw"] + gap
+    return pos
+
+
+def _f8_chart_key(A, e, cx, cy, w, h):
+    """A chart's colour key ("key": true): a narrow bar at its right that runs from one colour to the other,
+    the chart's title over it. Returns the width it takes from the chart."""
+    ch = e["chart"]
+    if not ch.get("key"):
+        return 0.0
+    K, st, doc = A.K, A.st, A.doc
+    fs = K.sub * .9
+    tl = wrap(ch["title"], w * .3, fs) if ch.get("title") else []
+    bw = fs * 1.1
+    kw = max([bw] + [measure(ln, fs) for ln in tl]) + fs * .6
+    cx, cy = A.ctx.at(e["id"], cx, cy)
+    x0 = cx + w / 2 - kw + fs * .6
+    y0 = cy - h / 2 + len(tl) * fs * 1.2 + (fs * .3 if tl else 0)
+    y1 = cy + h / 2 - fs * 1.5
+    c1 = S.resolve_color(ch.get("color"), st, "accent")
+    c2 = S.resolve_color(ch.get("color2"), st, "enzyme")
+    out, n = [], 8
+    for i in range(n):
+        fill = st.bg if st.fill == "none" else S.mix(S.mix(c1, st.bg, .45), S.mix(c2, st.bg, .45), i / (n - 1))
+        out.append(f'<rect x="{f(x0)}" y="{f(y0 + (y1 - y0) * i / n)}" width="{f(bw)}" '
+                   f'height="{f((y1 - y0) / n + .3)}" fill="{fill}"/>')
+    out.append(f'<rect x="{f(x0)}" y="{f(y0)}" width="{f(bw)}" height="{f(y1 - y0)}" fill="none" '
+               f'stroke="{st.ink}" stroke-width="{f(K.line * .5)}"/>')
+    if tl:
+        out.append(doc.text(x0, cy - h / 2 + len(tl) * fs * .6, "\n".join(tl), size=fs, color=st.ink,
+                            anchor="start", eid=f"{e['id']}-title"))
+    doc.add("items", f'<g id="{esc(e["id"])}-key" class="sc-el sc-chart-key" data-kind="chart-key">'
+                     f'{"".join(out)}</g>')
+    return kw
+
+
+def _f8_headline(A, x0, x1, y, txt):
+    """The headline ranged left (or right), and with a small drawing set in the line after one of its words
+    ("headline_figure": {"glyph": "human", "after": "Subject", "color"?, "size"?})."""
+    K, st, doc = A.K, A.st, A.doc
+    bold = st.card != "plain"
+    fig = A.spec.get("headline_figure")
+    gg = G.find(fig["glyph"]) if fig else None
+    gh = K.big * 1.9 * (fig.get("size") or 1) if gg else 0
+    gw = gh * gg.w / gg.h if gg else 0
+    gap = K.big * .28
+    lines = _balanced(txt, x1 - x0 - 4 * K.pad - (gw + 2 * gap if gg else 0), K.big, bold)
+    lh = max(K.big * 1.22, gh * 1.04 if gg and len(lines) == 1 else 0)
+    h = (len(lines) - 1) * K.big * 1.22 + lh
+    align = A.spec.get("headline_align") or "center"
+    body, wt = "", ("bold" if bold else None)
+    for i, ln in enumerate(lines):
+        cy = y + (lh / 2 if i == 0 else lh + (i - .5) * K.big * 1.22)
+        words = ln.split(" ")
+        cut = None
+        if gg and i == 0:                  # (the drawing stands in the first line, after its word or at the start)
+            aft = str(fig.get("after") or "")
+            cut = next((j + 1 for j, w_ in enumerate(words) if aft and w_.strip(".,;:") == aft), 0)
+        parts = [ln] if cut is None else [" ".join(words[:cut]), " ".join(words[cut:])]
+        tw = sum(measure(q, K.big, bold) for q in parts if q) + (gw + gap * (bool(parts[0]) + bool(parts[-1]))
+                                                                 if cut is not None else 0)
+        xx = x0 if align == "left" else x1 - tw if align == "right" else (x0 + x1 - tw) / 2
+        for j, q in enumerate(parts):
+            if cut is not None and j == 1:
+                xx += gap if parts[0] else 0
+                col = S.resolve_color(fig.get("color"), st, gg.role)
+                body += G.draw(doc, gg.name, xx + gw / 2, cy, gw, gh, color=col, cls="sc-glyph sc-headline-figure",
+                               params=fig.get("pose"))
+                xx += gw + gap
+            if q:
+                body += doc.text(xx, cy, q, size=K.big, weight=wt, color=st.ink, anchor="start",
+                                 eid="headline-text" + (f"-{i + 1}" if i else "") + ("-b" if j else ""))
+                xx += measure(q, K.big, bold)
+    doc.add("headline", f'<g id="headline" class="sc-el sc-headline" data-kind="headline" '
+                        f'data-label="{esc(txt)}">{body}</g>')
+    doc.box("headline", x0, y, x1 - x0, h, kind="headline", label=txt)
+    return y + h
+
+
+def _f8_lift(A, under, w):
+    """How far the map under the panels is raised ("lift": true | mm): with true its bar stands a gap under the
+    panels and what the map carries above the bar (a site's mark and name) stands over the band's lower edge."""
+    v = under.get("lift")
+    if not v:
+        return 0.0
+    from ..spec import normalize
+    from . import sequence
+    import dataclasses
+    K = A.K
+    try:                                  # (a trial layout, as the height is found)
+        big = dataclasses.replace(A.st, font_size=K.lab * .95, small_size=K.sub * .95, title_size=K.head,
+                                  line=K.line, stroke=max(A.st.stroke, .8) * K.k)
+        sub, _ = normalize(dict(under["model"], kind="sequence", style=A.spec.get("style")))
+        sd = Doc(big, w, w * .6)
+        sequence.layout(sd, sub, w)
+    except Exception:
+        return 0.0
+    if under["model"].get("kind") != "sequence":
+        return 0.0
+    if v is not True:
+        return max(0.0, min(_f7_pt(A, v), sd.h * .8))
+    bars = [b["y"] for b in sd.boxes.values() if b.get("kind") == "domain"]
+    return max(0.0, min(bars) - K.gap * .4) if bars else 0.0
+
+
+def _f8_head(doc, svg, k):
+    """The arrowhead of a drawn relation made k times as large ("head": 2.5): a copy of its marker at that
+    size, so that a thin line can carry a broad head."""
+    if not k or abs(k - 1) < .01:
+        return svg
+    m_ = re.search(r'marker-end="url\(#([^)]+)\)"', svg)
+    old = doc.defs.get(m_.group(1)) if m_ else None
+    if not old:
+        return svg
+    new_id = f"{m_.group(1)}-h{round(k * 100)}"
+
+    def big(q):
+        return f'{q.group(1)}="{f(float(q.group(2)) * k)}"'
+    doc.defs[new_id] = re.sub(r'(markerWidth|markerHeight)="([-\d.]+)"', big,
+                              old.replace(f'id="{m_.group(1)}"', f'id="{new_id}"', 1))
+    return svg.replace(m_.group(0), f'marker-end="url(#{new_id})"')
 
 
 # ---- round 7: scenes, items, bands, flows (helpers; one block)
