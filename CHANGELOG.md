@@ -11,7 +11,7 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
   fully editable. See `docs/SCHEMATICS.md`.
 - **Seven styles** (conjecture, nature, cell, science, line art, soft 3-D, dark), plus lab styles measured from a
   figure you drop in.
-- **About 310 parametric elements**, including SBOL Visual genetic parts. Openly licensed SVG icons can be imported;
+- **About 320 parametric elements**, including SBOL Visual genetic parts. Openly licensed SVG icons can be imported;
   they are sanitized and credited automatically.
 - **Journal checks** on every render: text size, line weight, colours, deuteranopia, contrast, label overlap and page
   height.
@@ -107,6 +107,15 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
     curved and right-angled arrows, arrows that land on arrows, tinted regions, links across panels; scenes
     tint the two halves behind one cell, cells in contact show their receptors meeting, a gauge stands in
     its own box, bands run flat across the page, and a square page stays square.
+- **Round seven, one thing a figure** (what a reader of the journal would stop at):
+  - drawings of their own kind: mitochondria with cristae and damaged, a flat two-tone rodent, viruses with
+    faces, fuller plants, a capped proteasome, culture devices, a columnar epithelium, a node-and-edge
+    network, an open-ring virion, a speckled fluorescence field, an ensemble of faint loops under a receptor;
+  - subjects at their size: staged embryos taller than a day is wide, plants that grow into their band,
+    larger receptor-bearing cells;
+  - arrangement: headings in one row along the top, sources that share an arrow, a ring laid on a rectangle
+    with arcs alike, numbers kept on one level, wall names clear of their neighbours, arrows from one entity
+    to the columns of a grid, a strip that is a free diagram.
 - **Sub- and superscripts** in any label (`T_{FH}`, `Ca^{2+}`), and wrapping that never cuts a name.
 - **New elements**, among them plant stages, a plain round cell, a culture tube, a building, a hospital
   and a train.
