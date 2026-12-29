@@ -78,6 +78,8 @@ def _scene(ctx, W):
     lay = spec.get("scene") if spec.get("layout") == "states" else spec.get("layout")
     if lay == "closed":
         return _closed(ctx, W)
+    if lay == "cartoon":
+        return _cartoon(ctx, W)
     if lay == "flow" or not spec.get("compartments") and not any(
             G.GLYPHS.get(e["glyph"], G.GLYPHS["protein"]).membrane for e in spec["entities"]):
         return _flow(ctx, W)
@@ -163,13 +165,13 @@ def _lab_kw(ctx):
     """How a relation's label is set: in the plain manner black regular type at label size, elsewhere the small
     grey italic."""
     st = ctx.st
-    if st.card == "plain":
+    if st.card == "plain" or getattr(ctx, "lab_plain", False):      # (and in a cartoon, whatever the style)
         return {"label_size": st.font_size, "label_italic": False, "label_color": st.ink}
     return {}
 
 
 def _lab_size(ctx):
-    return ctx.st.font_size if ctx.st.card == "plain" else ctx.st.small_size
+    return ctx.st.font_size if ctx.st.card == "plain" or getattr(ctx, "lab_plain", False) else ctx.st.small_size
 
 
 def _step(ctx, r, g):
@@ -180,7 +182,7 @@ def _step(ctx, r, g):
     sid = f"step-{r['id']}"
     if not n or mode == "none" or ctx.hidden(sid) or not g.get("start"):
         return
-    rad = max(4.0, st.font_size * .62)
+    rad = max(4.0, st.font_size * .62) * getattr(ctx, "step_k", 1)
     (x0, y0), (ux, uy) = g["start"], g["u0"]
     cx, cy = ctx.at(sid, x0 + ux * (rad + 1), y0 + uy * (rad + 1))
     if mode == "plain":
@@ -264,7 +266,7 @@ def _set_labels(ctx, W, top=MARGIN):
     mrad = max(3.0, st.font_size * .5) + 1
     hard += [(g["mid"][0] - mrad, g["mid"][1] - mrad, g["mid"][0] + mrad, g["mid"][1] + mrad)
              for r_, g, _s in pend if r_.get("mark") and g.get("mid")]
-    rad = max(4.0, st.font_size * .62) + 1
+    rad = max(4.0, st.font_size * .62) * getattr(ctx, "step_k", 1) + 1
     hard += [(g["start"][0] + g["u0"][0] * rad - rad, g["start"][1] + g["u0"][1] * rad - rad,
               g["start"][0] + g["u0"][0] * rad + rad, g["start"][1] + g["u0"][1] * rad + rad)
              for r_, g, _s in pend if r_.get("step") and g.get("start")]
@@ -423,11 +425,15 @@ def _draw_entity(ctx, e, n, label_pos="below"):
         for i in range(cnt):
             ox = (i - (cnt - 1) / 2) * gw * .45
             parts.append(G.draw(doc, e["glyph"], x + ox, y, gw, gh, proposed=bool(e.get("hypothesis")),
-                                color=color if i % 2 == 0 else S.darker(color, .12), params=e.get("pose")))
+                                color=color if i % 2 == 0 else S.darker(color, .12),
+                                params=n.get("pose", e.get("pose"))))
         if (e.get("pose") or {}).get("loop"):        # a loop swung out reaches past the element's own box
             doc.reach = getattr(doc, "reach", []) + [(x - gw * .8, x + gw * .8)]
         if e.get("callouts"):
-            parts.append(callouts(doc, e["callouts"], x, y, gw, gh, eid, size=st.font_size * .85))
+            own = _label_rect(ctx, n, label_pos) if label_pos else None
+            parts.append(callouts(doc, e["callouts"], x, y, gw, gh, eid, size=st.font_size * .85,
+                                  spread=12 if len(e["callouts"]) > 2 else 0, avoid=[own] if own else (),
+                                  glyph=e["glyph"], pose=n.get("pose", e.get("pose"))))
         if e.get("marks"):
             parts.append(_marks(ctx, e, x, y, gw * (1 + (cnt - 1) * .45), gh))
     if e.get("highlight"):
@@ -567,6 +573,14 @@ def _cell(ctx, W):
                 and nodes[a_]["e"]["glyph"] not in TEXT_GLYPHS:
             dock[a_] = b_
     ctx.docked = {(a_, b_) for a_, b_ in dock.items()} | {(b_, a_) for a_, b_ in dock.items()}
+    # a bare word that binds a membrane protein from outside names what sits in its pocket: set beside the
+    # pocket on a short leader, not in a row of its own
+    tags = {}
+    for a_, b_ in pairs + [(q, p_) for p_, q in pairs]:
+        if a_ in nodes and b_ in nodes and a_ not in tags and a_ not in dock and nodes[a_]["e"]["glyph"] == "text" \
+                and cid[where[b_]]["type"] == "membrane" and cid[where[a_]]["type"] == "extracellular":
+            tags[a_] = b_
+    ctx.docked |= {(a_, b_) for a_, b_ in tags.items()} | {(b_, a_) for a_, b_ in tags.items()}
     # the side reactions of the membrane's proteins: under them (inside) and over them (outside)
     react = {}
     for i, n in nodes.items():
@@ -589,7 +603,7 @@ def _cell(ctx, W):
     # rows within a band when its entities do not fit side by side
     rows_of = {}
     for c in comps:
-        mem = [i for i in nodes if nodes[i]["band"] == c["id"] and i not in dock]
+        mem = [i for i in nodes if nodes[i]["band"] == c["id"] and i not in dock and i not in tags]
         need = sum(nodes[i]["lw"] + gap for i in mem)
         nrows = 1 if c["type"] == "membrane" else max(1, math.ceil(need / max(1, (x1 - x0) * .92)))
         mem.sort(key=lambda i: (rank[i], i))
@@ -664,6 +678,8 @@ def _cell(ctx, W):
 
     # vertical: band by band
     T = 12 * k                                     # bilayer thickness
+    if spec.get("membrane") == "short":            # a short piece under a protein drawn large is as much thicker
+        T *= max([1.0] + [min(3.0, ctx.scale(i)) * .6 for i in nodes if cid[nodes[i]["band"]]["type"] == "membrane"])
     under = {b_: nodes[a_]["h"] + (_label_h(ctx, nodes[a_]["e"], nodes[a_]["w"]) + 3 if side[a_] == "below" else 0)
              for a_, b_ in dock.items()}
     for a_ in hung:                                # (the loop hangs about one receptor height under the bilayer)
@@ -722,6 +738,12 @@ def _cell(ctx, W):
     for a_, b_ in dock.items():
         nodes[a_]["y"] = nodes[b_]["y"] + nodes[b_]["h"] * _FOOT.get(nodes[b_]["e"]["glyph"], .47) \
             + nodes[a_]["h"] / 2
+        nodes[a_]["band"] = nodes[b_]["band"]
+    for a_, b_ in tags.items():
+        (px, py), top_ = _pocket(nodes[b_], xs[b_]), nodes[b_]["y"] - nodes[b_]["h"] / 2
+        xs[a_] = px - nodes[a_]["w"] * .25
+        nodes[a_]["y"] = min(top_, py) - nodes[a_]["h"] / 2 - 1
+        nodes[a_]["leader"] = (px, py)
         nodes[a_]["band"] = nodes[b_]["band"]
     for i in nodes:
         nodes[i]["x"], nodes[i]["y"] = ctx.at(i, xs[i], nodes[i]["y"])
@@ -796,7 +818,16 @@ def _cell(ctx, W):
     for i, n in nodes.items():
         n["x0"] = n["x"]
         e = n["e"]
+        lig = (e.get("pose") or {}).get("ligand")
+        named = isinstance(lig, dict) and str(lig.get("label") or "").strip() and not ctx.hidden(f"{i}-ligand")
+        if named:                         # the ligand's name is set here, as text of its own: not by the drawing
+            n["pose"] = dict(e["pose"], ligand={k_: v for k_, v in lig.items() if k_ != "label"} or True)
         doc.add("entities", _draw_entity(ctx, e, n, n["side"]))
+        if n.get("leader"):               # the name of what is in the pocket: a short leader down to it
+            doc.add("entities", _leader(ctx, f"{i}-leader", (n["x"] + n["w"] * .25, n["y"] + n["h"] / 2 - 3),
+                                        n["leader"]))
+        if named:
+            doc.add("entities", _ligand_name(ctx, i, n, str(lig["label"]).strip(), str(lig.get("side") or "")))
         if react.get(i):
             doc.add("entities", _draw_reactions(ctx, i, n["x"], n["y"], "top", react[i]))
         doc.box(i, n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["w"], n["h"], kind="entity", label=e["label"],
@@ -804,6 +835,57 @@ def _cell(ctx, W):
     H = max(H, _set_labels(ctx, W) + MARGIN)
     H = _key(ctx, _keyed(rels, nodes), H, W)
     doc.h = H
+
+
+_POCKET = {"gpcr": (.5, .22)}       # where a ligand sits in a membrane protein, as parts of its box
+
+
+def _pocket(n, x=None):
+    """The point of a membrane protein's ligand pocket (the top of its middle when the element names none)."""
+    g = n["e"]["glyph"]
+    gw, gh = glyph_size(g, n["k"])
+    pose = n["e"].get("pose") or {}
+    fx, fy = G.part_at(g, "pocket", pose) or G.part_at(g, "ligand", pose) or _POCKET.get(g, (.5, .1))
+    if g == "gpcr" and str(pose.get("view") or "").lower() == "bundle":
+        fx, fy = .525, .13                # (seen from the side, the pocket lies between the two rows of helices)
+    return (n["x"] if x is None else x) + (fx - .5) * gw, n["y"] + (fy - .5) * gh
+
+
+def _leader(ctx, lid, p0, p1):
+    """A hairline from a name to the thing it names."""
+    doc, st = ctx.doc, ctx.st
+    if ctx.hidden(lid) or math.dist(p0, p1) < 2.5:
+        return ""
+    doc.box(lid, min(p0[0], p1[0]), min(p0[1], p1[1]), abs(p1[0] - p0[0]) or 1, abs(p1[1] - p0[1]) or 1,
+            kind="leader", label="")
+    return (f'<g id="{esc(lid)}" class="sc-el sc-leader" data-kind="leader"><path d="M{f(p0[0])},{f(p0[1])} '
+            f'L{f(p1[0])},{f(p1[1])}" {doc.line_paint(st.ink, max(.35, st.line * .6))}/></g>')
+
+
+def _ligand_name(ctx, eid, n, name, side=""):
+    """The name of the ligand a pose puts in a membrane protein ("ligand": {"label": ...}): over the protein, set
+    to the left so that it ends over the pocket, on a short leader down to it; with "side" left or right, beside
+    the top of the protein on that side."""
+    doc, st = ctx.doc, ctx.st
+    px, py = _pocket(n)
+    tw = measure(name, st.font_size)
+    top = min(n["y"] - n["h"] / 2, py) - st.font_size * .75
+    paint = doc.line_paint(st.ink, max(.35, st.line * .6))
+    if side in ("left", "right"):
+        sg = -1 if side == "left" else 1
+        ex, ey = px + sg * n["w"] * .2, min(py - n["h"] * .09, top + st.font_size * .9)
+        cx, cy = ctx.at(f"{eid}-ligand", ex + sg * (2 + tw / 2), ey)
+        lead = f'<path d="M{f(px + sg * 2)},{f(py - 1)} L{f(cx - sg * (tw / 2 + 1.5))},{f(cy)}" {paint}/>'
+        doc.reach = getattr(doc, "reach", []) + [(cx - tw / 2, cx + tw / 2)]
+    else:
+        cx, cy = ctx.at(f"{eid}-ligand", px - tw * .25, top)
+        lead = f'<path d="M{f(cx + tw * .25)},{f(cy + st.font_size * .6)} L{f(px)},{f(py - 1)}" {paint}/>' \
+            if py - 1 - (cy + st.font_size * .6) > 2 else ""
+    lx, ly = cx, cy
+    body = doc.text(lx, ly, name, eid=f"lbl-{eid}-ligand", weight=st.label_weight)
+    doc.box(f"{eid}-ligand", lx - tw / 2, ly - st.font_size * .6, tw, st.font_size * 1.2, kind="callout", label=name)
+    return (f'<g id="{esc(eid)}-ligand" class="sc-el sc-callout sc-ligand-name" data-kind="callout" '
+            f'data-label="{esc(name)}">{lead}{body}</g>')
 
 
 LOOP_DROP = 0.8             # how far below its centre a receptor's posed loop reaches, as a part of its height
@@ -1073,6 +1155,9 @@ def _flow(ctx, W):
             break
         box_w *= .85
         k *= .92
+    else:                 # the names and the labels between them are wider than the page whatever the drawings'
+        if getattr(doc, "scale", 1) > 1 and "_k" not in spec:      # size: enlarged type is stepped down (render)
+            doc.tight = "the chain"
     nb = _neighbors(rels)
     top = MARGIN + (st.title_size * 2 if spec.get("show_title") and spec.get("title") else 0)
     if cont:
@@ -1366,6 +1451,38 @@ def _size_rings(ctx, rings, present, k):
         c["stand_in"].update(ring_w=2 * c["R"] + c["mw"], ring_h=2 * c["R"] + c["mh"])
 
 
+def _tight_rings(ctx, rings, present, k):
+    """A ring's stand-in no larger than its members reach (a wide name at the top of the ring does not widen
+    it), and the turns (c["turns"]) that keep it so, among which _expand_rings chooses."""
+    for c in rings:
+        mem = c["members"]
+        n = len(mem)
+        sizes = []
+        for m in mem:
+            w, h = _node_size(ctx, present[m], k, 70 * k)
+            lh = _label_h(ctx, present[m], w)
+            name_w = measure(ctx.label(m, present[m]["label"]), ctx.st.font_size)
+            sizes.append((max(w, min(name_w, max(60, w * 1.8))) if lh else w, h + lh))
+        sgn = 1 if c.get("clockwise", True) else -1
+        ext = []
+        for j in range(n):
+            ang = [-math.pi / 2 + sgn * 2 * math.pi * ((i - j) % n) / n for i in range(n)]
+            ext.append((2 * max(abs(c["R"] * math.cos(a)) + w / 2 for a, (w, _h) in zip(ang, sizes)),
+                        2 * max(abs(c["R"] * math.sin(a)) + h / 2 for a, (_w, h) in zip(ang, sizes)), j))
+        least = min(e_[0] for e_ in ext)
+        c["turns"] = [j for bw, _bh, j in ext if bw <= least * 1.04]      # the turns that keep it narrow
+        c["stand_in"].update(ring_w=min(least * 1.04, c["stand_in"]["ring_w"]),
+                             ring_h=min(max(bh for bw, bh, j in ext if j in c["turns"]), c["stand_in"]["ring_h"]))
+
+
+def _ring_cols(width, cw, k, dn):
+    """The grid columns a ring takes: packed close (dn < 1) it may spill a third of a column, which the columns
+    then give it."""
+    if dn < 1:
+        return max(1, math.ceil((width - .5 * cw) / cw))
+    return max(1, math.ceil((width + 6 * k) / cw))
+
+
 def _expand_rings(ctx, nodes, rings, ents, rels, k):
     """Once a ring has its place: its members on the circle in their order (clockwise unless told otherwise), turned
     so that the relations to things outside the ring are shortest."""
@@ -1377,7 +1494,7 @@ def _expand_rings(ctx, nodes, rings, ents, rels, k):
         n = len(mem)
         sgn = 1 if c.get("clockwise", True) else -1
         best = None
-        for j in range(n):
+        for j in c.get("turns") or range(n):
             ang = [-math.pi / 2 + sgn * 2 * math.pi * ((i - j) % n) / n for i in range(n)]
             cost = 0.0
             for r in rels:
@@ -1524,32 +1641,35 @@ PAGE_H = 247 * 72 / 25.4            # the height of a journal page, pt
 
 
 # ------------------------------------------------------------------ side reactions of a membrane protein
-def _reactions(ctx, e, side, tv, ta, busy_in=False, busy_out=False):
+def _reactions(ctx, e, side, tv, ta, busy_in=False, busy_out=False, big=False):
     """What a membrane protein does beside its main arrows, in the small type such things are written in: each
     "exchange" a curved arrow that touches the protein on the inside, its substrate at one end and its product at
     the head; each of "pumps" a short arrow through the membrane with the ion at its outer end. Worked out in the
     protein's own frame (a: along the membrane, v: into the cell, from its centre; tv and ta are its half
     thickness and half length there). side: the wall it sits on. busy_in / busy_out: a relation leaves the
-    middle of that face. Returns (shapes, along, inward, outward): the room they take along the membrane (in
+    middle of that face. big: the substrates and products of an exchange are set at the label size (a closed
+    cell, where they are read with the pathway), the ions stay small. Returns (shapes, along, inward, outward):
+    the room they take along the membrane (in
     all, centred on the protein), into the cell and out of it (from the protein's faces)."""
     st = ctx.st
     ss = max(5.0, st.font_size * .75)
+    es = st.font_size if big else ss            # the type of an exchange's two names
     stack = side in ("left", "right")
     shapes = []
     inward = outward = 0.0
-    depth = ss * 1.1
+    depth = es * 1.1
     c = depth / .75
     spans = []
     for x_ in e.get("exchange") or []:
-        wi, wo = measure(x_["in"], ss), measure(x_["out"], ss)
+        wi, wo = measure(x_["in"], es), measure(x_["out"], es)
         if stack:
-            d = ss * (1.0 if busy_in else .72)
-            spans.append((d, 2 * d + ss * 1.15, wi, wo, x_))
+            d = es * (1.0 if busy_in else .72)
+            spans.append((d, 2 * d + es * 1.15, wi, wo, x_))
             inward = max(inward, depth + 3 + max(wi, wo))
         else:
-            d = max(ss * .9, (wi + wo) / 4 + 1.5)
+            d = max(es * .9, (wi + wo) / 4 + 1.5)
             spans.append((d, 2 * d + (wi + wo) / 2 + 3, wi, wo, x_))
-            inward = max(inward, depth + ss * 1.5)
+            inward = max(inward, depth + es * 1.5)
     total = sum(sp[1] for sp in spans) + 2 * max(len(spans) - 1, 0)
     a = -total / 2
     lo = hi = 0.0
@@ -1561,10 +1681,10 @@ def _reactions(ctx, e, side, tv, ta, busy_in=False, busy_out=False):
         if stack:
             texts = [(a0 - d, v1 + 2.5, x_["in"], "in"), (a0 + d, v1 + 2.5, x_["out"], "in")]
         else:
-            texts = [(a0 - d, v1 + ss * .75, x_["in"], "mid"), (a0 + d, v1 + ss * .75, x_["out"], "mid")]
+            texts = [(a0 - d, v1 + es * .75, x_["in"], "mid"), (a0 + d, v1 + es * .75, x_["out"], "mid")]
         shapes.append({"kind": "exchange", "n": j + 1, "curve": [(a0 - d, v1), (a0 - d, v1 - c), (a0 + d, v1 - c),
                                                                 (a0 + d, v1)],
-                       "tip": (a0 + d, v1), "dir": (0, 1), "texts": texts,
+                       "tip": (a0 + d, v1), "dir": (0, 1), "texts": texts, "size": es,
                        "label": f"{x_['in']} > {x_['out']}"})
     L = max(8.0, ss * 1.7)
     pumps = e.get("pumps") or []
@@ -1628,7 +1748,8 @@ def _draw_reactions(ctx, eid, x, y, side, shapes):
             if mode != "mid":                 # beside a side wall: set from the arrow's end, away from the wall
                 inward = (mode == "in")
                 anc = "start" if (side == "left") == inward else "end"
-            body.append(doc.text(lx, ly, txt, size=ss, anchor=anc, eid=f"lbl-{sid}" + ("" if not n_ else f"-{n_ + 1}"),
+            body.append(doc.text(lx, ly, txt, size=sh.get("size", ss), anchor=anc,
+                                 eid=f"lbl-{sid}" + ("" if not n_ else f"-{n_ + 1}"),
                                  cls="sc-label sc-side-label"))
         bx, by = at(*sh["tip"])
         doc.box(sid, bx - ss, by - ss, 2 * ss, 2 * ss, kind=sh["kind"], label=sh["label"])
@@ -1736,6 +1857,12 @@ def _closed(ctx, W):
     sides = ("left", "right", "top", "bottom")
     wall = {s: ids("wall", s) for s in sides}
     outs = {s: ids("out", s) for s in sides}
+    # at a corner of the cell ("side": "bottom right"): the end of that wall, an appendage out of the bend itself
+    corner = {i: nodes[i]["e"]["corner"] for s in ("top", "bottom") for i in wall[s]
+              if nodes[i]["e"].get("corner") in ("left", "right")}
+    for i in [i for i in corner if list(corner.values()).count(corner[i]) > 1 and
+              [j for j in corner if corner[j] == corner[i] and side[j] == side[i]][0] != i]:
+        del corner[i]                             # (one thing a corner)
     wpad = {s: max([(nodes[i]["w"] if s in ("left", "right") else nodes[i]["h"]) / 2 for i in wall[s]] + [0])
             for s in sides}
     # the side reactions of the wall's proteins: room along the wall, inside it and outside it
@@ -1749,13 +1876,16 @@ def _closed(ctx, W):
             tv, ta = (n["w"] / 2, n["h"] / 2) if s in ("left", "right") else (n["h"] / 2, n["w"] / 2)
             shapes, along, inw, outw = _reactions(ctx, n["e"], s, tv, ta,
                                                   any(where.get(j) == "in" for j in nb.get(i, [])),
-                                                  any(where.get(j) == "out" for j in nb.get(i, [])))
+                                                  any(where.get(j) == "out" for j in nb.get(i, [])), big=True)
             react[i] = shapes
             n["span"] = max(2 * ta, along)
             wex[s], wout[s] = max(wex[s], inw), max(wout[s], outw)
     for s in sides:           # an appendage reaches out of the cell: room for it, and for its name beside it
         for i in wall[s]:
-            if nodes[i].get("reach"):
+            if nodes[i].get("reach") and i in corner:       # out of a bend it runs at 45 degrees
+                wout[s] = max(wout[s], nodes[i]["reach"] * .76 + 2)
+                wout[corner[i]] = max(wout[corner[i]], nodes[i]["reach"] * .72)
+            elif nodes[i].get("reach"):
                 name = measure(ctx.label(i, nodes[i]["e"]["label"]), fs) + 6
                 wout[s] = max(wout[s], nodes[i]["reach"] + (name if s in ("left", "right") else 0))
     # the wall's proteins that are drawn as shapes carry their names outside the wall
@@ -1767,19 +1897,52 @@ def _closed(ctx, W):
     def said(group):          # the widest label on a relation from one of the group to the wall (on two lines
         return min(9 * lsz, max([measure(ctx.label(r["id"], r.get("label") or ""), lsz) for r in rels   # if long)
                                  if r.get("label") and (r["from"] in group) != (r["to"] in group)] + [0]))
-    strip = {}
-    for s in sides:
-        if s in ("left", "right"):
-            strip[s] = (max(nodes[i]["lw"] for i in outs[s]) + max(22 * k, said(outs[s]) + 10)) if outs[s] else 0
-            if s in beside:
-                strip[s] = max(strip[s], W * .17)
-        else:
-            strip[s] = (max(nodes[i]["h"] + nodes[i]["lh"] for i in outs[s]) + 16 * k) if outs[s] else 0
-        strip[s] = strip[s] + wlab[s] if s in ("left", "right") else max(strip[s], wlab[s])
-        strip[s] = max(strip[s], wout[s] + 1 if wout[s] else 0)
+    def strips(dn_):          # the room outside each wall (less room for the arrows when things stand close)
+        out = {}
+        for s in sides:
+            if s in ("left", "right"):
+                v = (max(nodes[i]["lw"] for i in outs[s])
+                     + max(22 * k * max(dn_, .5), said(outs[s]) + 10)) if outs[s] else 0
+                if s in beside:
+                    v = max(v, W * .17)
+            else:
+                v = (max(nodes[i]["h"] + nodes[i]["lh"] for i in outs[s]) + 16 * k) if outs[s] else 0
+            v = v + wlab[s] if s in ("left", "right") else max(v, wlab[s])
+            out[s] = max(v, wout[s] + 1 if wout[s] else 0)
+        return out
+    strip = strips(1.0)
     widest = max([nodes[i]["lw"] for i in nodes if where[i] == "in"] + [30 * k])
+    # how close things stand: as open as the page allows, closer (smaller gaps, the ring held tight) when the
+    # type is large for the cell, so that a ring still leaves two columns beside it
+    inner = ids("in")
+    ring_ids = {c["id"] for c in rings}
+    present = {e["id"]: e for e in all_ents}
+    dn, trimmed = 1.0, False
+    for dn in ((1.0,) if bare or not inner else (1.0, .34)):
+        strip = strips(dn)
+        if dn < 1 and not trimmed:                # bare words stand closer: half the air round each
+            trimmed = True
+            for i in inner:
+                if nodes[i]["e"]["glyph"] == "text":
+                    nodes[i].update(w=nodes[i]["w"] - 6, lw=nodes[i]["lw"] - 6)
+                elif nodes[i]["e"]["glyph"] == "box":       # and a module's name goes on two lines
+                    w_, h_ = _node_size(ctx, nodes[i]["e"], k, 34 * k)
+                    nodes[i].update(w=w_, lw=w_, h=h_, bw=34 * k)
+        if dn < 1:
+            _tight_rings(ctx, rings, present, k)
+            for c in rings:
+                nodes[c["id"]].update(w=c["stand_in"]["ring_w"], lw=c["stand_in"]["ring_w"],
+                                      h=c["stand_in"]["ring_h"])
+        width = W - 2 * MARGIN - strip["left"] - strip["right"] - 2 * (wpad["left"] + wpad["right"]) - 2 - 2 * T \
+            - 2 * 9 * k * dn - wex["left"] - wex["right"]
+        ws = sorted(nodes[i]["lw"] for i in inner if i not in ring_ids) or [20 * k]
+        cw_ = max(ws[len(ws) // 2], ws[-1] * .6) + 12 * k * dn
+        rc = max([_ring_cols(nodes[c["id"]]["lw"], cw_, k, dn) for c in rings] + [0])
+        want = min(rc + 2 if rings else 3, math.ceil(math.sqrt(1.5 * len(inner))))
+        if int((width + 12 * k * dn) // cw_) >= want:
+            break
     room = W - 2 * MARGIN - strip["left"] - strip["right"] - 2 * (wpad["left"] + wpad["right"]) - 2 - 2 * T \
-        - 2 * (12 if bare else 9) * k - wex["left"] - wex["right"]
+        - 2 * (12 if bare else 9 * dn) * k - wex["left"] - wex["right"]
     if room < widest:         # a narrow page: the strips outside give up the room they keep for arrow labels
         floor = {s: (max(nodes[i]["lw"] for i in outs[s]) + 10 * k + wlab[s]) if outs[s] and s not in beside
                  else strip[s] for s in ("left", "right")}
@@ -1790,32 +1953,33 @@ def _closed(ctx, W):
     cx0 = MARGIN + strip["left"] + wpad["left"] + 1
     cx1 = W - MARGIN - strip["right"] - wpad["right"] - 1
     cy0 = top + strip["top"] + wpad["top"] + 1
-    pad = (12 if bare else 9) * k
+    pad = (12 if bare else 9 * dn) * k
     ix0, ix1 = cx0 + T + wpad["left"] + pad + wex["left"], cx1 - T - wpad["right"] - pad - wex["right"]
     iy0 = cy0 + T + wpad["top"] + pad + wex["top"]
 
     # inside: a grid over the whole interior. The first chain the spec declares runs along the top from its wall
     # inward; everything else takes the cell that keeps its arrows short, straight and uncrossed (several
     # placements are tried, the one with the fewest crossings is kept); the grid is then spread over the cell
-    inner = ids("in")
     inset = set(inner)
     in_ents = [e for e in ents if e["id"] in inner]
     in_rels = [r for r in rels if r["from"] in inset and r["to"] in inset]
     rank, back = _ranks(in_ents, in_rels)
-    ring_ids = {c["id"] for c in rings}
     ties = [(i, side[j], j) for i in inner for j in dict.fromkeys(nb.get(i, []))
             if where.get(j) in ("wall", "out") and side.get(j)]
     gathered = [[i for i in r["from_all"] if i in inset] for r in all_rels if r.get("from_all")]
-    gap = 9 * k
+    gap = 9 * k * max(dn, .7)
+    cgap = 7.0 if dn < 1 else 0.0                 # packed close, an arrow along a row still has a length
     ones = [i for i in inner if i not in ring_ids]
     wide = sorted(nodes[i]["lw"] for i in ones) or [20 * k]
-    cw0 = max(wide[len(wide) // 2], wide[-1] * .6) + 12 * k       # a grid cell: as wide as most things are
+    cw0 = max(wide[len(wide) // 2], wide[-1] * .6) + 12 * k * dn  # a grid cell: as wide as most things are
     for _ in range(6):        # (a grid too wide for the cell is laid again with wider cells: fewer columns,
         ch0 = max([nodes[i]["h"] + nodes[i]["lh"] for i in ones] + [10 * k]) + 2 * gap
-        cells = {i: (max(1, math.ceil((nodes[i]["lw"] + 6 * k) / cw0)),
-                     max(1, math.ceil((nodes[i]["h"] + nodes[i]["lh"] + gap) / ch0))) for i in inner}
+        cells = {i: (_ring_cols(nodes[i]["lw"], cw0, k, dn) if i in ring_ids or dn < 1 else
+                     max(1, math.ceil((nodes[i]["lw"] + 6 * k) / cw0)),
+                     max(1, math.ceil((nodes[i]["h"] + nodes[i]["lh"] + gap * (.4 if dn < 1 and i in ring_ids else 1))
+                                      / ch0))) for i in inner}
         ones = [i for i in inner if cells[i] == (1, 1)]
-        fit = max(1, int((ix1 - ix0 + 12 * k) // cw0))
+        fit = max(1, int((ix1 - ix0 + 12 * k * dn) // cw0))
         lsz_gap = max([measure(ctx.label(r["id"], r.get("label") or ""), lsz) for r in in_rels if r.get("label")] + [0])
         if bare:                  # a region with no outline is no wider than what it holds
             fit = min(fit, max(2, math.ceil(math.sqrt(sum(a_ * b_ for a_, b_ in cells.values()) * 1.3)),
@@ -1845,7 +2009,8 @@ def _closed(ctx, W):
                                          start))
                 if tried[-1][0] <= 0:
                     break
-            _cost, grid, nC, nR = min(tried, key=lambda t_: t_[0])
+            # (packed close, a wide grid is worth a crossing more than a narrow, tall one)
+            _cost, grid, nC, nR = min(tried, key=lambda t_: t_[0] + (.75 * t_[3] if dn < 1 else 0))
         colw, rowh = [0.0] * nC, [0.0] * nR
         for i in ones:
             colw[grid[i][0]] = max(colw[grid[i][0]], nodes[i]["lw"])
@@ -1859,20 +2024,23 @@ def _closed(ctx, W):
                 lack = nodes[i]["h"] + nodes[i]["lh"] - sum(rowh[r0:r0 + bh]) - (bh - 1) * 2 * gap
                 for r_ in range(r0, r0 + bh):
                     rowh[r_] += max(0, lack) / bh
-        if nC == 1 or sum(colw) + (nC - 1) * 4 * k <= ix1 - ix0 + .5:     # more rows, a taller page)
+        if nC == 1 or sum(colw) + (nC - 1) * max(4 * k * dn, cgap) <= (ix1 - ix0) * (1 if dn == 1 else 1.03) + .5:
             break
-        cw0 *= 1.4
+        # (one column fewer; a cell never narrower than it was, or a wide ring would span ever more of them)
+        cw0 = cw0 * 1.4 if dn == 1 else max(cw0 * 1.12, (ix1 - ix0 + 12 * k * dn) / max(min(nC, fit) - 1, 1) - .5)
     R = nC
     if bare:
         want = max(sum(colw) + (R - 1) * max(30 * k, lsz_gap + 12), 64 * k)
         cut = (ix1 - ix0 - want) / 2
         if cut > 0:
             ix0, ix1, cx0, cx1 = ix0 + cut, ix1 - cut, cx0 + cut, cx1 - cut
-    spare = max(0, ix1 - ix0 - sum(colw)) / max(R, 1)
+    if dn < 1 and nC < min(want, 3) and getattr(doc, "scale", 1) > 1:
+        doc.tight = "the cell"                    # type too large for the cell: render steps the scale down
+    spare = max(0, ix1 - ix0 - sum(colw) - (R - 1) * cgap) / max(R, 1)
     colx, cur = [], ix0 + spare / 2
     for r in range(R):
         colx.append(cur + colw[r] / 2)
-        cur += colw[r] + spare
+        cur += colw[r] + spare + cgap
     if R > 1 and colx[-1] + colw[-1] / 2 > ix1 + .5:             # wider than the cell: the columns close up
         sq = max(0.0, ix1 - ix0 - colw[0] / 2 - colw[-1] / 2) / (colx[-1] - colx[0])
         colx = [ix0 + colw[0] / 2 + (c - colx[0]) * sq for c in colx]
@@ -1887,7 +2055,8 @@ def _closed(ctx, W):
         iy1 = iy0 + max(need) + foot
         cy1 = iy1 + pad + wpad["bottom"] + T + wex["bottom"]
         H = cy1 + wpad["bottom"] + strip["bottom"] + MARGIN + 1
-        if "_k" in spec or ((H <= W * .66 or gap <= 5.5 * k) and (H <= PAGE_H or gap <= 2.5)):
+        if "_k" in spec or ((H <= W * .66 or gap <= max(6.5 if dn < 1 else 5.0, 5.5 * k * dn))
+                            and (H <= PAGE_H or gap <= 2.5)):
             break                 # (and a cell much taller than it is wide closes up a little before that)
         gap *= .9
     room = iy1 - foot - iy0
@@ -1912,7 +2081,20 @@ def _closed(ctx, W):
         for j, i in enumerate(wall[s]):
             free = lo + (hi - lo) * (j + 1) / (len(wall[s]) + 1)
             pos[i] = [fixed[s], free] if ax else [free, fixed[s]]
-        lines.append((wall[s], ax, lo, hi, gap))
+        for i in [i for i in wall[s] if i in corner]:
+            sg = 1 if corner[i] == "right" else -1
+            vs = 1 if s == "bottom" else -1
+            n = nodes[i]
+            if n.get("reach"):                # its foot in the bend, its name under the wall beside it
+                bend = (rr - T / 2) * .7071
+                pos[i] = [(cx1 - rr if sg > 0 else cx0 + rr) + sg * bend,
+                          (cy1 - rr if vs > 0 else cy0 + rr) + vs * bend]
+                take = rr * .3 + n["w"] / 2 + 4 + measure(ctx.label(i, n["e"]["label"]), fs)
+            else:
+                pos[i] = [(cx1 - rr - n["w"] / 2) if sg > 0 else (cx0 + rr + n["w"] / 2), fixed[s]]
+                take = n["w"] + gap
+            lo, hi = (lo + take, hi) if sg < 0 else (lo, hi - take)
+        lines.append(([i for i in wall[s] if i not in corner], ax, lo, hi, gap))
         own = strip[s] - wlab[s]              # the part of the strip the things outside stand in
         if s == "left":
             at = cx0 - 1 - wpad[s] - wlab[s] - (own / 2 + 4 * k if s not in beside else own * .55)
@@ -1961,6 +2143,7 @@ def _closed(ctx, W):
         n["x"], n["y"] = ctx.at(i, *pos[i])
         if where[i] == "wall":
             n["prefer"] = "h" if side[i] in ("left", "right") else "v"
+            n["corner"] = corner.get(i)
     _expand_rings(ctx, nodes, rings, all_ents, rels, k)
     for i, n in nodes.items():
         n.setdefault("pill", False)
@@ -2189,14 +2372,19 @@ def _grid_place(order, cells, edges, ties, groups, chain, chain_side, C, unit, s
     for u in loose:       # related to nothing: a free cell no arrow runs over, low in the cell
         ls = [l_ for l_ in (line(n) for n in range(len(segs))) if l_]
         used_r = max([r + cells[w][1] for w, (_c, r) in pos.items()] + [1])
+        R = max(R, used_r + 1)
         best = None
+        used_c = {c + i for w, (c, _r) in pos.items() for i in range(cells[w][0])}
         for r in range(used_r + 1):
             for c in range(C):
                 if free(u, c, r):
                     q = (c * cw + cw * .12, r * ch + ch * .15, (c + 1) * cw - cw * .12, (r + 1) * ch - ch * .15)
-                    sc = (sum(1 for l_ in ls if seg_rect(l_[0], l_[1], q)), r == used_r, -r, c)
+                    sc = (sum(1 for l_ in ls if seg_rect(l_[0], l_[1], q)), bool(used_c) and c not in used_c,
+                          r == used_r, -r, c)
                     if best is None or sc < best[0]:
                         best = (sc, c, r)
+        if best is None:      # (wider than the grid: a row of its own under the rest)
+            best = (None, 0, used_r)
         R = max(R, best[2] + 1)
         put(u, best[1], best[2])
     total = sum(local([u])[0] for u in pos) / 2
@@ -2229,14 +2417,23 @@ def _draw_wall_entity(ctx, e, n, side, edge):
         gw, gh = glyph_size(e["glyph"], n["k"])
         turn = _TURN[side]
         gx, gy = x, y
+        crn = n.get("corner") if n.get("reach") and side in ("top", "bottom") else None
         if n.get("reach"):                # its foot on the wall, the rest out of the cell
             if st.card == "plain" and not e.get("color") and not ctx.o(eid).get("color"):
                 color = S.mix(st.ink, st.bg, .45)
             out = gh / 2 - gw * .2
             gx, gy = {"left": (x - out, y), "right": (x + out, y), "top": (x, y - out), "bottom": (x, y + out)}[side]
+        if crn:                           # out of the bend of the wall, at 45 degrees
+            sg, vs = (1 if crn == "right" else -1), (1 if side == "bottom" else -1)
+            turn = {(1, 1): 135, (-1, 1): 225, (1, -1): 45, (-1, -1): 315}[(sg, vs)]
+            gx, gy = x + sg * out * .7071, y + vs * out * .7071
         parts.append(G.draw(doc, e["glyph"], gx, gy, gw, gh, proposed=bool(e.get("hypothesis")), color=color,
                             params=dict(e.get("pose") or {}, **({"rotate": turn} if turn else {})) or None))
-        if lbl and n.get("reach"):        # its name beside its far end
+        if lbl and crn:                   # its name under the wall, beside its foot
+            lx, ly = ctx.at(f"lbl-{eid}", x - sg * (gw * .8 + 5), y + vs * st.font_size * 1.5)
+            lab = doc.text(lx, ly, lbl, anchor="end" if sg > 0 else "start", eid=f"lbl-{eid}",
+                           weight=st.label_weight, color=lab_col, cls="sc-label sc-movable")
+        elif lbl and n.get("reach"):      # its name beside its far end
             far = gh * .8
             lx, ly, anc = {"left": (x - far, y - gw / 2 - st.font_size * .7, "middle"),
                            "right": (x + far, y - gw / 2 - st.font_size * .7, "middle"),
@@ -2263,6 +2460,388 @@ def _draw_wall_entity(ctx, e, n, side, edge):
         parts.append(G.draw(doc, "knockout", x, y, min(w, h) * .8, min(w, h) * .8))
     return (f'<g id="{esc(eid)}" class="sc-el sc-entity sc-on-wall" data-kind="entity" data-glyph="{e["glyph"]}" '
             f'data-side="{side}" data-label="{esc(lbl)}">{"".join(parts)}</g>{lab}')
+
+
+# ------------------------------------------------------------------ cartoon: drawn groups inside one cell
+_DOCK = (-50, -132, 12, 168, 90, -90)      # where the second, third ... part of a group sits round the first, degrees
+_STRANDS = {"rna", "mrna", "dna", "peptide", "fibril"}
+
+
+def _cartoon_parts(ctx, e, k):
+    """The drawn parts of one entity: its "complex" (each {glyph, color?, label?, size?}), or itself."""
+    out = []
+    for n_, p_ in enumerate(e.get("complex") or []):
+        pid = f"{e['id']}-p{n_ + 1}"
+        w, h = glyph_size(p_["glyph"], k * ctx.scale(e["id"]) * float(p_.get("size") or 1) * ctx.scale(pid))
+        out.append({"id": pid, "glyph": p_["glyph"], "color": p_.get("color"), "label": p_.get("label") or "",
+                    "w": w, "h": h, "e": e, "pose": p_.get("pose")})
+    if not out:
+        w, h = glyph_size(e["glyph"], k * ctx.scale(e["id"]))
+        cnt = e.get("count", 1)
+        far = 1.3 if e.get("released") else 1.0          # (several copies let go lie further apart)
+        out.append({"id": e["id"], "glyph": e["glyph"], "color": e.get("color"), "label": e["label"],
+                    "w": w * (1 + (cnt - 1) * .55 * far), "h": h * (1 if cnt < 2 else 2.4 * far), "e": e,
+                    "pose": e.get("pose"), "own": True, "count": cnt, "gw": w, "gh": h, "far": far})
+    return out
+
+
+def _cartoon_dock(parts, apart=False):
+    """Places for the parts of a group round the first one, each touching its neighbour (apart: released, a
+    little way off). Sets x, y (from the first part's centre) and the side its name goes to."""
+    def reach(p_, ux, uy):          # how far an oval the size of the part reaches from its centre that way
+        return 1 / math.sqrt((ux / (p_["w"] / 2)) ** 2 + (uy / (p_["h"] / 2)) ** 2)
+    base = parts[0]
+    base.update(x=0.0, y=0.0, side="right" if len(parts) > 1 else "below", dy=base["h"] * .22)
+    n_ = 0
+    for p_ in parts[1:]:
+        if p_["glyph"] in _STRANDS and not apart:      # a strand lies across the first part, held by it
+            p_.update(x=base["w"] * .22, y=base["h"] * .12, side="right")
+            continue
+        a = math.radians(_DOCK[n_ % len(_DOCK)])
+        n_ += 1
+        ux, uy = math.cos(a), math.sin(a)
+        d = (reach(base, ux, uy) + reach(p_, ux, uy)) * (1.45 if apart else .8)
+        p_.update(x=ux * d, y=uy * d, side="right" if ux > .3 else ("left" if ux < -.3 else "above"))
+    return parts
+
+
+def _cartoon_names(parts, fs):
+    """Where the name of each part of a group goes, from the group's origin (nx, ny): beside its part, past any
+    other part in the way at that height, the names of one side a line apart."""
+    for side, sg in (("right", 1), ("left", -1)):
+        last = None
+        for p_ in sorted((p_ for p_ in parts if p_["name"] and p_["side"] == side),
+                         key=lambda p_: p_["y"] + p_.get("dy", 0)):
+            y = p_["y"] + p_.get("dy", 0)
+            if last is not None and y < last + fs * 1.15:
+                y = last + fs * 1.15
+            last = y
+            edge = [sg * (q_["x"] + sg * q_["w"] / 2) for q_ in parts
+                    if q_ is p_ or abs(q_["y"] - y) < q_["h"] / 2 + fs * .4]
+            p_.update(nx=sg * (max(edge) + 2), ny=y)
+    for p_ in parts:
+        if p_["name"] and p_["side"] in ("above", "below"):
+            sg = -1 if p_["side"] == "above" else 1
+            p_.update(nx=p_["x"], ny=p_["y"] + sg * (p_["h"] / 2 + fs * .7))
+
+
+def _cartoon(ctx, W):
+    """An in-cell cartoon: one large rounded cell outline that fills the page, and inside it free-standing groups
+    of drawn elements that touch each other (an entity's "complex" parts, or entities joined by "with"), each with
+    its caption under it. Plain short arrows run between the groups, left to right along the relations, with the
+    step number at the start of an arrow and its word beside it. An entity "at": "wall" stands on the outline
+    (a phage) and what it sends in hangs inside as a thread; "released": true draws a group's parts apart."""
+    doc, st, spec = ctx.doc, ctx.st, ctx.spec
+    fs = st.font_size
+    ctx.lab_plain = True              # the word beside an arrow is set as the names are
+    ctx.step_k = 1.25                 # and the ringed step numbers a little larger than them
+    ents = [e for e in spec["entities"] if not ctx.hidden(e["id"])]
+    rels = [r for r in spec["relations"] if not ctx.hidden(r["id"])]
+    by = {e["id"]: e for e in ents}
+    order = [e["id"] for e in ents]
+    lead = {i: i for i in order}
+
+    def find(i):
+        while lead[i] != i:
+            i = lead[i]
+        return i
+    for e in ents:                    # entities joined by "with" stand as one group, led by the first declared
+        for j in e.get("with") or []:
+            if j in by:
+                a, b = sorted((find(e["id"]), find(j)), key=order.index)
+                lead[b] = a
+    on_wall = [e["id"] for e in ents if e.get("wall")]
+    gids = [i for i in order if find(i) == i and i not in on_wall]
+    grels = [dict(r, **{"from": find(r["from"]), "to": find(r["to"])}) for r in _lay_rels(rels)
+             if r["from"] in by and r["to"] in by]
+    inner = [r for r in grels if r["from"] != r["to"] and r["from"] in gids and r["to"] in gids]
+    rank, back = _ranks([by[i] for i in gids], inner)
+    R = max(rank.values(), default=0) + 1
+    cols = [[i for i in gids if rank[i] == c] for c in range(R)]
+    cont = spec.get("container") or {"id": "container", "label": "", "envelope": "single"}
+    k = _kk(ctx, W) * 1.25            # (few things, drawn large)
+    top = MARGIN + (st.title_size * 2 if spec.get("show_title") and spec.get("title") else 0)
+    for _ in range(12):               # smaller until the columns and the arrows between them fit the cell
+        pad, agap = 12 * k, 20 * k
+        groups = {}
+        for g in gids:
+            parts = [p_ for e in ents if find(e["id"]) == g for p_ in _cartoon_parts(ctx, e, k)]
+            text = len(parts) == 1 and parts[0]["glyph"] in TEXT_GLYPHS
+            if text:
+                w, h = _node_size(ctx, by[g], k, 90 * k)
+                groups[g] = {"parts": [], "text": True, "x0": -w / 2, "x1": w / 2, "y0": -h / 2, "y1": h / 2,
+                             "lx0": -w / 2, "lx1": w / 2, "cap": "", "cap_h": 0}
+                continue
+            _cartoon_dock(parts, apart=bool(by[g].get("released")))
+            x0, x1 = min(p_["x"] - p_["w"] / 2 for p_ in parts), max(p_["x"] + p_["w"] / 2 for p_ in parts)
+            y0, y1 = min(p_["y"] - p_["h"] / 2 for p_ in parts), max(p_["y"] + p_["h"] / 2 for p_ in parts)
+            lx0, lx1 = x0, x1
+            single = len(parts) == 1
+            said = ctx.label(f"cap-{g}", str(by[g].get("caption") or ""))      # the line under the group
+            cap = said or (ctx.label(g, by[g]["label"]) if (single or by[g].get("complex")) else "")
+            for p_ in parts:          # the names of the parts, beside them
+                p_["name"] = "" if (p_.get("own") and (single or p_["id"] == g) and cap == p_["label"]) \
+                    else ctx.label(p_["id"] if not p_.get("own") else f"lbl-{p_['id']}", p_["label"])
+                if single:            # (one thing with a caption of its own keeps its name, over it)
+                    p_["name"] = ctx.label(g, p_["label"]) if said and said != p_["label"] else ""
+                    p_["side"] = "above"
+            _cartoon_names(parts, fs)
+            for p_ in parts:
+                if not p_["name"]:
+                    continue
+                tw = measure(p_["name"], fs)
+                if p_["side"] == "right":
+                    lx1 = max(lx1, p_["nx"] + tw)
+                elif p_["side"] == "left":
+                    lx0 = min(lx0, p_["nx"] - tw)
+                else:
+                    lx0, lx1 = min(lx0, p_["nx"] - tw / 2), max(lx1, p_["nx"] + tw / 2)
+                y0, y1 = min(y0, p_["ny"] - fs * .6), max(y1, p_["ny"] + fs * .6)
+            for r in rels:            # room beside the thread that comes in through the wall for its word
+                if r["from"] in on_wall and find(r["to"]) == g and (r.get("label") or r.get("step")):
+                    lx0 = min(lx0, x0 - 6 * k - measure(ctx.label(r["id"], r.get("label") or ""), _lab_size(ctx))
+                              - (max(8.0, fs * 1.55) + 3 if r.get("step") else 0))
+            if not single and not by[g].get("complex") and parts[0]["label"] and not cap:
+                cap = ctx.label(g, parts[0]["label"])         # (the first of a "with" group names it)
+            lines = wrap(cap, max(70 * k, x1 - x0 + 20 * k), fs) if cap else []
+            cw_ = max([measure(t_, fs) for t_ in lines] + [0])
+            groups[g] = {"parts": parts, "x0": x0, "x1": x1, "y0": y0, "y1": y1, "cap": "\n".join(lines),
+                         "cap_h": len(lines) * fs * 1.2 + (4 if lines else 0),
+                         "lx0": min(lx0, (x0 + x1) / 2 - cw_ / 2), "lx1": max(lx1, (x0 + x1) / 2 + cw_ / 2)}
+        colw = [max([groups[g]["lx1"] - groups[g]["lx0"] for g in col] + [0]) for col in cols]
+        gaps_ = [agap + (max(8.0, fs * 1.55) if any(r.get("step") for r in inner if rank[r["from"]] == c
+                                                     and rank[r["to"]] == c + 1) else 0) for c in range(R - 1)]
+        need = sum(colw) + sum(gaps_)
+        room = W - 2 * MARGIN - 2 * pad - 2
+        if need <= room or k < .62:
+            break
+        k *= .92
+    if need > room and sum(colw) + sum(gaps_) * .5 <= room:       # a little too wide: the arrows give way
+        fit = (room - sum(colw)) / max(sum(gaps_), 1)
+        gaps_ = [g_ * fit for g_ in gaps_]
+    lines_, cur_, wsum = [], [], 0.0     # wider than the cell: the chain goes on in a second row (and enlarged
+    for c in range(R):                   # type is stepped down first)
+        wc = colw[c] + (gaps_[c - 1] if cur_ else 0)
+        if cur_ and wsum + wc > room + .5:
+            lines_.append(cur_)
+            cur_, wsum, wc = [], 0.0, colw[c]
+        cur_.append(c)
+        wsum += wc
+    lines_.append(cur_)
+    if len(lines_) > 1 and getattr(doc, "scale", 1) > 1:
+        doc.tight = "the cell"
+    if len(lines_) > 1:
+        doc.notes = list(getattr(doc, "notes", []) or []) + [
+            f"cartoon: the groups do not fit one row on this page, drawn in {len(lines_)} rows (a wider size, "
+            "shorter names or a smaller size.scale keeps one row)"]
+    wall_h = max([glyph_size(by[i]["glyph"], k * ctx.scale(i))[1] for i in on_wall] + [0])
+    cy0 = top + wall_h * .78 + (2 if wall_h else 0)
+    outdeg = {g: sum(1 for r in inner if r["from"] == g) for g in gids}
+    vgap = 12 * k
+
+    def tall(g):
+        return groups[g]["y1"] - groups[g]["y0"] + groups[g]["cap_h"]
+    offs = {}                         # each group's top, from the middle line of the cell
+    for col in cols:
+        main = next((g for g in col if outdeg[g]), None) if len(col) > 1 else (col[0] if col else None)
+        if main is None:              # a column of ends: stacked round the middle
+            y = -(sum(tall(g) for g in col) + (len(col) - 1) * vgap) / 2
+            for g in col:
+                offs[g] = y
+                y += tall(g) + vgap
+            continue
+        offs[main] = -tall(main) / 2
+        up, down = -tall(main) / 2, tall(main) / 2
+        for g in reversed(col[:col.index(main)]):      # declared before the one that goes on: above it
+            up -= vgap + tall(g)
+            offs[g] = up
+        for g in col[col.index(main) + 1:]:
+            offs[g] = down + vgap
+            down += vgap + tall(g)
+    colh = [2 * max([max(-offs[g], offs[g] + tall(g)) for g in col] + [0]) for col in cols]
+    cl = ctx.label(cont["id"], cont.get("label") or "")
+    head = st.small_size * 1.6 if cl else 0
+    lineh = [max([colh[c] for c in ln] + [50 * k if len(lines_) == 1 else 0]) for ln in lines_]
+    inner_h = sum(lineh) + (len(lines_) - 1) * 16 * k
+    cy1 = cy0 + pad + head + inner_h + pad
+    cx0, cx1 = MARGIN + 1, W - MARGIN - 1
+    nodes = {}
+    mids, starts, spares = {}, {}, {}
+    y = cy0 + pad + head
+    for ln, lh_ in zip(lines_, lineh):
+        used = sum(colw[c] for c in ln) + sum(gaps_[c] for c in ln[:-1])
+        for c in ln:
+            mids[c], spares[c] = y + lh_ / 2, max(0, room - used) / len(ln)
+        starts[ln[0]] = True
+        y += lh_ + 16 * k
+    x = 0.0
+    for c, col in enumerate(cols):
+        midy, spare = mids[c], spares[c]
+        if starts.get(c):
+            x = cx0 + pad + spare / 2
+        for g in col:
+            q = groups[g]
+            gx = x + colw[c] / 2 - (q["lx0"] + q["lx1"]) / 2          # the group's own origin
+            gy = midy + offs[g] - q["y0"]
+            ox, oy = ctx.at(g, gx, gy)
+            q.update(ox=ox, oy=oy)
+            nodes[g] = {"x": ox + (q["x0"] + q["x1"]) / 2, "y": oy + (q["y0"] + q["y1"]) / 2, "w": q["x1"] - q["x0"],
+                        "h": q["y1"] - q["y0"], "lw": q["lx1"] - q["lx0"], "lh": q["cap_h"], "e": by[g],
+                        "k": k * ctx.scale(g), "bw": 90 * k, "side": "below", "bx": ox + (q["lx0"] + q["lx1"]) / 2}
+        x += colw[c] + spare + (gaps_[c] if c < R - 1 else 0)
+    # the cell
+    rr = min((cy1 - cy0) / 2, 46 * k)
+    colr = S.resolve_color(ctx.o(cont["id"]).get("color") or cont.get("color"), st, "cell")
+    svg = _outline(ctx, cx0, cy0, cx1, cy1, cont.get("envelope"), colr, rr, 2.6 * k)
+    if cl:
+        svg += doc.text(cx0 + rr * .6, cy0 + 4 * k + st.small_size, cl, size=st.small_size, anchor="start",
+                        color=st.muted, eid=f"lbl-{cont['id']}", cls="sc-label sc-comp-label")
+    doc.add("compartments", f'<g id="{esc(cont["id"])}" class="sc-el sc-compartment sc-container sc-cartoon" '
+                            f'data-kind="compartment" data-type="cell">{svg}</g>')
+    doc.box(cont["id"], cx0, cy0, cx1 - cx0, cy1 - cy0, kind="compartment", label=cl)
+    # what stands on the wall, and the thread it sends in
+    geoms = {}
+    for n_, i in enumerate(on_wall):
+        e = by[i]
+        gw, gh = glyph_size(e["glyph"], k * ctx.scale(i))
+        to = [find(r["to"]) for r in rels if r["from"] == i and find(r["to"]) in nodes]
+        if to:                        # over the near edge of the group it acts on
+            tx = nodes[to[0]]["x"] - nodes[to[0]]["w"] / 2 - gw * .2
+        else:
+            tx = cx0 + (cx1 - cx0) * (n_ + 1) / (len(on_wall) + 1)
+        tx = min(max(tx, cx0 + rr), cx1 - rr)
+        wx, wy = ctx.at(i, tx, cy0 - gh / 2 + gh * .1)
+        nodes[i] = {"x": wx, "y": wy, "w": gw, "h": gh, "lw": gw, "lh": 0, "e": e, "k": k * ctx.scale(i),
+                    "side": "right", "wall": True}
+        for r in rels:
+            if r["from"] != i or find(r["to"]) not in nodes or ctx.hidden(r["id"]):
+                continue
+            b = nodes[find(r["to"])]
+            y0_, y1_ = wy + gh / 2, min(b["y"] - b["h"] * .2, wy + gh / 2 + 30 * k)
+            amp, n_w = 3.2 * k, 3
+            pts = [(wx, y0_)]
+            for j in range(1, n_w * 2 + 1):       # a loose thread hanging into the cell, toward what it meets
+                t = j / (n_w * 2)
+                pts.append((wx + (b["x"] - b["w"] * .3 - wx) * t * .5 + amp * (1 if j % 2 else -1) * (1 + t),
+                            y0_ + (y1_ - y0_) * t))
+            d = f"M{f(pts[0][0])},{f(pts[0][1])} " + " ".join(
+                f"Q{f(p_[0])},{f((p_[1] + q_[1]) / 2 - (q_[1] - p_[1]) * .5)} {f((p_[0] + q_[0]) / 2)},"
+                f"{f((p_[1] + q_[1]) / 2)}" for p_, q_ in zip(pts[1:], pts[2:] + [pts[-1]]))
+            col = S.resolve_color(r["color"], st, "rna") if r.get("color") else S.mix(st.ink, st.bg, .45)
+            lab = ctx.label(r["id"], r.get("label") or "")
+            body = f'<path d="{d}" {doc.line_paint(col, max(.6, st.line * 1.1))}/>'
+            ym, xl = y0_ + (y1_ - y0_) * .5, min(p_[0] for p_ in pts) - amp - 2
+            if r.get("step"):
+                _step(ctx, r, {"start": (xl, ym), "u0": (-1.0, 0.0)})
+                xl -= 2 * max(4.0, fs * .62) * ctx.step_k + 3
+            if lab:
+                lx_, ly_ = ctx.at(f"lbl-{r['id']}", xl, ym)
+                body += doc.text(lx_, ly_, lab, size=_lab_size(ctx), anchor="end",
+                                 italic=_lab_kw(ctx).get("label_italic", True), eid=f"lbl-{r['id']}",
+                                 color=_lab_kw(ctx).get("label_color", st.muted), cls="sc-rel-label")
+            doc.add("relations", f'<g id="{esc(r["id"])}" class="sc-el sc-relation sc-thread" data-kind="relation" '
+                                 f'data-type="{r["type"]}" data-from="{esc(r["from"])}" data-to="{esc(r["to"])}">'
+                                 f'{body}</g>')
+            doc.box(r["id"], min(p_[0] for p_ in pts) - amp, y0_, 2 * amp + abs(pts[-1][0] - pts[0][0]), y1_ - y0_,
+                    kind="thread", label=lab)
+    # plain short arrows between the groups
+    for r in rels:
+        if r["from"] not in by or r["to"] not in by or _special(r):
+            continue
+        ga, gb = find(r["from"]), find(r["to"])
+        if ga == gb or ga not in nodes or gb not in nodes or nodes[ga].get("wall"):
+            continue
+        a, b = nodes[ga], nodes[gb]
+        r = _rel(ctx, r)
+        ba = {"x": a.get("bx", a["x"]), "y": a["y"] + a["lh"] / 2, "w": max(a["lw"], a["w"]), "h": a["h"] + a["lh"]}
+        bb = {"x": b.get("bx", b["x"]), "y": b["y"] + b["lh"] / 2, "w": max(b["lw"], b["w"]), "h": b["h"] + b["lh"]}
+        p0 = clip_to_box(ba["x"], ba["y"], ba["w"], ba["h"], bb["x"], bb["y"], pad=3)
+        p1 = clip_to_box(bb["x"], bb["y"], bb["w"], bb["h"], ba["x"], ba["y"], pad=4)
+        L = math.dist(p0, p1)
+        want = min(L, 20 * k + (max(8.0, fs * 1.55) + 2 if r.get("step") else 0) + (12 if r.get("hypothesis") else 0))
+        # (a short arrow in the middle of the way, as such cartoons draw it)
+        if L > want + .5:
+            m_ = ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)
+            ux, uy = (p1[0] - p0[0]) / L, (p1[1] - p0[1]) / L
+            p0, p1 = (m_[0] - ux * want / 2, m_[1] - uy * want / 2), (m_[0] + ux * want / 2, m_[1] + uy * want / 2)
+        if math.dist(p0, p1) < 3:
+            continue
+        ahead = 2 * max(4.0, fs * .62) * ctx.step_k + 2 if r.get("step") else 0
+        if ahead and math.dist(p0, p1) - ahead >= (15 if r.get("hypothesis") else 7):
+            # the ringed number first, the arrow after it (so a "?" on the arrow is not under the number)
+            ux, uy = (p1[0] - p0[0]) / math.dist(p0, p1), (p1[1] - p0[1]) / math.dist(p0, p1)
+            _emit(ctx, r, a, b, geoms, route=("poly", [(p0[0] + ux * ahead, p0[1] + uy * ahead), p1]))
+            if r["id"] in geoms:
+                geoms[r["id"]]["start"] = p0
+            continue
+        _emit(ctx, r, a, b, geoms, route=("poly", [p0, p1]))
+        if ahead and r.get("hypothesis") and r["id"] in geoms:     # too short for both: the number beside the arrow
+            L = math.dist(p0, p1)
+            ux, uy = (p1[0] - p0[0]) / L, (p1[1] - p0[1]) / L
+            rad = ahead / 2 - 1
+            geoms[r["id"]]["start"] = (p0[0] + ux * (L / 2 - rad - 1) + uy * (rad + 4),
+                                       p0[1] + uy * (L / 2 - rad - 1) - ux * (rad + 4))
+    # the groups
+    for g in gids:
+        q, e = groups[g], by[g]
+        n = nodes[g]
+        if q.get("text"):
+            doc.add("entities", _draw_entity(ctx, e, dict(n, x=n["x"], y=n["y"]), None))
+            doc.box(g, n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["w"], n["h"], kind="entity", label=e["label"],
+                    glyph=e["glyph"])
+            continue
+        body, later = [], []
+        for p_ in sorted(q["parts"], key=lambda p_: p_["glyph"] in _STRANDS):
+            px, py = q["ox"] + p_["x"], q["oy"] + p_["y"]
+            if p_["id"] != g:
+                px, py = ctx.at(p_["id"], px, py)
+            g_ = G.GLYPHS.get(p_["glyph"]) or G.GLYPHS["protein"]
+            colr = ctx.color(p_["id"], p_["color"], g_.role)
+            if p_.get("count", 1) > 1:         # several of a thing: loose copies, each turned a little
+                art = "".join(G.draw(
+                    doc, p_["glyph"], px + (j - (p_["count"] - 1) / 2) * p_["gw"] * .55 * p_["far"],
+                    py + ((j % 2) - .5) * p_["gh"] * 1.3 * p_["far"], p_["gw"], p_["gh"], color=colr,
+                    params=dict(p_.get("pose") or {}, rotate=(-24, 18, -8, 30)[j % 4])) for j in range(p_["count"]))
+            else:
+                art = G.draw(doc, p_["glyph"], px, py, p_["w"], p_["h"], color=colr, params=p_.get("pose"),
+                             proposed=bool(p_["e"].get("hypothesis")))
+            name = ""
+            if p_["name"]:
+                anc = {"right": "start", "left": "end"}.get(p_["side"], "middle")
+                nx, ny = ctx.at(f"lbl-{p_['id']}", px + p_["nx"] - p_["x"], py + p_["ny"] - p_["y"])
+                name = doc.text(nx, ny, p_["name"], anchor=anc, eid=f"lbl-{p_['id']}", weight=st.label_weight,
+                                italic=is_gene_label(p_["glyph"]), cls="sc-label sc-movable")
+            if p_["id"] == g:
+                body.append(art + name)
+            else:
+                later.append(f'<g id="{esc(p_["id"])}" class="sc-el sc-entity sc-part" data-kind="entity" '
+                             f'data-glyph="{p_["glyph"]}" data-label="{esc(p_["label"])}">{art}{name}</g>')
+                doc.box(p_["id"], px - p_["w"] / 2, py - p_["h"] / 2, p_["w"], p_["h"], kind="part",
+                        label=p_["label"], glyph=p_["glyph"])
+        if q["cap"]:
+            cx_, cy_ = ctx.at(f"cap-{g}", q["ox"] + (q["x0"] + q["x1"]) / 2, q["oy"] + q["y1"] + 3)
+            body.append(doc.text(cx_, cy_, q["cap"], baseline="top", eid=f"cap-{g}", weight=st.label_weight,
+                                 cls="sc-label sc-caption sc-movable"))
+        doc.add("entities", f'<g id="{esc(g)}" class="sc-el sc-entity sc-group" data-kind="entity" '
+                            f'data-glyph="{e["glyph"]}" data-label="{esc(e["label"])}">{"".join(body)}</g>'
+                            + "".join(later))
+        doc.box(g, n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["w"], n["h"], kind="entity", label=e["label"],
+                glyph=e["glyph"])
+    for i in on_wall:
+        n, e = nodes[i], by[i]
+        colr = ctx.color(i, e.get("color"), (G.GLYPHS.get(e["glyph"]) or G.GLYPHS["protein"]).role)
+        art = G.draw(doc, e["glyph"], n["x"], n["y"], n["w"], n["h"], color=colr, params=e.get("pose"))
+        lab = ctx.label(i, e["label"])
+        if lab:
+            lx, ly = ctx.at(f"lbl-{i}", n["x"] + n["w"] / 2 + 3, n["y"] - n["h"] * .15)
+            art += doc.text(lx, ly, lab, anchor="start", eid=f"lbl-{i}", weight=st.label_weight,
+                            cls="sc-label sc-movable")
+        doc.add("entities", f'<g id="{esc(i)}" class="sc-el sc-entity sc-on-wall" data-kind="entity" '
+                            f'data-glyph="{e["glyph"]}" data-side="top" data-label="{esc(lab)}">{art}</g>')
+        doc.box(i, n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["w"], n["h"], kind="entity", label=e["label"],
+                glyph=e["glyph"])
+    H = max(cy1 + MARGIN + 1, _set_labels(ctx, W, top=top) + MARGIN)
+    doc.h = _key(ctx, _keyed(rels, nodes), H, W) if spec.get("legend") is True else H
 
 
 # ------------------------------------------------------------------ states: one scene, drawn once per state
@@ -2296,7 +2875,7 @@ def _states(doc, spec, W):
 
     def draw_all(cw):
         """Every state, at a scale that keeps each inside its column (smaller, up to four times, when one spills)."""
-        for shrink in (1, .85, .72, .6, .5):
+        for shrink in (1, .85, .72, .6, .5, .42, .35, .3):
             subs, all_rels = [], []
             for si, s in enumerate(states):
                 subs.append(draw_one(si, s, cw, all_rels, shrink))
@@ -2305,6 +2884,11 @@ def _states(doc, spec, W):
                     t_[1] < -1 or t_[1] + t_[3] > cw + 1 for _s, _p, sd in subs for t_ in sd.texts) and not any(
                     a_ < -1 or b_ > cw + 1 for _s, _p, sd in subs for a_, b_ in getattr(sd, "reach", [])):
                 break
+        else:
+            shrink = 0            # (still out of its column at half size)
+        slim = W / len(states) < 28 * 72 / 25.4            # (a state under 28 mm of the page is too narrow to read)
+        if (not shrink or slim) and getattr(doc, "scale", 1) > 1:
+            doc.tight = "the state row"       # type too large for the row: render steps the scale down
         return subs, all_rels
 
     def draw_one(si, s, cw, all_rels, shrink=1.0):
