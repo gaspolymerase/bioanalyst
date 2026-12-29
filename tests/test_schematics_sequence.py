@@ -837,3 +837,62 @@ def test_a_ring_sets_stage_names_inside_in_grey_and_its_arcs_heavier():
     assert r["svg"].count("sc-arrowhead") == 5                               # solid heads drawn with the arcs
     top = re.search(r'<text[^>]*id="lbl-s0"[^>]*>.*?</text>', r["svg"], re.DOTALL).group(0)
     assert "<tspan" not in top and "#6B6B6B" in top                          # one grey line under the long drawing
+
+
+def test_a_name_inside_a_drawing_stands_in_clear_ground_or_under_it():
+    from benchanalyst.schematics.layouts.concept import _clear_spot
+    two = '<path d="M0,0 L100,0 M0,20 L100,20"/>'
+    x, y = _clear_spot(two, 0, 0, 100, 20.5, 40, 8)
+    assert 20 <= x <= 80 and 7 <= y <= 13                                    # midway between the two lines
+    assert _clear_spot(two.replace('"/>', ' M0,10 L100,10"/>'), 0, 0, 100, 20.5, 40, 12) is None  # a line through
+    assert _clear_spot('<path d="M0,20 L100,20"/>', 0, 0, 100, 20.5, 40, 8) is None    # open above: not inside
+    assert _clear_spot('<g transform="rotate(30)"><path d="M0,0 L9,9"/></g>', 0, 0, 100, 20, 40, 8) is None
+
+    def ring(names):
+        return {"kind": "concept", "arrangement": "cycle", "size": {"preset": "single", "scale": 1.25},
+                "stages": [{"id": f"s{i}", "title": t, "glyph": g, "caption": "", "label_color": "grey",
+                            "pose": {"lower_copy": True, "primers": True, **({"cuts": True} if i == 3 else {})},
+                            **({"label_side": "inside"} if i in (2, 3) else {})} for i, (t, g) in enumerate(
+                    [("Element at rest", "te_duplex"), ("", "te_fork"), (names[0], "te_excised"),
+                     (names[1], "te_excised"), ("", "te_fork")])],
+                "links": [{"from": f"s{i}", "to": f"s{(i + 1) % 5}", "label": "Step"} for i in range(5)]}
+
+    def foot(r, sid):                    # how far over the foot of its stage a name's line stands
+        name = re.search(rf'<text[^>]*id="lbl-{sid}"[^>]*>', r["svg"]).group(0)
+        y = float(re.search(r' y="([\d.]+)"', name).group(1))
+        return r["boxes"][sid]["y"] + r["boxes"][sid]["h"] - y
+    for style in ("nature", "science"):
+        r = render(ring(("Joint", "Joint")), style)
+        assert not r["problems"] and render(r["spec"], style)["spec"] == r["spec"]
+        assert foot(r, "s2") > 4 and foot(r, "s3") > 4                       # both between the strands
+        r = render(ring(("Joint", "A joint with a name far too long")), style)
+        assert not r["problems"]
+        assert foot(r, "s2") < 4                                             # one cannot: both under, alike
+
+
+def test_a_long_gene_stays_as_long_as_asked_and_names_are_kept_inside():
+    spec = {"kind": "sequence", "size": {"w_mm": 136, "scale": 1.15}, "tracks": [
+        {"type": "construct", "id": "locus", "label": "Reporter locus", "height": 0.75, "parts": [
+            {"type": "promoter"}, {"type": "cds", "id": "long", "label": "polA", "length": 5},
+            {"type": "cds", "id": "g1", "label": "gfp1"}, {"type": "cds", "id": "g2", "label": "gfp2"},
+            {"type": "cds", "id": "g3", "label": "gfp3"}, {"type": "promoter", "id": "p2"},
+            {"type": "crispr_array", "id": "arr", "repeats": 3, "repeat_label": "DR", "spacers": False}]},
+        {"type": "construct", "id": "other", "label": "Second locus", "row": 1, "parts": [
+            {"type": "cds", "id": "o1", "label": "lacZ"}]},
+        {"type": "protein", "id": "prot", "label": "PolA", "length": 353, "names_inside": True, "height": 0.75,
+         "domains": [{"start": 1, "end": 113, "label": "N lobe"}, {"start": 113, "end": 130, "label": "LNK"},
+                     {"start": 130, "end": 353, "label": "C lobe"}]}]}
+    for style in ("nature", "science"):
+        for scale in (0.8, 1.0, 1.3, 1.6):
+            r = render(dict(spec, size={"preset": "double", "scale": scale}), style)
+            assert not r["problems"] and _overlap(r) == "ok", (style, scale)
+        r = render(spec, style)
+        assert not r["problems"] and _overlap(r) == "ok" and render(r["spec"], style)["spec"] == r["spec"]
+        tr = r["spec"]["tracks"]
+        assert tr[0]["height"] == 0.75 and tr[2]["names_inside"] is True
+        bx = r["boxes"]
+        assert 4.5 < bx["long"]["w"] / bx["g1"]["w"] < 5.5                   # five times, as asked
+        for sid in ("g1", "g2", "g3"):                                       # the short genes' names, smaller, in them
+            name = re.search(rf'<text[^>]*id="lbl-{sid}"[^>]*>', r["svg"]).group(0)
+            x, y = (float(re.search(rf' {a}="([\d.]+)"', name).group(1)) for a in "xy")
+            assert bx[sid]["x"] < x < bx[sid]["x"] + bx[sid]["w"] and bx[sid]["y"] < y < bx[sid]["y"] + bx[sid]["h"]

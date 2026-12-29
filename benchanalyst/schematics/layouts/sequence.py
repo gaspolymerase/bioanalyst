@@ -1169,7 +1169,7 @@ def _construct(ctx, t, x0, x1, y, k, _shared=None):
     if not parts:
         return "", 20, y + 10
     boxy = BOX_PARTS + (("itr",) if jn else ())
-    gh = 30 * k                                       # every part one height
+    gh = 30 * k * (t.get("height") or 1)             # every part one height
     body_h = gh * (G.BOX[1] - G.BOX[0]) / 100
     pad = 5 * k
     widths, gws = [], []
@@ -1211,15 +1211,9 @@ def _construct(ctx, t, x0, x1, y, k, _shared=None):
         # a repeat array keeps the room its names need at the label size; the other parts give way a little more
         keep = [min(w, p["repeats"] * (measure(p.get("repeat_label") or ctx.label(p["id"], p["label"]) or "DR", fs)
                                        + fs * .55)) if p.get("repeats") else 0 for p, w in zip(parts, widths)]
-        long_ = any((p.get("rel") or 1) > 1.5 for p in parts)
-        if long_:                        # a gene asked long gives way first: the others keep the room of their names
-            keep = [k_ if p.get("repeats") or (p.get("rel") or 1) > 1.5 else
-                    min(w, measure(ctx.label(p["id"], p["label"]), fs, bold) + 2 * pad * .6 + body_h * .5)
-                    if p["type"] in ("cds", "engineered_region") and p["label"] else k_
-                    for p, w, k_ in zip(parts, widths, keep)]
         soft = sum(widths) - sum(keep)
         s2 = (avail - gap * s_ * (len(parts) - 1) - sum(keep)) / soft if soft > 0 else 0
-        if sum(keep) and s2 >= s_ * (.6 if long_ else .7):
+        if sum(keep) and s2 >= s_ * .7:       # (every gene by one factor: a long gene stays as long as asked)
             widths = [k_ + (w - k_) * s2 for w, k_ in zip(widths, keep)]
         else:
             widths = [w * s_ for w in widths]
@@ -1259,6 +1253,9 @@ def _construct(ctx, t, x0, x1, y, k, _shared=None):
         if p["type"] in ("cds", "engineered_region") or (jn and p["type"] in ("utr", "itr")):
             room = gw - (G.cds_head(gw, gh) if p["type"] == "cds" else 0)
             size = _fit(lbl, room, fs, bold, pad=min(2 * pad * .6, 3 + room * .08))
+            if not size and jn and p["type"] == "cds" and \
+                    measure(lbl, _floor(fs), bold) <= gw - G.cds_head(gw, gh) * .5 - 1:
+                size = _floor(fs)        # a short gene beside a long one: its name at the floor, close to its ends
             if size and (p["type"] != "utr" or size == fs):
                 place.append(("in", size))
                 continue
@@ -1944,6 +1941,11 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
         out_ = d.get("label_side") in ("above", "below")             # a name asked outside its segment
         size = None if compact or not lbl or out_ or t.get("names") in ("above", "below") else \
             _fit_in(lbl, xb - xa, seg_h, fs, bold, pad=3 if butted else 5)
+        if size is None and lbl and t.get("names_inside") and not compact and not out_:
+            s_, lo = fs, max(MIN_FS * .88, fs * .6)      # kept in its segment: smaller still, and up to its edges
+            while s_ >= lo - .01 and measure(lbl, s_, bold) > xb - xa - .2:
+                s_ -= .25
+            size = (s_, False) if s_ >= lo - .01 else None
         sizes.append(size)
         if lbl and size is None and not compact:
             (it_a if d.get("label_side") == "above" else it_b if out_ else outside).append(
