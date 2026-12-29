@@ -311,6 +311,9 @@ def layout(doc, spec, W):
     for it in (spec.get("steps") or []) + (spec.get("readouts") or []):
         if it.get("size"):                        # a step or a readout drawn larger than the others (an image tile)
             ctx.sizes[it["id"]] = it["size"]
+        for c in it.get("chain") or []:           # and so is a small step in a stage's row
+            if c.get("size") and c.get("glyph"):
+                ctx.sizes[c["id"]] = c["size"]
     st = doc.style
     for key in ("rows", "connectors", "timeline", "events", "steps", "groups", "subjects", "readouts"):
         doc.layer(key)                            # drawing order: guides under bars, connectors under icons
@@ -844,7 +847,8 @@ def _box_rows(items, lo, hi, rewrap, gap=1.0):
                         break                      # nothing more can be done: it stays where it is
                     wide["_alone"] = True          # cannot be set narrower: it goes to a further row
                     over.append(pts.pop(pts.index(wide)))
-                cs = pack_1d([o["tx"] for o in pts], [o["w"] for o in pts], gap, s0, s1)
+                gap_ = _e7_clear_boxes(pts, rewrap, gap, s1 - s0)
+                cs = pack_1d([o["tx"] for o in pts], [o["w"] for o in pts], gap_, s0, s1)
                 for o, c in zip(pts, cs):
                     o["cx"], o["l"], o["r"] = c, c - o["w"] / 2, c + o["w"] / 2
         base += len(rows)
@@ -883,7 +887,7 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
                 pad1 = max(pad1, min(hw - (box_hi - x1) + 1, span * .14))
     # a series of marks in the groups' rows (weekly doses) stands close together, as the journals draw it: the
     # steps between its times are short, and the long gaps around it take the rest of the axis
-    wts, mk = None, _mark_size(ctx, events)
+    wts, mk = None, _mark_size(ctx, events, tl.get("marks") == "tall")
     g_at = {e["t"] for e in events if e.get("groups") and e["kind"] == "point"}
     named = {e["t"] for e in events if e["kind"] == "point" and not e.get("groups") and (e["label"] or e["glyph"])}
     pairs = list(zip(ts, ts[1:]))
@@ -1156,7 +1160,7 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
 
     # point events as arrows onto the axis (not boxes): their icons next to the axis (over it, or under the times
     # for an event asked "below"), their labels beyond the icons, in levels where they would touch
-    def stack(evs):
+    def stack(evs, nudge=False):
         merged = {}
         for e in evs:
             merged.setdefault(e["t"], []).append(e)
@@ -1192,13 +1196,16 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
                 placed.append(L)
         # the icons: each at its own size ("size"), all made smaller together when neighbours would touch
         for L in labs:
-            L["icons"] = [(e,) + fit_glyph(e["glyph"], ib * esize(e)) for e in L["es"] if e.get("glyph")]
+            L["icons"] = [(e,) + _e7_tall(fit_glyph(e["glyph"], ib * esize(e)), e) for e in L["es"] if e.get("glyph")]
             L["iw"] = sum(w for _, w, _ in L["icons"]) + 2 * max(0, len(L["icons"]) - 1)
         for L in labs:                            # only the neighbours that would touch give way, each in proportion:
             L["q"] = 1.0                          # the others keep the size asked for; the row is as tall as they are
-        for p, n in zip(labs, labs[1:]):
+            L["ix"] = L["x"]
+        if nudge:                                 # (drawings hung under the times first step a little apart)
+            _e7_nudge(labs, page0, page1)
+        for p, n in zip(labs, labs[1:]) if not nudge else ():
             if p["iw"] + n["iw"] > 0:
-                q = 2 * (abs(p["x"] - n["x"]) - 1.5) / (p["iw"] * p["q"] + n["iw"] * n["q"])
+                q = 2 * (abs(p["ix"] - n["ix"]) - 1.5) / (p["iw"] * p["q"] + n["iw"] * n["q"])
                 if q < 1:
                     p["q"], n["q"] = max(p["q"] * q, .3), max(n["q"] * q, .3)
         for L in labs:
@@ -1209,12 +1216,13 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
         lvl_h = max([len(L["lines"]) for L in labs] + [1]) * line_h + 3
         for L in labs:                            # a label sits on its own icon when no taller neighbour is in its way
             L["tuck"] = L["lv"] == 0 and all(o is L or o["ih"] <= L["ih"] + .5
-                                             or abs(o["x"] - L["lx"]) >= (o["iw"] + L["w"]) / 2 + 2 for o in labs)
+                                             or abs(o["ix"] - L["lx"]) >= (o["iw"] + L["w"]) / 2 + 2 for o in labs)
         return labs, row_h, nlev, lvl_h
     ups = [e for e in points if e.get("side") != "below"] if not boxed else []
     dns = [e for e in points if e.get("side") == "below"] if not boxed else []
     labs, row_up, nlev, lvl_h = stack(ups)
-    labs_dn, row_dn, nlev_dn, lvl_dn = stack(dns)
+    labs_dn, row_dn, nlev_dn, lvl_dn = stack(dns, nudge=True)
+    mid_row = tl.get("align") == "middle"         # drawings under the times centred on one line (a rising series)
     # with no icon over any event the labels sit close over the axis: a short arrow, not an icon's height of air
     ib_e = max(row_up, ib if row_up else ib * .45)
     stem = 8 * k
@@ -1310,17 +1318,18 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
             eid = es[0]["id"]
             own = ctx.o(eid).get("color") or es[0].get("color")
             col = ctx.color(eid, es[0].get("color"), "accent") if own or not m["quiet"] else st.ink
-            out = []
+            out, lift = [], 0.0
             if L["icons"]:
-                cx = x - L["iw"] / 2
+                cx = L["ix"] - L["iw"] / 2
+                lift = s * (row_h - L["ih"]) / 2 if mid_row and s > 0 else 0.0
                 for g, w, h in L["icons"]:
-                    out.append(_icon(ctx, g["glyph"], cx + w / 2, near + s * h / 2, w, h, color=_own(ctx, g),
+                    out.append(_icon(ctx, g["glyph"], cx + w / 2, near + lift + s * h / 2, w, h, color=_own(ctx, g),
                                      pose=g.get("pose")))
                     cx += w + 2
                 if s < 0:
                     out.append(f'<path d="M{f(x)},{f(near + 1.5)} L{f(x)},{f(y_axis - 1.2 - ax_up)}" '
                                f'{doc.line_paint(st.ink, st.line)} marker-end="{doc.marker("arrow", st.ink)}"/>')
-                tip = near + s * L["ih"]          # the far edge of this spot's own icons
+                tip = near + lift + s * L["ih"]   # the far edge of this spot's own icons
             else:
                 aw = st.line * (1.6 if not m["quiet"] or own else 1)
                 a0 = near + s * row_h * .75
@@ -1343,8 +1352,8 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
             doc.add("events", f'<g id="{esc(eid)}" class="{cls}" data-kind="event" data-label="{esc(lbl)}"{extra}>'
                               f'{"".join(out)}</g>')
             bw = max(L["iw"], ib)
-            doc.box(eid, x - bw / 2, min(near, tip), bw, max(abs(tip - near), ib * .45) + (stem if s < 0 else 0),
-                    kind="event", label=lbl)
+            doc.box(eid, L["ix"] - bw / 2, min(near + lift, tip), bw,
+                    max(abs(tip - near - lift), ib * .45) + (stem if s < 0 else 0), kind="event", label=lbl)
     draw_points(labs, -1, y_ic_top + ib_e, ib_e, lvl_h)
     dn_zone = 0.0
     if dns:
@@ -1468,6 +1477,7 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
         if lstyle:                                 # thin lanes: rows only as tall as their marks and their words
             rh = max((mk["h"] if mk else 6.2 * k) + 4.5, fs * 1.55) + 2 * drop
         y += 2
+        half = _e7_half_steps(gev, groups, sc, ts) if tl.get("pack") or tl.get("marks") == "tall" else {}
         for gi, g in enumerate(groups):
             mine = [e for e in gev if g["id"] in e["groups"]]
             lane_g, n = _lanes([e for e in mine if e["kind"] == "period"])
@@ -1495,8 +1505,10 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
             pts = [e for e in mine if e["kind"] != "period"]
             dx = {}                                # events that fall on one tick in one row stand side by side
             for e in pts:
-                same = [q for q in pts if abs(sc(q["t"]) - sc(e["t"])) < 1]
-                if len(same) > 1:
+                same = [q for q in pts if abs(sc(q["t"]) - sc(e["t"])) < 1 and q["id"] not in half]
+                if e["id"] in half:                # a second kind of mark: in the gap after its tick, in every row
+                    dx[e["id"]] = half[e["id"]]
+                elif len(same) > 1:
                     dx[e["id"]] = (same.index(e) - (len(same) - 1) / 2) * (mk["base"] * .6 if mk else 7.5 * k)
             for e in mine:
                 lbl = ctx.label(e["id"], e["label"])
@@ -1530,15 +1542,16 @@ def _timeline(ctx, tl, groups, timed, x0, x1, top, k, ib, W, pills=True, lead=0)
             "row_end": x_end, "sample_rows": sample_rows, "read_mid": y_axis, "lanes": lanes_on}
 
 
-def _mark_size(ctx, events):
+def _mark_size(ctx, events, tall=False):
     """When a mark in a group's row holds words ("inside": its dose), every mark of that timeline is drawn large
-    enough for the longest of them: {"h", "base", "size"} (None when no mark holds any)."""
+    enough for the longest of them: {"h", "base", "size"} (None when no mark holds any). tall: upright marks,
+    about as wide as they are tall, the words at their foot (a row of them reads as separate doses)."""
     st = ctx.st
     words = [str(e["inside"]) for e in events if e.get("groups") and e.get("inside")]
     if not words:
         return None
     size = max(st.small_size * .86, 5.05 / (getattr(ctx.doc, "scale", 1) or 1))
-    h = size * 2.05
+    h = size * (2.8 if tall else 2.05)
     tw = max(measure(w_, size, True) for w_ in words)
     return {"h": h, "base": max(h * 1.05, tw * .92 / ((h - size * .98) / h)), "size": size}
 
@@ -1616,7 +1629,9 @@ class _Flow:
         self.ds, self.cs, self.q = self.m["detail_size"], st.small_size, 1.0      # detail and caption type
         # the words on an arrow: small, or at the label size ("arrow_labels": "label"; the plain manner's own)
         big = spec.get("arrow_labels") == "label" or (self.m["plain"] and spec.get("arrow_labels") != "small")
-        self.cap0 = self.caps = st.font_size if big and not self.block else st.small_size
+        self.tone = spec.get("arrow_tone") or ""           # block arrows: "dark" (solid dark grey, a slim shaft)
+        self.cap_over = self.block and spec.get("arrow_label_side") == "above"     # their words over them
+        self.cap0 = self.caps = st.font_size if big and (not self.block or self.cap_over) else st.small_size
         self.hstyle = spec.get("heading_style") or ""      # how a stage's heading is set: "bold italic" ...
         self.compact = bool(spec.get("compact"))           # compact arms: names and captions on two or three lines
         caps = [ctx.label(s["id"] + "-arrow", s.get("arrow", "")) for s in steps]
@@ -1637,6 +1652,7 @@ class _Flow:
         self.ext = {}                                      # step id -> (left, top, right, bottom) with its label
         self.at = {}                                       # step id -> (cx, cy, left, right): where arrows meet it
         self.core = {}                                     # step id -> (left, right) of its icon (or its words)
+        self.arr = {}                                      # step id -> (left, top, right, bottom) of the arrow into it
         self._normal = (self.cap_room, self.gap_min, self.gs_min, self.bh)
 
     def tighten(self, q):
@@ -1823,12 +1839,19 @@ class _Flow:
     def tail(self, s):
         """The room the names at a step's outlets take at its right."""
         outs = s.get("outputs") or []
-        return max([measure(o, self.cs) for o in outs] + [0]) + 5 if outs and s["glyph"] else 0.0
+        return max([measure(o, self.out_size()) for o in outs] + [0]) + 5 if outs and s["glyph"] else 0.0
+
+    def out_size(self):
+        """The type of the names at a drawing's outlets: as the words on arrows are set (the label size in the
+        plain manner, or with "arrow_labels": "label"), small otherwise."""
+        return max(self.caps, self.cs)
 
     def icon(self, s, cx, cy, gw, gh, gs=None):
         own = self.ctx.o(s["id"]).get("color") or s.get("color")
         g = G.find(s["glyph"])
         col = self.ctx.color(s["id"], s.get("color"), g.role if g else "neutral") if own else None
+        if s.get("count", 1) > 1 and not s.get("glyphs"):      # a small cluster of the drawing (three cells)
+            return _e7_cluster(self.ctx, s, cx, cy, gw, gh, col)
         if not s.get("glyphs") or gs is None:
             return _icon(self.ctx, s["glyph"], cx, cy, gw, gh, color=col, pose=s.get("pose"))
         # several drawings in one step: side by side on one centre line, each in its own colour and pose
@@ -1951,11 +1974,13 @@ class _Flow:
         self.at[s["id"]] = (cx, cy, r0, r1)
         doc.box(s["id"], left, y_up, M["w"], max(M["hh"], 4.0), kind="step", label=lbl)
 
-    def draw(self, s, cx, cy, w, gs, icon_h, capw, n=None, mode="under", head_h=0.0, head_w=None, cls="sc-el sc-step"):
+    def draw(self, s, cx, cy, w, gs, icon_h, capw, n=None, mode="under", head_h=0.0, head_w=None, cls="sc-el sc-step",
+             head_y=None):
         """One step at (cx, cy) in a slot w wide. mode "under": the icon with its label under it (icon_h: the
         row's icon height, so the labels of a row start on one line); "text": words alone, centred; "beside":
         the words at the left of the slot and the icon at its right (an input, drawn small). head_h: the height
-        of the row's headings when labels go over the icons (on a pale grey bar, or plain)."""
+        of the row's headings when labels go over the icons (on a pale grey bar, or plain). head_y: the top of
+        the heading when the headings of the figure stand in one row along its top ("heading_row": "top")."""
         ctx, doc, m, fs = self.ctx, self.doc, self.m, self.fs
         cx, cy = ctx.at(s["id"], cx, cy)
         lbl = ctx.label(s["id"], s["label"])
@@ -1971,12 +1996,15 @@ class _Flow:
             y_up = cy - max(gh, icon_h) / 2
             if lbl and head_h and self.over(s):    # the label as a heading over the icon
                 hy = cy - icon_h / 2 - 4 - head_h
-                if self.head != "bar" and s.get("label_side") == "above":      # asked for this step: the words
+                if head_y is not None:             # one row of headings along the top of the figure
+                    hy = head_y
+                elif self.head != "bar" and s.get("label_side") == "above":      # asked for this step: the words
                     head_h = len(wrap(lbl, hw, fs, bold)) * fs * 1.2            # stand on its own drawing
                     hy = cy - gh / 2 - 3 - head_h
-                if self.head == "bar":
-                    hw = capw
-                    body = (f'<rect class="sc-heading-bar" x="{f(cx - capw / 2)}" y="{f(hy)}" width="{f(capw)}" '
+                if self.head == "bar":             # (the bar keeps its column's width whatever the caption uses,
+                    lw_ = max(measure(ln, fs, bold) for ln in wrap(lbl, hw - 6, fs, bold))     # and holds its words)
+                    hw = max(hw, lw_ * max(.72, min(1.0, hw / max(lw_, 1))) + 5)
+                    body = (f'<rect class="sc-heading-bar" x="{f(cx - hw / 2)}" y="{f(hy)}" width="{f(hw)}" '
                             f'height="{f(head_h)}" fill="{"#D5D5D5" if self.st.fill != "none" else self.st.bg}"'
                             + (f' stroke="{self.st.ink}" stroke-width="{f(self.st.line)}"' if self.st.fill == "none"
                                else "") + '/>') + body
@@ -1997,14 +2025,15 @@ class _Flow:
                 num = self.number(n, cx - gw / 2 - 1, cy - gh / 2)
             tail = self.tail(s)
             outs = s.get("outputs") or [] if tail else []
+            osz = self.out_size()
             for j, o in enumerate(outs):           # the names of what leaves the icon, at its outlets
-                oy = cy + ((j / (len(outs) - 1) - .5) * min(gh * .78, len(outs) * cs * 2.4)
+                oy = cy + ((j / (len(outs) - 1) - .5) * min(max(gh * .78, osz * 2.6), len(outs) * osz * 2.4)
                            if len(outs) > 1 else gh * .3)
-                if abs(oy - cy) < cs * .75:        # the arrow to the next step leaves at mid-height
-                    oy = cy + cs * .85
-                body += doc.text(cx + gw / 2 + 2, oy, o, size=cs, anchor="start", color=m["cap"],
+                if abs(oy - cy) < osz * .75:       # the arrow to the next step leaves at mid-height
+                    oy = cy + osz * .85
+                body += doc.text(cx + gw / 2 + 2, oy, o, size=osz, anchor="start", color=m["cap"],
                                  eid=f"lbl-{s['id']}-out{j + 1}", cls="sc-label sc-outlet")
-            tw = max(self.text_w(s, capw), gw, capw if head_h and self.head == "bar" else 0)
+            tw = max(self.text_w(s, capw), gw, hw if head_h and self.head == "bar" else 0)
             if head_h and lbl and self.head != "bar" and self.over(s):
                 tw = max([tw] + [measure(ln, fs, bold) for ln in wrap(lbl, hw, fs, bold)])
             self.core[s["id"]] = (cx - gw / 2, cx + gw / 2)
@@ -2064,6 +2093,11 @@ class _Flow:
         """The arrow into step sid along one row, from x=a to x=b: a hairline with its caption over it, or a
         block arrow with the caption inside."""
         doc, st, m = self.doc, self.st, self.m
+        self.arr[sid] = (a, y - (self.cap_h(cap) + 4 if cap else 2), b, y + 2)
+        if self.block and (self.tone or self.cap_over):
+            return (f'<g id="{esc(sid)}-arrow" class="sc-el sc-flow sc-block-arrow" data-kind="flow">'
+                    + _e7_block_arrow(doc, a, b, y, self.bh, cap, f"lbl-{sid}-arrow", self.caps if self.cap_over
+                                      else self.cs, self.tone, self.cap_over) + '</g>')
         if self.block:
             return (f'<g id="{esc(sid)}-arrow" class="sc-el sc-flow sc-block-arrow" data-kind="flow">'
                     + block_arrow(doc, a, b, y, self.bh, cap, eid=f"lbl-{sid}-arrow", size=self.cs) + '</g>')
@@ -2087,6 +2121,11 @@ class _Flow:
             if ctx.hidden(b["id"]) or not ids_:
                 continue
             ex = [self.ext[i] for i in ids_]
+            arrs = [self.arr[i] for i in ids_ if i in self.arr] if b.get("span") == "arrows" else []
+            if arrs and b["side"] in ("below", "above"):       # over the arrows into its steps and their words
+                todo.append((b, min(a_[0] for a_ in arrs), min(a_[1] for a_ in arrs), max(a_[2] for a_ in arrs),
+                             max(a_[3] for a_ in arrs)))
+                continue
             if b["side"] in ("below", "above"):
                 lf, r = min(self.core[i][0] for i in ids_), max(self.core[i][1] for i in ids_)
                 if len(ids_) == 1:                 # over one step: as wide as the step with its words, not a tick
@@ -2106,6 +2145,11 @@ class _Flow:
                 lines = wrap(lbl, max(r - lf + self.gap, 60), size) if lbl else []
                 th = len(lines) * size * 1.2
                 tw = max([measure(ln, size) for ln in lines] + [0])
+                det = wrap(b["detail"], max(r - lf + self.gap, 60), size) if b.get("detail") else []
+                dh = len(det) * size * 1.2 + 1 if det else 0.0      # a second line inside the bracket
+                tw = max([tw] + [measure(ln, size) + 9 for ln in det])
+                if tw > r - lf and det:            # (the bracket is as wide as the words inside it)
+                    lf, r = (lf + r - tw) / 2, (lf + r + tw) / 2
                 bl, brt = min(lf, (lf + r - tw) / 2), max(r, (lf + r + tw) / 2)
                 for sd, l2, r2, t2, b2 in done:    # outside a bracket already over these steps
                     if sd == side and l2 < brt + 2 and bl < r2 + 2:
@@ -2113,17 +2157,20 @@ class _Flow:
                 if b.get("line") is False:         # no line: the words alone, a heading for the group
                     tick = -2.0
                 if side == "below":
-                    y = bt + 3 + tick
+                    y = bt + 3 + (max(tick, dh) if dh else tick)
                     body = hbracket(doc, lf, r, y, below=True, tick=tick, color=m["arrow"], w=st.line)
                     y0, y1 = bt + 3, y + 2 + th
-                    ty = y + 2
+                    ty, dy = y + 2, y - dh
                 else:
-                    y = t - 3 - tick
+                    y = t - 3 - (max(tick, dh) if dh else tick)
                     body = hbracket(doc, lf, r, y, below=False, tick=tick, color=m["arrow"], w=st.line)
                     y0, y1 = y - 2 - th, t - 3
-                    ty = y - 2 - th
+                    ty, dy = y - 2 - th, y + 1.5
                 if b.get("line") is False:
                     body = ""
+                if det:
+                    body += doc.text((lf + r) / 2, dy, "\n".join(det), size=size, color=m["cap"], baseline="top",
+                                     eid=f"lbl-{b['id']}-detail", lh=1.2)
                 if lines:
                     body += doc.text((lf + r) / 2, ty, "\n".join(lines), size=size, color=m["cap"], baseline="top",
                                      eid=f"lbl-{b['id']}", lh=1.2)
@@ -2161,6 +2208,7 @@ class _Flow:
               if b["side"] in room]
         for b, at in sorted([x for x in bs if x[1]], key=lambda x: max(x[1]) - min(x[1])):
             h = 3 + 3 * self.k + 2 + (size * 1.2 * (1 + len(b["label"]) // 40) if b["label"] else 0) + 2
+            h += size * 1.2 if b.get("detail") else 0
             base = max([d for sd, a2, z2, d in placed if sd == b["side"] and a2 <= max(at) and min(at) <= z2] + [0])
             placed.append((b["side"], min(at), max(at), base + h))
             room[b["side"]] = max(room[b["side"]], base + h)
@@ -2440,6 +2488,9 @@ def _graph(ctx, spec, steps, x0, x1, top, k, W, align="center"):
             if mode[s["id"]] == "under":
                 capw[s["id"]] = max(cw[li] + g - 10, 20)
     hw = dict(capw)
+    if not spec.get("brackets"):                   # (a bracket's words stand in the room beside a caption)
+        _e7_caption_widths(F, cols, colx, cw, g, mode, capw)
+    hrow = _e7_heading_row(spec, F, cols, mode)    # the headings as one row along the top of the figure
     if F.head != "bar" and any(mode[s["id"]] == "under" and F.over(s) for s in steps):
         # a heading uses the free width up to its neighbours' headings
         longest = [max([ctx.label(s["id"], s["label"]) for s in col if mode[s["id"]] == "under" and F.over(s)] + [""],
@@ -2461,6 +2512,8 @@ def _graph(ctx, spec, steps, x0, x1, top, k, W, align="center"):
                 own_h = len(wrap(ctx.label(i, s["label"]), hw.get(i, capw[i]), fs, F.b(s))) * fs * 1.2 \
                     if s.get("label_side") == "above" and F.head != "bar" else head_h
                 up[i] = ih[i] / 2 + (own_h + 4 if head_h and s["label"] and F.over(s) else 0)
+                if i in hrow:                      # its heading stands in the row at the top, not on its drawing
+                    up[i] = ih[i] / 2
                 down[i] = ih[i] / 2 + 3 + F.label_h(s, capw[i])
             else:
                 capw[i] = F.words()
@@ -2510,6 +2563,8 @@ def _graph(ctx, spec, steps, x0, x1, top, k, W, align="center"):
             prev_b = ypos[i] + down[i]
     b_over, _ = F.bracket_room(spec, dict(layer))
     y_min = min(ypos[i] - up[i] for i in ypos)
+    if hrow:                                       # the row of headings: level with the top of the tallest column
+        y_min = min([y_min] + [ypos[i] - ih[i] / 2 - 4 - head_h for i in hrow])
     off = top + b_over + (st.small_size * 1.4 if F.captions and not F.block else 2) - y_min
     number = 0
     for li, col in enumerate(cols):
@@ -2521,7 +2576,7 @@ def _graph(ctx, spec, steps, x0, x1, top, k, W, align="center"):
                 continue
             F.draw(s, colx[li], ypos[i] + off, cw[li], gz(s, gs), ih[i],
                    capw[i], n=None if s.get("source") else F.n_of(s, number), mode=mode[i], head_h=head_h,
-                   head_w=hw.get(i))
+                   head_w=hw.get(i), head_y=y_min + off if i in hrow else None)
     # the arrows -----------------------------------------------------------------------------------
     acol = m["arrow"]
     head = f' marker-end="{doc.marker("arrow", acol)}"'
@@ -2576,9 +2631,12 @@ def _graph(ctx, spec, steps, x0, x1, top, k, W, align="center"):
             sx = max(F.at[u][3] for u in ins) + pad    # the arrows start on one line
             tx = left - pad - 1.5
             turn = tx - min((tx - sx) * .3, gs * .5)
-            for j, u in enumerate(ins):
+            shared = _e7_gathered(ins, by) if not labels else [[u] for u in ins]
+            for j, us in enumerate(shared):        # (inputs that share an arrow: it starts between them)
+                u = us[0]
                 ux, uy, uleft, uright = F.at[u]
-                ty = cy + (0 if len(ins) == 1 else (j / (len(ins) - 1) - .5) * 2 * reach)
+                uy = sum(F.at[v][1] for v in us) / len(us)
+                ty = cy + (0 if len(shared) == 1 else (j / (len(shared) - 1) - .5) * 2 * reach)
                 if labels:                         # captioned: each runs level under its caption, then turns in
                     d = poly_path([(uright + pad, uy), (turn, uy), (tx, ty)], 0)
                 elif abs(uy - ty) > 2:             # an outer arrow bends, and comes in level like the middle one
@@ -2610,6 +2668,191 @@ def _graph(ctx, spec, steps, x0, x1, top, k, W, align="center"):
     if last:
         blk["exit"] = (last[3] + 4, last[1])
     return blk
+
+
+# ------------------------------------------------------------------ helpers added in round 7
+def _e7_heading_row(spec, F, cols, mode):
+    """The steps whose headings stand in ONE ROW along the top of the figure, level with the top of the tallest
+    column (the first input), instead of each over its own drawing: asked for ("heading_row": "top"), or the
+    way grey heading bars are set beside a column of inputs. Only for a single line of steps: every column
+    holds at most one headed step. Returns the set of their ids."""
+    want = spec.get("heading_row")
+    heads = [[s for s in col if mode[s["id"]] == "under" and not s.get("source") and s["label"] and F.over(s)]
+             for col in cols]
+    auto = F.head == "bar" and any(s.get("source") for col in cols for s in col)
+    if want == "step" or not (want == "top" or auto) or F.head == "caption":
+        return set()
+    if any(len(h) > 1 for h in heads) or not any(heads):
+        return set()
+    if any(s.get("label_side") for h in heads for s in h):
+        return set()
+    return {s["id"] for h in heads for s in h}
+
+
+def _e7_caption_widths(F, cols, colx, cw, g, mode, capw):
+    """In a single line of steps (one drawing in each column) what is written under a drawing uses the free
+    width up to its neighbours' words, as in a plain chain: a detail of three words stays on one line where a
+    short neighbour leaves it the room. Widens capw in place."""
+    run = []
+    for li, col in enumerate(cols + [[]]):
+        if len(col) == 1 and mode[col[0]["id"]] == "under" and not col[0].get("source"):
+            run.append(li)
+            continue
+        if len(run) > 1:
+            lo = colx[run[0]] - cw[run[0]] / 2 - (g - 10) / 2
+            hi = colx[run[-1]] + cw[run[-1]] / 2 + (g - 10) / 2
+            got = F.head_widths([(cols[i][0]["id"], colx[i]) + F.line_w(cols[i][0]) for i in run], lo, hi)
+            for i in run:
+                sid = cols[i][0]["id"]
+                capw[sid] = max(capw[sid], got[sid])
+        run = []
+
+
+def _e7_nudge(labs, lo, hi):
+    """Drawings hung under the times of an axis (a series of stages that grows): where two neighbours would
+    touch, each first steps aside by up to .3 of the way to its next tick; what still touches is then drawn
+    smaller, the wider of the two first (down to its neighbour's width), then both. Sets L["ix"] and L["q"],
+    and moves the label with its drawing."""
+    pairs = list(zip(labs, labs[1:]))
+    for _round in range(4):
+        for L in labs:
+            L["ix"] = L["x"]
+        for _ in range(3):
+            for p, n in pairs:
+                over = (p["iw"] * p["q"] + n["iw"] * n["q"]) / 2 + 1.5 - (n["ix"] - p["ix"])
+                if over > 0 and p["iw"] and n["iw"]:
+                    p["ix"], n["ix"] = p["ix"] - over / 2, n["ix"] + over / 2
+            for i, L in enumerate(labs):
+                step = min([abs(L["x"] - labs[j]["x"]) for j in (i - 1, i + 1) if 0 <= j < len(labs)] + [1e6])
+                d = max(-.3 * step, min(.3 * step, L["ix"] - L["x"]))
+                half = L["iw"] * L["q"] / 2
+                L["ix"] = min(max(L["x"] + d, min(lo + half, L["x"] + .3 * step)), max(hi - half, L["x"] - .3 * step))
+        for p, n in pairs + pairs[::-1]:
+            a, b = p["iw"] * p["q"], n["iw"] * n["q"]
+            room = 2 * (abs(p["ix"] - n["ix"]) - 1.5)
+            if a and b and a + b > room + .05:
+                big, small = (p, n) if a >= b else (n, p)
+                wb, ws = max(a, b), min(a, b)
+                if room - ws >= ws:
+                    big["q"] = max(.3, big["q"] * (room - ws) / wb)
+                else:
+                    big["q"], small["q"] = max(.3, big["q"] * room / 2 / wb), max(.3, small["q"] * room / 2 / ws)
+    for L in labs:
+        if abs(L["ix"] - L["x"]) > .2:
+            L["lx"] = min(max(L["lx"] + L["ix"] - L["x"], lo + L["w"] / 2), hi - L["w"] / 2)
+
+
+def _e7_half_steps(gev, groups, sc, ts):
+    """A series of marks of two kinds in the groups' rows (a dose as an up triangle, a second agent as a down
+    triangle at the same times): the second kind stands half a step after its tick, in the gap between two
+    marks of the first, so that the two interlock and neither covers the other; it keeps that place in every
+    row it is drawn in, and so the rows line up. Returns {event id: its shift in x}."""
+    pts = [e for e in gev if e["kind"] != "period" and e.get("marker") != "none"]
+    out = {}
+    for e in pts:
+        kind = e.get("marker") or "down"
+        first = [q for q in pts if q is not e and abs(q["t"] - e["t"]) < 1e-9 and (q.get("marker") or "down") != kind
+                 and set(q["groups"]) & set(e["groups"]) and pts.index(q) < pts.index(e)]
+        if not first or kind not in ("up", "down") or first[0]["id"] in out:
+            continue
+        mine = sorted({q["t"] for q in pts if set(q["groups"]) & set(first[0]["groups"])
+                       and (q.get("marker") or "down") == (first[0].get("marker") or "down")})
+        i = mine.index(e["t"]) if e["t"] in mine else -1
+        if i < 0 or len(mine) < 2:
+            continue
+        a, b = (mine[i], mine[i + 1]) if i + 1 < len(mine) else (mine[i - 1], mine[i])
+        out[e["id"]] = abs(sc(b) - sc(a)) / 2
+    return out
+
+
+def _e7_block_arrow(doc, x0, x1, cy, h, label, eid, size, tone="", over=False):
+    """A block arrow from x0 to x1 centred on cy. tone "dark": solid dark grey with a slim shaft and a broad
+    head (the journals' own arrow between the steps of a protocol); "" or "pale": the pale grey one. over: its
+    words stand over it in ink (a time: "1 hour") instead of inside it."""
+    st = doc.style
+    dark = tone == "dark"
+    if st.fill == "none":
+        col, edge = st.bg, st.ink
+    elif dark:
+        col, edge = S.mix(st.ink, st.bg, .42), S.mix(st.ink, st.bg, .12)
+    else:
+        col = S.mix(st.color("neutral"), st.bg, .35)
+        edge = S.darker(col, .28)
+    hh = h * (.4 if dark else .5)                  # half the head
+    t = h * (.15 if dark else .31)                 # half the shaft
+    hl = min((x1 - x0) * .45, h * (.5 if dark else .62))
+    bx = x1 - hl
+    pts = [(x0, cy - t), (bx, cy - t), (bx, cy - hh), (x1, cy), (bx, cy + hh), (bx, cy + t), (x0, cy + t)]
+    out = (f'<path d="M{" L".join(f"{f(x)},{f(y)}" for x, y in pts)} Z" fill="{col}" stroke="{edge}" '
+           f'stroke-width="{f(max(.3, st.stroke * .7))}" stroke-linejoin="round"/>')
+    if label:
+        lines = str(label).split("\n")
+        if not over and not dark and measure(label, size) <= (bx - x0) - 3 and size * 1.05 <= 2 * t:
+            out += doc.text((x0 + bx) / 2 + 1, cy, label, size=size, color=S.text_on(col, st), eid=eid)
+        else:
+            out += doc.text((x0 + x1) / 2, cy - hh - 1.5 - size * (.5 + .59 * (len(lines) - 1)), "\n".join(lines),
+                            size=size, color=st.ink if over else st.muted, eid=eid)
+    return out
+
+
+def _e7_clear_boxes(pts, rewrap, gap, room):
+    """Boxes of one row that would butt together when each is centred on its tick: the wider of two neighbours
+    sets its words on more lines (as narrow as its longest word allows) until they stand clear of each other.
+    Returns the gap to pack the row with: a clear one when the row has the room, else the butted one."""
+    clear = max(gap, 2.4)
+    pts = sorted(pts, key=lambda o: o["tx"])
+    for _ in range(4 * len(pts)):
+        tight = [(p, q) for p, q in zip(pts, pts[1:]) if (p["w"] + q["w"]) / 2 + clear > q["tx"] - p["tx"]]
+        moved = False
+        for p, q in tight:
+            for o in sorted((p, q), key=lambda o: -o["w"]):
+                if o.get("_narrow") or len(o["lbl"].split()) < 2 or len(o.get("lines") or []) >= 3:
+                    continue
+                w0 = o["w"]
+                if not rewrap(o, (o.get("bw", o["w"]) - 8) * .8) or o["w"] >= w0 - .2:
+                    o["_narrow"] = True            # cannot be set narrower
+                    continue
+                moved = True
+                break
+            if moved:
+                break
+        if not moved:
+            break
+    return clear if sum(o["w"] for o in pts) + clear * (len(pts) - 1) <= room else gap
+
+
+def _e7_tall(wh, e):
+    """An event's drawing made taller than its element is ("tall": 1.3): an upright stage of a series whose
+    width is held by its day."""
+    return wh[0], wh[1] * float(e.get("tall") or 1)
+
+
+def _e7_cluster(ctx, s, cx, cy, gw, gh, col):
+    """A step's drawing as a small cluster ("count": 3): that many of it, each smaller, set close round the
+    step's centre and touching, the way a few cells of one kind are drawn."""
+    n = max(2, min(7, int(s.get("count") or 2)))
+    q = {2: .6, 3: .54, 4: .48}.get(n, .42)
+    rx, ry = gw * (1 - q) / 2 * .82, gh * (1 - q) / 2 * .82
+    out = ""
+    for j in range(n):
+        a = math.radians(-150 + 360 * j / n) if n != 2 else math.radians(180 * j + 200)
+        out += _icon(ctx, s["glyph"], cx + rx * math.cos(a), cy + ry * math.sin(a), gw * q, gh * q, color=col,
+                     pose=s.get("pose"))
+    return out
+
+
+def _e7_gathered(ins, by):
+    """Inputs that share one arrow into their step ("gather": the same word on each): [[ids], ...] in the order
+    drawn; an input that names none has an arrow of its own."""
+    out, last = [], None
+    for u in ins:
+        key = by[u].get("gather")
+        if key and key == last:
+            out[-1].append(u)
+        else:
+            out.append([u])
+        last = key
+    return out
 
 
 # ------------------------------------------------------------------ an apparatus drawn as a plan
