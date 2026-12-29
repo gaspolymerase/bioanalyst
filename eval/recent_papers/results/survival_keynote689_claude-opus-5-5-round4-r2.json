@@ -1,0 +1,188 @@
+{
+ "task": "survival_keynote689",
+ "paper": "Uppaluri R, Haddad RI, Tao Y, et al. Neoadjuvant and Adjuvant Pembrolizumab in Locally Advanced Head and Neck Cancer. N Engl J Med 2025;393:37-50",
+ "doi": "10.1056/NEJMoa2415434",
+ "year": 2025,
+ "assay": "survival (Kaplan-Meier, log-rank, Cox)",
+ "label": "claude-opus-5-5-round4-r2",
+ "accuracy": 1.0,
+ "quantities": [
+  {
+   "quantity": "cps10: EFS HR",
+   "reference": 0.66,
+   "got": 0.654743180331368,
+   "source": "NEJM 2025;393:37-50, abstract",
+   "diff": -0.005256819668632007,
+   "ok": true
+  },
+  {
+   "quantity": "cps10: HR 95% CI low",
+   "reference": 0.49,
+   "got": 0.49281674281505117,
+   "source": "NEJM 2025;393:37-50, abstract",
+   "diff": 0.0028167428150511764,
+   "ok": true
+  },
+  {
+   "quantity": "cps10: HR 95% CI high",
+   "reference": 0.88,
+   "got": 0.8698743263909695,
+   "source": "NEJM 2025;393:37-50, abstract",
+   "diff": -0.010125673609030494,
+   "ok": true
+  },
+  {
+   "quantity": "cps10: two-sided log-rank P",
+   "reference": 0.004,
+   "got": 0.003229652677444239,
+   "source": "NEJM 2025;393:37-50, abstract (stratified test)",
+   "log10_ratio": -0.09290417128166795,
+   "ok": true
+  },
+  {
+   "quantity": "cps10: 36-month EFS %, pembrolizumab + standard care",
+   "reference": 59.8,
+   "got": 59.81725224780868,
+   "source": "NEJM 2025;393:37-50, abstract",
+   "diff": 0.01725224780868473,
+   "ok": true
+  },
+  {
+   "quantity": "cps10: 36-month EFS %, standard care",
+   "reference": 45.9,
+   "got": 46.620377581134875,
+   "source": "NEJM 2025;393:37-50, abstract",
+   "diff": 0.7203775811348763,
+   "ok": true
+  },
+  {
+   "quantity": "cps10: median EFS months, pembrolizumab + standard care",
+   "reference": 59.7,
+   "got": 59.884,
+   "source": "ASCO Post (Apr/Jun 2025) and Targeted Oncology reports of the trial's median EFS",
+   "rel_err": 0.003082077051926256,
+   "ok": true
+  },
+  {
+   "quantity": "cps10: median EFS months, standard care",
+   "reference": 26.9,
+   "got": 27.295,
+   "source": "ASCO Post (Apr/Jun 2025) and Targeted Oncology reports of the trial's median EFS",
+   "rel_err": 0.014684014869888592,
+   "ok": true
+  },
+  {
+   "quantity": "cps1: EFS HR",
+   "reference": 0.7,
+   "got": 0.6911887819143279,
+   "source": "NEJM 2025;393:37-50, abstract",
+   "diff": -0.00881121808567209,
+   "ok": true
+  },
+  {
+   "quantity": "cps1: HR 95% CI low",
+   "reference": 0.55,
+   "got": 0.5473154916109803,
+   "source": "NEJM 2025;393:37-50, abstract",
+   "diff": -0.0026845083890197907,
+   "ok": true
+  },
+  {
+   "quantity": "cps1: HR 95% CI high",
+   "reference": 0.89,
+   "got": 0.8728821668066007,
+   "source": "NEJM 2025;393:37-50, abstract",
+   "diff": -0.017117833193399323,
+   "ok": true
+  },
+  {
+   "quantity": "cps1: two-sided log-rank P",
+   "reference": 0.003,
+   "got": 0.0018210105673032162,
+   "source": "NEJM 2025;393:37-50, abstract (stratified test)",
+   "log10_ratio": -0.21680878871158513,
+   "ok": true
+  },
+  {
+   "quantity": "cps1: 36-month EFS %, pembrolizumab + standard care",
+   "reference": 58.2,
+   "got": 58.01124168996791,
+   "source": "NEJM 2025;393:37-50, abstract",
+   "diff": -0.18875831003209242,
+   "ok": true
+  },
+  {
+   "quantity": "cps1: 36-month EFS %, standard care",
+   "reference": 44.9,
+   "got": 45.63542672344675,
+   "source": "NEJM 2025;393:37-50, abstract",
+   "diff": 0.73542672344675,
+   "ok": true
+  },
+  {
+   "quantity": "all: EFS HR",
+   "reference": 0.73,
+   "got": 0.7204213200257839,
+   "source": "NEJM 2025;393:37-50, abstract",
+   "diff": -0.009578679974216131,
+   "ok": true
+  },
+  {
+   "quantity": "all: HR 95% CI low",
+   "reference": 0.58,
+   "got": 0.5733677732928971,
+   "source": "NEJM 2025;393:37-50, abstract",
+   "diff": -0.00663222670710284,
+   "ok": true
+  },
+  {
+   "quantity": "all: HR 95% CI high",
+   "reference": 0.92,
+   "got": 0.9051901807577966,
+   "source": "NEJM 2025;393:37-50, abstract",
+   "diff": -0.014809819242203481,
+   "ok": true
+  },
+  {
+   "quantity": "all: two-sided log-rank P",
+   "reference": 0.008,
+   "got": 0.00475446798277912,
+   "source": "NEJM 2025;393:37-50, abstract (stratified test)",
+   "log10_ratio": -0.22598805984469433,
+   "ok": true
+  },
+  {
+   "quantity": "all: 36-month EFS %, pembrolizumab + standard care",
+   "reference": 57.6,
+   "got": 57.89481891683316,
+   "source": "NEJM 2025;393:37-50, abstract",
+   "diff": 0.2948189168331581,
+   "ok": true
+  },
+  {
+   "quantity": "all: 36-month EFS %, standard care",
+   "reference": 46.4,
+   "got": 46.950621127437444,
+   "source": "NEJM 2025;393:37-50, abstract",
+   "diff": 0.5506211274374451,
+   "ok": true
+  },
+  {
+   "quantity": "all: median EFS months, pembrolizumab + standard care",
+   "reference": 51.8,
+   "got": 52.02,
+   "source": "ASCO Post (Apr/Jun 2025) and Targeted Oncology reports of the trial's median EFS",
+   "rel_err": 0.004247104247104363,
+   "ok": true
+  },
+  {
+   "quantity": "all: median EFS months, standard care",
+   "reference": 30.4,
+   "got": 30.764,
+   "source": "ASCO Post (Apr/Jun 2025) and Targeted Oncology reports of the trial's median EFS",
+   "rel_err": 0.011973684210526341,
+   "ok": true
+  }
+ ],
+ "notes": "Data are reconstructed pseudo-IPD from the published KM curves (not patient records); the paper's HR/P are stratified, the pseudo-IPD have no strata. An agreement therefore tests that the module reproduces the published analysis to within reconstruction error, not exact arithmetic."
+}
