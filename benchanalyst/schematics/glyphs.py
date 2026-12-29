@@ -369,6 +369,8 @@ def _aster(p):
     p.space(100, 100)
     w = _thin(p, 2.2)
     col = p.color if p.st.fill != "none" else p.st.ink
+    if p.p.get("arms") and _a8_aster(p, col):       # pose "arms": so many long bent arms
+        return
     if _truthy(p.p.get("curved")):
         return _liv_aster_curved(p, col)
     d = ""
@@ -391,6 +393,8 @@ def _actin_network(p):
     {"dense": true} draws a dense mesh of curved filaments that fills the oval of its box (set it over a cell)."""
     p.space(160, 110)
     col = p.color if p.st.fill != "none" else p.st.ink
+    if p.p and _a8_fill_network(p, col):            # pose "fill": long filaments out to the oval's outline
+        return
     if _truthy(p.p.get("dense")) or str(p.p.get("style") or "").lower().strip() in ("dense", "mesh", "curved"):
         return _liv_mesh(p, col)
     nodes = ((10, 60), (34, 44), (58, 62), (84, 40), (108, 58), (134, 42), (150, 64), (46, 88), (74, 92), (98, 84),
@@ -1046,6 +1050,8 @@ def _transporter(p):
        aliases=("flagella", "flagellar motor", "cilium", "pilus"))
 def _flagellum(p):
     # a basal body seated in the wall (the bottom of the box), a short hook, and a long wavy filament out of the cell
+    if p.p and _a8_flagellum(p):                    # pose {"body": "white"}: a white egg-shaped body, a double line
+        return
     col = S.darker(p.color, .2) if p.st.fill != "none" else p.st.ink
     p.stroke("M50,84 C22,74 20,62 48,54 C78,46 80,34 52,26 C28,19 26,10 46,2", col, w=max(1.1, p.st.line * 2.2))
     p.stroke("M50,92 L50,84", col, w=max(1.4, p.st.line * 2.8))
@@ -1590,6 +1596,8 @@ def _cancer(p):
 @glyph("apoptotic_cell", "cells", "Apoptotic cell", 36, 34, "neutral", aliases=("dead cell", "dying cell", "apoptosis",
                                                                             "cell death", "necrotic cell"))
 def _apoptotic(p):
+    if p.p and _a8_apoptotic_plain(p):              # pose {"style": "plain"}: a lobed cloud, nothing else
+        return
     p.space(126, 120)
     p.path("M36,30 C30,14 50,6 60,18 C70,4 92,10 90,28 C108,28 114,50 100,60 C112,74 100,94 84,88 C80,104 56,108 50,92 "
            "C34,102 14,88 24,72 C8,64 14,38 36,30 Z", p.solid())
@@ -2074,6 +2082,8 @@ def _headfold_embryo(p):
     """Inside the yolk sac: the embryo as a deep U, two head folds at one end, a heart bulge under them, somite
     blocks along the trunk and the allantois reaching up from the tail end. pose: {"palette": "soft"}: a green
     outline with a pink cone on top, the embryo in blue, heart and allantois in purple."""
+    if p.p and _a8_embryo_form(p):                  # pose "form": "upright" (E8.0) | "turned" (E8.5)
+        return
     p.space(140, 140)
     if _liv_soft(p):
         return _liv_headfold_soft(p)
@@ -2281,6 +2291,7 @@ def _macrophage_ruffled(p):
     bl = str(p.p.get("blebbing") or "").lower().strip()
     bl = {"both": "all", "true": "all", "yes": "all", "whole": "all", "r": "right", "l": "left"}.get(bl, bl)
     sides = {"right": bl in ("right", "all"), "left": bl in ("left", "all")}
+    pointed = bool(p.p) and _a8_pointed(p.p)        # pose {"ruffles": "pointed"}: the ruffles as points
 
     def at(deg, q, sg, extra=0.0, edeg=0.0):
         a = math.radians(deg - 90)
@@ -2300,7 +2311,12 @@ def _macrophage_ruffled(p):
                     pts.append(at(deg, q + .13 + r / 90, sg, r, e))
                 pts.append(at(deg + 5, q, sg))
         else:
-            for deg, reach, hw, bay in _RUFFLES:
+            for deg, reach, hw, bay in (_A8_SPIKES if pointed else _RUFFLES):
+                if pointed:                      # a narrow tip between two hollow flanks: a point, not a lobe
+                    pts += [at(deg - hw, bay + (reach - bay) * .34, sg), at(deg - 1.2, reach * .97, sg),
+                            at(deg + 1.2, reach * .97, sg), at(deg + hw, bay + (reach - bay) * .34, sg),
+                            at(deg + hw + 6, bay, sg)]
+                    continue
                 pts += [at(deg - hw, reach * .88, sg), at(deg, reach, sg), at(deg + hw, reach * .88, sg),
                         at(deg + hw + 7, bay, sg)]
             pts.pop()
@@ -2489,7 +2505,7 @@ def _liv_blastocyst_thin(p, late):
         p.path(ring(R + 8), p.solid(S.lighter(p.color, .72)))
         p.path(ring(R + 1.5), p.solid(p.st.bg if line else S.lighter(p.color, .9)))
     if _b7_patchy(p.p):               # {"layer": "patchy"}: a hairline wall with uneven thick patches along it
-        _b7_patches(p, ring(R), R, out_r, kx)
+        _a8_patches(p, R, out_r, kx)
     else:
         p.path(ring(R), p.solid())
         p.path(ring(R, thick), p.solid(p.st.bg if line else S.mix(p.color, p.st.bg, .88)))
@@ -3196,6 +3212,8 @@ def _autophagosome(p):
 # ================================================================== microbes
 @glyph("bacterium", "microbes", "Bacterium", 40, 18, "pathogen", aliases=("bacteria", "e. coli", "rod", "bacillus"))
 def _bact(p):
+    if p.p and _a8_bact_flat(p):                    # pose {"style": "flat", "length": 5}: a plain long rod
+        return
     p.stroke("M80,50 C88,30 94,70 99,46", w=p.st.line)
     p.rect(2, 14, 80, 72, 40)
     p.shine(28, 32, 18, 8)
@@ -7480,6 +7498,9 @@ def _a7_rodent_flat(p):
     Returns False when the pose does not ask for it."""
     if not _a7_is_flat(p.p):
         return False
+    if _a8_hunched(p.p):                            # "posture": "hunched": the back arched high
+        _a8_rodent_hunched(p)
+        return True
     wide = p.w * 130 / (max(p.h, .01) * 240)        # a longer box (the rat's) stretches the animal a little only
     q = _liv_facing(_inset(p, 240 * min(1.1, wide), 130) if wide > 1 else p)
     q.space(240, 130)
@@ -8237,6 +8258,521 @@ def _a7_join_parts(parts, posed):
     return {k: {**parts.get(k, {}), **v} for k, v in _A7_PARTS.items()}
 
 
+# ================================================================== drawn elements of round 8 (block A)
+# A filament network that fills its cell, asters of so many arms, soft uneven patches of a stretched layer, a
+# plain dying cell, the upright and the turned embryo, a flat rod, pointed ruffles, a hunched rodent, docked
+# protein shapes, a flagellum with a white body. Everything here is named _a8_*.
+def _a8_rand(i, seed=0.0):
+    """A fixed number in 0..1 for the i-th thing of a seeded drawing (no random module: the same every time)."""
+    v = math.sin(i * 12.9898 + seed * 78.233 + 1.3) * 43758.5453
+    return v - math.floor(v)
+
+
+def _a8_quad_in_disc(p0, p1, p2):
+    """The part of a quadratic curve from p0 (inside the unit disc) that lies inside the disc, as (p0, control,
+    end): a filament that runs out to the cell's outline ends on it."""
+    def at(t):
+        m = 1 - t
+        return (m * m * p0[0] + 2 * m * t * p1[0] + t * t * p2[0], m * m * p0[1] + 2 * m * t * p1[1] + t * t * p2[1])
+    t1 = 1.0
+    for i in range(1, 25):
+        x, y = at(i / 24)
+        if x * x + y * y > 1:
+            lo, hi = (i - 1) / 24, i / 24
+            for _ in range(12):
+                mid = (lo + hi) / 2
+                x, y = at(mid)
+                lo, hi = (lo, mid) if x * x + y * y > 1 else (mid, hi)
+            t1 = lo
+            break
+    if t1 >= 1:
+        return p0, p1, p2
+    return p0, (p0[0] + (p1[0] - p0[0]) * t1, p0[1] + (p1[1] - p0[1]) * t1), at(t1)
+
+
+def _a8_fill_network(p, col):
+    """pose of actin_network: {"fill": true} long sweeping filaments that cross and branch and fill the oval of
+    the box to its outline (set it over a round or oval cell, as large as the cell); "filaments" 3-16 (8) is the
+    number of branch points, five long arms from each; "seed" another arrangement; "aspect" the oval's width to
+    its height when the cell is rounder than the box (the oval keeps the box's width). Returns False when the
+    pose does not ask for it."""
+    if not _truthy(p.p.get("fill")) and str(p.p.get("style") or "").lower().strip() not in ("fill", "filled",
+                                                                                           "sweeping", "long"):
+        return False
+    n = int(_a7_num(p.p, "filaments", 8, 3, 16))
+    seed = _a7_num(p.p, "seed", 0, 0, 999)
+    asp = _a7_num(p.p, "aspect", 0, .5, 3)
+    w = max(_thin(p, 2.4), min(p.w, p.h) * .016)
+    cx, cy = p.x0 + p.w / 2, p.y0 + p.h / 2
+    rx = p.w / 2 - w / 2
+    ry = (p.w / asp if asp else p.h) / 2 - w / 2
+
+    def put(q):
+        return f"{f(cx + q[0] * rx)},{f(cy + q[1] * ry)}"
+    d = []
+    for i in range(n):
+        r, th = .86 * math.sqrt((i + .5) / n), i * 2.39996 + seed * 1.7 + .6
+        x, y = r * math.cos(th), r * math.sin(th)
+        turn = _a8_rand(i, seed) * 2 * math.pi
+        for j in range(5):
+            a = turn + j * 2 * math.pi / 5 + (_a8_rand(i * 7 + j, seed + 1) - .5) * .5
+            ln = .58 + .42 * _a8_rand(i * 11 + j, seed + 2)
+            bend = (1 if (i + j) % 2 else -1) * (.14 + .16 * _a8_rand(i * 13 + j, seed + 3)) * ln
+            ca, sa = math.cos(a), math.sin(a)
+            p0, p1, p2 = _a8_quad_in_disc((x, y), (x + ca * ln * .5 - sa * bend, y + sa * ln * .5 + ca * bend),
+                                          (x + ca * ln, y + sa * ln))
+            d.append(f"M{put(p0)} Q{put(p1)} {put(p2)}")
+            if (i + j) % 3 == 0:                 # a branch off the arm, bending the other way
+                t = .55
+                bx = (1 - t) ** 2 * p0[0] + 2 * t * (1 - t) * p1[0] + t * t * p2[0]
+                by = (1 - t) ** 2 * p0[1] + 2 * t * (1 - t) * p1[1] + t * t * p2[1]
+                if bx * bx + by * by < .9:
+                    b = a - math.copysign(.85, bend)
+                    bl = .26 + .14 * _a8_rand(i * 17 + j, seed + 4)
+                    q0, q1, q2 = _a8_quad_in_disc(
+                        (bx, by), (bx + math.cos(b) * bl * .5 + math.sin(b) * bend * .4,
+                                   by + math.sin(b) * bl * .5 - math.cos(b) * bend * .4),
+                        (bx + math.cos(b) * bl, by + math.sin(b) * bl))
+                    d.append(f"M{put(q0)} Q{put(q1)} {put(q2)}")
+    _a7_raw(p, " ".join(d), col, w)
+    return True
+
+
+def _a8_aster(p, col):
+    """pose of aster: {"arms": 3-9} so many long arms that bend away from one centre out to the edge of the box,
+    every other one forked near its end, one ending in a bead; "seed" turns it and changes its unevenness (so
+    that several in one cell are not one stamp). Returns False when the pose does not ask."""
+    v = p.p.get("arms")
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not 3 <= v <= 9:
+        return False
+    n = int(v)
+    seed = int(_a7_num(p.p, "seed", 0, 0, 999))
+    w = _thin(p, 2.6)
+    d = ""
+    for i in range(n):
+        a = math.radians(-100 + seed * 47 + i * 360 / n + (_UNEVEN[(i * 3 + seed) % len(_UNEVEN)] - 1) * 160)
+        ln = 47 * (.9 + .1 * _a8_rand(i, 2 + seed))
+        bend = (14 if (i + seed) % 2 else -14) * _uneven(i + seed, 2)
+        ux, uy = math.cos(a), math.sin(a)
+        ex, ey = 50 + ux * ln, 50 + uy * ln
+        mx, my = 50 + ux * ln * .55 - uy * bend, 50 + uy * ln * .55 + ux * bend
+        d += f"M50,50 Q{mx:.1f},{my:.1f} {ex:.1f},{ey:.1f} "
+        if i == n - 2:
+            p.dot(ex, ey, 3.4, col)
+        elif i % 2 == 0:
+            t = .62
+            bx = (1 - t) ** 2 * 50 + 2 * t * (1 - t) * mx + t * t * ex
+            by = (1 - t) ** 2 * 50 + 2 * t * (1 - t) * my + t * t * ey
+            b = a - math.copysign(.9, bend)
+            fx, fy = max(3, min(97, bx + 19 * math.cos(b))), max(3, min(97, by + 19 * math.sin(b)))
+            d += (f"M{bx:.1f},{by:.1f} Q{bx + 11 * math.cos(b) + 4 * uy:.1f},{by + 11 * math.sin(b) - 4 * ux:.1f} "
+                  f"{fx:.1f},{fy:.1f} ")
+    p.stroke(d, col, w=w)
+    p.dot(50, 50, 4.2, col)
+    return True
+
+
+def _a8_patches(p, R, out_r, kx=1):
+    """The outer layer of a stretched blastocyst ("layer": "patchy"): a thin wall in the layer's own colour, a
+    little uneven, and along it soft thicker stretches of uneven length at uneven spacing (where its cells lie);
+    no dark ring. pose "seed": another arrangement (so that two stages do not carry the same patches)."""
+    line = p.st.fill == "none"
+    k = R / 57.5
+    s = min(p.w / p.uw, p.h / p.uh)
+    seed = _a7_num(p.p, "seed", 0, 0, 999)
+    col = p.st.ink if line else (p.color if S.luminance(p.color) < .62 else S.darker(p.color, .3))
+
+    def pt(a, inset=0.0):
+        rr = R * out_r(a) * (1 + .011 * math.sin(5 * a + seed) + .008 * math.sin(9 * a + 2 * seed + 1)) - inset
+        return p.X(60 + rr * math.cos(a) * kx), p.Y(60 + rr * math.sin(a))
+
+    def run(a0, a1, inset, n, closed=False):
+        pts = [pt(a0 + (a1 - a0) * i / n, inset) for i in range(n + (0 if closed else 1))]
+        return _segs_path(pts[0], _smooth(pts, closed=closed), close=closed)
+    hair = max(.45, 1.5 * s * k)
+    ground = p.st.bg if line else S.mix(p.color, "#FFFFFF" if S.luminance(p.st.bg) > .4 else p.st.bg, .92)
+    soft = p.st.ink if line else col                # the wall's colour, let through a little: a soft tone
+    wall = run(0, 2 * math.pi, 0, 72, True)
+    _a7_raw(p, wall, ground, hair * .5, fill=ground)
+    a, i, end = math.radians(-100 + 37 * seed), 0, math.radians(260 + 37 * seed)
+    while i < 40:
+        span = math.radians(10 + 24 * _a8_rand(i, seed) ** 1.5)
+        gap = math.radians(3 + 15 * _a8_rand(i + 50, seed) ** 1.5)
+        if a + span > end - math.radians(3):
+            break
+        th = (2.1 + 1.9 * _a8_rand(i + 100, seed)) * k * min(1, .55 + span * 1.1)
+        n = max(4, int(span * 14))
+        rim = [pt(a + span * j / n, .3 * k) for j in range(n + 1)]
+        b1, b2 = pt(a + span * .72, th * 1.3), pt(a + span * .28, th * 1.3)
+        d = (_segs_path(rim[0], _smooth(rim, closed=False), close=False)
+             + f" C{f(b1[0])},{f(b1[1])} {f(b2[0])},{f(b2[1])} {f(rim[0][0])},{f(rim[0][1])} Z")
+        p.out.append(f'<path d="{d}" fill="{soft}"' + ("/>" if line else ' fill-opacity="0.78"/>'))
+        a += span + gap
+        i += 1
+    _a7_raw(p, wall, col, hair)
+
+
+def _a8_apoptotic_plain(p):
+    """pose of apoptotic_cell: {"style": "plain"} a grey lobed cloud and nothing else (no nucleus, no blebs).
+    Returns False when the pose does not ask for it."""
+    if str(p.p.get("style") or "").lower().strip() not in ("plain", "cloud", "simple", "flat", "lobed"):
+        return False
+    q = _inset(p, 110, 104)
+    q.space(110, 104)
+    cloud = ("M31,25 C24,7 47,-2 58,12 C69,-4 94,3 92,23 C112,23 119,48 103,59 C116,75 103,97 85,90 "
+             "C80,108 54,113 47,95 C29,106 6,90 17,72 C-1,63 6,34 31,25 Z")
+    q.path(_a7_map(cloud, lambda t: (4 + t[0] * .9, 4 + t[1] * .9)), q.solid())
+    return True
+
+
+def _a8_bact_flat(p):
+    """pose of bacterium: {"style": "flat"} a plain rod in one flat colour with a thin dark outline, no light on
+    it and no tail; "length" its length as so many widths (2.6; up to 12 for a long thin one: it keeps the box's
+    width). Returns False when the pose does not ask for it."""
+    if not _a7_is_flat(p.p) and p.p.get("length") in (None, "", False):
+        return False
+    ln = _a7_num(p.p, "length", 2.6, 1.2, 12)
+    line = p.st.fill == "none"
+    h = min(p.h, p.w / ln)
+    lw = max(.5, p.st.stroke) if p.st.stroke else max(.5, p.st.line * .8)
+    lw = min(lw, h * .18)
+    edge = p.st.ink if (line or p.st.outline == "ink") else S.darker(p.color, .6)
+    p.out.append(f'<rect x="{f(p.x0 + lw / 2)}" y="{f(p.y0 + (p.h - h) / 2 + lw / 2)}" width="{f(p.w - lw)}" '
+                 f'height="{f(h - lw)}" rx="{f((h - lw) / 2)}" fill="{p.st.bg if line else p.color}" '
+                 f'stroke="{edge}" stroke-width="{f(lw)}"/>')
+    return True
+
+
+# the pointed ruffles of one side: (angle from the top in degrees, how far the point reaches, the half-width of
+# its foot, how deep the bay after it)
+_A8_SPIKES = ((10, .9, 7, .62), (36, 1.0, 6, .56), (60, .84, 6, .6), (84, 1.0, 5, .55), (108, .88, 6, .6),
+              (132, 1.0, 6, .58), (158, .9, 7, .64))
+
+
+def _a8_pointed(pose):
+    return str(pose.get("ruffles") or "").lower().strip() in ("pointed", "spiky", "spikes", "points", "sharp",
+                                                              "horns", "filopodia")
+
+
+def _a8_flagellum(p):
+    """pose of flagellum: {"body": "white"} (or "style": "plain") the motor as a white egg-shaped body with a
+    thin grey outline, standing through the wall, and the filament as a wavy double line (white inside). Returns
+    False when the pose does not ask for it."""
+    v = str(p.p.get("body") or p.p.get("style") or "").lower().strip()
+    if v not in ("white", "plain", "open", "egg", "outline", "pale"):
+        return False
+    line = p.st.fill == "none"
+    edge = p.st.ink if line else _pose_col(p, "edge", S.mix(p.st.ink, p.st.bg, .45))
+    white = p.st.bg if line or S.luminance(p.st.bg) < .4 else "#FFFFFF"
+    lw = max(.5, p.st.line)
+    wave = p.d("M50,60 C24,54 22,44 46,38 C72,32 74,22 50,16 C32,11 30,6 42,1")
+    wd = max(1.6, min(p.w * .2, lw * 3.2))
+    _a7_raw(p, wave, edge, wd)
+    _a7_raw(p, wave, white, max(.5, wd - 2 * min(lw, wd * .3)))
+    p.out.append(f'<ellipse cx="{f(p.X(50))}" cy="{f(p.Y(79))}" rx="{f(p.sx(43))}" ry="{f(p.sy(20))}" '
+                 f'fill="{white}" stroke="{edge}" stroke-width="{f(lw)}"/>')
+    return True
+
+
+# ---- the upright head-fold embryo and the larger turned one, in the soft palette of the earlier stages
+def _a8_soft_paints(p):
+    """(paint of a part given its colour and whether it has an edge, the four colours) for the staged embryos:
+    flat soft colours, or plain outlines where shapes are outlines only."""
+    pink, blue, green, purple = _pose_colors(p, "colors", _LIV_SOFT)
+    line = p.st.fill == "none"
+    lw = max(.3, p.st.stroke * .5) if p.st.stroke else max(.3, p.st.line * .5)
+
+    def paint(col, edge=True, fill=True):
+        if line:
+            return f'fill="{p.st.bg if fill else "none"}" stroke="{p.st.ink}" stroke-width="{f(lw)}"'
+        if not edge:
+            return f'fill="{col}"'
+        return f'fill="{col}" stroke="{S.darker(col, .3)}" stroke-width="{f(lw)}" stroke-linejoin="round"'
+    return paint, (pink, blue, green, purple), line
+
+
+def _a8_cone(p, bumps, body, paint, pink):
+    """The cone on top of the sac: a low mound with a knobbly top."""
+    for x, y, r in bumps:
+        p.circ(x, y, r, paint(pink, edge=False))
+    p.path(body, paint(pink, edge=False))
+
+
+def _a8_tall_inset(p, uw, uh):
+    """As _inset on its foot, but the drawing follows a box that is taller or lower than uw : uh by up to a
+    third (an event's "tall"), so that a stage can be drawn slimmer or fuller like the earlier stages."""
+    k = max(.8, min(1.4, (p.h / max(p.w, .01)) / (uh / uw)))
+    q = _inset(p, uw, uh * k, foot=True)
+    q.space(uw, uh)
+    return q
+
+
+def _a8_embryo_upright(p):
+    """The head-fold embryo upright (E8.0): a tall sac under a knobbly cone, a pink arch inside its top, the
+    amnion as a thin line sagging across, the allantois as a small bud, and the embryo in the lower half as a
+    deep U with the thick head fold on one arm. pose "colors": [cone, embryo, outline, allantois]."""
+    q = _a8_tall_inset(p, 100, 152)
+    paint, (pink, blue, green, purple), line = _a8_soft_paints(q)
+    s = min(q.w / q.uw, q.h / q.uh)
+    _a8_cone(q, ((32, 22, 8), (41, 13, 9), (52, 9, 9.5), (63, 12, 9), (71, 21, 8)),
+             "M24,34 C24,20 36,14 52,14 C68,14 80,20 80,34 Z", paint, pink)
+    q.out.append(f'<ellipse cx="{f(q.X(50))}" cy="{f(q.Y(90))}" rx="{f(q.sx(40))}" ry="{f(q.sy(59))}" '
+                 f'fill="{q.st.bg if line else "#FFFFFF"}" stroke="{q.st.ink if line else green}" '
+                 f'stroke-width="{f(max(.5, 2.4 * s))}"/>')
+    q.path("M13,76 C12,50 28,34 50,34 C72,34 88,50 87,76 L79,74 C79,56 67,45 50,45 C33,45 21,56 21,74 Z",
+           paint(pink, edge=False))
+    emb = [(20, 98), (13, 112), (15, 128), (27, 142), (50, 147), (73, 140), (85, 120), (86, 98), (82, 90),
+           (77, 98), (76, 116), (67, 130), (52, 134), (41, 129), (44, 118), (51, 109), (46, 98), (35, 91)]
+    q.path(_segs_path(emb[0], _smooth(emb)), paint(blue))
+    q.stroke("M22,106 C31,108 35,116 29,124", q.st.ink if line else S.darker(blue, .3), w=max(.35, 1.2 * s))
+    q.stroke("M14,74 C24,94 52,104 80,84", q.st.ink if line else purple, w=max(.4, 1.5 * s))
+    for x, y, r in ((80, 70, 6), (75, 78, 5.5), (83, 79, 4.6), (78, 86, 4)):
+        q.circ(x, y, r, paint(purple, edge=False))
+
+
+def _a8_embryo_turned(p):
+    """The early somite embryo as it turns (E8.5): a larger, wider sac, pale inside, under a broad knobbly cone;
+    the amnion as a thin loop; the allantois as a stalk from the cone to the tail; the embryo a large U with a
+    lobed head, a heart bulge and a row of somites. pose "colors": [cone, embryo, outline, allantois]."""
+    q = _a8_tall_inset(p, 130, 162)
+    paint, (pink, blue, green, purple), line = _a8_soft_paints(q)
+    s = min(q.w / q.uw, q.h / q.uh)
+    dark = q.st.ink if line else S.darker(blue, .3)
+    _a8_cone(q, ((26, 30, 8), (34, 20, 9), (45, 12, 10), (58, 8, 10.5), (71, 9, 10.5), (84, 13, 10), (95, 21, 9),
+                 (103, 31, 8)),
+             "M18,44 C18,24 38,10 65,10 C92,10 112,24 112,44 Z", paint, pink)
+    q.out.append(f'<ellipse cx="{f(q.X(65))}" cy="{f(q.Y(100))}" rx="{f(q.sx(58))}" ry="{f(q.sy(59))}" '
+                 f'fill="{q.st.bg if line else S.mix("#DCDCDF", q.st.bg, .1)}" '
+                 f'stroke="{q.st.ink if line else green}" stroke-width="{f(max(.5, 2.6 * s))}"/>')
+    q.out.append(f'<ellipse cx="{f(q.X(60))}" cy="{f(q.Y(104))}" rx="{f(q.sx(46))}" ry="{f(q.sy(43))}" '
+                 f'fill="none" stroke="{q.st.ink if line else purple}" stroke-width="{f(max(.35, 1.3 * s))}"/>')
+    q.path("M76,42 L98,42 C99,58 103,72 108,88 L98,93 C92,76 84,58 76,42 Z", paint(purple, edge=False))
+    q.stroke("M82,46 C88,60 95,76 101,90 M89,44 C93,58 99,72 104,86", q.st.ink if line else S.darker(purple, .3),
+             w=max(.3, .9 * s))
+    emb = [(30, 84), (20, 94), (24, 106), (29, 111), (19, 121), (23, 136), (42, 149), (70, 152), (95, 142),
+           (107, 118), (108, 94), (103, 87), (97, 95), (95, 114), (86, 130), (69, 136), (55, 133), (50, 123),
+           (59, 113), (55, 102), (48, 92), (40, 85)]
+    q.path(_segs_path(emb[0], _smooth(emb)), paint(blue))
+    q.stroke("M28,96 C37,98 41,105 36,111 M27,123 C36,123 40,128 39,135 M50,123 C46,116 46,108 52,103", dark,
+             w=max(.35, 1.2 * s))
+    for x, y in ((52, 142), (61, 144.5), (70, 145), (79, 143), (87, 138)):
+        q.out.append(f'<ellipse cx="{f(q.X(x))}" cy="{f(q.Y(y))}" rx="{f(1.4 * s)}" ry="{f(2.9 * s)}" '
+                     f'fill="{dark}"/>')
+
+
+_A8_FORMS = {"upright": _a8_embryo_upright, "e80": _a8_embryo_upright, "headfold": _a8_embryo_upright,
+             "tall": _a8_embryo_upright, "turned": _a8_embryo_turned, "turning": _a8_embryo_turned,
+             "e85": _a8_embryo_turned, "somite": _a8_embryo_turned}
+
+
+def _a8_embryo_form(p):
+    """pose of headfold_embryo: {"form": "upright"} (E8.0) or {"form": "turned"} (E8.5): the two tall stages
+    after the gastrula, in the soft palette. Returns False when the pose does not ask for one."""
+    fn = _A8_FORMS.get(re.sub(r"[^a-z0-9]", "", str(p.p.get("form") or p.p.get("stage") or "").lower()))
+    if not fn:
+        return False
+    fn(p)
+    return True
+
+
+@glyph("embryo_upright", "cells", "Head-fold embryo, upright in its sac (E8.0)", 26, 40, "cell_3",
+       aliases=("upright head-fold embryo", "e8.0 embryo upright", "headfold upright", "head fold embryo in sac"))
+def _a8_embryo_upright_g(p):
+    _a8_embryo_upright(p)
+
+
+@glyph("embryo_turned", "cells", "Early somite embryo, turning (E8.5)", 34, 42, "cell_3",
+       aliases=("e8.5 embryo", "turning embryo", "early somite embryo turning", "embryo in yolk sac e8.5",
+                "e8.5 embryo turned"))
+def _a8_embryo_turned_g(p):
+    _a8_embryo_turned(p)
+
+
+# ---- the flat rodent hunched upright, the organ filling its trunk, arrows entering from the nose
+_A8_RAT_LOWER = ("L44,138 C44,142 47,144 51,144 L92,144 C98,144 98,137 92,136 L78,133 C86,126 94,122 104,122 "
+                 "C120,124 134,122 144,116 L146,136 C146,141 149,144 154,144 L164,144 C169,144 169,138 164,137 "
+                 "L160,136 L162,118 C172,118 182,112 188,106 C191,104 193,101 192,98 Z")
+_A8_RAT_BODY = ("M192,98 C188,88 178,80 166,76 C160,74 154,72 148,70 C142,62 134,44 122,30 C112,18 100,12 88,12 "
+                "C62,12 42,34 36,66 C32,88 34,112 42,128 " + _A8_RAT_LOWER)
+_A8_RAT_EDGE = ("M192,98 C186,94 176,89 166,87 C158,85 151,83 145,78 C138,66 128,52 118,43 C108,33 98,28 88,28 "
+                "C66,29 51,48 48,74 C46,92 47,108 51,120")
+_A8_RAT_FRONT = _A8_RAT_EDGE + " C49,124 46,127 42,128 " + _A8_RAT_LOWER
+_A8_RAT_FAR = ("M156,118 L158,136 C158,141 161,144 166,144 L176,144 C181,144 181,138 176,137 L172,136 L174,116 Z "
+               "M60,130 L62,140 C62,143 65,144 69,144 L110,144 C116,144 116,137 110,136 L92,128 Z")
+_A8_RAT_TRUNK = ("M54,78 C55,54 70,35 90,34 C106,34 120,46 131,64 C140,80 142,100 130,110 C116,119 88,121 70,115 "
+                 "C58,110 53,96 54,78 Z")
+_A8_RAT_H = 120.0
+_A8_RAT_ARROWS = ("M181,97 C164,80 142,62 114,56", "M181,99 C160,92 134,84 100,84", "M180,101 C164,104 146,108 120,104")
+
+
+def _a8_hunched(pose):
+    return str((pose or {}).get("posture") or (pose or {}).get("pose") or "").lower().strip() in (
+        "hunched", "upright", "hunch", "sitting", "crouched high", "arched")
+
+
+def _a8_rodent_hunched(p):
+    """pose of mouse / rat: {"style": "flat", "posture": "hunched"} (and the element rat_hunched): the flat
+    two-tone silhouette with its back arched high, the head low. "organ" fills the trunk inside a thin pale rim
+    ("organ_color"); "arrows": true draws three arrows that enter at the nose and fan out into the organ
+    ("arrow_color"; purple when none is given); "back", "facing" as for the flat rodent."""
+    q = _liv_facing(_inset(p, 200, _A8_RAT_H, foot=True))
+    q.space(200, 150)                   # drawn on 200 x 150 and set lower: a long low arch, not a dome
+    line = q.st.fill == "none"
+    light = S.luminance(q.st.bg) > .4
+    body = q.color
+    back = _liv_back(q) if "back" in q.p else (S.mix(q.color, "#1C1C1C", .78) if light else S.lighter(q.color, .5))
+    if "back" in q.p and not _on(q.p.get("back")):
+        back = None
+    dark = back or body
+    tail = [(50, 122), (32, 140), (12, 142), (2, 124)]
+    if line:
+        pen = f'fill="{q.st.bg}" stroke="{q.st.ink}" stroke-width="{f(max(.5, q.st.stroke))}" stroke-linejoin="round"'
+        _ribbon(q, tail, lambda t: 13 - 9 * t, pen, n=14)
+        q.path(_A8_RAT_FAR, pen)
+        q.ell(151, 70, 6, 8, pen)
+        q.ell(161, 74, 5.5, 7.5, pen)
+        q.path(_A8_RAT_BODY, pen)
+        if back:
+            q.stroke(_A8_RAT_EDGE, q.st.ink, w=_thin(q, .8))
+    else:
+        _ribbon(q, tail, lambda t: 13 - 9 * t, f'fill="{dark}"', n=14)
+        q.path(_A8_RAT_FAR, f'fill="{S.mix(body, dark if back else S.darker(body, .5), .45)}"')
+        q.ell(151, 70, 6, 8, f'fill="{dark}"')
+        q.ell(161, 74, 5.5, 7.5, f'fill="{dark}"')
+        q.path(_A8_RAT_BODY, f'fill="{dark}"')
+        if back:
+            q.path(_A8_RAT_FRONT, f'fill="{body}"')
+    organ = re.sub(r"[^a-z]", "", str(q.p.get("organ") or "").lower())
+    organ = {"lungs": "lung", "airway": "lung", "intestine": "gut", "colon": "gut", "bowel": "gut",
+             "cns": "brain", "hepatic": "liver"}.get(organ, organ)
+    if organ not in _RODENT_ORGANS:
+        return
+    col = _pc(q, "organ_color", _RODENT_ORGANS[organ][0])
+    lw = max(.4, q.st.stroke * .9) if q.st.stroke else max(.4, q.st.line * .8)
+    edge = f'stroke="{q.st.ink if line else S.darker(col, .4)}" stroke-width="{f(lw)}" stroke-linejoin="round"'
+    if organ == "brain":
+        q.ell(166, 86, 11, 7, f'fill="{q.st.bg if line else col}" {edge}')
+        return
+    if not line:
+        q.path(_A8_RAT_TRUNK, f'fill="{S.mix(body, "#FFFFFF" if light else q.st.bg, .62)}"')
+    q.path(_a7_map(_A8_RAT_TRUNK, lambda t: (97 + (t[0] - 97) * .9, 77 + (t[1] - 77) * .88)),
+           f'fill="{q.st.bg if line else col}" {edge}')
+    if _truthy(q.p.get("arrows")):
+        ac = _pc(q, "arrow_color", "kinase") if q.p.get("arrow_color") else (q.st.ink if line else "#5B2D91")
+        w = max(.7, q.st.line * 1.4)
+        hs = 8.5
+        for d in _A8_RAT_ARROWS:
+            nums = [float(v) for v in _NUM.findall(d)]
+            (cx, cy), (ex, ey) = (nums[4], nums[5]), (nums[6], nums[7])
+            ln = math.hypot(ex - cx, ey - cy) or 1
+            ux, uy = (ex - cx) / ln, (ey - cy) / ln
+            q.stroke(d, ac, w=w)
+            q.path(f"M{ex + ux * hs * .5:.1f},{ey + uy * hs * .5:.1f} "
+                   f"L{ex - ux * hs * .6 - uy * hs * .5:.1f},{ey - uy * hs * .6 + ux * hs * .5:.1f} "
+                   f"L{ex - ux * hs * .6 + uy * hs * .5:.1f},{ey - uy * hs * .6 - ux * hs * .5:.1f} Z", f'fill="{ac}"')
+
+
+def _a8_hunched_parts(pose, name="rat_hunched"):
+    t = {"lung": (.48, .52), "trunk": (.48, .52), "organ": (.48, .52), "window": (.48, .52), "head": (.84, .58),
+         "brain": (.83, .57), "tail": (.1, .9), "back": (.4, .12), "nose": (.96, .65), "belly": (.6, .8)}
+    g = GLYPHS[name]
+    k = min(g.w / 200, g.h / _A8_RAT_H)
+    ox, oy = (g.w - 200 * k) / 2, g.h - _A8_RAT_H * k
+    t = {k_: (round((ox + x * 200 * k) / g.w, 3), round((oy + y * _A8_RAT_H * k) / g.h, 3))
+         for k_, (x, y) in t.items()}
+    if _liv_faces_left(pose):
+        t = {k_: (round(1 - x, 3), y) for k_, (x, y) in t.items()}
+    return t
+
+
+@glyph("rat_hunched", "organisms", "Rodent, hunched (flat silhouette)", 45, 27, "organism",
+       aliases=("hunched rat", "hunched rodent", "hunched mouse", "rodent silhouette hunched", "rat silhouette"))
+def _a8_rat_hunched_g(p):
+    _a8_rodent_hunched(p)
+
+
+# ---- shaped parts that dock into one another in an assembly
+def _a8_part(p, path, shine):
+    p.path(path, p.solid(p.color))
+    p.shine(*shine)
+
+
+@glyph("part_cup", "molecules", "Protein part: a cup that holds the next part", 24, 24, "protein",
+       aliases=("cup-shaped subunit", "docking cup", "notched protein", "part with a notch", "socket subunit"))
+def _a8_part_cup(p):
+    """A rounded body with a bay in its right side, where the next part sits. pose: {"notch": "v" (a pointed
+    bay, the default) | "round"; "side": "left" turns it round}."""
+    q = _liv_facing(p) if str(p.p.get("side") or "").lower().strip() not in ("left", "l") else \
+        _liv_facing(_lab_sub(p, 0, 0, 1, 1, pose=dict(p.p, facing="left")))
+    q.natural = p.natural
+    if str(q.p.get("notch") or "").lower().strip() in ("round", "c", "bay", "cup"):
+        d = ("M42,5 C62,5 80,8 92,18 C76,27 64,38 64,50 C64,62 76,73 92,82 C80,92 62,95 42,95 C18,95 4,75 4,50 "
+             "C4,25 18,5 42,5 Z")
+    else:
+        d = ("M42,5 C62,5 80,10 93,20 C96,23 96,27 92,30 L64,50 L92,70 C96,73 96,77 93,80 C80,90 62,95 42,95 "
+             "C18,95 4,75 4,50 C4,25 18,5 42,5 Z")
+    _a8_part(q, d, (30, 28, 13, 9))
+
+
+@glyph("part_wedge", "molecules", "Protein part: a wedge that enters a cup", 15, 16, "protein",
+       aliases=("wedge-shaped subunit", "chevron subunit", "arrowhead protein", "effector wedge", "docking wedge"))
+def _a8_part_wedge(p):
+    """A wedge whose point (on the left) enters the bay of a cup, with a bay of its own behind for the next
+    part. pose: {"notch": false} a plain back; {"side": "right"} points the other way."""
+    q = p if str(p.p.get("side") or "").lower().strip() not in ("right", "r") else \
+        _liv_facing(_lab_sub(p, 0, 0, 1, 1, pose=dict(p.p, facing="left")))
+    q.natural = p.natural
+    if "notch" in q.p and not _on(q.p.get("notch")):
+        d = "M5,50 C4,47 5,45 8,42 L82,7 C89,4 95,8 95,15 L95,85 C95,92 89,96 82,93 L8,58 C5,55 4,53 5,50 Z"
+    else:
+        d = ("M5,50 C4,47 5,45 8,42 L80,6 C88,3 95,9 92,17 L66,50 L92,83 C95,91 88,97 80,94 L8,58 "
+             "C5,55 4,53 5,50 Z")
+    _a8_part(q, d, (44, 36, 12, 7))
+
+
+@glyph("part_lobe", "molecules", "Protein part: a lobe on a stalk", 22, 24, "protein",
+       aliases=("lobe on a stalk", "stalked domain", "tethered domain", "domain on a linker", "stalked lobe"))
+def _a8_part_lobe(p):
+    """An oval lobe held out on a short stalk from the lower left (where it joins the part before it). pose:
+    {"stalk": false} the lobe alone; {"side": "left"} mirrors it."""
+    q = p if str(p.p.get("side") or "").lower().strip() not in ("left", "l") else \
+        _liv_facing(_lab_sub(p, 0, 0, 1, 1, pose=dict(p.p, facing="left")))
+    q.natural = p.natural
+    if _on(q.p.get("stalk", True)):
+        q.path("M4,90 C14,74 26,62 40,54 L50,66 C36,72 24,84 16,98 C10,100 4,96 4,90 Z", q.solid(q.tone(-.12)))
+    lobe = [(60 + 36 * math.cos(t) * math.cos(-.6) - 25 * math.sin(t) * math.sin(-.6),
+             38 + 36 * math.cos(t) * math.sin(-.6) + 25 * math.sin(t) * math.cos(-.6))
+            for t in (i * math.pi / 6 for i in range(12))]
+    _a8_part(q, _segs_path(lobe[0], _smooth(lobe)), (52, 28, 11, 7))
+
+
+_A8_PARTS = {
+    "embryo_upright": {"cone": (.5, .08), "ectoplacental cone": (.5, .08), "sac": (.12, .5), "yolk sac": (.12, .5),
+                       "amnion": (.4, .62), "allantois": (.79, .5), "embryo": (.5, .92), "head fold": (.2, .76),
+                       "head": (.2, .76), "headfold": (.2, .76)},
+    "embryo_turned": {"cone": (.5, .08), "ectoplacental cone": (.5, .08), "sac": (.07, .6), "yolk sac": (.07, .6),
+                      "amnion": (.3, .4), "allantois": (.72, .42), "embryo": (.5, .9), "head": (.2, .62),
+                      "heart": (.42, .7), "somites": (.52, .89), "somite": (.52, .89), "tail": (.8, .6)},
+    "part_cup": {"notch": (.66, .5), "bay": (.66, .5), "pocket": (.66, .5), "body": (.3, .5)},
+    "part_wedge": {"point": (.05, .5), "tip": (.05, .5), "notch": (.68, .5), "bay": (.68, .5)},
+    "part_lobe": {"lobe": (.6, .38), "stalk": (.2, .78), "linker": (.2, .78), "foot": (.08, .94)},
+    "flagellum": {"filament": (.5, .3), "body": (.5, .79), "motor": (.5, .79), "basal body": (.5, .79)},
+}
+_A8_POSED = {"mouse": lambda q: _a8_hunched_parts(q, "mouse") if _a7_is_flat(q) and _a8_hunched(q) else {},
+             "rat": lambda q: _a8_hunched_parts(q, "rat") if _a7_is_flat(q) and _a8_hunched(q) else {},
+             "rat_hunched": _a8_hunched_parts}
+_A8_PARTS["rat_hunched"] = _a8_hunched_parts({})
+
+
+def _a8_join_parts(parts, posed):
+    """The tables of _A8_PARTS joined to what the elements already name (for PARTS.update), and the posed parts
+    of this block set after those part_at already knows."""
+    for name, fn in _A8_POSED.items():
+        old = posed.get(name)
+        posed[name] = (lambda q, old=old, fn=fn: {**(old(q) if old else {}), **fn(q)})
+    return {k: {**parts.get(k, {}), **v} for k, v in _A8_PARTS.items()}
+
+
 # Named parts of some elements, as fractions of the element's box: where a leader line to a label starts.
 PARTS = {
     "coronavirus": {"spike": (.88, .28), "envelope": (.293, .7), "rna": (.5, .45), "membrane": (.293, .7),
@@ -8303,6 +8839,7 @@ def part_at(name, part, pose=None):
 PARTS.update(_liv_join_parts(PARTS, _POSED_PARTS))
 PARTS.update(_LAB_PARTS)
 PARTS.update(_a7_join_parts(PARTS, _POSED_PARTS))
+PARTS.update(_a8_join_parts(PARTS, _POSED_PARTS))
 
 
 def find(name):
