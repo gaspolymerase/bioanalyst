@@ -1236,10 +1236,19 @@ def _te_hairpins(p, x, y, red, blue, w):
     p.stroke(f"M{x1},{y} L{x1},{y - 13} C{x1},{y - 21} {x1 + 8},{y - 21} {x1 + 8},{y - 13} L{x1 + 8},{y}", blue, w=w)
 
 
+def _te_d(p):
+    """How much further apart than usual the fork's two strands are drawn (the wide forms: 16 units)."""
+    return getattr(p, "te_gap", 32) - 32
+
+
 def _te_fork(p, ink, w):
     """Two strands held apart at the left that close into one duplex at the right."""
-    p.stroke("M6,30 L150,30 C160,30 162,40 172,40 L196,40 M6,62 L150,62 C160,62 162,46 172,46 L196,46", ink, w=w)
-    p.stroke("M6,68 L40,68 M34,65 L40,68 L34,71", ink, w=w * .8)          # the new strand under the lower one
+    d = _te_d(p)
+    lo, a, b = 62 + d, 40 + d * .7, 46 + d * .7
+    p.stroke(f"M6,30 L150,30 C160,30 162,{a} 172,{a} L196,{a} M6,{lo} L150,{lo} C160,{lo} 162,{b} 172,{b} L196,{b}",
+             ink, w=w)
+    # the new strand under the lower one
+    p.stroke(f"M6,{lo + 6} L40,{lo + 6} M34,{lo + 3} L40,{lo + 6} L34,{lo + 9}", ink, w=w * .8)
     if _on(p.p.get("primers")):          # short primers under the upper strand, made away from the fork
         p.stroke("M24,36 L8,36 M13,33.4 L8,36 L13,38.6 M46,36 L30,36 M35,33.4 L30,36 L35,38.6", ink, w=w * .8)
 
@@ -1268,7 +1277,7 @@ def _te_duplex(p):
                 "transposon at replication fork", "donor joint", "peel and paste donor"))
 def _te_fork_g(p):
     """A replication fork; on its upper, single strand the element's ends fold into hairpins over a grey bracket."""
-    p.space(200, 80)
+    p.space(200, 80 + _te_d(p))
     ink = p.st.ink
     w = _thin(p, 1.1)
     red, blue = p.nat("#D6312B"), p.nat("#2B8FD6") if p.natural else S.lighter(p.color, .4)
@@ -1277,9 +1286,9 @@ def _te_fork_g(p):
     p.stroke("M56,35 L56,39 L112,39 L112,35", "#9A9A9A" if p.st.fill != "none" else ink, w=w * .8)
     p.rect(44, 27, 9, 6, r=0, paint=f'fill="{ink}"')
     if p.p.get("lower_copy"):            # the element still whole on the lower strand: red end, grey body, blue end
-        p.rect(44, 59, 9, 6, r=0, paint=f'fill="{ink}"')
+        p.rect(44, 59 + _te_d(p), 9, 6, r=0, paint=f'fill="{ink}"')
         for x0, x1, col in ((53, 68, red), (68, 100, "#B4B4B4"), (100, 115, blue)):
-            p.stroke(f"M{x0},62 L{x1},62", col if p.st.fill != "none" else ink, w=w * 2.6)
+            p.stroke(f"M{x0},{62 + _te_d(p)} L{x1},{62 + _te_d(p)}", col if p.st.fill != "none" else ink, w=w * 2.6)
     if p.p.get("cuts"):                  # where the strand is cut: a triangle at each end of the element
         for x0 in (56, 112):
             p.path(f"M{x0 - 4},14 L{x0 + 4},14 L{x0},22 Z", f'fill="{red}"')
@@ -1293,7 +1302,7 @@ def _te_excised(p):
     """The fork with the element gone from the strand: it floats above as a closed grey loop that still carries
     its two folded ends; the target site stays on the strand. pose: {"site": "TTGAT" (the site's name beside the
     loop, on a leader to the joint), "cuts": true (a mark at the joint and one on the loop), "lower_copy"}."""
-    p.space(200, 96)
+    p.space(200, 96 + _te_d(p))
     ink = p.st.ink
     w = _thin(p, 1.1)
     red, blue = p.nat("#D6312B"), p.nat("#2B8FD6") if p.natural else S.lighter(p.color, .4)
@@ -1304,9 +1313,9 @@ def _te_excised(p):
     _te_fork(p, ink, w)
     p.rect(60, 27, 9, 6, r=0, paint=f'fill="{ink}"')
     if p.p.get("lower_copy"):
-        p.rect(44, 59, 9, 6, r=0, paint=f'fill="{ink}"')
+        p.rect(44, 59 + _te_d(p), 9, 6, r=0, paint=f'fill="{ink}"')
         for x0, x1, col in ((53, 68, red), (68, 100, "#B4B4B4"), (100, 115, blue)):
-            p.stroke(f"M{x0},62 L{x1},62", col if p.st.fill != "none" else ink, w=w * 2.6)
+            p.stroke(f"M{x0},{62 + _te_d(p)} L{x1},{62 + _te_d(p)}", col if p.st.fill != "none" else ink, w=w * 2.6)
     p.out.append("</g>")
     grey = "#9A9A9A" if p.st.fill != "none" else ink
     p.stroke("M70,4 L132,4 C146,4 146,34 132,34 L70,34 C56,34 56,4 70,4 Z", grey, w=w)
@@ -1319,6 +1328,22 @@ def _te_excised(p):
         p.stroke("M12,25 L12,28 L46,28 L46,25 M36,28 L61,41", ink, w=w * .7)
         p.out.append(f'<text x="{f(p.X(29))}" y="{f(p.Y(24))}" font-family="{esc(p.st.font)}" '
                      f'font-size="{f(sz)}" text-anchor="middle" fill="{ink}">{esc(str(p.p["site"])[:12])}</text>')
+
+@glyph("te_fork_wide", "nucleic", "Element at a fork, strands wide apart", 50, 24, "dna",
+       aliases=("wide replication fork with element", "open fork with hairpins"))
+def _te_fork_wide(p):
+    """te_fork with its two strands half as far apart again: a name can stand between them. Same pose."""
+    p.te_gap = 48
+    _te_fork_g(p)
+
+
+@glyph("te_excised_wide", "nucleic", "Element cut out as a loop, strands wide apart", 50, 28, "dna",
+       aliases=("wide fork with excised element", "open acceptor joint", "open donor joint"))
+def _te_excised_wide(p):
+    """te_excised with its two strands half as far apart again: a name can stand between them. Same pose."""
+    p.te_gap = 48
+    _te_excised(p)
+
 
 @glyph("stem_loop", "nucleic", "RNA stem-loop", 20, 30, "rna", aliases=("hairpin", "guide rna", "trna", "aptamer",
                                                                     "rna structure", "crrna", "shrna"))
@@ -5687,9 +5712,9 @@ def _lab_te_excised(p, ink, w, red, blue):
     _te_fork(p, ink, w)
     p.rect(44, 27, 9, 6, r=0, paint=f'fill="{ink}"')
     if p.p.get("lower_copy"):
-        p.rect(44, 59, 9, 6, r=0, paint=f'fill="{ink}"')
+        p.rect(44, 59 + _te_d(p), 9, 6, r=0, paint=f'fill="{ink}"')
         for x0, x1, col in ((53, 68, red), (68, 100, "#B4B4B4"), (100, 115, blue)):
-            p.stroke(f"M{x0},62 L{x1},62", col if p.st.fill != "none" else ink, w=w * 2.6)
+            p.stroke(f"M{x0},{62 + _te_d(p)} L{x1},{62 + _te_d(p)}", col if p.st.fill != "none" else ink, w=w * 2.6)
     p.out.append("</g>")
     grey = "#9A9A9A" if p.st.fill != "none" else ink
     p.stroke("M90,4 L146,4 C160,4 160,34 146,34 L90,34 C76,34 76,4 90,4 Z", grey, w=w)
@@ -5949,6 +5974,8 @@ _LAB_PARTS = {
     "helix_reads": {"helix": (.14, .5), "reads": (.68, .5)},
     "te_excised": {"loop": (.59, .04), "site": (.24, .44), "joint": (.24, .46), "fork": (.8, .65)},
     "te_fork": {"hairpins": (.42, .2), "fork": (.8, .55), "primers": (.14, .45), "site": (.24, .37)},
+    "te_excised_wide": {"loop": (.59, .035), "site": (.24, .38), "joint": (.24, .4), "fork": (.8, .62)},
+    "te_fork_wide": {"hairpins": (.42, .17), "fork": (.8, .56), "primers": (.14, .38), "site": (.24, .31)},
 }
 
 

@@ -22,3 +22,26 @@ def test_a_pose_carries_a_list_of_records_and_a_call_out_finds_a_posed_part():
     assert not r["problems"] and render(r["spec"], "cell")["spec"] == r["spec"]
     assert r["svg"] != render({**x, "panels": [{"items": [{"glyph": "round_cell", "label": "Stem cell",
                                                           "size": 2}]}]}, "cell")["svg"]
+
+
+def test_the_wide_fork_holds_its_strands_further_apart_and_a_ring_sets_a_name_between_them():
+    from benchanalyst.schematics import glyphs as G, render
+
+    assert G.find("te_fork_wide").h > G.find("te_fork").h
+    assert G.find("te_excised_wide").h > G.find("te_excised").h
+    for name in ("te_fork_wide", "te_excised_wide"):
+        assert G.part_at(name, "site")
+
+    def ring(glyph):
+        return {"kind": "concept", "arrangement": "cycle", "style": "nature",
+                "size": {"preset": "single", "scale": 1.25},
+                "stages": [{"id": "a", "title": "Reporter locus", "glyph": "te_duplex"},
+                           {"id": "b", "title": "Acceptor joint", "glyph": glyph, "label_side": "inside",
+                            "pose": {"site": "TTGAT", "primers": True}},
+                           {"id": "c", "title": "", "glyph": "te_fork", "pose": {"primers": True}}],
+                "links": [{"from": "a", "to": "b"}, {"from": "b", "to": "c"}, {"from": "c", "to": "a"}]}
+    out = render(ring("te_excised_wide"))
+    assert not out["problems"]
+    assert render(out["spec"])["spec"] == out["spec"]
+    tall = render(ring("te_excised"))
+    assert not tall["problems"]
