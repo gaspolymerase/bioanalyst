@@ -341,7 +341,7 @@ def _model_entity(e, i, ids, notes, comps, alias):
     if e.get("outside"):
         ent["outside"] = True                       # in a flow with a container: drawn outside the outline
     if e.get("callouts"):
-        ent["callouts"] = _callouts(e["callouts"], g, notes, f"entities[{i}]")
+        ent["callouts"] = _callouts(e["callouts"], g, notes, f"entities[{i}]", _pose(e))
     if _pose(e):
         ent["pose"] = _pose(e)
     big = _num(e.get("size") if not isinstance(e.get("size"), dict) else None, 0) or \
