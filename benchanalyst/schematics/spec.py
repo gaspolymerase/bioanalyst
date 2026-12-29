@@ -721,6 +721,30 @@ class _Norm:
             mem = p_.get("membrane", p_.get("tm", p_.get("transmembrane")))
             chain.append({"id": ids.take(p_.get("id") or lab, f"part{i + 1}"), "label": lab, "color": p_.get("color"),
                           "membrane": bool(mem) and str(mem).lower() not in ("false", "no", "0")})
+            g_ = p_.get("glyph") or p_.get("icon")
+            sh = str(p_.get("shape") or "").lower().strip()
+            if g_ and str(g_).lower() in _Norm.EXP_PART_SHAPES and not sh:
+                g_, sh = None, str(g_).lower()     # a shape named as the glyph
+            if g_:                                 # an element drawn in the part's place
+                chain[-1]["glyph"] = _glyph(g_, notes, f"subjects.parts[{i}]")
+                if _pose(p_):
+                    chain[-1]["pose"] = _pose(p_)
+            if sh:
+                if _Norm.EXP_PART_SHAPES.get(sh):
+                    if _Norm.EXP_PART_SHAPES[sh] != "box":
+                        chain[-1]["shape"] = _Norm.EXP_PART_SHAPES[sh]
+                else:
+                    notes.append(f"subjects.parts[{i}].shape: no shape '{p_.get('shape')}' (box, oval, pair: two "
+                                 "lobes joined by a looped linker), drawn as a box")
+            fl = p_.get("fill", False if p_.get("outline") is True else None)
+            if fl is False or str(fl).lower() in ("false", "none", "no", "outline", "white"):
+                chain[-1]["fill"] = False          # outline only, in the part's colour as given
+            elif fl not in (None, True) and str(fl).lower() not in ("true", "yes", "tint"):
+                notes.append(f"subjects.parts[{i}].fill: '{fl}' is not true or false, drawn filled")
+            for k_ in p_:
+                if k_ not in ("id", "label", "name", "color", "membrane", "tm", "transmembrane", "glyph", "icon",
+                              "shape", "fill", "outline", "pose", "params", "options"):
+                    notes.append(f"subjects.parts[{i}].{k_}: not a field of a part, left out")
         if chain:
             out["subjects"]["parts"] = chain[:12]
             if len(chain) > 12:
@@ -770,6 +794,8 @@ class _Norm:
                 gref.setdefault(g["id"], g["id"])
             for g in out["groups"]:
                 gref.setdefault(g["label"], g["id"])
+            if isinstance(tl, dict) and raw.get("timeline_share") and "share" not in tl:
+                tl = dict(tl, share=raw["timeline_share"])
             out["timeline"] = _Norm._experiment_timeline(tl, raw.get("events"), gref, ids, notes, "timeline")
             if out["timeline"] and raw.get("lanes"):
                 out["timeline"]["lanes"] = True
@@ -796,6 +822,38 @@ class _Norm:
                 out["headings"] = h_
             else:
                 notes.append(f"headings: no form '{v}' (bar, plain or caption), using caption")
+        if raw.get("compact") is True or str(raw.get("compact") or "").lower() in ("true", "yes", "tight"):
+            out["compact"] = True                  # a workflow's arms drawn compact: names and captions wrap sooner
+        v = raw.get("title_weight", raw.get("title_style"))
+        if v is not None:                          # a shown title: its weight and where it stands on its line
+            w_ = _Norm.EXP_WEIGHT.get(str(v).lower().strip())
+            if w_:
+                out["title_weight"] = w_
+            else:
+                notes.append(f"title_weight: '{v}' is not bold or regular, set by the style")
+        v = raw.get("title_align", raw.get("title_at"))
+        if v is not None:
+            a_ = {"left": "left", "start": "left", "center": "center", "centre": "center", "middle": "center",
+                  "right": "right", "end": "right"}.get(str(v).lower().strip())
+            if a_ in ("center", "right"):
+                out["title_align"] = a_
+            elif not a_:
+                notes.append(f"title_align: '{v}' is not left, center or right, set at the left")
+        v = raw.get("arrow_labels", raw.get("arrow_label_size", raw.get("caption_size")))
+        if v is not None:                          # the words on a workflow's arrows: small, or at the label size
+            a_ = {"label": "label", "large": "label", "big": "label", "labels": "label", "normal": "label",
+                  "small": "small", "caption": "small"}.get(str(v).lower().strip())
+            if a_:
+                out["arrow_labels"] = a_
+            else:
+                notes.append(f"arrow_labels: '{v}' is not label or small, set by the style")
+        v = raw.get("heading_style", raw.get("stage_headings"))
+        if v is not None:                          # how a stage's heading is set
+            words = [w_ for w_ in ("bold", "italic", "regular") if w_ in str(v).lower().replace("normal", "regular")]
+            if words:
+                out["heading_style"] = " ".join(words)
+            else:
+                notes.append(f"heading_style: '{v}' is not bold, italic, bold italic or regular, set by the style")
         v = raw.get("workflow_at", raw.get("steps_at", raw.get("workflow_side")))
         if v is not None:
             w_ = {"left": "left", "before": "left", "beside": "left", "above": "above", "top": "above",
@@ -845,14 +903,40 @@ class _Norm:
             has = c.get("contains") or c.get("holds") or c.get("content") or c.get("glyph")
             if isinstance(has, str):
                 has = {"glyph": has, "count": c.get("count")}
-            if isinstance(has, dict) and (has.get("glyph") or has.get("icon")):
-                n = _num(has.get("count", has.get("n")), 1)
-                ch["contains"] = {"glyph": _glyph(has.get("glyph") or has.get("icon"), notes,
-                                                  f"chambers[{i}].contains"), "count": int(max(1, min(60, n)))}
-                if _pose(has):
-                    ch["contains"]["pose"] = _pose(has)
-                if has.get("color"):
-                    ch["contains"]["color"] = has["color"]
+            held = []                              # what the chamber holds: one kind, or a list of them
+            for j, h_ in enumerate(([has] if isinstance(has, (dict, str)) else _list(has))
+                                   + _list(c.get("contains_more"))):
+                if isinstance(h_, str):
+                    h_ = {"glyph": h_}
+                if not (isinstance(h_, dict) and (h_.get("glyph") or h_.get("icon"))):
+                    continue
+                n = _num(h_.get("count", h_.get("n")), 1)
+                one = {"glyph": _glyph(h_.get("glyph") or h_.get("icon"), notes, f"chambers[{i}].contains"),
+                       "count": int(max(1, min(60, n)))}
+                if _pose(h_):
+                    one["pose"] = _pose(h_)
+                if h_.get("color"):
+                    one["color"] = h_["color"]
+                z = _num(h_.get("size", h_.get("scale")))
+                if z and abs(z - 1) > .01:         # drawn that much larger than the plan would draw it
+                    if not .4 <= z <= 4:
+                        notes.append(f"chambers[{i}].contains.size: {z:g} is outside 0.4-4, "
+                                     f"using {max(.4, min(4.0, z)):g}")
+                    one["size"] = round(max(.4, min(4.0, z)), 2)
+                at_ = str(h_.get("at") or h_.get("place") or h_.get("side") or "").lower().strip()
+                if at_:                            # where one thing stands in its chamber
+                    pl = {"left": "left", "right": "right", "top": "top", "above": "top", "bottom": "bottom",
+                          "below": "bottom", "center": "center", "centre": "center", "middle": "center"}.get(at_)
+                    if pl and pl != "center":
+                        one["at"] = pl
+                    elif not pl:
+                        notes.append(f"chambers[{i}].contains.at: '{h_.get('at') or at_}' is not left, right, top, "
+                                     "bottom or center, drawn in the middle")
+                held.append(one)
+            if held:
+                ch["contains"] = held[0]
+            if held[1:]:
+                ch["contains_more"] = held[1:4]
             sd = str(c.get("label_side") or c.get("label_at") or "").lower()
             sd = "inside" if sd in ("inside", "in", "center", "centre") else _Norm.EXP_SIDE.get(sd)
             if sd:
@@ -962,6 +1046,14 @@ class _Norm:
             side = _Norm.EXP_SIDE.get(str(e.get("side") or e.get("position") or "").lower())
             if side in ("above", "below"):
                 ev["side"] = side
+            v = e.get("icon_side", e.get("glyph_side", e.get("icon_at", "left" if e.get("beside") is True else None)))
+            if v not in (None, "") and ev["glyph"]:    # with boxes: its drawing beside its box, not over it
+                sd = {"left": "left", "beside": "left", "before": "left", "right": "right", "after": "right"}.get(
+                    str(v).lower().strip())
+                if sd:
+                    ev["icon_side"] = sd
+                elif str(v).lower().strip() not in ("above", "over", "top", "below", "under"):
+                    notes.append(f"{where}.events[{i}].icon_side: '{v}' is not left or right, drawn over its box")
             if ev["kind"] == "period":
                 ev["t_end"] = t1
             if ev["kind"] == "point" and not ev["label"] and not ev["glyph"] and not ev["groups"]:
@@ -1021,6 +1113,42 @@ class _Norm:
         ax = tl.get("axis") if isinstance(tl.get("axis"), dict) else {"weight": tl.get("axis_weight")}
         if str(ax.get("weight") or "").lower() in ("bold", "heavy", "thick"):
             res["axis"] = {"weight": "bold"}
+        v = ax.get("style", tl.get("axis_style"))
+        if v not in (None, ""):                    # the axis as a row of chevrons, each time's name inside its own
+            if str(v).lower().strip() in ("chevrons", "chevron", "arrows", "blocks", "cells"):
+                res.setdefault("axis", {})["style"] = "chevrons"
+            elif str(v).lower().strip() not in ("line", "axis", "default"):
+                notes.append(f"{where}.axis.style: '{v}' is not chevrons or line, drawn as a line")
+        v = tl.get("phase_style", tl.get("phases_as"))
+        if v not in (None, ""):                    # the phases as names over a thin rule with ticks, not chevrons
+            if str(v).lower().strip() in ("rule", "rules", "line", "bracket", "thin"):
+                res["phase_style"] = "rule"
+            elif str(v).lower().strip() not in ("chevrons", "chevron", "band"):
+                notes.append(f"{where}.phase_style: '{v}' is not rule or chevrons, drawn as chevrons")
+        v = _num(tl.get("share", tl.get("width_share")))
+        if v:                                      # beside a workflow: the timeline's share of the width
+            if not .3 <= v <= .85:
+                notes.append(f"{where}.share: {v:g} is outside 0.3-0.85, using {max(.3, min(.85, v)):g}")
+            res["share"] = round(max(.3, min(.85, v)), 2)
+        if tl.get("pack") is True or str(tl.get("pack") or "").lower() in ("true", "tight", "packed", "yes"):
+            res["pack"] = True                     # a series of marks in the groups' rows stands edge to edge
+        v = tl.get("lane_style", tl.get("lanes") if isinstance(tl.get("lanes"), str) else None)
+        if v not in (None, ""):                    # how a lane is drawn: a box, a thin box in a tighter row, a rule
+            ls_ = {"box": "box", "boxes": "box", "outline": "box", "thin": "thin", "tight": "thin", "hairline": "thin",
+                   "rule": "rule", "rules": "rule", "line": "rule", "lines": "rule"}.get(str(v).lower().strip())
+            if ls_ in ("thin", "rule"):
+                res["lane_style"] = ls_
+                res["lanes"] = True
+            elif not ls_ and str(v).lower().strip() not in ("lane", "lanes", "true"):
+                notes.append(f"{where}.lane_style: '{v}' is not box, thin or rule, drawn as boxes")
+        v = tl.get("label_size", tl.get("text_size", tl.get("type_size")))
+        if v not in (None, ""):                    # the words of the timeline (times, boxes, bars): one size larger
+            z = 1.17 if str(v).lower() in ("large", "label", "big", "larger") else \
+                (1.0 if str(v).lower() in ("small", "normal", "default") else _num(v))
+            if z is None or not .8 <= z <= 1.6:
+                notes.append(f"{where}.label_size: '{v}' is not \"large\" or a factor from 0.8 to 1.6, left out")
+            elif abs(z - 1) > .01:
+                res["label_size"] = round(z, 2)
         gr = tl.get("grow")
         if gr:                                     # stage drawings that grow along the axis: to this size at the last
             res["grow"] = round(max(1.2, min(3.0, 2.2 if gr is True else (_num(gr) or 2.2))), 2)
@@ -1034,6 +1162,9 @@ class _Norm:
             res["breaks"] = sorted({x for x in got if x is not None})
         return res
 
+    EXP_PART_SHAPES = {"box": "box", "rect": "box", "pair": "pair", "scfv": "pair", "scfv_pair": "pair",
+                       "double": "pair", "lobes": "pair", "two": "pair", "oval": "oval", "round": "oval",
+                       "ellipse": "oval", "circle": "oval"}
     EXP_SIDE = {"above": "above", "top": "above", "up": "above", "over": "above", "below": "below",
                 "bottom": "below", "down": "below", "under": "below", "left": "left", "right": "right"}
     EXP_ARROWS = {"block": "block", "blocks": "block", "thick": "block", "fat": "block", "line": "line",
@@ -1049,6 +1180,41 @@ class _Norm:
     EXP_JOIN = {"fan": "fan", "arrows": "fan", "converge": "fan", "bus": "bus", "tree": "bus", "elbow": "bus",
                 "bracket": "bracket", "brace": "bracket"}
 
+    EXP_WEIGHT = {"bold": "bold", "heavy": "bold", "strong": "bold", "semibold": "bold", "regular": "regular",
+                  "normal": "regular", "plain": "regular", "light": "regular", "roman": "regular"}
+
+    @staticmethod
+    def _experiment_step_extras(s_, st_, where, notes):
+        """What a step, a source or a small step in a stage's row may say about its words: on which side of the
+        drawing they stand, their weight, and (for words alone) an outline round them."""
+        v = s_.get("label_side", s_.get("label_at", s_.get("caption_side")))
+        if v not in (None, ""):
+            sd = _Norm.EXP_SIDE.get(str(v).lower().strip())
+            if sd in ("above", "below"):
+                st_["label_side"] = sd
+            else:
+                notes.append(f"{where}.label_side: '{v}' is not above or below, left out")
+        v = s_.get("weight", s_.get("font_weight", "bold" if s_.get("bold") is True else None))
+        if v not in (None, ""):
+            w_ = _Norm.EXP_WEIGHT.get(str(v).lower().strip())
+            if w_:
+                st_["weight"] = w_
+            else:
+                notes.append(f"{where}.weight: '{v}' is not bold or regular, left out")
+        if s_.get("italic") is True or str(s_.get("italic")).lower() in ("true", "yes"):
+            st_["italic"] = True
+        v = s_.get("shape", s_.get("outline"))
+        if v not in (None, "", False):
+            sh = {"circle": "circle", "round": "circle", "ring": "circle", "disc": "circle", "oval": "circle",
+                  "box": "box", "rect": "box", "rectangle": "box", "square": "box", "pill": "pill",
+                  "rounded": "pill", "capsule": "pill"}.get(str(v).lower().strip())
+            if sh and not st_["glyph"]:
+                st_["shape"] = sh
+            elif sh:
+                notes.append(f"{where}.shape: an outline goes round words alone (\"glyph\": \"none\"), left out")
+            else:
+                notes.append(f"{where}.shape: '{v}' is not circle, box or pill, left out")
+
     @staticmethod
     def _experiment_steps(raw, out, ids, notes):
         """The steps of a workflow in one form. A plain list is a chain. "sources" (inputs that converge on the
@@ -1063,13 +1229,18 @@ class _Norm:
             label = str(s_.get("label") or s_.get("name") or "")
             g = s_.get("glyph") if s_.get("glyph") not in (None, "") else s_.get("icon", s_.get("glyph"))
             source = source or s_.get("source") is True
-            if g is False or str(g or "").lower() in ("none", "text", "no") or (source and not g):
+            many = [x for x in _list(s_.get("glyphs") or s_.get("drawings")) if isinstance(x, (dict, str))]
+            row = [x for x in _list(s_.get("chain") or s_.get("row") or s_.get("substeps"))
+                   if isinstance(x, (dict, str))]
+            if many and g in (None, ""):          # several drawings in one step: the first names the step's icon
+                g = many[0].get("glyph", many[0].get("icon")) if isinstance(many[0], dict) else many[0]
+            if g is False or str(g or "").lower() in ("none", "text", "no") or (source and not g) or (row and not g):
                 glyph = ""                        # words alone, no icon
             else:
                 glyph = _glyph(g or label, [], where, "tube")
             st_ = {"id": ids.take(s_.get("id") or label, f"step{len(steps) + 1}"), "label": label, "glyph": glyph,
                    "detail": str(s_.get("detail") or s_.get("note") or s_.get("n") or ""),
-                   "arrow": str(s_.get("arrow") or s_.get("via") or "")}
+                   "arrow": str(s_.get("arrow") or s_.get("via") or "") if s_.get("arrow") is not False else ""}
             if source:
                 st_["source"] = True
             elif not glyph:
@@ -1079,8 +1250,53 @@ class _Norm:
             if _pose(s_) and glyph:
                 st_["pose"] = _pose(s_)            # how its icon is drawn this time
             z = _num(s_.get("size", s_.get("icon_size")))
-            if z and glyph and abs(z - 1) > .01:   # its drawing larger or smaller than the other steps'
+            if z and (glyph or s_.get("shape")) and abs(z - 1) > .01:   # its drawing larger or smaller than the others'
                 st_["size"] = round(max(.5, min(2.5, z)), 2)
+            _Norm._experiment_step_extras(s_, st_, where, notes)
+            if s_.get("arrow") is False or s_.get("linked") is False or s_.get("link") is False:
+                st_["linked"] = False             # no arrow into this step: a stage that stands on its own
+            if "number" in s_ and (s_["number"] is False or str(s_["number"]).strip()):
+                st_["number"] = False if s_["number"] is False else str(s_["number"]).strip()[:4]
+            if len(many) > 1 and glyph:           # several drawings side by side in one step
+                st_["glyphs"] = []
+                for j, x in enumerate(many[:4]):
+                    x = {"glyph": x} if isinstance(x, str) else x
+                    d_ = {"glyph": _glyph(x.get("glyph") or x.get("icon"), notes, f"{where}.glyphs[{j}]", glyph)}
+                    if x.get("color") or x.get("colour"):
+                        d_["color"] = x.get("color") or x.get("colour")
+                    if _pose(x):
+                        d_["pose"] = _pose(x)
+                    if str(x.get("label") or "").strip():
+                        d_["label"] = str(x["label"]).strip()
+                    z = _num(x.get("size"))
+                    if z and abs(z - 1) > .01:
+                        d_["size"] = round(max(.4, min(2.5, z)), 2)
+                    st_["glyphs"].append(d_)
+            if row and not source:                # a row of small steps under this step's heading (a stage)
+                st_["chain"] = []
+                for j, x in enumerate(row[:8]):
+                    x = {"label": x} if isinstance(x, str) else x
+                    xl = str(x.get("label") or x.get("name") or "")
+                    xg = x.get("glyph") if x.get("glyph") not in (None, "") else x.get("icon", x.get("glyph"))
+                    words = xg is False or str(xg or "").lower() in ("none", "text", "no") \
+                        or (not xg and x.get("shape"))
+                    c_ = {"id": ids.take(x.get("id") or f"{st_['id']}-{j + 1}", f"{st_['id']}-{j + 1}"), "label": xl,
+                          "glyph": "" if words else _glyph(xg or xl, [], f"{where}.chain[{j}]", "tube"),
+                          "detail": str(x.get("detail") or x.get("note") or ""),
+                          "arrow": str(x.get("arrow") or x.get("via") or "") if x.get("arrow") is not False else ""}
+                    if not c_["glyph"]:
+                        c_["icon"] = False
+                    if x.get("color") or x.get("colour"):
+                        c_["color"] = x.get("color") or x.get("colour")
+                    if _pose(x) and c_["glyph"]:
+                        c_["pose"] = _pose(x)
+                    z = _num(x.get("size", x.get("icon_size")))
+                    if z and abs(z - 1) > .01:
+                        c_["size"] = round(max(.5, min(2.5, z)), 2)
+                    _Norm._experiment_step_extras(x, c_, f"{where}.chain[{j}]", notes)
+                    st_["chain"].append(c_)
+                if len(row) > 8:
+                    notes.append(f"{where}.chain: more than 8 small steps, the rest left out")
             outs = [str(o_.get("label") or "") if isinstance(o_, dict) else str(o_)
                     for o_ in _list(s_.get("outputs") or s_.get("outlets") or s_.get("fractions"))]
             outs = [o_ for o_ in outs if o_.strip()]
@@ -1174,6 +1390,8 @@ class _Norm:
             side = _Norm.EXP_SIDE.get(str(b.get("side") or "").lower(), "below")
             brackets.append({"id": ids.take(b.get("id"), f"bracket{i + 1}"), "steps": members,
                              "label": str(b.get("label") or b.get("text") or ""), "side": side})
+            if b.get("line") is False or str(b.get("line", "")).lower() in ("false", "none", "no"):
+                brackets[-1]["line"] = False       # the words alone: a heading over (or under) a group of steps
         if brackets:
             out["brackets"] = brackets
 
@@ -3087,21 +3305,21 @@ its tick and its own colour; "side" places one), "lanes"? true (each group's row
 axis holding its marks, the group's detail written at its start), "phases"? [{t, t_end, label}] (a band of
 chevrons over the axis: the phases of a protocol)} or
 "steps" [{id?, label, glyph ("none": words alone), detail?, arrow? (a caption on the arrow into it)}] (a
-workflow, left to right; up to 7 steps stay in one row at any scale, drawn tighter when they must be; a longer
-chain wraps into rows). "show_title": true writes the title as a heading at the top left, after the panel
+workflow, left to right; up to 7 steps stay in one row, drawn tighter when they must be; a longer chain
+wraps). "show_title": true writes the title as a heading at the top left, after the panel
 letter. Steps can converge and branch: "sources" [{label,
 detail?, glyph?}] are inputs whose arrows meet on the first step; a step's "branches": [[steps], [steps]] are
 arms that each go on with their own steps (the next step joins them again); or give any step "from": [ids] (or
 [{id, label}] to caption each arrow). "join": "bracket" on a step gathers its inputs with a bracket and one
 arrow ("bus": right angles; left out: arrows that fan in). "brackets"? [{steps: [ids], label, side?
 below|above|left|right}] gather steps under one label (two on one side over the same steps are nested: the
-narrower one inside). "arrows"? "block"|"line" and "numbering"?
-"circle"|"badge"|"plain"|"none" (or "numbers": true|false) override the style: most styles join steps with thin
-arrows and leave them unnumbered. "readouts" [{label, glyph}].
+narrower one inside; "line": false: the words alone, a heading for the group). "arrows"? "block"|"line" and
+"numbering"? "circle"|"badge"|"plain"|"none" (or "numbers": true|false) override the style: most styles join
+steps with thin arrows and leave them unnumbered. "readouts" [{label, glyph}].
 More for a workflow: "headings": "bar"|"plain" writes each step's label ABOVE its icon (bar: on a pale grey bar,
 as stage headings) and keeps "detail" under it ("caption", the default: both under). A step takes "color" (its
-icon's colour, e.g. two plasmids told apart) and "outputs": ["HSC", "B cell"] (names written at the icon's
-outlets, small; they are not steps). "icons": "line" draws every icon of the figure as black line art.
+icon's colour, e.g. two plasmids told apart) and "outputs": ["HSC", "B cell"] (names at the icon's
+outlets; they are not steps). "icons": "line" draws every icon of the figure as black line art.
 More for a timeline: an event with t and t_end is a box or bar from its start tick to its end tick; with "boxes"
 the boxes of one side sit in one row, butted where they meet, and a point event's box is centred on its tick.
 "breaks": [-14] puts an axis break (//) after the tick at that time (gaps drawn much shorter than they are get
@@ -3115,11 +3333,10 @@ last step (or its arms) arriving at the start of the axis ("workflow_at": "left"
 "timelines": [{"title": "Study 1", unit, events, ticks, groups? [...], lanes? ...}, {"title": "Study 2", ...}]
 stacks timelines, each with its own title, axis and group rows (top-level "groups" are repeated under each
 timeline that names none; an event's "groups" may use group ids or labels). A timeline takes "letter": "b":
-its own panel letter at its top left, beside the figure's "letter" (a workflow as a, its timeline as b).
+its own panel letter (a workflow as a, its timeline as b).
 A subject as a chain of parts: "subjects": {"label": "Receptor", "parts": [{"label": "Binder", "color": "teal"},
-{"label": "TM", "membrane": true}, {"label": "Signal"}]} draws the parts stacked top to bottom, each named at
-its right, with the membrane as two dashed lines at the part marked "membrane"; "arrow": false: no arrow from
-the subject into the design.
+{"label": "TM", "membrane": true}, {"label": "Signal"}]} draws the parts stacked, each named at its right, the
+membrane as two dashed lines at the part marked so; "arrow": false: no arrow from the subject into the design.
 An apparatus as a plan (a maze, an olfactometer, a flow cell): "chambers" [{id, label, w, h (relative sizes),
 contains? {glyph, count}, label_side? above|below|inside, shape? "round", color?}] joined left to right by
 "channels" [{from, to, label?, length? (0: a doorway), w?}]: tubes that open into the chambers, one outline.
@@ -3131,7 +3348,24 @@ readout takes "size"? 0.5-2.5 (an image tile such as micrograph_pair as the last
 a detail gets an italic n.
 Dose series: an event in "groups" takes "inside": "25" (the dose inside its mark); marks at consecutive times
 stand close together. A timeline takes "grow": true (its icons grow from first to last: embryo stages) and
-"axis": {"weight": "bold"}; with "boxes" a hex "color" (or "pink") is used as given.""")
+"axis": {"weight": "bold"}; with "boxes" a hex "color" (or "pink") is used as given.
+A step, a source or a small step takes "label_side": "above"|"below" (a source's name under its icon; one
+step's caption over its drawing), "weight": "bold"|"regular", "italic": true; words alone take "shape":
+"circle"|"box"|"pill" (an outline). "glyphs": [{glyph, pose?, color?, label?, size?}, ...] sets several
+drawings side by side in ONE step. "arrow_labels": "label"|"small" sizes the words on arrows.
+A stage: a step with "chain": [{glyph or words, label?, detail?, arrow?}] is a short row of small steps joined
+by thin arrows under ONE number, the step's label its heading ("heading_style": "bold italic"); arms in
+"branches" may be stages (short rows stacked). "arrow": false: no arrow into a step; "number": "2a"|false.
+"compact": true draws a workflow's arms tight (names and arrow words on two lines, short arrows).
+"show_title" takes "title_weight": "regular"|"bold" and "title_align": "center"|"right".
+A subject's part takes "shape": "pair" (two lobes and a looped linker: an scFv)|"oval", or "glyph" and "pose"
+(an element in its place), and "fill": false (outline only, in its colour).
+A timeline takes "label_size": "large" (its words one size larger); "pack": true (a dose series edge to edge);
+"lane_style": "thin"|"rule" (tighter rows); "axis": {"style": "chevrons"} (each time's name inside a chevron)
+with "phase_style": "rule" (phases as names over a thin ticked rule); beside a workflow "share": 0.7 (its share
+of the width). With "boxes" an event's "icon_side": "left"|"right" sets its drawing beside its box ("size": 2).
+A chamber's "contains" takes "size" (2-3: larger) and "at": "left"|"right"|"top"|"bottom", or a list:
+[{glyph: "fly", count: 20}, {glyph: "hand", "at": "right"}].""")
     if "sequence" in kinds:
         parts.append("""
 kind "sequence": "tracks" [...], each one of

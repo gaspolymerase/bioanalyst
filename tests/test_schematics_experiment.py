@@ -835,3 +835,325 @@ def test_a_wide_workflow_steps_its_scale_down_instead_of_leaving_the_page():
         st_, ax = r["boxes"][r["spec"]["steps"][-1]["id"]], r["boxes"]["timeline-axis"]
         assert st_["x"] + st_["w"] < ax["x"]                                              # beside it at any scale asked
     assert any("beside its timeline" in n for n in r["notes"])
+
+
+# ---- round 6: names under sources, drawings and stages in a step, part shapes, timeline manner, plan contents
+def _txt(r, eid):
+    return re.search(rf'<text[^>]*id="{eid}".*?</text>', r["svg"], re.S).group(0)
+
+
+def _size_of(r, eid):
+    return float(re.search(r'font-size="([\d.]+)"', _txt(r, eid)).group(1))
+
+
+def _inside(r, pad=.5):
+    return all(v["x"] >= -pad and v["x"] + v["w"] <= r["w_pt"] + pad for v in r["boxes"].values())
+
+
+SRC = {"kind": "experiment", "size": {"preset": "double"}, "headings": "plain",
+       "sources": [{"id": "p1", "label": "Reporter", "glyph": "plasmid", "label_side": "below", "weight": "bold"},
+                   {"id": "p2", "label": "Wnt3a", "glyph": "plasmid", "label_side": "under", "weight": "heavy"}],
+       "steps": [{"id": "cells", "label": "", "glyph": "flask", "arrow": "HEK293", "join": "bracket"},
+                 {"id": "beads", "label": "Affinity beads", "glyph": "tube_round"},
+                 {"id": "col", "label": "Size exclusion", "glyph": "column", "label_side": "below"},
+                 {"id": "gel", "label": "Gel", "glyph": "gel", "weight": "bold"}]}
+
+
+def test_a_source_is_named_under_its_icon_in_bold_and_arrow_words_are_label_size():
+    s, notes = P.normalize(SRC)
+    assert not notes and [x.get("label_side") for x in s["steps"][:2]] == ["below", "below"]
+    assert s["steps"][0]["weight"] == "bold" and s["steps"][4]["label_side"] == "below"
+    for style in ("nature", "cell", "science"):
+        r = render(SRC, style)
+        _ok(r)
+        b = r["boxes"]["p1"]
+        m = re.search(r'id="lbl-p1" x="([\d.]+)" y="([\d.]+)"', r["svg"])
+        assert float(m.group(2)) > b["y"] + b["h"] and abs(float(m.group(1)) - b["x"] - b["w"] / 2) < 1   # under it
+        assert 'font-weight="bold"' in _txt(r, "lbl-p1") and 'font-weight="bold"' in _txt(r, "lbl-gel")
+        y = {i: float(re.search(rf'id="lbl-{i}" x="[\d.]+" y="([\d.]+)"', r["svg"]).group(1)) for i in ("beads", "col")}
+        assert y["col"] > r["boxes"]["col"]["y"] + r["boxes"]["col"]["h"] > r["boxes"]["beads"]["y"] > y["beads"]
+    r = render(SRC, "nature")                      # the plain manner: the words on an arrow at the label size
+    assert _size_of(r, "lbl-cells-arrow") == _size_of(r, "lbl-beads")
+    assert _size_of(render(dict(SRC, arrow_labels="small"), "nature"), "lbl-cells-arrow") < _size_of(r, "lbl-beads")
+    assert _size_of(render(dict(SRC, arrow_labels="label"), "cell"), "lbl-cells-arrow") == \
+        _size_of(render(SRC, "cell"), "lbl-beads")
+    _, notes = P.normalize(dict(SRC, steps=[dict(SRC["steps"][1], label_side="sideways", weight="thin")]))
+    assert any("label_side" in n for n in notes) and any("weight" in n for n in notes)
+    big = dict(SRC, sources=[{"id": "p1", "label": "Fin clip", "detail": "(n = 12)", "glyph": "zebrafish", "size": 1.5},
+                             {"id": "p2", "label": "Blood", "glyph": "blood_cells"}])
+    r = render(big, "nature")                      # an input drawn larger beside its name does not touch it
+    _ok(r)
+    one = render(dict(big, sources=[dict(big["sources"][0], size=1), big["sources"][1]]), "nature")
+    assert r["boxes"]["p1"]["w"] > one["boxes"]["p1"]["w"] + 3        # the column is as much wider as the drawing
+    grp = {"id": "both", "over": ["p1", "p2"], "label": "Cotransfection", "side": "above"}
+    with_line, bare = (render(dict(SRC, brackets=[dict(grp, **kw)]), "nature") for kw in ({}, {"line": False}))
+    _ok(bare)                                      # a group named without a line: the words alone
+    one_g = [re.search(r'<g id="both".*?</g>', x["svg"], re.S).group(0) for x in (with_line, bare)]
+    assert "<path" in one_g[0] and "<path" not in one_g[1] and "Cotransfection" in one_g[1]
+    assert bare["spec"]["brackets"][0]["line"] is False and "line" not in with_line["spec"]["brackets"][0]
+    assert render(bare["spec"], "nature")["spec"] == bare["spec"]
+
+
+def test_several_drawings_stand_side_by_side_in_one_step():
+    spec = {"kind": "experiment", "steps": [
+        {"label": "Sort", "glyph": "sorter"},
+        {"id": "seq", "label": "Sequencing", "detail": "20x per colony",
+         "glyphs": [{"glyph": "dna", "color": "#D9434E", "size": 0.8, "label": "DNA"}, {"glyph": "reads"}]}]}
+    s, notes = P.normalize(spec)
+    assert not notes and s["steps"][1]["glyph"] == "dna" and [g["glyph"] for g in s["steps"][1]["glyphs"]] == [
+        "dna", "reads"]
+    for style in ("nature", "cell", "line"):
+        r = render(spec, style)
+        _ok(r)
+        a, b, whole = r["boxes"]["seq-g1"], r["boxes"]["seq-g2"], r["boxes"]["seq"]
+        assert a["x"] + a["w"] <= b["x"] and whole["x"] - .5 <= a["x"]
+        assert b["x"] + b["w"] <= whole["x"] + whole["w"] + .5
+        assert 'id="seq-g1" class="sc-el sc-step-drawing"' in r["svg"] and 'id="lbl-seq-g1"' in r["svg"]
+    assert render(r["spec"], "line")["spec"] == r["spec"]
+
+
+STAGES = {"kind": "experiment", "size": {"preset": "double"}, "numbering": "circle", "heading_style": "bold italic",
+          "steps": [
+              {"id": "split", "label": "Divide the clutch", "chain": [
+                  {"id": "all", "label": "All\n(240)", "glyph": "none", "shape": "circle", "weight": "bold"}],
+               "branches": [
+                   [{"id": "train", "label": "Image the reporter line", "chain": [
+                       {"id": "tr", "label": "Reporter\n(200)", "shape": "circle"},
+                       {"id": "m1", "glyph": "microscope", "detail": "(day 1)"},
+                       {"id": "m2", "glyph": "microscope", "detail": "(day 3)"},
+                       {"id": "pl", "glyph": "scatter_plot", "label": "Compare:", "label_side": "above"}]}],
+                   [{"id": "test", "label": "Image the wild type", "chain": [
+                       {"id": "te", "label": "Wild type\n(40)", "shape": "circle"},
+                       {"id": "m3", "glyph": "microscope"}, {"id": "p2", "glyph": "scatter_plot"}]}]]},
+              {"id": "last", "label": "Score every embryo for the clock phase", "arrow": False, "chain": [
+                  {"id": "net", "glyph": "neural_net"},
+                  {"id": "lib", "label": "Scores\n(240)", "shape": "circle", "size": 1.5}]}]}
+
+
+def test_a_stage_is_a_row_of_small_steps_under_one_number_and_arms_stack_as_stages():
+    s, notes = P.normalize(STAGES)
+    assert not notes and [len(x.get("chain") or []) for x in s["steps"]] == [1, 4, 3, 2]
+    assert s["steps"][3]["linked"] is False and s["heading_style"] == "bold italic"
+    assert s["steps"][1]["chain"][0]["shape"] == "circle" and s["steps"][1]["chain"][0]["glyph"] == ""
+    for style in ("science", "nature", "cell"):
+        r = render(STAGES, style)
+        _ok(r)
+        b = r["boxes"]
+        assert r["svg"].count('class="sc-el sc-step sc-stage"') == 4
+        assert r["svg"].count('class="sc-el sc-step sc-substep"') == 10
+        row = [b[i] for i in ("tr", "m1", "m2", "pl")]             # one row, left to right, joined by thin arrows
+        assert all(p["x"] + p["w"] < q["x"] for p, q in zip(row, row[1:]))
+        mid = [p["y"] + p["h"] / 2 for p in row]
+        assert max(mid) - min(mid) < 1 and all(f'id="{i}-arrow" class="sc-el sc-flow sc-subflow"' in r["svg"]
+                                               for i in ("m1", "m2", "pl"))
+        assert b["te"]["y"] > b["tr"]["y"] + b["tr"]["h"]          # the second arm under the first
+        assert b["train"]["y"] + b["train"]["h"] <= b["tr"]["y"] + .5      # its heading over its row
+        assert abs(b["train"]["x"] - b["test"]["x"]) < 1            # the stacked rows start on one line
+        assert b["net"]["x"] > b["pl"]["x"] + b["pl"]["w"]         # the last stage at the right
+        assert 'id="train-arrow"' in r["svg"] and 'id="last-arrow"' not in r["svg"]       # "arrow": false
+        assert 'font-style="italic"' in _txt(r, "lbl-train") and 'font-weight="bold"' in _txt(r, "lbl-train")
+        assert r["svg"].count('class="sc-outline"') == 4            # words in circles
+        again = render(r["spec"], style)
+        assert again["spec"] == r["spec"] and again["svg"] == r["svg"]
+    r = render(STAGES, "science")                  # four numbers for four stages, none on the small steps
+    nums = re.findall(r'<circle[^>]*/><text[^>]*>(\d)</text>', r["svg"])
+    assert nums == ["1", "2", "3", "4"]
+    for scale in (.8, 1.3, 1.6):
+        r = render(dict(STAGES, size={"preset": "double", "scale": scale}), "science")
+        assert not r["problems"] and _inside(r)
+    plain = {"kind": "experiment", "steps": [{"label": "Dissect", "glyph": "scissors"},
+                                             {"id": "st", "label": "Image", "number": "2a", "chain": [
+                                                 {"glyph": "microscope"}, {"glyph": "line_plot", "arrow": "fit"}]}]}
+    r = render(plain, "cell")                      # a stage in a plain chain; a number of its own
+    _ok(r)
+    assert ">2a<" in r["svg"] and 'id="st-2-arrow"' in r["svg"] and "lbl-st-2-arrow" in r["svg"]
+    _, notes = P.normalize({"kind": "experiment", "steps": [{"label": "Mix", "glyph": "tube", "shape": "star"}],
+                            "heading_style": "wavy", "arrow_labels": "huge"})
+    assert sum(k in " ".join(notes) for k in ("shape", "heading_style", "arrow_labels")) == 3
+
+
+def test_a_part_takes_a_shape_an_element_or_an_outline_and_says_what_it_does_not_know():
+    spec = {"kind": "experiment", "subjects": {"label": "", "arrow": False, "parts": [
+        {"label": "Binder", "color": "#2AA7C9", "shape": "pair", "fill": False},
+        {"label": "TM", "color": "#E9A03B", "membrane": True, "fill": False},
+        {"label": "Signal", "color": "#9B6BC8", "shape": "oval"},
+        {"label": "Tag", "glyph": "phospho"}]},
+        "timeline": {"unit": "day", "events": [{"t": 0, "label": "Inject"}, {"t": 7, "label": "Image"}]}}
+    s, notes = P.normalize(spec)
+    ps = s["subjects"]["parts"]
+    assert not notes and ps[0]["shape"] == "pair" and ps[0]["fill"] is False and ps[3]["glyph"] == "phospho"
+    for style in ("nature", "cell", "line"):
+        r = render(spec, style)
+        _ok(r)
+        g = re.search(r'<g id="binder".*?</g>', r["svg"], re.S).group(0)
+        assert g.count("<rect") == 2 and 'class="sc-linker"' in g           # two lobes and their looped linker
+        if style != "line":
+            assert g.count('stroke="#2AA7C9"') == 2 and g.count(f'fill="{"#FFFFFF"}"') == 2      # outline only
+        assert "<ellipse" in re.search(r'<g id="signal".*?</g>', r["svg"], re.S).group(0)
+        assert 'data-glyph="phospho"' in re.search(r'<g id="tag".*?</g></g>', r["svg"], re.S).group(0)
+        assert render(r["spec"], style)["spec"] == r["spec"]
+    _, notes = P.normalize({"kind": "experiment", "subjects": {"parts": [
+        {"label": "Binder", "shape": "spiral"}, {"label": "Hinge", "glyph": "scfv_pair"}, {"label": "X", "size": 3}]}})
+    assert any("shape" in n and "spiral" in n for n in notes) and any("size" in n for n in notes)
+    assert P.normalize({"kind": "experiment", "subjects": {"parts": [{"label": "B", "glyph": "pair"}]}})[0][
+        "subjects"]["parts"][0]["shape"] == "pair"                             # a shape named as the glyph
+
+
+BOXED = {"kind": "experiment", "size": {"preset": "double"},
+         "timeline": {"unit": "day", "boxes": True, "label_size": "large", "events": [
+             {"t": -11, "t_end": -4, "label": "Cell manufacturing", "side": "above"},
+             {"id": "inf", "t": 0, "label": "Infusion", "glyph": "infusion_bag", "side": "above", "size": 2,
+              "icon_side": "left"},
+             {"t": 0, "t_end": 28, "label": "Monitoring", "side": "below"},
+             {"id": "opt", "t": 28, "label": "Optional second infusion", "glyph": "syringe", "side": "above", "size": 2,
+              "icon_side": "left"}]}}
+
+
+def test_timeline_words_one_size_larger_and_a_device_beside_its_box():
+    s, notes = P.normalize(BOXED)
+    assert not notes and s["timeline"]["label_size"] == 1.17 and s["timeline"]["events"][1]["icon_side"] == "left"
+    small = dict(BOXED, timeline={k: v for k, v in BOXED["timeline"].items() if k != "label_size"})
+    for style in ("nature", "cell"):
+        r, r0 = render(BOXED, style), render(small, style)
+        _ok(r)
+        assert _size_of(r, "lbl-inf") > 1.1 * _size_of(r0, "lbl-inf")
+        g = re.search(r'<g id="inf".*?</g></g>', r["svg"], re.S).group(0)
+        rect = re.search(r'<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"', g)
+        bx, by, bw, bh = (float(v) for v in rect.groups())
+        whole = r["boxes"]["inf"]
+        assert whole["w"] > bw + 5 and abs(whole["x"] + whole["w"] - bx - bw) < 1      # the drawing at the box's left
+        assert whole["h"] > bh                                                        # and taller than the box
+        assert "manu-" not in r["svg"]                                                # no word is cut in a box
+        assert _inside(r)
+        assert render(r["spec"], style)["spec"] == r["spec"]
+    for preset in ("single", "double"):
+        for scale in (.8, 1.0, 1.3, 1.6):
+            r = render(dict(BOXED, size={"preset": preset, "scale": scale}), "nature")
+            assert not r["problems"] and _inside(r, 1.0), (preset, scale)
+    _, notes = P.normalize({"kind": "experiment", "timeline": {"label_size": "enormous", "lane_style": "wavy", "axis": {
+        "style": "dots"}, "phase_style": "zigzag", "share": 2, "events": [{"t": 0, "label": "a", "glyph": "syringe",
+                                                                         "icon_side": "diagonal"}]}})
+    assert sum(k in " ".join(notes) for k in ("label_size", "lane_style", "axis.style", "phase_style", "share",
+                                              "icon_side")) == 6
+
+
+def _doses(**tl):
+    ev = [{"t": 0, "label": "Infection"}, {"t": 7, "label": "Therapy"}, {"t": 79, "label": "Stop"}]
+    ev += [{"t": 64 + i, "groups": ["g1"], "marker": "up", "inside": str(25 * (1 + i // 2))} for i in range(6)]
+    ev += [{"t": 64 + i, "groups": ["g2"], "marker": "up"} for i in range(6)]
+    return {"kind": "experiment", "size": {"preset": "double"}, "timeline": {
+        "unit": "week", "label_format": "{t}", "lanes": True, "events": ev, **tl},
+        "groups": [{"id": "g1", "label": "Group 1", "detail": "Agonist, rising dose"},
+                   {"id": "g2", "label": "Group 2", "detail": "Vehicle"}]}
+
+
+def test_a_dose_series_packs_edge_to_edge_and_lanes_can_be_thin():
+    s, notes = P.normalize(_doses(pack=True, lane_style="thin"))
+    assert not notes and s["timeline"]["pack"] is True and s["timeline"]["lane_style"] == "thin"
+
+    def xs(r):
+        return sorted(float(x) for x in re.findall(r'data-group="g1"><path d="M([\d.]+),', r["svg"]))
+    for style in ("science", "nature"):
+        r0, r1 = render(_doses(), style), render(_doses(pack=True, lane_style="thin"), style)
+        _ok(r1)
+        a, b = xs(r0), xs(r1)
+        assert len(b) == 6 and b[1] - b[0] < .8 * (a[1] - a[0])
+        base = float(re.search(r'data-group="g1"><path d="M([\d.]+),[\d.]+ L([\d.]+),', r1["svg"]).group(2)) - b[0]
+        assert base <= b[1] - b[0] <= base + 3                      # edge to edge: a step is one mark wide
+        assert r1["boxes"]["g1-lane"]["h"] < r0["boxes"]["g1-lane"]["h"]
+        r2 = render(_doses(lane_style="rule"), style)
+        _ok(r2)
+        assert "<rect" not in re.search(r'<g id="g1-lane".*?</g>', r2["svg"], re.S).group(0)
+        assert render(r1["spec"], style)["spec"] == r1["spec"]
+    for scale in (.8, 1.3, 1.6):
+        r = render(dict(_doses(pack=True, lane_style="thin"), size={"preset": "double", "scale": scale}), "science")
+        assert not r["problems"] and _inside(r)
+
+
+STAGED = {"kind": "experiment", "size": {"preset": "double"}, "compact": True, "numbering": "none",
+          "steps": [{"id": "esc", "label": "Stem cells", "glyph": "dish", "branches": [
+              [{"id": "a", "label": "Induced line one", "glyph": "none"},
+               {"id": "c1", "label": "", "glyph": "round_cell", "arrow": "inducer for one day, then base medium"}],
+              [{"id": "b", "label": "Wild type line", "glyph": "none"},
+               {"id": "c2", "label": "", "glyph": "round_cell", "arrow": "base medium"}]]}],
+          "timeline": {"unit": "day", "share": 0.7, "axis": {"style": "chevrons"}, "phase_style": "rule", "grow": True,
+                       "phases": [{"t": 0, "t_end": 1, "label": "Start medium"},
+                                  {"t": 1, "t_end": 3, "label": "Medium A"},
+                                  {"t": 3, "t_end": 5, "label": "Medium B"}],
+                       "events": [{"t": 0, "t_end": 3, "label": "Static culture", "side": "above", "glyph": "well"}]
+                       + [{"t": t, "label": "", "glyph": g, "side": "below"} for t, g in enumerate(
+                           ["morula", "blastocyst", "egg_cylinder", "gastrula", "headfold_embryo", "embryo"])]}}
+
+
+def test_an_axis_of_chevrons_phases_on_a_rule_and_the_timeline_given_its_share():
+    s, notes = P.normalize(STAGED)
+    tl = s["timeline"]
+    assert not notes and tl["axis"] == {"style": "chevrons"} and tl["phase_style"] == "rule" and tl["share"] == .7
+    assert s["compact"] is True
+    wide = {**STAGED, "timeline": {k: v for k, v in STAGED["timeline"].items() if k != "share"}}
+    wide.pop("compact")
+    for style in ("cell", "nature", "science"):
+        r, r0 = render(STAGED, style), render(wide, style)
+        _ok(r)
+        assert 'class="sc-el sc-axis sc-axis-chevrons"' in r["svg"] and r["svg"].count('class="sc-chevron"') == 6
+        axis = re.search(r'<g id="timeline-axis".*?</g>', r["svg"], re.S).group(0)
+        assert all(f">Day {t}<" in axis for t in range(6))             # each day's name inside its chevron
+        assert r["svg"].count("sc-phase-rule") == 3
+        ax, ph = r["boxes"]["timeline-axis"], r["boxes"]["medium-a"]
+        assert ph["y"] + ph["h"] <= ax["y"] + 1                        # the rule over the chevrons
+        assert ax["w"] > 1.08 * r0["boxes"]["timeline-axis"]["w"]      # the timeline takes its share
+        assert _txt(r, "lbl-a").count("<tspan") == 2 and _txt(r, "lbl-c1-arrow").count("<tspan") >= 2
+        assert _inside(r)
+        assert render(r["spec"], style)["spec"] == r["spec"]
+    for preset, scales in (("double", (.8, 1.3, 1.6)), ("single", (.8, 1.0))):
+        for scale in scales:
+            r = render(dict(STAGED, size={"preset": preset, "scale": scale}), "cell")
+            assert not r["problems"] and _inside(r, 1.0), (preset, scale)
+
+
+PLAN = {"kind": "experiment", "title": "Two-choice assay", "show_title": True, "title_weight": "regular",
+        "title_align": "right", "letter": "A", "icons": "line", "size": {"preset": "cell_single"},
+        "chambers": [{"id": "box", "label": "Arena", "w": 3, "h": 2,
+                      "contains": {"glyph": "fly", "count": 12, "size": 2.5}},
+                     {"id": "tube", "label": "Tube", "w": 1.5, "h": .8, "contains": {"glyph": "fly", "count": 3}},
+                     {"id": "stim", "label": "Stimulus", "w": 1, "h": .8,
+                      "contains": [{"glyph": "fly", "count": 2}, {"glyph": "light", "at": "right"}]}],
+        "channels": [{"from": "box", "to": "tube", "length": .3}, {"from": "tube", "to": "stim", "length": .2}]}
+
+
+def test_a_plan_sets_its_title_and_the_size_and_place_of_what_a_chamber_holds():
+    s, notes = P.normalize(PLAN)
+    c = s["chambers"]
+    assert not notes and s["title_weight"] == "regular" and s["title_align"] == "right"
+    assert c[0]["contains"]["size"] == 2.5 and c[2]["contains_more"] == [{"glyph": "light", "count": 1, "at": "right"}]
+    r = render(PLAN, "cell")
+    _ok(r)
+    t = _txt(r, "title-text")
+    assert "font-weight" not in t and float(re.search(r' x="([\d.]+)"', t).group(1)) > r["w_pt"] * .4
+    assert 'font-weight="bold"' in _txt(render({k: v for k, v in PLAN.items() if not k.startswith("title_")}, "cell"),
+                                        "title-text")
+    mid = _txt(render(dict(PLAN, title_align="center"), "cell"), "title-text")
+    mid = float(re.search(r' x="([\d.]+)"', mid).group(1))
+    assert r["w_pt"] * .15 < mid < float(re.search(r' x="([\d.]+)"', t).group(1))
+
+    def scale_of(rr, cid):
+        g = rr["svg"][rr["svg"].index(f'<g id="{cid}" class="sc-el sc-chamber"'):]
+        return float(re.search(r'scale\(([\d.]+)\)', g).group(1))
+    small = dict(PLAN, chambers=[dict(PLAN["chambers"][0], contains={"glyph": "fly", "count": 12})]
+                 + PLAN["chambers"][1:])
+    assert scale_of(r, "box") > 1.8 * scale_of(render(small, "cell"), "box")              # twice the size and more
+
+    def held_x(rr):
+        return float(re.search(r'class="sc-held" data-glyph="light"><g[^>]*><path d="M([\d.]+),', rr["svg"]).group(1))
+    left = dict(PLAN, chambers=PLAN["chambers"][:2] + [dict(PLAN["chambers"][2], w=2, contains=[
+        {"glyph": "fly", "count": 2}, {"glyph": "light", "at": "left"}])])
+    right = dict(PLAN, chambers=PLAN["chambers"][:2] + [dict(PLAN["chambers"][2], w=2, contains=[
+        {"glyph": "fly", "count": 2}, {"glyph": "light", "at": "right"}])])
+    assert held_x(render(right, "cell")) > held_x(render(left, "cell")) + 5               # at the side it names
+    assert render(r["spec"], "cell")["spec"] == r["spec"]
+    for scale in (.8, 1.3, 1.6):
+        rr = render(dict(PLAN, size={"preset": "cell_single", "scale": scale}), "cell")
+        assert not rr["problems"]
+    _, notes = P.normalize(dict(PLAN, title_weight="thin", title_align="diagonal", chambers=[
+        {"label": "Arena", "contains": {"glyph": "fly", "size": 9, "at": "ceiling"}}]))
+    assert sum(k in " ".join(notes) for k in ("title_weight", "title_align", "contains.size", "contains.at")) == 4
