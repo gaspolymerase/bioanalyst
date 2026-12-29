@@ -1,0 +1,56 @@
+{
+ "task": "calcium_zaki2024",
+ "paper": "Zaki Y et al. Offline ensemble co-reactivation links memories across days. Nature 637, 145-155 (2025)",
+ "doi": "10.1038/s41586-024-08168-4",
+ "year": 2024,
+ "assay": "calcium imaging (one-photon miniscope)",
+ "label": "claude-sonnet-5-5-round4-r2",
+ "accuracy": 0.5915,
+ "accuracy_formula": "F1 of centroid matching (<= 6.5 px, one-to-one)",
+ "quantities": [
+  {
+   "quantity": "roi_recall",
+   "reference": 1.0,
+   "got": 0.544,
+   "diff": -0.456,
+   "ok": true,
+   "source": "authors' Minian ROIs (DANDI:000718 NWB PlaneSegmentation) with centroid in the crop"
+  },
+  {
+   "quantity": "roi_precision",
+   "reference": 1.0,
+   "got": 0.648,
+   "diff": -0.352,
+   "ok": true,
+   "source": "authors' Minian ROIs (DANDI:000718 NWB PlaneSegmentation) with centroid in the crop"
+  },
+  {
+   "quantity": "roi_f1_centroid",
+   "reference": 1.0,
+   "got": 0.591,
+   "diff": -0.409,
+   "ok": true,
+   "source": "authors' Minian ROIs (DANDI:000718 NWB PlaneSegmentation) with centroid in the crop"
+  },
+  {
+   "quantity": "n_rois_in_crop",
+   "reference": 217,
+   "got": 182,
+   "rel_err": -0.161,
+   "ok": true,
+   "source": "authors' Minian ROIs (DANDI:000718 NWB PlaneSegmentation) with centroid in the crop"
+  },
+  {
+   "quantity": "matched_trace_r_median",
+   "reference": 1.0,
+   "got": 0.687,
+   "diff": -0.313,
+   "ok": false,
+   "source": "authors' Denoised traces (NWB Fluorescence/Denoised), same 100 s; n matched with a trace = 116"
+  }
+ ],
+ "notes": [
+  "informational (not scored): authors' ROIs in crop with any non-zero deconvolved value in the window: 77.0%; the analysis reported active_pct=93.4065934065934, event_rate_per_min=7.338461538461538.",
+  "matching radius 6.5 px = half the stated diameter; reference ROIs in crop 217."
+ ]
+}
