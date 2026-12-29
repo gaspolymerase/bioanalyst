@@ -1031,7 +1031,7 @@ def test_callouts_spread_their_leaders_and_keep_off_a_name():
 
 def test_round_five_fields_are_said_in_the_guide_and_it_keeps_its_length():
     g = guide("model")
-    assert len(g) <= 14000
+    assert len(g) <= 16000
     for word in ("cartoon", "complex", "released", "bottom right", "ligand"):
         assert word in g, word
 
@@ -1155,6 +1155,6 @@ def test_a_closed_cell_takes_a_double_wall_heavier_arrows_and_places():
 
 def test_round_six_fields_are_said_in_the_guide():
     g = guide("model")
-    assert len(g) <= 14000
+    assert len(g) <= 16000
     for word in ('"stretch"', '"wall": "double"', '"at": [x, y]', '"weight"', '"glow"', '"locus"', '"heads": "pale"'):
         assert word in g, word

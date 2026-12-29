@@ -3407,7 +3407,21 @@ true, "cut": true}; fdc: {"arms": 6, "antigen": false}; flask, shake_flask: {"ca
 "tilt": true}; plasmid: {"arc": colour, "arrow": false}; tube_round: {"liquid": colour, "level": 0.4, "beads":
 true}; column: {"resin": colour}; bone_cut: {"marrow": colour}; micrograph: {"colors": ["green", "red"], "density":
 0.8, "label"}; micrograph_pair: {"top", "bottom", "labels": ["mock", "treated"]}; scatter_pair: {"x", "y"}; well:
-{"shape": "flat"|"round"|"v", "medium"}; rna_fold: {"stems": 2|3|4}."""]
+{"shape": "flat"|"round"|"v", "medium"}; rna_fold: {"stems": 2|3|4, "open": true, "arms": 3}; rna_duplex:
+{"style": "hook"}; te_fork, te_excised: {"primers": true}; bone_cut: {"view": "shaft"}; sorter: {"view": "side"};
+well_plate: {"tilt": true, "colors": [..]}; dna: {"upright": true} or {"style": "ribbon", "turns": 3.5}; reads:
+{"helix": true}; gel: {"ladder": true, "bands": [0.3, 0.5]}; column: {"tall": true, "tip": colour}; infusion_bag,
+syringe: {"style": "flat"}; micrograph, micrograph_pair: {"style": "confluent", "labels_side": "left"}; rnap:
+{"style": "oval", "label", "ub": 3, "broken": true}; pool_box: {"count": 8}; actin: {"style": "rod"}; nucleus:
+{"plain": true}; aster: {"curved": true}; blastocyst, late_blastocyst: {"layer": "thin", "zona": "shaded"};
+egg_cylinder, gastrula, headfold_embryo: {"palette": "soft"}; scfv: {"pair": true, "fill": false}; gpcr: {"heads":
+"pale", "binder": {"color", "label"}}; b_cell, t_cell, round_cell, disc: {"receptors": [{"name", "color", "angle"
+(clockwise from the right), "shape": "y"|"rod"|"coil"|"pair"}], "receptor_labels": true} (a call-out can name
+one); fdc: {"uneven": true}; mouse, rat: {"facing": "left", "back": "dark"}; protein_lobed: {"shape":
+"crescent"|"bean"|"wedge"|"blob"|"trefoil", "glow": colour}; epithelium_section: {"invaders": 3}; vignette (people
+in a place, an editorial picture): {"scene": "park"|"home"|"play"|"street", "color", "ground", "accent"}; adult,
+child: {"pose": "stand"|"wave"|"walk"|"reach"|"sit"}; family: {"count": 4}; virus_mix: {"count": 5}; hand:
+{"sleeve": colour}; pictogram: {"sign": "home"|"train"|"work"|"bluetooth"|"clinic"|"phone"|"school"}."""]
     if "experiment" in kinds:
         parts.append("""
 kind "experiment": "subjects" {glyph, label, n}; "groups" [{id, label, detail?}]; either "timeline"
