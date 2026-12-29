@@ -1680,6 +1680,11 @@ class _Norm:
             un = first(t, "under", "continues", "second_row_of")
             if isinstance(un, str) and un.strip():
                 tr["under"] = un.strip()         # a second row of that earlier track: set close under it
+            ns = first(t, "name_side", "label_side", "name_at", "label_at")
+            if str(ns or "").strip().lower() in ("right", "end", "after"):
+                tr["name_side"] = "right"        # the track's name after the right end of its bar
+            elif ns not in (None, "") and str(ns).strip().lower() not in ("left", "start", "before", "above"):
+                notes.append(f"tracks[{i}].name_side: '{ns}' is not right or left, left out")
             z = t.get("zoom_of") or t.get("zoom") or t.get("enlarges")
             if z:
                 z = {"track": z} if not isinstance(z, dict) else z
@@ -3794,6 +3799,13 @@ def _site_extras(s):
         ex["marker"] = mk
     if s.get("group"):
         ex["group"] = str(s["group"])
+    bx = s.get("boxed") if s.get("boxed") is not None else s.get("frame", s.get("label_box"))
+    if bx is True or str(bx or "").lower() in ("true", "yes", "box", "outline", "outlined"):
+        ex["boxed"] = True                       # the name in an outlined box (a boxed call-out)
+    z = s.get("size") if s.get("size") is not None else s.get("label_size")
+    z = {"small": .8, "large": 1.25, "big": 1.25}.get(str(z).lower(), _num(z)) if z is not None else None
+    if z and z > 0 and z != 1:
+        ex["size"] = max(.6, min(1.8, float(z)))             # this site's name, relative to the track's site labels
     for k_, lo_, hi_ in (("w", .08, 3.0), ("h", .15, 2.5)):       # a box marker's size, in bar heights
         v = _num(s.get(k_) if s.get(k_) is not None else s.get({"w": "width", "h": "height"}[k_]))
         if v is not None and v > 0 and ex.get("marker") == "box":
@@ -4366,7 +4378,8 @@ kind "sequence": "tracks" [...], each one of
      tracks; "tone": each box edged in a darker tone of its fill), "letter"? "b" (a second panel starts at this
      track: its letter at the top left, as the figure's), "site_size"? 0.85 (site labels smaller or larger),
      "site_labels"? "straight" (each label over its own site, on up to three lines, instead of a fan),
-     "gap"? "close"|0.5 (the room over this track, relative to the usual: a drawing close under its locus).
+     "gap"? "close"|0.5 (the room over this track, relative to the usual: a drawing close under its locus),
+     "name_side"? "right" (the track's name after the right end of its bar, level with it).
   crispr_array also "spacer_labels"? "sp" or ["sp1", "sp2"] (a small name under each spacer). Each repeat takes
      its own name over it; where they would touch, one name over a bracket (spacers likewise).
   sites: [{at, end?, label, kind: mutation|ptm|binding|cleavage|guide|primer|snp|deletion|insertion|loxp|frt,
@@ -4374,7 +4387,9 @@ kind "sequence": "tracks" [...], each one of
      bracket and name for the sites of a group), weight? "bold" (also on the track, for all its sites)}];
      labels fan out on leaders, so close sites stay readable. Marker "box": a small box in the site's colour
      on the bar, its letter over it (motifs; "w", "h" in bar heights, e.g. 0.4, 0.5: it straddles the bar's
-     edge); "arrow": a bent arrow (T7). A label may hold "\n". A deletion
+     edge; with "at" and "end" it is as wide as that span and stands on the bar: an element lying over a
+     junction of two segments); "arrow": a bent arrow (T7). A label may hold "\n"; "boxed": true sets it in
+     an outlined box on a leader (a boxed call-out), "size": 0.8 this one label smaller or larger. A deletion
      with at and end is a dashed gap; an insertion with "cassette": ["P2A", "GFP"] opens to those boxes. On a
      construct or fusion a site names its part: {"on": part label, label}.
   regions (brackets): [{start, end, label, side? "above"|"below", line? "dotted"|"dashed", drop? true (legs
@@ -4383,7 +4398,8 @@ kind "sequence": "tracks" [...], each one of
   Any track: "row": 1 (tracks with one row sit side by side); "zoom_of": "earlier track" or {"track",
      "start", "end"} or {"track", "from": part, "to": part} (this track enlarges that region: two hairlines
      join them); "segments": "butted" (default: flat squares sharing edges) | "spaced" (rounded boxes).
-     A zoomed fusion stands under its region; a second row: {"type": "fusion", "under": "that track", parts}
+     A zoomed fusion stands close under its region, beside a neighbouring site name where there is free
+     ground (not a line lower); a second row: {"type": "fusion", "under": "that track", parts}
      (set close under it, same left edge). A fusion part takes "w" (0.35: a sliver, in bar heights) and
      "label_side": "above" (its name outside), "bold". A zoomed drawing takes "place": "left"|"right"|"under"
      (to that side of its region, its name beside it, the two lines opening to both). A construct part's
