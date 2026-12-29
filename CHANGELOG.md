@@ -66,7 +66,13 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
     run under all the panels (`under`);
   - labels are no longer hyphenated; enlarging with `size.scale` never re-arranges a figure, and a scale the
     page cannot hold is stepped down with a note; a cycle in a narrow column grows taller until its arrows
-    have room.
+    have room;
+  - a workflow of up to seven steps stays one row; timeline events take a side and a size, and a device is
+    drawn over its span of the axis; brackets nest; the title can be drawn; parts take their own letter;
+  - relation labels in a model place themselves clear of everything else, and a closed cell is laid out in
+    the order it is declared, with a flagellum and a crossed-circle mark;
+  - names are fitted inside narrow sequence domains before they leave them, domains take a keyline, and an
+    enveloped virus can draw its four proteins apart.
 - **Sub- and superscripts** in any label (`T_{FH}`, `Ca^{2+}`), and wrapping that never cuts a name.
 - **New elements**, among them plant stages, a plain round cell, a culture tube, a building, a hospital
   and a train.

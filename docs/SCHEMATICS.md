@@ -93,7 +93,8 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
 - **Any element** takes a `pose`: plain values its drawing understands. A receptor's `loop`, `probes` and
   `ligand`; an embryo stage's `inner`, `epi` and `pre` colours; a mobile element's `site`, `cuts` and
   `lower_copy`; `gene_states` with `genes: ["on", "off"]` (each gene on one DNA line glows green or red),
-  `strong` and `lesion`. An element that knows none of the values draws as before.
+  `strong` and `lesion`; an enveloped virus with `detail` (its S, M, E and N proteins as distinct shapes) or
+  `empty` (a particle with no genome). An element that knows none of the values draws as before.
 - **Experiment.** Workflow icons are sized from the page, with short equal arrows.
   - `sources` converge on the first step; a step's `branches` are parallel arms that rejoin; any step can name its
     inputs with `from`. `brackets` group steps under a name.
@@ -106,6 +107,13 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
   - `headings: "bar"` writes each step's name on a grey bar above its drawing; a step can name its `outputs`;
     `icons: "line"` draws every icon as black line art; the subject can be a chain of named `parts` through a
     membrane.
+  - A chain of up to seven steps stays one row: arrows shorten, icons shrink, then the type goes down to 0.72 of
+    the label size before the chain wraps, and a note says when it does.
+  - Without `boxes` a timeline event still obeys `side`. An event with a glyph takes a `size`, so a series of
+    stages can grow along the axis. A period (`t`, `t_end`) with a glyph draws that device, its name and a
+    bracket over its span of the axis. A phase label that does not fit its chevron shrinks, then goes over it.
+  - `show_title: true` draws the title as a heading on the panel letter's line. Two `brackets` on one side over
+    overlapping steps nest. A timeline (and each of `timelines`) takes its own `letter`.
 - **Sequence.** Domains and parts are flat squares that touch (`segments: "spaced"` brings the gaps back).
   - Sites fan out on angled leaders, above or below, with a `marker` and a `group` bracket; a deletion is a dashed
     gap, an insertion opens to its `cassette`.
@@ -119,6 +127,10 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
   - A fusion can stand on end through a membrane (`orientation: "vertical"`, `membrane: {"at": part}`), each part
     named at its right: a chimeric receptor as its domain chain. A part can be a mobile element's `end`, a
     `crispr_array` with named repeats, or any part made `length: "short"`.
+  - A name that does not fit its segment is shrunk, then turned inside the bar when the bar is tall enough, and
+    only then set outside. `outline: true` draws a keyline round every domain. A repeat array names each repeat
+    when there is room, else once over a bracket. A track takes its own `letter`. A boundary number that has no
+    room is named in the notes.
 - **Model.** Relations take a `color` and `dashed`; an entity can be a bare word (`glyph: "text"`).
   - `layout: "closed"` draws one cell as a closed outline with transporters on its wall and a region beside it.
     What is linked to a wall protein sits next to that wall; an entity with `outside: true` lies outside it.
@@ -126,6 +138,12 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     face) and `pumps` (an ion through the wall).
   - A relation can end on another relation (`to: {"relation": [from, to]}`: a regulator of that step), several
     sources can be gathered by a brace into one arrow (`from: [a, b]`), and a relation takes a `step` number.
+  - Relation labels place themselves clear of entities, names, lines and each other: on the line, then wrapped,
+    then outside on a short leader. The `label_clear` check reports any that still lie on something.
+  - In a closed cell the first chain of relations declared runs along the top from its wall, a ring gets its own
+    block, and the rest goes where arrows are short and do not cross. `at: "wall"` puts any entity on the wall;
+    `glyph: "flagellum"` stands in the wall with its filament outside; a relation takes `mark: "cross"` (a
+    crossed circle on the line).
   - `layout: "states"` draws the same scene once per state, with what changes in each and the result under it.
     `membrane: "short"` draws only a short piece of bilayer round the membrane proteins; what binds a membrane
     protein from inside is drawn docked under it.
@@ -167,6 +185,7 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     the room it needs.
   - An item takes a `size` (`2`, or "hero") and is drawn that much larger than its neighbours: one animal or
     cell can carry a panel. A label beside a neighbour without one may run over that neighbour's slot.
+  - A scene member takes `emits` (small dots round it: what it secretes or sheds) and a `pose`.
   - `panel_style: "none"` draws the panels with no cards and no rules (Science sets many objects free on the
     page). A link takes a `step` (a numbered badge on the arrow); a counted group and a words item take `mark`
     and `step` like a single drawing.
