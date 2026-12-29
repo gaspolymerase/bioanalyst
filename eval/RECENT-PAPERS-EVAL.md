@@ -1,4 +1,4 @@
-# BioAnalyst on recent papers: every assay type, module and agent (exploratory, 2026-12-27; fix round 2026-12-28)
+# BioAnalyst on recent papers: every assay type, module and agent (exploratory, 2026-12-27; fix round and round 3 2026-12-28)
 
 ## What was done
 
@@ -18,6 +18,152 @@ Three arms, all scored by the same per-task scorer:
 
 Each task has one 0-1 accuracy, as in `eval/QWEN4-MATRIX.md`; each script's docstring gives its formula. A run
 without the scored output gets 0.
+
+## Round 3 (2026-12-28): the "Next plan" items, then rerun with three Sonnet runs and an Opus arm
+
+Round 3 worked on the fix round's "Next plan" (P0 1-6, P1 7-10, eval 11-13; commit 75051b6, 43 files, new tests in
+`tests/test_round3_*.py`). Then every task was run again on that code:
+
+| arm | what | runs |
+|---|---|---|
+| **module v3** | every task's `module` on the round-3 code (`results/*_module_v3.json`) | 1 per task |
+| **Sonnet round 3** | `bioanalyst analyze --provider claude --model claude-sonnet-5-5`, plain, round-3 code (`*_claude-sonnet-5-5-round3-r<k>.json`) | 3 per task |
+| **Opus round 3** | the same with `--model claude-opus-5-5` (`*_claude-opus-5-5-round3-r<k>.json`) | 2 per task |
+
+| task | module v2 | **module v3** | fixed mean (2) | Sonnet r1 | Sonnet r2 | Sonnet r3 | **Sonnet mean (3)** | Opus r1 | Opus r2 | **Opus mean (2)** |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `flow_schorling2026` | 1.00 | 1.00 | 0.82 | 1.00 | 0.71 | 1.00 | 0.90 | 0.53 | 0.53 | 0.53 |
+| `scrna_binvignat2024` | 0.32 | 0.32 | 0.34 | 0.34 | 0.33 | 0.32 | 0.33 | 0.34 | 0.33 | 0.33 |
+| `bulk_cosi2025` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| `prot_morenojusticia2025` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| `elisa_softmaxpro` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| `multiplex_milliplex2025` | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 |
+| `platereader_zhou2025` | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 |
+| `qpcr_nugent2025` | 1.00 | 1.00 | 0.90 | 0.95 | 0.95 | 0.95 | 0.95 | 0.95 | 0.98 | 0.96 |
+| `westernblot_arora2026` | 0.22 | 0.22 | 0.22 | 0.22 | 0.00 | 0.22 | 0.15 | 0.22 | 0.22 | 0.22 |
+| `gel_hua2024` | 0.00 | 0.00 | 0.33 | 0.33 | 0.00 | 0.00 | 0.11 | 0.33 | 0.00 | 0.17 |
+| `if_jump_cpjump1_2024` | 0.94 | 0.94 | 0.94 | 0.80 | 0.95 | 0.94 | 0.90 | 0.84 | 0.84 | 0.84 |
+| `ihc_seaad_6e10_2024` | 0.48 | 0.48 | 0.48 | 0.48 | 0.48 | 0.48 | 0.48 | 0.48 | 0.48 | 0.48 |
+| `zstack_allen_hipsc2023` | 0.90 | 0.90 | 0.90 | 0.90 | 0.90 | 0.90 | 0.90 | 0.90 | 0.90 | 0.90 |
+| `calcium_zaki2024` | 0.54 | 0.54 | 0.54 | 0.54 | 0.54 | 0.54 | 0.54 | 0.54 | 0.54 | 0.54 |
+| `survival_keynote689` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| `tumour_romerobecerra2025` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| **mean of 16** | 0.76 | 0.76 | 0.77 | 0.77 | 0.73 | 0.76 | 0.75 | 0.75 | 0.73 | 0.74 |
+| tasks ≥ 0.8 | 11 | 11 | 11 | 11 | 10 | 11 | 11 | 10 | 10 | 10 |
+
+Run health: **all 90 runs finished** (Sonnet 54 and Opus 36, counting each qPCR panel run). "No such tool available"
+(the Claude CLI refusing a native tool call, which the provider salvages) appears in 3 Sonnet trajectories (ELISA r2 and
+r3, western blot r2) and no Opus trajectory; the fixed arm had 1. The runs were interrupted twice by the Claude CLI's
+5-hour usage limit (06:51 and 13:39 UTC): the runs that failed on it were deleted unscored and run again after the
+reset.
+
+**What the numbers say.**
+- **Round 3 did not move the scores, and was not meant to.** Its P0 items replaced hand-written steps with tools.
+  The module mean is unchanged (0.76; every task's module v3 score equals its v2 score), and the agent means
+  (Sonnet 0.75, Opus 0.74) are within run-to-run variation of the fixed arm (0.77).
+- **Custom steps nearly gone.** Runs with at least one `custom_step` call: fixed arm 19 of 36; round 3 2 of 54
+  (Sonnet) and 2 of 36 (Opus). The fixed-arm custom steps were in bulk, ELISA, flow, IHC (9 in one run), qPCR (all
+  six panel runs), survival, tumour and 3-D runs. Three of the four remaining ones are in survival. Two relabel values
+  (`all_data` → `all`, `pembrolizumab + standard care` → `pembrolizumab`) to match the sheet, which no writer can do
+  (next plan item 1). One (Opus r1) rescales the 36-month EFS to percent, which `survival_write_table` already does
+  with `surv_t36|mul:100` (Opus r2 used that). The fourth (Sonnet ELISA r3) followed a refused native call: the model
+  decided `elisa_analyze`
+  was unavailable, `plate_protein_quant` then found no standards (`plate_load` did not take `s1`-`s8` as standard
+  labels), and it wrote its own 4PL fit next to `elisa_analyze`; the written tables came from `elisa_analyze`.
+- **Larger run-to-run spread on four tasks**, all from choices the agent makes that the sheet leaves open:
+  - flow 0.71-1.00: Sonnet r1 and r3 cut DAPI at one value (asinh 2, ≈ 540 raw; authors 400 raw) and score 1.00; r2 used
+    a
+    control cut-off (`"threshold": "control"`) and % live is 3.5-5.3 points off in either direction (0.71);
+  - western blot 0.00-0.22: r2 loaded the images without the rotate/crop transform, its lane grid did not match
+    (`wb.lane_count_mismatch`), and the ratios came out about 3× low;
+  - gel 0.00-0.33: see P1.10. A withheld size scores 0, a wrong size with the right order 0.33;
+  - IF 0.80-0.95: r1 did not pass `exclude_border` (CellProfiler drops border nuclei), so nuclei counts are 8-15% high;
+    the Opus runs used `cytoplasm='cell'`.
+- **Opus vs Sonnet.** Opus equals Sonnet on 12 of 16 tasks (within 0.01). It is lower on flow (0.53 in both runs vs
+  Sonnet's 0.90 mean; see P1.9) and IF (0.84 vs 0.90: both Opus runs chose `cytoplasm='cell'`, which puts the
+  nucleus/cytoplasm RNA ratio at 1.04 vs the reference 1.73), and one run higher on western blot and gel, where single
+  Sonnet runs scored 0. With two Opus runs per
+  task the only clear difference is flow, and it comes from a round-3 message the model followed (P1.9).
+
+### Plan items: done, and whether the target was met
+
+| item | what was done | target | result |
+|---|---|---|---|
+| P0.1 ELISA standards | `write_elisa_csv what='standards'` (label, nominal, OD mean, back-calculated, recovery) | no custom step | **met**: no ELISA run used one |
+| P0.2 bulk batches | `bulk_load batch_names`, automatic names from the file stem, sample-sheet matching by BAM name; `bulk_write_table what='summary'` with `fdr`, `min_lfc` | no custom step | **met**: none in bulk; 1.00 in every run |
+| P0.3 qPCR ΔCq | `delta_cq`, `mean_ct_target`, `mean_ct_reference`, `mean_delta_cq` columns and per-sample artifacts; `tablecols` arithmetic (`|neg`, `|add:X`, `|mul:X`, `|div:X`, chainable) so "offset − ΔCq" is `delta_cq|neg|add:offset` | no custom step, no sign error | **met**: none in 15 panel runs; qPCR 0.95 in every run (S4a's scale right in all) |
+| P0.4 survival populations | several datasets per session (`survival_load dataset=`, `reset=`; `dataset=` or `"all"` on KM, Cox, write and tumour tools), `survival/<ds>/...` IDs, `write_table what='tests'`, `surv_t<T>` medians | no re-implemented KM/Cox | **met**: no run re-implements statistics; module 1.00 with three datasets. A value relabel is still hand-coded (above) |
+| P0.5 flow / tumour / 3-D | flow control cut-off stored raw (`control_cut_raw`, `thresholds_raw`), `"units": "raw"` and `"stat_scale"` rule keys; `tumour/group/<g>/n_animals`; `ihc3d/<stack>/objects/volume_um3_mean` | no custom step | **met** |
+| P0.6 IHC pooling | `ihc_summarize sample_map` / `sample_pattern` pooling per donor and layer: pooled counts, area, density, size; `ihc.sample_pattern_unmatched` | no custom step | **met**: every IHC run pools with `sample_pattern`; none uses a custom step (fixed arm: 9 in one run). See the prompt caveat below |
+| P1.7 scRNA PBMC | three PBMC development sets (`pbmc_chip`, `pbmc_hao`, `pbmc_covid`; `PROTOCOL.md` 2026-12-28); per-cell T/NK and CD4/CD8 marker gates; other-lineage parts kept apart at 5%; "mixed cluster" / "unresolved cluster" names | ARI ≥ 0.6 | **not met**: development ARIs unchanged or up (kidney 0.620 → 0.631) except endometrium (0.770 → 0.762). The evaluation task, run once after development, gave 0.321 (was 0.330): the 1,234 mixed B/T cells are now "unresolved" instead of a muscle/platelet name, but the CD8 share is unchanged (1.7% vs the authors' 6.6%). The CD8 gates did not transfer |
+| P1.8 DAB plaques | investigated; the preset already splits with a watershed | module ≥ 0.6 | **not met** (0.48). Merging is not the cause. In dense donors Otsu (0.39 OD) sits above the background threshold (0.17), and pale plaques cannot be told from APP+ neurons by intensity. One threshold change fixed before scoring gave 0.00 and was reverted; the preset is unchanged |
+| P1.9 flow agent | cause found: not the scatter polygons but the viability cut. The fix-round agents cut DAPI at asinh 4 (≈ 4,100 raw, the valley before the dead peak); the authors cut at 400 raw. New findings `flow.scatter_gate_differs`, `flow.live_cut_includes_dim` (info), `flow.threshold_scale_suspect`; the prompt says a viability cut belongs at the negative peak's edge; the control cut-off is computed on stored values (76.65; ref 74.99; was 77.63) | agent ≥ 0.9 | **not met, and a regression for Opus**: Sonnet 1.00, 0.71, 1.00; Opus 0.53 in both runs (fixed arm 0.82). Both Opus runs first cut each tube where its DAPI-negative peak falls below 2% of its height. The new `flow.live_cut_includes_dim` message then told them to move the cut to the peak's edge (10% of its height, `LIVE_EDGE_FRAC`), which on these data is tighter than the authors' cut (200-490 raw vs 400), and % live dropped 8-30 points. The message prescribes a cut; it should only describe the choice (next plan item 2) |
+| P1.10 gel ambiguity | an ambiguous ladder leaves `size_bp` empty, stores each reading as `size_bp_candidate_<id>`, makes `gel.ladder_ambiguous` a block; calls are withheld unless all readings agree; interactive runs ask | no silent wrong size | **partly**: when the check fires, sizes are withheld (Sonnet r2: 0.00, the scorer counts no size as wrong). But two runs still sized: Sonnet r1 named a ladder the paper never names ("Takara DL5000", top band 3,000 bp) and Opus r1's own lane boundaries gave a ladder profile that fits GeneRuler 100 bp Plus clearly enough to pass the check (`gel.ladder_assumed` warn only); both reported wrong sizes (769/1,094 and 924/1,272 vs 482/696 bp) |
+| eval 11 | three runs per arm, an Opus arm | 3 runs, Opus and Qwen | **partly**: Sonnet 3, Opus 2; no Qwen arm (no local model server in this sandbox). The first attempt hit the Claude CLI's 5-hour usage limit at 06:51 UTC; 74 failed runs were deleted, not scored, and the arms resumed at 12:31 UTC |
+| eval 12 | ladder sizes against vendor datasheets | verified sizes | **not done**: neb.com and takarabio.com are blocked here; those ladders stay `verified: false` |
+| eval 13 | PMC-OA helper; better references | — | **helper done** (`eval/pmc_oa.py`: `info`, `ls`, `get` by PMCID from the public `pmc-oa-opendata` S3 bucket, licence filter, md5 check, `source.json`; tried on PMC12321125 and PMC11424096). No reference was replaced |
+
+**Behaviour changes a user will notice.**
+- Flow `"threshold": "control"` cut-offs are computed on stored (compensated, untransformed) values by default
+  (`"stat_scale": "gating"` restores the old behaviour); the raw cut-off is stored next to the transformed one.
+- Gel: when the ladder is not named and two ladders fit, `size_bp` is empty and `gel.ladder_ambiguous` is a block
+  (was a warning with the larger alignment reported); `gel_write_table` writes a header even with no bands.
+- Survival: one unnamed dataset keeps today's artifact IDs; named datasets use `survival/<ds>/...`, and reserved names
+  are refused.
+- Bulk: batches without names are named from the file stem; sample sheets can match by BAM name.
+- scRNA: a cluster whose markers fit no type is named "mixed cluster (A + B markers)" or "unresolved cluster", never
+  the best remaining low-confidence type.
+
+**Tests.** Full suite on the round-3 tree: 1,164 passed, 14 skipped, 2 failed (the same two `test_custom_step`
+sandbox tests as in the fix round; root user in this container). 41 new tests pass.
+
+**Caveats added by this round.**
+- The agent prompt's `ihc_summarize` example regex, `'(?P<donor>[^_]+)_(?P<layer>Layer[0-9-]+)_t\d+'`, has the shape
+  of this IHC task's file names. It was written with the task in view and was not changed while the runs were going;
+  the IHC agents' pooling (not their score, which equals the module's) may owe something to it. After the runs it was
+  replaced in `agent.py` and `tools_ihc.py` by a generic `'(?P<animal>[^_]+)_(?P<region>[^_]+)_tile\d+'`; IHC has
+  not been rerun with it (next plan item 11).
+- Round 3 was again developed with these tasks in view; scores remain development numbers.
+
+**Correction to the fix round.** "What still limits the scores" said the flow agents' % live was 4-7 points high
+because they drew their own scatter polygons. Rechecking (`flow.scatter_gate_differs` and a re-gating script) showed
+the polygons are not the cause: the viability cut was (asinh 4 ≈ 4,100 raw vs the authors' 400 raw).
+
+## Next plan (from the round-3 runs)
+
+**P0: the agent's open choices** (the four tasks with the largest run-to-run spread) **and the last custom steps**
+1. Value maps in writers: `tablecols` `|map:a=b;c=d` (or a `values` argument) so labels can match a sheet without a
+   custom step (the survival relabels, two of the four remaining custom steps).
+2. Flow viability cut (the round-3 regression): `flow.live_cut_includes_dim` must describe, not prescribe. Report
+   % live at the cut and at the edge and ask the analyst to choose (or take the cut from the unstained/DAPI control),
+   instead of "put it at that edge". Add the counterpart for a cut inside the negative peak (a live gate that drops a
+   large share of the negative population), and prefer one cut for all tubes unless the sheet says otherwise (both
+   Opus runs cut per tube). Check on FlowCAP and other flow sets, not on this task.
+3. Gel: a ladder named by the agent but not in the data or the sheet raises `gel.ladder_unsourced` (block); and an
+   unnamed ladder in batch mode is not sized from a best fit alone, however clear the margin (`ladder_assumed` →
+   withheld unless the sheet gives the ladder or `top_band_bp`).
+4. Western blot: warn when images of one figure are loaded without the same `transform` (Sonnet r2 skipped the
+   rotate/crop and its lane grid did not match: `wb.lane_count_mismatch`).
+5. IF: say in `ihc_segment`/`ihc_translocation` results which options make the numbers comparable with CellProfiler's
+   defaults (`exclude_border`, ring cytoplasm), and flag `cytoplasm='cell'` without a cell stain fit.
+6. Provider: the CLI's native-call refusal still occurs (3 of 54 Sonnet trajectories). After a salvaged call the
+   model should be told that the tool exists and ran, so it does not conclude the tool is unavailable (ELISA r3).
+7. `plate_load`: take `s1`..`sN` / `std1`.. labels in a plate map as standards when a standards table names them, so
+   `plate_protein_quant` finds them.
+
+**P1: methods**
+8. DAB plaques vs APP+ neurons: a shape/texture split (plaques are diffuse and irregular, neurons compact with a
+   nucleus-sized hole), developed on SEA-AD tiles other than the task's donors.
+9. scRNA CD8 T cells on PBMC: the CD8 gates work on development sets but not here, where most CD8 cells sit in NK and
+   CD4 clusters. Next: check CD8 detection depth in the evaluation-like development set (`pbmc_chip` is closest) and
+   a sub-clustering of NK/T clusters before the gates, on development data only.
+10. Calcium: ROI detection on one-photon miniscope movies (F1 0.54 in every arm).
+
+**Evaluation**
+11. Rerun IHC with the generic prompt example (replaced after these runs; see caveats).
+12. Verify NEB/Takara ladder sizes when the vendor pages are reachable.
+13. A third Opus run and a Qwen arm when a local model server is available.
+14. New, held-out papers (all scores here are development numbers).
 
 ## Fix round (2026-12-28): every plan item worked on, then rerun
 
@@ -125,12 +271,14 @@ had drifted from `uv.lock`, and they pass after `uv sync`.
   (H21.33.029: 123-246 vs 369-497/mm²). Sparse donors' few small deposits are missed (H21.33.012 Layer 1-3).
 - **Flow agent (0.82).** Both runs drew their own scatter polygons instead of the density gate. % live is then
   4-7 points high on the three KL samples. The FMO cut-off itself is right in both runs (77.6 vs 75.0).
+  *Corrected in round 3:* the polygons are not the cause; the viability cut at asinh 4 (≈ 4,100 raw vs the authors'
+  400) is.
 - **Gel (0.00 module).** The ladder is unnamed in the paper; the module flags the ambiguity but cannot settle it.
 - **Calcium (0.54).** ROI detection on the miniscope movie, not removal, now limits F1.
 - **qPCR r1 (0.86).** The S4a panel's "offset − ΔCq" scale was computed in a custom step with the sign reversed.
   No writer offers that scale.
 
-## Next plan (from the fix-round runs)
+## Next plan (from the fix-round runs; worked on in round 3, above)
 
 **P0: remove the remaining custom steps** (each one is unvalidated code in a run; 19 of 36 fixed-arm
 trajectories still had one)
@@ -420,10 +568,12 @@ Run health: **shipped, 29 of 36 runs finished; 14 of 36 trajectories contain "No
     .venv/bin/python eval/recent_papers/run_agent.py run --reps 2 --jobs 2           # shipped agent arm
     .venv/bin/python eval/recent_papers/run_agent.py run --patched --jobs 2          # round-1 exploratory arm (redundant now)
     .venv/bin/python eval/recent_papers/run_agent.py run --tag fixed --reps 2 --jobs 2   # fix-round arm (changed code)
+    .venv/bin/python eval/recent_papers/run_agent.py run --tag round3 --reps 3 --jobs 2   # round-3 Sonnet arm
+    .venv/bin/python eval/recent_papers/run_agent.py run --model claude-opus-5-5 --tag round3 --reps 2 --jobs 2   # Opus arm
     .venv/bin/python eval/recent_papers/summarize.py                                 # the tables above; results/summary.csv
 
-Module v2: each task's `module` was rerun on the changed code and its JSONs were saved as `*_module_v2.json` (the
-`module` subcommands write `*_module.json`; rename after running). edgeR check: `eval/recent_papers/edger_ql_check/`.
+Module v2 and v3: each task's `module` was rerun on the changed code and its JSONs were saved as `*_module_v2.json` /
+`*_module_v3.json` (the `module` subcommands write `*_module.json`; rename after running). edgeR check: `eval/recent_papers/edger_ql_check/`.
 
 qPCR has three sub-panels (`$RP_SCRATCH/tasks/qpcr_nugent2025/{s4a,s5c,s5d}`). Each is run with `bioanalyst analyze`.
 The three `qpcr_groups.csv` files are stacked into one folder (with a `panel` column), and that folder is scored with

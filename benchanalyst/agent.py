@@ -154,7 +154,7 @@ Rules:
   per cortical layer), record the region of each image, ihc_summarize group_by that field, and report
   <name>_density_per_mm2_pooled (all positive cells over all tissue of the region's images).
   Several tiles per donor/region with ihc_count_objects: pool them with ihc_summarize sample_pattern (a regex on the
-  file names, e.g. '(?P<donor>[^_]+)_(?P<layer>Layer[0-9-]+)_t\\d+'; group_by='donor' pools a donor's tiles), then
+  file names, e.g. '(?P<animal>[^_]+)_(?P<region>[^_]+)_tile\\d+'; group_by='animal' pools an animal's tiles), then
   ihc_write_table what='samples'/'groups' with <population>_count_pooled, _area_mm2_pooled,
   _density_per_mm2_pooled, _size_um2_median_pooled: no custom step for pooling.
 - Images (flat field, translocation, review): run ihc_qc before ihc_segment. Flat-field (illumination) correction is applied automatically at
