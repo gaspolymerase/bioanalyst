@@ -1,0 +1,141 @@
+{
+ "task": "scrna_binvignat2024",
+ "paper": "Binvignat M et al. Single-cell RNA-Seq analysis reveals cell subsets and gene signatures associated with rheumatoid arthritis disease activity. JCI Insight 2024;9(16):e178499",
+ "doi": "10.1172/jci.insight.178499",
+ "year": 2024,
+ "assay": "scRNA-seq",
+ "accuracy": 0.3171,
+ "accuracy_formula": "ARI vs the authors' cell_type on the cells kept",
+ "quantities": [
+  {
+   "quantity": "ARI vs author cell_type (15 CL types)",
+   "reference": 1.0,
+   "got": 0.3171,
+   "diff": -0.6829,
+   "ok": false,
+   "source": "CELLxGENE cell_type (authors' labels)"
+  },
+  {
+   "quantity": "ARI vs 18 author subsets (fine_annot)",
+   "reference": 1.0,
+   "got": 0.263,
+   "diff": -0.737,
+   "ok": false,
+   "source": "CELLxGENE obs fine_annot (authors' labels; paper: 18 subsets)"
+  },
+  {
+   "quantity": "ARI vs 5 author lineages",
+   "reference": 1.0,
+   "got": 0.3845,
+   "diff": -0.6155,
+   "ok": false,
+   "source": "CELLxGENE obs rough_annot (authors' labels; paper: 18 subsets)"
+  },
+  {
+   "quantity": "% cells kept after QC",
+   "reference": 100.0,
+   "got": 90.73,
+   "diff": -9.27,
+   "ok": true,
+   "source": "the authors' file holds only QC-passed cells"
+  },
+  {
+   "quantity": "share of kept cells: CD4 T (%)",
+   "reference": 49.34,
+   "got": 54.14,
+   "diff": 4.79,
+   "ok": true,
+   "source": "authors' rough_annot on the same cells"
+  },
+  {
+   "quantity": "share of kept cells: CD8 T (%)",
+   "reference": 6.74,
+   "got": 3.97,
+   "diff": -2.77,
+   "ok": true,
+   "source": "authors' rough_annot on the same cells"
+  },
+  {
+   "quantity": "share of kept cells: Myeloid (%)",
+   "reference": 21.88,
+   "got": 17.34,
+   "diff": -4.54,
+   "ok": true,
+   "source": "authors' rough_annot on the same cells"
+  },
+  {
+   "quantity": "share of kept cells: B (%)",
+   "reference": 13.06,
+   "got": 12.71,
+   "diff": -0.35,
+   "ok": true,
+   "source": "authors' rough_annot on the same cells"
+  },
+  {
+   "quantity": "share of kept cells: NK (%)",
+   "reference": 8.98,
+   "got": 11.83,
+   "diff": 2.85,
+   "ok": true,
+   "source": "authors' rough_annot on the same cells"
+  },
+  {
+   "quantity": "non-classical monocytes: RA low/remission vs control (direction)",
+   "reference": {
+    "direction": "lower in RA_low_remission",
+    "author_labels_mean_pct_a": 2.237,
+    "author_labels_mean_pct_b": 1.18,
+    "author_labels_mannwhitney_p_on_20k": 0.189
+   },
+   "got": {
+    "cell_types": [
+     "non-classical monocyte"
+    ],
+    "mean_pct_a": 1.957,
+    "mean_pct_b": 0.855,
+    "p": 0.116
+   },
+   "diff": null,
+   "ok": true,
+   "source": "Results/abstract: 'Non classical monocytes were significantly decreased in patients with low disease activity compared to control and high disease activity (p = 0.015 and 0.022)'"
+  },
+  {
+   "quantity": "non-classical monocytes: RA low/remission vs RA moderate-high (direction)",
+   "reference": {
+    "direction": "lower in RA_low_remission",
+    "author_labels_mean_pct_a": 1.827,
+    "author_labels_mean_pct_b": 1.18,
+    "author_labels_mannwhitney_p_on_20k": 0.289
+   },
+   "got": {
+    "cell_types": [
+     "non-classical monocyte"
+    ],
+    "mean_pct_a": 1.851,
+    "mean_pct_b": 0.855,
+    "p": 0.0333
+   },
+   "diff": null,
+   "ok": true,
+   "source": "same sentence, p = 0.022"
+  },
+  {
+   "quantity": "CD4 T effector memory: RA moderate-high vs RA low/remission (direction)",
+   "reference": {
+    "direction": "lower in RA_low_remission",
+    "author_labels_mean_pct_a": 13.678,
+    "author_labels_mean_pct_b": 9.656,
+    "author_labels_mannwhitney_p_on_20k": 0.174
+   },
+   "got": null,
+   "diff": null,
+   "ok": false,
+   "source": "abstract: 'an increase in CD4+ T effector memory cells in patients with moderate-high disease activity (DAS28-CRP >= 3.2)'"
+  }
+ ],
+ "notes": [
+  "0.0% of kept cells got a name outside the five lineages (generic T or other)",
+  "predicted names: CD4-positive, alpha-beta memory T cell (5165), classical monocyte (2559), central memory CD4-positive, alpha-beta T cell (2345), naive thymus-derived CD4-positive, alpha-beta T cell (1988), naive B cell (1617), natural killer cell (1420), CD16-positive, CD56-dim natural killer cell, human (727), memory B cell (638), effector memory CD8-positive, alpha-beta T cell (611), non-classical monocyte (351), CD4-positive, alpha-beta T cell (325), conventional dendritic cell (171), CD8-positive, alpha-beta T cell (110), plasmacytoid dendritic cell (65), plasmablast (52)"
+ ],
+ "run_dir": "/tmp/claude-0/s/571551301729/scratchpad/rp/runs/claude-sonnet-5-5-round3/scrna_binvignat2024/r3"
+}
