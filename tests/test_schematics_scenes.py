@@ -594,3 +594,206 @@ def test_a_follicular_dendritic_cell_is_a_branched_cell_with_antigen_at_its_tips
     assert bare.count("<ellipse") < six.count("<ellipse")
     for style in ("nature", "cell", "line", "dark"):
         ET.fromstring(f'<svg xmlns="http://www.w3.org/2000/svg">{drawn(style)}</svg>')
+
+
+# ---------------------------------------------------------------------- round 5: diagrams, corners, plainer panels
+_DIAGRAM = {"kind": "abstract", "arrangement": "zoom", "size": {"preset": "double"},
+            "panels": [{"id": "top", "title": "", "arrows": "none", "items": [
+                {"id": "c1", "scene": "cell", "label": "Resting", "contents": [{"glyph": "nucleus", "label": ""}]},
+                {"id": "c2", "scene": "cell", "label": "Active", "contents": [
+                    {"glyph": "disc", "count": 5, "size": .4, "label": ""},
+                    {"glyph": "aster", "count": 3, "label": ""}]}]},
+                {"id": "det", "title": "", "diagram": {
+                    "region": {"shape": "disc", "at": [.5, .5], "r": .45, "color": "#CFE7DB"},
+                    "entities": [{"id": "wnt", "glyph": "ligand", "label": "Wnt", "at": [.3, .25]},
+                                 {"id": "fz", "glyph": "ligand", "label": "", "at": [.45, .5], "highlight": True},
+                                 {"id": "fil", "glyph": "actin", "label": "", "at": [.58, .45], "angle": -70},
+                                 {"id": "out", "glyph": "ligand", "label": "Monomer", "at": [.72, .8]},
+                                 {"id": "note", "glyph": "text", "label": "Branching", "at": [.56, .12]}],
+                    "relations": [{"from": "wnt", "to": "fz", "label": "I"},
+                                  {"id": "leave", "from": "fil", "to": "out", "label": "II"},
+                                  {"from": "wnt", "to": "leave", "type": "inhibits"}],
+                    "inset": {"corner": "top right", "nodes": ["Wnt", "Actin"], "arrows": [
+                        {"from": "Wnt", "to": "Wnt", "label": "I"}, {"from": "Wnt", "to": "Actin", "label": "II"},
+                        {"from": "Actin", "to": "Wnt", "label": "III", "type": "inhibits"},
+                        {"from": "Actin", "to": "Actin", "label": "IV"}]}}}],
+            "zoom": {"from": "c2", "to": "det"},
+            "legend": [{"glyph": "ligand", "label": "Wnt"},
+                       {"glyph": "ligand", "label": "Wnt bound", "highlight": True},
+                       {"glyph": "actin", "label": "Filament"}],
+            "legend_place": "inside", "legend_corner": "left"}
+
+
+def test_a_zoom_detail_can_be_a_disc_with_placed_entities_an_inset_network_and_the_key_inside():
+    from benchanalyst.schematics.render import render
+    for style in ("nature", "cell", "line"):
+        r = render(_DIAGRAM, style)
+        assert not r["problems"], r["problems"]
+        b = r["boxes"]
+        for eid in ("det-region", "det-key", "det-inset", "wnt", "fz", "fil", "out", "note", "leave"):
+            assert f'id="{eid}"' in r["svg"], (style, eid)
+        assert 'id="legend"' not in r["svg"]                 # the key is in the panel, not a row under it
+        assert 'data-shape="disc"' in r["svg"] and "<circle" in re.search(
+            r'<g id="det-region".*?</g>', r["svg"], re.S).group(0)
+        panel = b["det"]
+        for eid in ("det-key", "det-inset", "det-region", "wnt", "out"):      # all inside the detail's frame
+            assert panel["x"] - .5 <= b[eid]["x"] and b[eid]["x"] + b[eid]["w"] <= panel["x"] + panel["w"] + .5, eid
+            assert panel["y"] - .5 <= b[eid]["y"] and b[eid]["y"] + b[eid]["h"] <= panel["y"] + panel["h"] + .5, eid
+        assert b["det-key"]["x"] < b["det-region"]["x"] < b["det-inset"]["x"]
+        # entities sit where "at" says: wnt upper left of fz, which is inside the disc
+        assert b["wnt"]["x"] < b["fz"]["x"] and b["wnt"]["y"] < b["fz"]["y"]
+        reg = b["det-region"]
+        assert reg["x"] < b["fz"]["x"] < reg["x"] + reg["w"]
+    r = render(_DIAGRAM, "nature")
+    assert render(r["spec"], "nature")["spec"] == r["spec"]              # read as itself
+    for preset in ("single", "double"):
+        for scale in (.8, 1.0, 1.3, 1.6):
+            r = render(dict(_DIAGRAM, size={"preset": preset, "scale": scale}), "nature")
+            assert not r["problems"], (preset, scale, r["problems"])
+            assert r["boxes"]["det-inset"]["x"] + r["boxes"]["det-inset"]["w"] <= r["w_pt"]
+
+
+def _scene_spec(**extra):
+    return {"kind": "abstract", "arrangement": "bands", "legend": False, "size": {"preset": "single"},
+            "panels": [{"title": "", "arrows": "none", "items": [
+                dict({"id": "sc", "scene": "circle", "label": "", "contents": [
+                    {"glyph": "disc", "label": "B cell", "at": [[.3, .4]], "color": "#6CC5DA"},
+                    {"glyph": "disc", "label": "T cell", "at": [[.6, .3]], "color": "#39B14B"},
+                    {"glyph": "disc", "label": "Daughter", "named": "none", "count": 4,
+                     "at": [[.3, .75], [.48, .72], [.62, .8], [.45, .9]]}],
+                    "links": [{"from": "B cell", "to": "T cell", "touching": True, "label": "(1)"},
+                              {"from": "Daughter", "to": "Daughter", "type": "divides"}]}, **extra),
+                {"id": "wedge", "glyph": "gradient", "label": "Affinity", "corner": "bottom right"}]}]}
+
+
+def test_touching_holds_for_placed_members_and_a_wedge_sits_on_the_scenes_corner():
+    from benchanalyst.schematics.render import render
+    for style in ("nature", "science", "cell"):
+        r = render(_scene_spec(), style)
+        assert not r["problems"], r["problems"]
+        svg = r["svg"]
+
+        def centre(eid):
+            g = re.search(rf'<g id="{eid}"[^>]*><circle cx="([\d.]+)" cy="([\d.]+)"', svg)
+            return float(g.group(1)), float(g.group(2))
+        sc = r["boxes"]["sc"]
+        a, b = centre("sc-1-1"), centre("sc-2-1")
+        dist = ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** .5
+        # given places 0.3 of the frame apart, the second is drawn against the first
+        assert dist < sc["w"] * .2, (style, dist, sc["w"])
+        lab = re.search(r'<g id="sc-link1".*?<text[^>]* x="([\d.]+)" y="([\d.]+)"', svg, re.S)
+        lx, ly = float(lab.group(1)), float(lab.group(2))
+        mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        assert ((lx - mid[0]) ** 2 + (ly - mid[1]) ** 2) ** .5 < dist * .9       # the number beside the contact
+        assert 'class="sc-el sc-relation sc-divides"' in svg and svg.count("sc-divides") == 1
+        w = r["boxes"]["wedge"]              # on the corner: its right edge on the scene's, lapping its foot
+        assert abs((w["x"] + w["w"]) - (sc["x"] + sc["w"])) < 1.5
+        assert sc["y"] + sc["h"] * .8 < w["y"] and w["y"] + w["h"] <= sc["y"] + sc["h"] + 1
+        assert w["w"] < sc["w"] * .45
+    r = render(_scene_spec(), "nature")
+    assert render(r["spec"], "nature")["spec"] == r["spec"]
+    for preset in ("single", "double"):
+        for scale in (.8, 1.0, 1.3, 1.6):
+            r = render(dict(_scene_spec(), size={"preset": preset, "scale": scale}), "nature")
+            assert not r["problems"], (preset, scale)
+
+
+def test_a_scene_frame_can_be_any_element_and_carry_a_badge():
+    from benchanalyst.schematics.render import render
+    sp = _scene_spec(frame={"glyph": "macrophage", "pose": {}}, badge="chip")
+    sp["panels"][0]["items"][0]["contents"] = [{"glyph": "bacterium", "count": 3, "label": "Rod"}]
+    sp["panels"][0]["items"][0]["links"] = []
+    for style in ("cell", "nature", "line"):
+        r = render(sp, style)
+        assert not r["problems"], r["problems"]
+        assert 'id="sc-frame"' in r["svg"] and 'data-frame="glyph"' in r["svg"] and 'id="sc-badge"' in r["svg"]
+        for k in (1, 2, 3):                  # the contents are drawn with it
+            assert f'id="sc-1-{k}"' in r["svg"]
+    out = render(sp, "cell")["spec"]
+    assert out["panels"][0]["items"][0]["scene"]["frame_glyph"] == "macrophage"
+    assert render(out, "cell")["spec"] == out
+    # an element not drawn yet falls back to a plain cell, with a note
+    sp2 = _scene_spec(frame={"glyph": "no_such_cell_xyz"})
+    r = render(sp2, "cell")
+    assert not r["problems"] and any("no_such_cell_xyz" in n for n in r["notes"])
+
+
+def test_cells_plainer_manner_grey_panels_an_ellipse_strip_and_measures_as_words():
+    from benchanalyst.schematics.render import render
+    sp = {"kind": "abstract", "style": "cell", "arrangement": "compare", "panel_color": "grey",
+          "strip_style": "ellipse", "measure_style": "word",
+          "strip": {"title": "", "color": "#E8622C", "items": [{"glyph": "rnap", "label": "Polymerase"},
+                                                               {"glyph": "proteasome", "label": "Proteasome"}]},
+          "panels": [{"id": "a", "title": "Wild type", "step": 1, "items": [{"glyph": "zebrafish", "label": "Fish"}]},
+                     {"id": "b", "title": "Mutant", "step": 2, "items": [{"glyph": "zebrafish", "label": "Fish"}]}],
+          "compare": [{"label": "Reporter", "values": [1, 3], "colors": ["#5B2A86", "#5B2A86"]},
+                      {"label": "Survival", "values": [3, 1], "colors": ["#C0392B", "#C0392B"]}]}
+    r = render(sp)
+    assert not r["problems"], r["problems"]
+    svg = r["svg"]
+    pa, pb = (re.search(rf'<g id="{i}" class="sc-el sc-panel".*?</g>', svg, re.S).group(0) for i in "ab")
+    assert 'fill="#EDEDED"' in pa and 'fill="#EDEDED"' in pb          # one plain grey for every panel
+    assert "sc-step-outline" in pa and "sc-step-outline" in pb         # a thin circled number before the title
+    strip = re.search(r'<g id="strip" class="sc-el sc-panel".*?</g>', svg, re.S).group(0)
+    assert "<ellipse" in strip and "<rect" not in strip and "#E8622C" in strip
+    table = re.search(r'<g id="compare".*?</g>\s*(?=<g|</g>)', svg, re.S).group(0)
+    assert 'rx=' not in table                                          # no pills, no box round the table
+    lab = re.search(r'<text[^>]*id="compare-0-label"[^>]*>', svg).group(0)
+    assert 'fill="#5B2A86"' in lab and 'font-weight="bold"' in lab
+    assert render(r["spec"])["spec"] == r["spec"]
+    assert r["spec"]["panel_color"] == "#EDEDED" and r["spec"]["strip_style"] == "ellipse"
+    for style in ("nature", "line", "dark"):
+        assert not render(sp, style)["problems"]
+    for scale in (.8, 1.0, 1.3, 1.6):
+        assert not render(dict(sp, size={"preset": "abstract", "scale": scale}))["problems"]
+
+
+def test_numbers_set_large_close_up_carry_an_arrow_and_an_item_can_be_a_small_chart():
+    from benchanalyst.schematics.render import render
+    sp = {"kind": "abstract", "style": "science", "arrangement": "bands", "panel_style": "none", "legend": False,
+          "size": {"preset": "science_double"},
+          "panels": [{"title": "", "arrows": "none", "items": [
+              {"id": "s1", "text": "86%", "size": 1.6, "label": "One dose", "sub": "(81-91)", "arrow": True},
+              {"id": "s2", "text": "95%", "size": 1.6, "label": "Two doses", "sub": "(92-97)", "arrow": True}]},
+              {"title": "", "arrows": "none", "items": [{"id": "s3", "text": "12%", "label": "No dose"}]},
+              {"title": "", "arrows": "none", "items": [
+                  {"glyph": "zebrafish", "label": "Fish"},
+                  {"id": "ch", "chart": {"type": "heat", "x": "Dose", "y": "Titre", "title": "Growth"}, "label": ""}]}]}
+    for style in ("science", "nature", "cell"):
+        r = render(sp, style)
+        assert not r["problems"], r["problems"]
+        b = r["boxes"]
+        assert 'id="s1-arrow"' in r["svg"] and 'data-chart="heat"' in r["svg"]
+        assert abs(b["s1"]["y"] - b["s2"]["y"]) < .5                     # the numbers of a row on one line
+        if style != "cell":
+            # an unframed row of numbers is as tall as number, caption and second line: the next row follows close
+            assert b["s3"]["y"] - (b["s1"]["y"] + b["s1"]["h"]) < b["s1"]["h"] * 4.2
+        assert b["ch"]["w"] > 30 and b["ch"]["h"] > 22
+    r = render(sp, "science")
+    assert render(r["spec"], "science")["spec"] == r["spec"]
+    for scale in (.8, 1.0, 1.3, 1.6):
+        assert not render(dict(sp, size={"preset": "double", "scale": scale}), "science")["problems"]
+
+
+def test_an_enlarged_item_in_a_band_grows_and_its_band_with_it():
+    from benchanalyst.schematics.render import render
+
+    def spec(size):
+        plant = {"id": "p", "glyph": "flowering_plant", "label": "Adult"}
+        if size:
+            plant["size"] = size
+        return {"kind": "abstract", "style": "cell", "arrangement": "bands", "panels": [
+            {"title": "Wild type", "items": [{"glyph": "seedling", "label": "Seedling"},
+                                             {"glyph": "protein", "label": "A long name for a factor here"}, plant]},
+            {"title": "Mutant", "items": [{"glyph": "seedling", "label": "Seedling"}, {"glyph": "rosette",
+                                                                                       "label": "Rosette"}]}]}
+    a, b = render(spec(None)), render(spec(2))
+    assert not a["problems"] and not b["problems"]
+    assert not any("size.scale" in n for n in b["notes"])               # nothing is stepped down for it
+    assert b["boxes"]["p"]["h"] > a["boxes"]["p"]["h"] * 1.5
+    assert b["h_mm"] >= a["h_mm"]
+    for scale in (.8, 1.0, 1.3, 1.6):
+        r = render(dict(spec(2), size={"preset": "abstract", "scale": scale}))
+        assert not r["problems"]
+        p = r["boxes"]["p"]
+        assert p["y"] > 0 and p["y"] + p["h"] < r["h_pt"]
