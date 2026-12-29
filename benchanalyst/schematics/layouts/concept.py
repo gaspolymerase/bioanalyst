@@ -512,21 +512,28 @@ def _cycle(ctx, spec, W, k):
             gw = sum(w_ for w_, _ in sizes) + 5 * max(0, len(sizes) - 1)
             gh = max([h_ for _, h_ in sizes] + [0])
             tw = tw_max * min(q, 1)
+            # the name set on the drawing itself, where the drawing is large enough to hold it (else under it)
+            inside = s.get("label_side") == "inside" and bool(sizes) and st.font_size <= gh * .44 and \
+                measure(ctx.label(s["id"], s["title"]), st.font_size, bool(bold)) <= gw * .8
+            if inside or (sizes and gw > tw * .8):           # a name under a long drawing runs a little wider than it
+                tw = max(tw, gw if inside else min(gw * 1.5, avail * .5))
             tl = wrap(ctx.label(s["id"], s["title"]), tw, st.font_size, bool(bold)) if s["title"] else []
             cl = wrap(s["caption"], tw, small) if s["caption"] else []
             w = max([gw] + [measure(t, st.font_size, bool(bold)) for t in tl] + [measure(t, small) for t in cl])
-            h = gh + (3 if gh and (tl or cl) else 0) + len(tl) * st.font_size * 1.2 + len(cl) * small * 1.25
-            blocks.append({"s": s, "sizes": sizes, "gw": gw, "gh": gh, "tl": tl, "cl": cl,
+            tl_h = 0 if inside else len(tl) * st.font_size * 1.2
+            h = gh + (3 if gh and ((tl and not inside) or cl) else 0) + tl_h + len(cl) * small * 1.25
+            blocks.append({"s": s, "sizes": sizes, "gw": gw, "gh": gh, "tl": tl, "cl": cl, "inside": inside,
                            "w": max(w, 12), "h": max(h, 12)})
         return blocks
     blocks = build(1.0)
-    labs = {}
+    labs, lsz = {}, {}
     for l_ in links:
         lab = ctx.label(l_["id"], l_["label"])
+        lsz[l_["id"]] = small * (l_.get("label_size") or spec.get("label_size") or 1)    # an arc label set larger
         # in a narrow column an arc's label is set on two lines, so that the ring (and its drawings) can be wider
-        lab_room = min(78 * k, max(avail * .2, max([measure(w_, small) for w_ in lab.split()] + [0]) + 2))
-        labs[l_["id"]] = wrap(lab, lab_room, small) if lab else []
-    lab_w = max([measure(t, small) for ls in labs.values() for t in ls] + [0])
+        lab_room = min(78 * k, max(avail * .2, max([measure(w_, lsz[l_["id"]]) for w_ in lab.split()] + [0]) + 2))
+        labs[l_["id"]] = wrap(lab, lab_room, lsz[l_["id"]]) if lab else []
+    lab_w = max([measure(t, lsz[i_]) for i_, ls in labs.items() for t in ls] + [0])
 
     def radii():
         side = max(max(b["w"] for b in blocks) / 2, lab_w * .75 + 6) + 4
@@ -534,6 +541,7 @@ def _cycle(ctx, spec, W, k):
         return rx_, rx_ * (.74 if n > 2 else .5)
     rx, ry = radii()
     c_lines = []
+    c_at = [0.0]                         # how far under the ring's middle its words stand
     c_txt = ctx.label("center", spec["center"]) if spec.get("center") and not ctx.hidden("center") else ""
     ang = [-math.pi / 2 + 2 * math.pi * i / n for i in range(n)]
 
@@ -556,12 +564,16 @@ def _cycle(ctx, spec, W, k):
             return []
         inner = max(50 * k, 2 * rx - max(b["w"] for b in blocks) - 14)
         longest = max(measure(w_, st.font_size) for w_ in c_txt.split())
-        for cw in sorted({rx * 1.6, rx * 1.25, inner, rx * .9, max(longest + 2, rx * .6)}, reverse=True):
+        asked = [min(avail * spec["center_width"], 2 * rx - 30)] if spec.get("center_width") else []
+        for cw in asked + sorted({rx * 1.6, rx * 1.25, inner, rx * .9, max(longest + 2, rx * .6)}, reverse=True):
             ls = wrap(c_txt, max(cw, longest + 2), st.font_size)
             hw = max(measure(t, st.font_size) for t in ls) / 2 + 4
             hh = len(ls) * st.font_size * 1.25 / 2 + 3
-            if all(abs(b["x"]) - b["w"] / 2 >= hw or abs(b["y"]) - b["h"] / 2 >= hh for b in blocks):
-                return ls
+            for dy_ in (0, .1, -.1, .2, -.2, .3):            # in the middle, or a little off it between two rows
+                if all(abs(b["x"]) - b["w"] / 2 >= hw or abs(b["y"] - dy_ * ry) - b["h"] / 2 >= hh
+                       for b in blocks):
+                    c_at[0] = dy_ * ry
+                    return ls
         return None
 
     def ring_ok():
@@ -628,12 +640,27 @@ def _cycle(ctx, spec, W, k):
         m = "" if head in ("none", "equil") else f' marker-end="{doc.marker(head, col)}"'
         fwd = (j - i) % n == 1
         back = (i - j) % n == 1 and not fwd
+        aw = st.line * (2.1 if st.card == "plain" else 1.5) * (spec.get("arrow_weight") or 1)
+        tip = ""
         if fwd or back:
             d = 1 if fwd else -1
             t0 = clear(i, ang[i], d * math.radians(1.5))
             t1 = ang[j] if (ang[j] - ang[i]) * d > 0 else ang[j] + d * 2 * math.pi
             t1 = clear(j, t1, -d * math.radians(1.5)) - d * math.radians(2.2 / max(rx, 1) * 57.3)
             (xa, ya), (xb, yb) = at(t0), at(t1)
+            if st.card == "plain" and head == "arrow":       # a solid head in proportion to the heavier line
+                hl = max(st.arrow_size * 1.25, aw * 4.4)
+                tb = t1 - d * hl * .9 / max(math.hypot(rx * math.sin(t1), ry * math.cos(t1)), 1)
+                if (tb - t0) * d > 0:
+                    (bx_, by_), m = at(tb), ""
+                    ux, uy = xb - bx_, yb - by_
+                    un_ = max(math.hypot(ux, uy), 1e-6)
+                    ux, uy = ux / un_, uy / un_
+                    hw_ = hl * .42
+                    tip = (f'<path class="sc-arrowhead" d="M{f(xb)},{f(yb)} '
+                           f'L{f(xb - ux * hl - uy * hw_)},{f(yb - uy * hl + ux * hw_)} '
+                           f'L{f(xb - ux * hl + uy * hw_)},{f(yb - uy * hl - ux * hw_)} Z" fill="{col}"/>')
+                    xb, yb = bx_, by_
             big = 1 if abs(t1 - t0) > math.pi else 0
             path = f"M{f(xa)},{f(ya)} A{f(rx)},{f(ry)} 0 {big} {1 if d > 0 else 0} {f(xb)},{f(yb)}"
             tm = (t0 + t1) / 2
@@ -644,8 +671,10 @@ def _cycle(ctx, spec, W, k):
             xb, yb = clip_to_box(b_["x"], b_["y"], b_["w"], b_["h"], a_["x"], a_["y"], pad=5)
             path = f"M{f(xa)},{f(ya)} L{f(xb)},{f(yb)}"
             tm = None
-        body = f'<path d="{path}" {doc.line_paint(col, st.line * 1.5, dash)}{m}/>'
+        # in the plain manner the arcs are drawn at about a point, with solid heads
+        body = f'<path d="{path}" {doc.line_paint(col, aw, dash)}{m}/>' + tip
         ls = labs[l_["id"]]
+        small_all, small = small, lsz[l_["id"]]
         if ls:
             lw = max(measure(t, small) for t in ls)
             lh = len(ls) * small * 1.2
@@ -670,12 +699,14 @@ def _cycle(ctx, spec, W, k):
                     hh_c = len(c_lines) * st.font_size * 1.25 / 2 + 2 if c_txt else 0
                     hit = [b for b in blocks if ir[0] < b["x"] + b["w"] / 2 + 2 and ir[2] > b["x"] - b["w"] / 2 - 2
                            and ir[1] < b["y"] + b["h"] / 2 + 1 and ir[3] > b["y"] - b["h"] / 2 - 1]
-                    if not hit and not (ir[0] < hw_c and ir[2] > -hw_c and ir[1] < hh_c and ir[3] > -hh_c):
+                    if not hit and not (ir[0] < hw_c and ir[2] > -hw_c and ir[1] - c_at[0] < hh_c
+                                        and ir[3] - c_at[0] > -hh_c):
                         lx, ly, anc = ix, iy, "end" if c > 0 else "start"
             x0_ = lx - (lw if anc == "end" else lw / 2 if anc == "middle" else 0)
             rects.append((x0_, ly - lh / 2, x0_ + lw, ly + lh / 2))
             body += doc.text(lx, ly, "\n".join(ls), size=small, anchor=anc, color=st.ink,
                              eid=f"lbl-{l_['id']}")
+        small = small_all
         if l_["hypothesis"] and tm is not None:
             qx, qy = at(tm)
             body += G.draw(doc, "question", qx, qy, 8, 8, color=st.color("accent"), cls="sc-glyph")
@@ -704,11 +735,18 @@ def _cycle(ctx, spec, W, k):
             parts.append(G.draw(doc, g, gx + gw / 2, y + b["gh"] / 2, gw, gh, color=gc, cls="sc-glyph",
                                 proposed=bool(s.get("hypothesis")), params=s.get("pose")))
             gx += gw + 5
-        y += b["gh"] + (3 if b["gh"] and (b["tl"] or b["cl"]) else 0)
-        if b["tl"]:
+        y += b["gh"] + (3 if b["gh"] and ((b["tl"] and not b["inside"]) or b["cl"]) else 0)
+        tcol = st.ink if st.card != "tint" else S.darker(col, .35)
+        if s.get("label_color"):         # the name in grey (or a colour), as a journal sets a name beside a drawing
+            lc_ = str(s["label_color"]).lower()
+            tcol = st.muted if lc_ in ("grey", "gray", "muted") else st.ink if lc_ in ("ink", "black", "dark") \
+                else S.resolve_color(s["label_color"], st)
+        if b["tl"] and b["inside"]:      # on the drawing: in its open middle, left of centre, the lines kept clear
+            parts.append(doc.text(cx - b["gw"] * .13, cy - b["h"] / 2 + b["gh"] * .65, "\n".join(b["tl"]),
+                                  weight=bold, lh=1.2, color=tcol, eid=f"lbl-{s['id']}"))
+        elif b["tl"]:
             parts.append(doc.text(cx, y, "\n".join(b["tl"]), weight=bold, baseline="top", lh=1.2,
-                                  color=st.ink if st.card != "tint" else S.darker(col, .35),
-                                  eid=f"lbl-{s['id']}"))
+                                  color=tcol, eid=f"lbl-{s['id']}"))
             y += len(b["tl"]) * st.font_size * 1.2
         if b["cl"]:
             parts.append(doc.text(cx, y, "\n".join(b["cl"]), size=small, baseline="top", lh=1.25,
@@ -721,7 +759,7 @@ def _cycle(ctx, spec, W, k):
         txt = ctx.label("center", spec["center"])
         lines = c_lines or wrap(txt, rx * 1.25, st.font_size)
         doc.add("stages", f'<g id="center" class="sc-el sc-center" data-kind="center" data-label="{esc(txt)}">'
-                + doc.text(ox, oy, "\n".join(lines), eid="lbl-center", lh=1.25) + "</g>")
+                + doc.text(ox, oy + c_at[0], "\n".join(lines), eid="lbl-center", lh=1.25) + "</g>")
     y = oy + max(ys1)
     if spec.get("conclusion") and not ctx.hidden("conclusion"):
         txt = ctx.label("conclusion", spec["conclusion"])
