@@ -2523,6 +2523,7 @@ class _Norm:
                 if kind_ in ("model", "sequence", "experiment", "concept"):
                     out["under"] = {"id": ids.take("under", "under"), "title": "", "items": [], "color": None,
                                     "arrows": "none", "note": "", "step": None, "model": dict(u_, kind=kind_)}
+                    out["under"].update(_f8_under(raw.get(k_), u_))
         known_p = {p_["id"] for p_ in out["panels"]}
 
         def find(x):
@@ -2652,6 +2653,7 @@ class _Norm:
         hs_ = str(raw.get("headline_style") or "").lower()
         if hs_ in ("banner", "bar", "box"):
             out["headline_style"] = "banner"
+        out.update(_f8_headline(raw))
         for k_ in ("headline", "takeaway"):
             v = raw.get(k_) or (raw.get("banner") if k_ == "headline" else raw.get("conclusion") or raw.get("message"))
             if v:
@@ -3358,7 +3360,7 @@ def _diagram(d, ids, pid, notes, where):
     the bottom or the left, a small summary network in one corner ("inset") and the key in a grey box ("key")."""
     ents, alias = [], {}
     raw = [_abstract_item(e) for e in _list(d.get("entities") or d.get("items") or d.get("nodes"))[:40]]
-    raw = [e for e in raw if e]
+    raw = [_f8_stat_raw(e) for e in raw if e]
     for j, e in enumerate(raw):
         lbl = str(e.get("label") or e.get("name") or (e.get("text") if isinstance(e.get("text"), str) else "") or "")
         g_raw = str(e.get("glyph") or e.get("icon") or "").lower().strip()
@@ -3385,6 +3387,7 @@ def _diagram(d, ids, pid, notes, where):
         for k_, v_ in _free_type(e).items():
             ent[k_] = v_
         ent.update(_f7_entity(e, words))
+        ent.update(_f8_entity(e, words))
         if e.get("flip") or e.get("mirror"):
             ent["flip"] = True
         cnt = int(_num(e.get("count"), 1) or 1)
@@ -3410,6 +3413,7 @@ def _diagram(d, ids, pid, notes, where):
                             if ty_.startswith("bar") else "line", "x": str(ch_.get("x") or ""),
                             "y": str(ch_.get("y") or ""), "title": str(ch_.get("title") or ""),
                             "color": ch_.get("color"), "color2": ch_.get("color2")}
+            ent["chart"].update(_f8_chart(ch_))
             ent["glyph"] = "line_plot"
         bx = e.get("box") if e.get("box") is not None else e.get("boxed")
         if bx and (words or badge):
@@ -3480,6 +3484,7 @@ def _diagram(d, ids, pid, notes, where):
     out = {"entities": ents, "relations": rels,
            "aspect": max(.12, min(1.6, _num(d.get("aspect") or d.get("height"), .4) or .4))}
     out.update(_f7_height(d))
+    out.update(_f8_rows(d, ents))
     if regions:
         out["regions"] = regions
     ax = d.get("axis") or d.get("axes")
@@ -3607,6 +3612,7 @@ def _free_line(r, block=False):
         out["at"] = at                     # where along the line its number, mark and label ride
     if block and (r.get("fade") or r.get("gradient")):
         out["fade"] = True                 # a block arrow that fades in from its tail
+    out.update(_f8_line(r, block))
     return out
 
 
@@ -3729,6 +3735,128 @@ def _f7_zoom(z):
     if str(z.get("names") or z.get("labels") or "").lower().strip() in ("above", "top", "over"):
         out["names"] = "above"
     return out
+
+
+def _f8_stat_raw(e):
+    """A statistic block written as an entity: {"stat": "94.4%", "range"?, "caption"?, "heading"?, "note"?,
+    "arrow"? false, "arrow_color"?} or with "stats": [{value, range, caption}, ...] (side by side). It is kept as
+    words ("glyph": "text", "stat": true) with "block": {heading, note, arrow, stats}."""
+    blk = e.get("block") if isinstance(e.get("block"), dict) else {}
+    one = e.get("stat")
+    vals = e.get("stats") if isinstance(e.get("stats"), list) else blk.get("stats") if isinstance(
+        blk.get("stats"), list) else None
+    if vals is None and isinstance(one, dict):
+        vals = [one]
+    elif vals is None and isinstance(one, str) and one.strip() and one.strip().lower() not in ("true", "false"):
+        vals = [{"value": one, "range": e.get("range"), "caption": e.get("caption")}]
+    stats = []
+    for v in vals or []:
+        v = {"value": v} if isinstance(v, str) else v
+        if isinstance(v, dict) and str(v.get("value") or v.get("label") or "").strip():
+            stats.append({"value": str(v.get("value") or v.get("label")).strip()[:16],
+                          "range": str(v.get("range") or "").strip()[:40],
+                          "caption": str(v.get("caption") or "").strip()[:80]})
+    if not stats:
+        return e
+
+    def pick(k_, k2=None):
+        v = e.get(k_) if e.get(k_) is not None else e.get(k2) if k2 and e.get(k2) is not None else blk.get(k_)
+        return str(v or "").strip()
+    arrow = e.get("arrow") if e.get("arrow") is not None else blk.get("arrow", True)
+    block = {"heading": pick("heading", "title")[:80], "note": pick("note", "text")[:240],
+             "arrow": arrow is not False, "stats": stats[:4]}
+    ac = e.get("arrow_color") or blk.get("arrow_color")
+    if isinstance(ac, str) and ac.strip():
+        block["arrow_color"] = ac.strip()[:24]
+    out = {k_: v for k_, v in e.items() if k_ not in ("stats", "text", "title")}
+    out.update(glyph="text", label=stats[0]["value"], stat=True, block=block)
+    return out
+
+
+def _f8_entity(e, words):
+    """Round 8: a statistic block ("block", made by _f8_stat_raw) and "unit": false (a statistic's unit sign at
+    the number's own size)."""
+    out = {}
+    if words and isinstance(e.get("block"), dict) and e["block"].get("stats"):
+        out["block"] = e["block"]
+    if words and e.get("unit") is False:
+        out["unit"] = False
+    return out
+
+
+def _f8_under(outer, inner):
+    """Round 8: "lift" on the map under the panels (true: its bar close under them, what it carries above the
+    bar over the band's lower edge; a number: that many mm, 0.5-30)."""
+    for d in (outer, inner):
+        v = d.get("lift") if isinstance(d, dict) else None
+        if v is True or str(v).lower() == "true":
+            return {"lift": True}
+        if _num(v) and not isinstance(v, bool):
+            return {"lift": max(.5, min(30.0, _num(v)))}
+    return {}
+
+
+def _f8_chart(ch):
+    """Round 8: a chart entity's colour key ("key": true; also colorbar, colour_key)."""
+    return {"key": True} if any(ch.get(k_) for k_ in ("key", "colorbar", "colourbar", "color_key", "colour_key")) \
+        else {}
+
+
+def _f8_rows(d, ents):
+    """Round 8: "rows": [{"y": 0.86, "of": [entity ids or labels], "align"? left|center|right}] (the entities
+    of a row space themselves from the left at that height; no x needed)."""
+    known = {e["id"]: e["id"] for e in ents}
+    known.update({e["label"]: e["id"] for e in ents if e.get("label") and e["label"] not in known})
+    rows = []
+    raw = d.get("rows")
+    for r in raw if isinstance(raw, list) else []:
+        r = {"of": r} if isinstance(r, list) else r
+        if not isinstance(r, dict):
+            continue
+        of = r.get("of") or r.get("entities") or r.get("ids") or []
+        got = [known[str(i)] for i in (of if isinstance(of, list) else []) if str(i) in known]
+        y = _num(r.get("y") if r.get("y") is not None else r.get("at"))
+        if len(got) < 2 or y is None:
+            continue
+        row = {"y": max(0.0, min(1.0, y)), "of": got}
+        al = {"centre": "center", "middle": "center"}.get(str(r.get("align") or "").lower(),
+                                                        str(r.get("align") or "").lower())
+        if al in ("center", "right"):
+            row["align"] = al
+        xr = r.get("x")
+        if isinstance(xr, list) and len(xr) == 2 and all(_num(q) is not None for q in xr) and _num(xr[0]) < _num(xr[1]):
+            row["x"] = [max(0.0, min(1.0, _num(xr[0]))), max(0.0, min(1.0, _num(xr[1])))]
+        rows.append(row)
+    return {"rows": rows[:12]} if rows else {}
+
+
+def _f8_headline(raw):
+    """Round 8: "headline_align": left|right, and "headline_figure": {"glyph", "after"? (the word it follows;
+    left out: before the first word), "color"?, "size"? 0.5-3, "pose"?} (a small drawing set in the line)."""
+    out = {}
+    al = str(raw.get("headline_align") or "").lower().strip()
+    if al in ("left", "right"):
+        out["headline_align"] = al
+    fg = raw.get("headline_figure") or raw.get("headline_glyph") or raw.get("headline_icon")
+    fg = {"glyph": fg} if isinstance(fg, str) else fg
+    if isinstance(fg, dict) and G.find(str(fg.get("glyph") or fg.get("icon") or "")):
+        fig = {"glyph": G.find(str(fg.get("glyph") or fg.get("icon"))).name}
+        if isinstance(fg.get("after"), str) and fg["after"].strip():
+            fig["after"] = fg["after"].strip()[:40]
+        if isinstance(fg.get("color"), str) and fg["color"].strip():
+            fig["color"] = fg["color"].strip()[:24]
+        if _num(fg.get("size")) and not isinstance(fg.get("size"), bool):
+            fig["size"] = max(.5, min(3.0, _num(fg["size"])))
+        if isinstance(fg.get("pose"), dict):
+            fig["pose"] = fg["pose"]
+        out["headline_figure"] = fig
+    return out
+
+
+def _f8_line(r, block):
+    """Round 8: "head" (a relation's arrowhead that many times its usual size: a thin line with a broad head)."""
+    hd = _num(r.get("head") if r.get("head") is not None else r.get("head_size"))
+    return {"head": max(.5, min(6.0, hd))} if hd and abs(hd - 1) > .01 and not block else {}
 
 
 def _guess_glyph(label):
@@ -4497,9 +4625,14 @@ alone; "step": a numbered circle), label, at? [x, y] (0-1 in the panel; left out
 names? "A B" (a row, a letter each; name_size?), label_side? above|below|left|right|[dx, dy], label_size?
 label|headline|small|a factor, weight? "bold", italic?, label_color?, step?, highlight?, outside? true (it or
 its label may leave the panel), marks? [{at: start|end, text: "+", size?}]; words also box? true|"dashed",
-align? "left"; chart? {type, x, y}}],
+align? "left"; chart? {type, x, y, key? true (a colour key at its right)}; a statistic: {id, stat: "94.4%",
+range?, caption?, heading?, note?, color} or stats: [{value, range, caption}] (a heading, a long arrow, the
+number large with its unit sign small; "unit": false keeps the sign full size); scenes and statistics with no
+"at" are set in the declared order (scene, statistic, scene ...), the scenes out to the page's edge}],
+"rows"? [{y: 0.86, of: [ids], align?, x? [0.05, 1]}] (those entities space themselves at that height),
 "relations": [{from, to (an entity, a region's or a relation's id, [x, y], or "@right": the panel's edge), type
 (or "block": a heavy arrow, fade?; "wedge": a pale wedge onto `to`; "line"), label, bend?, dashed?,
+head? 2.5 (its arrowhead that many times larger),
 color?, weight?, step?, mark? "cross"|"blocked", route? "hv"|"vh" ("corner": "round"),
 at? (0-1 along it)}], "regions"? [{shape: disc|box|ellipse|left|right|top|bottom|page, at, r | w, h (or
 around: [entity ids], pad?), color, line? true|"dashed", label?, icon? glyph, badge?, id?}], "axis"? {"x":
@@ -4558,13 +4691,15 @@ text such as "+++", or a number (numbers are drawn as bars to one scale);
 "zoom"? {from: item id, to: panel id, on? "disc:2" (a small frame on that member), size? 0.16,
 names? "above"}; "timeline"? {start, end, label}; "legend"? true or [{glyph, label}];
 "strip"? {title, items | diagram, arrows} (one more panel across the full width above the others: the mechanism
-over the conditions it explains); "under"? {tracks: [...]} (one map, as in kind sequence, across the full width
-under the panels);
+over the conditions it explains); "under"? {tracks: [...], lift? true | mm} (one map, as in kind sequence,
+across the full width under the panels; lift: its bar close under them, a site's name over the band's edge);
 "tracks"? [{label, color, from? (panel), to? (panel; left out: runs on), branch? (another track's label: it
 splits off there; "rise_to"? a later panel), note?}] with arrangement timeline: long coloured arrows in lanes
 under the panels;
 "headline"? (a bold line across the top; a list ["Microbe", "up clock output", "down weight"]
-draws a causal chain with up / down marks and arrows); "takeaway"? (the message, in a band at the bottom).
+draws a causal chain with up / down marks and arrows); "headline_align"? left|right; "headline_figure"?
+{glyph, after? "Subject", color?, size?} (a small drawing in the line); "takeaway"? (the message, in a band
+at the bottom).
 2-4 panels and 2-4 items a panel read best at abstract size.""")
     if "argument" in kinds:
         parts.append("""
