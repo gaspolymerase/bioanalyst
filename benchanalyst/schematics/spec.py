@@ -329,6 +329,11 @@ def _model_entity(e, i, ids, notes, comps, alias):
         ent["at"] = [max(0.0, min(1.0, float(_num(v)))) for v in xy]     # a place in a closed cell, 0 to 1
     elif isinstance(xy, (list, tuple)):
         notes.append(f"entities[{i}].at: two numbers from 0 to 1 (across, down), left out")
+    alg = e.get("along") if e.get("along") is not None else e.get("along_wall")
+    if _num(alg) is not None and not isinstance(alg, bool):
+        ent["along"] = max(0.0, min(1.0, float(_num(alg))))     # where along its wall, 0 (left, top) to 1
+    elif alg is not None:
+        notes.append(f"entities[{i}].along: a number from 0 to 1 along the wall, left out")
     at = str((e.get("at") if not isinstance(e.get("at"), (list, tuple)) else "") or e.get("on") or "").lower()
     if any(w in at for w in ("wall", "membrane", "border", "outline", "envelope")) or e.get("wall") is True:
         ent["wall"] = True                          # on the wall of a closed cell, whatever its shape
@@ -513,6 +518,10 @@ def _entity_change(v, notes, at, comps):
     return ch
 
 
+_ROUTES = {"hv": "hv", "h": "hv", "horizontal": "hv", "horizontalvertical": "hv", "acrossdown": "hv", "across": "hv",
+           "vh": "vh", "v": "vh", "vertical": "vh", "verticalhorizontal": "vh", "downacross": "vh", "down": "vh"}
+
+
 def _model_relations(raw_rels, ids, notes, alias, at, known=()):
     """The relations of a model, cleaned. A relation may end on another relation ("to": {"relation": [from, to]} or
     that relation's own "id"): it is then drawn to the middle of that relation's line. "from" may be a list: the
@@ -559,6 +568,17 @@ def _model_relations(raw_rels, ids, notes, alias, at, known=()):
             rel["weight"] = wt                  # this arrow's line weight, pt
         elif r.get("weight") is not None:
             notes.append(f"{at}[{i}]: weight is a number of points or light, regular, heavy; left out")
+        bnd = r.get("bend") if r.get("bend") is not None else r.get("curve")
+        if _num(bnd) is not None and not isinstance(bnd, bool):
+            rel["bend"] = max(-3.0, min(3.0, float(_num(bnd))))     # how far the line bows (0 straight, - the
+        elif bnd is not None:                                         # other way)
+            notes.append(f"{at}[{i}]: bend is a number (0 straight, 0.3 a bow, -0.3 the other way), left out")
+        if r.get("route") is not None:          # an elbow: across then down ("hv"), or down then across ("vh")
+            rt = _ROUTES.get(str(r["route"]).lower().replace(" ", "").replace("-", "").replace("_", ""))
+            if rt:
+                rel["route"] = rt
+            else:
+                notes.append(f"{at}[{i}]: route '{r['route']}' is not known (\"hv\" or \"vh\"), left out")
         if r.get("mark"):                       # a sign on the middle of the line: a small crossed circle
             mk = str(r["mark"]).lower().strip()
             if mk in ("cross", "x", "crossed", "crossed circle", "blocked", "block", "junction", "studied", "\u2297"):
@@ -1513,6 +1533,12 @@ class _Norm:
             side = _side(c.get("beside") or c.get("side"))
             if side:
                 comp["beside"] = side           # a region set beside the cell (a neighbouring cell or tissue)
+                wd = c.get("width") if c.get("width") is not None else c.get("share")
+                if _num(wd) is not None and not isinstance(wd, bool) and 0 < float(_num(wd)) < 1:
+                    comp["width"] = max(.05, min(.6, float(_num(wd))))      # its part of the page, pinned cells
+                elif wd is not None:
+                    notes.append(f"compartments[{len(comps)}].width: the region's part of the page width "
+                                 "(0.2), left out")
             comps.append(comp)
         alias = {}
         ents = [_model_entity(e, i, ids, notes, comps, alias) for i, e in
@@ -1554,6 +1580,20 @@ class _Norm:
         wall = str(raw.get("wall") or "").lower().strip()
         if wall in ("double", "two", "envelope", "wide", "gram-negative"):
             out["wall"] = "double"              # a closed cell's wall as two outlines apart, its proteins across both
+        arr = str(raw.get("arrange") or "").lower().strip()
+        if arr in ("pinned", "pins", "pin", "fixed", "placed", "manual", "as drawn", "by hand"):
+            out["arrange"] = "pinned"           # a closed cell laid out by its entities' "at" alone
+        elif arr and arr not in ("auto", "automatic", "packed", "grid"):
+            notes.append(f"arrange: '{arr}' is not known (\"pinned\"), the cell is arranged for you")
+        asp = raw.get("aspect")
+        if isinstance(asp, str) and re.fullmatch(r"\s*[\d.]+\s*[:/x]\s*[\d.]+\s*", asp):
+            asp = [_num(v) for v in re.split(r"[:/x]", asp)]
+        if isinstance(asp, (list, tuple)) and len(asp) == 2 and all(_num(v) for v in asp):
+            asp = float(_num(asp[0])) / float(_num(asp[1]))
+        if _num(asp) is not None and not isinstance(asp, bool) and float(_num(asp)) > 0:
+            out["aspect"] = round(max(.4, min(4.0, float(_num(asp)))), 3)     # the cell's inside, width / height
+        elif asp is not None:
+            notes.append("aspect: the width of the cell's inside over its height (1.6, or \"16:10\"), left out")
         mem = raw.get("membrane")
         if mem is None:
             mem = next((c.get("extent") or c.get("length") or ("short" if c.get("short") else None)
@@ -1586,6 +1626,13 @@ class _Norm:
             lab = c.get("label") if c.get("label") is not None else (c.get("center") or c.get("centre") or "")
             cycles.append({"id": ids.take(c.get("id") or f"cycle-{lab or i + 1}", "cycle"), "members": mem,
                            "label": str(lab), "clockwise": c.get("clockwise") is not False})
+            xy = c.get("at")
+            if isinstance(xy, (list, tuple)) and len(xy) == 2 and all(_num(v) is not None for v in xy):
+                cycles[-1]["at"] = [max(0.0, min(1.0, float(_num(v)))) for v in xy]     # its centre in a closed cell
+            elif xy is not None:
+                notes.append(f"cycles[{i}].at: two numbers from 0 to 1 (across, down), left out")
+            if _num(c.get("radius")) is not None and float(_num(c["radius"])) > 0:
+                cycles[-1]["radius"] = max(.02, min(.5, float(_num(c["radius"]))))  # as a part of the cell's width
         if cycles:
             out["cycles"] = cycles
         cont = raw.get("container")
@@ -3227,6 +3274,12 @@ wall of the membrane entities declared next to it. glyph "flagellum" on the wall
 "wall": "double" (top level): two outlines apart, the wall proteins as lozenges across both. An inside entity takes
 "at": [x, y] (0 to 1 across and down the cell): it is put there and the rest packed round it. "weight": 1 (top
 level, or on a relation): the arrows' line in pt (light|regular|heavy); in the plain manner a closed cell's are 1.
+"arrange": "pinned" (top level; or "at" on every inside entity): nothing is packed, and size.scale changes type and
+elements only. "at" is then the centre as a part of the inside of the wall; "aspect": 1.2 is that inside's width over
+its height; a wall entity takes "along": 0.2 (0 to 1 along its wall), an outside entity "at" in its strip or region
+(the region's "width": 0.2 of the page), a cycle "at" and "radius": 0.1 (of the inside's width; first member on top).
+A relation takes "route": "hv"|"vh" (across then down or up, or the reverse, in one round turn) or "bend": 0.3 (its
+middle that part of its length to the right of its way; 0 straight, negative to the left).
 layout "flow" takes "container"? {label, glyph: "cell"|"bacterium"}: the chain drawn inside one cell outline; an
 entity with "outside": true stays out of it.
 layout "cartoon" (an in-cell molecular cartoon: one rounded cell, free groups of drawn shapes in contact, short

@@ -223,6 +223,82 @@ def _path_hits(path, rects, pad=1.0):
     return sum(1 for q in rects if any(q[0] - pad < x < q[2] + pad and q[1] - pad < y < q[3] + pad for x, y in pts))
 
 
+def _turn(a, b, order, hp, rmax):
+    """The line of a relation told its route: from box a across and then down or up into box b ("hv"), or down or
+    up and then across ("vh"), with one wide round turn. Straight where the two line up."""
+    ax, ay, bx, by = a["x"], a["y"], b["x"], b["y"]
+    sx, sy = (1 if bx >= ax else -1), (1 if by >= ay else -1)
+
+    def straight(p, q):       # (the two too close for that: the plain line between them)
+        if (q[0] - p[0]) * (bx - ax) + (q[1] - p[1]) * (by - ay) > 4:
+            return [p, q]
+        return [clip_to_box(ax, ay, a["w"], a["h"], bx, by), clip_to_box(bx, by, b["w"], b["h"], ax, ay, pad=hp)]
+    if order == "hv":
+        p0, c, p1 = (ax + sx * (a["w"] / 2 + 1.5), ay), (bx, ay), (bx, by - sy * (b["h"] / 2 + hp))
+        if abs(bx - ax) <= a["w"] / 2 + 2:
+            return straight((bx, ay + sy * (a["h"] / 2 + 1.5)), p1)
+        if abs(by - ay) <= b["h"] / 2 + hp + 2:
+            return straight(p0, (bx - sx * (b["w"] / 2 + hp), ay))
+    else:
+        p0, c, p1 = (ax, ay + sy * (a["h"] / 2 + 1.5)), (ax, by), (bx - sx * (b["w"] / 2 + hp), by)
+        if abs(by - ay) <= a["h"] / 2 + 2:
+            return straight((ax + sx * (a["w"] / 2 + 1.5), by), p1)
+        if abs(bx - ax) <= b["w"] / 2 + hp + 2:   # b stands over or under a: from nearer a's end, if a has one
+            x0 = bx - sx * (b["w"] / 2 + hp + rmax + 1)
+            if abs(x0 - ax) > a["w"] / 2 - 2 or abs(by - ay) < a["h"] / 2 + b["h"] / 2 + 3:
+                return straight(p0, (ax, by - sy * (b["h"] / 2 + hp)))
+            p0, c = (x0, p0[1]), (x0, by)
+    r = min(rmax, math.dist(p0, c) * .9, math.dist(c, p1) * .9)
+    if r < 1:
+        return [p0, c, p1]
+    u0 = ((p0[0] - c[0]) / math.dist(p0, c), (p0[1] - c[1]) / math.dist(p0, c))
+    u1 = ((p1[0] - c[0]) / math.dist(p1, c), (p1[1] - c[1]) / math.dist(p1, c))
+    o = (c[0] + (u0[0] + u1[0]) * r, c[1] + (u0[1] + u1[1]) * r)
+    arc = [(o[0] - u1[0] * r * math.cos(t) - u0[0] * r * math.sin(t),
+            o[1] - u1[1] * r * math.cos(t) - u0[1] * r * math.sin(t)) for t in (i * math.pi / 16 for i in range(9))]
+    return [p0] + arc + [p1]
+
+
+def _bowed(a, b, bend, hp):
+    """The ends and the bow of a relation told how far it bends: its middle `bend` of its length off the straight
+    line, to the right of the way it runs (to the left when negative). Returns (ends, bend for relation())."""
+    L = math.hypot(b["x"] - a["x"], b["y"] - a["y"]) or 1
+    m = ((a["x"] + b["x"]) / 2 - (b["y"] - a["y"]) * 2 * bend, (a["y"] + b["y"]) / 2 + (b["x"] - a["x"]) * 2 * bend)
+    if abs(bend) < .02:
+        m = (b["x"], b["y"])
+    p0 = clip_to_box(a["x"], a["y"], a["w"], a["h"], *m)
+    p1 = clip_to_box(b["x"], b["y"], b["w"], b["h"], *(m if abs(bend) >= .02 else (a["x"], a["y"])), pad=hp)
+    L = math.dist(p0, p1) or 1
+    return (p0, p1), 2 * bend * L / min(L * .32, 28)
+
+
+def _least_hits(ctx, r, a, b, geoms, avoid, tries):
+    """Draw a relation each way in tries (keywords of _emit) until one runs through nothing in avoid (rects of
+    things and names); the way that runs through fewest is kept."""
+    kept = None
+    for kw in tries:
+        _emit(ctx, r, a, b, geoms, **kw)
+        g = geoms.get(r["id"]) or {}
+        h = _path_hits(g["path"], avoid) if g.get("path") else 99
+        if kept is None or h < kept[0]:
+            kept = (h, ctx.pending[-1], g)
+        ctx.pending.pop()
+        if not h:
+            break
+    ctx.pending.append(kept[1])
+    geoms[r["id"]] = kept[2]
+    return kept[0]
+
+
+def _clear_spot(path, rects, pad):
+    """The place nearest the middle of a line where a mark of half-width pad lies on none of the rects."""
+    for t in (.5, .42, .58, .34, .66, .26, .74, .18, .82):
+        (x, y), _u = _along(path, t)
+        if not any(q[0] - pad < x < q[2] + pad and q[1] - pad < y < q[3] + pad for q in rects):
+            return (x, y)
+    return None
+
+
 def _emit(ctx, r, a, b, geoms, **kw):
     """Draw one relation in the manner of the style and keep where its line runs. Its label and its step number
     are set afterwards (_set_labels), once everything they must keep clear of has its place."""
@@ -760,16 +836,20 @@ def _cell(ctx, W):
                        and _side_view(n["e"])])
     under = {b_: nodes[a_]["h"] + (_label_h(ctx, nodes[a_]["e"], nodes[a_]["w"]) + 3 if side[a_] == "below" else 0)
              for a_, b_ in dock.items()}
+    mem_ids_ = [i for i in nodes if cid[nodes[i]["band"]]["type"] == "membrane"]
     for a_ in hung:                                # (the loop hangs about one receptor height under the bilayer)
         drop = max(0, nodes[dock[a_]]["h"] * (LOOP_DROP - _FOOT.get(nodes[dock[a_]]["e"]["glyph"], .47))
                    - nodes[a_]["h"])
         nodes[a_]["lab_dy"] = nodes[a_].get("lab_dy", 0) + drop
         under[dock[a_]] += drop
+    for i in mem_ids_:                             # a posed loop hangs under the receptor whatever is docked
+        if (nodes[i]["e"].get("pose") or {}).get("loop") or (nodes[i]["e"].get("pose") or {}).get("binder"):
+            under[i] = max(under.get(i, 0), nodes[i]["h"] * (LOOP_DROP - .5 + (
+                .05 if _own_bilayer(nodes[i]["e"], spec) else 0)) + 2)
     for i in nodes:                                # the name of a binder the pose draws at the receptor's foot
         bn = _binder_label(ctx, nodes[i]["e"])
         if bn and cid[nodes[i]["band"]]["type"] == "membrane":
-            under[i] = under.get(i, 0) + nodes[i]["h"] * (LOOP_DROP - _FOOT.get(nodes[i]["e"]["glyph"], .47)) \
-                + len(wrap(bn, 70, st.font_size)) * st.font_size * 1.18 + 3
+            under[i] = under.get(i, 0) + len(wrap(bn, 70, st.font_size)) * st.font_size * 1.18 + 5
     mem_ids = [i for i in nodes if cid[nodes[i]["band"]]["type"] == "membrane"]
     mem_over = max([nodes[i]["h"] / 2 - T / 2 + under.get(i, 0) + nodes[i].get("react_in", 0) for i in mem_ids]
                    + [0])
@@ -786,7 +866,7 @@ def _cell(ctx, W):
         if c["type"] == "membrane":
             bands[c["id"]] = (y, y + T)
             for i in rows[0]:
-                nodes[i]["y"] = y + T / 2
+                nodes[i]["y"] = y + T / 2 + (nodes[i]["h"] * .05 if _own_bilayer(nodes[i]["e"], spec) else 0)
                 if side[i] == "right":
                     nodes[i]["label_y"] = y + T + 4 + st.font_size * .3
             y += T
@@ -863,10 +943,15 @@ def _cell(ctx, W):
                 bx0 = min(n["x"] - n["w"] * (.3 if _side_view(n["e"]) else .5) for n in on)
                 bx1 = max(n["x"] + n["w"] * (.4 if _side_view(n["e"]) else .5) for n in on)
                 pale = c.get("heads") == "pale" or spec.get("_heads") == "pale" or any(
-                    str((n["e"].get("pose") or {}).get("heads") or "").lower() in ("pale", "plain", "light", "soft")
-                    for n in on)
-                parts.append(_bilayer(doc, bx0, bx1, (t + b) / 2, T, colr if c.get("color") else st.color("membrane"),
-                                      pale=pale, given=bool(c.get("color"))))
+                    str((n["e"].get("pose") or {}).get("heads") or "").lower() in _PALE for n in on)
+                if all(_own_bilayer(n["e"], spec) for n in on):       # (each draws its own lipids)
+                    doc.reach = getattr(doc, "reach", []) + [
+                        (n["x"] - n["w"] * .69, n["x"] + n["w"] * .72, (t + b) / 2 - n["h"] * .2,
+                         (t + b) / 2 + n["h"] * .2) for n in on]
+                else:
+                    parts.append(_bilayer(doc, bx0, bx1, (t + b) / 2, T,
+                                          colr if c.get("color") else st.color("membrane"), pale=pale,
+                                          given=bool(c.get("color"))))
             else:
                 parts.append(G.draw(doc, "membrane", W / 2, (t + b) / 2, W - 2 * MARGIN, T,
                                     color=colr if c.get("color") else None))
@@ -923,7 +1008,12 @@ def _cell(ctx, W):
         bn = _binder_label(ctx, e)
         if bn:                            # and so is the name of a binder drawn at its foot
             n["pose"] = dict(n.get("pose", e["pose"]), binder={k_: v for k_, v in e["pose"]["binder"].items()
-                                                               if k_ not in ("label", "name")} or True)
+                                                               if k_ not in ("label", "name", "text")} or True)
+        if _own_bilayer(e, spec) and not (e.get("pose") or {}).get("heads"):
+            n["pose"] = dict(n.get("pose", e.get("pose") or {}), heads="pale")
+        if (e.get("pose") or {}).get("binder") and _side_view(e):       # (the rod reaches under the glyph's box)
+            doc.reach = getattr(doc, "reach", []) + [(n["x"] + n["w"] * .1, n["x"] + n["w"] * .5,
+                                                      n["y"] + n["h"] * .3, n["y"] + n["h"] * .74)]
         doc.add("entities", _draw_entity(ctx, e, n, n["side"]))
         if n.get("leader"):               # the name of what is in the pocket: a short leader down to it
             doc.add("entities", _leader(ctx, f"{i}-leader", (n["x"] + n["w"] * .25, n["y"] + n["h"] / 2 - 3),
@@ -999,7 +1089,7 @@ _LOOPS = {"out": "wide", "extended": "wide", "open": "wide", "right": "wide", "i
 def _binder_label(ctx, e):
     """The name of the binder a pose draws at a membrane protein's foot ("binder": {"label": ...}), or ""."""
     b = (e.get("pose") or {}).get("binder")
-    name = str(b.get("label") or b.get("name") or "").strip() if isinstance(b, dict) else ""
+    name = str(b.get("label") or b.get("name") or b.get("text") or "").strip() if isinstance(b, dict) else ""
     return "" if ctx.hidden(f"{e['id']}-binder") else name
 
 
@@ -1008,9 +1098,10 @@ def _binder_name(ctx, eid, n, name):
     doc, st = ctx.doc, ctx.st
     lines = wrap(name, 70, st.font_size)
     tw, th = max(measure(t_, st.font_size) for t_ in lines), len(lines) * st.font_size * 1.18
-    loop = (n["e"].get("pose") or {}).get("loop")
-    x0 = n["x"] + n["w"] * .12
-    y0 = n["y"] + n["h"] * (LOOP_DROP if loop else _FOOT.get(n["e"]["glyph"], .47) + .2) + 2
+    pose = n["e"].get("pose") or {}
+    loop = pose.get("loop") and (pose.get("ghosts") or _LOOPS.get(str(pose["loop"]).lower(), "wide") == "wide")
+    x0 = max(1.0, min(n["x"] + n["w"] * .3, doc.w - 1 - tw))       # (under the rod's end, inside the page)
+    y0 = n["y"] + n["h"] * (LOOP_DROP if loop else .72) + 2
     cx, cy = ctx.at(f"{eid}-binder", x0 + tw / 2, y0 + th / 2)
     body = doc.text(cx, cy - th / 2, "\n".join(lines), baseline="top", eid=f"lbl-{eid}-binder",
                     weight=st.label_weight)
@@ -1033,6 +1124,16 @@ def _side_view(e):
     """Whether an entity is a receptor drawn from the side as a bundle of helices (gpcr pose "view": "bundle")."""
     return e["glyph"] == "gpcr" and str((e.get("pose") or {}).get("view") or "").lower().strip() in getattr(
         G, "_GPCR_BUNDLE_VIEWS", ("bundle", "side"))
+
+
+_PALE = ("pale", "plain", "light", "soft", "grey", "gray")
+
+
+def _own_bilayer(e, spec=None):
+    """Whether the element draws its own piece of bilayer (a gpcr seen from the side with pale heads: the lipids
+    are part of the drawing, centred a twentieth of its height above its middle)."""
+    return _side_view(e) and (str((e.get("pose") or {}).get("heads") or "").lower().strip() in _PALE
+                              or (spec or {}).get("_heads") == "pale")
 
 
 def _bilayer(doc, x0, x1, cy, T, colr, each=2, pale=False, given=False):
@@ -1129,6 +1230,16 @@ def _draw_relations(ctx, rels, nodes, back, rings=()):
             if q:
                 avoid.append(q)
         bow = a.get("bow") and a.get("band") == b.get("band")       # two things in one strip outside a closed cell
+        hp_ = 2.5 if head != "none" else 1.5
+        if r.get("route"):                # told its way: one turn, or a bow of a given depth
+            pts = _turn(_route_box(ctx, a), _route_box(ctx, b), r["route"], hp_, ctx.st.font_size * 1.4)
+            drawn.extend(zip(pts, pts[1:]))
+            _emit(ctx, r, a, b, geoms, route=("poly", pts))
+            continue
+        if r.get("bend") is not None:
+            ends, bnd = _bowed(a, b, r["bend"], hp_)
+            _emit(ctx, r, a, b, geoms, bend=bnd, ends=ends)
+            continue
         if not curved and not bow:
             prefer = a.get("prefer") or b.get("prefer") or ("v" if a["band"] != b["band"] else "h")
             pts = ortho_route(_route_box(ctx, a), _route_box(ctx, b), avoid, head_pad=2.5 if head != "none" else 1.5,
@@ -1147,12 +1258,14 @@ def _draw_relations(ctx, rels, nodes, back, rings=()):
             bend = ctx.st.curve * 1.8 * a["bow"] * (1 if b["y"] > a["y"] else -1)
         if abs(a["x"] - b["x"]) < 6:
             bend *= .25
+        if getattr(ctx, "pinned", False) and not bow and min(abs(a["x"] - b["x"]), abs(a["y"] - b["y"])) < 3:
+            bend = 0                      # two things an author set in line: a straight arrow
         p0 = clip_to_box(a["x"], a["y"], a["w"], a["h"], b["x"], b["y"])
         p1 = clip_to_box(b["x"], b["y"], b["w"], b["h"], a["x"], a["y"], pad=2.5 if head != "none" else 1.5)
         ends = ends_clear_of_labels(p0, p1, ra, rb)
         _emit(ctx, r, a, b, geoms, bend=bend, ends=ends, avoid=None if bow else avoid, label_avoid=lab_rects)
         g = geoms.get(r["id"])
-        hit = _path_hits(g["path"], avoid) if g and g.get("path") and not bow else 0
+        hit = _path_hits(g["path"], avoid) if g and g.get("path") else 0
         if hit:                           # every bow runs through a name or a thing: other bows, then round it
             kept = (hit, ctx.pending[-1], g)
             base = abs(bend) if abs(bend) > .05 else (ctx.st.curve or .3)
@@ -1173,6 +1286,13 @@ def _draw_relations(ctx, rels, nodes, back, rings=()):
                     break
             ctx.pending[-1] = kept[1]
             geoms[r["id"]] = kept[2]
+    names = [q for n in nodes.values() for q in (
+        (n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["x"] + n["w"] / 2, n["y"] + n["h"] / 2),
+        _label_rect(ctx, n, n.get("side"))) if q]
+    for r in every:                       # a mark on a line sits on the line alone, clear of every name
+        g = geoms.get(r["id"])
+        if r.get("mark") == "cross" and g and g.get("path"):
+            g["mid"] = _clear_spot(g["path"], names, max(3.0, ctx.st.font_size * .5) + 1.5) or g["mid"]
     _draw_special(ctx, every, nodes, geoms, lab_rects, lambda n: _route_box(ctx, n))
 
 
@@ -1182,6 +1302,16 @@ def _draw_special(ctx, rels, nodes, geoms, lab_rects, box_of):
     arrow. box_of(node) is the box a connector leaves an entity from."""
     doc, st = ctx.doc, ctx.st
     curved = ctx.spec.get("routing") == "curved"
+
+    def others(*own):         # the things and names a line from `own` must not run through
+        out = []
+        for j, n in nodes.items():
+            q = _label_rect(ctx, n, n.get("side"))
+            if j not in own:
+                out.append((n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["x"] + n["w"] / 2, n["y"] + n["h"] / 2))
+            if q and (j not in own or n.get("side") != "below"):
+                out.append(q)
+        return out
     for r in rels:
         if not _special(r) or r["from"] not in nodes:
             continue
@@ -1213,7 +1343,16 @@ def _draw_special(ctx, rels, nodes, geoms, lab_rects, box_of):
                 pts = [p0, (ba["x"], ty), (tx - hp if tx > ba["x"] else tx + hp, ty)]
             if math.dist(pts[0], pts[-1]) < 3:
                 continue
-            _emit(ctx, r, a, {"x": tx, "y": ty, "w": 1, "h": 1}, geoms, route=("poly", pts), label_avoid=lab_rects)
+            tip = {"x": tx, "y": ty, "w": 0, "h": 0}
+            ways = [{"route": ("poly", _turn(ba, tip, o_, hp, st.font_size * 1.4))} for o_ in ("hv", "vh")]
+            ways += [dict(zip(("ends", "bend"), _bowed(ba, tip, v, hp))) for v in (.15, -.15, .3, -.3)]
+            if r.get("route"):            # told its way
+                ways = [ways[0 if r["route"] == "hv" else 1]]
+            elif r.get("bend") is not None:
+                ways = [dict(zip(("ends", "bend"), _bowed(ba, tip, r["bend"], hp)))]
+            else:                         # straight, unless that runs through a name: then round it
+                ways = [{"route": ("poly", pts)}] + ways
+            _least_hits(ctx, r, a, dict(tip, w=1, h=1), geoms, others(r["from"]), ways)
             continue
         b = nodes.get(r["to"])
         srcs = [box_of(nodes[i]) for i in r["from_all"] if i in nodes]
@@ -1268,7 +1407,14 @@ def _draw_special(ctx, rels, nodes, geoms, lab_rects, box_of):
                 pts.insert(1, (tip[0], pts[1][1]) if across else (pts[1][0], tip[1]))
         doc.add("relations", f'<g id="{esc(r["id"])}-join" class="sc-el sc-join" data-kind="join" '
                              f'data-join="{r.get("join", "brace")}">{gather}</g>')
-        _emit(ctx, r, a, b, geoms, route=("poly", pts), label_avoid=lab_rects)
+        ways = [{"route": ("poly", pts)}]
+        tb = dict(tip_box, w=0, h=0, x=tip[0], y=tip[1])
+        if r.get("route"):
+            ways = [{"route": ("poly", [tip] + _turn(tb, bb, r["route"], hp, st.font_size * 1.4)[1:])}]
+        elif curved:          # straight from the brace, unless that runs through a name: then with one turn
+            ways += [{"route": ("poly", [tip] + _turn(tb, bb, o_, hp, st.font_size * 1.4)[1:])}
+                     for o_ in (("vh", "hv") if across else ("hv", "vh"))]
+        _least_hits(ctx, r, a, b, geoms, others(r["to"], *r["from_all"]), ways)
 
 
 def _key(ctx, rels, H, W):
@@ -1603,6 +1749,8 @@ def _collapse_rings(ctx, ents, rels, k):
         elif c["id"] not in done:
             done.add(c["id"])
             c["stand_in"] = {"id": c["id"], "glyph": "_ring", "label": "", "in": e.get("in"), "state": []}
+            if c.get("at"):
+                c["stand_in"]["at"] = c["at"]
             out.append(c["stand_in"])
     _size_rings(ctx, rings, present, k)
     lrels = []
@@ -1949,7 +2097,6 @@ def _closed(ctx, W):
     k = _kk(ctx, W)
     all_ents = [e for e in spec["entities"] if not ctx.hidden(e["id"])]
     all_rels = [r for r in spec["relations"] if not ctx.hidden(r["id"])]
-    ents, rels, rings = _collapse_rings(ctx, all_ents, _lay_rels(all_rels), k)
     comps = {c["id"]: c for c in spec["compartments"]}
     plain = st.card == "plain"
     cellc = (next((c for c in comps.values() if c["type"] in ("cell", "cytoplasm")), None)
@@ -1959,12 +2106,10 @@ def _closed(ctx, W):
     wide = spec.get("wall") == "double" or any(c.get("wall") == "double" for c in comps.values())
     if wide:                  # two parallel outlines well apart, the wall's proteins lying across both
         env = "double"
-    T = (15 * k if wide else 5.5 * k) if env == "double" else 0
     beside = {}
     for c in comps.values():
         if c.get("beside") in ("left", "right") and c["type"] not in ("membrane", "cell", "cytoplasm"):
             beside.setdefault(c["beside"], c)
-    nb = _neighbors(rels)
 
     def place(e):
         c = comps.get(e.get("in") or "")
@@ -1979,6 +2124,20 @@ def _closed(ctx, W):
         if c is not None and c["type"] == "extracellular":
             return "out"
         return "in"
+    # pinned: every thing inside says where it stands ("at"), or the figure says so ("arrange"). Nothing is then
+    # packed: the cell is a fixed part of the page and "at" a part of its inside, so that size.scale changes the
+    # type and the elements and nothing else (zs: the scale; the page is laid out that much narrower)
+    ring_at = {m: c.get("at") for c in spec.get("cycles") or [] for m in c["members"]}
+    held = [isinstance(e.get("at"), (list, tuple)) or isinstance(ring_at.get(e["id"]), (list, tuple))
+            for e in all_ents if place(e) == "in"]
+    pinned = bool(held) and not bare and "_k" not in spec and (spec.get("arrange") == "pinned" or all(held))
+    zs = float(getattr(doc, "scale", 1) or 1) if pinned else 1.0
+    ctx.pinned = pinned
+    if pinned:
+        k = _k(W * zs)
+    T = ((15 * k if wide else 5.5 * k) if env == "double" else 0) / zs
+    ents, rels, rings = _collapse_rings(ctx, all_ents, _lay_rels(all_rels), k)
+    nb = _neighbors(rels)
     where = {e["id"]: place(e) for e in ents}
     side = {}
     on_wall = [e for e in ents if where[e["id"]] == "wall"]
@@ -2004,6 +2163,7 @@ def _closed(ctx, W):
                 or (next(iter(beside)) if beside and c is not None and c["type"] != "extracellular" else "top")
     fs = st.font_size
     nodes = {}
+    spans = {}
 
     def size(e, kk, box_w):
         i = e["id"]
@@ -2019,12 +2179,14 @@ def _closed(ctx, W):
                         "band": pl, "side": None, "reach": gh}
             return
         if pill:
-            lines = wrap(lab, 62 * kk, fs) if lab else [""]
+            lines = wrap(lab, (34 if wide and side[i] in ("top", "bottom") else 62) * kk, fs) if lab else [""]
             h = len(lines) * fs * 1.2 + 7
             w = max(max(measure(t_, fs) for t_ in lines) + 9, h)
             if wide and side[i] in ("left", "right"):       # a lozenge that spans the double wall
+                spans[i] = max(w, T * zs + 12 * kk) / 2          # (as wide as it is at most, at any size of type)
                 w = max(w, T + 12 * kk)
             elif wide:
+                spans[i] = max(h, T * zs + 7 * kk) / 2
                 h = max(h, T + 7 * kk)
             lw, lh = w, 0
         else:
@@ -2035,8 +2197,8 @@ def _closed(ctx, W):
             lw = w if pl == "wall" or not lh else max(w, min(measure(lab, fs), max(60, w * 1.8)))
         nodes[i] = {"w": w, "h": h, "k": kk * ctx.scale(i), "e": e, "lw": lw, "lh": lh, "bw": box_w, "pill": pill,
                     "band": pl if pl != "out" else f"out-{side[i]}", "side": None if pl == "wall" else "below"}
-    for e in ents:
-        size(e, k, 70 * k)
+    for e in ents:            # (pinned, a module's name goes on two lines: its box is placed, not fitted)
+        size(e, k, (24 if pinned and e["glyph"] == "box" else 70) * k)
 
     def ids(pl, s=None):
         return [e["id"] for e in ents if where[e["id"]] == pl and (s is None or side[e["id"]] == s)]
@@ -2089,7 +2251,7 @@ def _closed(ctx, W):
             if s in ("left", "right"):
                 v = (max(nodes[i]["lw"] for i in outs[s])
                      + max(22 * k * max(dn_, .5), said(outs[s]) + 10)) if outs[s] else 0
-                if s in beside:
+                if s in beside and not pinned:
                     v = max(v, W * .17)
             else:
                 v = (max(nodes[i]["h"] + nodes[i]["lh"] for i in outs[s]) + 16 * k) if outs[s] else 0
@@ -2100,7 +2262,8 @@ def _closed(ctx, W):
     widest = max([nodes[i]["lw"] for i in nodes if where[i] == "in"] + [30 * k])
     # how close things stand: as open as the page allows, closer (smaller gaps, the ring held tight) when the
     # type is large for the cell, so that a ring still leaves two columns beside it
-    inner = ids("in")
+    inner_all = ids("in")
+    inner = [] if pinned else inner_all           # (pinned: nothing for the grid to place)
     ring_ids = {c["id"] for c in rings}
     present = {e["id"]: e for e in all_ents}
     dn, trimmed = 1.0, False
@@ -2156,13 +2319,12 @@ def _closed(ctx, W):
     gap = 9 * k * max(dn, .7)
     cgap = 7.0 if dn < 1 else 0.0                 # packed close, an arrow along a row still has a length
     ones = [i for i in inner if i not in ring_ids]
-    wide = sorted(nodes[i]["lw"] for i in ones) or [20 * k]
-    cw0 = max(wide[len(wide) // 2], wide[-1] * .6) + 12 * k * dn  # a grid cell: as wide as most things are
+    lws = sorted(nodes[i]["lw"] for i in ones) or [20 * k]
+    cw0 = max(lws[len(lws) // 2], lws[-1] * .6) + 12 * k * dn     # a grid cell: as wide as most things are
     # room for what an author placed ("at"): the grid then has eight columns whatever the size of the type, and
     # a name too wide for one of them takes two
-    pinned = any(isinstance(nodes[i]["e"].get("at"), (list, tuple)) for i in inner)
     keepC = 0
-    if "_k" not in spec and not bare and pinned:
+    if "_k" not in spec and not bare and any(isinstance(nodes[i]["e"].get("at"), (list, tuple)) for i in inner):
         keepC = 8
         if keepC > int((ix1 - ix0 + 12 * k * dn) // cw0):
             cw0 = (ix1 - ix0 + 12 * k * dn) / keepC - .01
@@ -2269,10 +2431,46 @@ def _closed(ctx, W):
     if wide:                  # (the inner outline keeps a round corner too)
         rr = min(14 * k + T, (cy1 - cy0) * .3)
 
+    if pinned:                # the cell as a part of the page, the same at every size of type
+        inner = inner_all
+        head = max(1.5, zs)                       # room outside the wall for type up to 1.5 times as large
+        strip = strips(1.0)
+        need = {s: max(0.0, head * (strip[s] + max([spans.get(i, nodes[i]["w" if s in ("left", "right") else "h"] / 2)
+                                                    for i in wall[s]] + [0])) - T * zs / 2) for s in sides}
+        for s, c in beside.items():               # the region beside it: the part of the page it is given
+            need[s] = c["width"] * W * zs - MARGIN if c.get("width") else max(need[s], W * zs * .2)
+        top = (MARGIN + (st.title_size * 2 * head if spec.get("show_title") and spec.get("title") else 0)) / zs
+        cx0, cx1 = (MARGIN + need["left"] + .5) / zs, W - (MARGIN + need["right"] + .5) / zs
+        cy0 = top + (need["top"] + .5) / zs
+        ix0, ix1, iy0 = cx0 + T, cx1 - T, cy0 + T
+        asp = spec.get("aspect")
+        if not asp:                               # as tall as its rows of things need, between 2:1 and 5:4
+            rows_ = len({round(nodes[i]["e"]["at"][1], 1) for i in inner if nodes[i]["e"].get("at")}) or 1
+            tall = max([nodes[i]["h"] + nodes[i]["lh"] for i in inner] + [10 * k]) * 2.2 * rows_ * head / zs
+            asp = max(1.25, min(2.0, (ix1 - ix0) / max(tall, 1)))
+        iy1 = iy0 + (ix1 - ix0) / asp
+        cy1 = iy1 + T
+        H = cy1 + (need["bottom"] + MARGIN + 1) / zs
+        rr = min(14 * k / zs + T, (cy1 - cy0) * .3)
+        pad = -6 * k / zs
+        for c in rings:                           # a ring as large as the spec says, its first member at the top
+            c["R"] = c["radius"] * (ix1 - ix0) if c.get("radius") else c["R"] * head / zs
+            c["turns"] = [0]
+
     # every row and column of things takes its order and spacing from what its members are related to
     pos = {}
     lines = []            # (ids, free axis, lo, hi, gap)
+    loose = [i for i in inner if pinned and not nodes[i]["e"].get("at")]
+    for j, i in enumerate(loose):                 # (pinned, but this one was given no place: along the foot)
+        pos[i] = [ix0 + (ix1 - ix0) * (j + 1) / (len(loose) + 1), iy1 - nodes[i]["h"] / 2 - nodes[i]["lh"] - 4]
+        doc.notes = list(getattr(doc, "notes", []) or []) + [
+            f"'{i}' has no \"at\" in a pinned cell: it is set at the foot of the cell"]
     for i in inner:
+        if pinned:
+            if i not in pos:
+                ax_, ay_ = nodes[i]["e"]["at"]
+                pos[i] = [ix0 + ax_ * (ix1 - ix0), iy0 + ay_ * (iy1 - iy0)]
+            continue
         (c0, r0), (bw, bh) = grid[i], cells[i]
         pos[i] = [(colx[c0] - colw[c0] / 2 + colx[c0 + bw - 1] + colw[c0 + bw - 1] / 2) / 2,
                   (rowy[r0] - rowh[r0] / 2 + rowy[r0 + bh - 1] + rowh[r0 + bh - 1] / 2) / 2 - nodes[i]["lh"] / 2]
@@ -2304,7 +2502,13 @@ def _closed(ctx, W):
                 pos[i] = [(cx1 - rr - n["w"] / 2) if sg > 0 else (cx0 + rr + n["w"] / 2), fixed[s]]
                 take = n["w"] + gap
             lo, hi = (lo + take, hi) if sg < 0 else (lo, hi - take)
-        lines.append(([i for i in wall[s] if i not in corner], ax, lo, hi, gap))
+        put = set()
+        for i in wall[s]:                     # where along its wall the spec says ("along": 0 to 1)
+            if i not in corner and nodes[i]["e"].get("along") is not None:
+                a0, a1 = (cy0, cy1) if ax else (cx0, cx1)
+                pos[i][ax] = a0 + nodes[i]["e"]["along"] * (a1 - a0)
+                put.add(i)
+        lines.append(([i for i in wall[s] if i not in corner and i not in put], ax, lo, hi, gap))
         own = strip[s] - wlab[s]              # the part of the strip the things outside stand in
         if s == "left":
             at = cx0 - 1 - wpad[s] - wlab[s] - (own / 2 + 4 * k if s not in beside else own * .55)
@@ -2320,7 +2524,15 @@ def _closed(ctx, W):
             pos[i] = [at, free] if ax else [free, at]
             if ax:
                 nodes[i]["bow"] = 1 if s == "left" else -1
-        lines.append((outs[s], ax, lo, hi, gap * 2.2))
+        put = set()
+        box_ = {"left": (MARGIN / zs, cy0, cx0, cy1), "right": (cx1, cy0, W - MARGIN / zs, cy1),
+                "top": (cx0, top, cx1, cy0), "bottom": (cx0, cy1, cx1, H - MARGIN / zs)}[s]
+        for i in outs[s]:                     # where in its strip, or in the region beside the cell ("at")
+            if isinstance(nodes[i]["e"].get("at"), (list, tuple)):
+                ax_, ay_ = nodes[i]["e"]["at"]
+                pos[i] = [box_[0] + ax_ * (box_[2] - box_[0]), box_[1] + ay_ * (box_[3] - box_[1])]
+                put.add(i)
+        lines.append(([i for i in outs[s] if i not in put], ax, lo, hi, gap * 2.2))
 
     def extent(i, ax):
         n = nodes[i]
@@ -2341,7 +2553,7 @@ def _closed(ctx, W):
                 sgn = -1 if sum(rest) / len(rest) > pos[j][ax] else 1
                 want = pos[j][ax] + sgn * ((extent(i, ax) + extent(j, ax)) / 2 + gap_)
         return want + (nodes[i]["lh"] / 2 if ax else 0)
-    for _ in range(12):
+    for _ in range(0 if pinned else 12):          # (pinned: what has no place of its own stays evenly spread)
         for members, ax, lo, hi, gap_ in lines:
             if not members:
                 continue
@@ -2361,7 +2573,7 @@ def _closed(ctx, W):
     # the region beside the cell, then the cell over it
     for s, c in beside.items():
         colr = S.resolve_color(ctx.o(c["id"]).get("color") or c.get("color"), st, "organelle")
-        x_0, x_1 = (cx1 - rr, W - MARGIN) if s == "right" else (MARGIN, cx0 + rr)
+        x_0, x_1 = (cx1 - rr, W - MARGIN / zs) if s == "right" else (MARGIN / zs, cx0 + rr)
         gid = doc.uid("fade")
         soft = S.mix(st.bg, colr, .75 if plain else .5)
         stops = [(0, soft, 1), (.72, soft, 1), (1, soft, 0)] if s == "right" else [(0, soft, 0), (.28, soft, 1),
@@ -3138,7 +3350,7 @@ def _cartoon(ctx, W):
         body, later = [], []
         for p_ in q["parts"]:          # a soft halo behind what is active
             if p_["e"].get("glow") and (p_["id"] == p_["e"]["id"] or p_ is q["parts"][0]) or (
-                    (p_.get("pose") or {}).get("glow")):
+                    (p_.get("pose") or {}).get("glow") and p_["glyph"] != "protein_lobed"):
                 mine = [o_ for o_ in q["parts"] if o_["e"] is p_["e"]] if not (p_.get("pose") or {}).get("glow") \
                     else [p_]
                 gx0, gx1 = min(o_["x"] - o_["w"] / 2 for o_ in mine), max(o_["x"] + o_["w"] / 2 for o_ in mine)
@@ -3234,7 +3446,7 @@ def _states(doc, spec, W):
     docks += [(b_, a_) for a_, b_ in docks]
 
     # (the manner of the bilayer's lipids is one for the whole series, whichever state's pose names it)
-    heads_ = "pale" if any(str((p_.get("pose") or {}).get("heads") or "").lower() in ("pale", "plain", "light", "soft")
+    heads_ = "pale" if any(str((p_.get("pose") or {}).get("heads") or "").lower() in _PALE
                            for p_ in list(spec["entities"]) + [c_ for s in states for c_ in s["changes"].values()]) \
         else None
 
