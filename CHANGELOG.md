@@ -11,7 +11,7 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
   fully editable. See `docs/SCHEMATICS.md`.
 - **Seven styles** (conjecture, nature, cell, science, line art, soft 3-D, dark), plus lab styles measured from a
   figure you drop in.
-- **About 270 parametric elements**, including SBOL Visual genetic parts. Openly licensed SVG icons can be imported;
+- **About 310 parametric elements**, including SBOL Visual genetic parts. Openly licensed SVG icons can be imported;
   they are sanitized and credited automatically.
 - **Journal checks** on every render: text size, line weight, colours, deuteranopia, contrast, label overlap and page
   height.
@@ -91,6 +91,17 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
     complexes, and names a ligand on its own leader;
   - an abstract's zoom can hold a free diagram with an inset network and its key; a scene takes any element
     as its frame; Cell's plainer panels, statistic and chart items.
+- **Round six, worked from what each figure still lacked:**
+  - elements in the journals' own manner: actin as a rod, a thin-walled blastocyst, a cut piece of bone, a
+    side-view sorter, a gel with a ladder, open RNA folds, confluent micrographs, named receptors on a cell,
+    a shaded virion with its proteins, shaped subunits with a halo; and small editorial pictures (people in a
+    park, at home, at play), pictogram signs, a hand;
+  - an experiment step holds two drawings or a row of its own, names stand under their icons in bold, dose
+    marks pack edge to edge, a timeline takes a set share beside a workflow;
+  - sequence maps seat motif boxes at measured sizes, hang a second zoom row, set a drawing beside its region;
+    a cycle writes a stage's name inside its drawing;
+  - a model honours its subject's size, draws a gene on its locus, and gives a closed cell a double wall,
+    heavier arrows and pinned places.
 - **Sub- and superscripts** in any label (`T_{FH}`, `Ca^{2+}`), and wrapping that never cuts a name.
 - **New elements**, among them plant stages, a plain round cell, a culture tube, a building, a hospital
   and a train.

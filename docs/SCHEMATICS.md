@@ -100,7 +100,9 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
   plant's `stage`; a flask's `cap`, `medium` and `tilt`; a plasmid's one `arc`; a tube's `liquid`, `level` and
   `beads`; a column's `resin`; a cut bone's `marrow`; a micrograph tile's `colors`, `density` and `label`; an
   RNA fold's `stems`. The guide's first block lists every pose, and a pose reaches the drawing in every kind
-  (experiment steps, readouts and events, sequence drawings and construct parts included).
+  (experiment steps, readouts and events, sequence drawings and construct parts included). A pose can carry
+  a list of records: a cell's named receptors (`receptors: [{"name", "color", "angle", "shape"}]`), each of which
+  a call-out can then name.
 - **Experiment.** Workflow icons are sized from the page, with short equal arrows.
   - `sources` converge on the first step; a step's `branches` are parallel arms that rejoin; any step can name its
     inputs with `from`. `brackets` group steps under a name.
@@ -130,6 +132,15 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
   - Steps, sources, readouts and events take `pose`; steps, sources and readouts take `size` (an image pair as
     a large last step). The n in "(n = 38)" is set italic. Type is never under 5 pt in print: at a scale under
     1 the page grows instead.
+  - A step can hold two drawings (`glyphs`) or a small row of its own (`chain`: a numbered stage; its branches
+    stack as stages). A step or source sets its name `label_side: "below"`, `weight: "bold"` or `italic`, and
+    words alone take a `shape` (circle, box, pill). `arrow_labels: "label"` sets arrow words at the label size;
+    `heading_style`, `title_weight` and `title_align` set the headings and the title.
+  - A subject's part can be a pair, an oval, an element with a pose, or outline only (`fill: false`). On a
+    timeline: `label_size`, a device beside its box (`icon_side`, `size`), dose marks packed edge to edge
+    (`pack`), lanes as thin rules (`lane_style`), day names inside chevrons (`axis: {"style": "chevrons"}`), and
+    the share of the width a timeline takes beside a workflow (`timeline_share`). What a chamber contains takes
+    a `size` and a place.
 - **Sequence.** Domains and parts are flat squares that touch (`segments: "spaced"` brings the gaps back).
   - Sites fan out on angled leaders, above or below, with a `marker` and a `group` bracket; a deletion is a dashed
     gap, an insertion opens to its `cassette`.
@@ -153,6 +164,11 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     shared boundary (365 and 366), and `numbers_color: "ink"` sets them dark. `stagger: true` tiles a track's
     pieces on two levels (overlapping fragments). A promoter with `side: "below"` hangs under its gene. A dense
     fan of site labels stands on two staggered rows before it is pushed sideways.
+  - A site box takes `w` and `h` in bar heights and straddles the bar's edge; a domain takes `w`, `h`, `dy` and
+    `label_side`; a track takes `termini: "stub"`, a `tail` ("AAAAA"), `numbers: "ends"`, a `thousands` mark and
+    `site_labels: "straight"` (up to three level lines). A second zoom row hangs `under` the first. A drawing
+    or a fusion is set beside its region with `place`. Promoter arrows are no taller than the genes in the
+    plain and outlined manners.
 - **Model.** Relations take a `color` and `dashed`; an entity can be a bare word (`glyph: "text"`).
   - `layout: "closed"` draws one cell as a closed outline with transporters on its wall and a region beside it.
     What is linked to a wall protein sits next to that wall; an entity with `outside: true` lies outside it.
@@ -187,13 +203,21 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     (`pose: {"ligand": {"color", "label", "side"}}`). A word outside that `binds` a membrane protein sits at its
     pocket. A row or a chain too wide for the page is drawn at a smaller scale, with a note.
   - Call-out labels on an entity spread apart and keep clear of each other.
+  - An entity's `size` goes to 5 and is honoured until the row is full (then a note says what was drawn);
+    `stretch` makes it taller at the same width; `shape: "rod"` with an `angle` is a plain cylinder; `angle`
+    turns any element. In a cartoon an entity takes `glow` (a halo: activation) and a `step` number, and a gene
+    can lie on a drawn `locus` with other entities on its DNA.
+  - A closed cell takes `wall: "double"` (two outlines, wall proteins as lozenges across both), `weight` for
+    its arrows (1 pt by default in the plain manner), and inside entities pinned by `at: [x, y]`.
 - **Concept.** `arrangement: "cycle"` (stages on a ring round a centre); a stage can carry a `pictogram` (people
   as data, coloured by part) and a `stat` (a number set large); links take `dashed`. In a cycle a long drawing
   (a strand, a fork) is sized by area, and the words in the middle get their own room. In a narrow column the
   ring grows taller, then its drawings smaller, until every arrow has room. Before either, the stages lean
   along the ring towards its two sides (a round of five becomes two columns under the top stage), and long
   drawings are tried at one and a half times their size and kept there while the ring stays compact. Arc
-  labels wrap in a narrow column and may be set inside the ring.
+  labels wrap in a narrow column and may be set inside the ring. A stage's name can stand inside its drawing's
+  clear ground in grey (`label_side: "inside"`, `label_color`); links take a `label_size`; `arrow_weight` sets
+  the arcs.
 - **Abstract.**
   - An item can be a `scene`: a vessel, tissue, dish, circle, cell or room with kinds of cells (or people)
     scattered in it, a lining, two zones, a cell split into two states, letters beside individuals (`names`), and
@@ -270,7 +294,7 @@ Lab styles are saved under `<home>/schematic_styles/` and appear next to the bui
 
 ## Do we need a BioRender-style asset library?
 
-No hand-drawn library. Elements are **parametric**: about 270 glyphs drawn in code. They cover:
+No hand-drawn library. Elements are **parametric**: about 310 glyphs drawn in code. They cover:
 
 - molecules; membrane proteins drawn as the journals draw them (a receptor as Ig domains, one TM helix and kinase
   lobes; a cytokine receptor with its JAK; a GPCR as seven cylinders; a G protein as three lobes; a channel as
@@ -283,6 +307,7 @@ No hand-drawn library. Elements are **parametric**: about 270 glyphs drawn in co
   one a colour of its own and the whole animal takes it: a white, brown or black mouse is `"color": "#F3F1EC"`,
   `"#8A6A4E"` or `"#3B3836"`;
 - lab equipment and readouts;
+- small editorial pictures: people in a park, at home or at play (`vignette`), figures, pictogram signs, a hand;
 - SBOL Visual genetic parts and symbols.
 
 Because they are code, they:
