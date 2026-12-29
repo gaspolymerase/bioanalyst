@@ -1068,7 +1068,7 @@ def test_a_state_series_draws_its_subject_as_large_as_the_row_allows_and_says_so
         for i, b in r["boxes"].items():                 # no band runs off the page any more
             if b.get("kind") == "compartment":
                 assert b["y"] + b["h"] <= page_h + .5, (style, i)
-        assert any("no room for 'g' at size 3.4" in n for n in r["notes"]), r["notes"]
+        assert any("'g' is drawn at size" in n and "not the 3.4 asked" in n for n in r["notes"]), r["notes"]
         g = r["boxes"]["state1--g"]
         mem = r["boxes"]["state1--membrane"]
         assert g["h"] > g["w"] * 1.4                    # stretched: taller than wide

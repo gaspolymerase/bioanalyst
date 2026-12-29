@@ -355,6 +355,7 @@ def _model_entity(e, i, ids, notes, comps, alias):
         ent["size"] = max(.5, min(5.0, float(big)))
     if rod:
         ent["shape"] = "rod"                        # a plain cylinder seen from the side (a helix, a peptide)
+    ent.update(_m7_wall_fields(e, notes, f"entities[{i}]", rod))
     turn = _num(e.get("angle") if e.get("angle") is not None else e.get("rotate"), 0)
     if turn and -360 <= turn <= 360:
         ent["angle"] = float(turn)                  # turned by so many degrees (clockwise)
@@ -373,6 +374,7 @@ def _model_entity(e, i, ids, notes, comps, alias):
                 "label": str(p_.get("label") or p_.get("name") or "").strip(), "color": p_.get("color")}
         if _num(p_.get("size"), 0) and abs(_num(p_.get("size"), 1) - 1) > .01:
             part["size"] = max(.4, min(3.0, float(_num(p_.get("size"), 1))))
+        part.update(_m7_part_place(p_, notes, f"entities[{i}].complex[{j}]"))
         if _pose(p_):
             part["pose"] = _pose(p_)
         if p_.get("glow") or p_.get("halo"):        # a halo behind this part alone
@@ -400,6 +402,86 @@ def _model_entity(e, i, ids, notes, comps, alias):
     if step is not None and step is not False and str(step).strip():
         ent["step"] = str(int(step) if isinstance(step, float) and step == int(step) else step).strip()[:3]
     return ent
+
+
+_M7_SHAPES = {"box": "box", "square": "box", "rect": "box", "rectangle": "box", "disc": "disc", "disk": "disc",
+              "circle": "disc", "round": "disc", "lozenge": "lozenge", "pill": "lozenge", "stadium": "lozenge",
+              "oval": "lozenge", "capsule": "lozenge"}
+_M7_FACES = {"inner": "inner", "inside": "inner", "in": "inner", "cytoplasmic": "inner", "inner wall": "inner",
+             "inner membrane": "inner", "outer": "outer", "out": "outer", "outer wall": "outer",
+             "outer membrane": "outer", "periplasmic": "outer"}
+_M7_SIDES = {"left": "left", "right": "right", "above": "above", "over": "above", "top": "above", "up": "above",
+             "below": "below", "under": "below", "bottom": "below", "down": "below"}
+
+
+def _m7_wall_fields(e, notes, at, rod=False):
+    """What a protein on the wall of a closed cell may say of its outline: "shape" (box, disc, lozenge), "face"
+    (inner or outer: it lies against that line of the wall instead of across it), "width" (as a part of the
+    cell's inside) and "exchange_style" (stacked or row: where its second side reaction is written)."""
+    out = {}
+    shp = str(e.get("shape") or "").lower().strip()
+    if not rod and shp in _M7_SHAPES:
+        out["shape"] = _M7_SHAPES[shp]
+    fc = e.get("face") if e.get("face") is not None else e.get("lies_on")
+    if fc is None and str(e.get("on") or "").lower().strip() in _M7_FACES:
+        fc = e.get("on")
+    if fc is not None:
+        if str(fc).lower().strip() in _M7_FACES:
+            out["face"] = _M7_FACES[str(fc).lower().strip()]
+        else:
+            notes.append(f"{at}.face: \"inner\" or \"outer\", left out")
+    wd = e.get("width") if e.get("width") is not None else e.get("length")
+    if _num(wd) is not None and not isinstance(wd, bool) and float(_num(wd)) > 0:
+        out["width"] = max(.02, min(.6, float(_num(wd))))       # as a part of the cell's inside width
+    elif wd is not None:
+        notes.append(f"{at}.width: a part of the cell's width (0.02 to 0.6), left out")
+    xs = e.get("exchange_style") if e.get("exchange_style") is not None else e.get("stack")
+    if xs is not None:
+        v = str(xs).lower().strip()
+        if xs is True or v in ("stacked", "stack", "true", "yes", "beside", "side"):
+            out["exchange_style"] = "stacked"
+        elif xs is False or v in ("row", "false", "no", "along", "line"):
+            out["exchange_style"] = "row"
+        else:
+            notes.append(f"{at}.exchange_style: \"stacked\" or \"row\", left out")
+    return out
+
+
+def _m7_part_place(p_, notes, at):
+    """Where a part of a complex is docked, when the spec says: "at" [x, y] (its centre from the first part's
+    centre, in widths and heights of the first part: [0.5, -0.5] is on its upper right corner), "angle" (turned
+    clockwise, degrees), "behind" (drawn under the first part)."""
+    out = {}
+    xy = p_.get("at") if p_.get("at") is not None else p_.get("offset")
+    if isinstance(xy, (list, tuple)) and len(xy) == 2 and all(_num(v) is not None for v in xy):
+        out["at"] = [max(-3.0, min(3.0, float(_num(v)))) for v in xy]
+    elif xy is not None:
+        notes.append(f"{at}.at: two numbers (across, down, in sizes of the first part), left out")
+    turn = _num(p_.get("angle") if p_.get("angle") is not None else p_.get("rotate"))
+    if turn is not None and not isinstance(turn, bool) and turn and -360 <= turn <= 360:
+        out["angle"] = float(turn)
+    if p_.get("behind") is True or str(p_.get("behind") or "").lower() in ("true", "yes"):
+        out["behind"] = True
+    return out
+
+
+def _m7_relation_fields(r, rel, notes, at):
+    """A relation's "sweep" (with a route: the turn as one curve), and "label_side" (left, right, above, below:
+    where its label stands by its line)."""
+    sw = r.get("sweep") if r.get("sweep") is not None else r.get("curved")
+    rt = str(r.get("route") or "").lower()
+    if (sw is True or str(sw).lower() in ("true", "yes") or "sweep" in rt or "curve" in rt) \
+            and rel.get("route") in ("hv", "vh"):
+        rel["sweep"] = True
+    on = r.get("at") if r.get("at") is not None else (r["to"].get("at") if isinstance(r.get("to"), dict) else None)
+    if _num(on) is not None and not isinstance(on, (bool, list, tuple, dict)):
+        rel["at"] = max(.05, min(.95, float(_num(on))))        # where along the other relation's line it ends
+    ls = r.get("label_side")
+    if ls is not None:
+        if str(ls).lower().strip() in _M7_SIDES:
+            rel["label_side"] = _M7_SIDES[str(ls).lower().strip()]
+        else:
+            notes.append(f"{at}: label_side is left, right, above or below; left out")
 
 
 def _pose(e):
@@ -519,7 +601,9 @@ def _entity_change(v, notes, at, comps):
 
 
 _ROUTES = {"hv": "hv", "h": "hv", "horizontal": "hv", "horizontalvertical": "hv", "acrossdown": "hv", "across": "hv",
-           "vh": "vh", "v": "vh", "vertical": "vh", "verticalhorizontal": "vh", "downacross": "vh", "down": "vh"}
+           "vh": "vh", "v": "vh", "vertical": "vh", "verticalhorizontal": "vh", "downacross": "vh", "down": "vh",
+           "loop": "loop", "c": "loop", "arc": "loop", "bow": "loop", "hvsweep": "hv", "vhsweep": "vh",
+           "sweephv": "hv", "sweepvh": "vh", "hvcurve": "hv", "vhcurve": "vh", "hvcurved": "hv", "vhcurved": "vh"}
 
 
 def _model_relations(raw_rels, ids, notes, alias, at, known=()):
@@ -578,7 +662,8 @@ def _model_relations(raw_rels, ids, notes, alias, at, known=()):
             if rt:
                 rel["route"] = rt
             else:
-                notes.append(f"{at}[{i}]: route '{r['route']}' is not known (\"hv\" or \"vh\"), left out")
+                notes.append(f"{at}[{i}]: route '{r['route']}' is not known (\"hv\", \"vh\" or \"loop\"), left out")
+        _m7_relation_fields(r, rel, notes, f"{at}[{i}]")
         if r.get("mark"):                       # a sign on the middle of the line: a small crossed circle
             mk = str(r["mark"]).lower().strip()
             if mk in ("cross", "x", "crossed", "crossed circle", "blocked", "block", "junction", "studied", "\u2297"):
@@ -2018,6 +2103,12 @@ class _Norm:
                         "label": str(t.get("label") or t.get("caption") or ""), "color": t.get("color"),
                         "dashed": bool(t.get("dashed"))})
         out["transitions"] = trs
+        tl = raw.get("transition_length") if raw.get("transition_length") is not None else raw.get("arrow_length")
+        if _num(tl) is not None and not isinstance(tl, bool) and float(_num(tl)) > 0:
+            if abs(float(_num(tl)) - 1) > .01:      # the arrows between states that many times as long
+                out["transition_length"] = max(.5, min(3.0, float(_num(tl))))
+        elif tl is not None:
+            notes.append("transition_length: a number (2: the arrows between states twice as long), left out")
         cl = str(raw.get("compartment_labels") if raw.get("compartment_labels") is not None else "first").lower()
         out["compartment_labels"] = {"all": "all", "true": "all", "none": "none", "false": "none",
                                      "off": "none"}.get(cl, "first")
@@ -4064,13 +4155,19 @@ level, or on a relation): the arrows' line in pt (light|regular|heavy); in the p
 elements only. "at" is then the centre as a part of the inside of the wall; "aspect": 1.2 is that inside's width over
 its height; a wall entity takes "along": 0.2 (0 to 1 along its wall), an outside entity "at" in its strip or region
 (the region's "width": 0.2 of the page), a cycle "at" and "radius": 0.1 (of the inside's width; first member on top).
-A relation takes "route": "hv"|"vh" (across then down or up, or the reverse, in one round turn) or "bend": 0.3 (its
-middle that part of its length to the right of its way; 0 straight, negative to the left).
+A relation takes "route": "hv"|"vh" (across then down or up, or the reverse, in one round turn; "sweep": true: the
+whole turn one curve) or "bend": 0.3 (its middle that part of its length to the right of its way; 0 straight,
+negative to the left); "route": "loop" with "bend" leaves and enters on one side (a C); "label_side":
+left|right|above|below; ending on a relation, "at": 0.8 (where along it). A wall entity takes "shape":
+box|disc|lozenge, "face": "inner"|"outer" (it lies against that line of the wall, not across it), "width": 0.2 (of
+the inside) and "exchange_style": "stacked"|"row" (its second side reaction beside it | in a row).
 layout "flow" takes "container"? {label, glyph: "cell"|"bacterium"}: the chain drawn inside one cell outline; an
 entity with "outside": true stays out of it.
 layout "cartoon" (an in-cell molecular cartoon: one rounded cell, free groups of drawn shapes in contact, short
-plain arrows, no boxes, no key): an entity with "complex": [{glyph, color?, label?, size?}] is a group (2-5 parts
-touching, the largest first; its "label", or "caption", is the line under it; "released": true draws the parts,
+plain arrows, no boxes, no key): an entity with "complex": [{glyph, color?, label?, size?, pose?, at? [0.2, -0.6]
+(its centre from the first part's, in that part's widths and heights), angle?, behind?}] is a group (2-5 parts
+touching, the largest first; glyph "protein_part" gives each its own outline; its "label", or "caption", is the
+line under it; "released": true draws the parts,
 or the "count" copies, apart), or "with": [ids] docks whole entities together. Relations run group to group
 ("step", "label", "hypothesis" for a "?"); "at": "wall" stands an entity on the outline (a phage), its relation a
 thread hanging inside; "container". Too wide for the page, the groups go on in a second row (a note says so).
@@ -4081,7 +4178,8 @@ layout "states": write the scene once (compartments, entities, relations), then 
 {entity id: {color?, label?, glyph?, in? (moved to that compartment), state?, pose?, knockout?, highlight?}}, remove?
 [entity or relation ids], add? [entities only this state has], relations? [only this state's], result? {text,
 color?} (a line under the state)}] (2-4 states) and "transitions": "arrow"|"reversible"|"none" or one per gap
-[{type, label?}]; "compartment_labels": "first" (named once, the default)|"all"|"none"; "membrane": "short"
+[{type, label?}] ("transition_length": 2: twice as long); "compartment_labels": "first" (named once, the
+default)|"all"|"none"; "membrane": "short"
 (only a short piece of bilayer either side of the membrane proteins; a gpcr pose "heads": "pale" draws soft grey
 lipids). An entity's "size" enlarges it as far as the row has room (a note says when it has not); "stretch": 1.6
 draws it that much taller at the same width; "shape": "rod" with "angle" is a plain cylinder (docked on a gpcr
