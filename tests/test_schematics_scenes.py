@@ -26,7 +26,7 @@ def test_a_scene_scatters_its_cells_the_same_way_every_time():
     s, notes = P.normalize(SCENES)
     sc = s["panels"][0]["items"][0]["scene"]
     assert sc["frame"] == "vessel" and sc["contents"][0]["glyph"] == "round_cell" and sc["lining"]["count"] == 8
-    assert [c["zone"] for c in s["panels"][2]["items"][0]["scene"]["contents"]] == [0, 1]
+    assert [c["zone"] for c in s["panels"][2]["items"][0]["scene"]["contents"]] == ["first", "second"]
     for style in ("cell", "nature", "science", "line"):
         r = render(SCENES, style)
         assert not r["problems"]
@@ -143,7 +143,7 @@ def test_one_cell_in_two_states_side_by_side():
                      {"glyph": "mitochondrion", "count": 2, "zone": "Mutant", "color": "#C9C9C9"}]}]}]}
     s, _ = P.normalize(spec)
     sc = s["panels"][0]["items"][0]["scene"]
-    assert sc["split"] == "vertical" and [c["zone"] for c in sc["contents"]] == [2, 0, 1]
+    assert sc["split"] == "vertical" and [c["zone"] for c in sc["contents"]] == ["center", "first", "second"]
     assert [z["result"] for z in sc["zones"]] == ["SURVIVAL", "DEATH"]
     for style in ("cell", "nature"):
         r = render(spec, style)
@@ -464,6 +464,22 @@ def test_enlarged_type_never_rearranges_or_crushes_a_figure():
     assert not small["notes"]
     b = huge["boxes"]                      # the drawings are not crushed under their labels
     assert b["a1"]["h"] > 8
+    # an item that is words alone is still words after a step down (the spec is read once, as given)
+    words = {"kind": "abstract", "style": "cell", "arrangement": "compare",
+             "size": {"preset": "abstract", "scale": 1.3},
+             "panels": [{"id": p, "title": t, "arrows": "none", "items": [
+                 {"id": p + "0", "glyph": "gene", "label": ""},
+                 {"id": p + "1", "glyph": "tf", "label": "Autoregulated transactivator"},
+                 {"id": p + "2", "glyph": "text", "label": "Cytotoxicity"}]}
+                 for p, t in (("a", "Closed-loop negative feedback"), ("b", "Open loop"))],
+             "compare": [{"label": n, "values": [1, 3]} for n in ("Reporter", "Apoptosis", "Virus")]}
+    words["links"] = [{"from": "a0", "to": "a1"}, {"from": "a1", "to": "a0", "type": "inhibits"},
+                      {"from": "a1", "to": "a2"}]
+    r = render(words)
+    assert r["spec"]["size"]["scale"] < 1.3
+    plain = render({**words, "size": {"preset": "abstract"}})
+    assert r["spec"]["panels"][1]["items"] == plain["spec"]["panels"][1]["items"]
+    assert r["svg"].count("Cytotoxicity") == plain["svg"].count("Cytotoxicity")
 
     # a cycle in a narrow column grows taller (and its drawings smaller) until every arrow has room
     cyc = {"kind": "concept", "arrangement": "cycle", "style": "nature", "size": {"preset": "single", "scale": 1.25},

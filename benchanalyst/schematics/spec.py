@@ -134,7 +134,7 @@ _ID = re.compile(r"[^A-Za-z0-9_\-]+")
 
 def slug(s, fallback="x"):
     s = _ID.sub("-", str(s or "").strip()).strip("-").lower()
-    return s[:40] or fallback
+    return s[:40].strip("-") or fallback
 
 
 # ------------------------------------------------------------------ parsing a model's reply
@@ -305,7 +305,7 @@ def _model_entity(e, i, ids, notes, comps, alias):
     if e.get("label_color") or e.get("text_color"):
         ent["label_color"] = e.get("label_color") or e.get("text_color")
     at = str(e.get("at") or e.get("on") or "").lower()
-    if any(w in at for w in ("wall", "membrane", "border", "outline", "envelope")):
+    if any(w in at for w in ("wall", "membrane", "border", "outline", "envelope")) or e.get("wall") is True:
         ent["wall"] = True                          # on the wall of a closed cell, whatever its shape
     if _side(e.get("side")) or _side(at.replace("wall", "").strip()):
         # which wall of a closed cell it sits on (or lies outside of)
@@ -451,6 +451,8 @@ def _model_relations(raw_rels, ids, notes, alias, at, known=()):
         if not isinstance(r, dict):
             continue
         src = r.get("from") if r.get("from") is not None else r.get("source")
+        if isinstance(r.get("from_all"), list) and len(r["from_all"]) > 1:
+            src = r["from_all"]
         dst = r.get("to") if r.get("to") is not None else r.get("target")
         srcs = [ent(v) for v in src] if isinstance(src, (list, tuple)) else [ent(src)]
         srcs = [v for j, v in enumerate(srcs) if v and v not in srcs[:j]]
@@ -873,7 +875,8 @@ class _Norm:
             if not isinstance(s_, dict):
                 s_ = {"label": str(s_)}
             label = str(s_.get("label") or s_.get("name") or "")
-            g = s_.get("glyph", s_.get("icon"))
+            g = s_.get("glyph") if s_.get("glyph") not in (None, "") else s_.get("icon", s_.get("glyph"))
+            source = source or s_.get("source") is True
             if g is False or str(g or "").lower() in ("none", "text", "no") or (source and not g):
                 glyph = ""                        # words alone, no icon
             else:
@@ -883,6 +886,8 @@ class _Norm:
                    "arrow": str(s_.get("arrow") or s_.get("via") or "")}
             if source:
                 st_["source"] = True
+            elif not glyph:
+                st_["icon"] = False               # (so that it is read as words alone again)
             if s_.get("color") or s_.get("colour"):
                 st_["color"] = s_.get("color") or s_.get("colour")
             outs = [str(o_.get("label") or "") if isinstance(o_, dict) else str(o_)
@@ -912,6 +917,9 @@ class _Norm:
             fr = next((rs[k_] for k_ in ("from", "after", "inputs") if rs.get(k_) is not None), None)
             if fr is not None:
                 st_["_raw"] = _list(fr) if not isinstance(fr, dict) else [fr]
+                if isinstance(rs.get("from_labels"), dict):      # (as written here: the words on each arrow in)
+                    st_["_raw"] = [{"id": x, "label": rs["from_labels"][x]} if isinstance(x, str) and rs[
+                        "from_labels"].get(x) else x for x in st_["_raw"]]
                 graph.append(1)
             else:
                 st_["_from"] = list(prev)
@@ -1565,6 +1573,8 @@ class _Norm:
             grid_rows = [str((r.get("label") or r.get("title") or "") if isinstance(r, dict) else (r or ""))
                          for r in _list(rows_)][:8]
             row_cols = [(r.get("color") if isinstance(r, dict) else None) for r in _list(rows_)][:8]
+            if not any(row_cols) and isinstance(raw.get("grid_row_colors"), list):
+                row_cols = (list(raw["grid_row_colors"]) + [None] * 8)[:len(grid_rows)]
             if any(row_cols):
                 out["grid_row_colors"] = row_cols     # a soft wash behind a row
             arr = "grid"
@@ -1623,6 +1633,9 @@ class _Norm:
                     it["_words"] = {"text": words or lbl, "boxed": bool(words) or g_word == "box"}
                     it["glyph"] = "protein"
                     lbl = lbl if words else ""
+                elif not g_word and isinstance(it.get("words"), str) and it["words"].strip():
+                    # (the form this function writes, read again: a saved spec is drawn the same)
+                    it = dict(it, _words={"text": it["words"], "boxed": bool(it.get("boxed"))}, glyph="protein")
                 items.append({
                     "id": iid, "glyph": _glyph(it.get("glyph") or it.get("icon") or it.get("type") or _guess_glyph(lbl),
                                                notes, f"panels[{i}].items[{j}]", "cell"),
@@ -1653,7 +1666,7 @@ class _Norm:
                     v_ = {"low": .15, "medium": .5, "mid": .5, "moderate": .5, "high": .85, "none": 0, "max": 1,
                           "very high": .95, "very low": .05}.get(str(m_).lower().strip(), _num(m_))
                     if v_ is not None:
-                        ends = [str(e) for e in _list(it.get("scale") or it.get("ends"))][:2]
+                        ends = [str(e) for e in _list(it.get("scale") or it.get("ends") or it.get("meter_ends"))][:2]
                         items[-1].update({"glyph": "", "meter": max(0.0, min(1.0, v_ / 100 if v_ > 1 else v_)),
                                           "meter_ends": ends if len(ends) == 2 else ["Low", "High"]})
                 if (it.get("callouts") or it.get("parts")) and not items[-1].get("assembly"):
@@ -1698,6 +1711,8 @@ class _Norm:
             out["strip"] = out["panels"].pop(0)
         for k_ in ("under", "sequence", "map"):      # one map across the full width under all the panels
             u_ = raw.get(k_)
+            if isinstance(u_, dict) and isinstance(u_.get("model"), dict) and u_["model"].get("kind"):
+                u_ = u_["model"]
             if isinstance(u_, dict) and "under" not in out:
                 kind_ = u_.get("kind") or ("sequence" if k_ != "under" or u_.get("tracks") else _kind_of(u_))
                 if kind_ in ("model", "sequence", "experiment", "concept"):
@@ -1833,6 +1848,8 @@ class _Norm:
             else:
                 arr = "flow"
         out["arrangement"] = arr
+        if arr == "flow" and raw_links is not None and not links:
+            out["arrows"] = "none"                   # (asked for: read again, no arrows are added)
         if arr == "flow" and raw_links is None:      # panels in order, a block arrow from each to the next
             ps_ = out["panels"]
             out["links"] = [{"id": ids.take(f"flow-{a['id']}-{b['id']}", "link"), "from": a["id"], "to": b["id"],
@@ -2084,6 +2101,7 @@ SCENE_FRAMES = {"vessel": "vessel", "blood vessel": "vessel", "blood": "vessel",
 _ZONE = {"top": 0, "upper": 0, "left": 0, "first": 0, "a": 0, "0": 0, "1": 0,
          "bottom": 1, "lower": 1, "right": 1, "second": 1, "b": 1, "2": 1,
          "center": 2, "centre": 2, "both": 2, "middle": 2, "across": 2}
+ZONES = ("first", "second", "center")     # how a content's zone is written in a normalised spec
 
 
 def _scene(it, notes, where):
@@ -2140,7 +2158,7 @@ def _scene(it, notes, where):
                          "colors": cols, "callouts": calls, "at": at,
                          "color": c.get("color"), "label": lbl,
                          "size": max(.4, min(2.5, _num(c.get("size"), 1) or 1)),
-                         "zone": znames.get(zk, _ZONE.get(zk, 0)) if len(zones) == 2 else 0})
+                         "zone": ZONES[znames.get(zk, _ZONE.get(zk, 0)) if len(zones) == 2 else 0]})
     lining = d.get("lining") or it.get("lining")
     lining = _abstract_item(lining) if lining else None
     if lining:
@@ -2161,6 +2179,9 @@ def _scene(it, notes, where):
             k = names_.get(str(v).lower().strip())
             if k is None and isinstance(v, (int, float)) and 1 <= int(v) <= len(contents):
                 k = int(v) - 1
+            w_ = ln.get("a" if key == "from" else "b")       # (as this function writes it: a place, from 0)
+            if v is None and isinstance(w_, int) and not isinstance(w_, bool) and 0 <= w_ < len(contents):
+                k = w_
             ends.append(k)
         if None in ends:
             notes.append(f"{where}: a scene link names '{ln.get('from')}' -> '{ln.get('to')}', not both labels of "
@@ -2170,7 +2191,8 @@ def _scene(it, notes, where):
         links.append({"a": ends[0], "b": ends[1], "label": str(ln.get("label") or ""),
                       "touching": bool(ln.get("touching") or ln.get("contact") or typ.startswith(("touch", "contact"))),
                       "dashed": bool(ln.get("dashed") or ln.get("hypothesis")),
-                      "head": "tbar" if typ.startswith(("inhib", "block", "repress")) else "arrow"})
+                      "head": "tbar" if typ.startswith(("inhib", "block", "repress")) or ln.get("head") == "tbar"
+                      else "arrow"})
     split = str(d.get("split") or it.get("split") or "horizontal").lower()
     icon = d.get("icon") or it.get("icon")         # a room's sign on its top edge: house, train, building, hospital
     return {"frame": SCENE_FRAMES.get(frame, "tissue"), "contents": contents, "lining": lining,
@@ -2366,6 +2388,8 @@ def _ruler(t, tr, side, notes, ti, default=False):
     """A track's ruler: true, a side, a tick step, or {step, unit, side}."""
     ru = t.get("ruler", t.get("axis", default))
     if not ru:
+        if default:
+            tr["ruler"] = False             # declined where one is drawn by default
         return
     if not isinstance(ru, dict):
         ru = {"side": ru} if isinstance(ru, str) else {"step": ru} if isinstance(ru, (int, float)) and ru is not True \

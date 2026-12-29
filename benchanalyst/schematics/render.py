@@ -5,6 +5,7 @@
                                                 "w_mm", "h_mm", "style"}
 """
 
+import copy
 from . import glyphs as G
 from . import styles as S
 from .spec import SIZES, normalize, validate
@@ -40,6 +41,7 @@ def render(spec, style=None, *, check=True, _asked=None):
     doc.scale = k
     problems = validate(clean)
     final = clean
+    clean = copy.deepcopy(clean)         # a layout may keep working notes on its copy; the spec given back has none
     if k != 1:                           # the layouts read the page size from the spec: give them the narrower page
         sz = dict(clean.get("size") or {})
         sz.update({kk: sz[kk] / k for kk in ("w_mm", "h_mm") if sz.get(kk)})
@@ -90,12 +92,16 @@ def render(spec, style=None, *, check=True, _asked=None):
     tight = getattr(doc, "tight", None)
     if tight and k > 1.001:              # enlarged type that leaves a drawing no room: the largest scale that fits
         k2 = max(1.0, round(k * .94, 2))
-        res = render({**clean, "size": {**(clean.get("size") or {}), "scale": k2}}, style, check=check,
-                     _asked=_asked or k)
+        # (from the spec as it was given: a normalised spec is not always read the same a second time)
+        again = dict(spec) if isinstance(spec, dict) else dict(final)
+        again["size"] = {**(again.get("size") if isinstance(again.get("size"), dict) else {}), "scale": k2}
+        again.pop("scale", None)
+        res = render(again, style, check=check, _asked=_asked or k)
         if not _asked:
-            res["notes"] = res["notes"] + [f"size.scale {round(k, 2)} leaves no room for the drawings in {tight}: drawn at "
-                                    f"{(res['spec'].get('size') or {}).get('scale', 1)} (a larger page, shorter "
-                                    f"labels or fewer items in the panel make room for larger type)"]
+            res["notes"] = res["notes"] + [
+                f"size.scale {round(k, 2)} leaves no room for the drawings in {tight}: drawn at "
+                f"{(res['spec'].get('size') or {}).get('scale', 1)} (a larger page, shorter "
+                f"labels or fewer items in the panel make room for larger type)"]
         return res
     if check:
         from . import lint

@@ -897,3 +897,59 @@ def test_cards_are_tinted_outlined_or_plain_by_style():
         size = re.search(r'<svg[^>]*width="([\d.]+)mm" height="([\d.]+)mm"', out[name]["svg"])
         assert abs(float(size.group(1)) - 89) < .5 and float(size.group(2)) < 100   # height follows the content
     assert out["nature"]["svg"].count("sc-panel-bar") == 0
+
+
+def test_a_saved_spec_is_read_and_drawn_the_same_again():
+    """What render gives back is what the editor saves: read a second time it is the same spec and drawing."""
+    import json
+    import re
+
+    from benchanalyst.schematics import templates as T
+    from benchanalyst.schematics.render import render
+
+    long_name = "Automated test request and self isolation for seven days"
+    specs = [t["spec"] for t in T.TEMPLATES] + [
+        # a divided scene with links, a words item, a meter, row colours, a declined arrow, a long id
+        {"kind": "abstract", "arrangement": "grid", "rows": [{"label": "Young", "color": "#FBE3CC"}, "Old"],
+         "columns": [{"title": "Tissue", "items": [
+             {"scene": {"frame": "circle", "zones": ["Light", "Dark"], "contents": [
+                 {"glyph": "b_cell", "label": "B cell", "zone": "Dark"},
+                 {"glyph": "t_cell", "label": "T cell", "zone": 2},
+                 {"glyph": "macrophage", "label": "Mac", "zone": "center"}],
+                 "links": [{"from": "B cell", "to": "T cell", "type": "inhibits", "label": "(1)"}]}},
+             {"meter": .3, "scale": ["Small", "Large"]}]},
+             {"title": "Readout", "items": [{"glyph": "text", "label": "Cytotoxicity"}, {"box": "In a box"}]}]},
+        {"kind": "abstract", "arrangement": "flow", "arrows": "none", "panel_style": "none",
+         "panels": [{"title": "One", "items": [{"glyph": "virus", "label": long_name}]},
+                    {"title": "Two", "items": [{"glyph": "gene", "label": "Reporter"}]}],
+         "under": {"tracks": [{"type": "genome", "length": 3000, "ruler": False,
+                               "domains": [{"start": 100, "end": 900, "label": "orf1"}]}]}},
+        # several sources into one arrow; an entity on the wall
+        {"kind": "model", "compartments": [{"id": "c", "label": "Cell", "closed": True}],
+         "entities": [{"id": "a", "label": "A", "in": "c"}, {"id": "b", "label": "B", "in": "c"},
+                      {"id": "t", "label": "T", "in": "c", "at": "wall"}, {"id": "p", "label": "P", "in": "c"}],
+         "relations": [{"from": ["a", "b"], "to": "p", "join": "junction"}, {"from": "t", "to": "a"}]},
+        # steps of words alone, sources, words on the arrows in
+        {"kind": "experiment", "steps": [
+            {"id": "s1", "label": "Filtered air", "glyph": "none"},
+            {"id": "s2", "label": "Embryos", "glyph": "zebrafish"},
+            {"id": "s3", "label": "Sort", "glyph": "facs",
+             "from": [{"id": "s1", "label": "2 h"}, {"id": "s2", "label": "5 dpf"}]},
+            {"id": "s4", "label": "Sequence", "sources": ["Kidney", "Gut"]}]},
+        {"kind": "sequence", "tracks": [{"type": "genome", "length": 5000, "ruler": False,
+                                         "domains": [{"start": 1, "end": 2000, "label": "geneA"}]},
+                                        {"type": "protein", "length": 400, "ruler": True,
+                                         "domains": [{"start": 10, "end": 200, "label": "Kinase"}]}]},
+    ]
+
+    def drawing(svg):
+        return re.sub(r"<metadata.*?</metadata>", "", svg, flags=re.S)
+    for sp in specs:
+        first = render(sp)
+        saved = json.loads(json.dumps(first["spec"]))         # (as the store keeps it)
+        second = render(saved)
+        assert second["spec"] == first["spec"], sp.get("kind")
+        assert drawing(second["svg"]) == drawing(first["svg"]), sp.get("kind")
+        assert not [p for p in first["problems"] if "layout failed" in p["message"]]
+    # ... and the working notes a layout keeps do not reach the spec that is given back
+    assert '"_' not in json.dumps(render(specs[len(T.TEMPLATES)])["spec"])

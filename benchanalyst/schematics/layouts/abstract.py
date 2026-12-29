@@ -1244,7 +1244,7 @@ class _Abstract:
                 return True
             return ((px - cx) / max(1e-6, rx_ - m)) ** 2 + ((py - cy) / max(1e-6, ry_ - m)) ** 2 <= 1
         drawn = []
-        mids = [(ci, c) for ci, c in enumerate(sc["contents"]) if c["zone"] == 2]
+        mids = [(ci, c) for ci, c in enumerate(sc["contents"]) if _zone(c) == 2]
         for j, (ci, c) in enumerate(mids):      # across the divide: at the middle, the others keep clear of it
             gg = G.find(c["glyph"]) or G.GLYPHS["round_cell"]
             s_ = min(h * .3, w * .22) * c["size"]
@@ -1254,7 +1254,7 @@ class _Abstract:
             holes.append((cx - gg.w * u / 2, my - gg.h * u / 2, cx + gg.w * u / 2, my + gg.h * u / 2))
         fixed = []                           # members given a place: [x, y] in the frame, 0 to 1
         for k_, (x_, y_, w_, h_) in enumerate(rooms):
-            kinds = [c for c in sc["contents"] if c["zone"] == k_]
+            kinds = [c for c in sc["contents"] if _zone(c) == k_]
             n_all = sum(c["count"] for c in kinds)
             n = sum(max(0, c["count"] - len(c.get("at") or [])) for c in kinds)
             if not n_all:
@@ -1264,7 +1264,7 @@ class _Abstract:
             s_fix = min(math.sqrt(area * (.2 if airy else .34) / n_all), h_ * (.4 if airy else .55), w_ * .3,
                         32 * K.k) * self.ctx.scale(it["id"])
             for ci, c in enumerate(sc["contents"]):
-                if c["zone"] != k_:
+                if _zone(c) != k_:
                     continue
                 for j, (ax_, ay_) in enumerate((c.get("at") or [])[:c["count"]]):
                     px, py = x0 + ax_ * w, y0 + ay_ * h
@@ -1273,7 +1273,7 @@ class _Abstract:
                     holes.append((px - r_, py - r_, px + r_, py + r_))
             if not n:
                 continue
-            which = [ci for ci, c in enumerate(sc["contents"]) if c["zone"] == k_
+            which = [ci for ci, c in enumerate(sc["contents"]) if _zone(c) == k_
                      for _ in range(max(0, c["count"] - len(c.get("at") or [])))]
             if any(c.get("names") for c in kinds):
                 # individuals with a letter each (people in a room): an even grid read row by row, kind after kind
@@ -2257,6 +2257,12 @@ _SCENE_RATIO = {"vessel": .4, "dish": .5, "tissue": .6, "none": .6, "room": .7, 
 
 
 # ---------------------------------------------------------------------- helpers
+def _zone(c):
+    """Which side of a divided scene a content is on: 0, 1, or 2 for across the divide."""
+    z = c.get("zone")
+    return {"first": 0, "second": 1, "center": 2}.get(z, z if z in (0, 1, 2) else 0)
+
+
 def _row_units(rows):
     """Relative heights of the rows of a compare table: a row of bars is taller than a row of marks."""
     out = []
