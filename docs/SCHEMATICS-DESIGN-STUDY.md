@@ -332,7 +332,8 @@ What each round changed, from its gap list:
 - **After round 4**: a saved spec is read and drawn the same again (the scorers met a words-only item that turned
   into a cell when the scale was stepped down; fourteen of the fifty-two specs on hand were read differently the
   second time), a cycle that leans its stages to the sides and keeps long drawings large, a follicular dendritic
-  cell that is a branched cell, emitted dots as a close cloud round their member.
+  cell that is a branched cell, emitted dots as a close cloud round their member, a docked binder's name set
+  under the receptor's posed loop.
 
 What decides the remaining gap is the same in all three journals: a figure whose subject is one **drawn object**
 (a cut-away animal, a molecular complex with shaped subunits, an apparatus) is redrawn here from stock elements
@@ -340,7 +341,7 @@ and arrows, and reads as a diagram of the original, not as the original. Figures
 (workflows, timelines, domain maps, grids, cycles) score 4 or 5.
 
 Left open after round 4, in the order the gap lists give them: receptors and division arrows on scene members;
-the names of a docked binder and of a ligand on a receptor's pose; a zoomed detail as a disc with its reactions
+the name of a ligand on a receptor's pose; a zoomed detail as a disc with its reactions
 round it and a key inside the panel; a closed cell filled wall to wall with exchange labels at the label size; a
 type floor for stacked timelines; lab icons in each journal's own manner (a capped flask, a cut bone, a paired
 antibody fragment); and the drawn objects named above.

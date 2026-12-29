@@ -610,6 +610,8 @@ def _cell(ctx, W):
                     xs[i] = p - nodes[i]["off"]
 
     xs.update({a_: xs[b_] for a_, b_ in dock.items()})
+    # a receptor's posed loop hangs where a docked binder's name would go: that name is set under the loop
+    hung = {a_ for a_, b_ in dock.items() if (nodes[b_]["e"].get("pose") or {}).get("loop")}
     if "_k" in spec and nodes:        # a state of a series: the scene centred in its column
         left = min(xs[i] - nodes[i]["w"] / 2 for i in nodes)
         shift = (x0 + x1) / 2 - (left + max(xs[i] - nodes[i]["w"] / 2 + nodes[i]["lw"] for i in nodes)) / 2
@@ -664,6 +666,11 @@ def _cell(ctx, W):
     T = 12 * k                                     # bilayer thickness
     under = {b_: nodes[a_]["h"] + (_label_h(ctx, nodes[a_]["e"], nodes[a_]["w"]) + 3 if side[a_] == "below" else 0)
              for a_, b_ in dock.items()}
+    for a_ in hung:                                # (the loop hangs about one receptor height under the bilayer)
+        drop = max(0, nodes[dock[a_]]["h"] * (LOOP_DROP - _FOOT.get(nodes[dock[a_]]["e"]["glyph"], .47))
+                   - nodes[a_]["h"])
+        nodes[a_]["lab_dy"] = nodes[a_].get("lab_dy", 0) + drop
+        under[dock[a_]] += drop
     mem_ids = [i for i in nodes if cid[nodes[i]["band"]]["type"] == "membrane"]
     mem_over = max([nodes[i]["h"] / 2 - T / 2 + under.get(i, 0) + nodes[i].get("react_in", 0) for i in mem_ids]
                    + [0])
@@ -799,6 +806,7 @@ def _cell(ctx, W):
     doc.h = H
 
 
+LOOP_DROP = 0.8             # how far below its centre a receptor's posed loop reaches, as a part of its height
 _FOOT = {"gpcr": .3}        # where a membrane protein's body ends below its centre, as a part of its height
 
 

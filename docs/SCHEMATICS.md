@@ -146,7 +146,8 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     crossed circle on the line).
   - `layout: "states"` draws the same scene once per state, with what changes in each and the result under it.
     `membrane: "short"` draws only a short piece of bilayer round the membrane proteins; what binds a membrane
-    protein from inside is drawn docked under it.
+    protein from inside is drawn docked under it; where the receptor's loop is posed, the binder's name is set
+    under the loop, not across it.
   - An entity takes `size` (the thing the figure is about, drawn larger), `marks` (a sign at an end of a
     filament) and `pose`: on a `gpcr`, the long inner loop swung out, folded close or swung left, with a
     labelled site on the core and one at the loop's tip, the other poses faint behind, and a ligand in the

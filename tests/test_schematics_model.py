@@ -721,3 +721,26 @@ def test_a_closed_cell_fills_its_inside_in_the_declared_order():
         mark = r["boxes"]["mark-amid"]
         lo, hi = sorted((b["glu"], b["gln"]))
         assert lo[0] - 3 <= mark["x"] + mark["w"] / 2 <= hi[0] + 3              # on the step's own line
+
+
+def test_a_docked_binders_name_is_set_under_the_receptors_posed_loop():
+    from benchanalyst.schematics.render import render
+
+    def gap(pose):
+        r = render({"kind": "model", "layout": "states", "size": {"w_mm": 120}, "membrane": "short",
+                    "compartments": [{"type": "extracellular", "label": ""}, {"type": "membrane", "label": ""},
+                                     {"type": "cytoplasm", "label": ""}],
+                    "entities": [{"id": "g", "label": "", "glyph": "gpcr", "in": "membrane", "size": 2,
+                                  **({"pose": pose} if pose else {})}],
+                    "states": [{"title": "Apo"},
+                               {"title": "Bound", "add": [{"id": "nb", "label": "Reporter nanobody",
+                                                           "glyph": "protein", "in": "cytoplasm"}],
+                                "relations": [{"from": "nb", "to": "g", "type": "binds"}]}]})
+        assert not r["problems"], r["problems"]
+        binder = r["boxes"]["state2--nb"]
+        name_y = float(re.search(r'<text[^>]*id="state2--lbl-nb"[^>]* y="([\d.]+)"', r["svg"]).group(1))
+        return name_y - (binder["y"] + binder["h"]), r
+    plain, _ = gap(None)
+    posed, r = gap({"loop": "left", "probes": True})
+    assert posed > plain + 8                     # the loop hangs between the binder and its name
+    assert not [c for c in r["checks"] if c["id"] == "clipped" and c["level"] != "ok"]
