@@ -169,6 +169,8 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     `site_labels: "straight"` (up to three level lines). A second zoom row hangs `under` the first. A drawing
     or a fusion is set beside its region with `place`. Promoter arrows are no taller than the genes in the
     plain and outlined manners.
+  - The genes of a locus scale by one factor (a gene of `length: 5` is five times a gene of length 1); a track
+    takes `names_inside` (names kept in their segments, smaller) and a construct track a `height`.
 - **Model.** Relations take a `color` and `dashed`; an entity can be a bare word (`glyph: "text"`).
   - `layout: "closed"` draws one cell as a closed outline with transporters on its wall and a region beside it.
     What is linked to a wall protein sits next to that wall; an entity with `outside: true` lies outside it.
@@ -209,6 +211,11 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     can lie on a drawn `locus` with other entities on its DNA.
   - A closed cell takes `wall: "double"` (two outlines, wall proteins as lozenges across both), `weight` for
     its arrows (1 pt by default in the plain manner), and inside entities pinned by `at: [x, y]`.
+  - `arrange: "pinned"` (or `at` on every inside entity) lays a closed cell out with no packing: each inside
+    entity's `at` is its centre as a fraction of the inside, a wall entity takes `along` (0 to 1 along its
+    wall), an outside entity `at` within its strip, a cycle its own `at` and `radius`, the cell an `aspect`,
+    and a region beside it a `width`. Relations take `route: "hv"|"vh"` and `bend`. The arrangement is the same
+    at any scale from 0.8 to 1.5.
 - **Concept.** `arrangement: "cycle"` (stages on a ring round a centre); a stage can carry a `pictogram` (people
   as data, coloured by part) and a `stat` (a number set large); links take `dashed`. In a cycle a long drawing
   (a strand, a fork) is sized by area, and the words in the middle get their own room. In a narrow column the

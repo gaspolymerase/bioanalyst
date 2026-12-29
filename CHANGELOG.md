@@ -99,9 +99,10 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
   - an experiment step holds two drawings or a row of its own, names stand under their icons in bold, dose
     marks pack edge to edge, a timeline takes a set share beside a workflow;
   - sequence maps seat motif boxes at measured sizes, hang a second zoom row, set a drawing beside its region;
-    a cycle writes a stage's name inside its drawing;
+    a cycle writes a stage's name inside its drawing, in clear ground between its lines;
   - a model honours its subject's size, draws a gene on its locus, and gives a closed cell a double wall,
-    heavier arrows and pinned places.
+    heavier arrows and pinned places; a pinned cell keeps one arrangement at any scale, with routed and bent
+    arrows.
   - a graphical abstract's panel can be composed freely: drawings at any size and angle, piles of cells,
     curved and right-angled arrows, arrows that land on arrows, tinted regions, links across panels; scenes
     tint the two halves behind one cell, cells in contact show their receptors meeting, a gauge stands in
