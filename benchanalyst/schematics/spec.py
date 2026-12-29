@@ -373,17 +373,20 @@ def _pose(e):
         return {}
     def plain(v_):
         return v_ if isinstance(v_, (bool, int, float)) else str(v_)[:40]
+    def flat(d_):
+        return {str(a)[:24]: plain(b) for a, b in list(d_.items())[:8] if isinstance(b, (bool, int, float, str))}
     out = {}
-    for k_, v_ in list(raw.items())[:8]:
+    for k_, v_ in list(raw.items())[:12]:
         if k_ == "rotate":
             continue
         if isinstance(v_, (bool, int, float, str)):
             out[str(k_)[:24]] = plain(v_)
-        elif isinstance(v_, (list, tuple)):          # a short list of plain values (the states of several genes)
-            out[str(k_)[:24]] = [plain(x) for x in v_[:8] if isinstance(x, (bool, int, float, str))]
+        elif isinstance(v_, (list, tuple)):          # a short list of plain values (the states of several genes),
+            got = [plain(x) if isinstance(x, (bool, int, float, str)) else flat(x)   # or of small records (a
+                   for x in v_[:12] if isinstance(x, (bool, int, float, str, dict))]  # cell's named receptors)
+            out[str(k_)[:24]] = [x for x in got if x != {}]
         elif isinstance(v_, dict):                   # a colour for each named part
-            out[str(k_)[:24]] = {str(a)[:24]: plain(b) for a, b in list(v_.items())[:8]
-                                 if isinstance(b, (bool, int, float, str))}
+            out[str(k_)[:24]] = flat(v_)
     return {k_: v_ for k_, v_ in out.items() if v_ not in ([], {})}
 
 
@@ -2262,9 +2265,10 @@ PLOTS = {"bars": "bars", "bar": "bars", "bar chart": "bars", "line": "line", "li
          "dots": "dots", "dot": "dots", "points": "dots"}
 
 
-def _callouts(raw, glyph, notes, where):
+def _callouts(raw, glyph, notes, where, pose=None):
     """Labels on leader lines to parts of one element: {"spike": "S protein"} or [{"part"|"at": [x, y], "label",
-    "side"?}]. A part is one the element names (glyphs.PARTS) or a place in its box as two fractions."""
+    "side"?}]. A part is one the element names (glyphs.PARTS) or a place in its box as two fractions. pose: how the
+    element is drawn this time, so that a part the pose adds or moves (a named receptor, a loop's tip) is found."""
     if isinstance(raw, dict):
         raw = [{"part": k, "label": v} if not isinstance(v, dict) else {"part": k, **v} for k, v in raw.items()]
     out = []
@@ -2276,7 +2280,7 @@ def _callouts(raw, glyph, notes, where):
         if isinstance(at, (list, tuple)) and len(at) == 2 and all(isinstance(v, (int, float)) for v in at):
             xy = (max(0., min(1., float(at[0]))), max(0., min(1., float(at[1]))))
         else:
-            xy = G.part_at(glyph, part)
+            xy = G.part_at(glyph, part, pose) if pose else G.part_at(glyph, part)
         if not xy:
             known = sorted(G.PARTS.get(glyph, {}))
             notes.append(f"{where}: '{glyph}' names no part '{part}'"

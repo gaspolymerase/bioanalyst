@@ -1,0 +1,24 @@
+"""What every kind shares: a pose may carry small records, and a call-out finds a part the pose adds."""
+from benchanalyst.schematics import glyphs as G
+from benchanalyst.schematics import spec as P
+from benchanalyst.schematics.render import render
+
+
+def test_a_pose_carries_a_list_of_records_and_a_call_out_finds_a_posed_part():
+    pose = {"receptors": [{"name": "KIT", "color": "#3A8FD0", "angle": -40, "shape": "y"},
+                          {"name": "CXCR4", "color": "#C0392B", "angle": 200, "shape": "coil"}]}
+    kept = P._pose({"pose": pose})
+    assert kept == pose                                         # nothing dropped, nothing renamed
+    assert G.part_at("round_cell", "KIT") is None               # the plain cell has no such part
+    at = G.part_at("round_cell", "KIT", kept)
+    assert at and 0 <= at[0] <= 1 and 0 <= at[1] <= 1
+    notes = []
+    calls = P._callouts({"KIT": "KIT"}, "round_cell", notes, "items[0]", kept)
+    assert not notes and calls[0]["label"] == "KIT" and calls[0]["at"] == [round(at[0], 3), round(at[1], 3)]
+    assert P._callouts({"KIT": "KIT"}, "round_cell", notes, "items[0]") == [] and notes   # without the pose: said
+    x = {"kind": "abstract", "arrangement": "flow", "panels": [{"items": [
+        {"glyph": "round_cell", "label": "Stem cell", "size": 2, "pose": pose}]}]}
+    r = render(x, "cell")
+    assert not r["problems"] and render(r["spec"], "cell")["spec"] == r["spec"]
+    assert r["svg"] != render({**x, "panels": [{"items": [{"glyph": "round_cell", "label": "Stem cell",
+                                                          "size": 2}]}]}, "cell")["svg"]
