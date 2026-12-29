@@ -123,6 +123,7 @@ def layout(doc, spec, W):
     fs = st.font_size
     ctx.geo = {}                         # track id -> where its bar is (for zoom lines between tracks)
     ctx.said = {}                        # track id -> what the layout could not do as asked (a note on its box)
+    ctx.band = {}                        # track id -> (where what stands over its bar starts, how deep that is)
     tracks = [t for t in spec["tracks"] if not ctx.hidden(t["id"])]
     k = max(.9, min(1.4, W / 480))
     nw = None if st.card == "plain" else "bold"          # Nature sets track names in regular weight
@@ -159,6 +160,22 @@ def layout(doc, spec, W):
     gx = (10 if compact else 18) * k
     fns = {ty: (lambda ctx_, t_, *a, _f=fn: (_vertical if t_.get("vertical") else _f)(ctx_, t_, *a))
            for ty, fn in fns.items()}
+    # one size for the site labels of the whole figure: where a close fan of call-outs had to be set smaller, the
+    # labels of the other tracks follow it (found by drawing every track once for what it reports)
+    ctx.site_fs, ctx.site_seen = None, st.small_size
+    if any(t.get("sites") for t in tracks):
+        for row in rows:
+            wts = [max(.2, float(t.get("width") or 1)) for t in row]
+            free = W - 2 * MARGIN - 4 - gx * (len(row) - 1)
+            cl = MARGIN
+            for t, wt in zip(row, wts):
+                cw = free * wt / sum(wts)
+                if t.get("sites"):
+                    sh = shared.get(t["type"]) if not t.get("zoom_of") and not t.get("full_width") else None
+                    _dry(ctx, fns[t["type"]], ctx, t, cl + (lab_w if in_column(t, row) else 0), cl + cw, 0, k, sh)
+                cl += cw + gx
+        if ctx.site_seen < st.small_size - .01:
+            ctx.site_fs = ctx.site_seen
     for row in rows:
         n = len(row)
         letter = next((t for t in row if t.get("letter") and not ctx.hidden(f"letter-{t['id']}")), None)
@@ -174,6 +191,7 @@ def layout(doc, spec, W):
                                baseline="alphabetic", eid=f"{lid}-text") + "</g>")
             doc.box(lid, lx, ly - size * .95, lw_, lh_, kind="letter", label=letter["letter"])
             y = top_ + lh_
+        shared_head = {}
         wts = [max(.2, float(t.get("width") or 1)) for t in row]
         free = W - 2 * MARGIN - 4 - gx * (n - 1)
         plans, cl = [], MARGIN
@@ -186,7 +204,13 @@ def layout(doc, spec, W):
             zg = 14 * k if t.get("zoom_of") and t["zoom_of"]["track"] in ctx.geo else 0
             sh = shared.get(t["type"]) if not t.get("zoom_of") and not t.get("full_width") else None
             _, _h, mid0 = _dry(ctx, fns[t["type"]], ctx, t, cx0, cx1, 0, k, sh)
-            plans.append((t, col, lbl, cx0, cx1, head + zg, mid0, sh, head))
+            band = ctx.band.get(t["id"])
+            share = 0                    # a name over the track stands in the band over the bar when it is free there
+            if head and n == 1 and band and not zg and band[1] > 2 and \
+                    cx0 + measure(lbl, ls, nw == "bold") + 6 <= band[0]:
+                share = min(head, band[1])
+                shared_head[t["id"]] = band[1] - head
+            plans.append((t, col, lbl, cx0, cx1, head + zg - share, mid0, sh, head))
             cl += cw + gx
         heads = max(p[8] for p in plans)                     # the names over the tracks of a row: one line
         line = max(heads + p[5] - p[8] + p[6] for p in plans)   # and their bars share a centre line
@@ -200,9 +224,12 @@ def layout(doc, spec, W):
                                 size=ls, italic=t["type"] == "gene", cls="sc-label sc-movable") + body
             elif lbl and head:
                 zin = 4 if t.get("zoom_of") and t["id"] in ctx.geo and ctx.geo[t["id"]]["xa"] < cx0 + 8 else 0
-                if t["id"] in ctx.geo:
-                    ctx.geo[t["id"]]["head"] = (y if n > 1 else ty - head) - 1
-                lx, ly = ctx.at(f"lbl-{t['id']}", cx0 + zin, (y if n > 1 else ty - head) + ls * .6)
+                ny_ = y if n > 1 else ty - head
+                if t["id"] in shared_head:                   # beside what stands over the bar, just over the bar
+                    ny_ = ty + shared_head[t["id"]]
+                elif t["id"] in ctx.geo:
+                    ctx.geo[t["id"]]["head"] = ny_ - 1
+                lx, ly = ctx.at(f"lbl-{t['id']}", cx0 + zin, ny_ + ls * .6)
                 body = doc.text(lx, ly, lbl, anchor="start", weight=nw, eid=f"lbl-{t['id']}", size=ls,
                                 italic=t["type"] == "gene", cls="sc-label sc-movable") + body
             o = ctx.o(t["id"])
@@ -223,6 +250,9 @@ def layout(doc, spec, W):
         if not gs or not gt or gt["top"] <= gs["bot"] + 4:
             continue
         a, b = _zoom_span(gs, z)
+        for ha, hb in gs.get("hung") or ():          # a zoom line starts beside an arrow hung under the line
+            a = ha - 1.5 if ha - 1 <= a <= hb + 1 else a
+            b = hb + 1.5 if ha - 1 <= b <= hb + 1 else b
         drop = gs["y1"] if gs["y1"] > gs["bot"] + 2 else gs["bot"]
         yt = gt.get("y0", gt["top"]) - 1
         via = f" L{{0}},{f(gt['head'])}" if gt.get("head") is not None and gt["head"] < yt - 2 else ""
@@ -405,6 +435,12 @@ def _spread(desired, widths, gap, lo, hi):
     return pos
 
 
+def _sites_of(t):
+    """A track's sites; with "weight": "bold" on the track every one of them takes a bold label."""
+    sites = t.get("sites") or []
+    return [{**s_, "key": True} for s_ in sites] if t.get("weight") == "bold" else sites
+
+
 def _site_items(ctx, sites, sx, side, default="above"):
     """The sites of one side as call-out items [{s, xa, xb}], positions through sx."""
     out = []
@@ -455,7 +491,7 @@ def _callouts(ctx, items, edge, side, k, lo, hi, skip=0.0, blocked=()):
         return edge + d * u
 
     mh_of = {"tick": 5, "lollipop": 9, "triangle": 6, "star": 9.5, "none": 0, "ptm": 10, "cleavage": 10,
-             "guide": 7, "primer": 7, "caret": 6, "cassette": 0, "span": 4}
+             "guide": 7, "primer": 7, "caret": 6, "cassette": 0, "span": 4, "box": 6, "arrow": 6.5}
     info = []
     for it in items:
         s = it["s"]
@@ -477,16 +513,22 @@ def _callouts(ctx, items, edge, side, k, lo, hi, skip=0.0, blocked=()):
     # the labels (and cassettes): sizes, then places along the bar
     lab = [i_ for i_ in info if i_["lbl"] or i_["mk"] == "cassette"]
     gap = 4.0
-    fs = st.small_size
+    fs = min(st.small_size, getattr(ctx, "site_fs", None) or st.small_size)
+    short = [measure(i_["lbl"], fs) for i_ in lab if i_["lbl"]]
+    if short and max(short) <= fs * 1.5 and all(i_["mk"] != "cassette" for i_ in lab):
+        gap = max(1.2, max(short) * .3)                      # one-letter names stay over their marks
     nrow = 1
     gap2 = gap + 3.5                                         # room for a leader to pass between two labels
     vert = False                                             # labels turned to read upward, side by side
     span = max(hi - lo, 1)
+    fs_lo = max(MIN_FS, st.small_size - 1.5)
+    two = False                                              # two staggered lines asked for (a dense fan)
     while lab:
         lh = fs * 1.2
         for i_ in lab:
             i_["bold"] = bool(i_["s"].get("key"))
-            i_["lw"] = measure(i_["lbl"], fs, i_["bold"]) if i_["lbl"] else 0
+            i_["nl"] = max(1, i_["lbl"].count("\n") + 1)          # a name may be written on two lines
+            i_["lw"] = max(measure(ln_, fs, i_["bold"]) for ln_ in i_["lbl"].split("\n")) if i_["lbl"] else 0
             i_["cw"], i_["ch"], i_["cparts"] = 0, 0, []
             if i_["mk"] == "cassette":
                 for c in i_["s"]["cassette"]:
@@ -494,21 +536,37 @@ def _callouts(ctx, items, edge, side, k, lo, hi, skip=0.0, blocked=()):
                     i_["cparts"].append((c, w))
                 i_["cw"], i_["ch"] = sum(w for _, w in i_["cparts"]), fs * 1.9
             i_["w"] = max(i_["lw"], i_["cw"])
-            i_["h"] = i_["ch"] + (lh if i_["lbl"] else 0) + (1 if i_["ch"] and i_["lbl"] else 0)
+            i_["h"] = i_["ch"] + (lh * i_["nl"] if i_["lbl"] else 0) + (1 if i_["ch"] and i_["lbl"] else 0)
             if vert:
-                i_["w"], i_["h"] = fs, i_["lw"] + 1
+                i_["w"], i_["h"] = fs, measure(i_["lbl"].replace("\n", " "), fs, i_["bold"]) + 1
         if vert:
             break
         # one line when it holds them; two staggered lines (set smaller if need be); and when two lines of the
         # smallest type cannot hold them, the labels are turned: more than two lines only tangle the leaders
-        nrow = max(1, math.ceil(sum(i_["w"] + gap for i_ in lab) / span))
+        nrow = max(2 if two else 1, math.ceil(sum(i_["w"] + gap for i_ in lab) / span))
         if nrow == 1:
-            break
+            # one line holds them: kept unless a close run of sites would send its labels far along the bar on
+            # long diagonals; then they stand on two staggered lines, nearer their sites
+            pos = _spread([i_["ax"] for i_ in lab], [i_["w"] for i_ in lab], gap, lo, hi)
+            wmax = max(i_["w"] for i_ in lab)
+            if len(lab) < 4 or max(abs(p_ - i_["ax"]) for i_, p_ in zip(lab, pos)) <= wmax * 1.3 + 6 * k or \
+                    any(i_["mk"] == "cassette" for i_ in lab):
+                break
+            two = True
         nrow = 2
         if len(lab) * (max(i_["w"] for i_ in lab) + gap2) / 2 <= span + .5:
-            break
-        if fs > max(MIN_FS, st.small_size - 1.5) + .01:
-            fs = max(MIN_FS, st.small_size - 1.5, fs - .5)
+            # held on two lines: a fan still far wider than its sites is set smaller before it is pushed out
+            wmax = max(i_["w"] for i_ in lab)
+            pitch = (wmax + gap2) / 2
+            pos = _spread([i_["ax"] for i_ in lab], [pitch] * len(lab), 0, lo + wmax / 2 - pitch / 2,
+                          hi - wmax / 2 + pitch / 2)
+            if fs <= fs_lo + .01 or max(abs(p_ - i_["ax"]) for i_, p_ in zip(lab, pos)) <= wmax * 2.2 or \
+                    any(i_["mk"] == "cassette" for i_ in lab):
+                break
+            fs = max(fs_lo, fs - .5)
+            continue
+        if fs > fs_lo + .01:
+            fs = max(fs_lo, fs - .5)
             continue
         if any(i_["mk"] == "cassette" for i_ in lab):
             nrow = math.ceil(len(lab) * (max(i_["w"] for i_ in lab) + gap2) / span)
@@ -517,6 +575,8 @@ def _callouts(ctx, items, edge, side, k, lo, hi, skip=0.0, blocked=()):
         fs = st.small_size
         while fs > MIN_FS and len(lab) * (fs + 1) > span:
             fs = max(MIN_FS, fs - .5)
+    if lab and not vert and any(i_["kind"] != "domain-label" for i_ in lab):
+        ctx.site_seen = min(getattr(ctx, "site_seen", fs), fs)
     if lab and nrow == 1:
         pos = _spread([i_["ax"] for i_ in lab], [i_["w"] for i_ in lab], 1 if vert else gap, lo, hi)
         for i_, p in zip(lab, pos):
@@ -573,6 +633,24 @@ def _callouts(ctx, items, edge, side, k, lo, hi, skip=0.0, blocked=()):
             parts.append(f'<path d="M{f(ax)},{f(Y(u0))} L{f(ax)},{f(Y(m1 - 2 * r + 1))}" '
                          f'{doc.line_paint(lead, hair)}/>')
             parts.append(f'<path d="{_star(ax, Y(m1 - r), r)}" fill="{mcol}"/>')
+        elif mk == "box":                                      # a small coloured box standing on the bar's edge
+            near_ = min([abs(o_["ax"] - ax) for o_ in info if o_ is not i_ and o_["mk"] == "box"] + [1e9])
+            bw_, in_ = max(1.4, min(4.4 * k, near_ - .9)), i_["mh"] * .3      # close boxes are drawn narrower
+            ya_, yb_ = Y(skip - (in_ if not skip else 0)), Y(m1)
+            if u0 < skip:
+                parts.append(f'<path d="M{f(ax)},{f(Y(0))} L{f(ax)},{f(Y(skip))}" {doc.line_paint(lead, hair)}/>')
+            edge_ = st.ink if st.fill == "none" or st.card == "outline" else mcol if st.card == "plain" else \
+                S.darker(col, .32)
+            parts.append(f'<rect class="sc-site-box" x="{f(ax - bw_ / 2)}" y="{f(min(ya_, yb_))}" width="{f(bw_)}" '
+                         f'height="{f(abs(yb_ - ya_))}" fill="{mcol if st.fill != "none" else st.bg}" '
+                         f'stroke="{edge_}" stroke-width="{f(max(.3, st.stroke * .7))}"/>')
+        elif mk == "arrow":                                    # a small bent arrow: where transcription starts
+            dd, hs_ = (-1 if s.get("strand") == "-" else 1), 1.7 * k
+            yy = Y(m1 - hs_)
+            parts.append(f'<path d="M{f(ax)},{f(Y(u0))} L{f(ax)},{f(yy)} L{f(ax + dd * 5 * k)},{f(yy)}" '
+                         f'{doc.line_paint(mcol, max(.6, st.line))}/>'
+                         f'<path d="M{f(ax + dd * 5 * k)},{f(yy - hs_)} L{f(ax + dd * (5 * k + 2 * hs_))},{f(yy)} '
+                         f'L{f(ax + dd * 5 * k)},{f(yy + hs_)} Z" fill="{mcol}"/>')
         elif mk == "ptm":
             low = i_["lbl"].lower()
             sym = "ubiquitin" if "ub" in low else "acetyl" if low.startswith(("ac", "k")) and "ac" in low else \
@@ -626,6 +704,8 @@ def _callouts(ctx, items, edge, side, k, lo, hi, skip=0.0, blocked=()):
                     cx += w
             else:
                 start = m1 + (.8 if mk != "none" else 0)
+                if mk == "box" and abs(x - ax) < 1 and not row:
+                    start = 1e9                                # the letter stands on its box: no leader
                 if mk == "none" and kind == "domain-label":
                     start = u0
                 pts = [(ax, start)]
@@ -639,11 +719,12 @@ def _callouts(ctx, items, edge, side, k, lo, hi, skip=0.0, blocked=()):
             tcol = S.darker(col, .1) if s.get("color") and kind == "mutation" else st.ink
             if i_["lbl"] and vert:
                 lx, ly = ctx.at(f"lbl-{s['id']}", x, Y(un + .5))
-                parts.append(_rtext(doc, lx, ly, i_["lbl"], -90, fs, tcol, "start" if d < 0 else "end",
+                parts.append(_rtext(doc, lx, ly, i_["lbl"].replace("\n", " "), -90, fs, tcol,
+                                    "start" if d < 0 else "end",
                                     cls="sc-label sc-movable", eid=f"lbl-{s['id']}",
                                     weight="bold" if i_["bold"] else None))
             elif i_["lbl"]:
-                ty = Y(un + i_["ch"] + (1 if i_["ch"] else 0) + lh / 2)
+                ty = Y(un + i_["ch"] + (1 if i_["ch"] else 0) + lh * i_["nl"] / 2)
                 lx, ly = ctx.at(f"lbl-{s['id']}", x, ty)
                 parts.append(doc.text(lx, ly, i_["lbl"], size=fs, eid=f"lbl-{s['id']}", cls="sc-label sc-movable",
                                       color=tcol, weight="bold" if i_["bold"] else None))
@@ -713,31 +794,56 @@ def _on_line(ctx, sites, sx, y_line, k):
     return "".join(out)
 
 
-def _regions(ctx, regions, span, y, below, k):
+def _regions(ctx, regions, span, y, below, k, edge=None):
     """Brackets over named spans, the label centred beyond the bracket. regions: the ones of this side; span(r)
-    gives a region's x-extent (None: left out). Returns (svg, height)."""
+    gives a region's x-extent (None: left out). A region may ask for a dotted or dashed line ("line") and for
+    legs that run all the way to the bar ("drop", to edge: the bar's near edge); the name of a dropped bracket is
+    set in its line, the line opened round it. Returns (svg, height)."""
     doc, st = ctx.doc, ctx.st
     regions = [(r, span(r)) for r in regions or [] if not ctx.hidden(r["id"])]
     # a bracket stops a little short of its span, so that neighbours over adjoining runs stay on one line
-    regions = [(r, (sp[0] + 1.5, sp[1] - 1.5) if sp[1] - sp[0] > 8 else sp) for r, sp in regions if sp]
+    regions = [(r, (sp[0] + 1.5, sp[1] - 1.5) if sp[1] - sp[0] > 8 and not r.get("drop") else sp)
+               for r, sp in regions if sp]
     if not regions:
         return "", 0
     jn = _journal(st)
-    items = [((a + b) / 2, max(b - a, measure(ctx.label(r["id"], r["label"]), st.small_size))) for r, (a, b) in regions]
+    fs = st.small_size
+    items = [((a + b) / 2, max(b - a, measure(ctx.label(r["id"], r["label"]), fs))) for r, (a, b) in regions]
     levels = _stagger(items, gap=1.5)
-    step = st.small_size * 1.25 + 5 * k
+    step = fs * 1.25 + 5 * k
+    inline = [bool(r.get("drop")) and edge is not None and
+              b - a > measure(ctx.label(r["id"], r["label"]), fs) + 12 for r, (a, b) in regions]
     out = []
-    for (r, (a, b)), (cx, _), lv in zip(regions, items, levels):
+    for (r, (a, b)), (cx, _), lv, inl in zip(regions, items, levels, inline):
         lbl = ctx.label(r["id"], r["label"])
-        yy = y + (lv * step + 3 * k if below else -(lv * step + 3 * k))
-        body = hbracket(doc, a, b, yy, below=below, tick=(3.5 if jn else 2.5) * k, color=st.ink if jn else None)
-        ty = yy + st.small_size * .8 + 1 if below else yy - st.small_size * .8 - 1
-        lw = measure(lbl, st.small_size)
+        off = lv * step + (fs * .55 + 1 if inl else 3 * k)
+        yy = y + (off if below else -off)
+        col = st.ink if jn else st.muted
+        lw_ = max(.5, st.line * .8) * (1.5 if r.get("line") == "dotted" else 1)
+        dash = {"dotted": f"{f(lw_)} {f(lw_ * 1.6)}", "dashed": st.dash}.get(r.get("line"))
+        lw = measure(lbl, fs)
+        if inl:                                      # legs to the bar, the name in the line
+            hole = (lw / 2 + 2.5) if lbl else 0
+            d_ = (f"M{f(a)},{f(edge)} L{f(a)},{f(yy)} L{f(cx - hole)},{f(yy)} "
+                  f"M{f(cx + hole)},{f(yy)} L{f(b)},{f(yy)} L{f(b)},{f(edge)}")
+            body = f'<path class="sc-bracket" d="{d_}" {doc.line_paint(col, lw_, dash)}/>'
+            ty = yy
+        elif dash:
+            tk = (3.5 if jn else 2.5) * k * (1 if below else -1)
+            body = (f'<path class="sc-bracket" d="M{f(a)},{f(yy - tk)} L{f(a)},{f(yy)} L{f(b)},{f(yy)} '
+                    f'L{f(b)},{f(yy - tk)}" {doc.line_paint(col, lw_, dash)}/>')
+            ty = yy + fs * .8 + 1 if below else yy - fs * .8 - 1
+        else:
+            body = hbracket(doc, a, b, yy, below=below, tick=(3.5 if jn else 2.5) * k, color=st.ink if jn else None)
+            ty = yy + fs * .8 + 1 if below else yy - fs * .8 - 1
         cx = min(max(cx, MARGIN + lw / 2), doc.w - MARGIN - lw / 2)
-        body += doc.text(cx, ty, lbl, size=st.small_size, color=st.ink, eid=f"lbl-{r['id']}")
+        body += doc.text(cx, ty, lbl, size=fs, color=st.ink, eid=f"lbl-{r['id']}")
         out.append(f'<g id="{esc(r["id"])}" class="sc-el sc-region" data-kind="region" '
-                   f'data-side="{"below" if below else "above"}" data-label="{esc(lbl)}">{body}</g>')
+                   f'data-side="{"below" if below else "above"}" data-label="{esc(lbl)}"'
+                   + (f' data-line="{r["line"]}"' if r.get("line") else "") + f'>{body}</g>')
         doc.box(r["id"], a, min(yy, ty) - 3, b - a, 8, kind="region", label=lbl)
+    if all(inline):
+        return "".join(out), max(levels) * step + fs * 1.15 + 2
     return "".join(out), (max(levels) + 1) * step + 2
 
 
@@ -854,8 +960,8 @@ def _plain_part(doc, ptype, c, top, gw, gh, col, rev, outline=None):
                 f'{edge}/>'), fill
     lw = max(.6, st.line)
     d = -1 if rev else 1
-    if ptype == "promoter":
-        xs, xe, yt, hs = c - d * gw * .3, c + d * gw * .2, top + gh * .2, gh * .085
+    if ptype == "promoter":                      # a bent arrow about as high as the gene boxes, not higher
+        xs, xe, yt, hs = c - d * gw * .3, c + d * gw * .2, base - bh * .78, gh * .075
         return (f'<path d="M{f(xs)},{f(base)} L{f(xs)},{f(yt)} L{f(xe)},{f(yt)}" {doc.line_paint(st.ink, lw)}/>'
                 f'<path d="M{f(xe)},{f(yt - hs)} L{f(xe + d * hs * 2)},{f(yt)} L{f(xe)},{f(yt + hs)} Z" '
                 f'fill="{st.ink}"/>'), None
@@ -935,7 +1041,12 @@ def _construct(ctx, t, x0, x1, y, k, _shared=None):
     fs = st.font_size
     jn = _journal(st)
     bold = _name_weight(st) == "bold"
-    parts = [p for p in t["parts"] if not ctx.hidden(p["id"])]
+    every = [p for p in t["parts"] if not ctx.hidden(p["id"])]
+    # a promoter hung under the line takes no place of its own: it stands under the part it drives
+    hung = [p for p in every if p["type"] == "promoter" and p.get("side") == "below"]
+    parts = [p for p in every if p not in hung]
+    if not parts:
+        parts, hung = every, []
     if not parts:
         return "", 20, y + 10
     boxy = BOX_PARTS + (("itr",) if jn else ())
@@ -977,7 +1088,15 @@ def _construct(ctx, t, x0, x1, y, k, _shared=None):
     total = sum(widths) + gap * (len(parts) - 1)
     if total > avail:
         s_ = avail / total
-        widths = [w * s_ for w in widths]
+        # a repeat array keeps the room its names need at the label size; the other parts give way a little more
+        keep = [min(w, p["repeats"] * (measure(p.get("repeat_label") or ctx.label(p["id"], p["label"]) or "DR", fs)
+                                       + fs * .55)) if p.get("repeats") else 0 for p, w in zip(parts, widths)]
+        soft = sum(widths) - sum(keep)
+        s2 = (avail - gap * s_ * (len(parts) - 1) - sum(keep)) / soft if soft > 0 else 0
+        if sum(keep) and s2 >= s_ * .7:
+            widths = [k_ + (w - k_) * s2 for w, k_ in zip(widths, keep)]
+        else:
+            widths = [w * s_ for w in widths]
         gws = [min(g_, w) for g_, w in zip(gws, widths)]
         gap *= s_
         total = avail
@@ -986,6 +1105,20 @@ def _construct(ctx, t, x0, x1, y, k, _shared=None):
         centers.append(cx + w / 2)
         cx += w + gap
     spans = {p["id"]: (c - gw / 2, c + gw / 2) for p, c, gw in zip(parts, centers, gws)}
+    hang = []                                         # (part, the x of its stem, its direction)
+    h_hs, h_run = 2.2 * k, body_h * .7
+    h_drop = body_h * .5 + h_hs + 1.4 * k             # from the line down to the arrow, clear of the boxes
+    for p in hung:
+        i = every.index(p)
+        before = next((q for q in reversed(every[:i]) if q not in hung), None)
+        after = next((q for q in every[i + 1:] if q not in hung), None)
+        rev_ = p.get("strand") == "-"
+        tgt = (before or after) if rev_ else (after or before)
+        d_ = -1 if rev_ else 1
+        xs_ = spans[tgt["id"]][1] + gap * .5 if rev_ else spans[tgt["id"]][0] - gap * .5
+        xs_ = min(max(xs_, x0 + 1 + (h_run + 2 * h_hs if rev_ else 0)), x0 + 7 + total - (0 if rev_ else h_run))
+        hang.append((p, xs_, d_))
+        spans[p["id"]] = (min(xs_, xs_ + d_ * (h_run + 2 * h_hs)), max(xs_, xs_ + d_ * (h_run + 2 * h_hs)))
     # where each name goes: in its box (set smaller when it must be), else on the line above; in the journals'
     # manner a box's name that does not fit goes underneath on a leader
     place = []
@@ -1024,10 +1157,13 @@ def _construct(ctx, t, x0, x1, y, k, _shared=None):
             rows_ = (1 if p.get("spacer_labels") and p.get("spacers", True) else 0) + \
                 (1 if p.get("repeat_label") and p["label"] else 0)
             band_b = max(band_b, rows_ * lab_hb + (5 if rows_ else 0))
+    if hang:                                          # the hung arrows and their names, under the boxes
+        named = any(ctx.label(p["id"], p["label"]) for p, _x, _d in hang)
+        band_b = max(band_b, h_drop - body_h * .5 + h_hs + 1 + (lab_hb if named else 0))
     blocked_a = [(c - w / 2, c + w / 2) for c, w in above] + \
                 [spans[p["id"]] for p in parts if p["type"] not in boxy]
-    blocked_b = [(c - w / 2, c + w / 2) for c, w in below]
-    sites = t.get("sites") or []
+    blocked_b = [(c - w / 2, c + w / 2) for c, w in below] + [spans[p["id"]] for p, _x, _d in hang]
+    sites = _sites_of(t)
     it_a, it_b = _part_items(ctx, sites, spans, "above"), _part_items(ctx, sites, spans, "below")
     regs = t.get("regions") or []
 
@@ -1038,7 +1174,7 @@ def _construct(ctx, t, x0, x1, y, k, _shared=None):
 
     lo, hi = x0, x1
     ca = max(_measure(doc, _callouts, ctx, it_a, 0, "above", k, lo, hi, band_a, blocked_a), band_a)
-    ra = _measure(doc, _regions, ctx, _side(regs, "above", "above"), rspan, 0, False, k)
+    ra = _measure(doc, _regions, ctx, _side(regs, "above", "above"), rspan, 0, False, k, 0)
     b0 = y + ra + ca                                  # the top of the boxes
     top = b0 - gh * G.BOX[0] / 100
     base = top + gh * G.BASE / 100
@@ -1070,7 +1206,7 @@ def _construct(ctx, t, x0, x1, y, k, _shared=None):
         elif drawn:
             body, fill = drawn
         else:
-            body = G.draw(doc, p["type"], c, top + gh / 2, gw, gh, color=col, cls="sc-glyph")
+            body = G.draw(doc, p["type"], c, top + gh / 2, gw, gh, color=col, cls="sc-glyph", params=p.get("pose"))
             if rev:
                 body = f'<g transform="translate({f(2 * c)} 0) scale(-1 1)">{body}</g>'
             fill = col if p["type"] == "cds" else (S.mix(col, st.bg, .55) if p["type"] == "engineered_region" else col)
@@ -1101,18 +1237,35 @@ def _construct(ctx, t, x0, x1, y, k, _shared=None):
         out.append(f'<g id="{esc(p["id"])}" class="sc-el sc-part" data-kind="part" data-glyph="{p["type"]}" '
                    f'data-label="{esc(lbl)}">{body}</g>')
         doc.box(p["id"], c - gw / 2, top, gw, gh, kind="part", label=lbl, glyph=p["type"])
+    for p, xs_, d_ in hang:                           # a bent arrow under the line, pointing along its strand
+        lbl = ctx.label(p["id"], p["label"])
+        col = ctx.color(p["id"], p.get("color"), "accent")
+        yt_ = base + h_drop
+        xe_ = xs_ + d_ * h_run
+        plain = jn or st.fill == "none"                # black hairline in the journals' manner, else the part's colour
+        pc, pw_ = (st.ink, max(.6, st.line)) if plain else (col, max(.7, st.line * 1.3))
+        head_ = f"M{f(xe_)},{f(yt_ - h_hs)} L{f(xe_ + d_ * h_hs * 2)},{f(yt_)} L{f(xe_)},{f(yt_ + h_hs)} Z"
+        body = (f'<path d="M{f(xs_)},{f(base)} L{f(xs_)},{f(yt_)} L{f(xe_)},{f(yt_)}" {doc.line_paint(pc, pw_)}/>'
+                f'<path d="{head_}" fill="{pc}"/>')
+        if lbl:
+            lx, ly = ctx.at(f"lbl-{p['id']}", (xs_ + xe_) / 2, yt_ + h_hs + 1 + st.small_size * .55)
+            body += doc.text(lx, ly, lbl, size=st.small_size, eid=f"lbl-{p['id']}", cls="sc-label sc-movable")
+        out.append(f'<g id="{esc(p["id"])}" class="sc-el sc-part sc-part-below" data-kind="part" '
+                   f'data-glyph="promoter" data-side="below" data-label="{esc(lbl)}">{body}</g>')
+        a_, b_ = spans[p["id"]]
+        doc.box(p["id"], a_, base, b_ - a_, h_drop + h_hs, kind="part", label=lbl, glyph="promoter")
     svg_a, _ = _callouts(ctx, it_a, b0, "above", k, lo, hi, band_a, blocked_a)
     out.append(svg_a)
-    out.append(_regions(ctx, _side(regs, "above", "above"), rspan, b0 - ca - 1, False, k)[0])
+    out.append(_regions(ctx, _side(regs, "above", "above"), rspan, b0 - ca - 1, False, k, b0)[0])
     yb = max(b1, top + gh * .86)
     svg_b, cb = _callouts(ctx, it_b, b1, "below", k, lo, hi, band_b, blocked_b)
     out.append(svg_b)
     yb = max(yb, b1 + max(cb, band_b))
-    svg_r, rb = _regions(ctx, _side(regs, "below", "above"), rspan, yb + 1, True, k)
+    svg_r, rb = _regions(ctx, _side(regs, "below", "above"), rspan, yb + 1, True, k, b1)
     out.append(svg_r)
     yb += rb
     ctx.geo[t["id"]] = {"top": b0, "bot": b1, "y1": yb if yb > top + gh * .9 else b1, "xa": x0 + 4,
-                        "xb": x0 + 4 + total, "parts": spans}
+                        "xb": x0 + 4 + total, "parts": spans, "hung": [spans[p["id"]] for p, _x, _d in hang]}
     if t.get("circular"):                             # the ends closed into a ring under the map, named on it
         name = ctx.label(f"{t['id']}-backbone", t.get("backbone") or "")
         yr = yb + (6 if name else 4) * k
@@ -1170,7 +1323,7 @@ def _fusion(ctx, t, x0, x1, y, k, _shared=None):
     for p, w in zip(parts, widths):
         spans[p["id"]] = (cx, cx + w)
         cx += w
-    sites = t.get("sites") or []
+    sites = _sites_of(t)
     regs = t.get("regions") or []
     it_a, it_b = _part_items(ctx, sites, spans, "above"), _part_items(ctx, sites, spans, "below")
     sizes = []
@@ -1189,7 +1342,7 @@ def _fusion(ctx, t, x0, x1, y, k, _shared=None):
 
     lo, hi = x0, x1
     ca = _measure(doc, _callouts, ctx, it_a, 0, "above", k, lo, hi)
-    ra = _measure(doc, _regions, ctx, _side(regs, "above", "below"), rspan, 0, False, k)
+    ra = _measure(doc, _regions, ctx, _side(regs, "above", "below"), rspan, 0, False, k, 0)
     top = y + ra + ca
     mid = top + h / 2
     out = []
@@ -1213,10 +1366,10 @@ def _fusion(ctx, t, x0, x1, y, k, _shared=None):
                    f'data-label="{esc(lbl)}">{body}</g>')
         doc.box(p["id"], cx, top, w, h, kind="part", label=lbl)
     out.append(_callouts(ctx, it_a, top, "above", k, lo, hi)[0])
-    out.append(_regions(ctx, _side(regs, "above", "below"), rspan, top - ca - 1, False, k)[0])
+    out.append(_regions(ctx, _side(regs, "above", "below"), rspan, top - ca - 1, False, k, top)[0])
     svg_b, cb = _callouts(ctx, it_b, top + h, "below", k, lo, hi)
     out.append(svg_b)
-    svg_r, rb = _regions(ctx, _side(regs, "below", "below"), rspan, top + h + cb + 2, True, k)
+    svg_r, rb = _regions(ctx, _side(regs, "below", "below"), rspan, top + h + cb + 2, True, k, top + h)
     out.append(svg_r)
     yb = top + h + cb + rb
     ctx.geo[t["id"]] = {"top": top, "bot": top + h, "y1": yb, "xa": x0 + 2, "xb": x0 + 2 + sum(widths),
@@ -1352,7 +1505,7 @@ def _gene(ctx, t, x0, x1, y, k, shared=None):
     pad = 4
     sx = lambda v: x0 + pad + (x1 - x0 - 2 * pad) * v / L
     eh = 13 * k * (t.get("height") or 1)
-    sites = t.get("sites", [])
+    sites = _sites_of(t)
     regs = t.get("regions") or []
     it_a, it_b = _site_items(ctx, sites, sx, "above"), _site_items(ctx, sites, sx, "below")
     rev = t.get("strand") == "-"
@@ -1363,7 +1516,7 @@ def _gene(ctx, t, x0, x1, y, k, shared=None):
     tss_box = [(min(tss, tss + d * 13 * k) - 2, max(tss, tss + d * 13 * k) + 2)] if tss_on else []
     lo, hi = x0, x1
     ca = max(_measure(doc, _callouts, ctx, it_a, 0, "above", k, lo, hi, tss_h + 2 if it_a else 0, tss_box), tss_h + 2)
-    ra = _measure(doc, _regions, ctx, _side(regs, "above", "below"), sx_span(sx), 0, False, k)
+    ra = _measure(doc, _regions, ctx, _side(regs, "above", "below"), sx_span(sx), 0, False, k, 0)
     ru_a = _ruler_h(ctx, t, "above", k)
     mid = y + ru_a + ra + ca + eh / 2 + 2
     top, bot = mid - eh / 2, mid + eh / 2
@@ -1409,13 +1562,13 @@ def _gene(ctx, t, x0, x1, y, k, shared=None):
         out.append(f'<path d="M{f(tss)},{f(top - .5)} L{f(tss)},{f(top - tss_h)} '
                    f'L{f(tss + d * 9 * k)},{f(top - tss_h)}" {doc.line_paint(st.ink, max(.7, st.line * 1.1))} '
                    f'marker-end="{doc.marker("arrow", st.ink)}"/>')
-    out.append(_regions(ctx, _side(regs, "above", "below"), sx_span(sx), top - ca - 1, False, k)[0])
+    out.append(_regions(ctx, _side(regs, "above", "below"), sx_span(sx), top - ca - 1, False, k, top)[0])
     out.append(_ruler(ctx, t, sx, 0, end, top - ca - ra - 3, k)[0] if ru_a else "")
     band = st.small_size * 1.3 if under or any(s["kind"] in ("loxp", "frt") for s in sites) else 0
     svg_b, cb = _callouts(ctx, it_b, bot, "below", k, lo, hi, band, [(-1e9, 1e9)] if band else ())
     out.append(svg_b)
     yb = bot + max(cb, band)
-    reg_svg, rh = _regions(ctx, _side(regs, "below", "below"), sx_span(sx), yb + 2, True, k)
+    reg_svg, rh = _regions(ctx, _side(regs, "below", "below"), sx_span(sx), yb + 2, True, k, bot)
     out.append(reg_svg)
     yb += rh
     ru = t.get("ruler")
@@ -1443,6 +1596,7 @@ SIGNAL = re.compile(r"^(sp|ss|signal( peptide| sequence)?|leader)$", re.I)
 def _protein(ctx, t, x0, x1, y, k, shared=None):
     """A chain as a bar of segments on a residue (protein) or nucleotide (genome) scale."""
     doc, st = ctx.doc, ctx.st
+    n_txt = len(doc.texts)
     jn = _journal(st)
     butted = _butted(ctx, t)
     compact = bool(t.get("compact"))
@@ -1461,17 +1615,40 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
     dh = (8 if compact else 14) * k * (t.get("height") or 1)
     doms = sorted([d for d in t.get("domains", []) if not ctx.hidden(d["id"])], key=lambda d: d["start"])
     ext = [[sx(d["start"]), sx(d["end"])] for d in doms]
-    if butted:                                        # neighbours share an edge: no slivers, no overlaps
+    stag = dh * .86 if t.get("stagger") and len(doms) > 1 else 0    # every second segment a level lower
+    if butted and not stag:                           # neighbours share an edge: no slivers, no overlaps
         for a, b in zip(ext, ext[1:]):
             if b[0] < a[1]:
                 b[0] = min(a[1], b[1] - .8)
             elif b[0] - a[1] < 2.2:
                 a[1] = b[0] = (a[1] + b[0]) / 2
-    sites = t.get("sites", [])
+    bold = _name_weight(st) == "bold"
+    # a segment a little too narrow for its one- or two-letter name is widened to hold it at the smallest size
+    # (as the journals draw such a segment: not to scale), the room taken from wide neighbours or from the chain
+    for i, (d, e) in enumerate(zip(doms, ext)):
+        lbl_ = ctx.label(d["id"], d["label"]).strip()
+        if compact or not 0 < len(lbl_) <= 2 or t.get("names") in ("above", "below"):
+            continue
+        need = measure(lbl_, _floor(fs), bold) + 1.8
+        lack = need - (e[1] - e[0])
+        if not 0 < lack <= need * .7:
+            continue
+        for side_, j in ((0, i - 1), (1, i + 1)):
+            nb_ = ext[j] if 0 <= j < len(ext) else None
+            if side_ == 0:
+                free = e[0] - (nb_[1] if nb_ else sx(v0))
+            else:
+                free = (nb_[0] if nb_ else sx(end)) - e[1]
+            take = lack / 2 if side_ == 0 else need - (e[1] - e[0])
+            if nb_ and free < .1 and nb_[1] - nb_[0] > need * 3 and butted:     # a wide neighbour gives way
+                nb_[1 - side_] += -take if side_ == 0 else take
+            else:
+                take = min(take, max(0, free - (0 if butted else 1)))
+            e[side_] += -take if side_ == 0 else take
+    sites = _sites_of(t)
     regs = t.get("regions") or []
     it_a = [] if compact else _site_items(ctx, sites, sx, "above")
     it_b = [] if compact else _site_items(ctx, sites, sx, "below")
-    bold = _name_weight(st) == "bold"
     # boundary numbers over the bar when nothing else is there. Where they would touch they are turned (reading
     # upward, as the journals set them on a narrow map) so that none is dropped; "number_angle" 0 keeps them
     # level and drops those that touch (the ends always stay)
@@ -1484,6 +1661,17 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
     nlev, lost = [], []                               # the line each level number stands on; numbers left out
     if npos:
         cand = sorted({v0, int(end)} | {int(v) for d in doms for v in (d["start"], d["end"])})
+        pair_of = {}                     # "both": where two segments meet, the last residue of one and the first
+        if t.get("number_pairs"):        # of the next, set as a close pair (a shared number n reads n-1 | n)
+            for da, db in zip(doms, doms[1:]):
+                e_, s_ = int(da["end"]), int(db["start"])
+                if s_ == e_ and e_ - 1 > int(da["start"]):
+                    pair_of[e_ - 1] = e_
+                elif s_ == e_ + 1:
+                    pair_of[e_] = s_
+            cand = sorted(set(cand) | set(pair_of))
+            if rot is None:
+                rot = 90
         if len(cand) > 2 and v0 not in {int(d["start"]) for d in doms} and \
                 sx(cand[1]) - sx(v0) < measure(str(v0), small) + measure(str(cand[1]), small) / 2 + 2.5:
             cand = cand[1:]              # the chain's first residue gives way to a boundary right beside it
@@ -1520,17 +1708,32 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
             rot = 90 if len(nums) < len(cand) else 0
         if rot:
             pitch = small * (.92 if rot == 90 else 1.15)
-            starts = {int(d["start"]) for d in doms} | {int(d["end"]) for d in doms}
+            starts = {int(d["start"]) for d in doms} | {int(d["end"]) for d in doms} | set(pair_of)
             nums = [v for v in cand if v in starts or v == int(end) or
                     (v == v0 and all(abs(sx(o) - sx(v)) >= pitch for o in cand if o != v))]
             while len(nums) > 2 and len(nums) * pitch > sx(end) - sx(v0) + pitch:    # more than the bar holds
                 gaps = [(sx(nums[i + 1]) - sx(nums[i - 1]), i) for i in range(1, len(nums) - 1)]
                 lost.append(nums.pop(min(gaps)[1]))
+            if lost and pair_of:
+                doc.tight = "the map"    # enlarged type left the number pairs no room: render steps the scale down
             if lost:
                 ctx.said.setdefault(t["id"], []).append(
                     "no room for the boundary number" + ("s " if len(lost) > 1 else " ")
                     + ", ".join(str(v) for v in sorted(lost)) + ": not drawn")
             nxs = _spread([sx(v) for v in nums], [pitch] * len(nums), 0, sx(v0) - pitch / 2, sx(end) + pitch / 2)
+            if pair_of and rot == 90:    # a pair stands as two close lines on its boundary, clear of the next pair
+                grp = []
+                for v in nums:
+                    if grp and pair_of.get(grp[-1][-1]) == v:
+                        grp[-1].append(v)
+                    else:
+                        grp.append([v])
+                air = small * .3
+                if sum(len(g_) for g_ in grp) * pitch + air * (len(grp) - 1) <= sx(end) - sx(v0) + 2 * pitch:
+                    mids = [sum(sx(v) for v in g_) / len(g_) if len(g_) == 1 else
+                            (sx(g_[0]) + sx(g_[1])) / 2 for g_ in grp]
+                    gx_ = _spread(mids, [pitch * len(g_) for g_ in grp], air, sx(v0) - pitch, sx(end) + pitch)
+                    nxs = [c_ + (j - (len(g_) - 1) / 2) * pitch for g_, c_ in zip(grp, gx_) for j in range(len(g_))]
     wmax = max([measure(str(v), small) for v in nums] + [0])
     nlev = nlev if nlev and not rot else [0] * len(nums)
     num_h = 0 if not nums else small * 1.2 * (max(nlev) + 1) + 2 if not rot else \
@@ -1564,14 +1767,16 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
                             "xb": (xa + xb) / 2})
     lo, hi = x0, x1
     ca = max(_measure(doc, _callouts, ctx, it_a, 0, "above", k, lo, hi, sk_a, nbox), sk_a)
-    ra = _measure(doc, _regions, ctx, _side(regs, "above", "above"), sx_span(sx), 0, False, k)
+    ra = _measure(doc, _regions, ctx, _side(regs, "above", "above"), sx_span(sx), 0, False, k, 0)
     ru_a = _ruler_h(ctx, t, "above", k)
     top = y + ru_a + ra + ca + (1 if ca or ra else 0)
-    mid, bot = top + dh / 2, top + dh
+    mid, bot = top + dh / 2, top + dh + stag
     out = []
     # the chain between the segments: a hairline (journals) or a pale bar; rounded only in the spaced manner
     linker = t.get("linker") or ("line" if butted or st.fill == "none" else "bar")
-    if butted and linker == "line":
+    if stag:
+        pass                             # overlapping pieces on two levels: no chain line through them
+    elif butted and linker == "line":
         out.append(f'<path class="sc-chain" d="M{f(sx(v0))},{f(mid)} L{f(sx(end))},{f(mid)}" '
                    f'{doc.line_paint(st.ink, max(.5, st.line))}/>')
     else:
@@ -1581,7 +1786,9 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
         out.append(f'<rect class="sc-chain" x="{f(sx(v0))}" y="{f(mid - bar_h / 2)}" width="{f(sx(end) - sx(v0))}" '
                    f'height="{f(bar_h)}" rx="{f(0 if butted else bar_h / 2)}" fill="{nc}" stroke="{ne}" '
                    f'stroke-width="{f(max(.3, st.stroke * .6))}"/>')
+    mid0 = mid
     for i, (d, (xa, xb), size) in enumerate(zip(doms, ext, sizes)):
+        mid = mid0 + (stag if i % 2 else 0)
         col = ctx.color(d["id"], d.get("color"), DOMAIN_ROLES[i % len(DOMAIN_ROLES)])
         lbl = ctx.label(d["id"], d["label"])
         kind = d.get("kind") or ("signal" if SIGNAL.match(lbl.strip()) else "")
@@ -1616,10 +1823,23 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
                                  eid=f"lbl-{d['id']}", color=tcol, halo=fill if hatched else None)
         out.append(f'<g id="{esc(d["id"])}" class="sc-el sc-domain" data-kind="domain" data-label="{esc(lbl)}">{body}</g>')
         doc.box(d["id"], xa, mid - dh / 2, xb - xa, dh, kind="domain", label=lbl)
+    mid = mid0
+    if stag:                             # a site over a lower piece, or under an upper one: its stem reaches it
+        for its, lv_, ya_, yb_ in ((it_a, 1, top, top + stag), (it_b, 0, top + dh, bot)):
+            for it in its:
+                xm = (it["xa"] + it["xb"]) / 2
+                on = [j % 2 for j, (xa, xb) in enumerate(ext) if xa - .5 <= xm <= xb + .5]
+                if on and all(l_ == lv_ for l_ in on) and it["s"].get("kind") != "domain-label":
+                    out.append(f'<path class="sc-site-reach" d="M{f(xm)},{f(ya_)} L{f(xm)},{f(yb_)}" '
+                               f'{doc.line_paint(st.ink if jn else st.muted, max(.4, st.line * .7))}/>')
     for s in sites:                                   # a deleted span: a dashed gap in the bar
         if s["kind"] == "deletion" and s.get("end") is not None and not ctx.hidden(s["id"]) and not compact:
             out.append(_gap(doc, sx(s["at"]), sx(s["end"]), mid, dh))
     ncol = st.ink if jn else st.muted
+    if t.get("numbers_color"):
+        nc_ = str(t["numbers_color"]).lower()
+        ncol = st.ink if nc_ in ("ink", "black", "text", "dark") else st.muted if nc_ in ("muted", "grey", "gray") \
+            else S.resolve_color(t["numbers_color"], st)
     for i, v in enumerate(nums):
         if rot:
             out.append(_rtext(doc, nxs[i], top - 1.5 if npos == "above" else bot + 1.5, str(v), -rot, small, ncol,
@@ -1637,12 +1857,12 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
         out.append(doc.text(sx(v0) - 3, mid, "N", size=fs, anchor="end", eid=f"lbl-{t['id']}-n"))
         out.append(doc.text(sx(end) + 3, mid, "C", size=fs, anchor="start", eid=f"lbl-{t['id']}-c"))
     out.append(_callouts(ctx, it_a, top, "above", k, lo, hi, sk_a, nbox)[0])
-    out.append(_regions(ctx, _side(regs, "above", "above"), sx_span(sx), top - ca - 1, False, k)[0])
+    out.append(_regions(ctx, _side(regs, "above", "above"), sx_span(sx), top - ca - 1, False, k, top)[0])
     out.append(_ruler(ctx, t, sx, v0, end, top - ca - ra - 3, k)[0] if ru_a else "")
     svg_b, cb = _callouts(ctx, it_b, bot, "below", k, lo, hi, sk_b, nbox)
     out.append(svg_b)
     yb = bot + max(cb, sk_b)
-    svg_r, rb = _regions(ctx, _side(regs, "below", "above"), sx_span(sx), yb + 1, True, k)
+    svg_r, rb = _regions(ctx, _side(regs, "below", "above"), sx_span(sx), yb + 1, True, k, bot)
     out.append(svg_r)
     yb += rb
     ru = t.get("ruler")
@@ -1652,6 +1872,12 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
         yb += 4 * k + rh - 4
     ctx.geo[t["id"]] = {"top": top, "bot": bot, "y1": yb if yb > bot + 1 else bot, "xa": sx(v0), "xb": sx(end),
                         "sx": sx, "y0": top - ca - ra - ru_a if not ra and not ru_a else top}
+    # what stands over the bar, and where it starts: a track name set over the track may share that band
+    over = [tx_[1] for tx_ in doc.texts[n_txt:] if tx_[2] < top - 1] + [it["xa"] - 5 for it in it_a] + \
+        [sx(r["start"]) - 2 for r in _side(regs, "above", "above") if not ctx.hidden(r["id"])] + \
+        ([x0] if ru_a else [])
+    if getattr(ctx, "band", None) is not None:
+        ctx.band[t["id"]] = (min(over) if over else x1, top - y)
     return "".join(out), yb + 1 - y, mid
 
 
@@ -1678,7 +1904,7 @@ def _drawing(ctx, t, x0, x1, y, k, _shared=None):
     cx = min(max(cx, x0 + lw + w / 2), max(x1 - w / 2, x0 + lw + w / 2))
     col = ctx.color(t["id"], t.get("color"), g.role)
     body = G.draw(doc, g.name, cx, y + h / 2, w, h, color=col if t.get("color") or ctx.o(t["id"]).get("color")
-                  else None, cls="sc-glyph")
+                  else None, cls="sc-glyph", params=t.get("pose"))
     hh = h
     if lbl and under:
         from ..svg import wrap

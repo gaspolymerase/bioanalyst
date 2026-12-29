@@ -492,3 +492,192 @@ def test_the_enveloped_virus_draws_its_proteins_apart_when_its_pose_asks():
                                          "pose": {"proteins": ["S", "M"], "empty": True}}]}]}, "science")
     assert not r["problems"] and r["svg"].count('data-kind="callout"') == 5 and "4f81bd" in r["svg"].lower()
     assert r["spec"]["panels"][1]["items"][0]["pose"] == {"empty": True, "proteins": ["S", "M"]}
+
+
+# ---- round 5: motif boxes under a dotted bracket, number pairs, bold site labels, a hung promoter, tiled pieces
+_MOTIFS = {"type": "protein", "label": "", "length": 900, "termini": True, "numbers": "both", "numbers_color": "ink",
+           "domains": [{"start": 5, "end": 30, "label": "", "color": "#F2E533"},
+                       {"start": 31, "end": 52, "label": "\u03b2", "color": "#7FD3E0"},
+                       {"start": 53, "end": 250, "label": "Cap", "color": "#F2E533"},
+                       {"start": 251, "end": 580, "label": "Fingers", "color": "#4A59B8"},
+                       {"start": 581, "end": 900, "label": "Palm", "color": "#E8302A"}],
+           "regions": [{"start": 251, "end": 900, "label": "Core", "line": "dotted", "drop": True}],
+           "sites": [{"at": 300, "label": "G", "shape": "box", "color": "#C9B8A0"},
+                     {"at": 420, "label": "F", "shape": "box", "color": "#3A4AA8"},
+                     {"at": 640, "label": "A", "shape": "box", "color": "#F5E82E"},
+                     {"at": 672, "label": "B", "shape": "box", "color": "#C2272D"},
+                     {"at": 704, "label": "C", "shape": "box", "color": "#3BAA4A"}]}
+
+
+def test_motifs_are_coloured_boxes_on_the_bar_under_one_dotted_bracket_that_runs_to_the_bar():
+    spec = {"kind": "sequence", "tracks": [_MOTIFS], "size": {"w_mm": 80}}
+    clean, notes = P.normalize(spec)
+    tr = clean["tracks"][0]
+    assert all(s["marker"] == "box" for s in tr["sites"]) and tr["number_pairs"] is True
+    assert tr["regions"][0]["line"] == "dotted" and tr["regions"][0]["drop"] is True and tr["numbers_color"] == "ink"
+    for style in ("science", "nature", "cell", "line"):
+        r = render(spec, style)
+        assert not r["problems"] and _overlap(r) == "ok", style
+        assert render(r["spec"], style)["spec"] == r["spec"]                  # a saved spec reads as itself
+        svg, b = r["svg"], r["boxes"]
+        assert svg.count('class="sc-site-box"') == 5 and svg.count('data-marker="box"') == 5
+        bar = b[tr["domains"][3]["id"]]
+        for s in tr["sites"]:
+            g = re.search(rf'id="{s["id"]}".*?</g>', svg, re.DOTALL).group(0)
+            if style != "line":
+                assert f'fill="{s["color"]}"' in g                            # the box takes the site's colour
+            y, h = (float(v) for v in re.search(
+                r'sc-site-box" x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)"', g).groups())
+            assert y < bar["y"] < y + h                                       # it stands on the bar's top edge
+            assert "<path" not in g                                           # its letter over it, no leader
+        reg = re.search(rf'id="{tr["regions"][0]["id"]}".*?</g>', svg, re.DOTALL).group(0)
+        assert 'data-line="dotted"' in reg and "stroke-dasharray" in reg
+        d = re.search(r'class="sc-bracket" d="([^"]+)"', reg).group(1)
+        ys = [float(v) for v in re.findall(r",([\d.]+)", d)]
+        assert abs(max(ys) - bar["y"]) < .6 and d.count("M") == 2             # legs to the bar, the line opened
+        nums = re.findall(r'sc-num"[^>]*>(\d+)<', svg)
+        for pair in (("30", "31"), ("52", "53"), ("250", "251"), ("580", "581")):
+            assert all(v in nums for v in pair), (style, pair)                # both numbers at each boundary
+        assert all("rotate(-90" in m for m in re.findall(r'<text transform="([^"]+)" class="sc-label sc-num"', svg))
+        ink = S.get(style).ink
+        assert all(f'fill="{ink}"' in t for t in re.findall(r'<text[^>]*sc-num[^>]*>', svg))
+        beta = b[tr["domains"][1]["id"]]
+        assert re.search(rf'id="lbl-{tr["domains"][1]["id"]}"', svg) and beta["w"] >= measure("\u03b2", 5) + 1
+        assert r["h_mm"] < 30                                                 # a compact strip, as the journals set it
+    # the same map with a name over it: the name stands beside the bracket, not a line above it
+    named = render({"kind": "sequence", "labels": "above", "size": {"w_mm": 80},
+                    "tracks": [dict(_MOTIFS, label="Pol")]}, "science")
+    assert not named["problems"] and named["h_mm"] <= render(spec, "science")["h_mm"] + .5
+
+
+def test_number_pairs_and_motif_boxes_hold_in_a_narrow_column_and_at_any_scale():
+    for preset in ("science_single", "science_double"):
+        for scale in (.8, 1.0, 1.3, 1.6):
+            r = render({"kind": "sequence", "tracks": [_MOTIFS], "size": {"preset": preset, "scale": scale}}, "science")
+            assert not r["problems"] and _overlap(r) == "ok", (preset, scale)
+            assert r["svg"].count('class="sc-site-box"') == 5
+            bx = sorted((float(x), float(w)) for x, w in re.findall(
+                r'sc-site-box" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"', r["svg"]))
+            assert all(a_[0] + a_[1] <= b_[0] + .05 for a_, b_ in zip(bx, bx[1:]))     # no two boxes overlap
+            if preset == "science_single" and scale > 1.2:    # too large for every pair: stepped down, and said
+                assert any("the map" in n for n in r["notes"]) or r["svg"].count("sc-num") >= 10
+
+
+def test_site_labels_take_bold_and_a_close_fan_stands_on_two_lines_at_one_size():
+    muts = ["G339D", "S371L", "S373P", "S375F", "K417N", "N440K", "G446S", "S477N", "T478K", "E484A", "Q493R"]
+    spec = {"kind": "sequence", "size": {"preset": "cell_double"}, "tracks": [
+        {"type": "protein", "label": "Reporter A", "length": 460, "numbers": False, "weight": "bold",
+         "domains": [{"start": 20, "end": 240, "label": "Half A"}, {"start": 240, "end": 460, "label": "Half B"}],
+         "sites": [{"at": 118, "label": "K417N", "side": "below", "marker": "tick"},
+                   {"at": 185, "label": "E484K", "side": "below", "marker": "tick"}]},
+        {"type": "protein", "label": "Reporter B", "length": 460, "numbers": False,
+         "domains": [{"start": 20, "end": 240, "label": "Half A"}, {"start": 240, "end": 460, "label": "Half B"}],
+         "sites": [{"at": 300 + 10 * i, "label": m, "side": "below", "marker": "tick", "weight": "bold"}
+                   for i, m in enumerate(muts)] + [{"at": 60, "label": "L452R", "side": "below", "marker": "tick"}]}]}
+    clean, _ = P.normalize(spec)
+    assert clean["tracks"][0]["weight"] == "bold" and all(s["key"] for s in clean["tracks"][1]["sites"][:-1])
+    for style in ("cell", "nature"):
+        r = render(spec, style)
+        assert not r["problems"] and _overlap(r) == "ok", style
+        assert render(r["spec"], style)["spec"] == r["spec"]
+        t0, t1 = r["spec"]["tracks"]
+        lab = {s["label"]: re.search(rf'<text[^>]*id="lbl-{s["id"]}"[^>]*>', r["svg"]).group(0)
+               for t in (t0, t1) for s in t["sites"]}
+        assert all('font-weight="bold"' in lab[m] for m in muts + ["K417N", "E484K"])
+        assert 'font-weight="bold"' not in lab["L452R"]
+        sizes = {re.search(r'font-size="([\d.]+)"', v).group(1) for v in lab.values()}
+        assert len(sizes) == 1                                            # one size for every site label
+        ys = {round(float(re.search(r' y="([\d.]+)"', lab[m]).group(1)), 1) for m in muts}
+        assert len(ys) == 2                                               # the close run on two staggered lines
+        far, site = r["boxes"][t1["sites"][-1]["id"]], t1["sites"][-1]
+        assert far["w"] < measure(site["label"], 8) + 12                  # the lone site keeps its label under it
+
+
+def test_a_promoter_hangs_under_its_gene_and_array_names_keep_the_label_size():
+    spec = {"kind": "sequence", "size": {"preset": "single"}, "tracks": [{"type": "construct", "label": "Locus",
+                                                                           "parts": [
+        {"type": "cds", "id": "g1", "label": "", "color": "#E76363", "length": "short"},
+        {"type": "promoter", "id": "pr", "strand": "-", "side": "below"},
+        {"type": "cds", "label": "reporter", "length": "long"}, {"type": "cds", "label": "luc"},
+        {"type": "promoter", "id": "p2"},
+        {"type": "crispr_array", "id": "arr", "repeats": 3, "repeat_label": "DR", "spacers": False}]}]}
+    clean, notes = P.normalize(spec)
+    assert clean["tracks"][0]["parts"][1]["side"] == "below"
+    _, n2 = P.normalize({"kind": "sequence", "tracks": [{"type": "construct", "parts": [
+        {"type": "cds", "label": "x", "side": "below"}]}]})
+    assert any("only a promoter" in n for n in n2)
+    for style in ("nature", "science", "cell"):
+        r = render(spec, style)
+        assert not r["problems"] and _overlap(r) == "ok", style
+        assert render(r["spec"], style)["spec"] == r["spec"]
+        b = r["boxes"]
+        assert 'data-side="below"' in r["svg"] and b["pr"]["kind"] == "part"
+        g1 = b["g1"]
+        assert b["pr"]["y"] > g1["y"] + g1["h"] * .4                      # under the line
+        assert g1["x"] - 1 <= b["pr"]["x"] and b["pr"]["x"] + b["pr"]["w"] <= g1["x"] + g1["w"] + 6   # under its gene
+        nxt = b[clean["tracks"][0]["parts"][2]["id"]]
+        assert nxt["x"] - (g1["x"] + g1["w"]) < 6                         # it took no place of its own
+        fs = S.get(style).font_size
+        for i in (1, 2, 3):
+            t = re.search(rf'<text[^>]*id="lbl-arr-{i}"[^>]*>', r["svg"]).group(0)
+            assert abs(float(re.search(r'font-size="([\d.]+)"', t).group(1)) - fs) < .01
+    if True:                                                              # the bent arrow is no higher than a gene box
+        r = render(spec, "nature")
+        g = re.search(r'id="p2".*?</g>', r["svg"], re.DOTALL).group(0)
+        ys = [float(v) for v in re.findall(r"[ML][\d.]+,([\d.]+)", g)]
+        box = r["boxes"]["g1"]
+        assert max(ys) - min(ys) <= box["h"] * .5
+
+
+def test_tiled_pieces_a_bent_arrow_mark_two_line_site_labels_and_a_posed_drawing():
+    spec = {"kind": "sequence", "size": {"preset": "science_double"}, "tracks": [
+        {"type": "genome", "id": "frags", "label": "Pieces", "length": 9000, "ruler": False, "stagger": True,
+         "domains": [{"start": i * 1500, "end": (i + 1) * 1500, "label": str(i + 1), "color": "#D9D9D9"}
+                     for i in range(6)],
+         "sites": [{"at": 0, "label": "T7", "marker": "arrow", "key": True},
+                   {"at": 2200, "label": "Lesion\nK164A / H165A", "side": "below", "marker": "tick"},
+                   {"at": 800, "label": "tag", "side": "below", "marker": "tick"}]},
+        {"type": "drawing", "id": "fold", "glyph": "rna_fold", "label": "fold", "color": "#E76363",
+         "pose": {"stems": 4, "lead": "#3FC8D8"}, "zoom_of": {"track": "frags", "start": 1500, "end": 3000}}]}
+    clean, _ = P.normalize(spec)
+    assert clean["tracks"][0]["stagger"] is True and clean["tracks"][0]["sites"][0]["marker"] == "arrow"
+    assert clean["tracks"][1]["pose"] == {"stems": 4, "lead": "#3FC8D8"}
+    part, _ = P.normalize({"kind": "sequence", "tracks": [{"type": "construct", "parts": [
+        {"type": "cds", "label": "x", "pose": {"open": True}}]}]})
+    assert part["tracks"][0]["parts"][0]["pose"] == {"open": True}           # any drawn part keeps its pose
+    for style in ("science", "nature", "cell"):
+        r = render(spec, style)
+        assert not r["problems"] and _overlap(r) == "ok", style
+        assert render(r["spec"], style)["spec"] == r["spec"]
+        doms = [re.search(rf'id="{d["id"]}".*?<rect x="([\d.]+)" y="([\d.]+)"', r["svg"], re.DOTALL)
+                for d in r["spec"]["tracks"][0]["domains"]]
+        ys = [float(m.group(2)) for m in doms]
+        assert ys[0] == ys[2] == ys[4] and ys[1] == ys[3] == ys[5] and ys[1] > ys[0] + 3     # two levels
+        assert 'data-marker="arrow"' in r["svg"] and "sc-site-reach" in r["svg"]
+        two = re.search(r'<text[^>]*id="lbl-[^"]*lesion[^"]*"[^>]*>.*?</text>', r["svg"], re.DOTALL).group(0)
+        assert two.count("<tspan") == 2
+        assert "zoom-" in r["svg"]
+        fold = re.search(r'<g id="fold".*?</g>\s*</g>', r["svg"], re.DOTALL).group(0)
+        other = dict(spec, tracks=[spec["tracks"][0], dict(spec["tracks"][1], pose={"stems": 2, "lead": False})])
+        fold2 = re.search(r'<g id="fold".*?</g>\s*</g>', render(other, style)["svg"], re.DOTALL).group(0)
+        assert fold != fold2                                                  # the pose reaches the drawing
+        assert "#e76363" in fold.lower() and "#3fc8d8" in fold.lower() and "#3fc8d8" not in fold2.lower()
+
+
+def test_a_cycle_in_one_column_wraps_its_arc_labels_and_keeps_the_middle_clear():
+    spec = {"kind": "concept", "arrangement": "cycle", "center": "Reporter-mediated cut and paste cycling",
+            "stages": [{"id": f"s{i}", "title": t, "glyph": g, "caption": ""} for i, (t, g) in enumerate(
+                [("Element at rest", "te_duplex"), ("", "te_fork"), ("Donor joint", "te_excised"),
+                 ("Acceptor joint", "te_excised"), ("", "te_fork")])],
+            "links": [{"from": f"s{i}", "to": f"s{(i + 1) % 5}", "label": lab} for i, lab in enumerate(
+                ["DNA replication", "Excision", "Target search", "Integration", "DNA replication"])]}
+    for scale in (1.0, 1.25):
+        r = render(dict(spec, size={"preset": "single", "scale": scale}), "nature")
+        assert not r["problems"] and _overlap(r) == "ok", scale
+        assert r["h_mm"] <= r["w_mm"] * 1.12, (scale, r["h_mm"])              # a round, not a lanky ring
+        first = re.search(r'<text[^>]*id="lbl-[^"]*"[^>]*>(?:(?!</text>).)*DNA.*?</text>', r["svg"], re.DOTALL).group(0)
+        assert first.count("<tspan") == (2 if scale > 1.2 else 0)             # large type: "DNA" over "replication"
+        under = re.search(r'<text[^>]*>Target search</text>', r["svg"])
+        assert under                                                          # one line under the ring
+        fork = r["boxes"]["s1"]
+        assert fork["w"] >= .2 * r["w_mm"] / 25.4 * 72 / scale                # the drawings keep a fifth of the width
