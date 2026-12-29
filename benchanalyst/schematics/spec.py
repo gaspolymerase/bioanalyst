@@ -258,6 +258,13 @@ def _wall_corner(side, corner=None):
     return (v, h) if v and h else None
 
 
+def _weight(v):
+    """A line weight in pt from a number or a word (light, regular, heavy); None when it is neither."""
+    w = {"hairline": .35, "light": .5, "thin": .5, "regular": .75, "normal": .75, "medium": .75, "bold": 1.0,
+         "heavy": 1.0, "strong": 1.0, "thick": 1.4}.get(str(v).lower().strip()) or _num(v, 0)
+    return max(.25, min(3.0, float(w))) if w and w > 0 else None
+
+
 def _entity_glyph(gname, notes, where):
     g = str(gname or "").lower().strip()
     if g in _BOX_NAMES:
@@ -300,7 +307,9 @@ def _model_entity(e, i, ids, notes, comps, alias):
         if k:
             alias.setdefault(str(k), eid)
             alias.setdefault(str(k).lower(), eid)
-    g = _entity_glyph(e.get("glyph") or e.get("shape") or e.get("type") or e.get("kind"), notes, f"entities[{i}]")
+    rod = str(e.get("shape") or e.get("glyph") or "").lower().strip() in ("rod", "cylinder", "stick")
+    g = _entity_glyph((e.get("glyph") if not rod or e.get("shape") else "protein") or (not rod and e.get("shape"))
+                      or e.get("type") or e.get("kind"), notes, f"entities[{i}]")
     where = _entity_place(e.get("in") or e.get("compartment") or e.get("location"), comps, ids, notes,
                           f"entities[{i}]")
     if not where and g in G.GLYPHS and G.GLYPHS[g].membrane:
@@ -315,7 +324,12 @@ def _model_entity(e, i, ids, notes, comps, alias):
            "detail": str(e.get("detail") or "")}
     if e.get("label_color") or e.get("text_color"):
         ent["label_color"] = e.get("label_color") or e.get("text_color")
-    at = str(e.get("at") or e.get("on") or "").lower()
+    xy = e.get("at") if isinstance(e.get("at"), (list, tuple)) else e.get("pin")
+    if isinstance(xy, (list, tuple)) and len(xy) == 2 and all(_num(v) is not None for v in xy):
+        ent["at"] = [max(0.0, min(1.0, float(_num(v)))) for v in xy]     # a place in a closed cell, 0 to 1
+    elif isinstance(xy, (list, tuple)):
+        notes.append(f"entities[{i}].at: two numbers from 0 to 1 (across, down), left out")
+    at = str((e.get("at") if not isinstance(e.get("at"), (list, tuple)) else "") or e.get("on") or "").lower()
     if any(w in at for w in ("wall", "membrane", "border", "outline", "envelope")) or e.get("wall") is True:
         ent["wall"] = True                          # on the wall of a closed cell, whatever its shape
     if _side(e.get("side")) or _side(at.replace("wall", "").strip()):
@@ -333,7 +347,15 @@ def _model_entity(e, i, ids, notes, comps, alias):
     big = _num(e.get("size") if not isinstance(e.get("size"), dict) else None, 0) or \
         {"large": 1.5, "big": 1.5, "small": .7}.get(str(e.get("size") or "").lower(), 0)
     if big and abs(big - 1) > .01:
-        ent["size"] = max(.5, min(3.0, float(big)))
+        ent["size"] = max(.5, min(5.0, float(big)))
+    if rod:
+        ent["shape"] = "rod"                        # a plain cylinder seen from the side (a helix, a peptide)
+    turn = _num(e.get("angle") if e.get("angle") is not None else e.get("rotate"), 0)
+    if turn and -360 <= turn <= 360:
+        ent["angle"] = float(turn)                  # turned by so many degrees (clockwise)
+    tall = _num(e.get("stretch") if e.get("stretch") is not None else e.get("tall"), 0)
+    if tall and abs(tall - 1) > .01:                # drawn that much taller at the same width
+        ent["stretch"] = max(.5, min(2.5, float(tall)))
     ent.update(_entity_reactions(e, notes, f"entities[{i}]"))
     parts = []
     for j, p_ in enumerate(_list(e.get("complex") or e.get("parts") or e.get("subunits"))):
@@ -348,6 +370,9 @@ def _model_entity(e, i, ids, notes, comps, alias):
             part["size"] = max(.4, min(3.0, float(_num(p_.get("size"), 1))))
         if _pose(p_):
             part["pose"] = _pose(p_)
+        if p_.get("glow") or p_.get("halo"):        # a halo behind this part alone
+            v_ = p_.get("glow") or p_.get("halo")
+            part["pose"] = dict(part.get("pose") or {}, glow=True if v_ is True else str(v_)[:24])
         parts.append(part)
     if len(parts) > 6:
         notes.append(f"entities[{i}].complex: more than 6 parts, the first 6 drawn")
@@ -360,6 +385,15 @@ def _model_entity(e, i, ids, notes, comps, alias):
         notes.append(f"entities[{i}].released: true or false, not {str(apart)[:20]!r}; left out")
     if str(e.get("caption") or "").strip():
         ent["caption"] = str(e["caption"]).strip()
+    loc = e.get("locus") if e.get("locus") is not None else e.get("on_dna")
+    if loc is True or str(loc or "").lower().strip() in ("true", "yes", "loop", "locus", "chromosome", "dna"):
+        ent["locus"] = True                         # a gene on a drawn loop of DNA, its name in the gene's box
+    glow = e.get("glow") if e.get("glow") is not None else e.get("halo")
+    if glow is True or (isinstance(glow, str) and glow.strip() and glow.strip().lower() not in ("false", "no", "off")):
+        ent["glow"] = True if glow is True or glow.strip().lower() in ("true", "yes", "on") else glow.strip()[:24]
+    step = e.get("step") if e.get("step") is not None else e.get("number")
+    if step is not None and step is not False and str(step).strip():
+        ent["step"] = str(int(step) if isinstance(step, float) and step == int(step) else step).strip()[:3]
     return ent
 
 
@@ -520,6 +554,11 @@ def _model_relations(raw_rels, ids, notes, alias, at, known=()):
             rel["dashed"] = True                # a line style (something moving, an indirect step), not a claim
         if r.get("color"):
             rel["color"] = r["color"]           # a palette role or a hex: the line, its head and its label
+        wt = _weight(r.get("weight") if r.get("weight") is not None else r.get("width"))
+        if wt:
+            rel["weight"] = wt                  # this arrow's line weight, pt
+        elif r.get("weight") is not None:
+            notes.append(f"{at}[{i}]: weight is a number of points or light, regular, heavy; left out")
         if r.get("mark"):                       # a sign on the middle of the line: a small crossed circle
             mk = str(r["mark"]).lower().strip()
             if mk in ("cross", "x", "crossed", "crossed circle", "blocked", "block", "junction", "studied", "\u2297"):
@@ -1469,6 +1508,8 @@ class _Norm:
             if env in ("double", "single", "none"):
                 comp["envelope"] = env          # a closed outline: one line, two for a bacterial envelope, or none
                 #                                 (a tinted region with no line round it: a condensate, a domain)
+            if str(c.get("heads") or "").lower().strip() in ("pale", "plain", "light", "soft"):
+                comp["heads"] = "pale"          # a short piece of bilayer with soft grey heads, no outlines
             side = _side(c.get("beside") or c.get("side"))
             if side:
                 comp["beside"] = side           # a region set beside the cell (a neighbouring cell or tissue)
@@ -1508,6 +1549,11 @@ class _Norm:
                 out["numbering"] = num
             else:
                 notes.append("numbering: circle, plain, badge or none; the style's is used")
+        if _weight(raw.get("weight")):
+            out["weight"] = _weight(raw.get("weight"))       # the weight of every arrow, pt
+        wall = str(raw.get("wall") or "").lower().strip()
+        if wall in ("double", "two", "envelope", "wide", "gram-negative"):
+            out["wall"] = "double"              # a closed cell's wall as two outlines apart, its proteins across both
         mem = raw.get("membrane")
         if mem is None:
             mem = next((c.get("extent") or c.get("length") or ("short" if c.get("short") else None)
@@ -3178,6 +3224,9 @@ with "outside": true, lie outside the wall they face ("side" too), beside the wa
 rest fill the inside: the first chain of relations you declare runs along the top from its wall inward, so write
 relations in reading order. "at": "wall" puts any entity (a box, a complex) on the wall; without "side" it takes the
 wall of the membrane entities declared next to it. glyph "flagellum" on the wall: a wavy filament out of the cell.
+"wall": "double" (top level): two outlines apart, the wall proteins as lozenges across both. An inside entity takes
+"at": [x, y] (0 to 1 across and down the cell): it is put there and the rest packed round it. "weight": 1 (top
+level, or on a relation): the arrows' line in pt (light|regular|heavy); in the plain manner a closed cell's are 1.
 layout "flow" takes "container"? {label, glyph: "cell"|"bacterium"}: the chain drawn inside one cell outline; an
 entity with "outside": true stays out of it.
 layout "cartoon" (an in-cell molecular cartoon: one rounded cell, free groups of drawn shapes in contact, short
@@ -3186,12 +3235,18 @@ touching, the largest first; its "label", or "caption", is the line under it; "r
 or the "count" copies, apart), or "with": [ids] docks whole entities together. Relations run group to group
 ("step", "label", "hypothesis" for a "?"); "at": "wall" stands an entity on the outline (a phage), its relation a
 thread hanging inside; "container". Too wide for the page, the groups go on in a second row (a note says so).
+A cartoon entity takes "glow": true or a colour (a soft halo: active; also on a complex part), "step": 2 (a ringed
+number before it: a numbered outcome) and, with glyph "gene", "locus": true (a long loop of DNA with the gene's box
+and its name on it; entities "with" it sit bound on the DNA).
 layout "states": write the scene once (compartments, entities, relations), then "states" [{title, changes?
 {entity id: {color?, label?, glyph?, in? (moved to that compartment), state?, pose?, knockout?, highlight?}}, remove?
 [entity or relation ids], add? [entities only this state has], relations? [only this state's], result? {text,
 color?} (a line under the state)}] (2-4 states) and "transitions": "arrow"|"reversible"|"none" or one per gap
 [{type, label?}]; "compartment_labels": "first" (named once, the default)|"all"|"none"; "membrane": "short"
-(only a short piece of bilayer either side of the membrane proteins). Arrows run at
+(only a short piece of bilayer either side of the membrane proteins; a gpcr pose "heads": "pale" draws soft grey
+lipids). An entity's "size" enlarges it as far as the row has room (a note says when it has not); "stretch": 1.6
+draws it that much taller at the same width; "shape": "rod" with "angle" is a plain cylinder (docked on a gpcr
+seen from the side it lies along the foot, its name at the lower right). Arrows run at
 right angles; "routing": "curved" for curves. 5-15 entities read best.""")
     if "concept" in kinds:
         parts.append("""

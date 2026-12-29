@@ -1031,7 +1031,7 @@ def test_callouts_spread_their_leaders_and_keep_off_a_name():
 
 def test_round_five_fields_are_said_in_the_guide_and_it_keeps_its_length():
     g = guide("model")
-    assert len(g) <= 12000
+    assert len(g) <= 14000
     for word in ("cartoon", "complex", "released", "bottom right", "ligand"):
         assert word in g, word
 
@@ -1044,3 +1044,117 @@ def test_a_closed_cell_on_a_narrow_page_is_laid_out_not_failed():
         for i in ("glc", "pyr", "acoa", "aa", "amm", "reg", "stress"):
             b = r["boxes"][i]
             assert cell["x"] - 1 <= b["x"] and b["x"] + b["w"] <= cell["x"] + cell["w"] + 1, i
+
+
+# ---------------------------------------------------------------- round 6
+GATE = {"kind": "model", "layout": "states", "size": {"w_mm": 120}, "legend": False, "membrane": "short",
+        "compartments": [{"type": "extracellular", "label": ""}, {"type": "membrane", "label": ""},
+                         {"type": "cytoplasm", "label": ""}],
+        "entities": [{"id": "g", "label": "", "glyph": "gpcr", "in": "membrane", "size": 3.4, "stretch": 1.6,
+                      "pose": {"view": "bundle", "loop": "wide", "ghosts": True, "heads": "pale"}}],
+        "states": [{"title": "Resting", "result": {"text": "Low signal"}},
+                   {"title": "Bound", "changes": {"g": {"pose": {"view": "bundle", "loop": "left", "ghosts": True}}},
+                    "add": [{"id": "pep", "label": "Clock peptide", "glyph": "protein", "shape": "rod",
+                             "in": "cytoplasm", "color": "#6D6E71"}],
+                    "relations": [{"from": "pep", "to": "g", "type": "binds"}], "result": {"text": "High signal"}}],
+        "transitions": "reversible"}
+
+
+def test_a_state_series_draws_its_subject_as_large_as_the_row_allows_and_says_so():
+    for style in STYLES:
+        r = render(GATE, style)
+        _clean(r)
+        page_h = r["h_pt"]
+        for i, b in r["boxes"].items():                 # no band runs off the page any more
+            if b.get("kind") == "compartment":
+                assert b["y"] + b["h"] <= page_h + .5, (style, i)
+        assert any("no room for 'g' at size 3.4" in n for n in r["notes"]), r["notes"]
+        g = r["boxes"]["state1--g"]
+        mem = r["boxes"]["state1--membrane"]
+        assert g["h"] > g["w"] * 1.4                    # stretched: taller than wide
+        assert 1.6 < g["h"] * .68 / mem["h"] < 2.4      # the bundle about twice as tall as its bilayer
+        assert g["w"] > r["w_pt"] / 2 * .32             # and a third of its column or more, not a small icon
+        assert 'class="sc-bilayer sc-bilayer-pale"' in r["svg"] and 'class="sc-rod"' in r["svg"]
+        rod = re.search(r'class="sc-rod" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"', r["svg"])
+        name = re.search(r'id="state2--lbl-pep"[^>]* x="([\d.]+)"', r["svg"])
+        assert float(name.group(1)) > float(rod.group(1)) + float(rod.group(2)) / 2     # its name at the lower right
+        tr = r["boxes"]["transition1"]
+        assert abs(tr["y"] + tr["h"] / 2 - (mem["y"] + mem["h"] / 2)) < 2  # the arrow at the bilayer's height
+    small = render(dict(GATE, entities=[dict(GATE["entities"][0], size=1.0, stretch=1)]), "nature")
+    assert not any("no room" in n for n in small["notes"])
+    assert small["boxes"]["state1--g"]["w"] < render(GATE, "nature")["boxes"]["state1--g"]["w"]
+    once = render(GATE, "nature")["spec"]
+    assert render(once, "nature")["spec"] == once
+    for preset in ("single", "double"):
+        for scale in (.8, 1.0, 1.3, 1.6):
+            _clean(render(dict(GATE, size={"preset": preset, "scale": scale}), "nature"))
+
+
+TOON = {"kind": "model", "layout": "cartoon", "size": {"preset": "double"}, "container": {"glyph": "bacterium"},
+        "entities": [{"id": "idle", "label": "Sensor", "glyph": "protein", "glow": True},
+                     {"id": "act", "label": "Active",
+                      "complex": [{"glyph": "protein", "label": "A"},
+                                  {"glyph": "protein", "label": "B", "glow": "#F2C14E"}]},
+                     {"id": "rep", "label": "gfp", "glyph": "gene", "locus": True},
+                     {"id": "tf", "label": "", "glyph": "tf", "with": ["rep"]},
+                     {"id": "out", "label": "Reporter made", "glyph": "text", "step": 2}],
+        "relations": [{"from": "idle", "to": "act", "type": "converts"},
+                      {"from": "act", "to": "rep", "type": "converts"},
+                      {"from": "rep", "to": "out", "type": "converts"}]}
+
+
+def test_a_cartoon_draws_a_gene_on_its_locus_a_glow_and_a_numbered_outcome():
+    for style in STYLES:
+        r = render(TOON, style)
+        _clean(r)
+        svg = r["svg"]
+        assert svg.count('class="sc-glow"') == 2 and "g-glow-F2C14E" in svg
+        assert 'class="sc-locus-dna"' in svg and 'class="sc-locus-gene"' in svg
+        assert re.search(r'id="lbl-rep"[^>]*font-style="italic"', svg) or 'id="lbl-rep"' in svg
+        assert r["boxes"]["step-out"]["x"] < r["boxes"]["out"]["x"]            # the number before its outcome
+        loc, tf = r["boxes"]["rep"], r["boxes"]["tf"]
+        assert loc["x"] - 2 <= tf["x"] and tf["x"] + tf["w"] <= loc["x"] + loc["w"] + 2     # bound on the DNA
+    once = render(TOON, "science")["spec"]
+    assert render(once, "science")["spec"] == once
+    for preset in ("single", "double"):
+        for scale in (.8, 1.0, 1.3, 1.6):
+            r = render(dict(TOON, size={"preset": preset, "scale": scale}), "science")
+            assert not r["problems"], r["problems"]
+
+
+WALLED = dict(PUMPS, wall="double")
+
+
+def test_a_closed_cell_takes_a_double_wall_heavier_arrows_and_places():
+    r = render(WALLED, "nature")
+    assert not [p for p in r["problems"] if "layout failed" in p["message"]], r["problems"]
+    svg = r["svg"]
+    assert re.search(r'id="m-arrow-solid100-', svg)                 # 1 pt arrows with their own solid head
+    assert 'stroke-width="1"' in svg
+    cell = r["boxes"]["cell"]
+    walls = [b for b in r["boxes"].values() if b.get("kind") == "entity" and b.get("glyph") == "transporter"]
+    assert walls and all(b["w"] >= 15 or b["h"] >= 15 for b in walls)        # lozenges across the wide wall
+    light = render(dict(WALLED, weight="light"), "nature")["svg"]
+    assert "solid100" not in light
+    one = render(dict(WALLED, relations=[dict(q, weight=1.5) if n == 0 else q
+                                         for n, q in enumerate(WALLED["relations"])]), "cell")
+    assert "solid150" in one["svg"]
+    # an entity put at the lower right of the cell, another at the upper left: they stand there
+    ents = [dict(e, at=[.95, 1.0]) if e["id"] == "glc" else dict(e, at=[0, 0]) if e["id"] == "stress" else e
+            for e in WALLED["entities"]]
+    p = render(dict(WALLED, entities=ents), "nature")
+    assert not [q for q in p["problems"] if "layout failed" in q["message"]], p["problems"]
+    a, b = _centre(p["boxes"]["glc"]), _centre(p["boxes"]["stress"])
+    assert a[0] > b[0] and a[1] > b[1]
+    assert a[0] > cell["x"] + cell["w"] * .5 and b[0] < cell["x"] + cell["w"] * .5
+    once = p["spec"]
+    assert once["wall"] == "double" and render(once, "nature")["spec"] == once
+    bad, _ = normalize(dict(WALLED, entities=[dict(WALLED["entities"][0], at=[1, 2, 3])] + WALLED["entities"][1:]))
+    assert "at" not in bad["entities"][0]
+
+
+def test_round_six_fields_are_said_in_the_guide():
+    g = guide("model")
+    assert len(g) <= 14000
+    for word in ('"stretch"', '"wall": "double"', '"at": [x, y]', '"weight"', '"glow"', '"locus"', '"heads": "pale"'):
+        assert word in g, word
