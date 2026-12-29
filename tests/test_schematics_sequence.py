@@ -681,3 +681,159 @@ def test_a_cycle_in_one_column_wraps_its_arc_labels_and_keeps_the_middle_clear()
         assert under                                                          # one line under the ring
         fork = r["boxes"]["s1"]
         assert fork["w"] >= .2 * r["w_mm"] / 25.4 * 72 / scale                # the drawings keep a fifth of the width
+
+
+# ---------------------------------------------------------------- round 6: maps drawn as the journals set them
+def _r6_protein():
+    return {"kind": "sequence", "letter": "A", "size": {"w_mm": 92}, "tracks": [{
+        "type": "protein", "id": "pol", "label": "", "length": 900, "termini": "stub", "numbers": "both",
+        "outline": "tone", "name_color": "halo", "site_size": 0.85,
+        "domains": [{"start": 4, "end": 250, "label": "Cap", "color": "#E9E023", "w": 30},
+                    {"start": 251, "end": 365, "label": "Bridge", "color": "#E2A332", "w": 30},
+                    {"start": 366, "end": 900, "label": "Core", "color": "#4550A9", "w": 60}],
+        "regions": [{"start": 366, "end": 900, "label": "Core fold", "line": "dotted", "drop": True, "size": 1.3}],
+        "sites": [{"at": 420, "label": "A", "shape": "box", "color": "#C5AD91", "w": 0.4, "h": 0.5},
+                  {"at": 640, "label": "B", "shape": "box", "color": "#BF2B2B", "w": 0.3, "h": 0.5}]}]}
+
+
+def test_motif_boxes_take_a_size_and_straddle_the_edge_and_a_bar_can_be_divided_by_given_widths():
+    spec = _r6_protein()
+    for style in ("science", "nature", "cell"):
+        for scale in (0.8, 1.0, 1.3, 1.6):
+            r = render(dict(spec, size={"w_mm": 92, "scale": scale}), style)
+            assert not r["problems"] and _overlap(r) == "ok", (style, scale)
+        r = render(spec, style)
+        assert render(r["spec"], style)["spec"] == r["spec"]
+        t = r["spec"]["tracks"][0]
+        assert t["termini"] == "stub" and t["name_color"] == "halo" and t["outline"] == "tone"
+        assert t["sites"][0]["w"] == 0.4 and t["sites"][0]["h"] == 0.5 and t["regions"][0]["size"] == 1.3
+        bx = r["boxes"]
+        cap, bridge, core = bx["pol-cap"], bx["pol-bridge"], bx["pol-core"]
+        assert abs(cap["w"] - bridge["w"]) < 2 and abs(core["w"] - 2 * cap["w"]) < 4      # by "w", not by residues
+        box = re.search(r'<rect class="sc-site-box" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"',
+                        r["svg"])
+        x, y, w, h = (float(v) for v in box.groups())
+        assert w < h and abs(h - 0.5 * cap["h"]) < 0.6                       # narrower than tall, half a bar
+        assert y < cap["y"] < y + h                                          # it straddles the bar's top edge
+        assert "sc-termini" in r["svg"] and 'stroke="#FFFFFF"' in r["svg"]    # the stubs; names with a glow
+
+
+def test_a_genome_names_its_small_genes_over_them_and_a_second_row_stands_under_a_zoomed_fusion():
+    spec = {"kind": "sequence", "same_scale": True, "size": {"w_mm": 110}, "tracks": [
+        {"type": "genome", "id": "g", "label": "", "length": 30000, "tail": "AAAAA", "height": 0.7,
+         "ruler": {"step": 5000, "side": "above"},
+         "domains": [{"start": 300, "end": 21000, "label": "Replicase", "color": "#D9D9D9"},
+                     {"start": 21000, "end": 25000, "label": "Coat", "color": "#1A1A1A", "h": 0.9, "dy": 0.15}]
+         + [{"start": 25200 + 600 * i, "end": 25600 + 600 * i, "label": n, "color": "#D9D9D9",
+             "label_side": "above"} for i, n in enumerate(["3a", "E", "M", "6", "7a", "7b", "8"])]},
+        {"type": "genome", "id": "frags", "label": "", "length": 30600, "ruler": False, "stagger": True,
+         "site_labels": "straight", "site_size": 1.3,
+         "domains": [{"start": 5000 * i, "end": 5000 * i + 5300, "label": str(i + 1), "color": "#D9D9D9"}
+                     for i in range(6)],
+         "sites": [{"at": 28000, "label": "N", "side": "below", "marker": "none", "key": True},
+                   {"at": 30300, "label": "Self-cleaving\nribozyme", "side": "below", "marker": "tick"}]},
+        {"type": "fusion", "id": "rep1", "label": "", "zoom_of": {"track": "frags", "start": 15000, "end": 20300},
+         "parts": [{"label": "NeoR", "color": "#C098C8", "w": 3.5},
+                   {"label": "T2A", "kind": "site", "color": "#3F4FA8", "w": 0.35, "label_side": "above"},
+                   {"label": "Reporter", "kind": "fp", "color": "#8DB600", "w": 3.5}]},
+        {"type": "fusion", "id": "rep2", "label": "", "under": "rep1",
+         "parts": [{"label": "NeoR", "color": "#C098C8", "w": 3.5},
+                   {"label": "Luciferase", "kind": "fp", "color": "#FFE600", "w": 3.9}]}]}
+    for style in ("science", "nature", "cell"):
+        for preset in ("single", "double"):
+            for scale in (0.8, 1.0, 1.3, 1.6):
+                r = render(dict(spec, size={"preset": preset, "scale": scale}), style)
+                assert not r["problems"], (style, preset, scale, r["problems"])
+        r = render(spec, style)
+        assert _overlap(r) == "ok", style
+        assert render(r["spec"], style)["spec"] == r["spec"]
+        tr = r["spec"]["tracks"]
+        assert tr[0]["tail"] == "AAAAA" and tr[0]["domains"][1]["dy"] == 0.15 and tr[3]["under"] == "rep1"
+        assert tr[2]["parts"][1]["w"] == 0.35 and tr[2]["parts"][1]["label_side"] == "above"
+        bx = r["boxes"]
+        assert "sc-tail" in r["svg"]
+        a, b = bx["rep1-neor"], bx["rep2-neor"]
+        assert abs(a["x"] - b["x"]) < 0.5 and 0 < b["y"] - (a["y"] + a["h"]) < a["h"]      # close under, same edge
+        src = bx["frags-4"]
+        mid = (bx["rep1-neor"]["x"] + bx["rep1-reporter"]["x"] + bx["rep1-reporter"]["w"]) / 2
+        assert abs(mid - (src["x"] + src["w"] / 2)) < src["w"]               # the zoom stands under its region
+        assert bx["rep1-t2a"]["w"] < a["h"]                                  # a sliver, its name outside
+        assert bx["g-coat"]["y"] > bx["g-replicase"]["y"]                     # the shifted gene sits lower
+        n_ = bx["frags-n"]
+        assert n_["y"] + n_["h"] < bx["frags-self-cleaving-ribozyme"]["y"] + bx["frags-self-cleaving-ribozyme"]["h"]
+
+
+def test_a_locus_keeps_its_proportions_and_a_drawing_stands_beside_its_region():
+    spec = {"kind": "sequence", "size": {"preset": "double"}, "tracks": [
+        {"type": "construct", "id": "locus", "label": "Reporter locus", "parts": [
+            {"type": "promoter"}, {"type": "cds", "id": "long", "label": "polA", "length": 4.5},
+            {"type": "cds", "id": "short", "label": "gfp"}, {"type": "promoter", "id": "p2"},
+            {"type": "crispr_array", "id": "arr", "repeats": 3, "repeat_label": "DR", "spacers": False,
+             "length": 1.8}]},
+        {"type": "drawing", "id": "fold", "glyph": "rna_fold", "label": "guide RNA", "place": "right",
+         "zoom_of": {"track": "locus", "from": "long", "to": "arr"}},
+        {"type": "protein", "id": "prot", "label": "PolA", "length": 1368, "numbers": "ends", "thousands": ",",
+         "domains": [{"start": 1, "end": 700, "label": "N lobe"}, {"start": 701, "end": 1368, "label": "C lobe"}]}]}
+    for style in ("nature", "science", "cell"):
+        for scale in (0.8, 1.0, 1.3, 1.6):
+            r = render(dict(spec, size={"preset": "double", "scale": scale}), style)
+            assert not r["problems"] and _overlap(r) == "ok", (style, scale)
+        r = render(spec, style)
+        assert render(r["spec"], style)["spec"] == r["spec"]
+        tr = r["spec"]["tracks"]
+        assert tr[0]["parts"][1]["rel"] == 4.5 and tr[1]["place"] == "right" and tr[2]["number_ends"] is True
+        bx = r["boxes"]
+        assert bx["long"]["w"] > 3.5 * bx["short"]["w"]                      # about as much longer as asked
+        nums = re.findall(r'class="sc-label sc-num"[^>]*>([^<]+)<', r["svg"])
+        assert nums == ["1", "1,368"]
+        zoom = bx["zoom-fold"]
+        assert abs(zoom["x"] + zoom["w"] - (bx["arr"]["x"] + bx["arr"]["w"])) < 12      # set to the right-hand end
+    line = re.search(r'class="sc-array-line" d="M([\d.]+),[\d.]+ L([\d.]+),', render(spec, "nature")["svg"])
+    dna = re.search(r'class="sc-dna" d="[^"]* L([\d.]+),[\d.]+"', render(spec, "nature")["svg"])
+    assert abs(float(line.group(2)) - float(dna.group(1))) < 0.5             # the heavy line runs to the track's end
+
+
+def test_three_lines_of_straight_site_labels():
+    spec = {"kind": "sequence", "size": {"preset": "single"}, "tracks": [{
+        "type": "protein", "id": "p", "label": "", "length": 300, "numbers": False, "site_labels": "straight",
+        "domains": [{"start": 1, "end": 300, "label": "Kinase"}],
+        "sites": [{"at": 80, "label": "T80A / S81A / Y82F", "marker": "tick", "id": "a"},
+                  {"at": 124, "label": "S124A", "marker": "tick", "id": "b"},
+                  {"at": 142, "label": "K142R / K143R / K144R", "marker": "tick", "id": "c"}]}]}
+    for style in ("cell", "nature", "science"):
+        r = render(spec, style)
+        assert not r["problems"] and _overlap(r) == "ok", style
+        assert r["spec"]["tracks"][0]["site_labels"] == "straight"
+        assert render(r["spec"], style)["spec"] == r["spec"]
+        ha, hb, hc = (r["boxes"][i]["h"] for i in "abc")
+        assert ha + 6 < hb < hc - 6                                          # three lines, each over its own site
+        fan = dict(spec, tracks=[{k_: v for k_, v in spec["tracks"][0].items() if k_ != "site_labels"}])
+        assert len({round(render(fan, style)["boxes"][i]["h"]) for i in "abc"}) < 3       # the fan keeps to two
+
+
+def test_a_ring_sets_stage_names_inside_in_grey_and_its_arcs_heavier():
+    spec = {"kind": "concept", "arrangement": "cycle", "center": "Reporter-mediated cut and paste cycling",
+            "center_width": 0.5, "label_size": 1.1,
+            "stages": [{"id": f"s{i}", "title": t, "glyph": g, "caption": "", "label_color": "grey",
+                        **({"label_side": "inside"} if "joint" in t else {})} for i, (t, g) in enumerate(
+                [("Mobile element at rest", "te_duplex"), ("", "te_fork"), ("Donor joint", "te_excised"),
+                 ("Acceptor joint", "te_excised"), ("", "te_fork")])],
+            "links": [{"from": f"s{i}", "to": f"s{(i + 1) % 5}", "label": lab} for i, lab in enumerate(
+                ["DNA replication", "Excision", "Target search", "Integration", "DNA replication"])]}
+    for style in ("nature", "science", "cell"):
+        for preset in ("single", "double"):
+            for scale in (0.8, 1.0, 1.3, 1.6):
+                r = render(dict(spec, size={"preset": preset, "scale": scale}), style)
+                assert not r["problems"], (style, preset, scale, r["problems"])
+        r = render(dict(spec, size={"preset": "single", "scale": 1.25}), style)
+        assert render(r["spec"], style)["spec"] == r["spec"]
+        st3 = r["spec"]["stages"][3]
+        assert st3["label_side"] == "inside" and st3["label_color"] == "grey" and r["spec"]["label_size"] == 1.1
+        name = re.search(r'<text[^>]*id="lbl-s3"[^>]*>', r["svg"]).group(0)
+        y = float(re.search(r' y="([\d.]+)"', name).group(1))
+        b = r["boxes"]["s3"]
+        assert b["y"] < y < b["y"] + b["h"]                                  # the name stands on the drawing
+    r = render(dict(spec, size={"preset": "single", "scale": 1.25}), "nature")
+    assert r["svg"].count("sc-arrowhead") == 5                               # solid heads drawn with the arcs
+    top = re.search(r'<text[^>]*id="lbl-s0"[^>]*>.*?</text>', r["svg"], re.DOTALL).group(0)
+    assert "<tspan" not in top and "#6B6B6B" in top                          # one grey line under the long drawing

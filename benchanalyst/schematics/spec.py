@@ -1163,9 +1163,11 @@ class _Norm:
             low = str(v).lower()
             if v is True or low in ("true", "yes", "on", "ink", "black", "dark", "keyline", "line"):
                 return "ink"
+            if low in ("tone", "toned", "darker", "own", "shade"):
+                return "tone"                    # each box edged in a darker tone of its own fill
             if v is False or low in ("false", "no", "off", "none"):
                 return "none"
-            notes.append(f"{where}: '{v}' is not true, \"ink\" or false, left out")
+            notes.append(f"{where}: '{v}' is not true, \"ink\", \"tone\" or false, left out")
             return None
 
         def first(d, *keys):
@@ -1224,6 +1226,25 @@ class _Norm:
                 tr["width"] = _num(t.get("width"))
             if t.get("full_width") or str(t.get("scale") or "").lower() in ("full", "full width", "own"):
                 tr["full_width"] = True
+            ss = first(t, "site_size", "sites_size", "site_label_size")
+            ss = {"small": .85, "large": 1.2}.get(str(ss).lower(), _num(ss)) if ss is not None else None
+            if ss and ss != 1 and ty != "residues":
+                tr["site_size"] = max(.6, min(1.6, ss))        # the site labels, relative to their usual size
+            co = str(first(t, "site_labels", "callouts_style", "leaders") or "").lower()
+            if co in ("straight", "stacked", "over", "upright"):
+                tr["site_labels"] = "straight"   # each label over its own site, on further lines where they touch
+            elif co and co != "fan":
+                notes.append(f"tracks[{i}].site_labels: '{co}' is not straight or fan, left out")
+            plc = str(first(t, "place", "placement", "beside") or "").lower()
+            plc = {"below": "under", "centre": "under", "center": "under", "beneath": "under"}.get(plc, plc)
+            if plc in ("left", "right", "under") and ty in ("drawing", "fusion"):
+                tr["place"] = plc                # a zoom set to one side of the region it enlarges, or under it
+            elif plc:
+                notes.append(f"tracks[{i}].place: left, right or under, on a drawing or fusion that is a zoom; "
+                             f"left out")
+            un = first(t, "under", "continues", "second_row_of")
+            if isinstance(un, str) and un.strip():
+                tr["under"] = un.strip()         # a second row of that earlier track: set close under it
             z = t.get("zoom_of") or t.get("zoom") or t.get("enlarges")
             if z:
                 z = {"track": z} if not isinstance(z, dict) else z
@@ -1297,6 +1318,17 @@ class _Norm:
                     if str(p.get("shape") or "").lower() in ("pair", "double", "two", "scfv", "lobes", "dimer") or \
                             str(p.get("kind") or p.get("type") or "").lower() == "scfv":
                         tr["parts"][-1]["shape"] = "pair"
+                    pw_ = {"narrow": .35, "sliver": .35, "thin": .35}.get(str(p.get("w") or p.get("width")).lower(),
+                                                                         _num(p.get("w") or p.get("width")))
+                    if pw_ and pw_ > 0:
+                        tr["parts"][-1]["w"] = max(.1, min(30.0, pw_))   # the box's width, in bar heights
+                    ls_ = {"above": "above", "over": "above", "top": "above", "below": "below", "under": "below",
+                           "bottom": "below", "outside": "above"}.get(
+                        str(p.get("label_side") or p.get("name_side") or "").lower())
+                    if ls_:
+                        tr["parts"][-1]["label_side"] = ls_      # the name outside the box, on a short leader
+                    if _bold(p):
+                        tr["parts"][-1]["bold"] = True
                 if vertical:
                     tr["vertical"] = True
                     m = t.get("membrane")
@@ -1372,8 +1404,22 @@ class _Norm:
                           "hinge": "linker"}.get(kd, kd)
                     if kd in ("signal", "linker"):
                         doms[-1]["kind"] = kd
+                    # drawn not to scale: "w" a relative width (every domain needs one); "h" the segment's height
+                    # and "dy" its shift down, in bar heights (a gene in another frame, a small ORF)
+                    ls_ = {"above": "above", "over": "above", "top": "above", "below": "below", "under": "below",
+                           "bottom": "below", "outside": "above"}.get(
+                        str(d.get("label_side") or d.get("name_side") or "").lower())
+                    if ls_:
+                        doms[-1]["label_side"] = ls_           # the name outside its segment, on that side
+                    for k_, lo_, hi_ in (("w", .02, 100.0), ("h", .2, 1.6), ("dy", -.6, .6)):
+                        v = _num(d.get(k_))
+                        if v is not None and (v > 0 or k_ == "dy") and v != (0 if k_ == "dy" else None):
+                            doms[-1][k_] = max(lo_, min(hi_, v))
                 nb = t.get("numbers", True)
                 pairs = str(nb).lower() in ("both", "pairs", "pair", "paired") or t.get("number_pairs") is True
+                if str(nb).lower() in ("ends", "end", "first and last", "termini") or t.get("number_ends") is True:
+                    tr["number_ends"] = True                   # only the first and the last number, over the ends
+                    nb = "above" if str(nb).lower() not in ("above", "below") else nb
                 nb = {"above": "above", "top": "above", "over": "above", "below": "below", "under": "below",
                       "bottom": "below"}.get(str(nb).lower(), nb is not False and str(nb).lower() not in ("none", "no"))
                 tr.update({"length": max(L, max((d["end"] for d in doms), default=0)), "domains": doms,
@@ -1385,6 +1431,29 @@ class _Norm:
                 nc = first(t, "numbers_color", "number_color", "numbers_colour")
                 if nc is not None and str(nc).strip():
                     tr["numbers_color"] = str(nc).strip()[:24]
+                th = first(t, "thousands", "number_separator", "thousands_separator")
+                if th is True or str(th or "").strip() in (",", "comma", "true"):
+                    tr["thousands"] = ","                      # 1,368
+                elif str(th or "").strip() in ("space", "thin", " ", "\u2009"):
+                    tr["thousands"] = "\u2009"
+                elif th not in (None, "", False):
+                    notes.append(f"tracks[{i}].thousands: use \",\" or \"space\", left out")
+                nmc = str(first(t, "name_color", "names_color", "name_style") or "").strip()
+                if nmc.lower() in ("halo", "glow", "outlined"):
+                    tr["name_color"] = "halo"                  # dark names with a white glow, on any fill
+                elif nmc.lower() in ("ink", "black", "dark", "white", "light"):
+                    tr["name_color"] = "ink" if nmc.lower() in ("ink", "black", "dark") else "white"
+                elif nmc:
+                    notes.append(f"tracks[{i}].name_color: '{nmc}' is not halo, ink or white, left out")
+                tl = first(t, "tail", "poly_a", "polya")
+                if tl:
+                    tr["tail"] = "AAAAA" if tl is True else str(tl)[:16]   # pale letters after the bar's end
+                no = str(first(t, "names_outside", "outside_names", "small_names") or "").lower()
+                no = {"over": "above", "top": "above", "under": "below", "bottom": "below"}.get(no, no)
+                if no in ("above", "below"):
+                    tr["names_outside"] = no                   # where a name too long for its segment goes
+                elif no:
+                    notes.append(f"tracks[{i}].names_outside: '{no}' is not above or below, left out")
                 ang = t.get("number_angle", t.get("numbers_angle"))
                 if ang is not None:
                     ang = {"vertical": 90, "upright": 90, "rotated": 90, "angled": 45, "slanted": 45, "diagonal": 45,
@@ -1402,6 +1471,8 @@ class _Norm:
                 for k_ in ("compact", "termini"):
                     if t.get(k_) or (k_ == "termini" and t.get("ends") in (True, "NC", "N-C")):
                         tr[k_] = True
+                if str(t.get("termini")).lower() in ("stub", "dash", "line", "tick", "joined"):
+                    tr["termini"] = "stub"                     # N and C joined to the bar by a short heavy line
                 if t.get("stagger") is True or str(first(t, "stagger", "levels", "staggered") or "").lower() in (
                         "true", "yes", "2", "two", "alternate"):
                     tr["stagger"] = True                       # every second segment a level lower (tiled pieces)
@@ -1427,6 +1498,17 @@ class _Norm:
             out["tracks"].append(tr)
         # a zoom names an earlier track (by id or by label) and, on a construct, the parts it opens from
         for i, tr in enumerate(out["tracks"]):
+            if tr.get("under"):
+                want = tr["under"].lower()
+                src = next((o for o in out["tracks"][:i] if o["id"].lower() == want or o["label"].lower() == want
+                            or slug(o["label"]).lower() == slug(want).lower()), None)
+                if src is None and i and want in ("above", "previous", "true"):
+                    src = out["tracks"][i - 1]
+                if src is None:
+                    notes.append(f"tracks[{i}].under: no earlier track '{tr['under']}', left out")
+                    del tr["under"]
+                else:
+                    tr["under"] = src["id"]
             z = tr.get("zoom_of")
             if not z:
                 continue
@@ -1687,6 +1769,15 @@ class _Norm:
                 "pictogram": pic, "stat": stat if stat and stat.get("value") else None})
             if _pose(st_):
                 out["stages"][-1]["pose"] = _pose(st_)
+            # where the stage's name stands on a ring (under its drawing unless said) and its colour
+            ls_ = str(st_.get("label_side") or st_.get("title_side") or "").lower()
+            if ls_ in ("inside", "in", "within", "on"):
+                out["stages"][-1]["label_side"] = "inside"
+            elif ls_ and ls_ not in ("below", "under"):
+                notes.append(f"stages[{i}].label_side: '{ls_}' is not inside or below, left out")
+            lc = st_.get("label_color") or st_.get("title_color") or st_.get("name_color")
+            if lc:
+                out["stages"][-1]["label_color"] = str(lc)[:24]
         known = {s_["id"] for s_ in out["stages"]}
 
         def find(x):
@@ -1718,7 +1809,22 @@ class _Norm:
                           "label": str(l_.get("label") or ""), "color": l_.get("color"),
                           "dashed": bool(l_.get("dashed")),
                           "hypothesis": bool(l_.get("hypothesis") or l_.get("proposed"))})
+            lz = l_.get("label_size") if l_.get("label_size") is not None else l_.get("size")
+            lz = {"large": 1.2, "big": 1.2, "small": .85}.get(str(lz).lower(), _num(lz)) if lz is not None else None
+            if lz and lz != 1:
+                links[-1]["label_size"] = max(.7, min(1.6, lz))   # the label's size, relative to the usual
         out["links"] = links
+        if cyc:
+            lz = raw.get("label_size") if raw.get("label_size") is not None else raw.get("link_label_size")
+            lz = {"large": 1.2, "big": 1.2, "small": .85}.get(str(lz).lower(), _num(lz)) if lz is not None else None
+            if lz and lz != 1:
+                out["label_size"] = max(.7, min(1.6, lz))         # every arc label of the ring
+            aw = _num(raw.get("arrow_weight") if raw.get("arrow_weight") is not None else raw.get("link_weight"))
+            if aw and aw != 1:
+                out["arrow_weight"] = max(.5, min(3.0, aw))       # the arcs' line weight, relative to the usual
+            cw = _num(raw.get("center_width") if raw.get("center_width") is not None else raw.get("centre_width"))
+            if cw:
+                out["center_width"] = max(.2, min(1.0, cw))       # the middle words' line, as a share of the width
         out["phases"] = []
         for i, ph in enumerate(_list(raw.get("phases") or raw.get("groups") or raw.get("bands"))):
             if not isinstance(ph, dict):
@@ -2615,6 +2721,10 @@ def _site_extras(s):
         ex["marker"] = mk
     if s.get("group"):
         ex["group"] = str(s["group"])
+    for k_, lo_, hi_ in (("w", .08, 3.0), ("h", .15, 2.5)):       # a box marker's size, in bar heights
+        v = _num(s.get(k_) if s.get(k_) is not None else s.get({"w": "width", "h": "height"}[k_]))
+        if v is not None and v > 0 and ex.get("marker") == "box":
+            ex[k_] = max(lo_, min(hi_, v))
     cas = []
     for c in _list(s.get("cassette") or s.get("insert")):
         if isinstance(c, str):
@@ -2636,8 +2746,8 @@ def _part_extras(p, part, notes, where):
     ln = p.get("length") if p.get("length") is not None else p.get("rel", p.get("relative_length", p.get("size")))
     if isinstance(ln, str) and ln.strip().lower() in REL_LENGTH:
         part["rel"], part["bp"] = REL_LENGTH[ln.strip().lower()], _num(p.get("bp"))
-    elif _num(ln) is not None and 0 < _num(ln) <= 5:
-        part["rel"], part["bp"] = max(.2, min(3.0, _num(ln))), _num(p.get("bp"))
+    elif _num(ln) is not None and 0 < _num(ln) <= 8:
+        part["rel"], part["bp"] = max(.2, min(8.0, _num(ln))), _num(p.get("bp"))
     elif isinstance(ln, str) and _num(ln) is None:
         notes.append(f"{where}.length: '{ln}' is not short, long or a number, left out")
     if _pose(p):
@@ -2744,6 +2854,10 @@ def _region_side(r):
         ex["line"] = ln
     if r.get("drop") is True or str(r.get("drop") or r.get("legs") or "").lower() in ("true", "yes", "bar", "long"):
         ex["drop"] = True
+    sz = r.get("size") if r.get("size") is not None else r.get("label_size")
+    sz = {"large": 1.3, "big": 1.3, "small": .85}.get(str(sz).lower(), _num(sz)) if sz is not None else None
+    if sz and sz != 1:
+        ex["size"] = max(.6, min(1.8, sz))       # the name's size, relative to the other bracket names
     return ex
 
 
@@ -3116,24 +3230,38 @@ kind "sequence": "tracks" [...], each one of
      smaller, then turned to read upward inside a bar tall enough ("height": 1.8), then named outside on a
      short leader. "number_angle": 0 sets touching numbers on two lines, then smaller; none is dropped.
      "numbers": "both": where two domains meet, both numbers as an upright pair (249 250); "numbers_color":
-     "ink"; "stagger": true: every second segment a level lower (overlapping fragments).
+     "ink"; "stagger": true: every second segment a level lower (overlapping fragments). "numbers": "ends":
+     only the first and last number; "thousands": "," (1,368). "termini": "stub" joins N and C to the bar by a
+     short line; "tail": "AAAAA" (pale letters after the bar); "name_color": "halo" (dark names with a white
+     glow on any fill) | "ink" | "white". Not to scale: give every domain "w" (a relative width). A domain may
+     take "h" (0.8: its height in bar heights), "dy" (0.15: shifted down, another reading frame) and
+     "label_side": "above"|"below" (the name outside, right over the segment, on a second line where
+     neighbours touch); "names_outside": "above"|"below" for the names that do not fit.
   Any track: "outline"? true (a dark keyline round every domain / box; false: none; also on the figure for all
-     tracks), "letter"? "b" (a second panel starts at this track: its letter at the top left, as the figure's).
+     tracks; "tone": each box edged in a darker tone of its fill), "letter"? "b" (a second panel starts at this
+     track: its letter at the top left, as the figure's), "site_size"? 0.85 (site labels smaller or larger),
+     "site_labels"? "straight" (each label over its own site, on up to three lines, instead of a fan).
   crispr_array also "spacer_labels"? "sp" or ["sp1", "sp2"] (a small name under each spacer). Each repeat takes
      its own name over it; where they would touch, one name over a bracket (spacers likewise).
   sites: [{at, end?, label, kind: mutation|ptm|binding|cleavage|guide|primer|snp|deletion|insertion|loxp|frt,
      side? "above"|"below", marker? tick|lollipop|triangle|star|box|arrow|none, color?, group? "name" (one
      bracket and name for the sites of a group), weight? "bold" (also on the track, for all its sites)}];
      labels fan out on leaders, so close sites stay readable. Marker "box": a small box in the site's colour
-     on the bar, its letter over it (motifs); "arrow": a bent arrow (T7). A label may hold "\n". A deletion
+     on the bar, its letter over it (motifs; "w", "h" in bar heights, e.g. 0.4, 0.5: it straddles the bar's
+     edge); "arrow": a bent arrow (T7). A label may hold "\n". A deletion
      with at and end is a dashed gap; an insertion with "cassette": ["P2A", "GFP"] opens to those boxes. On a
      construct or fusion a site names its part: {"on": part label, label}.
   regions (brackets): [{start, end, label, side? "above"|"below", line? "dotted"|"dashed", drop? true (legs
-     down to the bar, the name set in the line)}]; on a construct or fusion
+     down to the bar, the name set in the line), size? 1.3 (the name larger)}]; on a construct or fusion
      [{"from": part label, "to": part label, label}], e.g. extracellular / TM / intracellular.
   Any track: "row": 1 (tracks with one row sit side by side); "zoom_of": "earlier track" or {"track",
      "start", "end"} or {"track", "from": part, "to": part} (this track enlarges that region: two hairlines
      join them); "segments": "butted" (default: flat squares sharing edges) | "spaced" (rounded boxes).
+     A zoomed fusion stands under its region; a second row: {"type": "fusion", "under": "that track", parts}
+     (set close under it, same left edge). A fusion part takes "w" (0.35: a sliver, in bar heights) and
+     "label_side": "above" (its name outside), "bold". A zoomed drawing takes "place": "left"|"right"|"under"
+     (to that side of its region, its name beside it, the two lines opening to both). A construct part's
+     "length" may be up to 8 (a long gene 4.6 beside a short one); on a crispr_array it spreads the repeats.
   Top level: "same_scale": true draws all proteins (genes) to one scale, not each to full width; "compact":
      true for a map inside a small panel (track names over the tracks, tighter rows); "labels": "above"|"left"
      (track names over the tracks, the default under about 70 mm, or in a column at the left).""")
@@ -3196,7 +3324,10 @@ words), glyph or glyphs [up to 3], caption (one short sentence), items? [short b
 "links" [{from, to, label? (1-3 words), hypothesis?}] (left out: a chain in stage order; one stage to several
 splits along a spine); "phases"? [{title, stages: [ids]}] (a dashed frame round consecutive stages);
 "conclusion"? (the take-home line); "arrangement": "cycle" puts the stages on a ring, read clockwise, with
-"center"? (a line of text in the middle). A stage may also carry "pictogram" {glyph (default human), count,
+"center"? (a line of text in the middle; "center_width"? 0.5 of the page for its lines), "label_size"? 1.15
+and "arrow_weight"? 1.3 for the arcs (also "label_size" on one link); on a ring a stage takes "label_side":
+"inside" (its name on the drawing's open middle) and "label_color": "grey". A stage may also carry
+"pictogram" {glyph (default human), count,
 parts: [{n, color, label}]} (a block of small figures, n of them in each colour: who was infected, who was
 protected) and "stat" {value: "86%", note: "95% CI 81-91"} (the number set large). 3-6 stages read best.""")
     if "abstract" in kinds:
