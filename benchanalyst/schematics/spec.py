@@ -2354,7 +2354,7 @@ class _Norm:
         # conditions it explains); normalised with the panels, then taken out again below
         strip = raw.get("strip") or raw.get("mechanism") or raw.get("lead")
         strip = dict(strip, _strip=True) if isinstance(strip, dict) and (
-            strip.get("items") or strip.get("model") or strip.get("glyph")) else None
+            strip.get("items") or strip.get("model") or strip.get("glyph") or _f7_has_diagram(strip)) else None
         if strip:
             panels = [strip] + list(panels)
         for i, p in enumerate(panels):
@@ -2538,6 +2538,7 @@ class _Norm:
             ok = (a in known_p and b in known_p) or (a in known_i and b in known_i)
             free = (a in known_e or b in known_e) and (a in known_e or a in known_i) and (
                 b in known_e or b in known_i) and a != b
+            free = free or (a in known_e and b in known_p)      # an entity to a panel (a column's head)
             if not (ok or free):
                 notes.append(f"links[{i}]: '{l_.get('from')}' -> '{l_.get('to')}' must join two panels or two items, "
                              f"left out")
@@ -2612,6 +2613,7 @@ class _Norm:
         z = raw.get("zoom") or raw.get("inset") or raw.get("callout")
         if isinstance(z, dict):
             out["zoom"] = {"from": find(z.get("from") or z.get("item")), "to": find(z.get("to") or z.get("panel"))}
+            out["zoom"].update(_f7_zoom(z))
         lg = raw.get("legend") or raw.get("key")
         lp_ = str(raw.get("legend_place") or (lg if isinstance(lg, str) else "")).lower().strip()
         if lp_ in ("inside", "in", "box", "inset") and any(p_.get("diagram") for p_ in out["panels"]):
@@ -3285,8 +3287,8 @@ def _diagram(d, ids, pid, notes, where):
             if k_:
                 alias.setdefault(str(k_), eid)
                 alias.setdefault(str(k_).lower(), eid)
-        marks = [{"at": "start" if str(m_.get("at") or "").lower() in ("start", "left", "minus") else "end",
-                  "text": str(m_.get("text") or m_.get("label") or "")[:3]}
+        marks = [dict({"at": "start" if str(m_.get("at") or "").lower() in ("start", "left", "minus") else "end",
+                       "text": str(m_.get("text") or m_.get("label") or "")[:3]}, **_f7_mark(m_))
                  for m_ in _list(e.get("marks")) if isinstance(m_, dict)][:2]
         glyph = "step" if badge else "text" if words else _glyph(g_raw or _guess_glyph(lbl), notes, where, "protein")
         bold = bool(e.get("bold")) or str(e.get("weight") or "").lower() in ("bold", "heavy", "strong", "700")
@@ -3299,6 +3301,7 @@ def _diagram(d, ids, pid, notes, where):
                "marks": marks, "bold": bold}
         for k_, v_ in _free_type(e).items():
             ent[k_] = v_
+        ent.update(_f7_entity(e, words))
         if e.get("flip") or e.get("mirror"):
             ent["flip"] = True
         cnt = int(_num(e.get("count"), 1) or 1)
@@ -3348,6 +3351,8 @@ def _diagram(d, ids, pid, notes, where):
             q["id"] = ids.take(r_["id"], f"{pid}-region")
             alias.setdefault(str(r_["id"]), q["id"])
             known.add(q["id"])
+    for q, r_ in zip(regions, regs):          # a region fitted round entities it names
+        q.update(_f7_around(r_, alias, {e["id"] for e in ents}))
     rels, rid = [], {}
 
     def end(v):
@@ -3391,6 +3396,7 @@ def _diagram(d, ids, pid, notes, where):
         rels.append(rel)
     out = {"entities": ents, "relations": rels,
            "aspect": max(.12, min(1.6, _num(d.get("aspect") or d.get("height"), .4) or .4))}
+    out.update(_f7_height(d))
     if regions:
         out["regions"] = regions
     ax = d.get("axis") or d.get("axes")
@@ -3425,6 +3431,7 @@ def _diagram(d, ids, pid, notes, where):
                          else "arrow"})
         if len(names) >= 2 and arcs:
             out["inset"] = {"nodes": names, "arrows": arcs, "corner": _corner(net.get("corner"), "top right")}
+            out["inset"].update(_f7_inset(net))
     key = d.get("key") or d.get("legend")
     if isinstance(key, list):
         ks = [{"glyph": _glyph(e.get("glyph") or e.get("icon"), notes, where, "protein"),
@@ -3515,6 +3522,8 @@ def _free_line(r, block=False):
     at = _num(r.get("at")) if not isinstance(r.get("at"), (list, tuple)) else None
     if at is not None and 0 < at < 1:
         out["at"] = at                     # where along the line its number, mark and label ride
+    if block and (r.get("fade") or r.get("gradient")):
+        out["fade"] = True                 # a block arrow that fades in from its tail
     return out
 
 
@@ -3550,6 +3559,92 @@ def _free_region(reg, notes, where):
     ls = FREE_SIZES.get(str(reg.get("label_size") or "").lower().strip())
     if ls:
         out["label_size"] = ls
+    return out
+
+
+def _f7_has_diagram(p):
+    """Whether a panel (a strip) holds a free diagram with something in it."""
+    d = p.get("diagram") if isinstance(p.get("diagram"), dict) else p.get("detail")
+    return isinstance(d, dict) and bool(d.get("entities") or d.get("items") or d.get("nodes"))
+
+
+def _f7_true(v):
+    return v is True or str(v or "").lower().strip() in ("true", "yes", "1", "on")
+
+
+def _f7_mark(m_):
+    """A mark at a filament's end may be set at a size of its own ("size": 1.5, in label sizes)."""
+    sz = _num(m_.get("size"))
+    return {"size": max(.6, min(3.0, sz))} if sz else {}
+
+
+def _f7_entity(e, words):
+    """More an entity of a diagram may ask for: "outside": true (it, or its label, may leave the panel's box: a
+    name set in the gap between two panels), "stat": true (a statistic set large on purpose: display type)."""
+    out = {}
+    if _f7_true(e.get("outside") if e.get("outside") is not None else e.get("free")):
+        out["outside"] = True
+        at = e.get("at") or e.get("position")
+        if isinstance(at, (list, tuple)) and len(at) == 2 and all(
+                isinstance(q, (int, float)) and not isinstance(q, bool) for q in at):
+            out["at"] = [max(-.5, min(1.5, float(at[0]))), max(-.5, min(1.5, float(at[1])))]
+    ns = _num(e.get("name_size"))
+    if ns and e.get("names"):              # the letter beside each copy of a row, in label sizes
+        out["name_size"] = max(.6, min(3.0, ns))
+    st_ = e.get("stat") if e.get("stat") is not None else e.get("statistic")
+    ls = e.get("label_size") if e.get("label_size") is not None else e.get("text_size")
+    lbl = str(e.get("label") or e.get("name") or "")
+    big = isinstance(ls, (int, float)) and not isinstance(ls, bool) and ls >= 1.5
+    if words and st_ is False:
+        out["stat"] = False
+    elif words and (_f7_true(st_) or (big and len(lbl) <= 12 and any(c.isdigit() for c in lbl))):
+        out["stat"] = True
+    return out
+
+
+def _f7_around(reg, alias, known):
+    """A region fitted round the entities it names: "around": ["a", "b"], "pad"? (a fraction of the panel's
+    smaller side, or [across, down])."""
+    ar = reg.get("around") if isinstance(reg, dict) else None
+    ar = [ar] if isinstance(ar, str) else ar if isinstance(ar, list) else []
+    got = [alias.get(str(a), alias.get(str(a).lower(), str(a))) for a in ar]
+    got = [a for a in got if a in known][:20]
+    if not got:
+        return {}
+    pad = reg.get("pad") if reg.get("pad") is not None else reg.get("margin")
+    if _xy(pad):                         # [across, down]: fractions of the panel's width and height
+        return {"around": got, "pad": [min(.3, q) for q in _xy(pad)]}
+    return {"around": got, "pad": max(0.0, min(.3, _num(pad))) if _num(pad) is not None else .03}
+
+
+def _f7_height(d):
+    """A diagram panel's own height in millimetres ("h_mm": 38): exactly that at any type size."""
+    h = _num(d.get("h_mm") if d.get("h_mm") is not None else d.get("height_mm"))
+    return {"h_mm": max(8.0, min(250.0, h))} if h else {}
+
+
+def _f7_inset(net):
+    """The summary network's type: "font": "serif", "weight": "regular" (bold is the default)."""
+    out = {}
+    if str(net.get("font") or net.get("family") or "").lower().strip() in ("serif", "roman", "times"):
+        out["font"] = "serif"
+    if str(net.get("weight") or "").lower().strip() in ("regular", "normal", "plain", "light") or net.get(
+            "bold") is False:
+        out["weight"] = "regular"
+    return out
+
+
+def _f7_zoom(z):
+    """The zoom frame: "on" (the member of the scene it is set on: its label, glyph or "glyph:3"), "size" (the
+    frame's side as a share of the scene's smaller side), "names": "above" (the context's names over their drawings)."""
+    out = {}
+    on = z.get("on") if z.get("on") is not None else z.get("member")
+    if isinstance(on, (str, int)) and not isinstance(on, bool) and str(on).strip():
+        out["on"] = str(on).strip()[:40]
+        sz = _num(z.get("size"))
+        out["size"] = max(.05, min(.6, sz)) if sz else .16
+    if str(z.get("names") or z.get("labels") or "").lower().strip() in ("above", "top", "over"):
+        out["names"] = "above"
     return out
 
 
@@ -4306,21 +4401,22 @@ e.g. 10 people), highlight? (how many of them in colour), step? (a red numbered 
 a keyline box of words, {"glyph": "text", label} plain words, {"assembly": ["ZnF", "vWA", "UIM"], label} a
 complex as its named parts docked together (or [{label, color}])], arrows? "chain"|"none",
 note?, model? (a whole "model" spec drawn inside the panel), sequence? (a whole "sequence" spec under the
-panel's items), diagram? {"aspect"? 0.4, "entities": [{id, glyph (or "text": words alone;
-"step": a numbered circle), label, at? [x, y] (0 to 1 in the panel; left out: subjects are set first, the rest
-round what they are related to), size? (1; a subject 3-5), color, pose?, flip?, angle?, count? + "cluster": true
-(a loose cluster) | colors? | names? "A B" (a row, a letter each), label_side? above|below|left|right|[dx, dy],
-label_size? label|headline|small|a factor, weight? "bold", italic?, label_color?, step? (a number on it),
-highlight?; words also box? true|"dashed", align? "left" (at is where they begin); chart? {type, x, y}}],
+panel's items), diagram? {"aspect"? 0.4 | "h_mm"? 30 (its height), "entities": [{id, glyph ("text": words
+alone; "step": a numbered circle), label, at? [x, y] (0-1 in the panel; left out: placed), size? (1; a subject
+3-5), color, pose?, flip?, angle?, count? + "cluster": true | colors? |
+names? "A B" (a row, a letter each; name_size?), label_side? above|below|left|right|[dx, dy], label_size?
+label|headline|small|a factor, weight? "bold", italic?, label_color?, step?, highlight?, outside? true (it or
+its label may leave the panel), marks? [{at: start|end, text: "+", size?}]; words also box? true|"dashed",
+align? "left"; chart? {type, x, y}}],
 "relations": [{from, to (an entity, a region's or a relation's id, [x, y], or "@right": the panel's edge), type
-(or "block": a heavy arrow, "wedge": a pale wedge opening onto `to`, "line"), label, bend?, dashed?, color?,
-weight?, step? (a number on the line), mark? "cross" (a red X)|"blocked", route? "hv"|"vh" (it turns; "corner":
-"round"), at? (0-1 along it)}], "regions"? [{shape: disc|box|ellipse|left|right|top|bottom|page, at, r | w, h,
-color, line? true|"dashed", label?, icon? glyph (on its top edge), badge?, id?}], "axis"? {"x": "Time", "y"?
-"Day 1"}, "inset"? {corner, nodes: ["A", "B"], arrows: [{from, to, label: "I", type?}]}} (a panel composed
-freely, in any arrangement: one subject, drawings and words round it, each with its own arrow;
-"legend_place": "inside" sets the key in a grey box; a top-level link {from, to, bend?, step?, label?} between
-entities of two panels' diagrams is a curved arrow from one subject to the next)}];
+(or "block": a heavy arrow, fade?; "wedge": a pale wedge onto `to`; "line"), label, bend?, dashed?,
+color?, weight?, step?, mark? "cross"|"blocked", route? "hv"|"vh" ("corner": "round"),
+at? (0-1 along it)}], "regions"? [{shape: disc|box|ellipse|left|right|top|bottom|page, at, r | w, h (or
+around: [entity ids], pad?), color, line? true|"dashed", label?, icon? glyph, badge?, id?}], "axis"? {"x":
+"Time", "y"? "Day 1"}, "inset"? {corner, nodes: ["A", "B"], arrows: [{from, to, label: "I", type?}], font?
+"serif"}} (a panel composed freely: a subject, drawings and words round it;
+"legend_place": "inside" sets the key in a grey box; a top-level link {from, to, bend?, step?, label?, type?
+"block"} joins entities of two panels' diagrams, or an entity and a panel (a grid column's head))}];
 an item may instead be a small scene: {"scene": vessel|tissue|dish|circle|cell|room|none, label, "contents": [{glyph
 (default round_cell; "disc": a flat cell), count, color, label (named once in place without a legend;
 "named": each|once|none; "label_side"? top|bottom|left|right|inside or a corner, "label_at"? [x, y], bold?,
@@ -4365,8 +4461,9 @@ label then under the line) or "misses"? true (it arcs over the item and past it)
 zigzag|hairpin|line|dot|box, label, color});
 "compare"? [{label (the measure), values: [left, right], colors? [left, right]}]: each value up|down|x|check,
 text such as "+++", or a number (numbers are drawn as bars to one scale);
-"zoom"? {from: item id, to: panel id}; "timeline"? {start, end, label}; "legend"? true or [{glyph, label}];
-"strip"? {title, items, arrows} (one more panel across the full width above the others: the mechanism
+"zoom"? {from: item id, to: panel id, on? "disc:2" (a small frame on that member), size? 0.16,
+names? "above"}; "timeline"? {start, end, label}; "legend"? true or [{glyph, label}];
+"strip"? {title, items | diagram, arrows} (one more panel across the full width above the others: the mechanism
 over the conditions it explains); "under"? {tracks: [...]} (one map, as in kind sequence, across the full width
 under all the panels: the genome two particles share);
 "tracks"? [{label, color, from? (panel), to? (panel; left out: runs on), branch? (another track's label: it
