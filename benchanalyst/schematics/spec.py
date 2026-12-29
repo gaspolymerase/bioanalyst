@@ -2411,7 +2411,8 @@ class _Norm:
                     "count": max(1, min(60, cnt)), "highlight": int(_num(it.get("highlight"), 0) or 0),
                     "highlight_style": it.get("highlight_style"), "highlight_color": it.get("highlight_color"),
                     "mark": mark, "mark_color": it.get("mark_color"), "step": it.get("step"),
-                    "color": it.get("color"), "bold": bool(it.get("bold")), "legend": it.get("legend")})
+                    "color": it.get("color"), "legend": it.get("legend"),
+                    "bold": bool(it.get("bold") or str(it.get("weight") or "").lower() == "bold")})
                 if _pose(it):
                     items[-1]["pose"] = _pose(it)
                 if it.get("arrow") is True or str(it.get("arrow") or "").lower() in ("right", "true", "under"):
@@ -2531,6 +2532,8 @@ class _Norm:
             return alias.get(x, alias.get(x.lower(), x))
         links = []
         raw_links = raw.get("links") or raw.get("arrows") or raw.get("relations") or raw.get("edges")
+        # (an empty list is "no arrows", not "the usual ones": a flow keeps none)
+        no_links = raw_links is None and (raw.get("links") == [] or raw.get("links") is False)
         for i, l_ in enumerate(_list(raw_links)):
             if not isinstance(l_, dict):
                 continue
@@ -2684,7 +2687,7 @@ class _Norm:
         out["arrangement"] = arr
         if arr == "flow" and raw_links is not None and not links:
             out["arrows"] = "none"                   # (asked for: read again, no arrows are added)
-        if arr == "flow" and raw_links is None:      # panels in order, a block arrow from each to the next
+        if arr == "flow" and raw_links is None and not no_links:      # panels in order, a block arrow each
             ps_ = out["panels"]
             out["links"] = [{"id": ids.take(f"flow-{a['id']}-{b['id']}", "link"), "from": a["id"], "to": b["id"],
                              "type": "activates", "label": "", "color": None, "blocked": False, "style": None,
@@ -2983,6 +2986,9 @@ def _scene(it, notes, where):
             q = {"label": q} if isinstance(q, str) else q if isinstance(q, dict) else {}
             if q.get("label"):
                 calls.append({"label": str(q["label"]), "side": _sc_side(q.get("side")) or ""})
+                lead = q.get("leader") if q.get("leader") is not None else q.get("line")
+                if lead is False or (lead is None and re.fullmatch(r"\(?\d{1,2}\)?", str(q["label"]).strip())):
+                    calls[-1]["leader"] = False       # a bare step mark stands beside its cell, no leader
         at = c.get("at") or c.get("position") or c.get("positions") or []
         if isinstance(at, (list, tuple)) and len(at) == 2 and all(isinstance(v, (int, float)) for v in at):
             at = [at]                    # where a member sits in the frame: [x, y] from 0 to 1, or one pair each
@@ -2991,8 +2997,9 @@ def _scene(it, notes, where):
         em = c.get("emits") or c.get("secretes") or c.get("releases") or c.get("dots")
         if em:                           # small dots round each member: what it secretes or sheds
             em = em if isinstance(em, dict) else {"color": em} if isinstance(em, str) else {}
-            em = {"color": em.get("color"), "label": str(em.get("label") or em.get("name") or ""),
-                  "count": max(3, min(24, int(_num(em.get("count") or em.get("n"), 9) or 9)))}
+            em = dict({"color": em.get("color"), "label": str(em.get("label") or em.get("name") or ""),
+                       "count": max(3, min(60, int(_num(em.get("count") or em.get("n"), 9) or 9)))},
+                      **_c7_emits(em))
         extra = _sc_member(c, notes, where)
         contents.append({"glyph": _glyph(g_raw, notes, where, "round_cell") if g_raw else "round_cell",
                          "emits": em or None, "pose": _pose(c),
@@ -3106,6 +3113,7 @@ def _sc_receptors(c):
             v_ = r.get(k_)
             if isinstance(v_, (bool, int, float)) or (isinstance(v_, str) and v_.strip()):
                 q[k_] = v_ if not isinstance(v_, str) else v_.strip()[:24]
+        q.update(_c7_drug(r))
         out.append(q)
     return out
 
@@ -3189,6 +3197,7 @@ def _sc_item(it, notes, where):
     out = {}
     if _sc_receptors(it):
         out["receptors"] = _sc_receptors(it)
+    out.update(_c7_item(it))
     ov = it.get("over") if it.get("over") is not None else it.get("above")
     ov = {"glyph": ov} if isinstance(ov, str) else ov if isinstance(ov, dict) else None
     if ov and (ov.get("glyph") or ov.get("icon")):
@@ -3205,6 +3214,7 @@ def _sc_panel(p):
     oc = p.get("outcome") if p.get("outcome") is not None else p.get("result")
     if isinstance(oc, (str, int, float)) and str(oc).strip():
         out["outcome"] = str(oc).strip()[:40]
+    out.update(_c7_panel(p))
     return out
 
 
@@ -3227,6 +3237,79 @@ def _sc_page(raw):
     sa = raw.get("side_arrow") if raw.get("side_arrow") is not None else raw.get("time_arrow")
     if sa:
         out["side_arrow"] = "time" if sa is True else str(sa)[:24]
+    if raw.get("compact") is True or str(raw.get("compact") or raw.get("spacing") or "").lower() in (
+            "true", "yes", "compact", "tight", "close"):
+        out["compact"] = True            # a close-set page: half the margins, gaps and paddings
+    return out
+
+
+def _c7_drug(r):
+    """What is docked on a receptor's tip, with its name: "drug": "AMD3100" (a word that is not a colour),
+    {"name", "color"}, or "drug": true with "drug_name"; "drug_side"? above|below|left|right (where the name
+    stands). Written back as drug (true or a colour), drug_name and drug_side."""
+    d = r.get("drug")
+    out = {}
+    name = r.get("drug_name") or r.get("drug_label")
+    col = None
+    if isinstance(d, dict):
+        name = name or d.get("name") or d.get("label")
+        col = d.get("color") if isinstance(d.get("color"), str) else None
+        out["drug"] = col.strip()[:24] if col and col.strip() else True
+    elif isinstance(d, str) and d.strip() and not name and d.strip().lower() not in ("true", "yes", "false", "no"):
+        t = d.strip()
+        if not (t.startswith("#") or t.lower() in S.NAMED or t.lower() in S.ROLES):
+            name, out["drug"] = t, True              # a word that is no colour is the drug's name
+    if isinstance(name, (str, int, float)) and not isinstance(name, bool) and str(name).strip():
+        out["drug_name"] = str(name).strip()[:24]
+        out.setdefault("drug", r.get("drug") if isinstance(r.get("drug"), (bool, str)) and r.get("drug") else True)
+        side = _sc_side(r.get("drug_side"))
+        if side in ("top", "bottom", "left", "right"):
+            out["drug_side"] = side
+    return out
+
+
+def _c7_emits(em):
+    """Where the name of what a member emits stands ("side": top|bottom|left|right) and its weight ("bold")."""
+    out = {}
+    side = _sc_side(em.get("side") if em.get("side") is not None else em.get("label_side"))
+    if side in ("top", "left", "right", "bottom"):
+        out["side"] = side
+    if em.get("bold"):
+        out["bold"] = True
+    to = em.get("to") if em.get("to") is not None else em.get("toward")
+    to = [str(t).strip()[:40] for t in (_list(to) if not isinstance(to, str) else [to]) if str(t).strip()][:6]
+    if to:                               # short dashed arrows from the cloud toward these members
+        out["to"] = to
+    sp = _num(em.get("spread"))
+    if sp and abs(sp - 1) > .01:         # how far the cloud reaches (1: close round the member)
+        out["spread"] = max(.5, min(3.0, float(sp)))
+    return out
+
+
+def _c7_item(it):
+    """An item's name in its own colour ("label_color"), and its second line ("sub_color", "sub_bold")."""
+    out = {}
+    for k_, alias in (("label_color", "name_color"), ("sub_color", "caption_color")):
+        v_ = it.get(k_) if it.get(k_) is not None else it.get(alias)
+        if isinstance(v_, str) and v_.strip():
+            out[k_] = v_.strip()[:24]
+    if it.get("sub_bold") or str(it.get("sub_weight") or "").lower() == "bold":
+        out["sub_bold"] = True
+    return out
+
+
+def _c7_panel(p):
+    """A panel's second line under its title: "subtitle" (a few words, e.g. in capitals) with "subtitle_color";
+    "title_color" for the title itself."""
+    out = {}
+    st_ = p.get("subtitle") if p.get("subtitle") is not None else p.get("tagline")
+    if isinstance(st_, dict):
+        p = dict(p, subtitle_color=st_.get("color") or p.get("subtitle_color"))
+        st_ = st_.get("text") or st_.get("label")
+    if isinstance(st_, (str, int, float)) and not isinstance(st_, bool) and str(st_).strip():
+        out["subtitle"] = str(st_).strip()[:60]
+        if isinstance(p.get("subtitle_color"), str) and p["subtitle_color"].strip():
+            out["subtitle_color"] = p["subtitle_color"].strip()[:24]
     return out
 
 
@@ -4417,17 +4500,20 @@ around: [entity ids], pad?), color, line? true|"dashed", label?, icon? glyph, ba
 "serif"}} (a panel composed freely: a subject, drawings and words round it;
 "legend_place": "inside" sets the key in a grey box; a top-level link {from, to, bend?, step?, label?, type?
 "block"} joins entities of two panels' diagrams, or an entity and a panel (a grid column's head))}];
-an item may instead be a small scene: {"scene": vessel|tissue|dish|circle|cell|room|none, label, "contents": [{glyph
-(default round_cell; "disc": a flat cell), count, color, label (named once in place without a legend;
+an item may instead be a small scene: {"scene": vessel|tissue|dish|circle|cell|room|none, label, size? 1.15
+(fills its slot), "contents": [{glyph
+(default round_cell; "disc": a flat cell), count, color, label (named once in place;
 "named": each|once|none; "label_side"? top|bottom|left|right|inside or a corner, "label_at"? [x, y], bold?,
 italic?, label_size?), colors? [one per member], callouts? ["BCR"] or [{label, side}] (a part named on a short
-leader), names? ["A", "B"] (a letter beside each: people in a room), at? [[x, y], ...] (each member's place in
-the frame, 0 to 1; the rest scatter), "on"? lining|wall (seated on the lining | crossing the vessel's wall),
-emits? {color, count, label} (small dots round each: what it secretes), size?, angle?, pose?, receptors?
-[{name, color, angle, shape: y|rod|coil|pair, drug?, label? true}] (also on any cell item)}],
+leader; "(1)" stands bare beside it), names? ["A", "B"] (a letter beside each), at? [[x, y], ...] (each
+member's place in the frame, 0 to 1; the rest scatter), "on"? lining|wall (seated on the lining | crossing the
+vessel's wall),
+emits? {color, count, label, side?, spread?, to? [members: short dashed arrows]} (a cloud of dots: what it
+secretes), size?, angle?, pose?, receptors? [{name, color, angle, shape: y|rod|coil|pair, drug? true|"its
+name", label? true}] (also on any cell item)}],
 "frame"? {glyph, pose} (any element as the frame, the contents inside its body; with two zones the panel's
-halves take the zones' colours, names and results), "name"? (written inside the frame), "icon"? (scene "room": the
-sign on its top edge, house|train|building|hospital), "badge"? glyph (a small sign at its lower left), "links"?
+halves take the zones' colours, names and results), "name"? (written inside the frame), "icon"? (a room's
+sign: house|train|building|hospital), "badge"? glyph (lower left), "links"?
 [{from, to (labels of contents), label? "(1)", dashed?, type? "inhibits" | "divides" (small paired arrows
 between two members), touching? true (drawn in contact, no arrow; the label beside the contact; "receptors"?
 ["Notch", "Delta"]: each one's receptor, meeting the other's)}], "lining"?
@@ -4435,28 +4521,29 @@ between two members), touching? true (drawn in contact, no arrow; the label besi
 halves; "split": "vertical" with scene "cell" is one cell in two states: zones take {label, color, result};
 "zone": "center" sits across the divide)}; another item of that panel with "corner": "bottom right" (a wedge,
 a key) is set on that corner of the scene, over the frame's edge. An item may also be {"chart": {type:
-line|bars|heat, x, y, title}} (a tiny schematic plot, no data); {"text": "86%", size? 1.5, "arrow"? true} is a
+line|bars|heat, x, y, title}} (a tiny plot, no data); {"text": "86%", size? 1.5, "arrow"? true} is a
 number set large (arrow: a long thin arrow under its caption); any item may take "over"? {glyph, pose} (a
-second drawing over the first);
+second drawing over the first), bold?, label_color?, size? (it grows into its band; the page stays);
 "arrangement": bands (conditions stacked, each a chain left to right) | compare (two conditions side by side) |
-flow (panels in order with block arrows; "per_row"? how many to a row) |
+flow (panels in order with block arrows, "links": "none" for none; "per_row"? how many to a row) |
 zoom (a context on top, its enlarged detail below) | timeline |
 hub (one subject, what was measured around it) | grid (a table: the panels are its columns, "rows": [row names],
 item i of a column sits in row i; an item may be null (empty), {"text": "+++"} / {"mark": "up"} (a score with
-no drawing) or {"meter": low|medium|high|0-1, "scale"? ["Low", "High"]} (a slider on a scale; with "glyph" the
-drawing and its gauge share the cell; "meter_style": "vertical" stands the gauge upright, "inset" sets it as
-a white boxed scale ON the drawing ("meter_from"? 0-1: an arrow beside the marker; callouts [{at, label}] are
-then words on the drawing)); a row may be {label, color} for a soft wash behind it; "head_style"? bar | plain |
+no drawing) or {"meter": low|medium|high|0-1, "scale"? ["Low", "High"]} (a slider; with "glyph" the
+two share the cell; "meter_style": "vertical" (upright) | "inset" (a white boxed scale ON the drawing;
+"meter_from"? 0-1: an arrow beside the marker; callouts [{at, label}]: words on the drawing)); a row may be
+{label, color} for a soft wash behind it; "head_style"? bar | plain |
 arrow (bold words, block arrows down into the grid); "row_labels"? turned | none; "side_arrow"? "time" (down the
 left); a column's "outcome"? (a word under a block arrow)); left out, it is chosen from the content.
 "band_style"? "wash" (bands: each one flat colour across the page, no card). "panel_style"?
-tint|outline|cards|rules|none; "panel_color"? "grey" (every panel the same
-plain colour, titles in ink, step numbers in thin circles); "strip_style"? ellipse|none; "measure_style"?
-"word" (compare: each measure a bold word in its bars' colour, no pill).
+tint|outline|cards|rules|none; "panel_color"? "grey" (every panel that
+plain colour, titles in ink); a panel's "subtitle"? + "subtitle_color" (a
+line under its title); "compact"? true (a close-set page: half the gaps); "strip_style"? ellipse|none; "measure_style"?
+"word" (compare: measures as bold coloured words).
 "links"? [{from, to, label?, blocked?, hypothesis?, step? (a numbered badge on the arrow)}] between two items
 (thin arrows) or two panels (block arrows);
-an item link may carry "pointers"? [{text, type: arrow|bar}] (words over the line pointing down onto it; the
-label then under the line) or "misses"? true (it arcs over the item and past it);
+an item link may carry "pointers"? [{text, type: arrow|bar}] (words over the line pointing onto it; the
+label then under it) or "misses"? true (it arcs over the item, past it);
 "legend_place"? "right" (the key as a column at the right; an entry may be {shape: wedge|bar|triangle|bead|
 zigzag|hairpin|line|dot|box, label, color});
 "compare"? [{label (the measure), values: [left, right], colors? [left, right]}]: each value up|down|x|check,
@@ -4465,11 +4552,11 @@ text such as "+++", or a number (numbers are drawn as bars to one scale);
 names? "above"}; "timeline"? {start, end, label}; "legend"? true or [{glyph, label}];
 "strip"? {title, items | diagram, arrows} (one more panel across the full width above the others: the mechanism
 over the conditions it explains); "under"? {tracks: [...]} (one map, as in kind sequence, across the full width
-under all the panels: the genome two particles share);
+under the panels);
 "tracks"? [{label, color, from? (panel), to? (panel; left out: runs on), branch? (another track's label: it
 splits off there; "rise_to"? a later panel), note?}] with arrangement timeline: long coloured arrows in lanes
 under the panels;
-"headline"? (a bold line across the top; a list such as ["Microbe", "up clock output", "down weight gain"]
+"headline"? (a bold line across the top; a list ["Microbe", "up clock output", "down weight"]
 draws a causal chain with up / down marks and arrows); "takeaway"? (the message, in a band at the bottom).
 2-4 panels and 2-4 items a panel read best at abstract size.""")
     if "argument" in kinds:
