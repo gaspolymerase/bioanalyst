@@ -102,6 +102,10 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
     a cycle writes a stage's name inside its drawing;
   - a model honours its subject's size, draws a gene on its locus, and gives a closed cell a double wall,
     heavier arrows and pinned places.
+  - a graphical abstract's panel can be composed freely: drawings at any size and angle, piles of cells,
+    curved and right-angled arrows, arrows that land on arrows, tinted regions, links across panels; scenes
+    tint the two halves behind one cell, cells in contact show their receptors meeting, a gauge stands in
+    its own box, bands run flat across the page, and a square page stays square.
 - **Sub- and superscripts** in any label (`T_{FH}`, `Ca^{2+}`), and wrapping that never cuts a name.
 - **New elements**, among them plant stages, a plain round cell, a culture tube, a building, a hospital
   and a train.

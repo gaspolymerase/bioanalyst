@@ -261,6 +261,21 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     A square page that holds scenes or enlarged items grows a little taller, not smaller in type.
   - An item can be a statistic with its arrow (`{"text": "86%", "size": 1.6, "arrow": true}`) or a small `chart`
     (line, bars or heat, with axis names); a grid cell can hold a drawing with its `meter` beside it.
+  - Any panel, in any arrangement, can be a free `diagram`. An entity takes `size`, `flip`, `angle`, a `count`
+    with `cluster` (a pile), `colors`, `names`, a `label_side` (a side or `[dx, dy]`), `label_size`, `weight`,
+    `italic`, a `step` badge or a `chart`; words can sit in a dashed box. A relation can end on an entity, the
+    panel's edge (`"@right"`), a point, another relation or a region; it takes `bend`, `dashed`, `weight`,
+    `type: "block"|"wedge"|"line"`, a right-angled `route` (`"hv"`, `"vh"`, `"hvh"`, `"vhv"`) with
+    `corner: "round"`, and `mark: "cross"`. `regions` tint a disc, box, ellipse, half or whole of the panel
+    behind the entities, each with a label, icon or badge; `axis` draws a named axis pair. Top-level `links` join
+    entities of two panels.
+  - Scenes and grids, nearer to the journals: a member takes `label_side`, `label_at`, `bold`, `italic`,
+    `angle`, `receptors`, and `on: "lining"`; a glyph frame with two zones tints the two halves of the panel
+    behind one cell; a `touching` link draws the receptors of two cells meeting. An item can sit `over` another
+    (a pool over a gene) and a meter can stand in its own white box (`meter_style: "inset"`). A page takes
+    `head_style`, turned `row_labels`, a `side_arrow` (time down the side), flat full-width bands
+    (`band_style: "wash"`) and a key at the right; a column takes an `outcome`. A page that would run long
+    tightens its margins and gaps before it grows.
 
 ## Styles
 
