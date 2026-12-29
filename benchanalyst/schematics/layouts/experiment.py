@@ -127,9 +127,8 @@ def _heading(doc, spec, W):
     """The title of the figure, when it is shown ("show_title"): a heading at the label size at the top left,
     on the panel letter's line and after it. Returns the height it takes.
 
-    render.py writes a shown title itself, after the layout, in title type at the page's corner, where a panel
-    letter then pushes the whole figure down a line. So the heading is set here by catching that one call (the
-    text with the id "title-text") and giving it this place and size; anything else is passed through."""
+    render.py writes a shown title after the layout; a layout that has a better place for it says so in
+    doc.title_at (x, y, text, size, weight), and render sets it there."""
     st = doc.style
     title = str(spec.get("title") or "")
     if not (spec.get("show_title") and title) or doc.boxes or doc.texts:     # not for a figure inside another
@@ -141,15 +140,7 @@ def _heading(doc, spec, W):
     y = lsize * .95 if L else MARGIN + st.font_size * .9
     size, weight = st.font_size, None if st.card == "plain" else "bold"
     lines = wrap(title, W - x - MARGIN, size, weight == "bold")
-    write = doc.text
-
-    def text(x_, y_, s_, *a, **kw):
-        if kw.get("eid") != "title-text":
-            return write(x_, y_, s_, *a, **kw)
-        del doc.text                              # the one call it is for: the document writes as before again
-        kw.update(size=size, weight=weight, family=st.font, baseline="alphabetic")
-        return write(x, y, "\n".join(lines), *a, **kw)
-    doc.text = text
+    doc.title_at = (x, y, "\n".join(lines), size, weight)
     return max(y + (len(lines) - 1) * size * 1.18 + size * .5 - MARGIN, lsize * 1.25 + 1 - MARGIN if L else 0)
 
 
@@ -1646,11 +1637,11 @@ SHORT_CHAIN = 7        # a chain of up to this many steps is kept in one row whi
 FLOOR = .72            # how small the type of a tight row may be set, as a share of the label size
 
 
-def _note(spec, text):
-    """Say something about the drawing in the result's notes (the list the spec's steps carry)."""
-    notes = getattr(spec.get("steps"), "notes", None)
-    if notes is not None and text not in notes:
-        notes.append(text)
+def _note(doc, text):
+    """Say something about the drawing in the result's notes (render collects doc.notes)."""
+    doc.notes = getattr(doc, "notes", None) or []
+    if text not in doc.notes:
+        doc.notes.append(text)
 
 
 def _steps(ctx, spec, x0, x1, top, k, W, align="center"):
@@ -1727,7 +1718,7 @@ def _steps(ctx, spec, x0, x1, top, k, W, align="center"):
             break
     chunks, gs = best
     if len(chunks) > 1:
-        _note(spec, f"steps: {n} steps do not fit in one row on this page and are drawn in {len(chunks)} rows; "
+        _note(ctx.doc, f"steps: {n} steps do not fit in one row on this page and are drawn in {len(chunks)} rows; "
                     "a lower size.scale, a wider size.preset or shorter labels keeps a chain in one row")
     g = F.gap = max(slots(c, gs)[1] for c in chunks)          # one arrow length for every row
     over = (g - 10) / 2

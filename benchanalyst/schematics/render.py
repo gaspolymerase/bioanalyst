@@ -67,8 +67,14 @@ def render(spec, style=None, *, check=True, _asked=None):
     if h_mm:
         doc.h = max(doc.h, h_mm * U) if clean.get("size", {}).get("h_mm") else doc.h
     if clean.get("show_title") and clean.get("title"):
-        doc.add("title", f'<g id="title" class="sc-el sc-title" data-kind="title">'
-                f'{doc.text(8, 6 + st.title_size, clean["title"], size=st.title_size, anchor="start", weight=st.title_weight, family=st.title_font, baseline="alphabetic", eid="title-text")}</g>')
+        at = getattr(doc, "title_at", None)      # a layout may have kept a place for it (beside the panel letter)
+        if at:
+            ttl = doc.text(at[0], at[1], at[2], size=at[3], anchor="start", weight=at[4], family=st.font,
+                           baseline="alphabetic", eid="title-text")
+        else:
+            ttl = doc.text(8, 6 + st.title_size, clean["title"], size=st.title_size, anchor="start",
+                           weight=st.title_weight, family=st.title_font, baseline="alphabetic", eid="title-text")
+        doc.add("title", f'<g id="title" class="sc-el sc-title" data-kind="title">{ttl}</g>')
     _free(doc, clean, U)
     _letter(doc, clean)
     clean = final
@@ -87,7 +93,7 @@ def render(spec, style=None, *, check=True, _asked=None):
         res = render({**clean, "size": {**(clean.get("size") or {}), "scale": k2}}, style, check=check,
                      _asked=_asked or k)
         if not _asked:
-            res["notes"] = notes + [f"size.scale {round(k, 2)} leaves no room for the drawings in {tight}: drawn at "
+            res["notes"] = res["notes"] + [f"size.scale {round(k, 2)} leaves no room for the drawings in {tight}: drawn at "
                                     f"{(res['spec'].get('size') or {}).get('scale', 1)} (a larger page, shorter "
                                     f"labels or fewer items in the panel make room for larger type)"]
         return res

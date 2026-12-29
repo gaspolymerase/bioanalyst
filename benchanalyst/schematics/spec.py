@@ -612,11 +612,6 @@ def normalize(raw):
     return out, notes
 
 
-class _Noted(list):
-    """A list of steps that carries the notes of its spec, so that the layout can add to them."""
-    notes = None
-
-
 class _Norm:
     @staticmethod
     def experiment(raw, out, ids, notes):
@@ -967,8 +962,7 @@ class _Norm:
                 st_["from"] = ok
                 if labels:
                     st_["from_labels"] = {k_: v_ for k_, v_ in labels.items() if k_ in ok}
-        out["steps"] = _Noted(steps)
-        out["steps"].notes = notes               # what the layout has to say (a chain that wrapped) lands here
+        out["steps"] = steps
         brackets = []
         for i, b in enumerate(_list(raw.get("brackets") or raw.get("braces"))):
             if not isinstance(b, dict):
