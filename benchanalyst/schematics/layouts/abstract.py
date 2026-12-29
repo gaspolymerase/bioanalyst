@@ -45,7 +45,8 @@ MARKS = {"up": ("up", "enzyme"), "down": ("down", "inhibit"), "up2": ("up", "enz
          "x": ("knockout", "inhibit"),
          "check": ("check", "enzyme"), "block": ("blocked", "inhibit"), "?": ("question", "accent")}
 # long drawings that carry small words: sized up so the words can be read
-WIDE = {"gene_states", "epithelium_section"}
+WIDE = {"gene_states"}
+DETAILED = {"epithelium_section": 1.9}      # drawings with small parts inside: drawn that much larger than an icon
 SMALL = {"ligand", "ion", "cytokine", "small_molecule", "drug", "peptide", "phospho", "ubiquitin", "acetyl", "methyl",
          "glyco", "vesicle", "exosome", "lipid", "up", "down", "check", "knockout", "question", "blocked"}
 
@@ -509,6 +510,9 @@ class _Abstract:
             lab_h = max([self._label_h(it, cw - 2 * K.pad) for it in live] + [0])
             gh = max(8 * K.k, h - lab_h - K.pad)
             self.glyph_max = max(26 * K.k, min(.8 * min(cw, gh), 50 * K.k))
+            if any((it.get("size") or 1) > 1 or (G.find(it["glyph"]) or G.GLYPHS["protein"]).name in DETAILED
+                   for it in live if it.get("glyph")):
+                self.glyph_max = max(26 * K.k, min(cw * .8, 50 * K.k))      # (its own share says how large)
             if any(it.get("scene") for it in live):
                 self.glyph_max = max(self.glyph_max, min(cw, gh))
             for c, p, it in cells:
@@ -527,8 +531,12 @@ class _Abstract:
         if any(it.get("scene") for it in cells):
             return max(min((cw - K.pad) * .86, 150 * K.k) * _ratio(it["scene"])
                        for it in cells if it.get("scene")) / .92
-        return min(cw * .5, 44 * K.k) if any(it.get("glyph") for it in cells) else K.head * 2.2 + (
-            K.sub * 1.2 if any(it.get("meter") is not None for it in cells) else 0)
+        if any(it.get("glyph") for it in cells):
+            # (an enlarged drawing, or one with small parts inside, asks for a taller row: it fills its cell)
+            big = max((it.get("size") or 1) * DETAILED.get((G.find(it["glyph"]) or G.GLYPHS["protein"]).name, 1)
+                      for it in cells if it.get("glyph"))
+            return min(cw * .5, 44 * K.k) * min(big, 3) if big > 1 else min(cw * .5, 44 * K.k)
+        return K.head * 2.2 + (K.sub * 1.2 if any(it.get("meter") is not None for it in cells) else 0)
 
     def _grid_need(self, w):
         """The height a grid asks for (used when the page takes its height from the content)."""
@@ -727,8 +735,9 @@ class _Abstract:
             lone = ns == 1 and all(it.get("scene") or it["glyph"] in ("gradient", "text", "")
                                    or (G.find(it["glyph"]) or G.GLYPHS["protein"]).name in SMALL
                                    for it in p["items"])
-            gl = max(gl, max(min(slot * .86, (1e4 if lone and (it["scene"].get("links") or any(
-                c.get("at") for c in it["scene"]["contents"])) else 300 if it["scene"].get("links") else 220) * K.k)
+            gl = max(gl, max(min(slot * .86, (1e4 if lone and (it["scene"].get("links") or it["scene"].get(
+                "frame_glyph") or any(c.get("at") for c in it["scene"]["contents"])) else 300 if it["scene"].get(
+                "links") else 220) * K.k)
                              * _ratio(it["scene"]) for it in p["items"] if it.get("scene")))
         return h + gl + labs * K.lab * 1.2 + subs * K.sub * 1.2 + 2 * K.pad + (K.sub * 2.4 if p.get("note") else 0)
 
@@ -982,7 +991,7 @@ class _Abstract:
             return box_w, box_h
         if it.get("assembly"):
             return box_w * .96, min(box_h, 29 * self.K.k)
-        if it.get("meter") is not None:
+        if it.get("meter") is not None and not it.get("glyph"):
             return min(box_w * .86, 70 * self.K.k), min(box_h, 16 * self.K.k)
         if it.get("chart"):              # a small chart keeps a readable size whatever the icons beside it do
             big = it.get("size") or 1
@@ -995,7 +1004,7 @@ class _Abstract:
             return (max(measure(l_, self.K.lab) for l_ in lines) + 2 * self.K.pad,
                     len(lines) * self.K.lab * 1.2 + self.K.pad * 1.3)
         cap = .55 if g.name in SMALL else 1.7 if g.name in WIDE else 1.0
-        big = it.get("size") or 1        # the panel's subject, drawn larger than the rest ("size": 2)
+        big = (it.get("size") or 1) * DETAILED.get(g.name, 1)      # the panel's subject, drawn larger ("size": 2)
         s = min(box_w / g.w, box_h / g.h, self.glyph_max * big / math.sqrt(g.w * g.h)) * cap \
             * self.ctx.scale(it["id"])
         return g.w * s, g.h * s
@@ -1020,6 +1029,17 @@ class _Abstract:
         cx, cy = x + w / 2, y + gh / 2
         if it.get("assembly"):
             gw, gh_ = self._assembly(p, it, cx, cy, box_w, box_h)
+        elif it.get("meter") is not None and it.get("glyph"):
+            # a drawing with its gauge beside it, in one cell
+            up = it.get("meter_style") == "vertical"
+            gap = 4 * K.k
+            mw = min(box_w * .3, 26 * K.k) if up else box_w * .42
+            g1 = self._gsize(dict(it, meter=None), box_w - mw - gap, box_h)
+            x_l = cx - (g1[0] + gap + mw) / 2
+            self._glyph_item(p, dict(it, mark=None, step=None), x_l + g1[0] / 2, cy, *g1)
+            m1 = self._meter(p, dict(it, id=it["id"] + "-meter", label=""), x_l + g1[0] + gap + mw / 2, cy,
+                             mw / (.86 if not up else 1), min(box_h, max(g1[1], 30 * K.k)))
+            gw, gh_ = g1[0] + gap + mw, max(g1[1], m1[1])
         elif it.get("meter") is not None:
             gw, gh_ = self._meter(p, it, cx, cy, box_w, box_h)
         elif it.get("words"):
@@ -1121,6 +1141,34 @@ class _Abstract:
         cx, cy = self.ctx.at(it["id"], cx, cy)
         col = self.ctx.color(it["id"], it.get("color"), "inhibit")
         lo, hi = it.get("meter_ends") or ["Low", "High"]
+        if it.get("meter_style") == "vertical":      # upright: low at the foot, high at the top, the marker beside
+            es = K.sub * .92
+            tw_ = max(2.6 * K.k, min(bw * .3, 5 * K.k))
+            nh, nl = len(wrap(hi, bw * 1.6, es)), len(wrap(lo, bw * 1.6, es))     # (long end names wrap)
+            hh = max(16 * K.k, min(bh - (nh + nl) * es * 1.3, 60 * K.k))
+            line = st.fill == "none"
+            y0 = cy - hh / 2 + (nh - nl) * es * .59
+            n = 12
+            body = ""
+            for i in range(n):
+                body += (f'<rect x="{f(cx - tw_ / 2)}" y="{f(y0 + i * hh / n)}" width="{f(tw_)}" '
+                         f'height="{f(hh / n + .2)}" '
+                         f'fill="{st.bg if line else S.mix(col, st.bg, .18 + .7 * i / (n - 1))}"/>')
+            body += (f'<rect x="{f(cx - tw_ / 2)}" y="{f(y0)}" width="{f(tw_)}" height="{f(hh)}" fill="none" '
+                     f'stroke="{st.ink if st.card != "tint" or line else S.darker(col, .2)}" '
+                     f'stroke-width="{f(K.line * .6)}"/>')
+            my = y0 + hh * (1 - max(.03, min(.97, it["meter"])))
+            body += (f'<path d="M{f(cx + tw_ * .3)},{f(my)} L{f(cx + tw_ * 1.6)},{f(my - tw_ * .75)} '
+                     f'L{f(cx + tw_ * 1.6)},{f(my + tw_ * .75)} Z" fill="{st.ink}"/>')
+            body += doc.text(cx, y0 - es * .3 - nh * es * 1.18, hi, size=es, color=st.ink, eid=f"{it['id']}-high",
+                             max_w=bw * 1.6, baseline="top")
+            body += doc.text(cx, y0 + hh + es * .3, lo, size=es, color=st.ink, eid=f"{it['id']}-low",
+                             max_w=bw * 1.6, baseline="top")
+            doc.add("items", f'<g id="{esc(it["id"])}" class="sc-el sc-item sc-meter sc-meter-vertical" '
+                             f'data-kind="item" data-label="{esc(it["label"])}">{body}</g>')
+            doc.box(it["id"], cx - tw_ * 1.6, y0 - nh * es * 1.3, tw_ * 3.2, hh + (nh + nl) * es * 1.3, kind="item",
+                    label=it["label"])
+            return tw_ * 3.2, hh + (nh + nl) * es * 1.3
         w = min(bw * .86, 70 * K.k)
         th = max(2.6 * K.k, min(bh * .22, 5 * K.k))
         x0 = cx - w / 2
@@ -1293,9 +1341,10 @@ class _Abstract:
         rx_, ry_ = w / 2, h / 2
         if frame == "glyph":
             rx_, ry_ = w * .37, h * .37
-            zones = []
         if zones:
             for k_, z in enumerate(zones):
+                if frame == "glyph":      # (the element keeps its own fill: the halves are named, not tinted)
+                    break
                 zc = S.resolve_color(z.get("color"), st, "cell") if z.get("color") else (
                     st.bg if k_ == 0 else S.mix(st.color("nucleus"), st.bg, .62))
                 if side and not z.get("color"):       # two states of one cell: a cool half and a warm half

@@ -1667,14 +1667,18 @@ class _Norm:
                 if it.get("_words"):
                     items[-1].update({"glyph": "", "words": it["_words"]["text"], "boxed": it["_words"]["boxed"]})
                 m_ = it.get("meter") if it.get("meter") is not None else it.get("level")
-                if m_ is not None and not (it.get("glyph") or it.get("icon")):
-                    # a level on a low-to-high scale: a slider in the item's place
+                if m_ is not None and (it.get("meter") is not None or not (it.get("glyph") or it.get("icon"))):
+                    # a level on a low-to-high scale: a slider in the item's place, or beside its drawing
                     v_ = {"low": .15, "medium": .5, "mid": .5, "moderate": .5, "high": .85, "none": 0, "max": 1,
                           "very high": .95, "very low": .05}.get(str(m_).lower().strip(), _num(m_))
                     if v_ is not None:
                         ends = [str(e) for e in _list(it.get("scale") or it.get("ends") or it.get("meter_ends"))][:2]
-                        items[-1].update({"glyph": "", "meter": max(0.0, min(1.0, v_ / 100 if v_ > 1 else v_)),
+                        items[-1].update({"meter": max(0.0, min(1.0, v_ / 100 if v_ > 1 else v_)),
                                           "meter_ends": ends if len(ends) == 2 else ["Low", "High"]})
+                        if not (it.get("glyph") or it.get("icon")):
+                            items[-1]["glyph"] = ""
+                        if str(it.get("meter_style") or "").lower().startswith(("v", "up")):
+                            items[-1]["meter_style"] = "vertical"
                 if (it.get("callouts") or it.get("parts")) and not items[-1].get("assembly"):
                     items[-1]["callouts"] = _callouts(it.get("callouts") or it.get("parts"), items[-1]["glyph"],
                                                       notes, f"panels[{i}].items[{j}]")
@@ -2995,7 +2999,8 @@ flow (panels in order with block arrows; "per_row"? how many to a row) |
 zoom (a context on top, its enlarged detail below) | timeline |
 hub (one subject, what was measured around it) | grid (a table: the panels are its columns, "rows": [row names],
 item i of a column sits in row i; an item may be null (empty), {"text": "+++"} / {"mark": "up"} (a score with
-no drawing) or {"meter": low|medium|high|0-1, "scale"? ["Low", "High"]} (a slider on a scale); a row may be
+no drawing) or {"meter": low|medium|high|0-1, "scale"? ["Low", "High"]} (a slider on a scale; with "glyph" the
+drawing and its gauge share the cell; "meter_style": "vertical" stands the gauge upright); a row may be
 {label, color} for a soft wash behind it); left out, it is chosen from the content. "panel_style"?
 tint|outline|cards|rules|none; "panel_color"? "grey" (every panel the same
 plain colour, titles in ink, step numbers in thin circles); "strip_style"? ellipse|none; "measure_style"?

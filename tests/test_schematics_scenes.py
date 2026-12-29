@@ -940,3 +940,37 @@ def test_the_new_elements_are_found_by_what_a_model_would_call_them_and_draw_in_
         assert "sc-glyph-epithelium_section" in r["svg"] and "#5B8FD9" in r["svg"]
         again = render(r["spec"], style)
         assert again["spec"] == r["spec"]                 # a saved spec is read as itself, poses included
+
+
+def test_a_grid_cell_holds_a_drawing_with_its_gauge_and_an_enlarged_drawing_fills_its_cell():
+    from benchanalyst.schematics.render import render
+
+    def spec(size=None, style_="vertical"):
+        def cell(i, level):
+            it = {"id": f"t{i}", "glyph": "epithelium", "label": "", "meter": level,
+                  "scale": ["Low inflammation", "High inflammation"], "meter_style": style_}
+            if size:
+                it["size"] = size
+            return it
+        return {"kind": "abstract", "arrangement": "grid", "panel_style": "none", "legend": False,
+                "size": {"preset": "science_double"},
+                "rows": [{"label": "Young", "color": "#FBE3CC"}, {"label": "Aged", "color": "#F3CFCF"}],
+                "columns": [{"title": "Resting", "items": [cell(1, .1), cell(2, .4)]},
+                            {"title": "Wounded", "items": [cell(3, .6), cell(4, .95)]}]}
+    for style in ("science", "nature", "cell", "line"):
+        for ms in ("vertical", "horizontal"):
+            r = render(spec(style_=ms), style)
+            assert not r["problems"], (style, ms, r["problems"])
+            b = r["boxes"]
+            for i in (1, 2, 3, 4):           # the drawing at the left of its gauge, both in the cell
+                g, m = b[f"t{i}"], b[f"t{i}-meter"]
+                assert g["x"] + g["w"] <= m["x"] + 1.5, (style, ms, i)
+            assert ("sc-meter-vertical" in r["svg"]) == (ms == "vertical")
+    a, big = render(spec(), "science"), render(spec(2), "science")
+    assert big["boxes"]["t1"]["h"] > a["boxes"]["t1"]["h"] * 1.4       # "size" is seen in a grid cell
+    assert big["h_mm"] > a["h_mm"]                                      # and the row grows for it
+    assert render(a["spec"], "science")["spec"] == a["spec"]
+    assert a["spec"]["panels"][0]["items"][0]["meter_style"] == "vertical"
+    for scale in (.8, 1.0, 1.3, 1.6):
+        for preset in ("single", "double"):
+            assert not render(dict(spec(1.5), size={"preset": preset, "scale": scale}), "science")["problems"]
