@@ -1940,7 +1940,9 @@ def _late_blastocyst(p):
     second colour under a one-cell layer of primitive endoderm in a third. pose: {"irregular": true} draws it
     by hand (uneven cells, an outline that is not a true circle); {"layer": "thin"} draws the trophectoderm as
     one thin stretched layer, a little thicker where a nucleus lies, not as a ring of ovals; {"zona": "shaded"}
-    sets it inside a grey shaded zona (true: a plain one)."""
+    sets it inside a grey shaded zona (true: a plain one; "faint": a barely-there halo); {"layer": "patchy"}
+    draws the layer as a hairline wall with uneven thick patches along it; {"tall": true | 1.0-1.4} draws the
+    thin or patchy embryo taller than wide."""
     p.space(120, 120)
     if _liv_thin_layer(p) or _liv_zona_kind(p, False):
         return _liv_blastocyst_thin(p, True)
@@ -2168,7 +2170,7 @@ def _neut(p):
 def _fdc(p):
     """A soft, uneven body with long arms that wave, a bead of antigen at each tip (pose: "arms" 3-8,
     "antigen" false for bare tips, "nucleus" false for a plain body, "uneven" true for thick finger-like arms
-    of clearly different lengths)."""
+    of clearly different lengths, "dots" "plain" for small plain dots on plain rounded ends, no bead)."""
     p.space(132, 120)
     try:
         n = max(3, min(8, int(p.p.get("arms", 6))))
@@ -2191,7 +2193,11 @@ def _fdc(p):
              (66 + ux * ln * .7 + uy * bend * .8, 60 + uy * ln * .7 - ux * bend * .8),
              (66 + ux * ln, 60 + uy * ln)]
         _ribbon(p, q, (lambda t: 15 - 3.5 * t) if uneven else (lambda t: 15 * (1 - .5 * t)), p.solid(), n=12)
-        p.circ(q[3][0], q[3][1], 5.9 if uneven else 5.4, p.solid())
+        if _b7_plain_dots(p):                       # a plain rounded end, no bead: the arm's own width, no line
+            p.circ(q[3][0], q[3][1], 5.85 if uneven else 3.9, p.solid())                       # across the arm
+            _ribbon(p, q, (lambda t: 14 - 3.5 * t) if uneven else (lambda t: 14 - 7.5 * t), p.fill_only(), n=12)
+        else:
+            p.circ(q[3][0], q[3][1], 5.9 if uneven else 5.4, p.solid())
         tips.append(q[3])
     rr = (24, 21, 25, 22, 26, 21, 24, 20, 25, 22)   # an uneven round, not a disc
     pts = [(66 + rr[j] * math.cos(2 * math.pi * j / 10), 60 + rr[j] * .92 * math.sin(2 * math.pi * j / 10))
@@ -2209,8 +2215,9 @@ def _fdc(p):
     if p.p.get("nucleus", True) not in (False, 0, "none"):
         p.ell(63, 61, 9.5, 8.5, p.solid(_c(p, "nucleus")))
     if p.p.get("antigen", True) not in (False, 0, "none"):
+        plain = _b7_plain_dots(p)                 # {"dots": "plain"}: small plain dots, no ring round them
         for x, y in tips:
-            p.circ(x, y, 3.6, p.solid(_c(p, "inhibit")))
+            p.circ(x, y, 2.7 if plain else 3.6, plain or p.solid(_c(p, "inhibit")))
 
 
 @glyph("monocyte", "immune", "Monocyte", 34, 34, "cell_2", aliases=("mono",))
@@ -2408,18 +2415,21 @@ def _liv_zona_kind(p, default):
     if v is None:
         return "plain" if default else ""
     k = str(v).lower().strip()
-    if k in ("shaded", "grey", "gray", "soft", "shade"):
+    if k in ("shaded", "grey", "gray", "soft", "shade") or k in _B7_FAINT:      # (faint: drawn by _b7_zona_faint)
         return "shaded"
     return "plain" if _truthy(v) else ""
 
 
 def _liv_thin_layer(p):
-    return str(p.p.get("layer") or "").lower().strip() in ("thin", "stretched", "flat", "squamous", "line")
+    return (str(p.p.get("layer") or "").lower().strip() in ("thin", "stretched", "flat", "squamous", "line")
+            or _b7_patchy(p.p))
 
 
 def _liv_zona_shaded(p, r=57, t=6, outer=None, inner=None):
     """The zona as a grey shaded ring: pale at its inner edge, grey at the rim, a soft grey line, no ink. outer
     and inner are its two outlines when it is not a true circle."""
+    if str(p.p.get("zona")).lower().strip() in _B7_FAINT:       # {"zona": "faint"}: a barely-there halo
+        return _b7_zona_faint(p, r, t, outer, inner)
     line = p.st.fill == "none"
     grey = S.mix(p.st.ink, p.st.bg, .7)
     if line:
@@ -2454,6 +2464,7 @@ def _liv_blastocyst_thin(p, late):
     hand = _truthy(p.p.get("irregular"))
     R = 49.0 if zona else 57.0
     k = R / 57.5
+    kx = _b7_tall(p.p)                # {"tall": true}: a little taller than wide (1: round, and nothing changes)
 
     def out_r(a):
         return 1 + (.035 * math.sin(2 * a + .6) + .024 * math.sin(3 * a + 2.1) if hand else 0)
@@ -2464,6 +2475,8 @@ def _liv_blastocyst_thin(p, late):
             a = i / 72 * 2 * math.pi
             rr = r * out_r(a) - (thick(a) if thick else 0)
             pts.append((60 + rr * math.cos(a), 60 + rr * math.sin(a)))
+        if kx != 1:
+            pts = [(60 + (x - 60) * kx, y) for x, y in pts]
         return _segs_path(pts[0], _smooth(pts))
 
     def thick(a):
@@ -2475,12 +2488,15 @@ def _liv_blastocyst_thin(p, late):
     elif zona:
         p.path(ring(R + 8), p.solid(S.lighter(p.color, .72)))
         p.path(ring(R + 1.5), p.solid(p.st.bg if line else S.lighter(p.color, .9)))
-    p.path(ring(R), p.solid())
-    p.path(ring(R, thick), p.solid(p.st.bg if line else S.mix(p.color, p.st.bg, .88)))
+    if _b7_patchy(p.p):               # {"layer": "patchy"}: a hairline wall with uneven thick patches along it
+        _b7_patches(p, ring(R), R, out_r, kx)
+    else:
+        p.path(ring(R), p.solid())
+        p.path(ring(R, thick), p.solid(p.st.bg if line else S.mix(p.color, p.st.bg, .88)))
 
     def cells(places, color, k0=0):
         for i, (x, y, r) in enumerate(places):
-            x, y, r = 60 + (x - 60) * k, 60 + (y - 60) * k, r * k
+            x, y, r = 60 + (x - 60) * k * kx, 60 + (y - 60) * k, r * k * (kx if kx != 1 else 1)
             if hand:
                 p.path(_blob_path(x, y, r, k=i + k0, n=6, amp=1.1), p.solid(color))
             else:
@@ -4558,7 +4574,10 @@ def _epithelium_section(p):
     many orange rods lie on and between the cells (it implies "infected", which draws three). Parts for
     call-outs: "senescent", "signals", "invader" (the rod on the epithelium), "pamps" (the innermost rod),
     "pathogen" (the one arriving). The four states of one tissue are this one element in four poses, and they
-    line up."""
+    line up. {"style": "columnar"} draws the same strip as tall cells with oval nuclei, elongated leaf-shaped
+    cells that overlap behind them, and the senescent cell a long red cell set among those (see _b7_epithelium)."""
+    if _b7_columnar(p.p):     # {"style": "columnar"}: tall cells, leaf-shaped cells behind, a senescent one among them
+        return _b7_epithelium(p)
     p.space(100, 110)
     line = p.st.fill == "none"
     green, blue, red, orange, sig = _pose_colors(
@@ -6147,6 +6166,13 @@ _LAB_PARTS = {
     "te_fork": {"hairpins": (.42, .2), "fork": (.8, .55), "primers": (.14, .45), "site": (.24, .37)},
     "te_excised_wide": {"loop": (.59, .035), "site": (.24, .38), "joint": (.24, .4), "fork": (.8, .62)},
     "te_fork_wide": {"hairpins": (.42, .17), "fork": (.8, .56), "primers": (.14, .38), "site": (.24, .31)},
+    "neural_net": {"input": (.12, .5), "input layer": (.12, .5), "hidden": (.5, .5), "hidden layer": (.5, .5),
+                   "output": (.88, .5), "output layer": (.88, .5), "edges": (.31, .38), "weights": (.31, .38)},
+    "fdc": {"antigen": (.6, .08), "dot": (.6, .08), "arm": (.55, .29), "process": (.55, .29), "body": (.5, .62),
+            "nucleus": (.48, .51)},
+    "late_blastocyst": {"trophectoderm": (.93, .36), "outer layer": (.93, .36), "te": (.93, .36), "cavity": (.5, .4),
+                        "blastocoel": (.5, .4), "epiblast": (.5, .84), "epi": (.5, .84),
+                        "primitive endoderm": (.5, .72), "pre": (.5, .72), "inner cell mass": (.5, .8)},
 }
 
 
@@ -6315,6 +6341,10 @@ def _gauge(p):
 @glyph("neural_net", "readouts", "Neural network", 34, 24, "accent_2", aliases=("machine learning", "deep learning",
                                                                              "model training", "classifier", "ai"))
 def _neural_net(p):
+    # pose: "trained" true | false, "layers" [3, 3, 1], "colors" [input, hidden, output]: a drawn node-and-edge
+    # network that reads small (see _b7_net); with none of them, the icon below
+    if _b7_net_posed(p.p):
+        return _b7_net(p)
     p.space(170, 120)
     layers = ((22, (24, 60, 96)), (66, (14, 44, 76, 106)), (110, (14, 44, 76, 106)), (150, (40, 80)))
     line = p.st.muted
@@ -6438,10 +6468,12 @@ def _scatter_pair(p):
                      f'stroke-width="{f(max(.4, p.st.line * .8))}" '
                      f'stroke-dasharray="{f(side * .06)} {f(side * .045)}"/>')
     dot = ink if p.st.fill == "none" else p.color
-    for u, v in ((.12, .2), (.2, .12), (.26, .31), (.34, .27), (.4, .47), (.47, .39), (.55, .61), (.62, .52),
-                 (.68, .71), (.75, .7), (.83, .8), (.89, .9), (.3, .43), (.72, .58)):
+    few = _b7_scatter_points(p.p)        # pose "points": n (3-40): that many, larger as they are fewer
+    for u, v in few[0] if few else ((.12, .2), (.2, .12), (.26, .31), (.34, .27), (.4, .47), (.47, .39), (.55, .61),
+                                    (.62, .52), (.68, .71), (.75, .7), (.83, .8), (.89, .9), (.3, .43), (.72, .58)):
         x, y = at(u, v)
-        p.out.append(f'<circle cx="{f(x)}" cy="{f(y)}" r="{f(max(.6, side * .038))}" fill="{dot}"/>')
+        p.out.append(f'<circle cx="{f(x)}" cy="{f(y)}" r="{f(max(.6, side * (few[1] if few else .038)))}" '
+                     f'fill="{dot}"/>')
     font = f'font-family="{esc(p.st.font)}" text-anchor="middle" fill="{ink}"'
     if xl:
         s = min(fs, side / max(1, len(xl)) / .56)
@@ -6452,6 +6484,429 @@ def _scatter_pair(p):
         tx, ty = x0 - bx * .5 + s * .3, y0 + side / 2
         p.out.append(f'<text x="{f(tx)}" y="{f(ty)}" font-size="{f(s)}" transform="rotate(-90 {f(tx)} {f(ty)})" '
                      f'{font}>{esc(yl)}</text>')
+
+# ================================================================== round 7, block B: a columnar tissue strip, a
+# node-and-edge network, a bold scatter, a faint zona and a patchy outer layer, plain antigen dots, fuller scenes
+def _b7_columnar(q):
+    """Pose {"style": "columnar"} on epithelium_section (q: the pose)."""
+    return (str(q.get("style") or "").lower().strip() in ("columnar", "column", "tall", "leaf", "elongated")
+            or _truthy(q.get("columnar")))
+
+
+def _b7_tissue_plan(q):
+    """Where things lie in the columnar strip (design units, 100 x 110): the cell height, the senescent cells
+    (x, y, half-length), the invading rods (x, y, turn) and the y of the gap they enter by."""
+    n = _count(q.get("cells"), 6, 3, 10) or 6
+    ch = 106 / n
+    sen = _count(q.get("senescent"), 1, 1, 3)
+    homes = {0: (), 1: ((57, 71.5, 20.0),), 2: ((57, 71.5, 17.0), (57, 27.0, 17.0)),
+             3: ((57, 60.0, 14.5), (57, 24.0, 14.5), (57, 93.0, 14.5))}[sen]
+    yb = 2 + ch * max(1, round(35.4 / ch))                      # the gap between two cells nearest a third down
+    yb2 = 2 + ch * min(n - 1, max(2, round(71 / ch)))
+    rods = ((25.5, yb, 3), (42.5, yb + 10.5, 32), (64.5, yb + 16.5, 8), (25.5, yb2, -4), (44, yb - 14, 26),
+            (67, yb - 8, -10))
+    return ch, homes, rods, yb
+
+
+def _b7_tissue_parts(q):
+    """The call-out parts of the columnar strip, as fractions of the box."""
+    ch, homes, rods, yb = _b7_tissue_plan(q)
+    k = max(1, min(3, _count(q.get("invaders"), 3, 1, 6) or 3))
+    out = {"invader": (rods[0][0] / 100, round(rods[0][1] / 110, 3)),
+           "pamps": (rods[k - 1][0] / 100, round(rods[k - 1][1] / 110, 3)),
+           "pathogen": (.065, round((yb - 25.4) / 110, 3)), "epithelium": (.255, .4), "layer": (.44, .2)}
+    if homes:
+        out["senescent"] = (homes[0][0] / 100, round(homes[0][1] / 110, 3))
+        out["signals"] = (.84, round((homes[0][1] - 3) / 110, 3))
+    for a, b in (("invaders", "invader"), ("invading cell", "invader"), ("bacterium", "invader"),
+                 ("bacteria", "invader"), ("microbe", "invader"), ("pamp", "pamps"), ("virus", "pathogen"),
+                 ("senescent cell", "senescent"), ("cytokines", "signals"), ("epithelial cell", "epithelium"),
+                 ("immune cell", "layer"), ("immune layer", "layer")):
+        if b in out:
+            out[a] = out[b]
+    return out
+
+
+_LIV_POSED["epithelium_section"] = lambda q: _b7_tissue_parts(q) if _b7_columnar(q) else _liv_tissue_parts(q)
+
+
+def _b7_turn(pts, cx, cy, deg):
+    ca, sa = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return [(cx + x * ca - y * sa, cy + x * sa + y * ca) for x, y in pts]
+
+
+def _b7_curve(pts):
+    """A closed path from a start point and cubic triples."""
+    return (f"M{pts[0][0]:.1f},{pts[0][1]:.1f} "
+            + " ".join("C" + " ".join(f"{x:.1f},{y:.1f}" for x, y in pts[i:i + 3]) for i in range(1, len(pts), 3))
+            + " Z")
+
+
+def _b7_leaf(cx, cy, a, b, deg, k=0):
+    """An elongated cell: narrow at the top, round below; a its half-width, b its half-length, turned by deg."""
+    q = _uneven(k * 3 + 1, 1.5)
+    pts = ((0, -b), (a * .7 * q, -b * .8), (a * 1.04, -b * .12), (a, b * .38), (a * .95, b * .86), (a * .46, b),
+           (0, b), (-a * .46, b), (-a * .95, b * .86), (-a, b * .38), (-a * 1.04, -b * .12), (-a * .7 / q, -b * .8),
+           (0, -b))
+    return _b7_curve(_b7_turn(pts, cx, cy, deg))
+
+
+def _b7_epithelium(p):
+    """epithelium_section, pose {"style": "columnar"}: a column of tall epithelial cells with oval nuclei; behind
+    it elongated cells that overlap one another like leaves, in two staggered files; a senescent cell is a long
+    red cell set among them; invaders pass in between two epithelial cells. The other pose keys and the parts
+    are those of the plain strip."""
+    p.space(100, 110)
+    line = p.st.fill == "none"
+    base = [p.nat("#B4D98B"), "#8CC3CE", "#C9303A", "#F28A2E", "#B8323A"]
+    green, blue, red, orange, sig = _pose_colors(p, "colors", base)
+    ch, homes, rods, yb = _b7_tissue_plan(p.p)
+    n = round(106 / ch)
+    nsig = _count(p.p.get("signals"), 6, 1, 14)
+    thin = _thin(p, .8)
+
+    def core(col, i, own):
+        """A nucleus colour: the tissue's own deep tone for the default colours, else the cell's colour, darker."""
+        return own if (col == base[i] and p.natural) else S.darker(col, .4)
+
+    def nucleus(x, y, rx, ry, col):
+        if line:
+            return p.ell(x, y, rx * .8, ry * .8, f'fill="{p.st.ink}"')
+        p.ell(x, y, rx, ry, p.fill_only(col, "flat"))
+
+    def tilted(x, y, rx, ry, deg, paint):
+        p.out.append(f'<ellipse cx="{f(p.X(x))}" cy="{f(p.Y(y))}" rx="{f(p.sx(rx))}" ry="{f(p.sy(ry))}" '
+                     f'transform="rotate({deg:.1f} {f(p.X(x))} {f(p.Y(y))})" {paint}/>')
+
+    def cell(col, dark=.4):
+        """A cell's paint: where the style outlines a shape in its own colour, a firmer line of it, so that cells
+        that overlap stay apart."""
+        if line or p.doc.proposed or p.st.outline != "darker":
+            return p.solid(col, "flat")
+        return (f'fill="{col}" stroke="{S.darker(col, dark)}" stroke-width="{f(max(.4, p.st.stroke))}" '
+                f'stroke-linejoin="round"')
+
+    m = max(3, round(106 / 21.5))
+    pitch = 106 / m
+    bb, a = pitch * .61, 7.2
+    bcore = core(blue, 1, "#2F7F9A")
+
+    def leaf(x, y, half, k):
+        half = min(half, y - 1.2, 108.8 - y)
+        deg = (5.5, -4, 7, -6, 3)[k % 5]
+        p.path(_b7_leaf(x, y, a * _uneven(k * 5, .9), half, deg, k), cell(blue))
+        nucleus(x + .4, y + half * .2, 3.2, 3.3, bcore)
+
+    # the far file: half a cell out of step with the near one, and left out where a senescent cell lies
+    far = [(2 + pitch * (j + 1), bb) for j in range(m - 1)]
+    far = [(y, h) for y, h in far if not any(sy - sb + 5 < y < sy + sb - 5 for _, sy, sb in homes)]
+    for _, sy, sb in homes:                      # a short cell fills what is left under (or over) a senescent one
+        for y0, y1 in ((sy + sb - 2, 108.5), (1.5, sy - sb + 2)):
+            if 9 < y1 - y0 < pitch * 1.3 and not any(y0 - 3 < y < y1 + 3 for y, _ in far):
+                far.append(((y0 + y1) / 2, (y1 - y0) / 2))
+    for j, (y, h) in enumerate(sorted(far, reverse=True)):
+        leaf(55, y, h, j * 2 + 1)
+    for x, y, b in homes:                        # a senescent cell: long, waisted, set among the others
+        s = b / 20
+        xs = max(.86, s)
+        pts = ((-1, -20), (3.5, -19.5), (7, -10), (8, -1), (9, 9), (9.5, 16.5), (5.5, 19.2), (1.5, 20.6), (-5, 20.3),
+               (-7.2, 17), (-9.6, 12.5), (-7, 7), (-4.6, 3.2), (-3.2, .6), (-7.4, -2), (-8, -7), (-8.6, -14),
+               (-5.5, -19.8), (-1, -20))
+        p.path(_b7_curve([(x + u * xs, y + v * s) for u, v in pts]), cell(red))
+        if not line:                             # the pale line inside its near edge
+            hl = [(x + u * xs, y + v * s) for u, v in ((-5.8, -9), (-5.4, -4), (-1.2, -.6), (-2.4, 3.8), (-4.6, 8),
+                                                        (-7, 12.5), (-4.6, 16.6))]
+            p.stroke(f"M{hl[0][0]:.1f},{hl[0][1]:.1f} " + " ".join(
+                "C" + " ".join(f"{u:.1f},{v:.1f}" for u, v in hl[i:i + 3]) for i in (1, 4)),
+                S.lighter(red, .5), w=max(.3, thin * .8))
+        nucleus(x + 1 * xs, y - 8.5 * s, 3.5 * xs, 5.6 * s, core(red, 2, "#8E1A22"))
+    for j in range(m - 1, -1, -1):               # the near file, each cell over the one below it
+        leaf(43.5, 2 + pitch * (j + .5), bb, j * 2)
+    # the epithelium: tall cells side by side in this cut, each with an oval nucleus toward the layer
+    gcore = core(green, 0, "#6F9427")
+    for i in range(n):
+        y = 2 + i * ch
+        p.rect(15, y + .35, 21, ch - .7, r=3.6, paint=cell(green, .26))
+        if not line and ch > 9:
+            p.rect(16.6, y + 1.95, 17.8, ch - 3.9, r=2.6, paint=p.fill_only(S.lighter(green, .28), "flat"))
+        nucleus(27.4, y + ch / 2, 3.3, min(5.4, ch * .3), gcore)
+    inv = _count(p.p.get("invaders"), 3, 1, 6) or (3 if _truthy(p.p.get("infected")) else 0)
+    if inv:                                      # arriving from outside, entering between two cells, passing in
+        tip = S.mix(orange, p.st.bg, .45) if not line else p.st.ink
+        dy = yb - 37.33
+        p.stroke(f"M3,{22 + dy:.1f} C3,{32 + dy:.1f} 6,{37 + dy:.1f} 11,{39 + dy:.1f}", tip,
+                 w=max(1.0, p.st.line * 2.2))
+        p.path(f"M13.5,{40 + dy:.1f} L8.2,{41.6 + dy:.1f} L10.4,{35.6 + dy:.1f} Z", f'fill="{tip}"')
+        for x, y, deg in ((6.5, 12 + dy, 58),) + rods[:inv]:
+            tilted(x, y, 8.6, 2.9, deg, cell(orange))
+    if nsig:                                     # what the tissue gives off: small triangles spreading away
+        srcs = [(x + 9, y - 3) for x, y, _ in homes] or [(64, 30), (64, 78)]
+        offs = ((10, -13), (17, -2), (9, 9), (22, 12), (25, -11), (14, 21), (29, 2), (20, -22), (30, 20), (8, -24),
+                (31, -19), (24, 28), (12, 31), (30, 11))
+        for i in range(nsig):
+            sx_, sy_ = srcs[i % len(srcs)]
+            dx, dy = offs[(i // len(srcs) + (5 if i % len(srcs) else 0)) % len(offs)]
+            x, y = min(sx_ + dx, 96), min(max(sy_ + dy, 5), 105)
+            ang = math.radians((i * 67) % 360)
+            pts = [(x + 3.6 * math.cos(ang + t), y + 3.6 * math.sin(ang + t)) for t in (0, 2.3, 3.98)]
+            p.path("M" + " L".join(f"{u:.1f},{v:.1f}" for u, v in pts) + " Z",
+                   f'fill="{sig if not line else p.st.ink}" stroke="{S.darker(sig, .3) if not line else p.st.ink}" '
+                   f'stroke-width="{f(thin * .6)}" stroke-linejoin="round"')
+
+
+# ---- a network drawn as nodes and edges
+def _b7_net_posed(q):
+    return any(k in q for k in ("trained", "layers", "colors", "colours")) or str(q.get("style") or "").lower() in (
+        "nodes", "drawn", "node-and-edge", "graph")
+
+
+def _b7_net_layers(v):
+    """Pose "layers": [3, 3, 1] or "3-3-1": two to five layers of one to six nodes."""
+    if isinstance(v, str):
+        v = re.findall(r"\d+", v)
+    try:
+        out = [max(1, min(6, int(float(n)))) for n in v][:5] if isinstance(v, (list, tuple)) else []
+    except (TypeError, ValueError):
+        out = []
+    return out if len(out) >= 2 else [3, 3, 1]
+
+
+def _b7_net(p):
+    """neural_net with a pose: layers of round nodes, every node joined to each node of the next layer by a thin
+    line. {"trained": true} colours the layers (input red, hidden yellow, output green; "colors" names others);
+    false leaves every node grey-blue. The nodes are as large as the box allows, so that it reads small."""
+    layers = _b7_net_layers(p.p.get("layers"))
+    p.space(170, 120)
+    k = min(p.w / 170, p.h / 120)
+    m, nl = max(layers), len(layers)
+    r = min(116 / (m * 2.75), 166 / (nl * 3.3), 20)
+    gap = 0 if m == 1 else min((116 - 2 * r) / (m - 1), r * 3.4)
+    xs = [r + 2 + (166 - 2 * r) * i / (nl - 1) for i in range(nl)]
+    span = xs[1] - xs[0]
+    if span > r * 4.6:                               # few layers in a wide box: drawn closer, in the middle
+        xs = [85 + (i - (nl - 1) / 2) * r * 4.6 for i in range(nl)]
+    spots = [[(x, 60 + (j - (n - 1) / 2) * gap) for j in range(n)] for x, n in zip(xs, layers)]
+    line = p.st.fill == "none"
+    d = " ".join(f"M{x0:.1f},{y0:.1f} L{x1:.1f},{y1:.1f}" for a, b in zip(spots, spots[1:])
+                 for x0, y0 in a for x1, y1 in b)
+    lw = max(.2, min(_thin(p, .5), r * k * .2))
+    p.stroke(d, p.st.ink if line else S.mix(p.st.ink, p.st.bg, .3), w=lw)
+    trained = _truthy(p.p.get("trained")) or bool(p.p.get("colors") or p.p.get("colours"))
+    idle = "#C6CDE6" if p.natural else S.mix(p.color, p.st.bg, .55)
+    c_in, c_mid, c_out = _pose_colors(p, "colors" if p.p.get("colors") else "colours",
+                                      ["#E5282C", "#F5A31B", "#1E9B57"])
+    ew = max(.2, min(max(p.st.stroke, .35), r * k * .22))
+    for i, layer in enumerate(spots):
+        col = (c_in if i == 0 else c_out if i == nl - 1 else c_mid) if trained else idle
+        if line:                                     # outlines only: a trained network has its nodes filled
+            paint = f'fill="{p.st.ink if trained and i else p.st.bg}" stroke="{p.st.ink}" stroke-width="{f(ew)}"'
+        else:
+            edge = (p.st.edge or p.st.ink) if p.st.outline == "ink" else S.darker(col, .5)
+            paint = f'fill="{col}" stroke="{edge}" stroke-width="{f(ew)}"'
+        for x, y in layer:
+            p.circ(x, y, r, paint)
+
+
+# ---- a scatter of a few large points
+def _b7_scatter_points(q):
+    """Pose "points" on scatter_pair: (the points along the diagonal, a dot's radius as a part of the frame's
+    side), or None when the pose does not say."""
+    n = _count(q.get("points"), 7, 3, 40)
+    if not n or isinstance(q.get("points"), bool) and not q.get("points"):
+        return None
+    pts = []
+    for i in range(n):
+        u = .1 + .8 * (i + .5) / n
+        v = u + (_halton(i + 1, 3) - .5) * .3 + (.03 if i % 2 else -.03)
+        pts.append((u, min(.91, max(.09, v))))
+    return pts, min(.06, max(.03, .15 / math.sqrt(n)))
+
+
+# ---- a faint zona, an outer layer in patches, an embryo taller than wide
+_B7_FAINT = ("faint", "halo", "pale", "light", "hairline", "barely")
+
+
+def _b7_zona_faint(p, r, t, outer=None, inner=None):
+    """The zona as a barely-there halo: two hairlines in a pale grey, almost nothing between them."""
+    line = p.st.fill == "none"
+    edge = p.st.rule if line else S.mix(p.st.ink, p.st.bg, .76)
+    w = f(max(.25, p.st.stroke * .55))
+    ring = f'fill="{p.st.bg if line else S.mix(p.st.ink, p.st.bg, .955)}" stroke="{edge}" stroke-width="{w}"'
+    hole = f'fill="{p.st.bg if line else S.mix(p.color, p.st.bg, .965)}" stroke="{edge}" stroke-width="{w}"'
+    if outer:
+        p.path(outer, ring)
+        p.path(inner, hole)
+    else:
+        p.circ(60, 60, r, ring)
+        p.circ(60, 60, r - t * .8, hole)
+
+
+def _b7_patchy(q):
+    return str(q.get("layer") or "").lower().strip() in ("patchy", "patches", "patch", "uneven", "broken", "lumpy")
+
+
+def _b7_tall(q):
+    """Pose "tall": true (a tenth taller than wide) or the ratio of height to width (1-1.4), as the factor the
+    widths are drawn at."""
+    v = q.get("tall", q.get("aspect"))
+    if v is None or v is False:
+        return 1
+    try:
+        ratio = 1.1 if isinstance(v, bool) else float(v)
+    except (TypeError, ValueError):
+        ratio = 1.1 if _truthy(v) else 1.0
+    return 1 if ratio <= 1 else round(1 / min(1.4, ratio), 3)
+
+
+# (middle of the patch in degrees, clockwise from the right; how many degrees it spans; its thickness)
+_B7_PATCHES = ((-92, 25, 5.4), (-58, 17, 4.0), (-27, 27, 6.0), (6, 19, 4.4), (31, 13, 3.6), (57, 17, 4.6),
+               (90, 30, 3.4), (123, 15, 4.2), (150, 23, 5.6), (181, 17, 4.2), (209, 25, 5.8), (240, 15, 3.8))
+
+
+def _b7_patches(p, wall, R, out_r, kx=1):
+    """The outer layer of a stretched blastocyst: a hairline wall round the cavity and, along it, thick patches
+    of uneven length that swell inward (where its cells lie)."""
+    line = p.st.fill == "none"
+    k = R / 57.5
+    p.path(wall, p.solid(p.st.bg if line else S.mix(p.color, p.st.bg, .93)))
+    for mid, span, th in _B7_PATCHES:
+        a0, a1 = math.radians(mid - span / 2), math.radians(mid + span / 2)
+        rim, belly = [], []
+        for i in range(11):
+            u = i / 10
+            a = a0 + (a1 - a0) * u
+            rr = R * out_r(a)
+            dip = th * k * math.sin(math.pi * u) ** .7
+            rim.append((60 + rr * math.cos(a) * kx, 60 + rr * math.sin(a)))
+            belly.append((60 + (rr - dip) * math.cos(a) * kx, 60 + (rr - dip) * math.sin(a)))
+        d = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in rim + belly[::-1]) + " Z"
+        p.path(d, f'fill="{p.st.ink}"' if line else p.solid(kind="flat"))
+
+
+# ---- plain dots on a dendritic cell's arms
+def _b7_plain_dots(p):
+    """Pose {"dots": "plain"} on fdc: the paint of a small plain dot ("" when the pose does not ask for it)."""
+    if str(p.p.get("dots") or "").lower().strip() not in ("plain", "small", "dot", "flat", "simple"):
+        return ""
+    return f'fill="{p.st.ink if p.st.fill == "none" else _c(p, "inhibit")}"'
+
+
+
+# ---- fuller scenes for vignette: {"detail": "rich"} with "scene" "park" | "home" | "play"
+def _b7_tree(t=.5, trunk=.1):
+    """A tall tree whose crown has a wavy edge, a thin dark trunk with two branches drawn over it."""
+    return [(t, [("P", "M0,-100 C10,-100 15,-92 14,-82 C20,-76 22,-64 18,-56 C25,-48 25,-32 17,-24 "
+                       "C12,-18 -12,-18 -17,-24 C-25,-32 -25,-48 -18,-56 C-22,-64 -20,-76 -14,-82 "
+                       "C-15,-92 -10,-100 0,-100 Z")]),
+            (trunk, [("L", "M0,0 L0,-78 M0,-40 L9,-54 M0,-54 L-8,-68", 1.5)])]
+
+
+def _b7_cloud():
+    return [("white", [("L", "M-34,-12 L34,-12", 22), ("C", -10, -24, 17), ("C", 16, -20, 12)])]
+
+
+def _b7_sofa(t=.68):
+    """A low sofa from the front: a rounded back, two arms that lean out, one seat cushion, short legs."""
+    return [(t - .25, [("L", "M-50,-8 L-54,0 M50,-8 L54,0", 3.4)]),
+            (t, [("P", "M-38,-60 L38,-60 C46,-60 50,-54 50,-46 L50,-8 L-50,-8 L-50,-46 C-50,-54 -46,-60 -38,-60 Z")]),
+            (t + .14, [("P", "M-42,-27 L42,-27 C47,-27 47,-13 42,-13 L-42,-13 C-47,-13 -47,-27 -42,-27 Z")]),
+            (t - .1, [("P", "M-64,-42 C-64,-50 -58,-53 -52,-51 C-46,-49 -43,-43 -43,-37 L-41,-8 L-59,-8 Z"),
+                      ("P", "M64,-42 C64,-50 58,-53 52,-51 C46,-49 43,-43 43,-37 L41,-8 L59,-8 Z")])]
+
+
+def _b7_fern(t=.5):
+    """A pot plant with three fronds, each a stem with small leaves either side."""
+    out = []
+    for k, (ex, ey, bx) in enumerate(((-24, -84, -4), (5, -100, 8), (28, -76, 22))):
+        leaves = []
+        for i in range(1, 9):
+            u = i / 8.4
+            x = (1 - u) ** 2 * 0 + 2 * u * (1 - u) * bx + u * u * ex
+            y = -24 + (1 - (1 - u) ** 2) * (ey + 24) * .5 + u * u * (ey + 24) * .5
+            side = 5 if i % 2 else -5
+            leaves.append(("C", x + side * (1 - u * .4), y, 6.2 - u * 2.6))
+        out.append((t + (.16 if k != 1 else 0), leaves + [("L", f"M0,-24 Q{bx},{(ey - 24) / 2:.0f} {ex},{ey}", 1.5)]))
+    return out + [(t - .12, [("P", "M-15,-26 L15,-26 L11,0 L-11,0 Z")])]
+
+
+def _b7_rich(q):
+    return (str(q.get("detail") or "").lower().strip() in ("rich", "full", "fuller", "editorial", "high", "detailed")
+            or q.get("detail") is True)
+
+
+_B7_SCENES = {}
+
+
+def _b7_scene(q, name, sc):
+    """The fuller drawing of a vignette scene when the pose asks for it ("detail": "rich"), else sc. Each is the
+    plain scene's subject at an illustration's level of detail: flat shapes in a few tones of one colour."""
+    if not _b7_rich(q):
+        return sc
+    key = name if name in _ILL_SCENES else _ILL_SCENE_NAMES.get(name, "park")
+    if not _B7_SCENES:
+        _B7_SCENES.update(_b7_build_scenes())
+    return _B7_SCENES.get(key, sc)
+
+
+def _b7_build_scenes():
+    def put(props, layers, x, y, h, front=False, flip=False):
+        for tn, shapes in layers:
+            props.append((_ill_at(shapes, x, y, h / 100, flip), 0, 0, 0, tn, {"front": front}))
+
+    # a family in a park: trees either side, a far skyline, clouds, a bench, people walking a dog, a balloon
+    park = []
+    put(park, _b7_cloud(), 96, 32, 20)
+    put(park, _b7_cloud(), 66, 44, 14, flip=True)
+    park.append(([("P", _ill_box(42, 66, 100, 114) + " M72,52 L101,40 L101,114 L72,114 Z "
+                        + _ill_box(106, 36, 130, 114))], 0, 0, 0, .8))
+    park.append(([("P", " ".join(_ill_box(x, y, x + 4, y + 7) for x, y in (
+        (66, 70), (86, 56), (86, 68), (110, 42), (118, 42))))], 0, 0, 0, "white"))
+    put(park, _b7_tree(.7, .7), 45, 112, 56)
+    put(park, _b7_tree(.4, .1), 24, 114, 92)
+    put(park, _b7_tree(.8, .2), 139, 112, 50)
+    put(park, _b7_tree(.6, .1), 122, 112, 64)
+    park.append(([("P", "M5,110 L147,110 C153,118 149,134 134,134 L14,134 C2,134 0,118 5,110 Z")], 0, 0, 0, .7))
+    park.append(([("P", "M2,122 L150,122 C151,128 146,134 134,134 L14,134 C4,134 1,128 2,122 Z")], 0, 0, 0, .8))
+    park.append(([("L", "M14,128 L24,128 M34,128 L44,128 M54,128 L64,128 M74,128 L84,128 M94,128 L104,128 "
+                        "M114,128 L124,128 M134,128 L140,128", 1.1)], 0, 0, 0, "white"))
+    put(park, [(.4, _ill_bench()[0][1])], 17, 119, 13)
+    park.append(([("C", 96, 110, 7), ("C", 104, 111, 5.5)], 0, 0, 0, .6))
+    park.append(("person", 94, 117, 26, .3, {"kind": "child", "pose": "walk"}))
+    park.append(("person", 111, 117, 40, .3, {"pose": "walk"}))
+    park.append(([("L", "M115.6,97.5 L128,110", .8)], 0, 0, 0, .3))
+    park.append(("dog", 131, 117, 9, 0))
+    park.append(("balloon", 79, 111, 38, 0, {"front": True}))
+    # a couple at home: a sofa behind them, a side table with a plant and books, a clock on the wall
+    home = [([("P", _ill_oval(74, 112, 64, 9))], 0, 0, 0, .7)]
+    put(home, [(tn if tn == "white" else .3, sh) for tn, sh in _ill_clock("12:15")], 132, 43, 17)
+    put(home, _b7_sofa(.66), 50, 111, 80)
+    put(home, [(tn + .55, sh) for tn, sh in _ill_cabinet()], 124, 113, 27)
+    put(home, _b7_fern(.42), 117, 86, 33)
+    home.append(("books", 133, 86, 6, .2))
+    # two children and a ball
+    play = [([("P", _ill_oval(54, 91, 46, 6.5))], 0, 0, 0, .7), ("ball", 95, 96, 18, 0, {"front": True})]
+    return {
+        "park": {"size": (152, 136),
+                 "blob": "M14,134 C2,134 -2,116 6,102 C-6,80 -2,40 16,26 C28,14 46,18 54,30 C60,10 84,0 104,6 "
+                         "C124,10 138,28 138,46 C150,58 154,80 146,98 C154,114 148,134 134,134 Z",
+                 "props": park,
+                 "people": [("adult", 43, 126, 57, "stand"), ("adult", 59, 126, 59, "stand"),
+                            ("child", 29, 127, 34, "stand"), ("child", 73, 127, 33, "stand")]},
+        "home": {"size": (150, 124),
+                 "blob": "M30,36 C44,10 84,0 108,14 C134,30 142,60 132,86 C126,104 100,112 70,112 "
+                         "C40,112 14,104 12,82 C10,62 20,50 30,36 Z",
+                 "props": home,
+                 "people": [("adult", 57, 115, 84, "stand"), ("adult", 84, 115, 88, "stand"),
+                            ("child", 104, 115, 50, "stand")],
+                 "n": 2},
+        "play": {"size": (112, 100),
+                 "blob": "M24,28 C42,8 80,8 94,28 C108,48 106,74 90,86 C72,98 36,98 20,84 C4,70 8,46 24,28 Z",
+                 "props": play,
+                 "people": [("child", 36, 93, 68, "walk"), ("child", 66, 93, 58, "wave"),
+                            ("child", 14, 93, 44, "stand")],
+                 "n": 2, "core": (8, 22, 106, 100)},
+    }
+
 
 
 # ================================================================== genetic parts (SBOL Visual)
@@ -8296,9 +8751,11 @@ _ILL_SCENE_NAMES = {"family": "park", "outdoors": "park", "outside": "park", "co
 def _vignette(p):
     # a small flat scene on a soft pale backdrop. pose: "scene" "park" | "home" | "play" | "street"; "people" how
     # many figures; "color" the figures (the props are paler tones of it); "ground" the backdrop; "accent" the one
-    # other colour (a ball, a balloon); "backdrop": false leaves the pale shape out
+    # other colour (a ball, a balloon); "backdrop": false leaves the pale shape out; "detail": "rich" the fuller
+    # drawing of the park, the home and the play scene (see _b7_build_scenes)
     name = str(p.p.get("scene") or "park").lower().strip()
     sc = _ILL_SCENES.get(name) or _ILL_SCENES[_ILL_SCENE_NAMES.get(name, "park")]
+    sc = _b7_scene(p.p, name, sc)      # "detail": "rich": the fuller drawing of the park, the home and the play scene
     backdrop = _on(p.p.get("backdrop", True))
     bx0, by0, bx1, by1 = (0, 0) + sc["size"] if backdrop else sc.get("core", (0, 0) + sc["size"])
     q = _inset(p, bx1 - bx0, by1 - by0)
