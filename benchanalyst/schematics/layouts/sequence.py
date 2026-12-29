@@ -190,6 +190,11 @@ def layout(doc, spec, W):
     for row in rows:
         n = len(row)
         letter = next((t for t in row if t.get("letter") and not ctx.hidden(f"letter-{t['id']}")), None)
+        near = min([t["gap"] for t in row if t.get("gap")] + [1])    # "gap": set closer under (or further from)
+        far = max([t["gap"] for t in row if t.get("gap")] + [1])     # the row over it
+        gapf = near if near < 1 else far
+        if gapf != 1 and y > MARGIN + 1:
+            y += ctx.vgap * (gapf - 1)
         if letter:                       # a second panel starts here: its letter at the top left, as the figure's
             size = max(st.title_size, fs * 1.15)
             lw_, lh_ = size * .75 * len(letter["letter"]) + 3, size * 1.25
@@ -212,7 +217,7 @@ def layout(doc, spec, W):
             lbl = ctx.label(t["id"], t["label"])
             cx0, cx1 = cl + (lab_w if col else 0), cl + cw
             head = ls * 1.7 if lbl and not col and t["type"] != "drawing" else 0
-            zg = 14 * k if t.get("zoom_of") and t["zoom_of"]["track"] in ctx.geo else 0
+            zg = 14 * k * gapf if t.get("zoom_of") and t["zoom_of"]["track"] in ctx.geo else 0
             sh = shared.get(t["type"]) if not t.get("zoom_of") and not t.get("full_width") else None
             _, _h, mid0 = _dry(ctx, fns[t["type"]], ctx, t, cx0, cx1, 0, k, sh)
             band = ctx.band.get(t["id"])
@@ -405,6 +410,61 @@ def _num_levels(vals, sx, size, last, drop=False):
             right[lv] = a + w
         out.append(lv)
     return out
+
+
+def _s7_one_line(vals, sx, nstr, sizes, last):
+    """Boundary numbers kept on ONE level line: each over its boundary, the ones that would touch moved apart by
+    no more than two fifths of their width (a quarter at the full size), then the type set a little smaller; the
+    first stays at its boundary and the last ends at its own. Returns (size, {value: centre x}) or None when no
+    size holds them (the caller then lifts some to a second line)."""
+    for step, sz in enumerate(sizes):
+        ws = [measure(nstr(v), sz) for v in vals]
+        want = [sx(v) + w / 2 if i == 0 else sx(v) - w / 2 if v == last else sx(v)
+                for i, (v, w) in enumerate(zip(vals, ws))]
+        gap = max(2.0, sz * .42)
+        if sum(ws) + gap * (len(ws) - 1) > want[-1] + ws[-1] / 2 - (want[0] - ws[0] / 2) + .01:
+            continue
+        got = _spread(want, ws, gap, want[0] - ws[0] / 2, want[-1] + ws[-1] / 2)
+        lim = .25 if step == 0 and len(sizes) > 1 else .4
+        if all(abs(g_ - w_) <= max(1.0, w * lim) for g_, w_, w in zip(got, want, ws)):
+            return sz, dict(zip(vals, got))
+    return None
+
+
+def _s7_pack_names(ax, ws, half, lo, hi, fs):
+    """Names set outside a close run of narrow segments, as a journal sets them: as many as fit on ONE line right
+    over the bar, each over (or a little beside) its own segment and close to its neighbours, and only the fewest
+    lifted to a second line, each on a short stem that passes between two names of the first.
+
+    ax: the segments' middles (ascending); ws: the names' widths; half: the segments' half widths.
+    Returns (x of each name, its line 0|1, the x of its stem) or None when two lines do not hold them."""
+    n = len(ax)
+    gap, slot = max(.9, fs * .15), 1.6
+
+    def lay(up):
+        pos = _spread(list(ax), [slot if i in up else ws[i] for i in range(n)], gap, lo, hi)
+        # how far past its allowance each stands: a name stays at least half over its segment, a stem on it
+        over = [abs(pos[i] - ax[i]) - (max(half[i], 1.0) if i in up else max((ws[i] + half[i]) * .5, 2.0))
+                for i in range(n)]
+        return pos, sum(o for o in over if o > 0)
+
+    up = set()
+    pos, bad = lay(up)
+    while bad > 0:
+        tries = [(lay(up | {i})[1], -abs(pos[i] - ax[i]), i) for i in range(n) if i not in up]
+        if not tries or len(up) >= n // 2:
+            return None
+        up.add(min(tries)[2])
+        pos, bad = lay(up)
+    lifted = sorted(up)
+    xs, lv = list(pos), [1 if i in up else 0 for i in range(n)]
+    if lifted:
+        top = _spread([pos[i] for i in lifted], [ws[i] for i in lifted], gap + 1, lo, hi)
+        for i, x in zip(lifted, top):
+            if abs(x - pos[i]) > max(ws[i] / 2 - 1, .5):       # its stem would not reach it from underneath
+                return None
+            xs[i] = x
+    return xs, lv, list(pos)
 
 
 def _box(doc, x, y, w, h, col, r=0.0, dash=None, pale=0.0, outline=None):
@@ -648,6 +708,17 @@ def _callouts(ctx, items, edge, side, k, lo, hi, skip=0.0, blocked=(), bar=None,
         # a stem rises from its site where the label is over it (a label held in at the page edge is not centred)
         stems = [min(max(i_["ax"], x_ - w_ / 2 + 1.5), x_ + w_ / 2 - 1.5) if w_ > 3 else x_
                  for i_, x_, w_ in zip(lab, xs, ws)]
+        if max(lv_) and len(lab) >= 4 and all(i_["kind"] == "domain-label" and "hw" in i_["s"]
+                                              and "\n" not in i_["lbl"] for i_ in lab):
+            # the names of a close run of a chain's segments: one tight line over the bar, the fewest lifted
+            packed = _s7_pack_names([i_["ax"] for i_ in lab], ws, [i_["s"].get("hw") or 0 for i_ in lab], lo, hi,
+                                    fs1)
+            if packed and sum(packed[1]) < sum(1 for l_ in lv_ if l_):
+                xs, lv_, stems = packed
+                for i_, l_ in zip(lab, lv_):
+                    i_["quiet"] = not l_                     # a name on the first line stands there with no tick
+                stems = [min(max(i_["ax"], x_ - w_ / 2 + 1.5), x_ + w_ / 2 - 1.5) if not l_ and w_ > 3 else s_
+                         for i_, x_, w_, l_, s_ in zip(lab, xs, ws, lv_, stems)]
         idx = range(len(lab))
         for a_ in idx:                                       # a label a hair in the way of a stem steps aside
             for b_ in idx:
@@ -818,7 +889,7 @@ def _callouts(ctx, items, edge, side, k, lo, hi, skip=0.0, blocked=(), bar=None,
                 pts = [(ax, start)]
                 if placed:                                     # straight up to its label, on whatever line
                     xs_ = i_.get("stem", x)
-                    if abs(xs_ - ax) >= .5:
+                    if abs(xs_ - ax) >= .5 and not i_.get("quiet"):
                         pts += [(ax, tip + .5), (xs_, tip + 2.5)]
                     if row or mk != "none":
                         pts.append((xs_, un - 1))
@@ -1221,7 +1292,11 @@ def _construct(ctx, t, x0, x1, y, k, _shared=None):
         gap *= s_
         total = avail
     centers, cx = [], x0 + 4
-    for w in widths:
+    for i, (p, w) in enumerate(zip(parts, widths)):
+        if i and p.get("over"):          # drawn over the part before it, by that share of that part's width
+            lap = gap + gws[i - 1] * p["over"] + (widths[i - 1] - gws[i - 1]) / 2 + (w - gws[i]) / 2
+            cx -= lap
+            total -= lap
         centers.append(cx + w / 2)
         cx += w + gap
     spans = {p["id"]: (c - gw / 2, c + gw / 2) for p, c, gw in zip(parts, centers, gws)}
@@ -1831,6 +1906,7 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
         npos = "above" if butted and not it_a else "below"
     nums, nxs, rot = [], [], t.get("number_angle")
     nlev, lost = [], []                               # the line each level number stands on; numbers left out
+    ncx = {}                                          # level numbers moved a little apart: where each is centred
     if npos:
         cand = sorted({v0, int(end)} | {int(v) for d in doms for v in (d["start"], d["end"])})
         if t.get("number_ends"):         # only the two ends, each set from its end of the bar inward
@@ -1866,13 +1942,18 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
             # asked level and one line does not hold them: two lines, then smaller type on two lines; what even
             # that cannot hold is left out and named in the track's note, never dropped in silence
             sizes_ = [small] + [s_ for s_ in (small - .5, small - 1, small - 1.5) if s_ >= _floor(small) - .01]
-            for sz in sizes_:
+            one = _s7_one_line(cand, sx, nstr, sizes_[:3], int(end))
+            if one:                      # they hold on one line, a little apart or a little smaller: none lifted
+                small, ncx = one
+                nums, nlev = list(cand), [0] * len(cand)
+            for sz in () if one else sizes_:
                 lv = _num_levels(cand, sx, sz, int(end))
                 if lv:
                     nums, nlev, small = list(cand), lv, sz
                     break
             else:
-                small = sizes_[-1]
+                small = sizes_[-1] if not one else small
+            if not one and len(nums) < len(cand):
                 lv = _num_levels(cand, sx, small, int(end), drop=True)
                 nums = [v for v, l_ in zip(cand, lv) if l_ is not None]
                 nlev = [l_ for l_ in lv if l_ is not None]
@@ -1922,6 +2003,8 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
         elif rot:
             nbox.append((nxs[i] - small * .4, nxs[i] + w * .72) if npos == "above" else
                         (nxs[i] - w * .72, nxs[i] + small * .4))
+        elif v in ncx:
+            nbox.append((ncx[v] - w / 2, ncx[v] + w / 2))
         else:
             nbox.append((sx(v), sx(v) + w) if v == nums[0] else (sx(v) - w, sx(v)) if v == int(end) else
                         (sx(v) - w / 2, sx(v) + w / 2))
@@ -1949,7 +2032,7 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
         sizes.append(size)
         if lbl and size is None and not compact:
             (it_a if d.get("label_side") == "above" else it_b if out_ else outside).append(
-                {"s": {"id": d["id"], "kind": "domain-label", "label": lbl, "straight": out_},
+                {"s": {"id": d["id"], "kind": "domain-label", "label": lbl, "straight": out_, "hw": (xb - xa) / 2},
                  "xa": (xa + xb) / 2, "xb": (xa + xb) / 2})
     # a segment may be taller than the bar or shifted ("h", "dy"): what stands out over and under the bar
     over_ = max([((d.get("h") or 1) / 2 - (d.get("dy") or 0) - .5) * dh for d in doms] + [0])
@@ -2056,7 +2139,10 @@ def _protein(ctx, t, x0, x1, y, k, shared=None):
             y_a, y_b = (top - .5, ny + small * .55) if npos == "above" else (bot + .5, ny - small * .55)
             out.append(f'<path class="sc-num-lead" d="M{f(sx(v))},{f(y_a)} L{f(sx(v))},{f(y_b)}" '
                        f'{doc.line_paint(ncol, max(.3, st.line * .5))}/>')
-        out.append(doc.text(sx(v), ny, nstr(v), size=small, color=ncol, anchor=anchor, cls="sc-label sc-num"))
+        if v in ncx:
+            anchor = "middle"
+        out.append(doc.text(ncx.get(v, sx(v)), ny, nstr(v), size=small, color=ncol, anchor=anchor,
+                            cls="sc-label sc-num"))
     if termini:
         out.append(doc.text(sx(v0) - 3 - stub, mid, "N", size=fs, anchor="end", eid=f"lbl-{t['id']}-n"))
         out.append(doc.text(sx(end) + 3 + stub, mid, "C", size=fs, anchor="start", eid=f"lbl-{t['id']}-c"))
@@ -2099,7 +2185,7 @@ def _drawing(ctx, t, x0, x1, y, k, _shared=None):
     else at the left; its name beside it."""
     doc, st = ctx.doc, ctx.st
     g = G.find(t.get("glyph") or "stem_loop") or G.find("stem_loop")
-    sc = ctx.scale(t["id"]) * k * 1.6
+    sc = ctx.scale(t["id"]) * k * 1.6 * (t.get("size") or 1)
     w, h = g.w * sc, g.h * sc
     lbl = ctx.label(t["id"], t["label"])
     lw = measure(lbl, st.font_size) + 6 if lbl else 0

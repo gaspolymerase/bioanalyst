@@ -432,11 +432,15 @@ def test_level_boundary_numbers_go_on_two_lines_and_none_is_dropped_without_a_no
             assert not lost or all(v in note for v in lost), (style, preset, scale, lost, note)
             turned = "rotate(-90" in "".join(re.findall(r'<text[^>]*sc-num[^>]*>', r["svg"]))
             assert not turned or "turned" in note                               # level was asked: said when not kept
-    r = render({"kind": "sequence", "size": {"preset": "double", "scale": 1.3}, "tracks": [track]}, "nature")
-    ys = {round(float(y), 1) for y in re.findall(r'<text[^>]*\by="([\d.]+)"[^>]*class="sc-label sc-num"', r["svg"])}
-    ys |= {round(float(y), 1) for y in re.findall(r'<text[^>]*class="sc-label sc-num"[^>]*\by="([\d.]+)"', r["svg"])}
-    assert len(ys) == 2 and "rotate" not in "".join(re.findall(r'<text[^>]*sc-num[^>]*>', r["svg"]))
-    assert "note" not in r["boxes"]["k"] and 'data-note' not in r["svg"]
+    # (numbers that touch are first moved a little apart or set a little smaller on ONE line: at 1.3 that holds
+    # them all; at 1.6 it does not, and they go on two lines)
+    for scale, lines in ((1.3, 1), (1.6, 2)):
+        r = render({"kind": "sequence", "size": {"preset": "double", "scale": scale}, "tracks": [track]}, "nature")
+        num = 'class="sc-label sc-num"'
+        ys = {round(float(y), 1) for y in re.findall(r'<text[^>]*\by="([\d.]+)"[^>]*' + num, r["svg"])}
+        ys |= {round(float(y), 1) for y in re.findall(r'<text[^>]*' + num + r'[^>]*\by="([\d.]+)"', r["svg"])}
+        assert len(ys) == lines and "rotate" not in "".join(re.findall(r'<text[^>]*sc-num[^>]*>', r["svg"]))
+        assert "note" not in r["boxes"]["k"] and 'data-note' not in r["svg"]
 
 
 def test_a_track_takes_its_own_panel_letter():
