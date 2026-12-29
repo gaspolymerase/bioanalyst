@@ -576,10 +576,18 @@ def callout_room(calls, size, max_w=None):
     return room[0], room[1]
 
 
-def callouts(doc, calls, cx, cy, gw, gh, eid, size=None, color=None, w=None, max_w=None):
+def callouts(doc, calls, cx, cy, gw, gh, eid, size=None, color=None, w=None, max_w=None, spread=0, avoid=(),
+             glyph=None, pose=None):
     """Labels beside an element, each on a hairline leader from a small dot on the part it names. The labels of a
-    side stand in the order of their parts, evenly apart, so no two leaders cross."""
+    side stand in the order of their parts, evenly apart, so no two leaders cross. spread: the least angle, in
+    degrees, between two neighbouring leaders of a side (the labels then stand further apart and a little further
+    out: airy call-outs round a small element). avoid: rects (x0, y0, x1, y1) no label may lie on (the element's
+    own name, other labels); a label moves down its column past them. glyph, pose: the element and how it is
+    drawn this time, so that a part that moves with the pose (a loop's tip) is found where it is."""
     st = doc.style
+    if glyph and isinstance(pose, dict):
+        calls = [dict(c, at=G.part_at(glyph, c.get("part"), pose) or c["at"]) if c.get("part") else c
+                 for c in calls or []]
     size = size or st.font_size * .9
     color = color or st.ink
     w = w if w is not None else max(.35, st.line * .7)
@@ -595,11 +603,32 @@ def callouts(doc, calls, cx, cy, gw, gh, eid, size=None, color=None, w=None, max
         for i in range(1, len(ys)):                 # push apart, then centre the column back on its parts
             lines = (texts[i - 1].count("\n") + texts[i].count("\n")) / 2 + 1
             ys[i] = max(ys[i], ys[i - 1] + size * (1.2 * lines + .3))
+        out_x = gw / 2 + size * (1.3 if not spread else 2.1)
+        if spread and len(rows) > 1:                # neighbouring leaders at least `spread` degrees apart
+            step = math.radians(min(max(spread, 0), 45))
+            for i in range(1, len(ys)):
+                d0, d1 = (abs(cx + (out_x if side == "right" else -out_x) - rows[j][1]) or 1 for j in (i - 1, i))
+                prev = math.atan2(ys[i - 1] - rows[i - 1][0], d0)
+                ys[i] = max(ys[i], rows[i][0] + d1 * math.tan(min(prev + step, 1.35)))
         if rows:
             shift = (sum(r[0] for r in rows) - sum(ys)) / len(rows)
             ys = [y + shift for y in ys]
+        if avoid:                                   # clear of what is named: down the column, past it
+            floor = -1e9
+            for i, (r_, txt) in enumerate(zip(rows, texts)):
+                th = size * 1.2 * (txt.count("\n") + 1)
+                tw = max(measure(t_, size) for t_ in txt.split("\n"))
+                x0 = cx + (out_x if side == "right" else -out_x - tw)
+                ys[i] = max(ys[i], floor)
+                for _ in range(6):
+                    hit = [q for q in avoid if q[0] < x0 + tw and q[2] > x0 and q[1] < ys[i] + th / 2 + 1
+                           and q[3] > ys[i] - th / 2 - 1]
+                    if not hit:
+                        break
+                    ys[i] = max(q[3] for q in hit) + th / 2 + 1.5
+                floor = ys[i] + th + size * .3
         for (ay, ax, n, c), ly, txt in zip(rows, ys, texts):
-            lx = cx + (gw / 2 + size * 1.3) * (1 if side == "right" else -1)
+            lx = cx + out_x * (1 if side == "right" else -1)
             cid = f"{eid}-part{n + 1}"
             body = (f'<path d="M{f(ax)},{f(ay)} L{f(lx - (size * .3 if side == "right" else -size * .3))},{f(ly)}" '
                     f'{doc.line_paint(color, w)}/>'

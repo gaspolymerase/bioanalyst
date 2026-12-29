@@ -236,7 +236,8 @@ def _glyph(name, notes, where, default="protein"):
 MODEL_LAYOUTS = {"cell": "cell", "cells": "cell", "bands": "cell", "flow": "flow", "chain": "flow",
                  "states": "states", "state series": "states", "series": "states", "state_series": "states",
                  "closed": "closed", "outline": "closed", "closed cell": "closed", "cell outline": "closed",
-                 "bacterium": "closed", "whole cell": "closed"}
+                 "bacterium": "closed", "whole cell": "closed", "cartoon": "cartoon", "in-cell cartoon": "cartoon",
+                 "molecular cartoon": "cartoon", "groups": "cartoon"}
 _TEXT_NAMES = ("text", "label", "plain", "word", "metabolite text", "none")
 _BOX_NAMES = ("box", "statement", "concept", "process", "phenotype", "outcome", "node")
 
@@ -245,6 +246,16 @@ def _side(v):
     return {"left": "left", "west": "left", "right": "right", "east": "right", "top": "top", "north": "top",
             "up": "top", "above": "top", "bottom": "bottom", "south": "bottom", "down": "bottom",
             "below": "bottom"}.get(str(v or "").lower().strip())
+
+
+def _corner(side, corner=None):
+    """A corner of a closed cell: "bottom right", "lower-left", or a side with "corner": the wall (top or bottom)
+    and the end of it (left or right); None when no corner is named."""
+    words = [_side(w) for w in re.split(r"[^a-z]+", f"{side or ''} {corner or ''}".lower().replace("lower", "bottom")
+                                         .replace("upper", "top")) if w]
+    v = next((w for w in words if w in ("top", "bottom")), None)
+    h = next((w for w in words if w in ("left", "right")), None)
+    return (v, h) if v and h else None
 
 
 def _entity_glyph(gname, notes, where):
@@ -310,6 +321,9 @@ def _model_entity(e, i, ids, notes, comps, alias):
     if _side(e.get("side")) or _side(at.replace("wall", "").strip()):
         # which wall of a closed cell it sits on (or lies outside of)
         ent["side"] = _side(e.get("side")) or _side(at.replace("wall", "").strip())
+    crn = _corner(e.get("side"), e.get("corner")) or _corner(at.replace("wall", ""))
+    if crn:                                         # a corner of a closed cell: the wall, and the end of it
+        ent["side"], ent["corner"] = crn
     if e.get("outside"):
         ent["outside"] = True                       # in a flow with a container: drawn outside the outline
     if e.get("callouts"):
@@ -321,6 +335,31 @@ def _model_entity(e, i, ids, notes, comps, alias):
     if big and abs(big - 1) > .01:
         ent["size"] = max(.5, min(3.0, float(big)))
     ent.update(_entity_reactions(e, notes, f"entities[{i}]"))
+    parts = []
+    for j, p_ in enumerate(_list(e.get("complex") or e.get("parts") or e.get("subunits"))):
+        if isinstance(p_, str):                     # the drawn parts of a complex, in contact (layout "cartoon")
+            p_ = {"glyph": p_}
+        if not isinstance(p_, dict):
+            continue
+        part = {"glyph": _glyph(p_.get("glyph") or p_.get("shape") or p_.get("type"), notes,
+                                f"entities[{i}].complex[{j}]", "protein"),
+                "label": str(p_.get("label") or p_.get("name") or "").strip(), "color": p_.get("color")}
+        if _num(p_.get("size"), 0) and abs(_num(p_.get("size"), 1) - 1) > .01:
+            part["size"] = max(.4, min(3.0, float(_num(p_.get("size"), 1))))
+        if _pose(p_):
+            part["pose"] = _pose(p_)
+        parts.append(part)
+    if len(parts) > 6:
+        notes.append(f"entities[{i}].complex: more than 6 parts, the first 6 drawn")
+    if parts:
+        ent["complex"] = parts[:6]
+    apart = e.get("released", e.get("apart"))
+    if apart is True or str(apart).strip().lower() in ("true", "yes", "1", "apart", "released"):
+        ent["released"] = True                      # its parts drawn apart: a product let go
+    elif apart not in (None, False, "", 0, "false", "no"):
+        notes.append(f"entities[{i}].released: true or false, not {str(apart)[:20]!r}; left out")
+    if str(e.get("caption") or "").strip():
+        ent["caption"] = str(e["caption"]).strip()
     return ent
 
 
@@ -1312,7 +1351,7 @@ class _Norm:
                                 alias, "relations")
         lay = str(raw.get("layout") or "").lower().strip()
         lay = MODEL_LAYOUTS.get(lay, lay)
-        if lay not in ("cell", "flow", "states", "closed"):
+        if lay not in ("cell", "flow", "states", "closed", "cartoon"):
             lay = "states" if raw.get("states") else ("cell" if comps else "flow")
         if lay == "cell" and not comps:
             lay = "flow"
@@ -1322,6 +1361,15 @@ class _Norm:
                     "direction": "down" if str(raw.get("direction", "")).lower() in ("down", "tb", "vertical") else "right"})
         if raw.get("legend") is False or str(raw.get("legend", "")).lower() in ("false", "none", "off", "no"):
             out["legend"] = False               # no key of the relation types under the figure
+        elif lay == "cartoon" and (raw.get("legend") is True or str(raw.get("legend", "")).lower() in ("true", "yes")):
+            out["legend"] = True                # (a cartoon has none unless asked)
+        for ent, src in zip(ents, _list(raw.get("entities") or raw.get("nodes"))):
+            w = src.get("with") if isinstance(src, dict) else None      # drawn docked on these, as one group
+            w = [alias.get(str(v)) or alias.get(str(v).lower()) for v in ([w] if isinstance(w, str) else _list(w))]
+            if [v for v in w if v and v != ent["id"]]:
+                ent["with"] = [v for j, v in enumerate(w) if v and v != ent["id"] and v not in w[:j]][:5]
+            if None in w:
+                notes.append(f"entities: '{ent['id']}'.with names something that is not an entity, left out")
         num = raw.get("numbering") if raw.get("numbering") is not None else raw.get("step_numbers")
         if num is not None:                     # how the steps written on relations ("step": 1) are numbered
             num = {"true": "circle", "circled": "circle", "ring": "circle", "false": "none", "off": "none",
@@ -1366,7 +1414,7 @@ class _Norm:
         if cycles:
             out["cycles"] = cycles
         cont = raw.get("container")
-        if cont and lay == "flow":
+        if cont and lay in ("flow", "cartoon"):
             if not isinstance(cont, dict):
                 cont = {"label": "" if cont is True else str(cont)}
             g = str(cont.get("glyph") or cont.get("type") or "cell").lower()
@@ -2751,12 +2799,12 @@ same scene drawn once per state, side by side); "compartments" [{type: extracell
 mitochondrion|er|golgi|endosome|lysosome|nucleus, label?}] in order outside to inside; "entities" [{id, label
 ("" for none), glyph, in (a compartment), color?, label_color?, state? ["P","Ub","Ac","Me"], knockout?,
 highlight?, count? 1-4, callouts? {"spike": "S"} (labels on leaders to named parts)}]. glyph "box" is a
-statement in a rounded box and "text" a bare word with no shape (a
-metabolite, a phenotype, an outcome; its "color" colours the word); "relations" [{from, to, type:
-""" + "|".join(RELATIONS) + """, label?, hypothesis? (proposed: dashed with a "?"), dashed? (only a
-dashed line: something moving, an indirect step), color? (a role such as "ligand" or a hex: line, head and
+statement in a rounded box, "text" a bare word (a metabolite, an outcome; "color" colours it); "relations" [{from,
+to, type:
+""" + "|".join(RELATIONS) + """, label?, hypothesis? (proposed: dashed with a "?"), dashed? (a dashed
+line only: an indirect step), color? (a role such as "ligand" or a hex: line, head and
 label), step? 1 (a ringed number at the start of the arrow; top-level "numbering": "circle"|"plain"|"none"),
-mark? "cross" (a small crossed circle on the middle of the line: the step that is blocked, or the one studied)}].
+mark? "cross" (a crossed circle on the line: the step blocked, or the one studied)}].
 A relation may end on another relation: "to": {"relation": [from id, to id]} (a regulator of that step, drawn to
 the middle of its line); "from": ["a", "b"] gathers several sources with a brace into one arrow ("join":
 "junction" for plain lines). Membrane proteins (receptor, receptor_dimer, cytokine_receptor, gpcr, channel,
@@ -2767,19 +2815,27 @@ short arrow through the membrane, the ion outside). Entity "marks": [{"at": "sta
 (a small sign at an end of a filament). What binds a membrane protein from inside is drawn docked under it.
 "pose" on a gpcr: {"loop": "wide"|"close"|"left" (its long inner loop swung out, folded close, swung left),
 "loop_color", "probes": true (a labelled site on the core and one at the loop's tip), "ghosts": true (the other
-poses faint behind), "ligand": true or a colour (in the pocket)}; a state may change "pose".
+poses faint behind), "ligand": true, a colour or {"color", "label"} (in the pocket,
+named on a short leader)}; a state may change "pose".
 "cycles"? [{members: [entity ids in order], label? (the name in the middle, e.g. "Clock"), clockwise? false}]: the
-members sit on a ring joined by curved arrows; other relations reach them from outside (any layout).
+members sit on a ring joined by curved arrows (any layout).
 layout "closed": compartments [{type: "cell", label?, envelope? "double" (two lines, a bacterium) | "none" (with
 "color": a tinted region with no outline: a condensate, a domain), color?}, {type: "membrane"}, {type: "region",
-label, beside: "right"|"left", color?} (a neighbouring cell or tissue as a soft tint beside the cell)]; a membrane
-entity takes "side": left|right|top|bottom (the wall it sits on); entities "in" the region or "extracellular", or
+label, beside: "right"|"left", color?} (a neighbouring cell or tissue, a soft tint)]; a membrane
+entity takes "side": left|right|top|bottom (its wall; "bottom right": a corner); entities "in" the region or
+"extracellular", or
 with "outside": true, lie outside the wall they face ("side" too), beside the wall protein they are linked to; the
 rest fill the inside: the first chain of relations you declare runs along the top from its wall inward, so write
 relations in reading order. "at": "wall" puts any entity (a box, a complex) on the wall; without "side" it takes the
 wall of the membrane entities declared next to it. glyph "flagellum" on the wall: a wavy filament out of the cell.
 layout "flow" takes "container"? {label, glyph: "cell"|"bacterium"}: the chain drawn inside one cell outline; an
 entity with "outside": true stays out of it.
+layout "cartoon" (an in-cell molecular cartoon: one rounded cell, free groups of drawn shapes in contact, short
+plain arrows, no boxes, no key): an entity with "complex": [{glyph, color?, label?, size?}] is a group (2-5 parts
+touching, the largest first; its "label", or "caption", is the line under it; "released": true draws the parts,
+or the "count" copies, apart), or "with": [ids] docks whole entities together. Relations run group to group
+("step", "label", "hypothesis" for a "?"); "at": "wall" stands an entity on the outline (a phage), its relation a
+thread hanging inside; "container". Too wide for the page, the groups go on in a second row (a note says so).
 layout "states": write the scene once (compartments, entities, relations), then "states" [{title, changes?
 {entity id: {color?, label?, glyph?, in? (moved to that compartment), state?, pose?, knockout?, highlight?}}, remove?
 [entity or relation ids], add? [entities only this state has], relations? [only this state's], result? {text,

@@ -351,9 +351,12 @@ def test_wall_transporters_carry_their_side_reactions():
         lo, hi = sorted((a, n), key=lambda b: b["y"])
         assert hi["y"] - (lo["y"] + lo["h"]) > 8
         assert cell["y"] + cell["h"] <= r["h_pt"] and r["h_mm"] < 150
-        small = re.findall(r'<text class="[^"]*sc-side-label"[^>]*font-size="([\d.]+)"', r["svg"])
         size = styles.get(st).font_size
-        assert small and all(5 <= float(v) <= size * .8 for v in small)
+        # the reaction's two names read at label size; the pumped ion stays small
+        names = re.findall(r'id="lbl-\w+-exchange\d[^"]*"[^>]*font-size="([\d.]+)"', r["svg"])
+        ions = re.findall(r'id="lbl-\w+-pump\d[^"]*"[^>]*font-size="([\d.]+)"', r["svg"])
+        assert names and all(abs(float(v) - size) < .01 for v in names)
+        assert ions and all(5 <= float(v) <= size * .8 for v in ions)
 
 
 def test_a_closed_cell_places_things_by_the_wall_they_are_linked_to():
@@ -744,3 +747,300 @@ def test_a_docked_binders_name_is_set_under_the_receptors_posed_loop():
     posed, r = gap({"loop": "left", "probes": True})
     assert posed > plain + 8                     # the loop hangs between the binder and its name
     assert not [c for c in r["checks"] if c["id"] == "clipped" and c["level"] != "ok"]
+
+
+# ------------------------------------------------------------------ round 5: packing, corners, a named ligand,
+# a cartoon of groups, call-outs that keep apart
+def _read_back(spec, style="nature"):
+    r = render(spec, style)
+    again = render(r["spec"], style)
+    assert again["spec"] == r["spec"]
+    return r
+
+
+def test_a_closed_cell_packs_three_columns_at_a_larger_scale():
+    spec = dict(PUMPS, size={"preset": "double", "scale": 1.3})
+    for st in STYLES:
+        r = render(spec, st)
+        assert not r["problems"], r["problems"]
+        assert not [c for c in r["checks"] if c["id"] in ("clipped", "overlap") and c["level"] != "ok"], r["checks"]
+        assert r["w_mm"] > r["h_mm"]                      # still a landscape cell, not two tall columns
+        cell = r["boxes"]["cell"]
+        xs = sorted(_centre(r["boxes"][i])[0] for i in ("glc", "pyr", "acoa", "aa", "amm", "reg", "stress"))
+        cols = [xs[0]]
+        for x in xs[1:]:
+            if x - cols[-1] > cell["w"] * .08:
+                cols.append(x)
+        assert len(cols) >= 3
+        assert xs[-1] - xs[0] > cell["w"] * .3            # from side to side
+
+
+def test_an_appendage_stands_at_the_corner_the_spec_names():
+    base = {"kind": "model", "layout": "closed", "size": {"preset": "double"}, "legend": False,
+            "compartments": [{"type": "cell", "label": ""}, {"type": "membrane", "label": ""}],
+            "entities": [{"id": "fla", "label": "Flagellum", "glyph": "flagellum", "in": "membrane"},
+                         {"id": "a", "label": "Glucose", "glyph": "text"},
+                         {"id": "b", "label": "Pyruvate", "glyph": "text"},
+                         {"id": "c", "label": "Acetate", "glyph": "text"}],
+            "relations": [{"from": "a", "to": "b", "type": "converts"}, {"from": "b", "to": "c", "type": "converts"}]}
+    for said, want in (("bottom right", ("bottom", "right")), ("lower-left", ("bottom", "left")),
+                       ("top right", ("top", "right"))):
+        spec = dict(base, entities=[dict(base["entities"][0], side=said)] + base["entities"][1:])
+        s, _ = normalize(spec)
+        e = s["entities"][0]
+        assert (e["side"], e["corner"]) == want
+        r = _read_back(spec)
+        assert not r["problems"], r["problems"]
+        cell, f = r["boxes"]["cell"], r["boxes"]["fla"]
+        fx, fy = _centre(f)
+        cx, cy = _centre(cell)
+        assert (fx > cx) == (want[1] == "right") and (fy > cy) == (want[0] == "bottom")
+        # out of the bend: its far end is outside the wall on both axes, its foot at the wall
+        if want[1] == "right":
+            assert f["x"] + f["w"] > cell["x"] + cell["w"] and f["x"] < cell["x"] + cell["w"] + 2
+        else:
+            assert f["x"] < cell["x"] and f["x"] + f["w"] > cell["x"] - 2
+        assert f["x"] >= 0 and f["x"] + f["w"] <= r["w_pt"] and f["y"] + f["h"] <= r["h_pt"]
+    s, _ = normalize(dict(base, entities=[dict(base["entities"][0], side="bottom", corner="left")]
+                          + base["entities"][1:]))
+    assert (s["entities"][0]["side"], s["entities"][0]["corner"]) == ("bottom", "left")
+    s, _ = normalize(dict(base, entities=[dict(base["entities"][0], side="bottom")] + base["entities"][1:]))
+    assert not s["entities"][0].get("corner")
+
+
+SENSOR = {"kind": "model", "layout": "states", "size": {"w_mm": 120}, "membrane": "short",
+          "compartments": [{"type": "extracellular", "label": ""}, {"type": "membrane", "label": ""},
+                           {"type": "cytoplasm", "label": ""}],
+          "entities": [{"id": "g", "label": "", "glyph": "gpcr", "in": "membrane", "size": 2}],
+          "states": [{"title": "Apo"},
+                     {"title": "Bound",
+                      "changes": {"g": {"pose": {"ligand": {"color": "#D9B44A", "label": "Odorant"}}}},
+                      "add": [{"id": "nb", "label": "Reporter nanobody", "glyph": "protein", "in": "cytoplasm"}],
+                      "relations": [{"from": "nb", "to": "g", "type": "binds"}]}]}
+
+
+def test_a_ligand_named_in_a_pose_is_its_own_text_beside_the_pocket():
+    for st in STYLES:
+        r = _read_back(SENSOR, st)
+        _clean(r)
+        m = re.search(r'<g id="state2--g-ligand" class="sc-el sc-callout sc-ligand-name"[^>]*>(.*?)</g>',
+                      r["svg"], re.S)
+        assert m and ">Odorant<" in m.group(1)
+        assert r["svg"].count(">Odorant<") == 1          # once, by the layout, not a second time by the element
+        name, g = r["boxes"]["state2--g-ligand"], r["boxes"]["state2--g"]
+        assert name["y"] + name["h"] <= g["y"] + g["h"] * .35       # at the head, not across the body
+        assert abs(_centre(name)[0] - _centre(g)[0]) < g["w"] * 1.2
+        title = re.search(r'<text[^>]*class="[^"]*sc-state-title[^"]*"[^>]* y="([\d.]+)"[^>]*>Bound', r["svg"])
+        if title:
+            assert float(title.group(1)) < name["y"] + 1            # the title keeps its place above
+    side = {**SENSOR, "states": [SENSOR["states"][0], {**SENSOR["states"][1], "changes": {"g": {"pose": {"ligand": {
+        "color": "#D9B44A", "label": "Odorant", "side": "left"}}}}}]}
+    r = _read_back(side)
+    _clean(r)
+    name, g = r["boxes"]["state2--g-ligand"], r["boxes"]["state2--g"]
+    assert _centre(name)[0] < _centre(g)[0]
+
+
+def test_a_text_that_binds_a_membrane_protein_sits_at_its_pocket():
+    spec = {"kind": "model", "layout": "cell", "size": {"w_mm": 120}, "legend": False,
+            "compartments": [{"type": "extracellular", "label": ""}, {"type": "membrane", "label": ""},
+                             {"type": "cytoplasm", "label": ""}],
+            "entities": [{"id": "rec", "label": "Receptor", "glyph": "gpcr", "in": "membrane", "size": 1.6},
+                         {"id": "lig", "label": "Agonist", "glyph": "text", "in": "extracellular"},
+                         {"id": "far", "label": "Reporter", "glyph": "tf", "in": "cytoplasm"}],
+            "relations": [{"from": "lig", "to": "rec", "type": "binds"},
+                          {"from": "rec", "to": "far", "type": "activates"}]}
+    r = _read_back(spec)
+    _clean(r)
+    lig, rec = r["boxes"]["lig"], r["boxes"]["rec"]
+    assert lig["y"] + lig["h"] <= rec["y"] + rec["h"] * .4
+    gap = max(lig["x"] - (rec["x"] + rec["w"]), rec["x"] - (lig["x"] + lig["w"]), 0)
+    assert gap < rec["w"]                                 # beside the protein, not across the band
+    assert 'id="lig-leader"' in r["svg"]
+
+
+def test_a_row_of_states_too_wide_for_its_page_is_drawn_smaller_and_says_so():
+    spec = {**SENSOR, "size": {"preset": "single", "scale": 1.3},
+            "states": SENSOR["states"] + [{"title": "Desensitised",
+                                           "changes": {"g": {"pose": {"ligand": {"label": "Odorant"}}}}}]}
+    r = render(spec, "nature")
+    assert not r["problems"], r["problems"]
+    assert not [c for c in r["checks"] if c["id"] == "clipped" and c["level"] != "ok"], r["checks"]
+    assert any("state row" in n for n in r["notes"])
+    for i, b in r["boxes"].items():
+        assert b["x"] >= -1 and b["x"] + b["w"] <= r["w_pt"] + 1, i
+    # the same row with room to spare is left at the size asked for
+    roomy = render({**spec, "size": {"preset": "double", "scale": 1.0}}, "nature")
+    assert not any("state row" in n for n in roomy["notes"])
+
+
+def test_a_large_membrane_protein_takes_its_bilayer_and_binder_with_it():
+    def at(size):
+        spec = {**SENSOR, "entities": [dict(SENSOR["entities"][0], size=size)]}
+        r = render(spec, "nature")
+        assert not r["problems"], r["problems"]
+        assert not [c for c in r["checks"] if c["id"] in ("clipped", "overlap") and c["level"] != "ok"], r["checks"]
+        return r
+    small, big = at(1.5), at(2.8)
+    assert big["boxes"]["state2--g"]["h"] > small["boxes"]["state2--g"]["h"] * 1.25
+    g, nb = big["boxes"]["state2--g"], big["boxes"]["state2--nb"]
+    assert 0 <= nb["y"] - (g["y"] + g["h"]) < g["h"] * .5 or nb["y"] < g["y"] + g["h"]    # docked, not left behind
+    assert abs(_centre(nb)[0] - _centre(g)[0]) < g["w"]
+
+
+CARTOON = {"kind": "model", "layout": "cartoon", "size": {"preset": "double", "scale": 0.9}, "key": False,
+           "container": {"label": "", "glyph": "bacterium"},
+           "entities": [
+               {"id": "virus", "label": "Phage", "glyph": "phage", "at": "wall"},
+               {"id": "sensor", "label": "Sensor", "caption": "Sensor on the entering DNA",
+                "complex": [{"glyph": "protein_lobed", "label": "A", "color": "#C9C9C9"},
+                            {"glyph": "protein", "label": "B", "color": "#7FB3D5"},
+                            {"glyph": "dna", "label": ""}]},
+               {"id": "cut", "label": "Nuclease", "glyph": "protein_lobed", "caption": "Cut"},
+               {"id": "rna", "label": "Guide", "glyph": "rna", "with": ["cut"]},
+               {"id": "bits", "label": "Fragments", "glyph": "dna", "count": 3, "released": True},
+               {"id": "store", "label": "Memory", "glyph": "gene", "caption": "Stored record"}],
+           "relations": [{"id": "in", "from": "virus", "to": "sensor", "type": "converts", "step": 1,
+                          "label": "entry"},
+                         {"id": "c1", "from": "sensor", "to": "cut", "type": "converts", "step": 2},
+                         {"id": "c2", "from": "cut", "to": "bits", "type": "converts", "step": 3},
+                         {"id": "c3", "from": "bits", "to": "store", "type": "converts", "hypothesis": True}]}
+
+
+def test_a_cartoon_draws_touching_groups_inside_one_cell_outline():
+    s, notes = normalize(CARTOON)
+    assert s["layout"] == "cartoon"
+    e = {x["id"]: x for x in s["entities"]}
+    assert [p["glyph"] for p in e["sensor"]["complex"]] == ["protein_lobed", "protein", "dna"]
+    assert e["rna"]["with"] == ["cut"] and e["bits"]["released"] is True
+    assert e["store"]["caption"] == "Stored record"
+    for alias in ("in-cell cartoon", "molecular cartoon", "groups"):
+        assert normalize(dict(CARTOON, layout=alias))[0]["layout"] == "cartoon"
+    for st in ("conjecture",) + STYLES + ("line", "soft3d", "dark"):
+        r = _read_back(CARTOON, st)
+        assert not r["problems"], (st, r["problems"])
+        assert not [c for c in r["checks"] if c["id"] in ("clipped", "overlap") and c["level"] != "ok"], r["checks"]
+        svg, b = r["svg"], r["boxes"]
+        for g in ("sensor", "cut", "bits", "store"):
+            assert re.search(rf'<g id="{g}" class="sc-el sc-entity sc-group"', svg), g
+        for p in ("sensor-p1", "sensor-p2", "sensor-p3"):
+            assert re.search(rf'<g id="{p}" class="sc-el sc-entity sc-part"', svg) and p in b
+        # the parts of one group touch: no gap wider than a part between neighbours
+        p1, p2 = b["sensor-p1"], b["sensor-p2"]
+        assert max(p2["x"] - (p1["x"] + p1["w"]), p1["x"] - (p2["x"] + p2["w"])) < 2
+        # a guide drawn with its partner shares the partner's group, and is not a group of its own
+        assert not re.search(r'<g id="rna" class="sc-el sc-entity sc-group"', svg) and "rna" in b
+        # one outline holds every group; what enters stands on it with its thread inside
+        cell = b["container"]
+        for g in ("sensor", "cut", "bits", "store"):
+            assert cell["x"] <= b[g]["x"] and b[g]["x"] + b[g]["w"] <= cell["x"] + cell["w"] + 1, g
+        v = b["virus"]
+        assert v["y"] < cell["y"] + 2 < v["y"] + v["h"] + 14
+        assert 'class="sc-el sc-relation sc-thread"' in svg
+        assert re.search(r'id="cap-store"[^>]*>Stored record<', svg) and ">Memory<" in svg
+        assert 'class="sc-el sc-legend' not in svg and "sc-relkey" not in svg
+        # groups run left to right in the order of the arrows
+        xs = [_centre(b[g])[0] for g in ("sensor", "cut", "bits", "store")]
+        assert xs == sorted(xs)
+        for n in ("1", "2", "3"):
+            assert re.search(rf'<g id="step-[^"]+"[^>]*>(?:(?!</g>).)*>{n}<', svg, re.S), n
+        assert ">?<" in svg
+
+
+def test_a_released_product_is_drawn_as_pieces_apart():
+    def spread(released):
+        ents = [dict(x, released=released) if x["id"] == "bits" else x for x in CARTOON["entities"]]
+        r = render(dict(CARTOON, entities=ents), "science")
+        assert not r["problems"], r["problems"]
+        return r["boxes"]["bits"]
+    together, apart = spread(False), spread(True)
+    assert apart["w"] * apart["h"] > together["w"] * together["h"] * 1.15
+
+
+def test_a_cartoon_too_wide_for_its_page_wraps_into_rows_and_says_so():
+    r = render(dict(CARTOON, size={"preset": "single", "scale": 1.0}), "science")
+    assert not r["problems"], r["problems"]
+    assert not [c for c in r["checks"] if c["id"] == "clipped" and c["level"] != "ok"], r["checks"]
+    assert any("rows" in n for n in r["notes"])
+    for i, b in r["boxes"].items():
+        assert b["x"] >= -1 and b["x"] + b["w"] <= r["w_pt"] + 1, i
+    ys = sorted({round(_centre(r["boxes"][g])[1] / 20) for g in ("sensor", "cut", "bits", "store")})
+    assert len(ys) >= 2
+
+
+def test_cartoon_fields_with_bad_values_are_dropped_with_a_note():
+    bad = dict(CARTOON, entities=[
+        dict(CARTOON["entities"][0]),
+        {"id": "sensor", "label": "Sensor", "complex": 7, "with": ["nobody"], "released": "maybe"},
+        *CARTOON["entities"][2:]])
+    s, notes = normalize(bad)
+    e = {x["id"]: x for x in s["entities"]}
+    assert "complex" not in e["sensor"] and not e["sensor"].get("with") and "released" not in e["sensor"]
+    assert any("with" in n for n in notes) and any("released" in n for n in notes)
+    r = render(bad, "nature")
+    assert not r["problems"], r["problems"]
+    # parts, subunits and apart are read as the same fields
+    s, _ = normalize(dict(CARTOON, entities=[
+        {"id": "x", "label": "X", "subunits": [{"glyph": "protein", "label": "a"}, {"glyph": "tf", "label": "b"}],
+         "apart": True}, {"id": "y", "label": "Y", "glyph": "protein"}],
+        relations=[{"from": "x", "to": "y", "type": "converts"}]))
+    assert len(s["entities"][0]["complex"]) == 2 and s["entities"][0]["released"] is True
+
+
+def test_a_chain_too_long_for_its_page_is_drawn_smaller_and_says_so():
+    names = ["Wnt ligand", "Frizzled receptor", "Dishevelled", "Destruction complex", "\u03b2-catenin",
+             "TCF/LEF factors", "Target genes"]
+    spec = {"kind": "model", "layout": "flow", "size": {"preset": "single", "scale": 1.3},
+            "entities": [{"id": f"e{i}", "label": n, "glyph": "protein"} for i, n in enumerate(names)],
+            "relations": [{"from": f"e{i}", "to": f"e{i + 1}", "type": "activates", "label": f"step {i + 1}"}
+                          for i in range(len(names) - 1)]}
+    r = render(spec, "nature")
+    assert not r["problems"], r["problems"]
+    assert not [c for c in r["checks"] if c["id"] == "clipped" and c["level"] != "ok"], r["checks"]
+    for i, b in r["boxes"].items():
+        assert b["x"] >= -1 and b["x"] + b["w"] <= r["w_pt"] + 1, i
+
+
+def test_callouts_spread_their_leaders_and_keep_off_a_name():
+    from benchanalyst.schematics.layouts import common
+    from benchanalyst.schematics.svg import Doc
+
+    calls = [{"label": f"Part {i}", "at": [.5 + .04 * i, .45 + .03 * i], "side": "right"} for i in range(4)]
+
+    def ys(**kw):
+        svg = common.callouts(Doc("nature", 400, 300), [dict(c) for c in calls], 200, 150, 60, 80, "v", size=6, **kw)
+        return sorted(float(v) for v in re.findall(r'<text[^>]* y="([\d.]+)"', svg)), svg
+    plain, d0 = ys()
+    again, d1 = ys(spread=0, avoid=(), glyph=None, pose=None)
+    assert len(plain) == 4 and plain == again and d0 == d1          # the default is what it was
+    wide, _ = ys(spread=12)
+    assert wide[-1] - wide[0] > plain[-1] - plain[0]                # the leaders open out
+    assert min(b - a for a, b in zip(wide, wide[1:])) >= min(b - a for a, b in zip(plain, plain[1:]))
+    x = float(re.search(r'<text[^>]* x="([\d.]+)"', d0).group(1))
+    moved, _ = ys(avoid=[(x - 2, plain[1] - 6, x + 40, plain[1] + 2)])
+    assert moved != plain and len(moved) == 4
+    assert min(b - a for a, b in zip(moved, moved[1:])) > 5         # and still a line apart
+    # a pose that moves a part moves the leader's end with it
+    r0 = render({"kind": "model", "layout": "flow", "entities": [
+        {"id": "g", "label": "Receptor", "glyph": "gpcr", "size": 2,
+         "callouts": [{"label": "pocket", "part": "pocket"}]},
+        {"id": "t", "label": "Target", "glyph": "tf"}], "relations": [{"from": "g", "to": "t", "type": "activates"}]},
+        "nature")
+    assert not r0["problems"], r0["problems"]
+
+
+def test_round_five_fields_are_said_in_the_guide_and_it_keeps_its_length():
+    g = guide("model")
+    assert len(g) <= 12000
+    for word in ("cartoon", "complex", "released", "bottom right", "ligand"):
+        assert word in g, word
+
+
+def test_a_closed_cell_on_a_narrow_page_is_laid_out_not_failed():
+    for scale in (1.0, 1.3):
+        r = render(dict(PUMPS, size={"preset": "single", "scale": scale}), "nature")
+        assert not [p for p in r["problems"] if "layout failed" in p["message"]], r["problems"]
+        cell = r["boxes"]["cell"]
+        for i in ("glc", "pyr", "acoa", "aa", "amm", "reg", "stress"):
+            b = r["boxes"][i]
+            assert cell["x"] - 1 <= b["x"] and b["x"] + b["w"] <= cell["x"] + cell["w"] + 1, i
