@@ -319,6 +319,8 @@ def _rnap(p):
 
 @glyph("proteasome", "molecules", "Proteasome", 18, 34, "enzyme", aliases=("26s proteasome", "degradation"))
 def _proteasome(p):
+    if p.p and _a7_proteasome(p):                   # pose: caps in a second colour, a bound complex, debris
+        return
     p.space(90, 170)
     cap = S.lighter(p.color, .25)
     p.path("M22,40 C14,26 22,6 45,6 C68,6 76,26 68,40 Z", p.solid(cap))
@@ -2974,6 +2976,8 @@ def _nucleus(p):
 
 @glyph("mitochondrion", "organelles", "Mitochondrion", 36, 18, "mitochondrion", aliases=("mitochondria", "mito"))
 def _mito(p):
+    if p.p and _a7_mito_posed(p):                   # pose: cristae, damaged, angle (see _a7_mito_posed)
+        return
     p.rect(2, 6, 96, 88, 45)
     p.stroke("M12,50 C16,20 22,20 24,50 C26,80 32,80 36,50 C38,20 44,20 48,50 C50,80 56,80 60,50 C62,20 68,20 72,50 "
              "C74,80 80,80 84,50 C86,30 88,30 90,40", S.darker(p.color, .35), w=max(.4, p.st.stroke))
@@ -3465,6 +3469,8 @@ def _rodent_organ(p, trunk, head):
 
 @glyph("mouse", "organisms", "Mouse", 48, 26, "organism", aliases=("mice", "mus musculus", "rodent", "c57bl/6"))
 def _mouse(p):
+    if p.p and _a7_rodent_flat(p):                  # pose {"style": "flat"}: a two-tone silhouette
+        return
     p.space(240, 130)
     p = _liv_facing(p)
     _rodent(
@@ -3490,6 +3496,8 @@ def _mouse(p):
 
 @glyph("rat", "organisms", "Rat", 58, 26, "organism", aliases=("rattus", "rats", "sprague dawley", "wistar"))
 def _rat(p):
+    if p.p and _a7_rodent_flat(p):                  # pose {"style": "flat"}: a two-tone silhouette
+        return
     p.space(290, 130)
     p = _liv_facing(p)
     _rodent(
@@ -3911,6 +3919,9 @@ def _plant(p):
     stage = {"adult": "rosette", "vegetative": "rosette", "flower": "flowering", "bolting": "flowering",
              "reproductive": "flowering", "broom": "bushy", "witchesbroom": "bushy", "bush": "bushy",
              "branched": "bushy", "young": "juvenile", "seedling": "juvenile"}.get(stage, stage)
+    if p.p.get("detail") or p.p.get("style"):       # the fuller manner of each stage (_a7_plant_posed)
+        if _a7_plant_posed(p, stage):
+            return
     if stage in ("juvenile", "rosette", "flowering", "bushy"):
         return _plant_stage(p, stage)
     p.space(130, 160)
@@ -5066,6 +5077,8 @@ def _shake_flask(p):
     else:
         p.path("M47,18 L83,18 L83,26 L47,26 Z", p.solid(glass))
     p.out.append(g1)
+    if p.p.get("shading"):                          # pose {"shading": "soft"}: drawn with volume
+        _a7_soft(p, "flask")
 
 
 @glyph("tube_round", "lab", "Open round-bottom tube", 12, 34, "equipment",
@@ -5088,6 +5101,8 @@ def _tube_round(p):
         for x, y in ((16, 132), (25, 131), (35, 132), (44, 131), (20, 141), (30, 140), (40, 141), (24, 150),
                      (35, 150), (30, 158)):
             p.dot(x, y, 3.3, p.st.ink if ink else S.darker(bead, .12))
+    if p.p.get("shading"):                          # pose {"shading": "soft"}: drawn with volume
+        _a7_soft(p, "tube")
     _outline(p, body, glass)
     p.ell(30, 10, 24, 6.5, p.solid(S.mix(_c(p, "equipment"), p.st.bg, .9)))
 
@@ -5134,6 +5149,8 @@ def _well(p):
        aliases=("orbital shaker", "shaking platform", "plate shaker", "shaking culture", "rocker", "shaking"))
 def _shaker(p):
     # a shaking platform with a plate on it (pose "load": "plate" or "flasks"; "medium" a colour)
+    if p.p and _a7_view3d(p):                       # pose {"view": "3d"}: a shaded box seen at an angle
+        return _a7_shaker(p)
     p.space(170, 130)
     line = S.darker(p.color, .4) if p.st.fill != "none" else p.st.ink
     liq = _pose_col(p, "medium", _c(p, "liquid"))
@@ -5166,6 +5183,8 @@ def _shaker(p):
 def _roller_culture(p):
     # a cabinet with a turning drum that carries the culture bottles (seen end on), and its gas controller
     # beside it (pose "medium": the colour in the bottles)
+    if p.p and _a7_view3d(p):                       # pose {"view": "3d"}: shaded boxes seen at an angle
+        return _a7_ex_utero(p)
     p.space(180, 150)
     line = S.darker(p.color, .4) if p.st.fill != "none" else p.st.ink
     med = _pose_col(p, "medium", p.nat("#F29CA6") if p.natural else _c(p, "liquid"))
@@ -6650,6 +6669,976 @@ def _index():
     return _INDEX
 
 
+# ================================================================== drawn elements of round 7 (block A)
+# Poses of mitochondrion, mouse / rat, virus_mix, dropper, plant, proteasome, shaker, roller_culture, shake_flask
+# and the tubes, and the new elements they stand on. Everything here is named _a7_*.
+def _a7_map(path, fn):
+    """An absolute path with every point sent through fn((x, y)) -> (x, y)."""
+    out = []
+    for cmd, args in _CMD.findall(path):
+        if cmd in "Zz":
+            out.append("Z")
+            continue
+        nums = [float(n) for n in _NUM.findall(args)]
+        pts = [fn((nums[i], nums[i + 1])) for i in range(0, len(nums) - 1, 2)]
+        out.append(cmd.upper() + " ".join(f"{x:.2f},{y:.2f}" for x, y in pts))
+    return " ".join(out)
+
+
+def _a7_num(pose, key, default, lo, hi):
+    v = (pose or {}).get(key)
+    if isinstance(v, bool) or v is None:
+        return default
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(hi, v)) if v == v else default
+
+
+def _a7_raw(p, d, color, w, dash=None, cap="round", fill="none"):
+    """A path already in points, stroked w points wide."""
+    da = f' stroke-dasharray="{dash}"' if dash else ""
+    p.out.append(f'<path d="{d}" fill="{fill}" stroke="{color}" stroke-width="{f(w)}" stroke-linecap="{cap}" '
+                 f'stroke-linejoin="round"{da}/>')
+
+
+# ---- a mitochondrion with its two membranes and cristae, and a damaged one
+_A7_MITO_L, _A7_MITO_R, _A7_MITO_IN = 64.0, 46.0, 9.0      # half the straight part, the radius, the gap
+_A7_MITO_TOP = (-43.5, -14.5, 14.5, 43.5)
+_A7_MITO_BOT = (-58.0, -29.0, 0.0, 29.0, 58.0)
+
+
+def _a7_capsule(half, r):
+    k = r * .552
+    return (f"M{-half},{-r} C{-half / 3},{-r} {half / 3},{-r} {half},{-r} C{half + k},{-r} {half + r},{-k} "
+            f"{half + r},0 C{half + r},{k} {half + k},{r} {half},{r} C{half / 3},{r} {-half / 3},{r} {-half},{r} "
+            f"C{-half - k},{r} {-half - r},{k} {-half - r},0 C{-half - r},{-k} {-half - k},{-r} {-half},{-r} Z")
+
+
+def _a7_mito_matrix():
+    """The inner membrane: a capsule folded in from both long sides, the folds deep and a little uneven."""
+    r, half, hw = _A7_MITO_R - _A7_MITO_IN, _A7_MITO_L, 4.2
+    k = r * .552
+    d = [f"M{-half},{-r}"]
+    for i, x in enumerate(_A7_MITO_TOP):
+        tip = 10 + 9 * (_uneven(i * 3 + 1, 1.0) - 1) * 10
+        lean = (-3, 2, -2, 3)[i % 4]
+        d.append(f"L{x - hw - 2.5},{-r} Q{x - hw},{-r} {x - hw},{-r + 2.5} L{x - hw + lean},{tip - hw:.1f} "
+                 f"C{x - hw + lean},{tip + hw * .4:.1f} {x + hw + lean},{tip + hw * .4:.1f} "
+                 f"{x + hw + lean},{tip - hw:.1f} L{x + hw},{-r + 2.5} Q{x + hw},{-r} {x + hw + 2.5},{-r}")
+    d.append(f"L{half},{-r} C{half + k},{-r} {half + r},{-k} {half + r},0 C{half + r},{k} {half + k},{r} {half},{r}")
+    for i, x in enumerate(reversed(_A7_MITO_BOT)):
+        deep = 26 if i in (0, len(_A7_MITO_BOT) - 1) else 46
+        tip = r - deep - 9 * (_uneven(i * 5 + 2, 1.0) - 1) * 10
+        lean = (2, -3, 2, -2, 3)[i % 5]
+        d.append(f"L{x + hw + 2.5},{r} Q{x + hw},{r} {x + hw},{r - 2.5} L{x + hw + lean},{tip + hw:.1f} "
+                 f"C{x + hw + lean},{tip - hw * .4:.1f} {x - hw + lean},{tip - hw * .4:.1f} "
+                 f"{x - hw + lean},{tip + hw:.1f} L{x - hw},{r - 2.5} Q{x - hw},{r} {x - hw - 2.5},{r}")
+    d.append(f"L{-half},{r} C{-half - k},{r} {-half - r},{k} {-half - r},0 C{-half - r},{-k} {-half - k},{-r} "
+             f"{-half},{-r} Z")
+    return " ".join(d)
+
+
+def _a7_mito_frame(pose, w, h):
+    """How the organelle sits in a box w x h: the function that sends a point of its own space (the long axis
+    along x, the middle at 0, 0) to the box in units of bw x bh, and bw, bh. pose: "angle" (degrees, clockwise),
+    "bend" (how far the ends hang, -20..20), "damaged" (room for the halo of dots)."""
+    ang = math.radians(_a7_num(pose, "angle", 0.0, -180, 180))
+    bend = _a7_num(pose, "bend", 5.0, -20, 20)
+    halo = 15.0 if _truthy((pose or {}).get("damaged")) and _on((pose or {}).get("dots", True)) else 1.5
+    ca, sa = math.cos(ang), math.sin(ang)
+    full = _A7_MITO_L + _A7_MITO_R
+
+    def turn(q):
+        x, y = q[0], q[1] + bend * ((q[0] / full) ** 2 - .4)
+        return x * ca - y * sa, x * sa + y * ca
+
+    pts = []
+    for i in range(48):
+        a = i / 48 * 2 * math.pi
+        cx = _A7_MITO_L if math.cos(a) >= 0 else -_A7_MITO_L
+        pts.append(turn((cx + (_A7_MITO_R + halo) * math.cos(a), (_A7_MITO_R + halo) * math.sin(a))))
+    x0, x1 = min(q[0] for q in pts), max(q[0] for q in pts)
+    y0, y1 = min(q[1] for q in pts), max(q[1] for q in pts)
+    bw, bh = x1 - x0, y1 - y0
+    k = min(w / bw, h / bh)
+    ox, oy = (w / k - bw) / 2 - x0, (h / k - bh) / 2 - y0
+
+    def place(q):
+        x, y = turn(q)
+        return x + ox, y + oy
+    return place, w / k, h / k
+
+
+def _a7_mito_posed(p):
+    """pose of mitochondrion: {"cristae": true} the two membranes, the inner one folded into deep cristae;
+    {"damaged": true} white, a dotted outline, the folds faint, a halo of small dots ("dots": a colour or false);
+    "angle" degrees (clockwise) turns it inside its box; "bend"; "folds" and "matrix" are colours. Returns False
+    when the pose asks for none of these."""
+    q_ = p.p
+    damaged = _truthy(q_.get("damaged"))
+    if not (damaged or _truthy(q_.get("cristae")) or q_.get("angle") not in (None, "", 0, False)):
+        return False
+    place, uw, uh = _a7_mito_frame(q_, p.w, p.h)
+    p.space(uw, uh)
+    k = p.w / uw
+    line = p.st.fill == "none"
+    light = S.luminance(p.st.bg) > .4
+    white = "#FFFFFF" if light and not line else p.st.bg
+    ink = p.st.ink if (line or p.st.outline == "ink") else S.darker(p.color, .68)
+    lw = max(.5, p.st.stroke * 1.15) if p.st.stroke else max(.5, p.st.line)
+    lw = min(lw, max(.3, 5.5 * k))
+    outer = p.d(_a7_map(_a7_capsule(_A7_MITO_L, _A7_MITO_R), place))
+    inner = p.d(_a7_map(_a7_mito_matrix() if _on(q_.get("cristae", True)) else
+                        _a7_capsule(_A7_MITO_L, _A7_MITO_R - _A7_MITO_IN), place))
+    if damaged:
+        if _on(q_.get("dots", True)):
+            dots = _pose_col(p, "dots", p.st.ink if line else p.nat("#3D4EC2"))
+            per = 4 * _A7_MITO_L + 2 * math.pi * _A7_MITO_R
+            r = max(.3, 1.25 * k)
+            for i in range(1, 91):
+                s_ = _halton(i, 2) * per
+                off = _A7_MITO_R + 2.5 + 11.5 * _halton(i, 3) ** 1.4
+                if s_ < 2 * _A7_MITO_L:
+                    pt = (-_A7_MITO_L + s_, -off)
+                elif s_ < 2 * _A7_MITO_L + math.pi * _A7_MITO_R:
+                    a = (s_ - 2 * _A7_MITO_L) / _A7_MITO_R - math.pi / 2
+                    pt = (_A7_MITO_L + off * math.cos(a), off * math.sin(a))
+                elif s_ < 4 * _A7_MITO_L + math.pi * _A7_MITO_R:
+                    pt = (_A7_MITO_L - (s_ - 2 * _A7_MITO_L - math.pi * _A7_MITO_R), off)
+                else:
+                    a = (s_ - 4 * _A7_MITO_L - math.pi * _A7_MITO_R) / _A7_MITO_R + math.pi / 2
+                    pt = (-_A7_MITO_L + off * math.cos(a), off * math.sin(a))
+                x, y = place(pt)
+                p.out.append(f'<circle cx="{f(p.X(x))}" cy="{f(p.Y(y))}" r="{f(r)}" fill="{dots}"/>')
+        _a7_raw(p, outer, p.st.ink, lw, dash=f"{f(lw * .1)} {f(lw * 1.9)}", fill=white)
+        _a7_raw(p, inner, p.st.ink if line else S.mix(p.st.ink, white, .3), max(.35, lw * .7), fill=white)
+        return True
+    blue = "#2B3990" if S.luminance(p.color) > .3 else S.darker(p.color, .5)     # the folds' dark blue line
+    fold = _pose_col(p, "folds", p.st.ink if line else (blue if light else S.lighter(p.color, .7)))
+    matrix = _pose_col(p, "matrix", S.mix(p.color, "#FFFFFF" if light else p.st.ink, .62))
+    p.out.append(f'<path d="{outer}" {p.solid()}/>')
+    if not (line or p.st.outline == "ink") and p.st.stroke:      # the journals' dark keyline round the organelle
+        _a7_raw(p, outer, ink, lw)
+    _a7_raw(p, inner, fold, lw, fill=p.st.bg if line else matrix)
+    return True
+
+
+def _a7_mito_parts(pose):
+    if not (_truthy(pose.get("damaged")) or _truthy(pose.get("cristae")) or pose.get("angle")):
+        return {}
+    g = GLYPHS["mitochondrion"]
+    place, uw, uh = _a7_mito_frame(pose, g.w, g.h)
+
+    def at(x, y):
+        u, v = place((x, y))
+        return (round(u / uw, 3), round(v / uh, 3))
+    full = _A7_MITO_L + _A7_MITO_R
+    out = {"outer membrane": at(-full, 0), "membrane": at(-full, 0), "inner membrane": at(full - _A7_MITO_IN, 0),
+           "intermembrane space": at(full - _A7_MITO_IN / 2, 0), "cristae": at(0, 12), "crista": at(0, 12),
+           "fold": at(0, 12), "folds": at(0, 12), "matrix": at(-7, -18)}
+    if _truthy(pose.get("damaged")):
+        out.update({k_: at(20, -_A7_MITO_R - 8) for k_ in ("halo", "dots", "leak", "cytochrome c", "release")})
+    return out
+
+
+@glyph("mitochondrion_cristae", "organelles", "Mitochondrion with cristae", 36, 18, "mitochondrion",
+       aliases=("mitochondrion with cristae", "cristae", "mitochondrion in section", "healthy mitochondrion"))
+def _a7_mito_cristae(p):
+    p.p = dict({"cristae": True}, **p.p)
+    _a7_mito_posed(p)
+
+
+@glyph("mitochondrion_damaged", "organelles", "Damaged mitochondrion (dotted, leaking)", 36, 18, "mitochondrion",
+       aliases=("damaged mitochondrion", "leaky mitochondrion", "depolarised mitochondrion",
+                "depolarized mitochondrion", "permeabilised mitochondrion", "mitochondrial damage"))
+def _a7_mito_damaged(p):
+    p.p = dict({"damaged": True}, **p.p)
+    _a7_mito_posed(p)
+
+
+# ---- a rodent as a flat two-tone silhouette
+_A7_RAT_LOWER = ("L52,116 C52,120 55,122 59,122 L100,122 C106,122 106,115 100,114 L86,110 C94,104 102,102 112,102 "
+                 "C130,104 150,102 164,96 L165,116 C165,120 168,122 173,122 L186,122 C191,122 191,116 186,115 "
+                 "L181,114 L184,99 C196,101 212,100 224,96 C230,94 235,91 234,88 Z")
+_A7_RAT_BODY = ("M234,88 C230,76 220,64 206,56 C198,50 188,47 178,47 C174,47 171,46 168,43 C156,28 138,16 114,16 "
+                "C80,16 52,36 44,68 C41,82 43,96 50,106 " + _A7_RAT_LOWER)
+_A7_RAT_EDGE = "M234,88 C228,82 216,75 204,71 C192,67 182,67 172,62 C158,48 138,38 114,39 C80,40 58,68 56,98"
+_A7_RAT_FRONT = _A7_RAT_EDGE + " C56,102 55,105 54,107 L50,106 " + _A7_RAT_LOWER
+_A7_RAT_FAR = ("M178,98 L180,116 C180,120 183,122 188,122 L201,122 C206,122 206,116 201,115 L196,114 L198,99 Z "
+               "M70,106 L72,118 C72,121 75,122 79,122 L122,122 C128,122 128,115 122,114 L100,104 Z")
+_A7_FLAT_WORDS = ("flat", "silhouette", "two-tone", "twotone", "two tone", "solid", "plain")
+
+
+def _a7_is_flat(pose):
+    return str((pose or {}).get("style") or (pose or {}).get("manner") or "").lower().strip() in _A7_FLAT_WORDS
+
+
+def _a7_rodent_flat(p):
+    """pose of mouse / rat: {"style": "flat"} a flat two-tone silhouette seen from the side (the body in the
+    element's colour, the back, the ears and the tail dark, no eye, no pink): with "organ" (and "cutaway",
+    "organ_color", "arrows", "arrow_color") a flat window on the organ; "back": a colour or false; "facing".
+    Returns False when the pose does not ask for it."""
+    if not _a7_is_flat(p.p):
+        return False
+    wide = p.w * 130 / (max(p.h, .01) * 240)        # a longer box (the rat's) stretches the animal a little only
+    q = _liv_facing(_inset(p, 240 * min(1.1, wide), 130) if wide > 1 else p)
+    q.space(240, 130)
+    line = q.st.fill == "none"
+    body = q.color
+    back = _liv_back(q) if "back" in q.p else \
+        (S.mix(q.color, "#1C1C1C", .78) if S.luminance(q.st.bg) > .4 else S.lighter(q.color, .5))
+    if "back" in q.p and not _on(q.p.get("back")):
+        back = None
+    dark = back or body
+    if line:
+        pen = f'fill="{q.st.bg}" stroke="{q.st.ink}" stroke-width="{f(max(.5, q.st.stroke))}" stroke-linejoin="round"'
+        _ribbon(q, [(58, 98), (42, 116), (18, 122), (2, 108)], lambda t: 13 - 9 * t, pen, n=14)
+        q.path(_A7_RAT_FAR, pen)
+        q.ell(183, 47, 7, 9, pen)
+        q.ell(196, 51, 6.5, 8.5, pen)
+        q.path(_A7_RAT_BODY, pen)
+        if back:
+            q.stroke(_A7_RAT_EDGE, q.st.ink, w=_thin(q, .8))
+    else:
+        _ribbon(q, [(58, 98), (42, 116), (18, 122), (2, 108)], lambda t: 13 - 9 * t, f'fill="{dark}"', n=14)
+        q.path(_A7_RAT_FAR, f'fill="{S.mix(body, dark if back else S.darker(body, .5), .45)}"')
+        q.ell(183, 47, 7, 9, f'fill="{dark}"')
+        q.ell(196, 51, 6.5, 8.5, f'fill="{dark}"')
+        q.path(_A7_RAT_BODY, f'fill="{dark}"')
+        if back:
+            q.path(_A7_RAT_FRONT, f'fill="{body}"')
+    organ = re.sub(r"[^a-z]", "", str(q.p.get("organ") or "").lower())
+    organ = {"lungs": "lung", "airway": "lung", "intestine": "gut", "colon": "gut", "bowel": "gut",
+             "cns": "brain", "hepatic": "liver"}.get(organ, organ)
+    if organ not in _RODENT_ORGANS:
+        return True
+    role, shape, _marks = _RODENT_ORGANS[organ]
+    col = _pc(q, "organ_color", role)
+    box = (172, 50, 204, 72) if organ == "brain" else (62, 41, 168, 102)
+    k = .6 if organ != "brain" else .9
+    if _truthy(q.p.get("cutaway")):
+        q.path(_fit(_RODENT_WINDOW, box), f'fill="{q.st.bg}" stroke="{q.st.ink}" stroke-width="{f(_thin(q, .7))}"'
+               if line else f'fill="{S.mix(body, "#FFFFFF" if S.luminance(q.st.bg) > .4 else q.st.bg, .62)}"')
+        k = .9
+    lw = max(.4, q.st.stroke * .9) if q.st.stroke else max(.4, q.st.line * .8)
+    q.path(_fit(shape, box, k), f'fill="{q.st.bg if line else col}" stroke="{q.st.ink if line else S.darker(col, .4)}" '
+                                f'stroke-width="{f(lw)}" stroke-linejoin="round"')
+    if _truthy(q.p.get("arrows")):
+        ac = _pc(q, "arrow_color", "kinase") if q.p.get("arrow_color") else \
+            (q.st.ink if line else S.mix(q.st.ink, col, .25))
+        w = max(.6, q.st.line * 1.2)
+        hs = max(5.0, (box[2] - box[0]) * .075)
+        for d in _RODENT_ARROWS:
+            nums = [float(v) for v in _NUM.findall(d)]
+            (cx, cy), (ex, ey) = _fit_pt(nums[4], nums[5], box, k), _fit_pt(nums[6], nums[7], box, k)
+            ln = math.hypot(ex - cx, ey - cy) or 1
+            ux, uy = (ex - cx) / ln, (ey - cy) / ln
+            q.stroke(_fit(d, box, k), ac, w=w)
+            q.path(f"M{ex + ux * hs * .5:.1f},{ey + uy * hs * .5:.1f} "
+                   f"L{ex - ux * hs * .6 - uy * hs * .5:.1f},{ey - uy * hs * .6 + ux * hs * .5:.1f} "
+                   f"L{ex - ux * hs * .6 + uy * hs * .5:.1f},{ey - uy * hs * .6 - ux * hs * .5:.1f} Z", f'fill="{ac}"')
+    return True
+
+
+def _a7_rodent_parts(pose):
+    if not _a7_is_flat(pose):
+        return {}
+    t = {"lung": (.49, .59), "trunk": (.49, .59), "organ": (.49, .59), "window": (.49, .59), "head": (.84, .5),
+         "brain": (.85, .52), "tail": (.1, .9), "back": (.42, .2), "nose": (.97, .65), "belly": (.55, .84)}
+    if _liv_faces_left(pose):
+        t = {k_: (round(1 - x, 3), y) for k_, (x, y) in t.items()}
+    return t
+
+
+# ---- cartoon viruses with faces
+_A7_VIRUSES = (("star", 88, 25, 23, "#5B8FD6"), ("spiky", 44, 40, 24, "#3FB5A8"), ("sun", 112, 66, 20, "#F2C037"),
+               ("rod", 74, 82, 22, "#7CC043"), ("tentacle", 30, 92, 22, "#9A62B8"), ("gear", 15, 62, 14, "#D8453C"))
+_A7_VIRUS_KINDS = {"spiky": "spiky", "ball": "spiky", "spikyball": "spiky", "corona": "spiky", "star": "star",
+                   "sun": "sun", "rays": "sun", "rod": "rod", "bacillus": "rod", "capsule": "rod",
+                   "tentacle": "tentacle", "arms": "tentacle", "manyarmed": "tentacle", "octopus": "tentacle",
+                   "gear": "gear", "cog": "gear"}
+
+
+def _a7_face(p, x, y, b, i, turn=0.0):
+    """A cartoon face on a body about b in radius: two round eyes with pupils, slanted brows and a mouth (a grin
+    with teeth, or a scowl)."""
+    k = min(p.w / p.uw, p.h / p.uh)
+    line = p.st.fill == "none"
+    dark = p.st.ink if line else "#1F1B1A"
+    white = p.st.bg if line else "#FFFFFF"
+    ca, sa = math.cos(turn), math.sin(turn)
+
+    def at(u, v):
+        return p.X(x + (u * ca - v * sa) * b), p.Y(y + (u * sa + v * ca) * b)
+    lw = max(.3, b * k * .07)
+    for s_ in (-1, 1):
+        ex, ey = at(s_ * .33, -.16)
+        p.out.append(f'<circle cx="{f(ex)}" cy="{f(ey)}" r="{f(b * k * .24)}" fill="{white}" stroke="{dark}" '
+                     f'stroke-width="{f(lw * .7)}"/>')
+        px, py = at(s_ * .27, -.1)
+        p.out.append(f'<circle cx="{f(px)}" cy="{f(py)}" r="{f(b * k * .1)}" fill="{dark}"/>')
+        (ax, ay), (bx, by) = at(s_ * .62, -.56), at(s_ * .1, -.36)
+        _a7_raw(p, f"M{f(ax)},{f(ay)} L{f(bx)},{f(by)}", dark, lw * 1.5)
+    if i % 2 == 0:
+        (ax, ay), (bx, by), (cx, cy), (dx, dy) = at(-.46, .3), at(.46, .3), at(.34, .68), at(-.34, .68)
+        _a7_raw(p, f"M{f(ax)},{f(ay)} L{f(bx)},{f(by)} Q{f(cx)},{f(cy)} {f((cx + dx) / 2)},{f((cy + dy) / 2)} "
+                   f"Q{f(dx)},{f(dy)} {f(ax)},{f(ay)} Z", dark, lw * .8, fill=white)
+        if b * k > 2.2:
+            zig = [at(-.4 + .8 * j / 6, .32 + (.17 if j % 2 else 0)) for j in range(7)]
+            _a7_raw(p, "M" + " L".join(f"{f(u)},{f(v)}" for u, v in zig), dark, lw * .6)
+    else:
+        (ax, ay), (bx, by), (cx, cy) = at(-.36, .56), at(0, .3), at(.36, .56)
+        _a7_raw(p, f"M{f(ax)},{f(ay)} Q{f(bx)},{f(by)} {f(cx)},{f(cy)}", dark, lw * 1.4)
+
+
+def _a7_virus(p, kind, x, y, r, col, i):
+    """One cartoon virus with a face, about r in radius at (x, y): "spiky" (a ball with knobbed spikes), "star",
+    "sun" (a ball with pointed rays), "rod" (a capsule with short hairs), "tentacle" (a ball with waving arms),
+    "gear" (a ball with blunt teeth)."""
+    line = _stroke_col(p) if p.st.fill == "none" else S.darker(col, .32)
+    w = max(.5, p.st.line * 1.1)
+    body, knob = p.solid(col), p.solid(S.darker(col, .14) if p.st.fill != "none" else col)
+    b, turn = r * .66, 0.0
+    if kind == "spiky":
+        for j in range(12):
+            a = j / 12 * 2 * math.pi + .2
+            p.stroke(f"M{x + r * .6 * math.cos(a):.1f},{y + r * .6 * math.sin(a):.1f} "
+                     f"L{x + r * .86 * math.cos(a):.1f},{y + r * .86 * math.sin(a):.1f}", line, w=w)
+            p.circ(x + r * .9 * math.cos(a), y + r * .9 * math.sin(a), r * .11, knob)
+        p.circ(x, y, b, body)
+    elif kind == "star":
+        pts = [(x + u, y + v) for u, v in _ill_bumpy(r, r * .66, 7, .3)]
+        p.path(_segs_path(pts[0], _smooth(pts, k=.2)), body)
+        b = r * .6
+    elif kind == "sun":
+        pts = [(x + u, y + v) for u, v in _ill_bumpy(r, r * .7, 13, .1)]
+        p.path("M" + " L".join(f"{u:.1f},{v:.1f}" for u, v in pts) + " Z", knob)
+        p.circ(x, y, b, body)
+    elif kind == "gear":
+        for j in range(9):
+            a = j / 9 * 2 * math.pi
+            p.circ(x + r * .78 * math.cos(a), y + r * .78 * math.sin(a), r * .2, knob)
+        b = r * .76
+        p.circ(x, y, b, body)
+    elif kind == "tentacle":
+        for j in range(9):
+            a = j / 9 * 2 * math.pi + .35
+            c1 = (x + r * .7 * math.cos(a + .45), y + r * .7 * math.sin(a + .45))
+            e = (x + r * .93 * math.cos(a), y + r * .93 * math.sin(a))
+            p.stroke(f"M{x + r * .4 * math.cos(a):.1f},{y + r * .4 * math.sin(a):.1f} Q{c1[0]:.1f},{c1[1]:.1f} "
+                     f"{e[0]:.1f},{e[1]:.1f}", line, w=w * 1.4)
+            p.circ(e[0], e[1], r * .09, knob)
+        b = r * .58
+        p.circ(x, y, b, body)
+    else:                                            # a rod, leaning
+        turn = -.95
+        ux, uy = math.cos(turn + math.pi / 2), math.sin(turn + math.pi / 2)
+        for j in range(-3, 4):
+            for s_ in (-1, 1):
+                bx, by = x + ux * j * r * .24, y + uy * j * r * .24
+                p.stroke(f"M{bx:.1f},{by:.1f} L{bx - uy * s_ * r * .66:.1f},{by + ux * s_ * r * .66:.1f}", line, w=w)
+        _rod(p, x - ux * r * .96, y - uy * r * .96, x + ux * r * .96, y + uy * r * .96, r * 1.0, body, r=.5)
+        b = r * .46
+        x, y = x - ux * r * .3, y - uy * r * .3
+    _a7_face(p, x, y, b, i, turn)
+
+
+def _a7_virus_faces(p):
+    """pose of virus_mix: {"faces": true} the viruses as cartoon characters with faces (eyes, brows, a mouth),
+    drawn larger and closer together; "count" 1-6 (5), "kinds", "colors" as without faces. Returns False when the
+    pose does not ask for it."""
+    if not _truthy(p.p.get("faces") or p.p.get("face")):
+        return False
+    n = _count(p.p.get("count"), 5, 1, 6) or 5
+    kinds = p.p.get("kinds")
+    kinds = [_A7_VIRUS_KINDS.get(re.sub(r"[^a-z]", "", str(k_).lower())) for k_ in kinds] \
+        if isinstance(kinds, (list, tuple)) else []
+    use = _A7_VIRUSES[:n]
+    cols = _pose_colors(p, "colors", [p.nat(c) for *_x, c in use])
+    x0, y0 = min(x - r for _, x, _, r, _ in use), min(y - r for _, _, y, r, _ in use)
+    x1, y1 = max(x + r for _, x, _, r, _ in use), max(y + r for _, _, y, r, _ in use)
+    q = _inset(p, x1 - x0, y1 - y0)
+    q.space(x1 - x0, y1 - y0)
+    for i, (kind, x, y, r, _) in enumerate(use):
+        _a7_virus(q, (kinds[i] if i < len(kinds) and kinds[i] else kind), x - x0, y - y0, r, cols[i], i)
+    return True
+
+
+def _a7_virus_parts(pose):
+    if not _truthy(pose.get("faces") or pose.get("face")):
+        return {}
+    n = _count(pose.get("count"), 5, 1, 6) or 5
+    use = _A7_VIRUSES[:n]
+    x0, y0 = min(x - r for _, x, _, r, _ in use), min(y - r for _, _, y, r, _ in use)
+    x1, y1 = max(x + r for _, x, _, r, _ in use), max(y + r for _, _, y, r, _ in use)
+    g = GLYPHS["virus_mix"]
+    k = min(g.w / (x1 - x0), g.h / (y1 - y0))
+    ox, oy = (g.w - (x1 - x0) * k) / 2, (g.h - (y1 - y0) * k) / 2
+    return {kind: (round((ox + (x - x0) * k) / g.w, 3), round((oy + (y - y0 - r * .7) * k) / g.h, 3))
+            for kind, x, y, r, _ in use}
+
+
+# ---- plants in the journals' manner: leaves on stalks, a rosette from above and at the foot of a stem
+def _a7_leaf(p, x, y, a, ln, wd, green, stalk=None, pf=.3, sq=1.0, rib=None, blunt=False):
+    """A leaf from its foot (x, y) along the direction a (radians): ln long, the blade wd to each side, on a
+    stalk that takes pf of the length; sq flattens it (a rosette seen from the side)."""
+    ca, sa = math.cos(a), math.sin(a)
+    k = min(p.w / p.uw, p.h / p.uh)
+
+    def at(u, v):
+        return f"{x + u * ca - v * sa:.1f},{y + (u * sa + v * ca) * sq:.1f}"
+    s0, bl = pf * ln, ln * (1 - pf)
+    if pf > 0:
+        p.stroke(f"M{at(0, 0)} L{at(s0 + bl * .1, 0)}", stalk or S.darker(green, .25),
+                 w=max(.45, 2.0 * k) if p.st.fill != "none" else max(.4, min(p.st.line, 2.0 * k)))
+    far, tip = (ln + bl * .02, wd * 1.3) if blunt else (ln - bl * .3, wd * .95)
+    p.path(f"M{at(s0, 0)} C{at(s0 + bl * .1, wd * 1.05)} {at(far, tip)} {at(ln, 0)} "
+           f"C{at(far, -tip)} {at(s0 + bl * .1, -wd * 1.05)} {at(s0, 0)} Z", p.solid(green))
+    if rib is not False and bl * k > 3:
+        p.stroke(f"M{at(s0, 0)} L{at(ln - bl * .12, 0)}",
+                 p.st.ink if p.st.fill == "none" else rib or S.lighter(green, .3), w=max(.25, .9 * k))
+
+
+_A7_ROSETTE = ((205, 1.0), (342, .97), (95, .93), (262, .88), (28, .84), (150, .78), (305, .7), (60, .6), (232, .5),
+               (120, .42), (0, .34))
+
+
+def _a7_rosette(p, cx, cy, r, green, stalk, sq=1.0, n=9, pf=.4, wide=.27):
+    """A rosette of n leaves round (cx, cy), the oldest r long, each on its stalk; the ones behind drawn first
+    when it is seen from the side (sq < 1)."""
+    leaves = list(enumerate(_A7_ROSETTE[:n]))
+    if sq < 1:
+        leaves.sort(key=lambda t: (math.sin(math.radians(t[1][0])), -t[1][1]))
+    for i, (deg, ln) in leaves:
+        tone = green if i % 3 else S.darker(green, .1)
+        _a7_leaf(p, cx, cy, math.radians(deg), r * ln, r * ln * wide, tone if i % 2 else S.lighter(tone, .08),
+                 stalk, pf=pf if ln > .45 else pf * .6, sq=sq)
+
+
+_A7_FOOT = ((250, .78), (292, .8), (270, .6), (222, 1.0), (318, .98), (196, .97), (344, 1.0), (170, .8), (11, .78),
+            (148, .56), (32, .54), (100, .4), (70, .36))
+
+
+def _a7_foot(p, cx, cy, r, green, stalk, n=11, wide=.3):
+    """The rosette at a plant's foot seen from the side: broad leaves arching up and out, the nearest hanging
+    forward, the ones behind drawn first."""
+    for i, (deg, ln) in enumerate(_A7_FOOT[:n]):
+        tone = green if i % 3 else S.darker(green, .1)
+        _a7_leaf(p, cx, cy, math.radians(deg), r * ln, r * ln * wide, tone if i % 2 else S.lighter(tone, .08),
+                 stalk, pf=.2)
+
+
+def _a7_flower(p, x, y, r, petal, eye, edge):
+    k = min(p.w / p.uw, p.h / p.uh)
+    for j in range(4):
+        a = j * math.pi / 2 + .5
+        p.out.append(f'<circle cx="{f(p.X(x + r * .62 * math.cos(a)))}" cy="{f(p.Y(y + r * .62 * math.sin(a)))}" '
+                     f'r="{f(r * .6 * k)}" fill="{petal}" stroke="{edge}" stroke-width="{f(max(.2, .5 * k))}"/>')
+    p.dot(x, y, r * .36, eye)
+
+
+def _a7_plant_colors(p, green, stalk):
+    line = p.st.fill == "none"
+    g = p.nat(green)
+    return g, (p.st.ink if line else p.nat(stalk) if p.natural else S.darker(p.color, .35)), \
+        (p.st.ink if line else S.darker(g, .3))
+
+
+def _a7_plant_juvenile(p):
+    """A young plant from above: four round leaves on short stalks, crosswise, a new pair at the middle."""
+    q = _inset(p, 100, 100)
+    q.space(100, 100)
+    green, stalk, _stem = _a7_plant_colors(q, "#B7D433", "#93AF2B")
+    for i, (deg, ln) in enumerate(((38, 46), (218, 44), (128, 40), (308, 41))):
+        _a7_leaf(q, 50, 50, math.radians(deg), ln, ln * .3, green if i < 2 else S.lighter(green, .1), stalk, pf=.24,
+                 blunt=True)
+    for deg in (83, 263):
+        _a7_leaf(q, 50, 50, math.radians(deg), 13, 4.5, S.lighter(green, .22), stalk, pf=0, rib=False)
+
+
+def _a7_plant_rosette(p):
+    """A grown rosette from above: dark leaves of several ages, each on a red-tinged stalk."""
+    q = _inset(p, 100, 100)
+    q.space(100, 100)
+    green, stalk, _stem = _a7_plant_colors(q, "#2F8046", "#9A5A4C")
+    n = _count(q.p.get("leaves"), 9, 5, 11) or 9
+    _a7_rosette(q, 50, 51, 47, green, stalk, n=n)
+    q.circ(50, 51, 2.6, q.solid(S.lighter(green, .25)))
+
+
+def _a7_shoot(p, pts, stem, w):
+    p.stroke(f"M{pts[0][0]:.1f},{pts[0][1]:.1f} C{pts[1][0]:.1f},{pts[1][1]:.1f} {pts[2][0]:.1f},{pts[2][1]:.1f} "
+             f"{pts[3][0]:.1f},{pts[3][1]:.1f}", stem, w=w)
+
+
+def _a7_on(pts, t):
+    m = 1 - t
+    return tuple(m ** 3 * pts[0][i] + 3 * m * m * t * pts[1][i] + 3 * m * t * t * pts[2][i] + t ** 3 * pts[3][i]
+                 for i in (0, 1))
+
+
+def _a7_plant_flowering(p):
+    """A plant in flower: a rosette at the foot, a tall thin stem with side branches, small stem leaves, pods,
+    buds and small white flowers at the tips."""
+    q = _inset(p, 150, 220, foot=True)
+    q.space(150, 220)
+    green, stalk, stem = _a7_plant_colors(q, "#2F8046", "#7A8F3C")
+    line = q.st.fill == "none"
+    k = min(q.w / q.uw, q.h / q.uh)
+    petal = q.st.bg if line else (q.nat("#FFFFFF") if q.natural else S.lighter(q.color, .7))
+    eye = q.st.ink if line else q.nat("#E9C535")
+    sw = max(.5, 2.1 * k)
+    main = [(75, 188), (70, 138), (82, 80), (74, 20)]
+    shoots = [main] + [[_a7_on(main, t), (_a7_on(main, t)[0] + s_ * 14, _a7_on(main, t)[1] - 18),
+                        (_a7_on(main, t)[0] + s_ * (reach - 6), top + 26),
+                        (_a7_on(main, t)[0] + s_ * reach, top)]
+                       for t, s_, reach, top in ((.3, 1, 46, 62), (.44, -1, 44, 40), (.6, 1, 34, 28),
+                                                 (.74, -1, 24, 14))]
+    _a7_foot(q, 75, 190, 66, green, stalk)
+    for i, sh in enumerate(shoots):
+        _a7_shoot(q, sh, stem, sw if i == 0 else sw * .75)
+        if i:
+            _a7_leaf(q, sh[0][0], sh[0][1], math.radians(-90 + (62 if sh[3][0] > sh[0][0] else -62) * 1.3), 15, 3.6,
+                     S.lighter(green, .1), stem, pf=0, rib=False)
+        for j, t in enumerate((.62, .76, .88)):                    # the pods, standing off the upper stem
+            x, y = _a7_on(sh, t)
+            s_ = 1 if (i + j) % 2 else -1
+            q.stroke(f"M{x:.1f},{y:.1f} L{x + s_ * 5:.1f},{y - 3:.1f} L{x + s_ * 9:.1f},{y - 12:.1f}", stem,
+                     w=max(.35, 1.1 * k))
+        x, y = sh[3]
+        for dx, dy in ((-3.5, 2), (3, 3.5), (0, -1)):
+            q.circ(x + dx, y + dy, 2.2, q.solid(S.lighter(green, .3)))
+        _a7_flower(q, x + (4 if i % 2 else -4), y - 5, 5.2, petal, eye, stem)
+        if i in (0, 1, 3):
+            _a7_flower(q, x + (-6 if i % 2 else 6), y - 1, 4.4, petal, eye, stem)
+
+
+def _a7_plant_bushy(p):
+    """A witches' broom: a crowded pale rosette and many thin stems fanning out of it, each with small leaves,
+    side twigs and buds, and no open flower."""
+    q = _inset(p, 170, 170, foot=True)
+    q.space(170, 170)
+    green, stalk, stem = _a7_plant_colors(q, "#4DA648", "#7FA046")
+    k = min(q.w / q.uw, q.h / q.uh)
+    sw = max(.4, 1.25 * k)
+    fan = (-64, -50, -38, -27, -16, -6, 5, 15, 26, 37, 50, 63)
+    _a7_foot(q, 85, 144, 74, green, stalk, n=13, wide=.27)
+    for i, deg in enumerate(fan):
+        a = math.radians(-90 + deg)
+        ln = 118 * _uneven(i * 3, 1.6) * (1 - abs(deg) / 300)
+        tip = (85 + ln * math.cos(a), 140 + ln * math.sin(a))
+        bow = 10 * (1 if deg > 0 else -1) * _uneven(i, 3)
+        sh = [(85 + deg * .08, 140), (85 + ln * .3 * math.cos(a) - bow * .3, 140 + ln * .3 * math.sin(a)),
+              (85 + ln * .7 * math.cos(a) + bow, 140 + ln * .7 * math.sin(a)), tip]
+        _a7_shoot(q, sh, stem, sw)
+        for j, t in enumerate((.42, .6, .78)):
+            x, y = _a7_on(sh, t)
+            s_ = 1 if (i + j) % 2 else -1
+            _a7_leaf(q, x, y, a + s_ * 1.0, 12 - 2 * j, 2.9, S.lighter(green, .06 * ((i + j) % 3)), stem, pf=0,
+                     rib=False)
+        x, y = _a7_on(sh, .7)
+        s_ = 1 if i % 2 else -1
+        tw = (x + 15 * math.cos(a + s_ * .55), y + 15 * math.sin(a + s_ * .55))
+        q.stroke(f"M{x:.1f},{y:.1f} L{tw[0]:.1f},{tw[1]:.1f}", stem, w=sw * .8)
+        for bx, by in (tip, tw):
+            q.circ(bx, by, 2.4, q.solid(S.lighter(green, .32)))
+            q.circ(bx + 3, by + 2.2, 1.7, q.solid(S.lighter(green, .2)))
+
+
+_A7_PLANTS = {"juvenile": _a7_plant_juvenile, "rosette": _a7_plant_rosette, "flowering": _a7_plant_flowering,
+              "bushy": _a7_plant_bushy}
+
+
+def _a7_plant_posed(p, stage):
+    """pose of plant: with a "stage", {"detail": true} (or "style": "rich") draws it in the fuller manner (leaves
+    on stalks, a branched flowering stem with pods, a many-stemmed broom). Returns False when not asked."""
+    rich = _truthy(p.p.get("detail")) or str(p.p.get("style") or "").lower() in ("rich", "detailed", "journal",
+                                                                                  "full")
+    if not rich or stage not in _A7_PLANTS:
+        return False
+    _A7_PLANTS[stage](p)
+    return True
+
+
+@glyph("plant_juvenile", "organisms", "Young plant from above (four round leaves)", 24, 24, "organism",
+       aliases=("juvenile plant", "four-leaf seedling", "seedling from above", "young rosette"))
+def _a7_plant_juvenile_g(p):
+    _a7_plant_juvenile(p)
+
+
+@glyph("plant_rosette", "organisms", "Rosette on stalks (from above)", 30, 30, "organism",
+       aliases=("rosette on stalks", "rosette with petioles", "adult rosette", "vegetative rosette"))
+def _a7_plant_rosette_g(p):
+    _a7_plant_rosette(p)
+
+
+@glyph("plant_flowering", "organisms", "Flowering plant (branched stem, rosette at the foot)", 30, 44, "organism",
+       aliases=("flowering plant branched", "plant in flower", "bolted plant", "wild-type adult plant"))
+def _a7_plant_flowering_g(p):
+    _a7_plant_flowering(p)
+
+
+@glyph("plant_bushy", "organisms", "Witches' broom (many thin stems)", 36, 36, "organism",
+       aliases=("witches broom", "witches' broom", "witch's broom", "bushy plant", "overbranched plant",
+                "phytoplasma-infected plant"))
+def _a7_plant_bushy_g(p):
+    _a7_plant_bushy(p)
+
+
+# ---- a proteasome in two colours: a barrel of rings with a cap at each end, a complex bound, debris leaving
+_A7_BOUND = ("#8DB7E3", "#E26BB5", "#F0A030")
+
+
+def _a7_proteasome_room(pose):
+    """The design box of the posed proteasome (x0, y0, x1, y1): the barrel is 90 x 170, a bound complex stands
+    above it and debris lies to its right."""
+    bound, debris = _on(pose.get("bound")), _on(pose.get("debris"))
+    return (0.0, -36.0 if bound else 0.0, 152.0 if debris else 90.0, 170.0)
+
+
+def _a7_proteasome(p):
+    """pose of proteasome: {"caps": true or a colour} the barrel in the element's colour and a jawed cap at each
+    end in a second colour ("caps": "top" or "bottom" for one); {"bound": true or [colours]} a complex of three
+    parts held on the upper cap; {"debris": true or a colour} small fragments leaving it. Returns False when the
+    pose asks for none of these."""
+    q_ = p.p
+    if not any(_on(q_.get(k_)) for k_ in ("caps", "cap", "bound", "debris")):
+        return False
+    x0, y0, x1, y1 = _a7_proteasome_room(q_)
+    q = _inset(p, x1 - x0, y1 - y0)
+    q.space(x1 - x0, y1 - y0)
+    line = q.st.fill == "none"
+
+    def mv(d, flip=False):
+        return _a7_map(d, lambda t: (t[0] - x0, (170 - t[1] if flip else t[1]) - y0))
+    which = str(q_.get("caps") or q_.get("cap") or "").lower().strip()
+    v = q_.get("caps") if q_.get("caps") is not None else q_.get("cap")
+    capc = S.resolve_color(v, q.st, "neutral") if isinstance(v, str) and v and which not in (
+        "true", "yes", "on", "top", "bottom", "both", "upper", "lower") else \
+        (q.nat("#5A3D9A") if q.natural else S.darker(q.color, .4))
+    barrel = q.nat("#8CC63F") if q.natural and _on(q_.get("caps", q_.get("cap", True))) else q.color
+    tops = (False, True) if which not in ("top", "upper", "bottom", "lower") else \
+        ((False,) if which in ("top", "upper") else (True,))
+    if _on(q_.get("caps", q_.get("cap", True))):
+        for flip in tops:
+            q.path(mv("M17,30 C9,17 17,4 30,5 C39,6 43,16 41,30 Z", flip), q.solid(capc))
+            q.path(mv("M49,30 C47,16 51,6 60,5 C73,4 81,17 73,30 Z", flip), q.solid(capc))
+            q.path(mv("M17,27 L73,27 C79,27 79,41 73,41 L17,41 C11,41 11,27 17,27 Z", flip),
+                   q.solid(S.darker(capc, .12) if not line else capc, kind="linear"))
+    for i, y in enumerate((41, 63, 85, 107)):
+        q.path(mv(f"M18,{y} L72,{y} C82,{y} 82,{y + 22} 72,{y + 22} L18,{y + 22} C8,{y + 22} 8,{y} 18,{y} Z"),
+               q.solid(S.lighter(barrel, .08) if i in (0, 3) else S.darker(barrel, .06), kind="linear"))
+    if _on(q_.get("bound")):
+        c1, c2, c3 = _pose_colors(q, "bound", [q.nat(c) if q.natural else S.lighter(q.color, .15 + .2 * i)
+                                               for i, c in enumerate(_A7_BOUND)])
+        q.path(mv(_blob_path(27, -12, 19, k=1, n=7, amp=.7)), q.solid(c1))
+        q.path(mv(_blob_path(66, -10, 17, k=3, n=7, amp=.9, ry=14, turn=-.3)), q.solid(c3))
+        q.path(mv("M36,-6 L47,-18 L58,-6 L52,6 L42,6 Z"), q.solid(c2))
+    if _on(q_.get("debris")):
+        first = _pose_colors(q, "bound", [q.nat(_A7_BOUND[0]) if q.natural else S.lighter(q.color, .2)])[0]
+        dc = _pose_col(q, "debris", first)
+        for i, (x, y, s_, a) in enumerate(((104, 112, 7, .3), (118, 100, 5, 1.2), (128, 116, 8, 2.0),
+                                           (112, 130, 6, 2.9), (138, 102, 4.5, .9), (142, 128, 6, 1.7),
+                                           (126, 140, 5, .1), (106, 146, 4, 2.4))):
+            pts = [(x + s_ * (1 if j != 1 else .55) * math.cos(a + j * 2.1),
+                    y + s_ * (1 if j != 1 else .55) * math.sin(a + j * 2.1)) for j in range(3)]
+            q.path(mv("M" + " L".join(f"{u:.1f},{w_:.1f}" for u, w_ in pts) + " Z"),
+                   q.solid(dc if i % 2 else S.lighter(dc, .25)))
+    return True
+
+
+def _a7_proteasome_parts(pose):
+    if not any(_on(pose.get(k_)) for k_ in ("caps", "cap", "bound", "debris")):
+        return {}
+    x0, y0, x1, y1 = _a7_proteasome_room(pose)
+    g = GLYPHS["proteasome_active" if (x1 - x0) > 100 else "proteasome"]
+    k = min(g.w / (x1 - x0), g.h / (y1 - y0))
+    ox, oy = (g.w - (x1 - x0) * k) / 2, (g.h - (y1 - y0) * k) / 2
+
+    def at(x, y):
+        return (round((ox + (x - x0) * k) / g.w, 3), round((oy + (y - y0) * k) / g.h, 3))
+    out = {"cap": at(72, 22), "lid": at(72, 22), "upper cap": at(72, 22), "19s": at(72, 22),
+           "lower cap": at(72, 148), "base": at(72, 148), "barrel": at(80, 85), "core": at(80, 85),
+           "20s": at(80, 85), "ring": at(80, 74), "rings": at(80, 74)}
+    if _on(pose.get("bound")):
+        out.update({k_: at(27, -14) for k_ in ("complex", "substrate", "bound complex", "cargo")})
+        out.update({"effector": at(47, -8), "adaptor": at(47, -8), "receptor": at(68, -10)})
+    if _on(pose.get("debris")):
+        out.update({k_: at(122, 118) for k_ in ("debris", "fragments", "fragment", "peptides", "products")})
+    return out
+
+
+@glyph("proteasome_active", "molecules", "Proteasome at work (caps, a bound complex, debris)", 30, 41, "enzyme",
+       aliases=("proteasome with substrate", "degrading proteasome", "26s proteasome with caps",
+                "proteasome degrading", "capped proteasome"))
+def _a7_proteasome_active(p):
+    p.p = dict({"caps": True, "bound": True, "debris": True}, **p.p)
+    _a7_proteasome(p)
+
+
+# ---- culture devices as shaded drawings seen from above at an angle
+def _a7_box(p, x, y, w, h, dx, dy, col, top=None, side=None):
+    """A box in oblique view: the front face has its top left corner at (x, y) and is w x h; the depth runs up
+    and to the right by (dx, dy)."""
+    line = p.st.fill == "none"
+    p.path(f"M{x},{y} L{x + dx},{y - dy} L{x + w + dx},{y - dy} L{x + w},{y} Z",
+           p.solid(top or (col if line else S.lighter(col, .28))))
+    p.path(f"M{x + w},{y} L{x + w + dx},{y - dy} L{x + w + dx},{y + h - dy} L{x + w},{y + h} Z",
+           p.solid(side or (col if line else S.darker(col, .22))))
+    p.path(f"M{x},{y} L{x + w},{y} L{x + w},{y + h} L{x},{y + h} Z", p.solid(col, kind="linear"))
+
+
+_A7_CELL_COLORS = ("#E0564F", "#4F8FD6", "#5DAA4A")
+
+
+def _a7_cells(p, places, r):
+    cols = _pose_colors(p, "colors", [p.nat(c) if p.natural else S.lighter(p.color, .15 * i)
+                                      for i, c in enumerate(_A7_CELL_COLORS)])
+    line = p.st.fill == "none"
+    k = min(p.w / p.uw, p.h / p.uh)
+    for i, (x, y) in enumerate(places):
+        c = cols[(i * 2 + i // 3) % len(cols)]
+        p.out.append(f'<circle cx="{f(p.X(x))}" cy="{f(p.Y(y))}" r="{f(r * k)}" fill="{p.st.bg if line else c}" '
+                     f'stroke="{p.st.ink if line else S.darker(c, .35)}" stroke-width="{f(max(.25, r * k * .2))}"/>')
+        if r * k > 1.6 and not line:
+            p.dot(x, y, r * .38, S.darker(c, .3))
+
+
+def _a7_dish_cells(p):
+    """A round culture dish seen from above at an angle, its medium pale, cells of several colours lying in it.
+    pose: "count" 3-30 (12), "colors" the cells' colours, "medium" a colour."""
+    q = _inset(p, 160, 100)
+    q.space(160, 100)
+    line = q.st.fill == "none"
+    glass = S.mix(_c(q, "equipment"), q.st.bg, .62)
+    med = _pose_col(q, "medium", S.mix(q.nat("#F7C9C4") if q.natural else q.color, q.st.bg, .35))
+    q.path("M4,42 L8,62 C10,82 42,96 80,96 C118,96 150,82 152,62 L156,42 Z", q.solid(glass, kind="linear"))
+    q.ell(80, 42, 76, 34, q.solid(S.mix(glass, q.st.bg, .5)))
+    q.ell(80, 46, 68, 28, q.solid(med))
+    q.shade("M18,66 C28,80 52,89 78,90 L78,94 C48,93 22,82 12,66 Z", "#FFFFFF", .5)
+    n = _count(q.p.get("count"), 12, 3, 30) or 12
+    places = []
+    for i in range(1, n + 1):
+        a, rr = _halton(i, 2) * 2 * math.pi, math.sqrt(.08 + .92 * _halton(i, 3))
+        places.append((80 + 56 * rr * math.cos(a), 46 + 21 * rr * math.sin(a)))
+    _a7_cells(q, sorted(places, key=lambda t: t[1]), 5.2 if n <= 16 else 4.0)
+    if not line:
+        q.out.append(f'<ellipse cx="{f(q.X(80))}" cy="{f(q.Y(42))}" rx="{f(q.sx(76))}" ry="{f(q.sy(34))}" fill="none" '
+                     f'stroke="{S.darker(glass, .3)}" stroke-width="{f(max(.4, q.st.stroke))}"/>')
+
+
+def _a7_microwell(p):
+    """A tapered culture well (an inverted pyramid) seen from the side and a little above, cells of several
+    colours settled at its foot. pose: "count" 3-20 (9), "colors", "medium" a colour."""
+    q = _inset(p, 160, 110)
+    q.space(160, 110)
+    line = q.st.fill == "none"
+    glass = S.mix(_c(q, "equipment"), q.st.bg, .7)
+    edge = q.st.ink if line else S.darker(_c(q, "equipment"), .35)
+    med = _pose_col(q, "medium", S.mix(q.nat("#BFD9EE") if q.natural else q.color, q.st.bg, .45))
+    q.path("M4,22 L34,6 L126,6 L156,22 Z", q.solid(S.mix(glass, q.st.bg, .5)))
+    q.path("M4,22 L156,22 L108,102 L52,102 Z", q.solid(glass, kind="linear"))
+    if not line:
+        q.path("M22,52 L138,52 L108,102 L52,102 Z", f'fill="{med}" fill-opacity=".8"')
+    q.stroke("M34,6 L62,84 M126,6 L98,84 M62,84 L98,84 M62,84 L52,102 M98,84 L108,102", edge, w=_thin(q, .7))
+    n = _count(q.p.get("count"), 9, 3, 20) or 9
+    rows, places = ((0, 5), (5, 9), (9, 14), (14, 20)), []
+    for j, (a, b) in enumerate(rows):
+        m = min(b, n) - a
+        for i in range(max(0, m)):
+            places.append((80 + (i - (m - 1) / 2) * 10.4 + (2 if j % 2 else 0), 95 - j * 9.2))
+    _a7_cells(q, places[::-1], 5.0)
+    q.shade("M12,26 L30,26 L62,80 L56,90 Z", "#FFFFFF", .45)
+
+
+@glyph("dish_cells", "lab", "Culture dish with cells (seen at an angle)", 40, 25, "equipment",
+       aliases=("dish with cells", "static culture dish", "culture dish with cells",
+                "petri dish with cells", "cells in a dish"))
+def _a7_dish_cells_g(p):
+    if str(p.p.get("shape") or "").lower() in ("well", "microwell", "pyramid", "tapered", "funnel"):
+        return _a7_microwell(p)
+    _a7_dish_cells(p)
+
+
+@glyph("well_tapered", "lab", "Tapered culture well with cells (seen at an angle)", 34, 24, "equipment",
+       aliases=("aggregation well", "pyramid well", "angled microwell", "static culture well",
+                "tapered well", "aggregate well"))
+def _a7_microwell_g(p):
+    _a7_microwell(p)
+
+
+def _a7_shaker(p):
+    """A plate shaker as a shaded box seen at an angle: a coloured body with a display and two knobs, a dark
+    platform on it and a well plate on the platform. pose: "body" a colour (blue), "medium" the wells' colour,
+    "load": false for an empty platform."""
+    q = _inset(p, 170, 132)
+    q.space(170, 132)
+    line = q.st.fill == "none"
+    body = _pose_col(q, "body", q.nat("#3C5AAE") if q.natural else q.color)
+    dark = S.mix(body, "#16181F", .7)
+    grey = S.mix(_c(q, "equipment"), q.st.bg, .35)
+    _a7_box(q, 12, 78, 112, 48, 34, 24, body)
+    q.path("M22,90 L60,90 L60,112 L22,112 Z", q.solid(S.mix(body, q.st.bg, .78)))
+    q.path("M27,95 L55,95 L55,107 L27,107 Z", q.solid(S.mix(_c(q, "liquid"), dark, .25)))
+    for cx in (80, 104):
+        q.circ(cx, 101, 8, q.solid(S.mix(body, q.st.bg, .6)))
+        q.circ(cx, 101, 4.4, q.solid(dark))
+    q.dot(92, 116, 1.8, q.st.ink if line else "#F2C037")
+    _a7_box(q, 6, 66, 124, 7, 38, 27, dark)
+    if _on(q.p.get("load", True)):
+        _a7_box(q, 30, 54, 78, 8, 26, 18, grey, top=S.mix(grey, q.st.bg, .6))
+        liq = _pose_col(q, "medium", S.mix(_c(q, "liquid"), q.st.bg, .1))
+        k = min(q.w / q.uw, q.h / q.uh)
+        for r_ in range(3):
+            for c_ in range(6):
+                u, v = (c_ + .6) / 6.2, (r_ + .5) / 3
+                x, y = 30 + u * 78 + v * 26, 54 - v * 18
+                q.out.append(f'<ellipse cx="{f(q.X(x))}" cy="{f(q.Y(y))}" rx="{f(4.2 * k)}" ry="{f(2.1 * k)}" '
+                             f'fill="{q.st.bg if line else liq}" stroke="{q.st.ink if line else S.darker(grey, .3)}" '
+                             f'stroke-width="{f(max(.2, .6 * k))}"/>')
+    q.shade("M12,78 L124,78 L124,84 L12,84 Z", "#FFFFFF", .22)
+
+
+@glyph("shaker_3d", "lab", "Plate shaker (shaded, seen at an angle)", 40, 31, "equipment",
+       aliases=("shaker angled", "blue shaker", "platform shaker", "shaker with plate", "orbital shaker 3d",
+                "shaking incubation"))
+def _a7_shaker_g(p):
+    _a7_shaker(p)
+
+
+def _a7_ex_utero(p):
+    """A culture device as shaded boxes seen at an angle: an incubator whose window shows the wheel of culture
+    bottles, a gas module with two cylinders beside it, tubes from one to the other. pose: "medium" the colour in
+    the bottles, "body" the cabinet's colour, "tubes" a colour or false."""
+    q = _inset(p, 240, 150)
+    q.space(240, 150)
+    line = q.st.fill == "none"
+    k = min(q.w / q.uw, q.h / q.uh)
+    body = _pose_col(q, "body", q.nat("#D3CCBC") if q.natural else q.color)
+    steel = S.mix(_c(q, "equipment"), "#7C8794", .5)
+    dark = S.mix(body, "#1B1D24", .82)
+    med = _pose_col(q, "medium", q.nat("#F29CA6") if q.natural else _c(q, "liquid"))
+    tube = _pose_col(q, "tubes", q.st.ink if line else q.nat("#E2B93B"))
+    blue = q.nat("#4F7FD0") if q.natural else S.darker(q.color, .2)
+    _a7_box(q, 150, 78, 62, 62, 22, 15, steel)
+    for x in (160, 186):
+        q.path(f"M{x},74 L{x},48 C{x},42 {x + 18},42 {x + 18},48 L{x + 18},74 C{x + 18},79 {x},79 {x},74 Z",
+               q.solid(blue, kind="linear"))
+        q.path(f"M{x + 5},43 L{x + 5},36 L{x + 13},36 L{x + 13},43 Z", q.solid(S.darker(steel, .2)))
+    q.path("M158,90 L186,90 L186,106 L158,106 Z", q.solid(S.mix(_c(q, "liquid"), dark, .2)))
+    q.circ(199, 98, 5.5, q.solid(S.darker(steel, .35)))
+    q.stroke("M160,118 L202,118 M160,126 L202,126", S.darker(steel, .35) if not line else q.st.ink, w=_thin(q, .7))
+    _a7_box(q, 8, 50, 112, 90, 26, 18, body)
+    q.path("M20,62 L108,62 L108,128 L20,128 Z", q.solid(dark))
+    q.circ(64, 95, 29, q.solid(S.mix(steel, q.st.bg, .55)))
+    for j in range(6):
+        a = math.radians(30 + 60 * j)
+        q.circ(64 + 18 * math.cos(a), 95 + 18 * math.sin(a), 6.6, q.solid(med))
+    q.circ(64, 95, 4.6, q.solid(S.darker(steel, .3)))
+    arc = q.st.ink if line else S.mix(body, q.st.bg, .5)
+    q.stroke("M88,70 C98,79 102,92 99,104", arc, w=max(.5, 1.6 * k))
+    q.path("M94,102 L104,102 L98,112 Z", f'fill="{arc}"')
+    _a7_box(q, 44, 32, 40, 12, 14, 10, S.darker(body, .25))
+    if _on(q.p.get("tubes", True)):
+        w = max(.5, 2.0 * k)
+        q.stroke("M62,28 C62,2 150,-2 169,36", tube, w=w)
+        q.stroke("M80,28 C92,10 170,6 195,36", tube, w=w)
+
+
+@glyph("ex_utero_device", "lab", "Ex utero culture device (incubator, bottle wheel, gas module)", 50, 31, "equipment",
+       aliases=("ex utero device", "electronically controlled ex utero culture device", "roller culture system",
+                "gas-regulated roller culture", "roller incubator with gas module", "ex utero roller system"))
+def _a7_ex_utero_g(p):
+    _a7_ex_utero(p)
+
+
+def _a7_view3d(p):
+    return str(p.p.get("view") or p.p.get("style") or "").lower().strip() in ("3d", "angled", "shaded", "oblique",
+                                                                             "perspective", "device")
+
+
+def _a7_soft(p, kind):
+    """pose {"shading": "soft"} of a flask or an open tube: the liquid's surface as an ellipse, a darker foot and
+    a long soft light on the glass, as a vessel is drawn with volume."""
+    if str(p.p.get("shading") or "").lower().strip() not in ("soft", "3d", "volume", "true", "glass") \
+            or p.st.fill == "none":
+        return
+    if kind == "flask":
+        if _on(p.p.get("tilt")):
+            return
+        med = _pose_col(p, "medium", p.nat("#F29CA6"))
+        p.shade("M9,134 C3,145 9,153 19,153 L111,153 C121,153 127,145 121,134 C100,146 30,146 9,134 Z",
+                S.darker(med, .25), .45)
+        p.out.append(f'<ellipse cx="{f(p.X(65))}" cy="{f(p.Y(106))}" rx="{f(p.sx(40.5))}" ry="{f(p.sy(7))}" '
+                     f'fill="{S.darker(med, .16)}" stroke="{S.darker(med, .3)}" stroke-width="{f(_thin(p, .5))}"/>')
+        p.shade("M88,62 L92,62 L116,134 C118,140 116,146 112,148 Z", "#FFFFFF", .4)
+        p.shade("M56,30 L62,30 L62,58 L34,112 L28,112 L56,58 Z", "#FFFFFF", .45)
+    else:
+        lv = _unit(p.p.get("level"), .45)
+        if lv > 0 and _on(p.p.get("liquid", True)):
+            liq = _pose_col(p, "liquid", p.color if not p.natural else _c(p, "liquid"))
+            y = 160 - 136 * lv
+            p.shade("M9,138 C12,154 22,164 30,164 C38,164 48,154 51,138 C44,150 16,150 9,138 Z",
+                    S.darker(liq, .25), .4)
+            p.out.append(f'<ellipse cx="{f(p.X(30))}" cy="{f(p.Y(y))}" rx="{f(p.sx(20.6))}" ry="{f(p.sy(4.6))}" '
+                         f'fill="{S.lighter(liq, .35)}" stroke="{S.darker(liq, .25)}" '
+                         f'stroke-width="{f(_thin(p, .5))}"/>')
+        p.shade("M14,18 L20,18 L20,130 C20,142 23,150 27,156 C19,152 14,142 14,130 Z", "#FFFFFF", .55)
+        p.shade("M44,18 L47,18 L47,130 C47,140 45,148 42,153 C44,146 44,138 44,130 Z", "#FFFFFF", .3)
+
+
+def _a7_one_color(p):
+    """pose "color" of a drawn tool: every part in that one colour (a black dropper), or None."""
+    v = p.p.get("color") or p.p.get("colour")
+    if not isinstance(v, str) or not v or not _on(v):
+        return None
+    one = S.resolve_color(v, p.st, "neutral")
+    # a colour that would vanish into the ground (black on a dark page) gives way to the style's ink
+    return p.st.ink if abs(S.luminance(one) - S.luminance(p.st.bg)) < .12 and p.st.fill != "none" else one
+
+
+_A7_PARTS = {
+    "mitochondrion": {"inner membrane": (.9, .5), "intermembrane space": (.93, .5)},
+    "proteasome": {"cap": (.5, .1), "lid": (.5, .1), "barrel": (.85, .5), "core": (.85, .5), "base": (.5, .9)},
+    "proteasome_active": _a7_proteasome_parts({"caps": True, "bound": True, "debris": True}),
+    "plant_juvenile": {"leaf": (.72, .68), "leaves": (.72, .68), "stalk": (.57, .56), "centre": (.5, .5)},
+    "plant_rosette": {"leaf": (.2, .3), "leaves": (.2, .3), "stalk": (.4, .44), "petiole": (.4, .44),
+                      "centre": (.5, .51)},
+    "plant_flowering": {"flower": (.52, .07), "flowers": (.52, .07), "stem": (.5, .5), "branch": (.72, .42),
+                        "rosette": (.25, .88), "leaf": (.25, .88), "pod": (.56, .2), "silique": (.56, .2)},
+    "plant_bushy": {"stems": (.5, .4), "shoots": (.5, .4), "stem": (.5, .4), "rosette": (.2, .88),
+                    "leaf": (.2, .88), "buds": (.5, .1), "broom": (.5, .3)},
+    "dish_cells": {"cells": (.5, .46), "cell": (.5, .46), "medium": (.2, .46), "rim": (.5, .1), "wall": (.08, .7)},
+    "well_tapered": {"cells": (.5, .84), "cell": (.5, .84), "medium": (.5, .58), "rim": (.5, .13), "wall": (.2, .5)},
+    "shaker_3d": {"plate": (.47, .36), "platform": (.2, .5), "body": (.45, .86), "base": (.45, .86),
+                  "display": (.24, .77), "knob": (.6, .77), "knobs": (.6, .77)},
+    "ex_utero_device": {"wheel": (.27, .63), "drum": (.27, .63), "bottle": (.33, .53), "bottles": (.33, .53),
+                        "incubator": (.06, .8), "cabinet": (.06, .8), "gas module": (.76, .8),
+                        "gas controller": (.76, .8), "controller": (.76, .8), "cylinder": (.7, .4),
+                        "cylinders": (.7, .4), "tubes": (.5, .1), "tubing": (.5, .1), "window": (.1, .5)},
+    "mitochondrion_cristae": _a7_mito_parts({"cristae": True}),
+    "mitochondrion_damaged": _a7_mito_parts({"damaged": True}),
+}
+_A7_POSED = {"mitochondrion": _a7_mito_parts, "mouse": _a7_rodent_parts, "rat": _a7_rodent_parts,
+             "virus_mix": _a7_virus_parts,
+             "proteasome": _a7_proteasome_parts,
+             "proteasome_active": lambda q: _a7_proteasome_parts(dict({"caps": True, "bound": True, "debris": True},
+                                                                      **q)),
+             "mitochondrion_cristae": lambda q: _a7_mito_parts(dict({"cristae": True}, **q)),
+             "mitochondrion_damaged": lambda q: _a7_mito_parts(dict({"damaged": True}, **q))}
+
+
+def _a7_join_parts(parts, posed):
+    """The tables of _A7_PARTS joined to what the elements already name (for PARTS.update), and the posed parts
+    of this block set after those part_at already knows."""
+    for name, fn in _A7_POSED.items():
+        old = posed.get(name)
+        posed[name] = (lambda q, old=old, fn=fn: {**(old(q) if old else {}), **fn(q)})
+    return {k: {**parts.get(k, {}), **v} for k, v in _A7_PARTS.items()}
+
+
 # Named parts of some elements, as fractions of the element's box: where a leader line to a label starts.
 PARTS = {
     "coronavirus": {"spike": (.88, .28), "envelope": (.293, .7), "rna": (.5, .45), "membrane": (.293, .7),
@@ -6715,6 +7704,7 @@ def part_at(name, part, pose=None):
 
 PARTS.update(_liv_join_parts(PARTS, _POSED_PARTS))
 PARTS.update(_LAB_PARTS)
+PARTS.update(_a7_join_parts(PARTS, _POSED_PARTS))
 
 
 def find(name):
@@ -7448,7 +8438,9 @@ _ILL_VIRUSES = (("spiky", 54, 34, 23, "protein"), ("star", 96, 22, 19, "accent_2
        aliases=("virus mix", "respiratory virus mix", "diverse virus mix", "virus assortment"))
 def _virus_mix(p):
     # pose: "count" 1-6 (5), "colors" one for each, "kinds" a list of "spiky" | "star" | "sun" | "rod" |
-    # "tentacle" | "gear" in the order drawn
+    # "tentacle" | "gear" in the order drawn; "faces": true draws them as cartoon characters (_a7_virus_faces)
+    if p.p and _a7_virus_faces(p):
+        return
     n = _count(p.p.get("count"), 5, 1, 6) or 5
     kinds = p.p.get("kinds")
     kinds = [str(k_).lower() for k_ in kinds] if isinstance(kinds, (list, tuple)) else []
@@ -7497,6 +8489,10 @@ def _dropper(p):
     drop = _pose_col(p, "drop", liquid, true=liquid)
     bulb = _pose_col(p, "bulb", S.mix(p.st.ink, p.color, .18))
     glass = S.mix(p.color, p.st.bg, .62)
+    one = _a7_one_color(p) if p.p else None         # pose "color": the whole dropper in one colour (black)
+    if one:
+        liquid = bulb = glass = one
+        drop = _pose_col(p, "drop", one, true=one)
     # drawn upright about (0, 0): the bulb above, the tip at (0, 46); then turned, and the box found from it
     ca, sa = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
     tip = (-46 * sa, 46 * ca)
@@ -7518,6 +8514,8 @@ def _dropper(p):
     put([("P", "M-8,-18 L8,-18 L8,-11 L-8,-11 Z")], S.mix(bulb, p.st.bg, .25))
     put([("P", "M0,-46 C6,-46 9.5,-40 9.5,-33 C9.5,-26 7,-22 6,-17 L-6,-17 C-7,-22 -9.5,-26 -9.5,-33 "
                "C-9.5,-40 -6,-46 0,-46 Z")], bulb)
+    if one and not line:
+        _ill_put(q, _ill_at([("L", "M-2.6,-6 L-2.6,19", 1.5)], -x0, -y0, 1.0, False, tilt), S.mix(one, "#FFFFFF", .8))
     if has_drop:
         put([("P", "M0,-9 C4.6,-2.5 6,0 6,3.4 C6,7 3.3,9.5 0,9.5 C-3.3,9.5 -6,7 -6,3.4 C-6,0 -4.6,-2.5 0,-9 Z")],
             drop, at=(tip[0], tip[1] + 14), rot=0)
