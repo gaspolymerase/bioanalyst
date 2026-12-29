@@ -2226,9 +2226,13 @@ class _Norm:
                             items[-1]["glyph"] = ""
                         if str(it.get("meter_style") or "").lower().startswith(("v", "up")):
                             items[-1]["meter_style"] = "vertical"
+                        items[-1].update(_sc_meter(it))
                 if (it.get("callouts") or it.get("parts")) and not items[-1].get("assembly"):
-                    items[-1]["callouts"] = _callouts(it.get("callouts") or it.get("parts"), items[-1]["glyph"],
-                                                      notes, f"panels[{i}].items[{j}]")
+                    # (with the pose, so a call-out can name a part the pose adds: a receptor, a posed loop)
+                    items[-1]["callouts"] = _callouts(
+                        it.get("callouts") or it.get("parts"), items[-1]["glyph"], notes, f"panels[{i}].items[{j}]",
+                        dict(_pose(it), **({"receptors": _sc_receptors(it)} if _sc_receptors(it) else {})))
+                items[-1].update(_sc_item(it, notes, f"panels[{i}].items[{j}]"))
                 if it.get("scene") or it.get("contents"):
                     items[-1]["scene"] = _scene(it, notes, f"panels[{i}].items[{j}]")
                     if not (it.get("glyph") or it.get("icon")):
@@ -2266,6 +2270,7 @@ class _Norm:
             entry = {"id": pid, "title": title, "color": p.get("color"), "items": items,
                      "arrows": "none" if arrows in ("none", "no", "false", "off") else "chain",
                      "note": str(p.get("note") or p.get("caption") or ""), "step": p.get("step")}
+            entry.update(_sc_panel(p))
             if isinstance(p.get("model"), dict):
                 entry["model"] = p["model"]
             dg_ = p.get("diagram") if isinstance(p.get("diagram"), dict) else p.get("detail")
@@ -2324,6 +2329,7 @@ class _Norm:
                           "style": "hollow" if str(l_.get("style") or "").lower() in ("hollow", "outline", "open")
                           else None,
                           "hypothesis": bool(l_.get("hypothesis") or l_.get("proposed") or l_.get("dashed"))})
+            links[-1].update(_sc_item_link(l_))
             if free:                 # from an entity of one panel's diagram to one of another's: a drawn line
                 links[-1].update(_free_line(l_, str(l_.get("type") or "").lower() == "block" or bool(
                     l_.get("block"))), free=True, dashed=bool(l_.get("dashed")), hypothesis=False)
@@ -2335,6 +2341,7 @@ class _Norm:
         out["links"] = links
         if grid_rows is not None:
             out["grid_rows"] = grid_rows
+        out.update(_sc_page(raw))
         pr_ = raw.get("per_row") if raw.get("per_row") is not None else raw.get("columns")
         if isinstance(pr_, (int, float)) and not isinstance(pr_, bool) and pr_ >= 1:
             out["per_row"] = int(pr_)
@@ -2389,10 +2396,13 @@ class _Norm:
         if lp_ in ("inside", "in", "box", "inset") and any(p_.get("diagram") for p_ in out["panels"]):
             out["legend_place"] = "inside"            # a grey box inside the diagram panel, not a row under
             out["legend_corner"] = _corner(raw.get("legend_corner"), "left")
+        if lp_ in ("right", "side", "column", "beside"):
+            out["legend_place"] = "right"             # a column at the right of the panels, not a strip under
         if isinstance(lg, list):
             out["legend"] = [dict({"glyph": _glyph(e.get("glyph") or e.get("icon"), notes, f"legend[{i}]", "cell"),
                                    "label": str(e.get("label") or ""), "color": e.get("color")},
-                                  **({"highlight": True} if e.get("highlight") or e.get("ring") else {}))
+                                  **({"highlight": True} if e.get("highlight") or e.get("ring") else {}),
+                                  **_sc_key_shape(e))
                              for i, e in enumerate(lg) if isinstance(e, dict)]
         elif lg:
             out["legend"] = True
@@ -2749,7 +2759,7 @@ def _scene(it, notes, where):
         for q in _list(c.get("callouts") or c.get("callout"))[:3]:
             q = {"label": q} if isinstance(q, str) else q if isinstance(q, dict) else {}
             if q.get("label"):
-                calls.append({"label": str(q["label"]), "side": str(q.get("side") or "").lower()})
+                calls.append({"label": str(q["label"]), "side": _sc_side(q.get("side")) or ""})
         at = c.get("at") or c.get("position") or c.get("positions") or []
         if isinstance(at, (list, tuple)) and len(at) == 2 and all(isinstance(v, (int, float)) for v in at):
             at = [at]                    # where a member sits in the frame: [x, y] from 0 to 1, or one pair each
@@ -2760,6 +2770,7 @@ def _scene(it, notes, where):
             em = em if isinstance(em, dict) else {"color": em} if isinstance(em, str) else {}
             em = {"color": em.get("color"), "label": str(em.get("label") or em.get("name") or ""),
                   "count": max(3, min(24, int(_num(em.get("count") or em.get("n"), 9) or 9)))}
+        extra = _sc_member(c, notes, where)
         contents.append({"glyph": _glyph(g_raw, notes, where, "round_cell") if g_raw else "round_cell",
                          "emits": em or None, "pose": _pose(c),
                          "count": max(1, min(40, int(_num(c.get("count") or c.get("n"),
@@ -2767,8 +2778,8 @@ def _scene(it, notes, where):
                          "names": names, "named": mode if mode in ("once", "each", "none") else None,
                          "colors": cols, "callouts": calls, "at": at,
                          "color": c.get("color"), "label": lbl,
-                         "size": max(.4, min(2.5, _num(c.get("size"), 1) or 1)),
-                         "zone": ZONES[znames.get(zk, _ZONE.get(zk, 0)) if len(zones) == 2 else 0]})
+                         "size": max(.4, min(4.0, _num(c.get("size"), 1) or 1)),
+                         "zone": ZONES[znames.get(zk, _ZONE.get(zk, 0)) if len(zones) == 2 else 0], **extra})
     lining = d.get("lining") or it.get("lining")
     lining = _abstract_item(lining) if lining else None
     if lining:
@@ -2807,12 +2818,16 @@ def _scene(it, notes, where):
                       "dashed": bool(ln.get("dashed") or ln.get("hypothesis")),
                       "head": "tbar" if typ.startswith(("inhib", "block", "repress")) or ln.get("head") == "tbar"
                       else "arrow"})
+        links[-1].update(_sc_link(ln, links[-1]["touching"]))
     split = str(d.get("split") or it.get("split") or "horizontal").lower()
     icon = d.get("icon") or it.get("icon")         # a room's sign on its top edge: house, train, building, hospital
+    name = d.get("name") or d.get("inside_label") or d.get("frame_label") or it.get("frame_label")
     out = {"frame": "glyph" if fglyph else SCENE_FRAMES.get(frame, "tissue"), "contents": contents, "lining": lining,
            "icon": _glyph(icon, notes, where, "house") if icon else None, "links": links,
            "zones": zones if len(zones) == 2 else [],
            "split": "vertical" if split.startswith(("v", "left", "side")) else "horizontal"}
+    if isinstance(name, str) and name.strip():     # the frame's own name, written inside it
+        out["name"] = name.strip()[:40]
     if fglyph:
         out.update({"frame_glyph": fglyph, "frame_pose": fpose})
     badge = d.get("badge") or it.get("badge")
@@ -2837,6 +2852,196 @@ def _xy(v):
             isinstance(q, (int, float)) and not isinstance(q, bool) for q in v):
         return [max(0.0, min(1.0, float(v[0]))), max(0.0, min(1.0, float(v[1])))]
     return None
+
+
+_SC_SIDES = {"top": "top", "above": "top", "up": "top", "over": "top", "north": "top", "bottom": "bottom",
+             "below": "bottom", "under": "bottom", "down": "bottom", "south": "bottom", "left": "left",
+             "west": "left", "right": "right", "east": "right", "top left": "top left", "upper left": "top left",
+             "top right": "top right", "upper right": "top right", "bottom left": "bottom left",
+             "lower left": "bottom left", "bottom right": "bottom right", "lower right": "bottom right"}
+
+
+def _sc_side(v):
+    """A side (or a corner) written any way: top | bottom | left | right | top left ... or None."""
+    return _SC_SIDES.get(str(v or "").lower().replace("-", " ").replace("_", " ").strip())
+
+
+def _sc_receptors(c):
+    """Named receptors standing on a cell: "receptors" (on the item, or in its pose) [{name, color, angle (degrees
+    clockwise from the right, or a side in words), shape y|rod|coil|pair, size, drug (a mark docked on its tip:
+    true or a colour), label (true: its name beside it)}] or ["KIT", ...]. A number is a count and stays in the
+    pose."""
+    raw = c.get("receptors")
+    out = []
+    for r in raw[:8] if isinstance(raw, (list, tuple)) else []:
+        if isinstance(r, str) and r.strip():         # ("KIT", or the short form "KIT, #3A8FD0, 40, y")
+            out.append(r.strip()[:40])
+        if not isinstance(r, dict):
+            continue
+        q = {"name": str(r.get("name") or r.get("id") or "")[:24]}
+        for k_ in ("color", "shape", "angle", "size", "drug", "label"):
+            v_ = r.get(k_)
+            if isinstance(v_, (bool, int, float)) or (isinstance(v_, str) and v_.strip()):
+                q[k_] = v_ if not isinstance(v_, str) else v_.strip()[:24]
+        out.append(q)
+    return out
+
+
+def _sc_member(c, notes, where):
+    """What a scene member may say about its own name and seat: "label_side" (which side of it the name stands
+    on), "label_at" [x, y] (the name set at that place in the frame), "bold" / "italic", "on" lining | wall
+    (seated on the lining, or drawn across the vessel's wall)."""
+    out = {}
+    side = c.get("label_side") if c.get("label_side") is not None else c.get("name_side")
+    if side is not None:
+        if _sc_side(side):
+            out["label_side"] = _sc_side(side)
+        else:
+            notes.append(f"{where}: label_side '{side}' is not top, bottom, left, right or a corner; left out")
+    at = c.get("label_at") if c.get("label_at") is not None else c.get("name_at")
+    if _xy(at):
+        out["label_at"] = _xy(at)
+    for k_ in ("bold", "italic"):
+        if c.get(k_) or str(c.get("weight") or c.get("font") or c.get("label_style") or "").lower() == k_:
+            out[k_] = True
+    ls_ = _num(c.get("label_size") if c.get("label_size") is not None else c.get("name_size"))
+    if ls_ and abs(ls_ - 1) > .01:
+        out["label_size"] = max(.7, min(2.2, float(ls_)))
+    ang = _num(c.get("angle") if c.get("angle") is not None else c.get("rotate"))
+    if ang:
+        out["angle"] = max(-180.0, min(180.0, float(ang)))
+    if _sc_receptors(c):
+        out["receptors"] = _sc_receptors(c)
+    on = str(c.get("on") or c.get("seat") or "").lower().strip()
+    if str(side or "").lower().strip() in ("inside", "center", "centre", "on", "within"):
+        out["label_side"] = "inside"
+        notes[:] = [n_ for n_ in notes if f"label_side '{side}'" not in n_]
+    on = {"lining": "lining", "floor": "lining", "layer": "lining", "wall": "wall", "crossing": "wall",
+          "across": "wall", "membrane": "wall", "edge": "wall", "border": "wall"}.get(on)
+    if on:
+        out["on"] = on
+    return out
+
+
+def _sc_item_link(l_):
+    """What a thin arrow between two items of a row may carry: "pointers" [{text, type: arrow | bar}] (words over
+    the line, each with a small pointer down onto it; the link's label then stands under the line) and "misses"
+    (the arrow arcs over the item it names and comes down beyond it: a step that does not take place)."""
+    out = {}
+    ps = []
+    for q in _list(l_.get("pointers") or l_.get("pointer"))[:4]:
+        q = {"text": q} if isinstance(q, str) else q if isinstance(q, dict) else {}
+        t_ = str(q.get("text") or q.get("label") or "").strip()
+        ty = str(q.get("type") or "arrow").lower()
+        if t_:
+            ps.append({"text": t_[:24], "type": "bar" if ty.startswith(("bar", "inhib", "block", "tbar", "repress"))
+                       else "arrow"})
+    if ps:
+        out["pointers"] = ps
+    if l_.get("misses") or str(l_.get("curve") or "").lower() in ("over", "miss", "misses"):
+        out["misses"] = True
+    return out
+
+
+def _sc_meter(it):
+    """A gauge standing on its drawing: "meter_style": "inset" (a slim white box with the scale), "meter_from"
+    (where the level was: a small arrow beside the marker from there), and their colours."""
+    out = {}
+    if str(it.get("meter_style") or "").lower().strip() in ("inset", "box", "boxed", "on", "inside"):
+        out["meter_style"] = "inset"
+    mf = it.get("meter_from") if it.get("meter_from") is not None else it.get("from_level")
+    words = {"low": .15, "medium": .5, "mid": .5, "high": .85, "none": 0, "max": 1}
+    v_ = words.get(str(mf).lower().strip(), _num(mf)) if mf is not None else None
+    if v_ is not None:
+        out["meter_from"] = max(0.0, min(1.0, v_ / 100 if v_ > 1 else v_))
+    for k_ in ("meter_color", "meter_arrow_color"):
+        if isinstance(it.get(k_), str) and it[k_].strip():
+            out[k_] = it[k_].strip()
+    return out
+
+
+def _sc_item(it, notes, where):
+    """What any item may carry besides its own drawing: "over" {glyph, pose, color, size} (a second drawing set
+    over the first in the same cell)."""
+    out = {}
+    if _sc_receptors(it):
+        out["receptors"] = _sc_receptors(it)
+    ov = it.get("over") if it.get("over") is not None else it.get("above")
+    ov = {"glyph": ov} if isinstance(ov, str) else ov if isinstance(ov, dict) else None
+    if ov and (ov.get("glyph") or ov.get("icon")):
+        out["over"] = {"glyph": _glyph(ov.get("glyph") or ov.get("icon"), notes, f"{where}.over", "protein"),
+                       "color": ov.get("color"), "label": str(ov.get("label") or ""),
+                       "size": max(.5, min(2.0, _num(ov.get("size"), 1) or 1)), "pose": _pose(ov)}
+    return out
+
+
+def _sc_panel(p):
+    """What a panel may carry as a column of a grid or a band: "outcome" (a word under the column, under a block
+    arrow), "wash" (a band: one flat colour across the full width, no card)."""
+    out = {}
+    oc = p.get("outcome") if p.get("outcome") is not None else p.get("result")
+    if isinstance(oc, (str, int, float)) and str(oc).strip():
+        out["outcome"] = str(oc).strip()[:40]
+    return out
+
+
+def _sc_page(raw):
+    """Page-wide choices of grids and bands: "head_style" bar | plain | arrow (column heads), "row_labels" turned
+    | none, "side_arrow" (a word on an arrow down the left of a grid), "band_style" wash | card."""
+    out = {}
+    hs = {"bar": "bar", "bars": "bar", "grey": "bar", "gray": "bar", "plain": "plain", "words": "plain",
+          "bold": "plain", "arrow": "arrow", "arrows": "arrow"}.get(str(raw.get("head_style") or "").lower().strip())
+    if hs:
+        out["head_style"] = hs
+    rl = {"turned": "turned", "rotated": "turned", "vertical": "turned", "sideways": "turned", "none": "none",
+          "off": "none", "hidden": "none"}.get(str(raw.get("row_labels") or raw.get("row_label_style")
+                                                    or "").lower().strip())
+    if rl:
+        out["row_labels"] = rl
+    if str(raw.get("band_style") or raw.get("bands_style") or "").lower().strip() in ("wash", "flat", "washes",
+                                                                                      "full", "stripe"):
+        out["band_style"] = "wash"
+    sa = raw.get("side_arrow") if raw.get("side_arrow") is not None else raw.get("time_arrow")
+    if sa:
+        out["side_arrow"] = "time" if sa is True else str(sa)[:24]
+    return out
+
+
+KEY_SHAPES = {"wedge": "wedge", "spike": "wedge", "trapezoid": "wedge", "bar": "bar", "rod": "bar",
+              "rect": "bar", "triangle": "triangle", "bead": "bead", "oval": "bead", "lozenge": "bead",
+              "zigzag": "zigzag", "wave": "zigzag", "strand": "zigzag", "hairpin": "hairpin", "loop": "hairpin",
+              "line": "line", "dot": "dot", "circle": "dot", "box": "box", "square": "box"}
+
+
+def _sc_key_shape(e):
+    """A key entry drawn as a plain mark, not an element: {"shape": "wedge", label, color}."""
+    sh = KEY_SHAPES.get(str(e.get("shape") or e.get("mark") or "").lower().strip())
+    out = {"shape": sh} if sh else {}
+    if _pose(e):                         # the entry drawn as its element is drawn in the figure (a rod, not beads)
+        out["pose"] = _pose(e)
+    return out
+
+
+def _sc_link(ln, touching):
+    """What a link inside a scene may carry besides its ends: at a contact, the receptor of each cell that meets
+    the other's ("receptors": ["Notch", "Delta"] or [{name, color, shape, size}, ...], in the order from, to)."""
+    out = {}
+    rc = ln.get("receptors") or ln.get("via")
+    if touching and isinstance(rc, (list, tuple)) and len(rc) == 2:
+        pair = []
+        for q in rc:
+            q = {"name": q} if isinstance(q, str) else q if isinstance(q, dict) else None
+            if q and (q.get("name") or q.get("label")):
+                r_ = {"name": str(q.get("name") or q.get("label"))[:24]}
+                r_.update({k_: str(q[k_])[:24] for k_ in ("color", "shape") if q.get(k_)})
+                if isinstance(q.get("size"), (int, float)) and not isinstance(q["size"], bool):
+                    r_["size"] = max(.6, min(1.5, float(q["size"])))
+                pair.append(r_)
+            else:
+                pair.append(None)
+        if any(pair):
+            out["receptors"] = pair
+    return out
 
 
 def _diagram(d, ids, pid, notes, where):
@@ -3864,32 +4069,46 @@ freely, in any arrangement: one subject, drawings and words round it, each with 
 entities of two panels' diagrams is a curved arrow from one subject to the next)}];
 an item may instead be a small scene: {"scene": vessel|tissue|dish|circle|cell|room|none, label, "contents": [{glyph
 (default round_cell; "disc": a flat cell), count, color, label (named once in place without a legend;
-"named": each|once|none), colors? [one per member], callouts? ["BCR"] (a part named on a short leader), names?
-["A", "B"] (a letter beside each: people in a room), at? [[x, y], ...] (each member's place in the frame, 0 to
-1; the rest scatter), emits? {color, count, label} (small dots round each: what it secretes), size?, pose?}],
-"frame"? {glyph, pose} (any element as the frame, the contents inside its body), "icon"? (scene "room": the
+"named": each|once|none; "label_side"? top|bottom|left|right|inside or a corner, "label_at"? [x, y], bold?,
+italic?, label_size?), colors? [one per member], callouts? ["BCR"] or [{label, side}] (a part named on a short
+leader), names? ["A", "B"] (a letter beside each: people in a room), at? [[x, y], ...] (each member's place in
+the frame, 0 to 1; the rest scatter), "on"? lining|wall (seated on the lining | crossing the vessel's wall),
+emits? {color, count, label} (small dots round each: what it secretes), size?, angle?, pose?, receptors?
+[{name, color, angle, shape: y|rod|coil|pair, drug?, label? true}] (also on any cell item)}],
+"frame"? {glyph, pose} (any element as the frame, the contents inside its body; with two zones the panel's
+halves take the zones' colours, names and results), "name"? (written inside the frame), "icon"? (scene "room": the
 sign on its top edge, house|train|building|hospital), "badge"? glyph (a small sign at its lower left), "links"?
 [{from, to (labels of contents), label? "(1)", dashed?, type? "inhibits" | "divides" (small paired arrows
-between two members), touching? true (drawn in contact, no arrow; the label beside the contact)}], "lining"?
+between two members), touching? true (drawn in contact, no arrow; the label beside the contact; "receptors"?
+["Notch", "Delta"]: each one's receptor, meeting the other's)}], "lining"?
 {glyph, count, color} (cells along the bottom), "zones"? [two names] with "zone" on each content (two
 halves; "split": "vertical" with scene "cell" is one cell in two states: zones take {label, color, result};
 "zone": "center" sits across the divide)}; another item of that panel with "corner": "bottom right" (a wedge,
 a key) is set on that corner of the scene, over the frame's edge. An item may also be {"chart": {type:
 line|bars|heat, x, y, title}} (a tiny schematic plot, no data); {"text": "86%", size? 1.5, "arrow"? true} is a
-number set large (arrow: a long thin arrow under its caption);
+number set large (arrow: a long thin arrow under its caption); any item may take "over"? {glyph, pose} (a
+second drawing over the first);
 "arrangement": bands (conditions stacked, each a chain left to right) | compare (two conditions side by side) |
 flow (panels in order with block arrows; "per_row"? how many to a row) |
 zoom (a context on top, its enlarged detail below) | timeline |
 hub (one subject, what was measured around it) | grid (a table: the panels are its columns, "rows": [row names],
 item i of a column sits in row i; an item may be null (empty), {"text": "+++"} / {"mark": "up"} (a score with
 no drawing) or {"meter": low|medium|high|0-1, "scale"? ["Low", "High"]} (a slider on a scale; with "glyph" the
-drawing and its gauge share the cell; "meter_style": "vertical" stands the gauge upright); a row may be
-{label, color} for a soft wash behind it); left out, it is chosen from the content. "panel_style"?
+drawing and its gauge share the cell; "meter_style": "vertical" stands the gauge upright, "inset" sets it as
+a white boxed scale ON the drawing ("meter_from"? 0-1: an arrow beside the marker; callouts [{at, label}] are
+then words on the drawing)); a row may be {label, color} for a soft wash behind it; "head_style"? bar | plain |
+arrow (bold words, block arrows down into the grid); "row_labels"? turned | none; "side_arrow"? "time" (down the
+left); a column's "outcome"? (a word under a block arrow)); left out, it is chosen from the content.
+"band_style"? "wash" (bands: each one flat colour across the page, no card). "panel_style"?
 tint|outline|cards|rules|none; "panel_color"? "grey" (every panel the same
 plain colour, titles in ink, step numbers in thin circles); "strip_style"? ellipse|none; "measure_style"?
 "word" (compare: each measure a bold word in its bars' colour, no pill).
 "links"? [{from, to, label?, blocked?, hypothesis?, step? (a numbered badge on the arrow)}] between two items
 (thin arrows) or two panels (block arrows);
+an item link may carry "pointers"? [{text, type: arrow|bar}] (words over the line pointing down onto it; the
+label then under the line) or "misses"? true (it arcs over the item and past it);
+"legend_place"? "right" (the key as a column at the right; an entry may be {shape: wedge|bar|triangle|bead|
+zigzag|hairpin|line|dot|box, label, color});
 "compare"? [{label (the measure), values: [left, right], colors? [left, right]}]: each value up|down|x|check,
 text such as "+++", or a number (numbers are drawn as bars to one scale);
 "zoom"? {from: item id, to: panel id}; "timeline"? {start, end, label}; "legend"? true or [{glyph, label}];
