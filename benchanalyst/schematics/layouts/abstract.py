@@ -38,7 +38,8 @@ from .. import glyphs as G
 from .. import styles as S
 from ..spec import RELATIONS
 from ..svg import Doc, esc, f, measure, wrap
-from .common import Ctx, callout_room, callouts, poly_path
+from .common import (Ctx, _overlap, callout_room, callouts, clip_to_box, elbow, poly_at, poly_path, relation,
+                     seg_rect)
 
 PANEL_ROLES = ("accent_2", "accent", "cell_3", "highlight", "kinase", "tissue")
 MARKS = {"up": ("up", "enzyme"), "down": ("down", "inhibit"), "up2": ("up", "enzyme"), "down2": ("down", "inhibit"),
@@ -159,7 +160,7 @@ class _Abstract:
             body = max(self._row_need(ps[0], w) + t, t / .64, self.H - 2 * K.m)
         elif arr == "zoom" and n > 1 and any(p.get("diagram") for p in ps[1:]):
             # a detail drawn as a diagram is as tall as its own shape asks at this width
-            t = max((w - 2 * K.pad) * p["diagram"]["aspect"] for p in ps[1:] if p.get("diagram"))
+            t = max(_free_need(self, p, w - 2 * K.pad) for p in ps[1:] if p.get("diagram"))
             t += (K.head * 1.9 if any(p["title"] for p in ps[1:]) else 0) + 2 * K.pad + 22 * K.k
             body = self._zoom_top(ps[0], w, None) + t
         else:
@@ -721,7 +722,7 @@ class _Abstract:
         if p.get("model"):
             gl = max(gl, 90 * K.k) if not p["items"] else gl + (self._embed_h(p, w - 2 * K.pad) or 50 * K.k)
         if p.get("diagram"):
-            gl = max(gl, (w - 2 * K.pad) * p["diagram"]["aspect"])
+            gl = max(gl, _free_need(self, p, w - 2 * K.pad))
         if any(it.get("chart") for it in p["items"]):
             gl = max(gl, min(62 * K.k, slot * .8))
         if any(it.get("callouts") for it in p["items"]):      # an element with its parts named is the panel's subject
@@ -2268,7 +2269,9 @@ class _Abstract:
             if self.ctx.hidden(l_["id"]):
                 continue
             a, b = l_["from"], l_["to"]
-            if a in self.rects and b in self.rects:
+            if l_.get("free"):               # between entities of two panels' diagrams
+                _free_link(self, l_)
+            elif a in self.rects and b in self.rects:
                 self._block(a, b, l_)
             elif a in self.items and b in self.items:
                 self._arrow(a, b, l_)
@@ -2486,128 +2489,9 @@ class _Abstract:
 
     # ------------------------------------------------------------------ a free diagram inside a panel
     def _diagram(self, p, x, y, w, h):
-        """Entities placed by "at" round and inside a tinted region (a disc, a box), relations between them, a
-        small summary network in one corner and the key in a grey box inside (the detail of a zoom as Nature draws
-        it: a condensate as a disc with the reactions round it)."""
-        import dataclasses
-        from .common import relation
-        K, st, doc = self.K, self.st, self.doc
-        dg = p["diagram"]
-        pid = p["id"]
-        line = st.fill == "none"
-        out = []
-        avoid = []                         # rects that relation labels keep clear of
-        reg = dg.get("region")
-        if reg:
-            rx, ry = x + reg["at"][0] * w, y + reg["at"][1] * h
-            base = S.resolve_color(reg.get("color"), st, "cell_3")
-            fill = "none" if line else base if str(reg.get("color") or "").startswith("#") else S.mix(base, st.bg, .7)
-            edge = f'stroke="{st.ink}" stroke-width="{f(K.line * .7)}"' if line else 'stroke="none"'
-            if reg["shape"] == "disc":
-                r = min(reg["r"] * h, w * .5)
-                shape = f'<circle cx="{f(rx)}" cy="{f(ry)}" r="{f(r)}" fill="{fill}" {edge}/>'
-                rb = (rx - r, ry - r, 2 * r, 2 * r)
-            else:
-                bw, bh = reg["size"][0] * w, reg["size"][1] * h
-                shape = (f'<rect x="{f(rx - bw / 2)}" y="{f(ry - bh / 2)}" width="{f(bw)}" height="{f(bh)}" '
-                         f'rx="{f(min(bw, bh) * .28)}" fill="{fill}" {edge}/>')
-                rb = (rx - bw / 2, ry - bh / 2, bw, bh)
-            lab = ""
-            if reg.get("label"):
-                lab = doc.text(rx, rb[1] + K.sub * 1.1, reg["label"], size=K.sub, color=st.ink,
-                               eid=f"lbl-{pid}-region")
-            out.append(f'<g id="{esc(pid)}-region" class="sc-el sc-region" data-kind="region" '
-                       f'data-shape="{reg["shape"]}">{shape}{lab}</g>')
-            doc.box(f"{pid}-region", *rb, kind="region", label=reg.get("label") or "")
-        key = dg.get("key") or ([{"glyph": g_, "label": l_, "color": c_, "highlight": h_}
-                                 for g_, l_, c_, h_ in self._legend_items(True)]
-                                if self.spec.get("legend_place") == "inside" else [])
-        if key and not self.ctx.hidden(f"{pid}-key"):
-            corner = dg.get("key_corner") or self.spec.get("legend_corner") or "left"
-            avoid.append(self._key_box(key, corner, x, y, w, h, f"{pid}-key", out))
-        base = max(8 * K.k, min(h * .08, 13 * K.k))
-        boxes = {}
-        for e in dg["entities"]:
-            eid = e["id"]
-            if self.ctx.hidden(eid):
-                continue
-            cx, cy = self.ctx.at(eid, x + e["at"][0] * w, y + e["at"][1] * h)
-            if e["glyph"] == "text":      # words alone, set where they are asked for
-                lines = wrap(self.ctx.label(eid, e["label"]), w * .3, K.sub)
-                tw = max(measure(ln, K.sub) for ln in lines)
-                th = len(lines) * K.sub * 1.2
-                cx = max(x + tw / 2, min(x + w - tw / 2, cx))
-                out.append(f'<g id="{esc(eid)}" class="sc-el sc-item sc-words" data-kind="item" '
-                           f'data-label="{esc(e["label"])}">'
-                           + doc.text(cx, cy, "\n".join(lines), size=K.sub, color=st.ink, eid=f"lbl-{eid}",
-                                      weight="bold" if e.get("bold") else None) + '</g>')
-                doc.box(eid, cx - tw / 2, cy - th / 2, tw, th, kind="item", label=e["label"])
-                avoid.append((cx - tw / 2, cy - th / 2, cx + tw / 2, cy + th / 2))
-                continue
-            g = G.find(e["glyph"]) or G.GLYPHS["protein"]
-            s_ = base * e["size"] * self.ctx.scale(eid) * (1.05 if g.name in SMALL else 1.9) / math.sqrt(g.w * g.h)
-            gw, gh = g.w * s_, g.h * s_
-            col = self.ctx.color(eid, e.get("color"), g.role)
-            body = ""
-            if e.get("highlight"):        # a pale yellow ring: the state that matters
-                body += (f'<circle cx="{f(cx)}" cy="{f(cy)}" r="{f(max(gw, gh) * .5 + 1.1 * K.k)}" '
-                         f'fill="{"none" if line else "#FFF6A6"}" stroke="{st.ink if line else "#F2D43D"}" '
-                         f'stroke-width="{f(K.line * 1.1)}"/>')
-            art = G.draw(doc, g.name, cx, cy, gw, gh, color=col, cls="sc-glyph", params=e.get("pose"))
-            ang = e.get("angle") or 0
-            if ang:
-                art = f'<g transform="rotate({f(ang)} {f(cx)} {f(cy)})">{art}</g>'
-            body += art
-            ca, sa = abs(math.cos(math.radians(ang))), abs(math.sin(math.radians(ang)))
-            bw_, bh_ = gw * ca + gh * sa, gw * sa + gh * ca
-            for mk in e.get("marks") or []:       # a filament's ends: "+" and "-"
-                sg = -1 if mk["at"] == "start" else 1
-                ux, uy = math.cos(math.radians(ang)) * sg, math.sin(math.radians(ang)) * sg
-                body += doc.text(cx + ux * (gw / 2 + K.sub * .7), cy + uy * (gw / 2 + K.sub * .7), mk["text"],
-                                 size=K.lab, color=st.ink)
-            side = e.get("label_side") or "below"
-            if e["label"] and side != "none":
-                lab = self.ctx.label(eid, e["label"])
-                tw = measure(lab, K.sub)
-                lx, ly, anc = {"above": (cx, cy - bh_ / 2 - K.sub * .75, "middle"),
-                               "left": (cx - bw_ / 2 - 1.5 * K.k, cy, "end"),
-                               "right": (cx + bw_ / 2 + 1.5 * K.k, cy, "start")}.get(
-                    side, (cx, cy + bh_ / 2 + K.sub * .8, "middle"))
-                body += doc.text(lx, ly, lab, size=K.sub, color=st.ink, anchor=anc, eid=f"lbl-{eid}")
-                xa = lx - tw / 2 if anc == "middle" else lx - tw if anc == "end" else lx
-                avoid.append((xa, ly - K.sub * .6, xa + tw, ly + K.sub * .6))
-            out.append(f'<g id="{esc(eid)}" class="sc-el sc-item" data-kind="item" data-glyph="{g.name}" '
-                       f'data-label="{esc(e["label"])}">{body}</g>')
-            doc.box(eid, cx - bw_ / 2, cy - bh_ / 2, bw_, bh_, kind="item", label=e["label"], glyph=g.name)
-            pad_ = 1.1 * K.k if e.get("highlight") else 0
-            boxes[eid] = {"x": cx, "y": cy, "w": bw_ + 2 * pad_, "h": bh_ + 2 * pad_}
-            avoid.append((cx - bw_ / 2, cy - bh_ / 2, cx + bw_ / 2, cy + bh_ / 2))
-        net = dg.get("inset")
-        if net and not self.ctx.hidden(f"{pid}-inset"):
-            avoid.append(self._mini_net(net, x, y, w, h, f"{pid}-inset", out))
-        # the relations, drawn at this page's type and line sizes
-        mids = {}
-        doc.style = dataclasses.replace(st, line=K.line, small_size=K.sub, font_size=K.lab,
-                                        arrow_size=st.arrow_size * max(1.0, min(K.k, 1.3)))
-        try:
-            labs = list(avoid)
-            for r in dg["relations"]:
-                if self.ctx.hidden(r["id"]) or r["from"] not in boxes:
-                    continue
-                b = boxes.get(r["to"])
-                if b is None and r["to"] in mids:       # onto another arrow: it ends on that arrow's middle
-                    b = {"x": mids[r["to"]][0], "y": mids[r["to"]][1], "w": 2 * K.k, "h": 2 * K.k}
-                if b is None:
-                    continue
-                geom = {}
-                out.append(relation(doc, r, boxes[r["from"]], b, RELATIONS, bend=r.get("bend"), eid=r["id"],
-                                    label=self.ctx.label(r["id"], r["label"]), label_ids=True, label_avoid=labs,
-                                    label_size=K.sub, label_italic=False, label_color=st.ink, geom=geom))
-                mids[r["id"]] = geom.get("mid") or (b["x"], b["y"])
-        finally:
-            doc.style = st
-        doc.add("items", f'<g id="{esc(pid)}-diagram" class="sc-el sc-diagram" data-kind="diagram">'
-                         f'{"".join(out)}</g>')
+        """The free panel: entities placed by "at" (or placed here) round and inside tinted regions, relations
+        between them, an axis arrow, a small summary network in one corner and the key in a grey box inside."""
+        _free_draw(self, p, x, y, w, h)
 
     def _corner_xy(self, corner, x, y, w, h, bw, bh, pad):
         """The top left of a box bw x bh set at a corner (or the middle of a side) of the room x, y, w, h."""
@@ -2642,7 +2526,8 @@ class _Abstract:
                          f'fill="{"none" if line else "#FFF6A6"}" stroke="{st.ink if line else "#F2D43D"}" '
                          f'stroke-width="{f(K.line)}"/>')
             body += G.draw(doc, g.name, bx + pad + mw / 2, cy, g.w * u, g.h * u,
-                           color=S.resolve_color(e.get("color"), st, g.role), cls="sc-glyph")
+                           color=S.resolve_color(e.get("color"), st, g.role), cls="sc-glyph",
+                           params=e.get("pose") or None)
             body += doc.text(bx + pad + mw + size * .7, cy, "\n".join(r_), size=size, anchor="start", color=st.ink)
             yy += hh
         out.append(f'<g id="{esc(kid)}" class="sc-el sc-key sc-key-inside" data-kind="key">{body}</g>')
@@ -2777,7 +2662,7 @@ class _Abstract:
                 out.append((glyph, label, color))
         for p in ([self.strip] if self.strip else []) + self.panels:
             for e in (p.get("diagram") or {}).get("entities") or []:
-                if e["glyph"] != "text":
+                if e["glyph"] not in ("text", "step") and not e.get("chart"):
                     take(e["glyph"], e["label"], e.get("color"))
             for it in p["items"]:
                 if it.get("scene"):
@@ -2927,3 +2812,727 @@ def _chevron(xa, ya, xb, yb, t):
            (bx + nx * t * 1.25, by + ny * t * 1.25), (xb, yb), (bx - nx * t * 1.25, by - ny * t * 1.25),
            (bx - nx * t * .62, by - ny * t * .62), (xa - nx * t * .62, ya - ny * t * .62)]
     return "M" + " L".join(f"{f(px)},{f(py)}" for px, py in pts) + " Z"
+
+
+# ---------------------------------------------------------------------- the free panel (a diagram)
+# One subject, small drawings and words set round it, each with its own short arrow, a curved arrow carrying a
+# number: how the journals' abstracts and summary figures compose a panel. Everything here is drawn from the
+# panel's "diagram"; sizes of drawings follow the panel's box, type follows the page (so size.scale enlarges the
+# words and leaves the arrangement as it is).
+def _free_type_size(K, v, default):
+    if isinstance(v, (int, float)):
+        return K.lab * v
+    return {"headline": K.head, "small": K.sub, "label": K.lab}.get(v, default)
+
+
+def _free_need(A, p, w):
+    """The height a panel's diagram asks for at this width: its own shape, and a little more when the type is
+    enlarged (the words need the room; the drawings stay as they are)."""
+    s = getattr(A.doc, "scale", 1) or 1
+    return w * p["diagram"]["aspect"] * (1 + .45 * (s - 1) if s > 1 else 1)
+
+
+def _free_unit(A, w, h):
+    """The size of a drawing of "size": 1, from the panel's box (not from the type: the same at any scale)."""
+    kk = A.K.k / (getattr(A.doc, "scale", 1) or 1)
+    return max(6.5 * kk, min(w * .045, h * .09, 13 * kk))
+
+
+def _free_measure(A, e, base, w):
+    """What an entity will take: its drawing's box (gw, gh after any turn), the words and their type."""
+    K = A.K
+    size = _free_type_size(K, e.get("label_size"), K.lab)
+    bold = bool(e.get("bold"))
+    m = {"size": size, "bold": bold, "lines": [], "tw": 0.0, "th": 0.0}
+    lab = A.ctx.label(e["id"], e["label"])
+    if e["glyph"] == "step":
+        r = K.head * .62 * e["size"]
+        m.update(kind="step", gw=2 * r, gh=2 * r, r=r, text=lab)
+        return m
+    if lab:
+        room = (e.get("width") or .96) * w if e["glyph"] == "text" else max(w * .3, size * 7)
+        m["lines"] = wrap(lab, max(room, size * 3), size, bold)
+        m["tw"] = max(measure(ln, size, bold) for ln in m["lines"])
+        m["th"] = len(m["lines"]) * size * 1.2
+    if e["glyph"] == "text":
+        pad = size * .5 if e.get("box") else 0
+        sr = K.head * .62 if e.get("step") else 0          # a numbered badge over the words' first letters
+        m.update(kind="text", gw=m["tw"] + 2 * pad, gh=m["th"] + 2 * pad + (sr * 2.3 if sr else 0), pad=pad, sr=sr)
+        return m
+    g = G.find(e["glyph"]) or G.GLYPHS["protein"]
+    s_ = base * e["size"] * A.ctx.scale(e["id"]) * (1.05 if g.name in SMALL else 1.9) / math.sqrt(g.w * g.h)
+    s_ = min(s_, w * .96 / g.w)
+    gw, gh = g.w * s_, g.h * s_
+    if e.get("chart"):                      # a small chart: a readable size, larger with "size"
+        cw_ = min(w * .5, 84 * K.k / (getattr(A.doc, "scale", 1) or 1) * e["size"])
+        m.update(kind="chart", gw=cw_, gh=cw_ * .74, lines=[], tw=0.0, th=0.0)
+        return m
+    n = e.get("count") or 1
+    names = e.get("names") or []
+    nw = max([measure(q, size, True) for q in names] + [0])
+    spots = [(0.0, 0.0)]
+    if n > 1 and e.get("cluster"):          # a loose cluster: a seeded spiral, each copy nudged off its place
+        rnd = random.Random(zlib.crc32(e["id"].encode()))
+        pitch = max(gw, gh) * .98
+        spots = []
+        for i in range(n):
+            rr, th_ = pitch * .58 * math.sqrt(i + .35), i * 2.39996 + rnd.uniform(-.25, .25)
+            spots.append((rr * math.cos(th_) + rnd.uniform(-.1, .1) * pitch, rr * math.sin(th_) * .92))
+    elif n > 1:                             # a row (two rows when many)
+        cols = e.get("per_row") or (n if n <= 6 else math.ceil(n / 2))
+        px_ = gw * 1.18 + (nw + size * .3 - gw * .24 if names else 0)
+        spots = [((i % cols - (min(cols, n) - 1) / 2) * px_, (i // cols - ((n - 1) // cols) / 2) * gh * 1.15)
+                 for i in range(n)]
+    if names:                               # (the names stand at the right of each copy: the row is centred)
+        spots = [(px - (nw + size * .12) / 2, py) for px, py in spots]
+    x0, x1 = min(p[0] for p in spots) - gw / 2, max(p[0] for p in spots) + gw / 2 + (nw + size * .12 if names else 0)
+    y0, y1 = min(p[1] for p in spots) - gh / 2, max(p[1] for p in spots) + gh / 2
+    spots = [(px - (x0 + x1) / 2, py - (y0 + y1) / 2) for px, py in spots]
+    m["name_w"] = nw
+    ang = e.get("angle") or 0
+    ca, sa = abs(math.cos(math.radians(ang))), abs(math.sin(math.radians(ang)))
+    ew, eh = x1 - x0, y1 - y0
+    m.update(kind="glyph", g=g, one=(gw, gh), spots=spots, gw=ew * ca + eh * sa, gh=ew * sa + eh * ca)
+    return m
+
+
+def _free_place(ents, rels, M, w, h, pad, gap):
+    """A place (in the box, from its top left) for every entity: where "at" says, else subjects first (the
+    largest drawings, across the middle), then each of the rest beside what it is related to: what leads to a
+    subject on one side, what follows from it on the other; what is related to nothing along the bottom.
+    Boxes that still overlap are pushed apart."""
+    pos = {e["id"]: [e["at"][0] * w, e["at"][1] * h] for e in ents if e.get("at")}
+    todo = [e for e in ents if not e.get("at")]
+    if not todo:
+        return pos
+    ext = {}
+    for e in ents:                        # the room a drawing and the words under it take
+        m = M[e["id"]]
+        lab = m["kind"] == "glyph" and e.get("label_side") != "none"
+        ext[e["id"]] = (max(m["gw"], m["tw"] if lab else 0) + 2 * pad, m["gh"] + (m["th"] if lab else 0) + 2 * pad)
+    by_id = {r["id"]: r for r in rels}
+    nb = {}
+    for r in rels:
+        a, b = r["from"], r["to"]
+        while isinstance(b, str) and b in by_id:
+            b = by_id[b]["to"]
+        if isinstance(a, str) and isinstance(b, str) and a in ext and b in ext and a != b:
+            nb.setdefault(a, []).append((b, 1))
+            nb.setdefault(b, []).append((a, -1))
+    if not nb and not pos:                # nothing is related to anything: a grid, in the order given
+        n = len(todo)
+        cols = max(1, min(n, round(math.sqrt(n * w / max(h, 1.0)))))
+        rows = math.ceil(n / cols)
+        for i, e in enumerate(todo):
+            r_, c_ = divmod(i, cols)
+            pos[e["id"]] = [(c_ + .5) / min(cols, n - r_ * cols) * w, (r_ + .5) / rows * h]
+        return pos
+    drawn = [e for e in todo if M[e["id"]]["kind"] == "glyph"]
+    top = max([e["size"] for e in drawn] + [0])
+    subj = [e for e in drawn if e["size"] >= max(2.0, top * .7)]
+    if not subj and not pos:              # no subject: what most things are related to stands in the middle
+        subj = [max(drawn or todo, key=lambda e: len(nb.get(e["id"], ())))]
+    row = w >= h
+    for i, e in enumerate(subj):
+        t = (i + .5) / len(subj)
+        pos[e["id"]] = [t * w, h / 2] if row else [w / 2, t * h]
+    rest = [e for e in todo if e["id"] not in pos]
+    groups, loose = {}, []
+    for _ in range(len(rest) + 1):
+        left = []
+        for e in rest:
+            hit = next(((o, d) for o, d in nb.get(e["id"], ()) if o in pos), None)
+            if hit:
+                groups.setdefault((hit[0], hit[1]), []).append(e)
+                pos[e["id"]] = list(pos[hit[0]])         # (its anchor's place, until its ring is set below)
+            else:
+                left.append(e)
+        if len(left) == len(rest):
+            break
+        rest = left
+    loose = rest
+    crowd = len(subj) > 1
+    for (anchor, d), mem in groups.items():
+        ax, ay = pos[anchor]
+        aw, ah = ext[anchor]
+        # d = 1: these lead to the anchor (they stand before it); -1: they follow from it
+        mid = (180 if d == 1 else 0) if not (crowd and row) else (-90 if d == 1 else 90)
+        if crowd and not row:
+            mid = 180 if d == 1 else 0
+        spread = min(150, 50 * (len(mem) - 1))
+        for i, e in enumerate(mem):
+            a_ = math.radians(mid + (i - (len(mem) - 1) / 2) * (spread / max(1, len(mem) - 1)))
+            ew, eh = ext[e["id"]]
+            pos[e["id"]] = [ax + (aw / 2 + ew / 2 + gap) * math.cos(a_), ay + (ah / 2 + eh / 2 + gap) * math.sin(a_)]
+    for i, e in enumerate(loose):
+        pos[e["id"]] = [(i + .5) / len(loose) * w, h - ext[e["id"]][1] / 2]
+    free = [e["id"] for e in todo]
+
+    def keep(i_):
+        ew, eh = ext[i_]
+        pos[i_][0] = max(min(ew / 2, w / 2), min(w - min(ew / 2, w / 2), pos[i_][0]))
+        pos[i_][1] = max(min(eh / 2, h / 2), min(h - min(eh / 2, h / 2), pos[i_][1]))
+    for _ in range(40):
+        moved = False
+        for a in free:
+            keep(a)
+            for b in pos:
+                if a == b:
+                    continue
+                ox = (ext[a][0] + ext[b][0]) / 2 - abs(pos[a][0] - pos[b][0])
+                oy = (ext[a][1] + ext[b][1]) / 2 - abs(pos[a][1] - pos[b][1])
+                if ox <= 0 or oy <= 0:
+                    continue
+                share = .5 if b in free else 1.0
+                if ox < oy:
+                    sg = 1 if pos[a][0] >= pos[b][0] else -1
+                    pos[a][0] += sg * ox * share
+                else:
+                    sg = 1 if pos[a][1] >= pos[b][1] else -1
+                    pos[a][1] += sg * oy * share
+                moved = True
+            keep(a)
+        if not moved:
+            break
+    if len(free) == len(ents) and len(ents) > 1:      # all placed here: opened out to use the panel's box
+        x0 = min(pos[i_][0] - ext[i_][0] / 2 for i_ in free)
+        x1 = max(pos[i_][0] + ext[i_][0] / 2 for i_ in free)
+        y0 = min(pos[i_][1] - ext[i_][1] / 2 for i_ in free)
+        y1 = max(pos[i_][1] + ext[i_][1] / 2 for i_ in free)
+        mw, mh = max(ext[i_][0] for i_ in free), max(ext[i_][1] for i_ in free)
+        fx = max(1.0, min(1.8, (w * .94 - mw) / max(1.0, x1 - x0 - mw)))
+        fy = max(1.0, min(1.5, (h * .94 - mh) / max(1.0, y1 - y0 - mh)))
+        for i_ in free:
+            pos[i_][0] = w / 2 + (pos[i_][0] - (x0 + x1) / 2) * fx
+            pos[i_][1] = h / 2 + (pos[i_][1] - (y0 + y1) / 2) * fy
+            keep(i_)
+    return pos
+
+
+def _free_regions(A, dg, pid, x, y, w, h, out):
+    """The regions behind a diagram: tinted discs, ellipses and rounded boxes, a half of the panel as a wash
+    (with a rule on its inner edge), a keyline box with a pictogram on its edge (a room)."""
+    K, st, doc = A.K, A.st, A.doc
+    line = st.fill == "none"
+    for i, reg in enumerate(dg.get("regions") or []):
+        rid = reg.get("id") or f"{pid}-region" + (str(i + 1) if i else "")
+        if A.ctx.hidden(rid):
+            continue
+        rx, ry = x + reg["at"][0] * w, y + reg["at"][1] * h
+        fill = "none"
+        if reg.get("fill") is not False and (reg.get("color") or not reg.get("line")) and not line:
+            base = S.resolve_color(reg.get("color"), st, "cell_3")
+            fill = base if str(reg.get("color") or "").startswith("#") else S.mix(base, st.bg, .7)
+        lc = S.resolve_color(reg.get("line_color"), st, "neutral") if reg.get("line_color") else (
+            st.ink if line else S.mix(st.ink, st.bg, .3))
+        edge = 'stroke="none"'
+        if reg.get("line") or line:
+            edge = f'stroke="{lc}" stroke-width="{f(K.line * .8)}"' + (
+                f' stroke-dasharray="{f(3 * K.k)} {f(2.2 * K.k)}"' if reg.get("line") == "dashed" else "")
+        sh = reg["shape"]
+        if sh == "page":                  # a keyline (and a ground) round the whole figure
+            m_ = K.line * .6
+            doc.add("callout", f'<rect id="{esc(rid)}" class="sc-el sc-region sc-page-frame" data-kind="region" '
+                               f'data-shape="page" x="{f(m_)}" y="{f(m_)}" width="{f(A.W - 2 * m_)}" '
+                               f'height="{f(A.H - 2 * m_)}" fill="{fill}" {edge}/>')
+            continue
+        if sh == "disc":
+            r = min(reg["r"] * h, w * .5)
+            shape = f'<circle cx="{f(rx)}" cy="{f(ry)}" r="{f(r)}" fill="{fill}" {edge}/>'
+            rb = (rx - r, ry - r, 2 * r, 2 * r)
+        elif sh in ("left", "right", "top", "bottom"):
+            sp = reg.get("split") or .5
+            rb = {"left": (x, y, w * sp, h), "right": (x + w * (1 - sp), y, w * sp, h),
+                  "top": (x, y, w, h * sp), "bottom": (x, y + h * (1 - sp), w, h * sp)}[sh]
+            shape = (f'<rect x="{f(rb[0])}" y="{f(rb[1])}" width="{f(rb[2])}" height="{f(rb[3])}" fill="{fill}" '
+                     f'stroke="none"/>')
+            if reg.get("line") or line:            # the rule between this half and the other
+                x_ = rb[0] + rb[2] if sh == "left" else rb[0]
+                y_ = rb[1] + rb[3] if sh == "top" else rb[1]
+                d_ = (f"M{f(x_)},{f(rb[1])} L{f(x_)},{f(rb[1] + rb[3])}" if sh in ("left", "right") else
+                      f"M{f(rb[0])},{f(y_)} L{f(rb[0] + rb[2])},{f(y_)}")
+                shape += f'<path d="{d_}" fill="none" {edge}/>'
+            rx, ry = rb[0] + rb[2] / 2, rb[1] + rb[3] / 2
+        else:
+            bw, bh = reg["size"][0] * w, reg["size"][1] * h
+            rb = (rx - bw / 2, ry - bh / 2, bw, bh)
+            if sh == "ellipse":
+                shape = f'<ellipse cx="{f(rx)}" cy="{f(ry)}" rx="{f(bw / 2)}" ry="{f(bh / 2)}" fill="{fill}" {edge}/>'
+            else:
+                rr = min(min(bw, bh) * .28, 9 * K.k) if reg.get("line") else min(bw, bh) * .28
+                shape = (f'<rect x="{f(rb[0])}" y="{f(rb[1])}" width="{f(bw)}" height="{f(bh)}" rx="{f(rr)}" '
+                         f'fill="{fill}" {edge}/>')
+        extra, top = "", rb[1]
+        t_ = max(11 * K.k, K.lab * 1.9)
+        for key, corner in (("icon", reg.get("icon_corner") or "top"), ("badge", "bottom left")):
+            if not reg.get(key):
+                continue
+            g = G.find(reg[key]) or G.GLYPHS["house"]
+            ix = rb[0] + t_ * .2 if "left" in corner else rb[0] + rb[2] - t_ * .2 if "right" in corner else rx
+            iy = rb[1] + rb[3] - t_ * .2 if "bottom" in corner else rb[1]
+            tile = key == "icon"               # (a badge is a sign in its own right: a chip, a tag)
+            u = t_ * (.78 if tile else 1.0) / max(g.w, g.h)
+            extra += (f'<g id="{esc(rid)}-{key}" class="sc-el sc-region-sign" data-kind="sign" '
+                      f'data-glyph="{g.name}">' + (
+                          f'<rect x="{f(ix - t_ / 2)}" y="{f(iy - t_ / 2)}" width="{f(t_)}" '
+                          f'height="{f(t_)}" rx="{f(t_ * .18)}" '
+                          f'fill="{st.bg if line else S.mix(st.muted, st.bg, .72)}" '
+                          f'stroke="{lc}" stroke-width="{f(K.line * .6)}"/>' if tile else "")
+                      + G.draw(doc, g.name, ix, iy, g.w * u, g.h * u, color=st.ink if tile else None,
+                               cls="sc-glyph") + '</g>')
+            doc.box(f"{rid}-{key}", ix - t_ / 2, iy - t_ / 2, t_, t_, kind="sign", label="")
+            A._free_avoid.append((ix - t_ / 2, iy - t_ / 2, ix + t_ / 2, iy + t_ / 2))
+            if "bottom" not in corner and "left" not in corner and "right" not in corner:
+                top = rb[1] + t_ / 2
+        if reg.get("label"):
+            ls = _free_type_size(K, reg.get("label_size"), K.lab)
+            extra += doc.text(rx, top + ls * .95, reg["label"], size=ls, color=st.ink, eid=f"lbl-{rid}",
+                              max_w=rb[2] * .92)
+            tw = min(measure(reg["label"], ls), rb[2] * .92)
+            A._free_avoid.append((rx - tw / 2, top + ls * .3, rx + tw / 2, top + ls * 1.6))
+        out.append(f'<g id="{esc(rid)}" class="sc-el sc-region" data-kind="region" data-shape="{sh}">'
+                   f'{shape}{extra}</g>')
+        doc.box(rid, *rb, kind="region", label=reg.get("label") or "")
+        if reg.get("id"):
+            A._free_regions[rid] = {"x": rb[0] + rb[2] / 2, "y": rb[1] + rb[3] / 2, "w": rb[2], "h": rb[3]}
+
+
+def _free_axis(A, dg, pid, x, y, w, h, out):
+    """An arrow along the bottom of the panel with its name set in the line ("x"), a rule up its left ("y").
+    Returns the room the rule and its name take at the left."""
+    K, st, doc = A.K, A.st, A.doc
+    ax = dg.get("axis")
+    if not ax or A.ctx.hidden(f"{pid}-axis"):
+        return 0.0
+    col, lw = st.ink, K.line * 1.15
+    yb = y + h
+    body = ""
+    x0 = x
+    if "y" in ax:                         # the rule up the left, its name (a day, a condition) at its head
+        if ax["y"]:
+            tw_ = measure(ax["y"], K.head, True)
+            body += doc.text(x, y + K.head * .6, ax["y"], size=K.head, weight="bold", color=col, anchor="start",
+                             eid=f"{pid}-axis-y")
+            A._free_avoid.append((x, y, x + tw_, y + K.head * 1.3))
+            x0 = x + tw_ + K.head * .5
+        body += f'<path d="M{f(x0)},{f(y)} L{f(x0)},{f(yb)}" {doc.line_paint(col, lw)}/>'
+    hd = st.arrow_size * max(1.0, min(K.k, 1.3)) * 1.25
+    name = ax.get("x") or ""
+    tw = measure(name, K.lab, True) + K.lab * .8 if name else 0
+    mx = x + w / 2
+    segs = [(x0, mx - tw / 2), (mx + tw / 2, x + w - hd * .7)] if name else [(x0, x + w - hd * .7)]
+    for a_, b_ in segs:
+        body += f'<path d="M{f(a_)},{f(yb)} L{f(b_)},{f(yb)}" {doc.line_paint(col, lw)}/>'
+    body += (f'<path d="M{f(x + w)},{f(yb)} L{f(x + w - hd)},{f(yb - hd * .42)} L{f(x + w - hd)},{f(yb + hd * .42)} Z" '
+             f'fill="{col}"/>')
+    if name:
+        body += doc.text(mx, yb, name, size=K.lab, weight="bold", color=col, eid=f"{pid}-axis-x")
+    out.append(f'<g id="{esc(pid)}-axis" class="sc-el sc-axis" data-kind="axis">{body}</g>')
+    doc.box(f"{pid}-axis", x, yb - K.lab * .6, w, K.lab * 1.2, kind="axis", label=name)
+    A._free_avoid.append((x, yb - K.lab * .7, x + w, yb + K.lab * .7))
+    return x0 - x + (2 * K.k if "y" in ax else 0)
+
+
+def _free_label_spot(A, e, m, cx, cy, bw, bh, box, taken, chords):
+    """Where an entity's words stand: the side asked for, an offset, or (asked for nothing) the first of below,
+    above, right, left that is clear of the other drawings, of words already set and of the lines that will be
+    drawn, inside the panel's box. Returns (x of the block's middle, y of its middle)."""
+    K = A.K
+    x, y, w, h = box
+    tw, th = m["tw"], m["th"]
+    gap = 1.6 * K.k
+    spots = {"below": (cx, cy + bh / 2 + gap + th / 2), "above": (cx, cy - bh / 2 - gap - th / 2),
+             "right": (cx + bw / 2 + gap * 1.4 + tw / 2, cy), "left": (cx - bw / 2 - gap * 1.4 - tw / 2, cy),
+             "inside": (cx, cy)}
+    side = e.get("label_side")
+    if isinstance(side, list):
+        return cx + side[0] * w, cy + side[1] * h
+    if side in spots:
+        return spots[side]
+
+    def cost(name):
+        lx, ly = spots[name]
+        r = (lx - tw / 2, ly - th / 2, lx + tw / 2, ly + th / 2)
+        c = sum(_overlap(r, q) for q in taken)
+        c += 4 * tw * th * (max(0, x - r[0]) + max(0, r[2] - x - w) + max(0, y - r[1]) + max(0, r[3] - y - h)) \
+            / max(1.0, min(tw, th))
+        c += sum(tw * th * .5 for p_, q_ in chords if seg_rect(p_, q_, r))
+        return c
+    return spots[min(("below", "above", "right", "left"), key=cost)]
+
+
+def _free_draw(A, p, x, y, w, h):
+    """The panel's diagram in the box x, y, w, h."""
+    K, st, doc, ctx = A.K, A.st, A.doc, A.ctx
+    dg = p["diagram"]
+    pid = p["id"]
+    line = st.fill == "none"
+    if not hasattr(A, "_free"):
+        A._free, A._free_avoid = {}, []
+    out = []
+    n0 = len(A._free_avoid)
+    A._free_regions = {}
+    dx = _free_axis(A, dg, pid, x, y, w, h, out)     # (what is placed is placed inside the axes)
+    x, w = x + dx, w - dx
+    _free_regions(A, dg, pid, x, y, w, h, out)
+    key = dg.get("key") or ([{"glyph": g_, "label": l_, "color": c_, "highlight": h_}
+                             for g_, l_, c_, h_ in A._legend_items(True)]
+                            if A.spec.get("legend_place") == "inside" else [])
+    corner_boxes = []
+    posed = {}
+    for e in dg["entities"]:               # a key's swatch is drawn as the entity is (a filament as a rod)
+        if e.get("pose"):
+            posed.setdefault(e["glyph"], e["pose"])
+    key = [dict(k_, pose=k_.get("pose") or posed.get(k_["glyph"])) for k_ in key]
+    if key and not ctx.hidden(f"{pid}-key"):
+        corner = dg.get("key_corner") or A.spec.get("legend_corner") or "left"
+        corner_boxes.append(A._key_box(key, corner, x, y, w, h, f"{pid}-key", out))
+    ents = [e for e in dg["entities"] if not ctx.hidden(e["id"])]
+    base = _free_unit(A, w, h)
+    M = {e["id"]: _free_measure(A, e, base, w) for e in ents}
+    pos = _free_place(ents, dg["relations"], M, w, h, 2.5 * K.k, 15 * K.k)
+    boxes, rects, centre = {}, {}, {}
+    for e in ents:                         # every drawing's place first: words are then set clear of all of them
+        m = M[e["id"]]
+        cx, cy = x + pos[e["id"]][0], y + pos[e["id"]][1]
+        if e.get("align") and e.get("at") and m["kind"] == "text":    # ranged left: "at" is where the words begin
+            cx += m["gw"] / 2 * (1 if e["align"] == "left" else -1)
+        if m["gw"] < w:
+            cx = max(x + m["gw"] / 2, min(x + w - m["gw"] / 2, cx))
+        if not e.get("at") and m["gh"] < h:
+            cy = max(y + m["gh"] / 2, min(y + h - m["gh"] / 2, cy))
+        cx, cy = ctx.at(e["id"], cx, cy)
+        centre[e["id"]] = (cx, cy)
+        rects[e["id"]] = (cx - m["gw"] / 2, cy - m["gh"] / 2, cx + m["gw"] / 2, cy + m["gh"] / 2)
+    chords = [(centre[r["from"]], centre[r["to"]]) for r in dg["relations"]
+              if isinstance(r["from"], str) and isinstance(r["to"], str) and r["from"] in centre and r["to"] in centre]
+    labels = list(corner_boxes) + A._free_avoid[n0:]
+    lab_rects, late, own = [], [], {}
+    for e in ents:
+        eid, m = e["id"], M[e["id"]]
+        cx, cy = centre[eid]
+        col_given = e.get("color")
+        if m["kind"] == "step":
+            out.append(f'<g id="{esc(eid)}" class="sc-el sc-item sc-step-item" data-kind="item" '
+                       f'data-label="{esc(m["text"])}">{A._step(cx, cy, m["text"], m["r"])}</g>')
+            doc.box(eid, cx - m["r"], cy - m["r"], 2 * m["r"], 2 * m["r"], kind="item", label=m["text"])
+            boxes[eid] = {"x": cx, "y": cy, "w": 2 * m["r"], "h": 2 * m["r"]}
+            continue
+        if m["kind"] == "chart":
+            A._chart(p, {"id": eid, "chart": e["chart"], "label": e["label"]}, cx, cy, m["gw"], m["gh"])
+            boxes[eid] = {"x": cx, "y": cy, "w": m["gw"], "h": m["gh"]}
+            continue
+        tcol = S.resolve_color(e.get("label_color") or (col_given if m["kind"] == "text" else None), st, "accent") \
+            if (e.get("label_color") or (col_given and m["kind"] == "text")) else st.ink
+        wt = "bold" if m["bold"] else None
+        if m["kind"] == "text":           # words alone, set where they are asked for
+            gw, gh = m["gw"], m["gh"]
+            ty = cy + (m["sr"] * 1.15 if m["sr"] else 0)
+            body = ""
+            if e.get("box"):
+                bc = S.resolve_color(e["box_color"], st, "accent") if e.get("box_color") else (
+                    tcol if col_given else st.ink if line else S.mix(st.ink, st.bg, .25))
+                dash = f' stroke-dasharray="{f(3 * K.k)} {f(2.2 * K.k)}"' if e["box"] == "dashed" else ""
+                body += (f'<rect x="{f(cx - gw / 2)}" y="{f(cy - gh / 2)}" width="{f(gw)}" height="{f(gh)}" '
+                         f'rx="{f(m["size"] * .6 if e["box"] == "dashed" else 0)}" fill="{st.bg}" stroke="{bc}" '
+                         f'stroke-width="{f(K.line * (.8 if e["box"] == "dashed" else 1.1))}"{dash}/>')
+            al = e.get("align")
+            tx, anc = (cx - m["tw"] / 2, "start") if al == "left" else (cx + m["tw"] / 2, "end") if al == "right" \
+                else (cx, "middle")
+            body += doc.text(tx, ty, "\n".join(m["lines"]), size=m["size"], color=tcol, eid=f"lbl-{eid}", weight=wt,
+                             italic=bool(e.get("italic")), anchor=anc, lh=1.2)
+            if m["sr"]:
+                body += A._step(cx - m["tw"] / 2 + m["sr"], cy - gh / 2 + m["sr"], e["step"], m["sr"])
+            # (words in a box are a flag: it is drawn over the lines, so a path can run through its place)
+            (late if e.get("box") else out).append(
+                f'<g id="{esc(eid)}" class="sc-el sc-item sc-words{" sc-flag" if e.get("box") else ""}" '
+                f'data-kind="item" data-label="{esc(e["label"])}">{body}</g>')
+            doc.box(eid, cx - gw / 2, cy - gh / 2, gw, gh, kind="item", label=e["label"])
+            boxes[eid] = {"x": cx, "y": cy, "w": gw + 2 * K.k, "h": gh + 1 * K.k}
+            lab_rects.append((eid, rects[eid]))
+            continue
+        g = m["g"]
+        gw, gh = m["one"]
+        bw_, bh_ = m["gw"], m["gh"]
+        col = ctx.color(eid, col_given, g.role)
+        body = ""
+        if e.get("highlight"):            # a pale yellow ring: the state that matters
+            body += (f'<circle cx="{f(cx)}" cy="{f(cy)}" r="{f(max(bw_, bh_) * .5 + 1.1 * K.k)}" '
+                     f'fill="{"none" if line else "#FFF6A6"}" stroke="{st.ink if line else "#F2D43D"}" '
+                     f'stroke-width="{f(K.line * 1.1)}"/>')
+        cols = e.get("colors") or []
+        art = "".join(G.draw(doc, g.name, cx + sx, cy + sy, gw, gh,
+                             color=S.resolve_color(cols[i % len(cols)], st, g.role) if cols else col,
+                             cls="sc-glyph", params=e.get("pose")) for i, (sx, sy) in enumerate(m["spots"]))
+        ang = e.get("angle") or 0
+        tf = (f"translate({f(2 * cx)} 0) scale(-1 1) " if e.get("flip") else "") + (
+            f"rotate({f(ang)} {f(cx)} {f(cy)})" if ang else "")
+        body += f'<g transform="{tf.strip()}">{art}</g>' if tf else art
+        for (sx, sy), nm in zip(m["spots"], e.get("names") or []):      # each copy's own short name
+            body += doc.text(cx + sx + gw / 2 + m["size"] * .12, cy + sy + gh * .26, nm, size=m["size"],
+                             weight="bold", color=col, anchor="start")
+        for mk in e.get("marks") or []:       # a filament's ends: "+" and "-"
+            sg = -1 if mk["at"] == "start" else 1
+            ux, uy = math.cos(math.radians(ang)) * sg, math.sin(math.radians(ang)) * sg
+            body += doc.text(cx + ux * (gw / 2 + K.sub * .7), cy + uy * (gw / 2 + K.sub * .7), mk["text"],
+                             size=K.lab, color=st.ink)
+        if e.get("step"):
+            sr = K.head * .62
+            body += A._step(cx - bw_ / 2 - sr * .2, cy - bh_ / 2 + sr * .4, e["step"], sr)
+        if m["lines"] and e.get("label_side") != "none":
+            others = [r_ for k_, r_ in rects.items() if k_ != eid] + labels + [r_ for _i, r_ in lab_rects]
+            lx, ly = _free_label_spot(A, e, m, cx, cy, bw_, bh_, (x, y, w, h), others,
+                                      [c_ for c_ in chords if centre[eid] in c_])
+            lx = max(x + m["tw"] / 2, min(x + w - m["tw"] / 2, lx)) if m["tw"] < w else lx
+            body += doc.text(lx, ly, "\n".join(m["lines"]), size=m["size"], color=tcol, eid=f"lbl-{eid}",
+                             weight=wt, italic=bool(e.get("italic")), lh=1.2)
+            lab_rects.append((eid, (lx - m["tw"] / 2, ly - m["th"] / 2, lx + m["tw"] / 2, ly + m["th"] / 2)))
+            if not isinstance(e.get("label_side"), list):
+                own[eid] = lab_rects[-1][1]
+        extra = f' data-count="{e["count"]}"' if e.get("count") else ""
+        out.append(f'<g id="{esc(eid)}" class="sc-el sc-item{" sc-cluster" if e.get("cluster") else ""}" '
+                   f'data-kind="item" data-glyph="{g.name}"{extra} data-label="{esc(e["label"])}">{body}</g>')
+        doc.box(eid, cx - bw_ / 2, cy - bh_ / 2, bw_, bh_, kind="item", label=e["label"], glyph=g.name)
+        pad_ = 1.1 * K.k if e.get("highlight") else 0
+        boxes[eid] = {"x": cx, "y": cy, "w": bw_ + 2 * pad_, "h": bh_ + 2 * pad_}
+    net = dg.get("inset")
+    if net and not ctx.hidden(f"{pid}-inset"):
+        corner_boxes.append(A._mini_net(net, x, y, w, h, f"{pid}-inset", out))
+    avoid = corner_boxes + [r_ for k_, r_ in rects.items() if M[k_]["kind"] != "text"] + [r_ for _i, r_ in lab_rects]
+    A._free_avoid.extend(avoid)
+    for eid, b in boxes.items():
+        A._free[eid] = dict(b, panel=pid, box=(x, y, w, h))
+        A.items.setdefault(eid, {"cx": b["x"], "cy": b["y"], "w": b["w"], "h": b["h"], "panel": pid})
+    if (getattr(doc, "scale", 1) or 1) > 1.001:       # enlarged words that run into each other: say so
+        for i, (ia, ra) in enumerate(lab_rects):
+            for ib, rb_ in lab_rects[i + 1:]:
+                if min(ra[2], rb_[2]) - max(ra[0], rb_[0]) > 2 and min(ra[3], rb_[3]) - max(ra[1], rb_[1]) > 2:
+                    doc.tight = f'the diagram of panel "{p.get("title") or pid}"'
+    mids = {}
+    labs = list(avoid)
+    boxes.update(A._free_regions)
+    px, py, pw, ph = A.rects.get(pid, (x, y, w, h))
+    for r in dg["relations"]:
+        if ctx.hidden(r["id"]):
+            continue
+        ends = []
+        for key in ("from", "to"):
+            v = r[key]
+            if isinstance(v, list):
+                ends.append({"x": x + v[0] * w, "y": y + v[1] * h, "w": 0, "h": 0})
+            elif v in boxes:
+                ends.append(boxes[v])
+            elif v in mids:                 # onto another arrow: it ends on that arrow's middle
+                ends.append({"x": mids[v][0], "y": mids[v][1], "w": 2 * K.k, "h": 2 * K.k})
+            else:
+                ends.append(v if isinstance(v, str) and v.startswith("@") else None)
+        if None in ends or all(isinstance(q, str) for q in ends):
+            continue
+        for i_ in (0, 1):                   # an end on the panel's edge, level with the other end
+            if isinstance(ends[i_], str):
+                o = ends[1 - i_]
+                ends[i_] = {"@left": {"x": px, "y": o["y"]}, "@right": {"x": px + pw, "y": o["y"]},
+                            "@top": {"x": o["x"], "y": py}, "@bottom": {"x": o["x"], "y": py + ph}}[ends[i_]]
+                ends[i_].update(w=0, h=0)
+        for i_, key in enumerate(("from", "to")):       # a line that would cross its end's own words: it starts
+            lr = own.get(r[key]) if isinstance(r[key], str) and not r.get("route") else None   # (or stops) there
+            o = ends[1 - i_]
+            if lr and seg_rect((ends[i_]["x"], ends[i_]["y"]), (o["x"], o["y"]), lr):
+                b_ = ends[i_]
+                u0, v0 = min(b_["x"] - b_["w"] / 2, lr[0]), min(b_["y"] - b_["h"] / 2, lr[1])
+                u1, v1 = max(b_["x"] + b_["w"] / 2, lr[2]), max(b_["y"] + b_["h"] / 2, lr[3])
+                ends[i_] = {"x": (u0 + u1) / 2, "y": (v0 + v1) / 2, "w": u1 - u0, "h": v1 - v0}
+        geom = {}
+        onto = [centre[q["from"]] for q in dg["relations"]
+                if q["to"] == r["id"] and isinstance(q["from"], str) and q["from"] in centre]
+        out.append(_free_rel(A, r, ends[0], ends[1], labs, geom, w, onto))
+        mids[r["id"]] = geom.get("mid") or (ends[1]["x"], ends[1]["y"])
+    doc.add("items", f'<g id="{esc(pid)}-diagram" class="sc-el sc-diagram" data-kind="diagram">'
+                     f'{"".join(out + late)}</g>')
+
+
+def _free_route(rt, a, b, pad):
+    """The corners of a path that turns: "hv" leaves a across and arrives at b from above or below, "vh" leaves
+    down or up and arrives from the side, "hvh" and "vhv" turn twice, half way."""
+    sx = 1 if b["x"] >= a["x"] else -1
+    sy = 1 if b["y"] >= a["y"] else -1
+    if rt == "hv":
+        return [(a["x"] + sx * (a["w"] / 2 + pad * .6), a["y"]), (b["x"], a["y"]),
+                (b["x"], b["y"] - sy * (b["h"] / 2 + pad))]
+    if rt == "vh":
+        return [(a["x"], a["y"] + sy * (a["h"] / 2 + pad * .6)), (a["x"], b["y"]),
+                (b["x"] - sx * (b["w"] / 2 + pad), b["y"])]
+    if rt == "hvh":
+        p0, p1 = (a["x"] + sx * (a["w"] / 2 + pad * .6), a["y"]), (b["x"] - sx * (b["w"] / 2 + pad), b["y"])
+        return elbow(p0, p1, "h")
+    p0, p1 = (a["x"], a["y"] + sy * (a["h"] / 2 + pad * .6)), (b["x"], b["y"] - sy * (b["h"] / 2 + pad))
+    return elbow(p0, p1, "v")
+
+
+def _free_rel(A, r, a, b, labs, geom, room, onto=None):
+    """One drawn line of a diagram, from box a to box b ({x, y, w, h} centred): thin or heavy, bowed or with
+    corners, a block arrow; on it a number in the style's circle, a red cross or a no-entry sign; its words at the
+    label size beside it, clear of what is in labs (rects, to which the words' own box is added)."""
+    import dataclasses
+    K, st, doc = A.K, A.st, A.doc
+    wt = r.get("weight") or 1
+    lab = A.ctx.label(r["id"], r.get("label") or "")
+    path = None
+    doc.style = dataclasses.replace(st, line=K.line * wt, small_size=K.sub, font_size=K.lab,
+                                    arrow_size=st.arrow_size * max(1.0, min(K.k, 1.3)) * (1 + .3 * (wt - 1)))
+    try:
+        if r.get("wedge"):                # a pale wedge that opens from a onto the whole of b (b is a's detail)
+            down = abs(b["y"] - a["y"]) >= abs(b["x"] - a["x"])
+            sg = (1 if b["y"] >= a["y"] else -1) if down else (1 if b["x"] >= a["x"] else -1)
+            n_ = 1.6 * K.k
+            if down:
+                ya, yb = a["y"] + sg * a["h"] * .32, b["y"] - sg * (b["h"] / 2 + 1 * K.k)
+                pts = [(a["x"] - n_, ya), (a["x"] + n_, ya), (b["x"] + b["w"] / 2, yb), (b["x"] - b["w"] / 2, yb)]
+            else:
+                xa, xb = a["x"] + sg * a["w"] * .32, b["x"] - sg * (b["w"] / 2 + 1 * K.k)
+                pts = [(xa, a["y"] - n_), (xa, a["y"] + n_), (xb, b["y"] + b["h"] / 2), (xb, b["y"] - b["h"] / 2)]
+            # (a short neck at a, then the sides sweep out to b's full width)
+            c1 = (pts[1][0], pts[1][1] + (pts[2][1] - pts[1][1]) * .6) if down else (
+                pts[1][0] + (pts[2][0] - pts[1][0]) * .6, pts[1][1])
+            c2 = (pts[0][0], pts[0][1] + (pts[3][1] - pts[0][1]) * .6) if down else (
+                pts[0][0] + (pts[3][0] - pts[0][0]) * .6, pts[0][1])
+            d_ = (f"M{f(pts[0][0])},{f(pts[0][1])} L{f(pts[1][0])},{f(pts[1][1])} Q{f(c1[0])},{f(c1[1])} "
+                  f"{f(pts[2][0])},{f(pts[2][1])} L{f(pts[3][0])},{f(pts[3][1])} Q{f(c2[0])},{f(c2[1])} "
+                  f"{f(pts[0][0])},{f(pts[0][1])} Z")
+            col = S.resolve_color(r["color"], st, "neutral") if r.get("color") else S.mix(st.muted, st.bg, .45)
+            gid = f"wedge-{zlib.crc32((r['id'] + col).encode()) & 0xffffff:x}"
+            x1, y1, x2, y2 = (0, 0, 0, 1) if (down and sg > 0) else (0, 1, 0, 0) if down else (0, 0, 1, 0) \
+                if sg > 0 else (1, 0, 0, 0)
+            doc.defs[gid] = (f'<linearGradient id="{gid}" x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}">'
+                             f'<stop offset="0" stop-color="{col}"/><stop offset="1" stop-color="{col}" '
+                             f'stop-opacity=".25"/></linearGradient>')
+            fill = f"url(#{gid})" if st.fill != "none" else "none"
+            svg = (f'<g id="{esc(r["id"])}" class="sc-el sc-relation sc-wedge" data-kind="relation" '
+                   f'data-type="wedge" data-from="{esc(str(r["from"]))}" data-to="{esc(str(r["to"]))}">'
+                   f'<path d="{d_}" fill="{fill}" '
+                   f'stroke="{st.ink if st.fill == "none" else "none"}" stroke-width="{f(K.line * .6)}"/></g>')
+            path = [((pts[0][0] + pts[1][0]) / 2 + ((pts[2][0] + pts[3][0]) / 2 - (pts[0][0] + pts[1][0]) / 2)
+                     * i / 12, (pts[0][1] + pts[1][1]) / 2 + ((pts[2][1] + pts[3][1]) / 2
+                                                              - (pts[0][1] + pts[1][1]) / 2) * i / 12)
+                    for i in range(13)]
+        elif r.get("block"):              # a heavy block arrow, straight
+            p0 = clip_to_box(a["x"], a["y"], a["w"], a["h"], b["x"], b["y"], pad=2 * K.k)
+            p1 = clip_to_box(b["x"], b["y"], b["w"], b["h"], a["x"], a["y"], pad=2 * K.k)
+            col = S.resolve_color(r["color"], st, "neutral") if r.get("color") else (
+                "#9B9B9B" if st.fill != "none" and st.key != "dark" else st.muted if st.key == "dark" else st.ink)
+            svg = (f'<g id="{esc(r["id"])}" class="sc-el sc-relation sc-block" data-kind="relation" '
+                   f'data-type="block" data-from="{esc(str(r["from"]))}" data-to="{esc(str(r["to"]))}">'
+                   f'<path d="{_chevron(p0[0], p0[1], p1[0], p1[1], 4.2 * K.k * wt)}" fill="{col}"/></g>')
+            path = [(p0[0] + (p1[0] - p0[0]) * i / 12, p0[1] + (p1[1] - p0[1]) * i / 12) for i in range(13)]
+        else:
+            pts = _free_route(r["route"], a, b, 2.5 * K.k) if r.get("route") else None
+            rr = dict(r, **{"from": str(r["from"]), "to": str(r["to"])})
+            if pts and sum(math.dist(p_, q_) for p_, q_ in zip(pts, pts[1:])) > 6 * K.k:
+                # a path with corners: small rounded ones, or ("corner": "round") one sweeping quarter turn
+                head = RELATIONS.get(r["type"], ("solid", "arrow", ""))[1]
+                col = S.resolve_color(r["color"], st, "activate") if r.get("color") else (
+                    st.color("inhibit") if head == "tbar" and st.key != "line" else st.color("activate"))
+                mk = "" if head in ("none", "equil") else f' marker-end="{doc.marker(head, col)}"'
+                d_ = poly_path(pts, 1e4 if r.get("corner") == "round" else 3 * K.k)
+                svg = (f'<g id="{esc(r["id"])}" class="sc-el sc-relation sc-routed" data-kind="relation" '
+                       f'data-type="{r["type"]}" data-from="{esc(rr["from"])}" data-to="{esc(rr["to"])}">'
+                       f'<path d="{d_}" {doc.line_paint(col, K.line * wt, st.dash if r.get("dashed") else None)}'
+                       f'{mk}/></g>')
+                path = [poly_at(pts, i / 24)[0] for i in range(25)]
+            else:
+                svg = relation(doc, rr, a, b, RELATIONS, bend=r.get("bend"), eid=r["id"], label="", geom=geom)
+                path = geom.get("path")
+    finally:
+        doc.style = st
+    if not path or len(path) < 2:
+        return svg
+
+    def at(t):
+        t = max(0.0, min(1.0, t)) * (len(path) - 1)
+        i = min(int(t), len(path) - 2)
+        u = t - i
+        return (path[i][0] + (path[i + 1][0] - path[i][0]) * u, path[i][1] + (path[i + 1][1] - path[i][1]) * u)
+    geom.setdefault("mid", at(.5))
+    extra = ""
+    t0 = r.get("at") or .5
+    step, mark = r.get("step"), r.get("mark")
+    tm, ts = (min(t0, .34), max(t0, .62)) if (step and mark) else (t0, t0)
+    if mark:
+        mx, my = at(tm)
+        red = st.color("inhibit") if st.key != "line" else st.ink
+        if mark == "cross":               # a red X on the line: this step does not happen
+            s = 4.4 * K.k
+            extra += (f'<path class="sc-mark sc-cross" d="M{f(mx - s)},{f(my - s)} L{f(mx + s)},{f(my + s)} '
+                      f'M{f(mx + s)},{f(my - s)} L{f(mx - s)},{f(my + s)}" fill="none" stroke="{red}" '
+                      f'stroke-width="{f(K.line * 2.4)}" stroke-linecap="round"/>')
+        else:
+            s = 11 * K.k if mark == "blocked" else 9 * K.k
+            extra += G.draw(doc, mark, mx, my, s, s, color=red if mark == "blocked" else st.color("accent"),
+                            cls="sc-mark")
+        labs.append((mx - 5 * K.k, my - 5 * K.k, mx + 5 * K.k, my + 5 * K.k))
+    rx, ry = at(ts)
+    off = 2.5 * K.k + K.line * wt
+    if step:
+        sr = K.head * .6
+        extra += A._step(rx, ry, step, sr)
+        labs.append((rx - sr, ry - sr, rx + sr, ry + sr))
+        off = sr + 2 * K.k
+    if lab:
+        size = _free_type_size(K, r.get("label_size"), K.lab)
+        lines = wrap(lab, max(room * .34, size * 6), size)
+        tw, th = max(measure(ln, size) for ln in lines), len(lines) * size * 1.2
+        q0, q1 = at(ts - .04), at(ts + .04)
+        L = math.dist(q0, q1) or 1
+        nx, ny = -(q1[1] - q0[1]) / L, (q1[0] - q0[0]) / L
+        px, py, pw, ph = (A._free.get(str(r["from"])) or {}).get("box") or (rx - 1e4, ry - 1e4, 2e4, 2e4)
+        cands = []
+        for t in ((ts,) if step else (ts, ts - .12, ts + .12)):
+            cx_, cy_ = at(t)
+            for sg in ((-1, 1) if (ny > .3 or (abs(ny) <= .3 and nx < 0)) else (1, -1)):    # above, or right, first
+                d_ = off + abs(nx) * tw / 2 + abs(ny) * th / 2
+                cands.append((cx_ + sg * nx * d_, cy_ + sg * ny * d_))
+            if step:                      # beside the number, or under it
+                cands += [(cx_ + off + tw / 2, cy_), (cx_ - off - tw / 2, cy_), (cx_, cy_ + off + th / 2),
+                          (cx_, cy_ - off - th / 2)]
+        want = {"above": (rx, ry - off - th / 2), "below": (rx, ry + off + th / 2),
+                "left": (rx - off - tw / 2, ry), "right": (rx + off + tw / 2, ry)}.get(r.get("label_side"))
+
+        def cost(c):
+            q = (c[0] - tw / 2, c[1] - th / 2, c[0] + tw / 2, c[1] + th / 2)
+            v = sum(_overlap(q, o) for o in labs)
+            v += sum(tw * th / 6 for pt in path if q[0] - 1 <= pt[0] <= q[2] + 1 and q[1] - 1 <= pt[1] <= q[3] + 1)
+            v += 4 * th * (max(0, px - q[0]) + max(0, q[2] - px - pw)) if not r.get("free") else 0
+            v += sum(tw * th for c_ in onto or () if seg_rect(c_, geom["mid"], q))     # (a line that ends on this one)
+            return v
+        lx, ly = want or min(cands, key=cost)
+        if not r.get("free") and tw < pw:
+            lx = max(px + tw / 2, min(px + pw - tw / 2, lx))
+        colr = S.resolve_color(r["color"], st, "activate") if r.get("color") and not r.get("block") else st.ink
+        # (words beside the line are set from it: ranged left on its right, ranged right on its left)
+        tx, anc = (lx - tw / 2, "start") if lx - tw / 2 >= rx else (lx + tw / 2, "end") if lx + tw / 2 <= rx \
+            else (lx, "middle")
+        extra += doc.text(tx, ly, "\n".join(lines), size=size, color=colr, eid=f"lbl-{r['id']}",
+                          cls="sc-rel-label", lh=1.2, anchor=anc)
+        labs.append((lx - tw / 2, ly - th / 2, lx + tw / 2, ly + th / 2))
+    return svg[:-4] + extra + "</g>" if extra else svg
+
+
+def _free_link(A, l_):
+    """A drawn line from an entity of one panel's diagram to an entity (or an item) of another panel: the curved
+    arrow from one subject to the next, with its number and its words."""
+    def box(i_):
+        if i_ in A._free:
+            return A._free[i_]
+        it = A.items.get(i_)
+        return {"x": it["cx"], "y": it["cy"], "w": it["w"], "h": it["h"]} if it else None
+    if not hasattr(A, "_free"):
+        return False
+    a, b = box(l_["from"]), box(l_["to"])
+    if not a or not b:
+        return False
+    r = dict(l_, type=l_.get("type") or "activates", free=True)
+    if l_.get("blocked") and not r.get("mark"):
+        r["mark"] = "blocked"
+    svg = _free_rel(A, r, a, b, A._free_avoid, {}, A.W * .8)
+    A.doc.add("marks", svg.replace('class="sc-el sc-relation', 'class="sc-el sc-relation sc-free-link', 1))
+    return True
