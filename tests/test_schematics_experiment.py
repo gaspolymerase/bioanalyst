@@ -648,3 +648,190 @@ def test_line_icons_hold_the_line_manner_in_every_glyph():
                     assert v.startswith("#"), (attr, v)
                     rgb = [int(v[j:j + 2], 16) for j in (1, 3, 5)]
                     assert max(rgb) - min(rgb) <= 24, (attr, v, g[:80])           # ink, white or a grey: no colour
+
+
+# ---------------------------------------------------------------- an apparatus as a plan, clustered doses, poses
+MAZE = {"kind": "experiment", "title": "Choice assay", "chambers": [
+    {"id": "tank", "label": "Home tank", "w": 3.2, "h": 2.2, "contains": {"glyph": "zebrafish_larva", "count": 18}},
+    {"id": "a1", "label": "Test arm", "w": 1.5, "h": 0.6, "contains": {"glyph": "zebrafish_larva", "count": 5}},
+    {"id": "a2", "label": "", "w": 1.5, "h": 0.6, "contains": {"glyph": "zebrafish_larva", "count": 1}},
+    {"id": "gate1", "label": "Gate", "w": 0.5, "h": 0.3, "label_side": "below"},
+    {"id": "gate2", "w": 0.5, "h": 0.3},
+    {"id": "c1", "label": "Cue 1", "w": 0.8, "h": 0.6}, {"id": "c2", "label": "Cue 2", "w": 0.8, "h": 0.6}],
+    "channels": [{"to": "tank", "label": "Start", "arrow": "none"},
+                 {"from": "tank", "to": "a1"}, {"from": "tank", "to": "a2"},
+                 {"from": "a1", "to": "gate1", "length": 0.15}, {"from": "a2", "to": "gate2", "length": 0.15},
+                 {"from": "gate1", "to": "c1", "length": 0.15}, {"from": "gate2", "to": "c2", "length": 0.15},
+                 {"from": ["c1", "c2"], "label": "Fresh\nwater", "arrow": "in", "length": 0.3}],
+    "spans": [{"from": "a2", "to": "gate2", "label": "% Attracted"},
+              {"from": "tank", "to": "gate2", "label": "% Active"}]}
+
+
+@pytest.mark.parametrize("style", ["cell", "nature", "science", "line"])
+def test_an_apparatus_is_one_outline_plan_with_things_inside(style):
+    r = render(dict(MAZE, size={"preset": "double"}), style)
+    _ok(r)
+    assert r["spec"]["arrangement"] == "apparatus" and not r["notes"]
+    b, svg = r["boxes"], r["svg"]
+    assert all(b[c["id"]]["kind"] == "chamber" for c in MAZE["chambers"])
+    assert 'id="apparatus-outline"' in svg and svg.count('class="sc-el sc-chamber"') == 7
+    assert svg.count("sc-el sc-channel") == 8 and svg.count('class="sc-el sc-span"') == 2
+    tank, a1, a2 = b["tank"], b["a1"], b["a2"]
+    assert a1["y"] + a1["h"] < a2["y"] and a1["x"] == a2["x"] > tank["x"] + tank["w"]      # two parallel arms
+    assert tank["y"] < a1["y"] and a2["y"] + a2["h"] < tank["y"] + tank["h"]              # that open from its wall
+    assert abs(tank["w"] / tank["h"] - 3.2 / 2.2) < .01                                   # sizes as given
+    assert svg.count("sc-glyph-zebrafish_larva") == 18 + 5 + 1                            # scattered inside
+    assert svg == render(dict(MAZE, size={"preset": "double"}), style)["svg"]             # and the same every time
+    assert b["span1"]["y"] > a2["y"] + a2["h"] and b["span2"]["y"] > tank["y"] + tank["h"]   # each under what it spans
+    assert b["span1"]["y"] < b["span2"]["y"] and b["span2"]["w"] > b["span1"]["w"]
+    assert 'marker-start' in re.search(r'<g id="span1".*?</g>', svg, re.S).group(0)
+    assert render(r["spec"], style)["spec"] == r["spec"]
+
+
+def test_a_plan_keeps_on_the_page_at_any_scale_and_other_devices_come_out_of_the_same_fields():
+    for preset in ("single", "double", "cell_single"):
+        for scale in (.6, .8, 1.0, 1.3, 1.6):
+            r = render(dict(MAZE, size={"preset": preset, "scale": scale}), "cell")
+            assert not r["problems"]
+            assert not [c for c in r["checks"] if c["level"] != "ok" and c["id"] != "text_size"], (preset, scale)
+            assert all(v["x"] >= -.5 and v["x"] + v["w"] <= r["w_pt"] + .5 for v in r["boxes"].values())
+    box = {"kind": "experiment", "arrangement": "apparatus", "chambers": [
+        {"id": "p", "label": "Paired side", "w": 2.4, "h": 1.8, "color": "#E8A33D",
+         "contains": {"glyph": "mouse", "count": 1}}, {"id": "q", "label": "Unpaired side", "w": 2.4, "h": 1.8}],
+        "channels": [{"from": "p", "to": "q", "length": 0, "w": 0.5, "label": "Door"}],
+        "spans": [{"from": "p", "to": "p", "label": "Time on side"}]}
+    r = render(box, "cell")
+    _ok(r)
+    p, q = r["boxes"]["p"], r["boxes"]["q"]
+    assert abs(p["x"] + p["w"] - q["x"]) < 2 and 'id="lbl-channel1"' in r["svg"]          # one wall, with a door
+    flow = {"kind": "experiment", "chambers": [{"id": "res", "label": "Reservoir", "w": 1, "h": 1.4, "shape": "round"},
+                                               {"id": "cell", "label": "Imaging chamber", "w": 3.2, "h": 0.8,
+                                                "contains": {"glyph": "bacterium", "count": 12}},
+                                               {"id": "waste", "label": "Waste", "w": 1, "h": 1.4}],
+            "channels": [{"from": "res", "to": "cell", "label": "Medium"}, {"from": "cell", "to": "waste"},
+                         {"to": "cell", "side": "above", "label": "Dye pulse"}, {"from": "waste", "label": "Vacuum"},
+                         {"from": "nowhere", "to": "elsewhere"}]}
+    r = render(flow, "science")
+    _ok(r)
+    assert any("channels[4]" in n for n in r["notes"]) and len(r["spec"]["channels"]) == 4
+    assert r["boxes"]["channel3"]["y"] < r["boxes"]["cell"]["y"]                          # an inlet from above
+    assert render(r["spec"], "science")["spec"] == r["spec"]
+    assert P.validate(P.normalize({"kind": "experiment", "arrangement": "apparatus"})[0])  # no chambers: said
+
+
+DOSES = {"kind": "experiment", "lanes": True, "timelines": [
+    {"title": "Study 1", "unit": "week", "label_format": "{t}", "axis_label": "Week", "ticks": [0, 7, 79],
+     "groups": [{"id": "g1", "label": "Group 1", "detail": "Wnt agonist 25-100 µg/kg (n=5)", "color": "#1F45D8"},
+                {"id": "g2", "label": "Group 2", "detail": "Vehicle (n=5)", "color": "#C1272D"}],
+     "events": [{"t": 0, "label": "Infection"}, {"t": 64, "label": "Treatment"}]
+     + [{"t": 64 + i, "groups": ["g1"], "marker": "up", "inside": d} for i, d in enumerate(["25", "25", "50", "100"])]
+     + [{"t": 64 + i, "groups": ["g2"], "marker": "up"} for i in range(4)]},
+    {"title": "Study 2", "unit": "week", "label_format": "{t}", "axis_label": "Week", "ticks": [0, 8, 77],
+     "groups": [{"id": "h1", "label": "Group 1", "detail": "Agonist + antibody (n=8)", "color": "#1F45D8"}],
+     "events": [{"t": 60 + i, "groups": ["h1"], "marker": "up", "inside": d} for i, d in enumerate(["25", "50", "75"])]
+     + [{"t": 61, "groups": ["h1"], "marker": "down", "color": "#555555"}]}]}
+
+
+@pytest.mark.parametrize("style", ["science", "nature"])
+def test_a_dose_series_stands_close_with_its_doses_inside_the_marks(style):
+    for scale in (.8, 1.0, 1.3):
+        r = render(dict(DOSES, size={"preset": "double", "scale": scale}), style)
+        _ok(r)                                                                            # type 5 pt or more at .8
+        svg = r["svg"]
+        ev = re.findall(r'<g id="ev\d+(?:-\d+)?-g1" class="sc-el sc-event".*?<path d="M([\d.]+),', svg)
+        xs = sorted(float(x) for x in ev)
+        steps = [b_ - a_ for a_, b_ in zip(xs, xs[1:])]
+        axis = r["boxes"]["study-1-axis"]
+        assert len(xs) == 4 and max(steps) - min(steps) < .5 and max(steps) < .12 * axis["w"]   # tight, evenly
+        assert xs[0] > axis["x"] + .3 * axis["w"]                                         # clear of the lane's words
+        doses = re.findall(r'font-weight="bold">(\d+)</text>', svg)
+        assert doses.count("25") == 3 and "100" in doses                                 # set inside the triangles
+        assert r["boxes"]["study-1-axis"]["x"] == r["boxes"]["study-2-axis"]["x"]         # one left edge
+        lane = r["boxes"]["g1-lane"]
+        assert lane["h"] < 3 * 7 * 1.3 and 'data-kind="lane"' in svg                      # a thin box
+    assert render(r["spec"], style)["spec"] == r["spec"]
+    small = render(dict(DOSES, size={"preset": "science_single", "scale": 1.6}), style)
+    assert any("group rows" in n for n in small["notes"]) and small["spec"]["size"].get("scale", 1) < 1.6
+
+
+def test_a_pose_and_a_colour_reach_every_drawing_of_an_experiment():
+    def one(**kw):
+        spec = {"kind": "experiment", "subjects": {"glyph": "zebrafish", "label": "Larvae", "n": "n = 12", **kw},
+                "steps": [{"id": "grow", "label": "Culture", "glyph": "shake_flask", **kw},
+                          {"id": "spin", "label": "Lyse", "glyph": "tube_round", "detail": "(n = 38)"}],
+                "readouts": [{"id": "img", "label": "Imaging", "glyph": "micrograph", **kw}]}
+        r = render(spec, "nature")
+        _ok(r)
+        return r
+    plain, posed = one(), one(pose={"cap": "#E0772B", "medium": "#F2A3A0", "colors": ["green"], "tilt": True})
+    cut = {i: re.search(rf'<g id="{i}" class="sc-el.*?</g></g>', r_["svg"], re.S).group(0)
+           for i in ("grow", "img") for r_ in (plain,)}
+    for i in ("grow", "img"):
+        assert re.search(rf'<g id="{i}" class="sc-el.*?</g></g>', posed["svg"], re.S).group(0) != cut[i]
+    assert posed["spec"]["steps"][0]["pose"]["cap"] == "#E0772B" and "pose" in posed["spec"]["readouts"][0]
+    assert "#E0772B" in posed["svg"] and "#E0772B" not in plain["svg"]
+    tinted = one(color="#7B2D8E")
+    assert tinted["svg"].count("#7B2D8E") > plain["svg"].count("#7B2D8E")
+    assert plain["svg"].count('<tspan font-style="italic">n</tspan>') == 2               # n = 12 and (n = 38)
+    tl = {"kind": "experiment", "timeline": {"unit": "day", "grow": True, "axis": {"weight": "bold"}, "events": [
+        {"t": i, "label": f"E{i}", "glyph": g, "side": "below", **({"pose": {"inner": "#C0392B"}} if i == 1 else {})}
+        for i, g in enumerate(["zygote", "morula", "late_blastocyst", "egg_cylinder", "gastrula"])]}}
+    r = render(tl, "cell")
+    _ok(r)
+    hs = [r["boxes"][e["id"]]["h"] for e in r["spec"]["timeline"]["events"]]
+    assert hs == sorted(hs) and hs[-1] > 1.6 * hs[0]                                      # stages that grow
+    assert "#C0392B" in r["svg"] and r["spec"]["timeline"]["grow"] == 2.2
+    thin = render({"kind": "experiment", "timeline": dict(tl["timeline"], axis={})}, "cell")
+    assert 'id="timeline-axis"' in r["svg"] and r["svg"] != thin["svg"]
+    assert render(r["spec"], "cell")["spec"] == r["spec"] and render(posed["spec"], "nature")["spec"] == posed["spec"]
+
+
+def test_headings_wrap_least_words_alone_wrap_and_a_bracket_spans_one_step():
+    spec = {"kind": "experiment", "headings": "plain", "size": {"preset": "double", "scale": 1.2},
+            "sources": [{"label": "Reporter", "glyph": "plasmid"}, {"label": "Driver", "glyph": "plasmid"}],
+            "steps": [{"label": "", "glyph": "shake_flask", "join": "bracket"},
+                      {"id": "a", "label": "Nickel beads", "glyph": "tube_round"},
+                      {"id": "b", "label": "Anti-tag or streptavidin XT beads", "glyph": "tube_round"},
+                      {"label": "", "glyph": "column", "detail": "size exclusion"},
+                      {"label": "Gel", "glyph": "gel"}]}
+    r = render(spec, "nature")
+    _ok(r)
+    long = re.search(r'<text[^>]*id="lbl-b".*?</text>', r["svg"], re.S).group(0)
+    assert long.count("<tspan") == 2                                                      # two lines, not three
+    one = {"kind": "experiment", "size": {"preset": "cell_single"}, "subjects": {"glyph": "fly", "label": "Start"},
+           "steps": [{"id": "box", "label": "Arena", "glyph": "cage"}, {"id": "t", "label": "Trap", "glyph": "tube"},
+                     {"id": "air", "label": "Filtered humid air + odour", "glyph": "none"}],
+           "brackets": [{"steps": ["t"], "label": "% Caught", "side": "below"}]}
+    r = render(one, "cell")
+    _ok(r)                                                                                # nothing past the page edge
+    assert re.search(r'<text[^>]*id="lbl-air".*?</text>', r["svg"], re.S).group(0).count("<tspan") >= 2
+    assert r["boxes"]["bracket1"]["w"] >= r["boxes"]["t"]["w"] and r["boxes"]["bracket1"]["w"] >= 14
+    big = {"kind": "experiment", "steps": [{"label": "Infect", "glyph": "none"},
+                                           {"id": "pic", "label": "Stain and image", "glyph": "micrograph_pair",
+                                            "size": 1.9, "pose": {"labels": ["mock", "virus"]}}]}
+    r = render(big, "science")
+    r1 = render({**big, "steps": [big["steps"][0], dict(big["steps"][1], size=1)]}, "science")
+    _ok(r)
+    assert r["boxes"]["pic"]["h"] > 1.6 * r1["boxes"]["pic"]["h"] and r["spec"]["steps"][1]["size"] == 1.9
+
+
+def test_a_wide_workflow_steps_its_scale_down_instead_of_leaving_the_page():
+    arms = {"kind": "experiment", "subjects": {"glyph": "zebrafish", "label": "Start"}, "steps": [
+        {"id": "box", "label": "Tank", "glyph": "cage", "branches": [
+            [{"label": "Reporter line", "glyph": "tube"}, {"label": "Imaging", "glyph": "microscope"}],
+            [{"label": "Control line", "glyph": "tube"}, {"label": "Imaging", "glyph": "microscope"}]]},
+        {"label": "Clock genes", "detail": "by qPCR", "glyph": "none", "join": "bus"}]}
+    for preset in ("single", "cell_single"):
+        r = render(dict(arms, size={"preset": preset, "scale": 1.6}), "cell")
+        assert not r["problems"] and any("branching workflow" in n for n in r["notes"])
+        assert all(v["x"] >= -.5 and v["x"] + v["w"] <= r["w_pt"] + .5 for v in r["boxes"].values())
+        assert not [c for c in r["checks"] if c["id"] == "page_edge"]
+    feed = {"kind": "experiment",
+            "steps": [{"label": "Dissociate", "glyph": "tube"}, {"label": "Sort", "glyph": "sorter"}],
+            "timeline": {"unit": "day", "events": [{"t": 0, "label": "Inject"}, {"t": 7, "label": "Image"}]}}
+    for scale in (1.0, 1.6):
+        r = render(dict(feed, size={"preset": "double", "scale": scale}), "nature")
+        _ok(r)
+        st_, ax = r["boxes"][r["spec"]["steps"][-1]["id"]], r["boxes"]["timeline-axis"]
+        assert st_["x"] + st_["w"] < ax["x"]                                              # beside it at any scale asked
+    assert any("beside its timeline" in n for n in r["notes"])

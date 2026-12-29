@@ -625,6 +625,13 @@ class _Norm:
         out["subjects"] = {"glyph": _glyph(subj.get("glyph") or subj.get("organism") or subj.get("label") or "mouse",
                                            [], "subjects", "mouse"),
                            "label": str(subj.get("label") or ""), "n": str(subj.get("n") or "")} if subj else None
+        if subj and subj.get("color"):
+            out["subjects"]["color"] = subj["color"]
+        if subj and _pose(subj):
+            out["subjects"]["pose"] = _pose(subj)
+        if subj and (subj.get("arrow", subj.get("to")) is False or str(subj.get("arrow", subj.get("to")) or "").lower()
+                     in ("none", "no", "false", "off")):
+            out["subjects"]["arrow"] = False       # no arrow from the subject into the design
         chain = []                                 # a subject drawn as a chain of named parts (a receptor's domains)
         for i, p_ in enumerate(_list(subj.get("parts") or subj.get("domains") or subj.get("chain")) if subj else []):
             if not isinstance(p_, dict):
@@ -686,6 +693,7 @@ class _Norm:
             if out["timeline"] and raw.get("lanes"):
                 out["timeline"]["lanes"] = True
         _Norm._experiment_steps(raw, out, ids, notes)
+        _Norm._experiment_apparatus(raw, out, ids, notes)
         v = raw.get("arrows", raw.get("flow_arrow", raw.get("arrow_style")))
         if v is not None:
             a_ = _Norm.EXP_ARROWS.get(str(v).lower().strip())
@@ -733,9 +741,96 @@ class _Norm:
                                                     f"readouts[{i}]", "bar_chart"),
                                     "detail": str(r.get("detail") or ""), "color": r.get("color"),
                                     "t": sorted({t for t in times if t is not None}) if n_tl else []})
+            if _pose(r):
+                out["readouts"][-1]["pose"] = _pose(r)
+            z = _num(r.get("size", r.get("icon_size")))
+            if z and abs(z - 1) > .01:             # an image tile as a readout: drawn that much larger
+                out["readouts"][-1]["size"] = round(max(.5, min(5.0, z)), 2)
             which = _num(r.get("timeline"))        # with several timelines: the one (1, 2 ...) its times are on
             if which and 1 < which <= n_tl:
                 out["readouts"][-1]["timeline"] = int(which)
+
+    @staticmethod
+    def _experiment_apparatus(raw, out, ids, notes):
+        """An apparatus drawn as a plan: "chambers" joined by "channels", with "spans" measured under it."""
+        ref, chambers = {}, []
+        for i, c in enumerate(_list(raw.get("chambers") or raw.get("compartments") or raw.get("rooms"))):
+            if not isinstance(c, dict):
+                c = {"label": str(c)}
+            label = str(c.get("label") or c.get("name") or "")
+            ch = {"id": ids.take(c.get("id") or label, f"chamber{i + 1}"), "label": label,
+                  "w": round(max(.2, min(8.0, _num(c.get("w", c.get("width")), 1.5))), 2),
+                  "h": round(max(.2, min(6.0, _num(c.get("h", c.get("height")), 1.0))), 2)}
+            has = c.get("contains") or c.get("holds") or c.get("content") or c.get("glyph")
+            if isinstance(has, str):
+                has = {"glyph": has, "count": c.get("count")}
+            if isinstance(has, dict) and (has.get("glyph") or has.get("icon")):
+                n = _num(has.get("count", has.get("n")), 1)
+                ch["contains"] = {"glyph": _glyph(has.get("glyph") or has.get("icon"), notes,
+                                                  f"chambers[{i}].contains"), "count": int(max(1, min(60, n)))}
+                if _pose(has):
+                    ch["contains"]["pose"] = _pose(has)
+                if has.get("color"):
+                    ch["contains"]["color"] = has["color"]
+            sd = str(c.get("label_side") or c.get("label_at") or "").lower()
+            sd = "inside" if sd in ("inside", "in", "center", "centre") else _Norm.EXP_SIDE.get(sd)
+            if sd:
+                ch["label_side"] = sd
+            if str(c.get("shape") or "").lower() in ("round", "rounded", "circle", "oval", "pill"):
+                ch["shape"] = "round"
+            if c.get("color"):
+                ch["color"] = c["color"]
+            chambers.append(ch)
+            for key in (c.get("id"), label, ch["id"]):
+                if key and str(key) not in ref:
+                    ref[str(key)] = ch["id"]
+        arr = str(raw.get("arrangement") or raw.get("layout") or "").lower()
+        if arr in ("apparatus", "plan", "device", "maze", "floor plan") and not chambers:
+            notes.append('arrangement: an apparatus needs "chambers", drawn as a workflow or timeline instead')
+        if not chambers:
+            return
+        out["arrangement"] = "apparatus"
+        out["chambers"] = chambers[:24]
+        channels = []
+        for i, c in enumerate(_list(raw.get("channels") or raw.get("tubes") or raw.get("pipes"))):
+            if not isinstance(c, dict):
+                continue
+            ends = {}
+            for key, names in (("from", ("from", "source")), ("to", ("to", "target", "into"))):
+                got = next((c[n_] for n_ in names if c.get(n_) is not None), None)
+                ends[key] = []
+                for x in _list(got) if not isinstance(got, dict) else [got.get("id")]:
+                    if str(x) in ref and ref[str(x)] not in ends[key]:
+                        ends[key].append(ref[str(x)])
+                    elif str(x).lower() not in ("", "in", "out", "inlet", "outlet", "outside", "open", "none"):
+                        notes.append(f"channels[{i}].{key}: no chamber '{x}', left open")
+            if not ends["from"] and not ends["to"]:
+                notes.append(f"channels[{i}]: joins no chamber, left out")
+                continue
+            ch = {"id": ids.take(c.get("id"), f"channel{i + 1}"), "from": ends["from"], "to": ends["to"],
+                  "label": str(c.get("label") or c.get("name") or "")}
+            for key, lo, hi in (("w", .08, 1.0), ("length", 0.0, 3.0)):
+                v = _num(c.get(key, c.get("width") if key == "w" else None))
+                if v is not None:
+                    ch[key] = round(max(lo, min(hi, v)), 2)
+            a_ = str(c.get("arrow") if c.get("arrow") is not None else "").lower()
+            if a_ in ("in", "out", "none", "false", "no"):
+                ch["arrow"] = a_ if a_ in ("in", "out") else "none"
+            sd = _Norm.EXP_SIDE.get(str(c.get("side") or "").lower())
+            if sd:
+                ch["side"] = sd
+            channels.append(ch)
+        out["channels"] = channels[:40]
+        spans = []
+        for i, s_ in enumerate(_list(raw.get("spans") or raw.get("dimensions") or raw.get("measures"))):
+            a, b = (ref.get(str(s_.get(k_))) for k_ in ("from", "to")) if isinstance(s_, dict) else (None, None)
+            if not a or not b:
+                notes.append(f"spans[{i}]: a span runs from one chamber to another, left out")
+                continue
+            spans.append({"id": ids.take(s_.get("id"), f"span{i + 1}"), "from": a, "to": b,
+                          "label": str(s_.get("label") or s_.get("text") or "")})
+        if spans:
+            out["spans"] = spans[:8]
 
     @staticmethod
     def _experiment_groups(raw_groups, ids):
@@ -774,6 +869,10 @@ class _Norm:
             mk = str(e.get("marker") or e.get("mark") or "").lower()
             if mk in ("up", "down", "dot", "diamond", "none"):
                 ev["marker"] = mk
+            if ev["groups"] and str(e.get("inside") or e.get("dose") or "").strip():
+                ev["inside"] = str(e.get("inside") or e.get("dose")).strip()[:6]      # words set inside its mark
+            if _pose(e) and ev["glyph"]:
+                ev["pose"] = _pose(e)
             sz = _num(e.get("size", e.get("icon_size")))
             if sz and ev["glyph"] and abs(sz - 1) > .01:      # an icon drawn larger or smaller than the others
                 if not .5 <= sz <= 3:
@@ -838,6 +937,12 @@ class _Norm:
             v = next((tl[n_] for n_ in names if isinstance(tl.get(n_), str) and tl[n_].strip()), None)
             if v:
                 res[key] = v.strip()
+        ax = tl.get("axis") if isinstance(tl.get("axis"), dict) else {"weight": tl.get("axis_weight")}
+        if str(ax.get("weight") or "").lower() in ("bold", "heavy", "thick"):
+            res["axis"] = {"weight": "bold"}
+        gr = tl.get("grow")
+        if gr:                                     # stage drawings that grow along the axis: to this size at the last
+            res["grow"] = round(max(1.2, min(3.0, 2.2 if gr is True else (_num(gr) or 2.2))), 2)
         br = tl.get("breaks", tl.get("break", tl.get("axis_breaks")))
         if br is False or (isinstance(br, str) and br.lower().strip() in ("none", "no", "off", "false")):
             res["breaks"] = False                  # no break marks at all
@@ -890,6 +995,11 @@ class _Norm:
                 st_["icon"] = False               # (so that it is read as words alone again)
             if s_.get("color") or s_.get("colour"):
                 st_["color"] = s_.get("color") or s_.get("colour")
+            if _pose(s_) and glyph:
+                st_["pose"] = _pose(s_)            # how its icon is drawn this time
+            z = _num(s_.get("size", s_.get("icon_size")))
+            if z and glyph and abs(z - 1) > .01:   # its drawing larger or smaller than the other steps'
+                st_["size"] = round(max(.5, min(2.5, z)), 2)
             outs = [str(o_.get("label") or "") if isinstance(o_, dict) else str(o_)
                     for o_ in _list(s_.get("outputs") or s_.get("outlets") or s_.get("fractions"))]
             outs = [o_ for o_ in outs if o_.strip()]
@@ -2646,7 +2756,8 @@ def validate(spec):
         add("kind", f"kind must be one of {', '.join(KINDS)}", "set kind")
         return p
     if k == "experiment":
-        if not spec.get("timeline") and not spec.get("timelines") and not spec.get("steps"):
+        if not spec.get("timeline") and not spec.get("timelines") and not spec.get("steps") \
+                and not spec.get("chambers"):
             add("timeline", "an experiment needs a timeline (events with times) or steps",
                 'add "timeline": {"unit": "day", "events": [{"t": 0, "label": "..."}]} or "steps": [...]')
         for g in spec.get("groups", []) + [g for t in spec.get("timelines") or [] for g in t.get("groups", [])]:
@@ -2909,7 +3020,20 @@ timeline that names none; an event's "groups" may use group ids or labels). A ti
 its own panel letter at its top left, beside the figure's "letter" (a workflow as a, its timeline as b).
 A subject as a chain of parts: "subjects": {"label": "Receptor", "parts": [{"label": "Binder", "color": "teal"},
 {"label": "TM", "membrane": true}, {"label": "Signal"}]} draws the parts stacked top to bottom, each named at
-its right, with the membrane as two dashed lines at the part marked "membrane".""")
+its right, with the membrane as two dashed lines at the part marked "membrane"; "arrow": false: no arrow from
+the subject into the design.
+An apparatus as a plan (a maze, an olfactometer, a flow cell): "chambers" [{id, label, w, h (relative sizes),
+contains? {glyph, count}, label_side? above|below|inside, shape? "round", color?}] joined left to right by
+"channels" [{from, to, label?, length? (0: a doorway), w?}]: tubes that open into the chambers, one outline.
+Two channels out of one chamber are parallel arms; a trap in an arm is a small chamber. A channel with only
+"to" or only "from" (a list: a fork) is an open end with words and "arrow": "in"|"out"|"none" ("side": "above").
+"spans" [{from, to, label}] are dimension arrows under the plan.
+A step, source, readout, event or the subjects takes "pose" and "color" (handed to its element); a step or
+readout takes "size"? 0.5-2.5 (an image tile such as micrograph_pair as the last step, at 1.8). "(n = 38)" in
+a detail gets an italic n.
+Dose series: an event in "groups" takes "inside": "25" (the dose inside its mark); marks at consecutive times
+stand close together. A timeline takes "grow": true (its icons grow from first to last: embryo stages) and
+"axis": {"weight": "bold"}; with "boxes" a hex "color" (or "pink") is used as given.""")
     if "sequence" in kinds:
         parts.append("""
 kind "sequence": "tracks" [...], each one of
