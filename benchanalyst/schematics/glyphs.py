@@ -307,6 +307,9 @@ def _ribosome(p):
 @glyph("rnap", "molecules", "RNA polymerase", 30, 24, "enzyme", aliases=("rna polymerase", "pol ii", "polymerase",
                                                                          "rnapii", "dna polymerase"))
 def _rnap(p):
+    # pose: "style": "oval" (a plain oval), "transcript": true, "label": a name inside, "ub": 1-5, "broken": true
+    if _lab_rnap_posed(p):
+        return
     p.space(150, 120)
     p.path("M18,62 C18,30 48,10 82,12 C116,14 138,36 134,66 C132,92 108,110 78,108 C64,108 56,98 62,88 "
            "C68,78 84,80 86,70 C88,58 74,52 62,56 C50,60 48,76 34,78 C24,78 18,72 18,62 Z", p.solid())
@@ -341,7 +344,11 @@ def _cohesin(p):
 
 @glyph("actin", "molecules", "Actin filament", 54, 9, "protein", aliases=("f-actin", "microfilament", "cytoskeleton"))
 def _actin(p):
+    """A filament as two strands of beads. pose: {"style": "rod"} draws it as one solid rod with round ends (as a
+    figure that only says "a filament is here" draws it; the same pose gives a key its swatch)."""
     p.space(270, 45)
+    if str(p.p.get("style") or "").lower().strip() in _LIV_ROD_STYLES:
+        return _rod(p, 5, 22.5, 265, 22.5, 24, p.solid() if p.st.fill == "none" else f'fill="{p.color}"', r=.5)
     k = .62
     for i in range(18):
         x = 10 + i * 14.7
@@ -355,10 +362,13 @@ def _actin(p):
 @glyph("aster", "molecules", "Actin aster", 26, 26, "protein",
        aliases=("actin aster", "microtubule aster", "star of filaments", "nucleation centre", "spindle aster"))
 def _aster(p):
-    """Short filaments radiating from one point, some branching once: plain lines in the element's colour."""
+    """Short filaments radiating from one point, some branching once: plain lines in the element's colour.
+    pose: {"curved": true} draws fewer, longer rays that bend, one or two forked, one ending in a bead."""
     p.space(100, 100)
     w = _thin(p, 2.2)
     col = p.color if p.st.fill != "none" else p.st.ink
+    if _truthy(p.p.get("curved")):
+        return _liv_aster_curved(p, col)
     d = ""
     for i, ln in enumerate((40, 30, 44, 34, 42, 28, 40, 36, 44)):
         a = i * 2 * math.pi / 9 + .3
@@ -375,9 +385,12 @@ def _aster(p):
        aliases=("actin mesh", "branched network", "actin cortex", "filament network", "meshwork",
                 "cytoskeletal network"))
 def _actin_network(p):
-    """A connected mesh of filaments, each branching off another at an angle (as Arp2/3 builds it)."""
+    """A connected mesh of filaments, each branching off another at an angle (as Arp2/3 builds it). pose:
+    {"dense": true} draws a dense mesh of curved filaments that fills the oval of its box (set it over a cell)."""
     p.space(160, 110)
     col = p.color if p.st.fill != "none" else p.st.ink
+    if _truthy(p.p.get("dense")) or str(p.p.get("style") or "").lower().strip() in ("dense", "mesh", "curved"):
+        return _liv_mesh(p, col)
     nodes = ((10, 60), (34, 44), (58, 62), (84, 40), (108, 58), (134, 42), (150, 64), (46, 88), (74, 92), (98, 84),
              (126, 90), (26, 18), (62, 16), (96, 12), (124, 20))
     edges = ((0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (2, 7), (2, 8), (4, 9), (4, 10), (1, 11), (3, 12),
@@ -560,8 +573,12 @@ def _pose_colors(p, key, defaults):
                 "car binding domain", "vh-vl", "nanobody pair"))
 def _scfv(p):
     """Two rounded lobes side by side (the two variable domains) joined over the top by a short linker, on a
-    stalk. pose: {"colors": [left, right], "stalk": false}."""
+    stalk. pose: {"colors": [left, right], "stalk": false}; {"pair": true} draws the two lobes apart, joined by
+    a linker that loops high over them, the stalk running down from between them; {"fill": false} leaves the
+    lobes as outlines in their colour."""
     p.space(100, 162)
+    if _truthy(p.p.get("pair")) or not _truthy(p.p.get("fill", True)):
+        return _liv_scfv_pair(p)
     line = S.darker(p.color, .3) if p.st.fill != "none" else p.st.ink
     lw = max(.6, p.st.line * 1.2)
     ca, cb = _pose_colors(p, "colors", [p.color, p.tone(.22)])
@@ -580,8 +597,14 @@ def _scfv(p):
 def _protein_lobed(p):
     """A protein as two or three lobes that fit into one another. pose: {"lobes": 2|3, "colors": [...],
     "cleft": true (a notch in the large lobe, where a substrate sits), "cut": true (a break through the second
-    lobe: cleaved)}."""
+    lobe: cleaved)}; {"shape": "crescent"|"bean"|"wedge"|"blob"|"trefoil"} draws one subunit of that shape in
+    the element's colour instead, so that the members of a complex each have a shape of their own;
+    {"glow": colour} sets a soft halo behind it (active)."""
     p.space(120, 100)
+    _liv_glow(p)
+    shape = _LIV_SHAPE_NAMES.get(str(p.p.get("shape") or "").lower().strip())
+    if shape:
+        return _liv_protein_shape(p, shape)
     n = 3 if str(p.p.get("lobes", 2)).strip() in ("3", "three") else 2
     ca, cb, cc = _pose_colors(p, "colors", [p.color, _c(p, "enzyme"), _c(p, "kinase")])
     if n == 3:
@@ -685,7 +708,11 @@ def _gpcr(p):
     poses drawn faint behind: an ensemble), "ligand": true or a colour (a ligand lodged in the pocket)};
     "probes": [colour, colour] gives the two halves of each probe disc; "ligand": {"color", "label", "side"}
     names the ligand beside the pocket on a short leader; "view": "bundle" draws the receptor from the side as a
-    tilted bundle of seven overlapping cylinders, taller than its bilayer, and takes the same keys."""
+    tilted bundle of seven overlapping cylinders, taller than its bilayer, and takes the same keys. In the
+    bundle view, "heads": "pale" draws the receptor's own piece of bilayer (two lipids each side, pale heads
+    with no outline, wavy tails, half as thick as the bundle is tall) over whatever bilayer lies behind, and
+    "binder": {"color", "label"} lays a rod along the bundle's foot (part "binder"), its name at the lower
+    right."""
     if str(p.p.get("view") or "").lower().strip() in _GPCR_BUNDLE_VIEWS:
         return _gpcr_bundle(p)
     xs = [9 + i * 13.66 for i in range(7)]
@@ -821,6 +848,7 @@ def _gpcr_bundle(p):
              "close": (f"M{a},{ya} C{a - 8},94 58,108 70,108 C82,108 86,96 {b},{yb}", (70, 106)),
              "left": (f"M{b},{yb} C{b + 2},100 46,90 16,96 C-6,101 -18,114 -6,120 C8,126 46,112 {a},{ya}",
                       (-9, 115))}
+    _liv_gpcr_bilayer(p)
     if pose in poses:
         acc = S.resolve_color(p.p["loop_color"], p.st, "accent") if p.p.get("loop_color") else _c(p, "accent")
         if p.p.get("ghosts"):
@@ -847,6 +875,7 @@ def _gpcr_bundle(p):
         _rod(p, x0, y0, x1, y1, 11.5, p.solid(p.tone(.14 if i % 2 else .04), "linear"))
     if p.p.get("ligand"):
         _gpcr_ligand_name(p, 52.5, 13, name, side)
+    _liv_gpcr_binder(p)
     if pose in poses and p.p.get("probes"):
         _gpcr_probes(p, (((a + b) / 2, 86), poses[pose][1]))
 
@@ -947,7 +976,10 @@ def _receptor_y(p):
 @glyph("dna", "nucleic", "DNA", 44, 16, "dna", aliases=("double helix", "genome", "chromatin dna", "dsdna"))
 def _dna(p):
     # two strands, two turns: the back strand paler, base pairs between them, the front strand drawn over its crossings
-    turns, amp = 2.0, 34
+    # pose: "upright": true (standing), "style": "ribbon" (a wide wavy ribbon ladder), "turns": 1-8
+    if _lab_dna_posed(p):
+        return
+    turns, amp = _lab_num(p, "turns", 2.0, 1, 8), 34
     ink = p.st.fill == "none"
     ca = p.st.ink if ink else p.color
     cb = p.st.ink if ink else S.darker(p.color, .3)
@@ -1186,15 +1218,17 @@ def _te_site(p, x, y, w, ink):
     """pose "site": the target site's sequence over a small bracket above it; "cuts": a filled triangle at each
     end of the element."""
     if p.p.get("site"):
-        sz = max(3.6, min(p.w * .11, p.st.small_size * .9))
-        p.stroke(f"M{x - 6},{y - 3} L{x - 6},{y - 7} L{x + 14},{y - 7} L{x + 14},{y - 3}", ink, w=w * .7)
-        p.out.append(f'<text x="{f(p.X(x + 4))}" y="{f(p.Y(y - 9))}" font-family="{esc(p.st.font)}" '
-                     f'font-size="{f(sz)}" text-anchor="middle" fill="{ink}">{esc(str(p.p["site"])[:12])}</text>')
+        _lab_te_site(p, x + 4.5, y - .5, None if p.uh > 60 else x + 4.5, y - 9, w, ink)
 
 
 # ---- a mobile element through its cycle: in the duplex, folded at a replication fork, cut out as a loop
 def _te_hairpins(p, x, y, red, blue, w):
-    """The element's two ends folded on one strand: a double hairpin and a single one, standing on the line."""
+    """The element's two ends folded on one strand: a double hairpin and a single one, standing on the line.
+    pose "hairpins": "kinked" (also with "primers"): a low and a tall hairpin joined above the line, and a single
+    one with a head wider than its neck."""
+    if _lab_te_new(p):
+        _lab_te_hairpins(p, x, y, red, blue, w)
+        return
     for x0 in (x, x + 11):
         p.stroke(f"M{x0},{y} L{x0},{y - 15} C{x0},{y - 23} {x0 + 8},{y - 23} {x0 + 8},{y - 15} L{x0 + 8},{y}",
                  red, w=w)
@@ -1206,6 +1240,8 @@ def _te_fork(p, ink, w):
     """Two strands held apart at the left that close into one duplex at the right."""
     p.stroke("M6,30 L150,30 C160,30 162,40 172,40 L196,40 M6,62 L150,62 C160,62 162,46 172,46 L196,46", ink, w=w)
     p.stroke("M6,68 L40,68 M34,65 L40,68 L34,71", ink, w=w * .8)          # the new strand under the lower one
+    if _on(p.p.get("primers")):          # short primers under the upper strand, made away from the fork
+        p.stroke("M24,36 L8,36 M13,33.4 L8,36 L13,38.6 M46,36 L30,36 M35,33.4 L30,36 L35,38.6", ink, w=w * .8)
 
 
 @glyph("te_duplex", "nucleic", "Mobile element in the duplex", 50, 12, "dna",
@@ -1223,7 +1259,7 @@ def _te_duplex(p):
     for x0, x1, col in ((50, 60, ink), (60, 82, red), (82, 122, "#B4B4B4"), (122, 144, blue)):
         p.out.append(f'<rect x="{f(p.X(x0))}" y="{f(p.Y(16))}" width="{f(p.sx(x1 - x0))}" height="{f(p.sy(16))}" '
                      f'fill="{col if p.st.fill != "none" or col == ink else p.st.bg}" '
-                     f'{flat if p.st.fill != "none" else p.doc.line_paint(ink, w * .6)}/>')
+                     f'{flat if p.st.fill != "none" else _lab_edge_only(p, ink, w * .6)}/>')
     _te_site(p, 51, 16, w, ink)
 
 
@@ -1261,6 +1297,9 @@ def _te_excised(p):
     ink = p.st.ink
     w = _thin(p, 1.1)
     red, blue = p.nat("#D6312B"), p.nat("#2B8FD6") if p.natural else S.lighter(p.color, .4)
+    if _lab_te_new(p) or p.p.get("site"):
+        _lab_te_excised(p, ink, w, red, blue)
+        return
     p.out.append(f'<g transform="translate(0 {f(p.sy(16))})">')
     _te_fork(p, ink, w)
     p.rect(60, 27, 9, 6, r=0, paint=f'fill="{ink}"')
@@ -1414,7 +1453,13 @@ def _stem(p):
                                                                        "white blood cell", "suspension cell",
                                                                        "hsc", "lymphocyte"))
 def _round_cell(p):
-    """A plain round cell with its nucleus: the one to colour by kind and scatter in a scene."""
+    """A plain round cell with its nucleus: the one to colour by kind and scatter in a scene. pose:
+    {"receptors": [{"name", "color", "angle", "shape"}]} stands named receptors on it (see _liv_receptors)."""
+    recs = _liv_receptors(p)
+    if recs:
+        _liv_draw_receptors(p, recs)
+        _cell_body(p, _LIV_BODY, (50, 50, 19, 19))
+        return _liv_receptor_names(p, recs)
     _cell_body(p, "M50,4 C76,4 96,24 96,50 C96,76 76,96 50,96 C24,96 4,76 4,50 C4,24 24,4 50,4 Z", (50, 50, 24, 24))
 
 
@@ -1422,7 +1467,13 @@ def _round_cell(p):
                                                                     "circle", "bead", "particle"))
 def _disc(p):
     """A flat disc with no nucleus: a cell, a bead or a particle told apart by colour alone. pose:
-    {"receptors": n, "receptor_color"} sets n small Y-shaped receptors round it."""
+    {"receptors": n, "receptor_color"} sets n small Y-shaped receptors round it; "receptors": [{"name",
+    "color", "angle", "shape"}] stands named receptors on it (see _liv_receptors)."""
+    recs = _liv_receptors(p)
+    if recs:
+        _liv_draw_receptors(p, recs)
+        p.circ(50, 50, 37)
+        return _liv_receptor_names(p, recs)
     n = _count(p.p.get("receptors"), 6)
     if n:
         _ys_round(p, 50, 50, 37, n, _receptor_color(p), turn=-90 + 180 / n)
@@ -1613,12 +1664,19 @@ def _oocyte(p):
 
 @glyph("blastocyst", "cells", "Blastocyst", 30, 30, "cell_3", aliases=("blastula", "preimplantation embryo"))
 def _blastocyst(p):
-    """pose: {"irregular": true} draws it by hand (uneven cells, an outline that is not a true circle)."""
+    """pose: {"irregular": true} draws it by hand (uneven cells, an outline that is not a true circle);
+    {"layer": "thin"} draws the outer layer as one thin stretched layer round a large cavity instead of a ring
+    of ovals; {"zona": "shaded"} a grey shaded zona (false: none)."""
     p.space(120, 120)
+    if _liv_thin_layer(p):
+        return _liv_blastocyst_thin(p, False)
     if _truthy(p.p.get("irregular")):
         return _embryo_irregular(p, "blastocyst")
-    p.circ(60, 60, 57, p.solid(S.lighter(p.color, .6)))
-    p.circ(60, 60, 49, p.solid(p.st.bg if p.st.fill == "none" else S.lighter(p.color, .82)))
+    if _liv_zona_kind(p, True) == "shaded":
+        _liv_zona_shaded(p, 57, 8)
+    else:
+        p.circ(60, 60, 57, p.solid(S.lighter(p.color, .6)))
+        p.circ(60, 60, 49, p.solid(p.st.bg if p.st.fill == "none" else S.lighter(p.color, .82)))
     for i in range(14):
         a = i / 14 * 2 * math.pi
         x, y = 60 + 41 * math.cos(a), 60 + 41 * math.sin(a)
@@ -1629,7 +1687,10 @@ def _blastocyst(p):
 
 
 def _zona(p, r=57, t=6):
-    """The zona pellucida: a pale ring that every pre-implantation stage is drawn inside."""
+    """The zona pellucida: a pale ring that every pre-implantation stage is drawn inside (pose "zona":
+    "shaded" draws it as a grey shaded ring with no ink line)."""
+    if _liv_zona_kind(p, True) == "shaded":
+        return _liv_zona_shaded(p, r, t)
     p.circ(60, 60, r, p.solid(S.lighter(p.color, .72)))
     p.circ(60, 60, r - t, p.solid(p.st.bg if p.st.fill == "none" else S.lighter(p.color, .9)))
 
@@ -1721,8 +1782,12 @@ def _early_blastocyst(p):
 def _late_blastocyst(p):
     """Expanded: a thin trophectoderm round a large cavity; the inner cell mass at one pole, the epiblast in a
     second colour under a one-cell layer of primitive endoderm in a third. pose: {"irregular": true} draws it
-    by hand (uneven cells, an outline that is not a true circle)."""
+    by hand (uneven cells, an outline that is not a true circle); {"layer": "thin"} draws the trophectoderm as
+    one thin stretched layer, a little thicker where a nucleus lies, not as a ring of ovals; {"zona": "shaded"}
+    sets it inside a grey shaded zona (true: a plain one)."""
     p.space(120, 120)
+    if _liv_thin_layer(p) or _liv_zona_kind(p, False):
+        return _liv_blastocyst_thin(p, True)
     if _truthy(p.p.get("irregular")):
         return _embryo_irregular(p, "late")
     p.circ(60, 60, 58, p.solid(p.st.bg if p.st.fill == "none" else S.lighter(p.color, .86)))
@@ -1770,8 +1835,11 @@ def _embryo_irregular(p, stage):
         cells(((35, 87, 6.4), (46, 84, 7.6), (58, 86, 6.2), (70, 84, 7.4), (82, 88, 6.0)), _pc(p, "pre", "accent_2"),
               4)
         return
-    p.path(outline(56), p.solid(S.lighter(p.color, .72)))
-    p.path(outline(50.5), p.solid(p.st.bg if line else S.lighter(p.color, .9)))
+    if _liv_zona_kind(p, True) == "shaded":
+        _liv_zona_shaded(p, 56, 5.5, outline(56), outline(50.5))
+    else:
+        p.path(outline(56), p.solid(S.lighter(p.color, .72)))
+        p.path(outline(50.5), p.solid(p.st.bg if line else S.lighter(p.color, .9)))
     if stage == "eight":
         cells(((37, 35, 15.5), (64, 29, 13.5), (87, 46, 16), (31, 63, 14), (89, 75, 13.5), (41, 87, 15.5),
                (68, 91, 13), (60, 60, 16.5)), outer)
@@ -1803,8 +1871,12 @@ def _cup(p, x0, x1, y0, y1, paint):
                 "pre-streak embryo", "epiblast cup"))
 def _egg_cylinder(p):
     """Visceral endoderm round a cylinder: extra-embryonic ectoderm above, the epiblast cup below, one narrow
-    cavity through both, the ectoplacental cone as a cap."""
+    cavity through both, the ectoplacental cone as a cap. pose: {"palette": "soft"} draws it in a second
+    palette: a green outline (the endoderm), pink above, blue below, a white keyhole cavity, a waist between the
+    two halves ("colors": [pink, blue, green, purple] changes them)."""
     p.space(100, 156)
+    if _liv_soft(p):
+        return _liv_egg_cylinder_soft(p)
     line = p.st.fill == "none"
     p.path("M26,34 C28,8 72,8 74,34 C66,40 34,40 26,34 Z", p.solid(S.lighter(_c(p, "tissue"), .25)))
     _cup(p, 18, 82, 26, 150, p.solid(S.lighter(p.color, .45)))
@@ -1818,8 +1890,11 @@ def _egg_cylinder(p):
                 "late-streak embryo", "gastruloid stage"))
 def _gastrula(p):
     """Wider, with three cavities one over another and the mesoderm as a wing between epiblast and endoderm on
-    the streak side."""
+    the streak side. pose: {"palette": "soft"}: green outline, a pink cap, a blue cup with a purple wing of
+    mesoderm, white cavities."""
     p.space(120, 156)
+    if _liv_soft(p):
+        return _liv_gastrula_soft(p)
     line = p.st.fill == "none"
     hollow = p.solid(p.st.bg if line else S.lighter(p.color, .92))
     p.path("M36,30 C38,6 82,6 84,30 C76,36 44,36 36,30 Z", p.solid(S.lighter(_c(p, "tissue"), .25)))
@@ -1839,8 +1914,11 @@ def _gastrula(p):
                 "neural plate stage", "early organogenesis embryo"))
 def _headfold_embryo(p):
     """Inside the yolk sac: the embryo as a deep U, two head folds at one end, a heart bulge under them, somite
-    blocks along the trunk and the allantois reaching up from the tail end."""
+    blocks along the trunk and the allantois reaching up from the tail end. pose: {"palette": "soft"}: a green
+    outline with a pink cone on top, the embryo in blue, heart and allantois in purple."""
     p.space(140, 140)
+    if _liv_soft(p):
+        return _liv_headfold_soft(p)
     line = p.st.fill == "none"
     p.circ(70, 70, 66, p.solid(S.lighter(p.color, .5)))
     p.circ(70, 70, 59, p.solid(p.st.bg if line else S.lighter(p.color, .92)))
@@ -1859,7 +1937,14 @@ def _headfold_embryo(p):
 # ================================================================== immune cells
 def _lymph(p, mark):
     """pose: {"receptors": n, "receptor_color"} sets n small Y-shaped receptors evenly round the cell in place
-    of its three marks."""
+    of its three marks; "receptors": [{"name": "KIT", "color": "#3A8FD0", "angle": 40, "shape": "y"}] stands
+    named receptors on the cell, each at its own angle (see _liv_receptors)."""
+    recs = _liv_receptors(p)
+    if recs:
+        _liv_draw_receptors(p, recs)
+        _cell_body(p, _LIV_BODY, (52, 52, 26, 26), nucleolus=False)
+        p.shine(36, 27, 10, 5)
+        return _liv_receptor_names(p, recs)
     n = _count(p.p.get("receptors"), 6)
     if n:
         _ys_round(p, 50, 50, 37, n, _receptor_color(p), turn=-90 + 180 / n)
@@ -1926,7 +2011,8 @@ def _neut(p):
                                                                                 "stromal cell network"))
 def _fdc(p):
     """A soft, uneven body with long arms that wave, a bead of antigen at each tip (pose: "arms" 3-8,
-    "antigen" false for bare tips, "nucleus" false for a plain body)."""
+    "antigen" false for bare tips, "nucleus" false for a plain body, "uneven" true for thick finger-like arms
+    of clearly different lengths)."""
     p.space(132, 120)
     try:
         n = max(3, min(8, int(p.p.get("arms", 6))))
@@ -1935,16 +2021,21 @@ def _fdc(p):
     off = (4, -7, 6, -3, 8, -6, 2, -8)              # each arm a little off its even place, longer or shorter,
     lens = (52, 42, 55, 44, 50, 40, 54, 45)         # bent one way or the other
     bends = (9, -11, 8, -8, 11, -9, 10, -10)
+    uneven = _truthy(p.p.get("uneven"))
+    if uneven:
+        lens = (58, 33, 50, 62, 30, 54, 38, 46)
     tips = []
     for i in range(n):
         r = math.radians(-80 + 360 * i / n + off[i])
         ux, uy = math.cos(r), math.sin(r)
         ln, bend = lens[i], bends[i]
+        if uneven:                                  # (a long arm stops short of the edge of the box)
+            ln = min(ln, 58 / max(abs(ux), .01), 52 / max(abs(uy), .01))
         q = [(66, 60), (66 + ux * ln * .35 - uy * bend, 60 + uy * ln * .35 + ux * bend),
              (66 + ux * ln * .7 + uy * bend * .8, 60 + uy * ln * .7 - ux * bend * .8),
              (66 + ux * ln, 60 + uy * ln)]
-        _ribbon(p, q, lambda t: 15 * (1 - .5 * t), p.solid(), n=12)
-        p.circ(q[3][0], q[3][1], 5.4, p.solid())
+        _ribbon(p, q, (lambda t: 15 - 3.5 * t) if uneven else (lambda t: 15 * (1 - .5 * t)), p.solid(), n=12)
+        p.circ(q[3][0], q[3][1], 5.9 if uneven else 5.4, p.solid())
         tips.append(q[3])
     rr = (24, 21, 25, 22, 26, 21, 24, 20, 25, 22)   # an uneven round, not a disc
     pts = [(66 + rr[j] * math.cos(2 * math.pi * j / 10), 60 + rr[j] * .92 * math.sin(2 * math.pi * j / 10))
@@ -2090,9 +2181,763 @@ def _macrophage_ruffled(p):
 
 
 
+# ================================================================== living things, second manners
+# Other ways of drawing the cells, embryos, membrane proteins, animals, viruses and proteins above: what a pose
+# asks for. Helpers are named _liv_*; the parts these poses add are in _LIVING_PARTS and _liv_posed_parts.
+_LIV_ROD_STYLES = ("rod", "solid", "bar", "line", "stick")
+
+
+def _liv_aster_curved(p, col):
+    """Six long rays that bend away from one centre, two of them forked, one ending in a bead."""
+    w = _thin(p, 2.6)
+    rays = ((-100, 46, 12, 1), (-38, 44, -10, 0), (8, 47, 11, 2), (62, 43, -12, 0), (128, 47, 10, 1),
+            (190, 44, -11, 0))
+    d = ""
+    for deg, ln, bend, extra in rays:
+        a = math.radians(deg)
+        ux, uy = math.cos(a), math.sin(a)
+        ex, ey = 50 + ux * ln, 50 + uy * ln
+        mx, my = 50 + ux * ln * .55 - uy * bend, 50 + uy * ln * .55 + ux * bend
+        d += f"M50,50 Q{mx:.1f},{my:.1f} {ex:.1f},{ey:.1f} "
+        if extra == 1:                           # a fork two thirds of the way out, bending the other way
+            t = .6
+            bx = (1 - t) ** 2 * 50 + 2 * t * (1 - t) * mx + t * t * ex
+            by = (1 - t) ** 2 * 50 + 2 * t * (1 - t) * my + t * t * ey
+            b = a - math.copysign(.9, bend)
+            fx, fy = bx + 20 * math.cos(b), by + 20 * math.sin(b)
+            fx, fy = max(3, min(97, fx)), max(3, min(97, fy))
+            d += (f"M{bx:.1f},{by:.1f} Q{bx + 12 * math.cos(b) + 4 * uy:.1f},{by + 12 * math.sin(b) - 4 * ux:.1f} "
+                  f"{fx:.1f},{fy:.1f} ")
+        elif extra == 2:
+            p.dot(ex, ey, 3.4, col)
+    p.stroke(d, col, w=w)
+    p.dot(50, 50, 4.6, col)
+
+
+def _liv_mesh(p, col):
+    """A dense mesh: many small stars of curved filaments whose rays run into one another, all inside the oval
+    that the box holds (every curve's control points lie inside it, so nothing leaves it)."""
+    cx, cy, rx, ry = 80, 55, 78, 53
+    w = _thin(p, 1.9)
+
+    def inside(x, y, k=.985):
+        q = math.hypot((x - cx) / rx, (y - cy) / ry)
+        return (x, y) if q <= k else (cx + (x - cx) * k / q, cy + (y - cy) * k / q)
+
+    d = ""
+    n = 0
+    for row, y in enumerate((12, 34, 56, 78, 99)):
+        for col_i in range(6):
+            x = 12 + col_i * 29 + (14 if row % 2 else 0)
+            x, y2 = x + (_uneven(n * 3 + 1, 70) - 1), y + (_uneven(n * 5 + 2, 60) - 1)
+            n += 1
+            if math.hypot((x - cx) / rx, (y2 - cy) / ry) > 1.04:
+                continue
+            x, y2 = inside(x, y2, .9)
+            rays = 5 + n % 2
+            for j in range(rays):
+                a = 2 * math.pi * j / rays + n * .83
+                ln = 25 * _uneven(n + j * 3, 2.2)
+                bend = (4.5 if (n + j) % 2 else -4.5) * _uneven(n * 2 + j, 3)
+                ex, ey = inside(x + ln * math.cos(a), y2 + ln * math.sin(a))
+                mx, my = inside(x + ln * .5 * math.cos(a) - bend * math.sin(a),
+                                y2 + ln * .5 * math.sin(a) + bend * math.cos(a))
+                d += f"M{x:.1f},{y2:.1f} Q{mx:.1f},{my:.1f} {ex:.1f},{ey:.1f} "
+    p.stroke(d, col, w=w)
+
+
+def _liv_zona_kind(p, default):
+    """Pose "zona": "" (none), "plain" or "shaded"; default says whether the stage has one when nothing is said."""
+    v = p.p.get("zona")
+    if v is None:
+        return "plain" if default else ""
+    k = str(v).lower().strip()
+    if k in ("shaded", "grey", "gray", "soft", "shade"):
+        return "shaded"
+    return "plain" if _truthy(v) else ""
+
+
+def _liv_thin_layer(p):
+    return str(p.p.get("layer") or "").lower().strip() in ("thin", "stretched", "flat", "squamous", "line")
+
+
+def _liv_zona_shaded(p, r=57, t=6, outer=None, inner=None):
+    """The zona as a grey shaded ring: pale at its inner edge, grey at the rim, a soft grey line, no ink. outer
+    and inner are its two outlines when it is not a true circle."""
+    line = p.st.fill == "none"
+    grey = S.mix(p.st.ink, p.st.bg, .7)
+    if line:
+        ring, hole = p.solid(), p.solid()
+    else:
+        edge = f'stroke="{S.mix(p.st.ink, p.st.bg, .55)}" stroke-width="{f(max(.3, p.st.stroke * .6))}"'
+        fill = S.mix(grey, p.st.bg, .35)
+        if not p.doc.flat:
+            a = max(.5, (r - t * 1.5) / r)
+            key = f"g-zona-{int(a * 100)}-" + re.sub(r"[^0-9A-Za-z]", "", grey + p.st.bg)
+            if key not in p.doc.defs:
+                p.doc.defs[key] = (f'<radialGradient id="{key}" cx="0.5" cy="0.5" r="0.5">'
+                                   f'<stop offset="{a:.2f}" stop-color="{S.mix(grey, p.st.bg, .9)}"/>'
+                                   f'<stop offset="0.93" stop-color="{S.mix(grey, p.st.bg, .45)}"/>'
+                                   f'<stop offset="1" stop-color="{grey}"/></radialGradient>')
+            fill = f"url(#{key})"
+        ring = f'fill="{fill}" {edge}'
+        hole = f'fill="{S.mix(p.color, p.st.bg, .93)}" {edge}'
+    if outer:
+        p.path(outer, ring)
+        p.path(inner, hole)
+    else:
+        p.circ(60, 60, r, ring)
+        p.circ(60, 60, r - t, hole)
+
+
+def _liv_blastocyst_thin(p, late):
+    """A blastocyst whose outer layer is one thin stretched layer round a large cavity, thicker in a few places
+    (where its nuclei lie); the inner cells sit against it at one pole (late) or at one side."""
+    line = p.st.fill == "none"
+    zona = _liv_zona_kind(p, not late)
+    hand = _truthy(p.p.get("irregular"))
+    R = 49.0 if zona else 57.0
+    k = R / 57.5
+
+    def out_r(a):
+        return 1 + (.035 * math.sin(2 * a + .6) + .024 * math.sin(3 * a + 2.1) if hand else 0)
+
+    def ring(r, thick=None):
+        pts = []
+        for i in range(72):
+            a = i / 72 * 2 * math.pi
+            rr = r * out_r(a) - (thick(a) if thick else 0)
+            pts.append((60 + rr * math.cos(a), 60 + rr * math.sin(a)))
+        return _segs_path(pts[0], _smooth(pts))
+
+    def thick(a):
+        ph = a + .16 * math.sin(2 * a + 1.0) + .1
+        return (2.7 + 4.4 * max(0.0, math.cos(5 * ph)) ** 4 + 3.8 * max(0.0, -math.cos(5 * ph + .4)) ** 5) * k
+
+    if zona == "shaded":
+        _liv_zona_shaded(p, R + 8, 6.5, ring(R + 8), ring(R + 1.5))
+    elif zona:
+        p.path(ring(R + 8), p.solid(S.lighter(p.color, .72)))
+        p.path(ring(R + 1.5), p.solid(p.st.bg if line else S.lighter(p.color, .9)))
+    p.path(ring(R), p.solid())
+    p.path(ring(R, thick), p.solid(p.st.bg if line else S.mix(p.color, p.st.bg, .88)))
+
+    def cells(places, color, k0=0):
+        for i, (x, y, r) in enumerate(places):
+            x, y, r = 60 + (x - 60) * k, 60 + (y - 60) * k, r * k
+            if hand:
+                p.path(_blob_path(x, y, r, k=i + k0, n=6, amp=1.1), p.solid(color))
+            else:
+                p.circ(x, y, r, p.solid(color))
+
+    if late:
+        epi = _pc(p, "epi", "cell_2") if p.p.get("epi") else _pc(p, "inner", "cell_2")
+        cells(((35, 88, 6.4), (46, 85, 7.6), (58, 86, 6.6), (70, 85, 7.4), (82, 88, 6.0)),
+              _pc(p, "pre", "accent_2"), 4)
+        cells(((43, 97, 8.6), (57, 100, 9.6), (72, 97, 7.8), (50, 106, 7.4), (65, 106, 8.8)), epi)
+    else:
+        cells(((26, 44, 9.5), (20, 60, 9), (26, 76, 9.5), (38, 52, 9), (36, 68, 10), (44, 84, 8)),
+              _pc(p, "inner", "cell_2"), 3)
+
+
+_LIV_SOFT = ("#F29CA8", "#8DBDE6", "#3FA650", "#8A56A5")       # pink, blue, green outline, purple
+
+
+def _liv_soft(p):
+    """Pose {"palette": "soft"} on the post-implantation stages (outline-only styles keep their own drawing)."""
+    v = str(p.p.get("palette") or "").lower().strip()
+    return v in ("soft", "pastel", "pink", "second", "2", "classic") and p.st.fill != "none"
+
+
+def _liv_flat(p, color, edge=None, k=.5):
+    """A flat fill with no line, or with a thin line in a colour of its own."""
+    if edge:
+        return f'fill="{color}" stroke="{edge}" stroke-width="{f(max(.3, p.st.stroke * k))}" stroke-linejoin="round"'
+    return f'fill="{color}"'
+
+
+def _liv_scaled(pts, cx, cy, kx, ky):
+    return [(cx + (x - cx) * kx, cy + (y - cy) * ky) for x, y in pts]
+
+
+def _liv_egg_cylinder_soft(p):
+    pink, blue, green, _ = _pose_colors(p, "colors", _LIV_SOFT)
+    out = [(50, 8), (72, 16), (82, 40), (76, 66), (70, 83), (78, 100), (83, 120), (73, 143), (50, 151),
+           (27, 143), (17, 120), (22, 100), (30, 83), (24, 66), (18, 40), (28, 16)]
+    inn = _liv_scaled(out, 50, 80, .8, .915)
+    p.path(_segs_path(out[0], _smooth(out)), _liv_flat(p, green, S.darker(green, .25)))
+    p.path(_segs_path(inn[0], _smooth(inn)), _liv_flat(p, blue))
+    top = inn[12:] + inn[:5]                       # the upper half: from the waist on the left, over, to the right
+    p.path(_segs_path(top[0], _smooth(top, closed=False), close=True), _liv_flat(p, pink))
+    p.path("M50,36 C56,36 57,50 55,64 C54,80 63,92 63,110 C63,123 57,131 50,131 C43,131 37,123 37,110 "
+           "C37,92 46,80 45,64 C43,50 44,36 50,36 Z", _liv_flat(p, "#FFFFFF", S.mix(blue, "#FFFFFF", .4), .4))
+
+
+def _liv_gastrula_soft(p):
+    pink, blue, green, purple = _pose_colors(p, "colors", _LIV_SOFT)
+    out = [(60, 14), (84, 20), (97, 42), (93, 68), (97, 98), (90, 130), (60, 152), (30, 130), (23, 98), (27, 68),
+           (23, 42), (36, 20)]
+    inn = _liv_scaled(out, 60, 83, .86, .93)
+    p.path(_segs_path(out[0], _smooth(out)), _liv_flat(p, green, S.darker(green, .25)))
+    p.path(_segs_path(inn[0], _smooth(inn)), _liv_flat(p, "#FFFFFF"))
+    cap = inn[10:] + inn[:3]                       # the pink cap: over the top, closed by a sagging floor
+    seg = _smooth(cap, closed=False)
+    p.path(_segs_path(cap[0], seg, close=False) + f" C{cap[-1][0] - 8:.1f},{cap[-1][1] + 14:.1f} "
+           f"{cap[0][0] + 8:.1f},{cap[0][1] + 14:.1f} {cap[0][0]:.1f},{cap[0][1]:.1f} Z", _liv_flat(p, pink))
+    for x, y, r in ((44, 12, 8), (57, 7, 9), (71, 8, 8.5), (82, 15, 7)):       # the cone on top, in bumps
+        p.circ(x, y, r, _liv_flat(p, pink))
+    # the mesoderm as a wing down the streak side, then the blue cup inside it
+    p.path("M90,74 C93,98 88,124 62,146 C74,132 80,110 80,84 C80,78 84,74 90,74 Z", _liv_flat(p, purple))
+    p.path("M30,88 C28,114 38,142 60,145 C76,142 83,114 82,88 L71,88 C72,110 68,130 60,131 C50,130 42,110 42,88 Z",
+           _liv_flat(p, blue))
+    p.stroke("M42,88 C50,80 64,80 71,88", purple, w=max(.5, p.st.line))
+
+
+def _liv_headfold_soft(p):
+    pink, blue, green, purple = _pose_colors(p, "colors", _LIV_SOFT)
+    for x, y, r in ((40, 22, 9), (52, 13, 10.5), (66, 9, 11), (80, 11, 10.5), (93, 17, 9.5), (103, 26, 8)):
+        p.circ(x, y, r, _liv_flat(p, pink))                                    # the cone on top, in bumps
+    p.ell(70, 80, 62, 57, _liv_flat(p, green, S.darker(green, .25)))
+    p.ell(70, 80, 56.5, 51.5, _liv_flat(p, S.mix(blue, "#FFFFFF", .9)))
+    box = (7, 19, 97, 109)                           # the embryo of the regular drawing, set into the sac
+
+    def fit(d):
+        return _fit(d, box)
+
+    p.path(fit("M30,40 C22,48 22,64 30,72 C34,92 50,108 72,108 C94,108 110,94 112,74 C113,66 108,60 102,62 "
+               "C98,64 98,70 98,76 C96,88 86,95 72,95 C58,95 46,86 44,72 C50,62 50,48 42,40 C39,36 33,36 30,40 Z"),
+           _liv_flat(p, blue, S.darker(blue, .3)))
+    p.path(fit("M30,40 C24,30 34,22 42,28 C48,33 48,40 42,40 C39,36 33,36 30,40 Z"),
+           _liv_flat(p, S.darker(blue, .18), S.darker(blue, .4)))
+    hx, hy = _fit_pt(52, 70, box)
+    p.ell(hx, hy, 8, 7, _liv_flat(p, pink, S.darker(pink, .3)))
+    for x, y in ((60, 101), (72, 102), (84, 100), (95, 94)):
+        sx_, sy_ = _fit_pt(x, y, box)
+        p.rect(sx_ - 3.4, sy_ - 4, 6.8, 6.8, r=1.5, paint=_liv_flat(p, S.darker(blue, .22)))
+    p.path(fit("M104,62 C108,50 102,38 92,36 C88,36 86,40 90,44 C96,48 98,56 98,64 Z"), _liv_flat(p, purple))
+
+
+def _liv_scfv_pair(p):
+    """Two tall lobes side by side with a gap between them, a linker looping high over both, a stalk that runs
+    down from the gap."""
+    line = p.st.fill == "none"
+    ink = S.mix(p.st.ink, p.st.bg, .15)
+    lw = max(.7, p.st.line * 1.5)
+    ca, cb = _pose_colors(p, "colors", [p.color, p.color if _truthy(p.p.get("pair")) else p.tone(.22)])
+    hollow = not _truthy(p.p.get("fill", True))
+    if _truthy(p.p.get("stalk", True)):
+        p.stroke("M50,52 L50,160", ink, w=lw)
+    p.stroke("M24,26 C24,-6 76,-6 76,26", ink, w=lw)
+    for x, col in ((6, ca), (58, cb)):
+        if line:
+            paint = p.solid(col, "linear")
+        elif hollow:
+            paint = f'fill="{p.st.bg}" stroke="{col}" stroke-width="{f(max(.9, p.st.line * 1.9))}"'
+        else:
+            paint = (f'fill="{S.mix(col, p.st.bg, .78)}" stroke="{col}" '
+                     f'stroke-width="{f(max(.9, p.st.line * 1.9))}"')
+        p.out.append(f'<rect x="{f(p.X(x))}" y="{f(p.Y(20))}" width="{f(p.sx(36))}" height="{f(p.sy(84))}" '
+                     f'rx="{f(p.sx(16))}" {paint}/>')
+
+
+def _liv_pale_heads(p):
+    return str(p.p.get("heads") or "").lower().strip() in ("pale", "soft", "grey", "gray", "light", "plain")
+
+
+def _liv_gpcr_bilayer(p):
+    """Bundle view, pose "heads": "pale": the receptor's own piece of bilayer, two lipids each side of the bundle,
+    half as thick as the bundle is tall; pale heads with no outline, two wavy tails each. A patch of the ground
+    colour under it hides a bilayer drawn behind."""
+    if not _liv_pale_heads(p):
+        return
+    st = p.st
+    pale = S.mix(st.ink, st.bg, .84)
+    tail = S.mix(st.ink, st.bg, .7)
+    cy, half, r = 45.0, 17.0, 4.6
+    p.out.append(f'<rect x="{f(p.X(-21))}" y="{f(p.Y(cy - half - 2.5))}" width="{f(p.sx(144))}" '
+                 f'height="{f(p.sy(2 * half + 5))}" fill="{st.bg}"/>')
+    d = ""
+    for x in (-13, -1, 104, 116):
+        for sg in (-1, 1):
+            hy = cy + sg * (half - r)
+            for dx in (-1.7, 1.7):
+                y0, y1 = hy - sg * r * .9, cy + sg * 1.2
+                ym, q = (y0 + y1) / 2, (y1 - y0) / 4
+                d += (f"M{x + dx},{y0:.1f} Q{x + dx + 1.5},{y0 + q:.1f} {x + dx},{ym:.1f} "
+                      f"Q{x + dx - 1.5},{ym + q:.1f} {x + dx},{y1:.1f} ")
+    p.stroke(d, tail, w=max(.3, st.line * .55))
+    for x in (-13, -1, 104, 116):
+        for sg in (-1, 1):
+            p.circ(x, cy + sg * (half - r), r, p.solid(pale) if st.fill == "none" else f'fill="{pale}"')
+
+
+_LIV_BINDER = (71, 80, 92, 119)             # the binder's rod in the bundle view: from the foot, down and out
+
+
+def _liv_gpcr_binder(p):
+    """Bundle view, pose "binder": true, a colour or {"color", "label"}: a rod lying along the bundle's foot."""
+    b = p.p.get("binder")
+    if not b or (isinstance(b, str) and not _truthy(b)):
+        return
+    name = ""
+    if isinstance(b, dict):
+        name = str(b.get("label") or b.get("name") or b.get("text") or "").strip()
+        b = b.get("color") or b.get("colour") or True
+    col = S.resolve_color(b, p.st, "neutral") if isinstance(b, str) and b.lower() not in ("true", "yes") \
+        else S.mix(p.st.ink, p.st.bg, .38)
+    x0, y0, x1, y1 = _LIV_BINDER
+    _rod(p, x0, y0, x1, y1, 15, p.solid(col, "linear"), r=.22)
+    if name:
+        sz = max(3.4, min(p.st.font_size, p.w * .16))
+        k = 100 / max(p.h, 1)
+        for i, ln in enumerate(name.split("\n")[:3]):
+            p.out.append(f'<text x="{f(p.X(x1 + 9))}" y="{f(p.Y(y1 + 1 + i * sz * 1.2 * k) + sz * .35)}" '
+                         f'font-family="{esc(p.st.font)}" font-size="{f(sz)}" text-anchor="start" '
+                         f'fill="{p.st.ink}">{_liv_markup(ln[:32])}</text>')
+
+
+def _liv_markup(text):
+    """A short name with _{sub} and ^{sup} as tspans (as the layouts' labels read them)."""
+    out, i = "", 0
+    for m in re.finditer(r"([_^])\{([^{}]*)\}", text):
+        out += esc(text[i:m.start()])
+        shift = "sub" if m.group(1) == "_" else "super"
+        out += f'<tspan baseline-shift="{shift}" font-size="70%">{esc(m.group(2))}</tspan>'
+        i = m.end()
+    return out + esc(text[i:])
+
+
+# the N lumps of the soft particle: on a ring round the middle, the first where PARTS puts "n"
+_LIV_N_RING = tuple((60 + 17.9 * math.cos(math.radians(211.7 + 72 * i)),
+                     60 + 17.9 * math.sin(math.radians(211.7 + 72 * i))) for i in range(5))
+
+
+def _liv_virion_soft(p, want, empty):
+    """The particle as a pale grey disc inside a thin grey line, its proteins flat shapes of their own colours with
+    no ink line: S flared clubs standing just off the membrane, M bars across it, E small triangles on it, N
+    rounded lumps strung on a zigzag of RNA. The places are those of the plain detailed drawing (PARTS)."""
+    ink = p.st.fill == "none"
+    cols = p.p.get("colors") if isinstance(p.p.get("colors"), dict) else {}
+    cols = {str(k_).strip().lower(): v for k_, v in cols.items()}
+
+    def col(key, default):
+        v = cols.get(key.lower()) or p.p.get(key) or p.p.get(key.lower()) or p.p.get(f"{key.lower()}_color")
+        return S.resolve_color(v, p.st, "neutral") if isinstance(v, str) and v else default
+
+    def flat(c):
+        return p.solid(c) if ink else f'fill="{c}"'
+
+    def at(a, pts, rad=37.0):
+        r = math.radians(a)
+        c_, s_ = math.cos(r), math.sin(r)
+        return [(60 + (rad + v) * c_ - u * s_, 60 + (rad + v) * s_ + u * c_) for u, v in pts]
+
+    def shape(a, cmds, paint):
+        p.path("".join(cmd + " ".join(f"{x:.1f},{y:.1f}" for x, y in at(a, pts)) + " " for cmd, pts in cmds) + "Z",
+               paint)
+
+    grey = S.mix(p.st.ink, p.st.bg, .62)
+    mem = col("membrane", grey if p.natural else p.color)
+    if ink:
+        p.circ(60, 60, 37, p.solid())
+    else:
+        fill = S.mix(mem, p.st.bg, .9)
+        if not p.doc.flat:
+            key = "g-virion-" + re.sub(r"[^0-9A-Za-z]", "", mem + p.st.bg)
+            if key not in p.doc.defs:
+                p.doc.defs[key] = (f'<radialGradient id="{key}" cx="0.42" cy="0.38" r="0.66">'
+                                   f'<stop offset="0" stop-color="{p.st.bg}"/>'
+                                   f'<stop offset="0.6" stop-color="{S.mix(mem, p.st.bg, .93)}"/>'
+                                   f'<stop offset="1" stop-color="{S.mix(mem, p.st.bg, .66)}"/></radialGradient>')
+            fill = f"url(#{key})"
+        p.circ(60, 60, 37, f'fill="{fill}" stroke="{S.mix(mem, p.st.bg, .25)}" '
+                           f'stroke-width="{f(max(.5, p.st.line * 1.1))}"')
+    if "S" in want:                          # a flared club with a scalloped top, standing just off the membrane
+        sc = col("S", _VIRION_COLORS["S"])
+        for a in range(-30, 330, 60):
+            shape(a, (("M", [(-3.2, 3)]), ("L", [(-7.4, 12.5)]), ("C", [(-8.4, 15.5), (-5.6, 17.6), (-3.6, 16.2)]),
+                      ("C", [(-2, 18.6), (2, 18.6), (3.6, 16.2)]), ("C", [(5.6, 17.6), (8.4, 15.5), (7.4, 12.5)]),
+                      ("L", [(3.2, 3)]), ("C", [(2.4, 1.6), (-2.4, 1.6), (-3.2, 3)])), flat(sc))
+    if "M" in want:                          # a rounded bar across the membrane
+        mc = col("M", _VIRION_COLORS["M"])
+        for a in range(0, 360, 60):
+            shape(a, (("M", [(-2.9, -7)]), ("C", [(-2.9, -8.6), (2.9, -8.6), (2.9, -7)]), ("L", [(2.9, 4.6)]),
+                      ("C", [(2.9, 6.2), (-2.9, 6.2), (-2.9, 4.6)])), flat(mc))
+    if "E" in want:                          # a small triangle standing just off the membrane
+        ec = col("E", S.darker(_VIRION_COLORS["E"], .1))
+        for a in (45, 165, 285):
+            shape(a, (("M", [(-4.2, 1.2)]), ("L", [(4.2, 1.2), (0, 8.8)])), flat(ec))
+    lumps = ((45, 51), (60, 51), (75, 51)) if empty else _LIV_N_RING
+    if not empty:                            # the genome: a zigzag from lump to lump, an end running to the middle
+        rc = col("RNA", S.mix(p.st.ink, p.st.bg, .55)) if not ink else p.st.ink
+        d = ""
+        for i in range(4):
+            (x0, y0), (x1, y1) = lumps[i], lumps[i + 1]
+            ln = math.hypot(x1 - x0, y1 - y0)
+            ux, uy = (x1 - x0) / ln, (y1 - y0) / ln
+            pts = [(x0, y0)] + [(x0 + ux * ln * t + uy * sg * 3.6, y0 + uy * ln * t - ux * sg * 3.6)
+                                for t, sg in ((.3, 1), (.42, -1), (.54, 1), (.66, -1))] + [(x1, y1)]
+            d += "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts) + " "
+        (xa, ya), (xb, yb) = lumps[0], lumps[4]        # the two free ends run in towards the middle
+        d += (f"M{xa:.1f},{ya:.1f} L{xa + 8:.1f},{ya + 4.5:.1f} L{xa + 10:.1f},{ya - 1:.1f} L60,54 "
+              f"M{xb:.1f},{yb:.1f} L{xb + 7:.1f},{yb - 5:.1f} L{xb + 10.5:.1f},{yb - .5:.1f} "
+              f"L{xb + 13.5:.1f},{yb - 7:.1f}")
+        p.stroke(d, rc, w=max(.5, p.st.line))
+    elif "N" in want:                        # an empty particle: its lumps in a row on one line
+        p.stroke("M38,51 L84,51", col("N", _VIRION_COLORS["N"]) if not ink else p.st.ink, w=max(.5, p.st.line))
+    if "N" in want:
+        nc = col("N", S.mix(_VIRION_COLORS["N"], p.st.bg, .2))
+        for x, y in lumps:
+            p.rect(x - 6.6, y - 6.6, 13.2, 13.2, r=4.2, paint=flat(nc) if ink else
+                   f'fill="{nc}" stroke="{S.darker(nc, .12)}" stroke-width="{f(max(.3, p.st.stroke * .5))}"')
+
+
+# ---- named receptors standing on a round cell
+_LIV_BODY = ("M50,13 C70.4,13 87,29.6 87,50 C87,70.4 70.4,87 50,87 C29.6,87 13,70.4 13,50 "
+             "C13,29.6 29.6,13 50,13 Z")            # the cell's body when receptors stand round it: radius 37
+_LIV_SIDES = {"right": 0, "east": 0, "bottom right": 45, "lower right": 45, "bottom": 90, "down": 90, "below": 90,
+              "bottom left": 135, "lower left": 135, "left": 180, "west": 180, "top left": -135,
+              "upper left": -135, "top": -90, "up": -90, "above": -90, "top right": -45, "upper right": -45}
+_LIV_RECEPTOR_SHAPES = {"y": "y", "antibody": "y", "fork": "y", "rod": "rod", "bar": "rod", "stick": "rod",
+                        "coil": "coil", "7tm": "coil", "serpentine": "coil", "gpcr": "coil", "loops": "coil",
+                        "pair": "pair", "dimer": "pair", "integrin": "pair", "bean": "pair"}
+_LIV_SPREAD = (-135, -45, 45, 135, -90, 0, 90, 180)
+
+
+def _liv_receptors(p_or_pose):
+    """Pose "receptors" as a list: [{"name": "KIT", "color": "#3A8FD0", "angle": 40, "shape": "y"|"rod"|"coil"|
+    "pair", "size": 1, "drug": true|colour, "label": true}] or ["KIT", ...] -> [(name, colour or None, angle,
+    shape, size, drug, label)]. angle: degrees clockwise from the right as the page is seen (0 right, 90 down,
+    -90 up), or a side in words ("top left"); it is kept exactly, so that two cells' receptors can meet. Each
+    may also be one string, "KIT, #3A8FD0, 40, y" (name first; then a colour, an angle or side, a shape, "drug"
+    in any order), and the whole a dict {"KIT": "#3A8FD0, 40, y"}. An integer count is not a list: the cell
+    then draws its n small Ys as before."""
+    pose = p_or_pose if isinstance(p_or_pose, dict) else p_or_pose.p
+    raw = pose.get("receptors")
+    if isinstance(raw, dict):
+        raw = [f"{k_}, {v_}" if isinstance(v_, (str, int, float)) and not isinstance(v_, bool) else
+               dict(v_, name=k_) if isinstance(v_, dict) else str(k_) for k_, v_ in raw.items()]
+    if not isinstance(raw, (list, tuple)):
+        return []
+    out = []
+    for i, r in enumerate(raw[:8]):
+        if isinstance(r, str):
+            r = _liv_receptor_words(r)
+        if not isinstance(r, dict):
+            continue
+        a = r.get("angle", r.get("at", r.get("side")))
+        if isinstance(a, str) and re.sub(r"[\s_-]+", " ", a.lower()).strip() in _LIV_SIDES:
+            a = _LIV_SIDES[re.sub(r"[\s_-]+", " ", a.lower()).strip()]
+        try:
+            a = float(a)
+        except (TypeError, ValueError):
+            a = float(_LIV_SPREAD[i % 8])
+        try:
+            k = max(.6, min(1.5, float(r.get("size") or 1)))
+        except (TypeError, ValueError):
+            k = 1.0
+        shape = _LIV_RECEPTOR_SHAPES.get(str(r.get("shape") or r.get("glyph") or "y").lower().strip(), "y")
+        col = r.get("color") or r.get("colour")
+        out.append((str(r.get("name") or r.get("label_text") or r.get("id") or "").strip(),
+                    col if isinstance(col, str) and col else None, a, shape, k, r.get("drug"), r.get("label")))
+    return out
+
+
+def _liv_receptor_words(text):
+    """One receptor written as a string: the name, then in any order a colour, an angle (or a side in words), a
+    shape and "drug" -> the dict form."""
+    parts = [t.strip() for t in re.split(r"[,;|]", text) if t.strip()]
+    if len(parts) == 1:
+        parts = text.split()
+    out = {"name": parts[0] if parts else ""}
+    for t in parts[1:]:
+        k = re.sub(r"[\s_-]+", " ", t.lower()).strip()
+        if re.fullmatch(r"-?\d+(\.\d+)?", k.replace(" ", "")) or re.fullmatch(r"-\d+(\.\d+)?", t.strip()):
+            out["angle"] = float(t.strip())
+        elif k in _LIV_SIDES:
+            out["angle"] = _LIV_SIDES[k]
+        elif k in _LIV_RECEPTOR_SHAPES:
+            out["shape"] = k
+        elif k in ("drug", "blocked", "bound", "docked"):
+            out["drug"] = True
+        elif k in ("label", "named"):
+            out["label"] = True
+        else:
+            out["color"] = t
+    return out
+
+
+def _liv_draw_receptors(p, recs, R=37.0):
+    """Each receptor standing on the cell's surface (radius R about the middle of a 100 x 100 box) at its angle."""
+    for name, col, a, shape, k, drug, _ in recs:
+        c = S.resolve_color(col, p.st, "receptor") if col else _receptor_color(p)
+        line = c if p.st.fill != "none" else p.st.ink
+        ra = math.radians(a)
+        dx, dy = math.cos(ra), math.sin(ra)
+
+        def at(u, v):
+            return 50 + (R + v * k) * dx - u * k * dy, 50 + (R + v * k) * dy + u * k * dx
+
+        def path(cmds):
+            return " ".join(cmd + " ".join("{:.1f},{:.1f}".format(*at(u, v)) for u, v in pts) for cmd, pts in cmds)
+
+        w = max(1.0, p.st.line * 2.2) * min(1.6, max(.7, p.w / 34)) * k
+        if shape == "rod":
+            _rod(p, *at(0, -1), *at(0, 12), 5.4 * k, p.solid(c, "linear"), r=.5)
+        elif shape == "pair":
+            for u in (-2.9, 2.9):
+                _rod(p, *at(u, -1), *at(u * 1.25, 11.5), 4.8 * k, p.solid(c, "linear"), r=.5)
+        elif shape == "coil":
+            p.stroke(path((("M", [(-6, -1)]), ("L", [(-6, 8)]), ("C", [(-6, 12.5), (-2, 12.5), (-2, 8)]),
+                           ("L", [(-2, 3)]), ("C", [(-2, -.5), (2, -.5), (2, 3)]), ("L", [(2, 8)]),
+                           ("C", [(2, 12.5), (6, 12.5), (6, 8)]), ("L", [(6, -1)]))), line, w=w * .8)
+        else:
+            p.stroke(path((("M", [(0, -1)]), ("L", [(0, 6.2)]), ("M", [(0, 6.2)]), ("L", [(-4.8, 12)]),
+                           ("M", [(0, 6.2)]), ("L", [(4.8, 12)]))), line, w=w)
+        if drug and _truthy(drug):               # something docked on its tip (a blocking drug, a bound ligand)
+            dc = S.resolve_color(drug, p.st, "neutral") if isinstance(drug, str) and drug.lower() not in (
+                "true", "yes") else S.mix(p.st.ink, p.st.bg, .1)
+            x, y = at(0, 13.4)
+            p.circ(x, y, 3.3 * k, p.solid(dc) if p.st.fill == "none" else f'fill="{dc}"')
+
+
+def _liv_receptor_names(p, recs, R=37.0):
+    """The names of the receptors that ask for one ("label": true, or pose "receptor_labels": true): beside
+    each tip, in the receptor's colour."""
+    every = _truthy(p.p.get("receptor_labels"))
+    sz = max(3.4, min(p.st.small_size, p.w * .17))
+    for name, col, a, shape, k, drug, lab in recs:
+        text = lab if isinstance(lab, str) and lab.strip() and lab.lower() not in ("true", "yes") else name
+        if not text or not (every or _truthy(lab)):
+            continue
+        c = S.resolve_color(col, p.st, "receptor") if col else _receptor_color(p)
+        ra = math.radians(a)
+        dx, dy = math.cos(ra), math.sin(ra)
+        reach = R + (17.5 if drug and _truthy(drug) else 14) * k
+        x, y = p.X(50 + reach * dx) + dx * 1.5, p.Y(50 + reach * dy) + dy * sz * .55
+        anchor = "start" if dx > .3 else "end" if dx < -.3 else "middle"
+        ink = S.darker(c, .15) if p.st.fill != "none" and S.luminance(c) < .75 else p.st.ink
+        p.out.append(f'<text x="{f(x)}" y="{f(y + sz * .35)}" font-family="{esc(p.st.font)}" font-size="{f(sz)}" '
+                     f'font-weight="bold" text-anchor="{anchor}" fill="{ink}">{_liv_markup(str(text)[:24])}</text>')
+
+
+def _liv_receptor_parts(pose):
+    """Where each named receptor of the pose stands, for part_at: {name: (fx, fy)} (its middle, on the shape)."""
+    out = {}
+    for name, _, a, _, k, _, _ in _liv_receptors(pose):
+        if name:
+            ra = math.radians(a)
+            out[name.lower()] = (round(.5 + (37 + 8.5 * k) * math.cos(ra) / 100, 3),
+                                 round(.5 + (37 + 8.5 * k) * math.sin(ra) / 100, 3))
+    return out
+
+
+# ---- animals: turned round, a darker back
+class _LivFlip(Pen):
+    """A pen that draws its design mirrored left to right (an animal facing the other way)."""
+
+    def X(self, u):
+        return self.x0 + (self.uw - u) * self.w / self.uw
+
+    def rect(self, x, y, w, h, r=None, paint=None):
+        Pen.rect(self, x + w, y, w, h, r, paint)
+
+
+def _liv_faces_left(pose):
+    v = str((pose or {}).get("facing") or (pose or {}).get("faces") or "").lower().strip()
+    return v in ("left", "l", "west", "back", "other", "mirror", "mirrored")
+
+
+def _liv_facing(p):
+    """The pen itself, or one that mirrors the drawing when the pose says {"facing": "left"} (the animals here
+    are drawn facing right)."""
+    if not _liv_faces_left(p.p):
+        return p
+    q = _LivFlip(p.doc, p.x0, p.y0, p.w, p.h, p.color, p.p)
+    q.natural, q.out = p.natural, p.out
+    q.space(p.uw, p.uh)
+    return q
+
+
+def _liv_back(p):
+    """Pose "back": "dark" (or true) -> a darker tone of the animal; a colour -> that colour; else None."""
+    v = p.p.get("back")
+    if not v or not _truthy(v):
+        return None
+    if isinstance(v, str) and v.lower().strip() not in ("dark", "darker", "true", "yes", "shaded", "black"):
+        return S.resolve_color(v, p.st, "neutral")
+    return S.mix(p.color, "#1A1A1A", .72) if isinstance(v, str) and v.lower().strip() == "black" else p.tone(-.55)
+
+
+def _liv_mirror_parts(name):
+    """For part_at: the parts of an animal mirrored when its pose says it faces left."""
+    return lambda q: ({k: (round(1 - x, 3), y) for k, (x, y) in PARTS.get(name, {}).items()}
+                      if _liv_faces_left(q) else {})
+
+
+# ---- a protein subunit of one shape; a halo
+_LIV_SHAPES = {
+    "crescent": "M58,5 C28,3 7,25 7,53 C7,81 31,98 61,96 C85,94 103,80 108,60 C96,71 78,75 65,69 C49,61 45,43 53,31 "
+                "C60,21 76,17 92,22 C84,11 71,6 58,5 Z",
+    "bean": "M42,9 C66,0 97,15 102,43 C107,71 88,95 62,95 C40,95 24,82 28,63 C30,53 41,50 41,40 C41,29 28,17 42,9 Z",
+    "wedge": "M18,19 C32,6 52,12 60,27 C70,12 93,8 104,25 C113,40 102,57 85,59 C83,76 73,94 58,94 C43,94 35,77 "
+             "39,60 C21,58 5,35 18,19 Z",
+}
+_LIV_SHAPE_NAMES = {"crescent": "crescent", "c": "crescent", "horseshoe": "crescent", "cashew": "crescent",
+                    "moon": "crescent", "bean": "bean", "kidney": "bean", "oval": "bean", "wedge": "wedge",
+                    "y": "wedge", "heart": "wedge", "blob": "blob", "lump": "blob", "flat": "blob",
+                    "trefoil": "trefoil", "three": "trefoil", "trimer": "trefoil", "clover": "trefoil"}
+
+
+def _liv_protein_shape(p, shape):
+    col = _pose_colors(p, "colors", [p.color])[0]
+    if shape == "trefoil":                       # three round lobes about one middle
+        pts = [(60 + (29 + 17 * math.cos(3 * a + math.pi / 2)) * 1.08 * math.cos(a),
+                52 + (29 + 17 * math.cos(3 * a + math.pi / 2)) * math.sin(a))
+               for a in (i / 30 * 2 * math.pi for i in range(30))]
+        d = _segs_path(pts[0], _smooth(pts))
+    else:
+        d = _LIV_SHAPES.get(shape) or _blob_path(60, 52, 46, k=1, n=7, amp=1.5, ry=33, turn=-.12)
+    p.path(d, p.solid(col))
+    if shape == "crescent":
+        p.shade("M20,40 C24,22 40,12 58,12 C42,18 30,30 26,48 Z", "#FFFFFF", .3)
+    if _truthy(p.p.get("cut")):                  # cleaved: a break through the shape
+        zig = "M{0},{5} L{1},{6} L{2},{7} L{3},{8} L{4},{9}"
+        ys = (10, 30, 48, 66, 94)
+        edge = S.darker(col, .4) if p.st.fill != "none" else p.st.ink
+        p.stroke(zig.format(58, 68, 56, 66, 58, *ys), p.st.bg, w=max(1.6, p.st.line * 3.4))
+        for dx in (-2.6, 2.6):
+            p.stroke(zig.format(*(v + dx for v in (58, 68, 56, 66, 58)), *ys), edge, w=_thin(p, .8))
+
+
+def _liv_glow(p, cx=None, cy=None, r=None):
+    """Pose "glow": true or a colour: a soft halo behind the element, strongest at its middle, gone at its rim (a
+    ring of short dashes where shapes are outlines only)."""
+    v = p.p.get("glow")
+    if not v or not _truthy(v):
+        return
+    col = S.resolve_color(v, p.st, "accent") if isinstance(v, str) and v.lower().strip() not in ("true", "yes") \
+        else S.mix(p.color, _c(p, "accent"), .3)
+    cx, cy = (p.uw / 2 if cx is None else cx), (p.uh / 2 if cy is None else cy)
+    rr = (r or max(p.uw, p.uh) * .78) * min(p.w / p.uw, p.h / p.uh)
+    if p.st.fill == "none":
+        p.out.append(f'<circle cx="{f(p.X(cx))}" cy="{f(p.Y(cy))}" r="{f(rr * .8)}" fill="none" stroke="{p.st.ink}" '
+                     f'stroke-width="{f(max(.3, p.st.line * .5))}" stroke-dasharray="1 2"/>')
+        return
+    key = "g-glow-" + re.sub(r"[^0-9A-Za-z]", "", col)
+    if key not in p.doc.defs:
+        p.doc.defs[key] = (f'<radialGradient id="{key}" cx="0.5" cy="0.5" r="0.5">'
+                           f'<stop offset="0" stop-color="{col}" stop-opacity="0.75"/>'
+                           f'<stop offset="0.5" stop-color="{col}" stop-opacity="0.42"/>'
+                           f'<stop offset="1" stop-color="{col}" stop-opacity="0"/></radialGradient>')
+    p.out.append(f'<circle class="sc-glow" cx="{f(p.X(cx))}" cy="{f(p.Y(cy))}" r="{f(rr)}" fill="url(#{key})"/>')
+
+
+# ---- tissue: where the invading rods of epithelium_section lie (x, y, turn) for cells of height ch
+def _liv_invaders(ch):
+    return ((25, 2 + ch * 2, 4), (43, 4 + ch * 2.75, 28), (62, 6 + ch * 3.45, 12), (26, 2 + ch * 4, -5),
+            (45, 3 + ch * 1.2, 24), (66, 5 + ch * 5.1, 10))
+
+
+def _liv_tissue_parts(pose):
+    n = _count(pose.get("cells"), 6, 3, 10) or 6
+    rods = _liv_invaders(106 / n)
+    k = max(1, min(3, _count(pose.get("invaders"), 3, 1, 6) or 3))
+    out = {"invader": (rods[0][0] / 100, round(rods[0][1] / 110, 3)),
+           "pamps": (rods[k - 1][0] / 100, round(rods[k - 1][1] / 110, 3))}
+    out.update({"invaders": out["invader"], "invading cell": out["invader"], "bacterium": out["invader"],
+                "bacteria": out["invader"], "pamp": out["pamps"], "microbe": out["invader"]})
+    return out
+
+
+# ---- insects as silhouettes that read at a few millimetres
+def _liv_small(p):
+    v = p.p.get("simple", p.p.get("silhouette"))
+    return _truthy(v) if v is not None else p.w < 17
+
+
+def _liv_mosquito_small(p):
+    body = p.nat("#5E4E42")
+    ink = p.st.fill == "none"
+    dark = S.darker(body, .35) if not ink else p.st.ink
+    w = max(.5, p.w * .042)
+    fill = f'fill="{dark}"' if not ink else p.solid()
+    p.stroke("M80,66 L58,96 L40,134 M90,70 L92,104 L84,136 M100,66 L130,50 L152,92 L170,134", dark, w=w)
+    p.stroke("M54,54 L14,88", dark, w=w * 1.15)                                   # the proboscis
+    p.stroke("M58,40 C50,26 38,20 26,24", dark, w=w * .7)                         # one antenna
+    wing = p.nat("#E3ECF2") if p.natural else p.tone(.55)
+    p.path("M90,48 C104,12 150,2 184,18 C166,44 126,58 94,58 Z",
+           p.solid(wing) if ink else f'fill="{wing}" stroke="{dark}" stroke-width="{f(w * .7)}" '
+                                     f'stroke-linejoin="round"')
+    p.path("M94,50 C124,48 158,60 184,82 C156,92 120,88 94,72 Z", fill)           # abdomen
+    p.ell(86, 60, 21, 19, fill)                                                   # thorax
+    p.circ(58, 48, 12, fill)                                                      # head
+
+
+def _liv_fly_small(p):
+    tan = p.nat("#D39A45")
+    ink = p.st.fill == "none"
+    dark = S.darker(tan, .6) if not ink else p.st.ink
+    red = p.nat("#C93A2E") if p.natural else S.darker(p.color, .3)
+    w = max(.5, p.w * .045)
+    cx = 80
+    d = ""
+    for sg in (-1, 1):
+        d += (f"M{cx + sg * 12},48 L{cx + sg * 38},36 L{cx + sg * 50},14 M{cx + sg * 14},60 L{cx + sg * 46},54 "
+              f"L{cx + sg * 68},66 M{cx + sg * 10},72 L{cx + sg * 30},100 L{cx + sg * 34},128 ")
+    p.stroke(d, dark, w=w)
+    wing = p.nat("#E3ECF2") if p.natural else p.tone(.55)
+    for sg in (-1, 1):
+        p.path(f"M{cx + sg * 6},56 C{cx + sg * 40},50 {cx + sg * 76},84 {cx + sg * 76},118 "
+               f"C{cx + sg * 76},140 {cx + sg * 54},148 {cx + sg * 40},134 C{cx + sg * 20},116 {cx + sg * 6},88 "
+               f"{cx + sg * 4},66 Z",
+               p.solid(wing) if ink else f'fill="{wing}" fill-opacity="0.9" stroke="{dark}" '
+                                         f'stroke-width="{f(w * .7)}" stroke-linejoin="round"')
+    body = f'fill="{tan}" stroke="{dark}" stroke-width="{f(w * .7)}"' if not ink else p.solid()
+    p.path(f"M{cx},68 C{cx + 20},68 {cx + 26},96 {cx + 20},116 C{cx + 15},132 {cx + 6},142 {cx},142 "
+           f"C{cx - 6},142 {cx - 15},132 {cx - 20},116 C{cx - 26},96 {cx - 20},68 {cx},68 Z", body)
+    if not ink:
+        for y, hw in ((100, 21), (118, 17)):
+            p.stroke(f"M{cx - hw},{y} L{cx + hw},{y}", dark, w=w * 1.2)
+    p.ell(cx, 56, 21, 21, body)
+    p.ell(cx, 28, 15, 12, body)
+    for sg in (-1, 1):
+        p.ell(cx + sg * 16, 28, 9.5, 12, f'fill="{red}"' if not ink else p.solid())
+
+
+_LIVING_PARTS = {
+    "coronavirus": {"s left": (.12, .28), "s right": (.88, .28), "spike left": (.12, .28), "spike right": (.88, .28),
+                    "s top": (.72, .06), "s bottom": (.28, .94), "m left": (.21, .5), "m right": (.79, .5),
+                    "e left": (.19, .583), "e right": (.736, .736), "e top": (.586, .178), "n left": (.373, .422),
+                    "n right": (.646, .47), "rna right": (.55, .5), "rna left": (.5, .45)},
+    "epithelium_section": _liv_tissue_parts({}),
+    "gpcr": {"binder": (.815, .995), "nanobody": (.815, .995), "g protein": (.815, .995), "bilayer": (-.07, .45),
+             "membrane": (-.07, .45), "lipid": (-.07, .45)},
+}
+
+
+# glyph -> fn(pose) -> {part: (fx, fy)}: parts that a pose of this block adds or moves
+_LIV_POSED = {name: _liv_receptor_parts for name in ("b_cell", "t_cell", "round_cell", "disc")}
+_LIV_POSED.update({name: _liv_mirror_parts(name) for name in ("mouse", "rat")})
+_LIV_POSED["epithelium_section"] = _liv_tissue_parts
+
+
+def _liv_join_parts(parts, posed):
+    """The tables of PARTS with _LIVING_PARTS added to the parts an element already names (for PARTS.update);
+    and it sets the posed parts of this block after those part_at already knows for the same element."""
+    for name, fn in _LIV_POSED.items():
+        old = posed.get(name)
+        posed[name] = (lambda q, old=old, fn=fn: {**(old(q) if old else {}), **fn(q)})
+    return {k: {**parts.get(k, {}), **v} for k, v in _LIVING_PARTS.items()}
+
+
 # ================================================================== organelles
 @glyph("nucleus", "organelles", "Nucleus", 36, 30, "nucleus", aliases=("nuclear envelope",))
 def _nucleus(p):
+    """pose: {"plain": true} draws one plain disc: no inner line, no nucleolus."""
+    if _truthy(p.p.get("plain")):
+        return p.ell(50, 50, 47, 46, p.paint() if p.st.fill == "none" else
+                     f'fill="{p.color}" stroke="{S.darker(p.color, .14)}" stroke-width="{f(max(.4, p.st.stroke))}"')
     p.ell(50, 50, 47, 46)
     p.ell(50, 50, 41, 40, f'fill="none" stroke="{S.darker(p.color, .3)}" stroke-width="{f(max(.3, p.st.stroke * .6))}"')
     p.ell(60, 42, 13, 12, p.paint(p.tone(-.22)))
@@ -2200,7 +3045,10 @@ def _coronavirus(p):
     (or "S": a colour; also "RNA", "membrane") recolours a part; "empty": true leaves the genome out (a
     virus-like particle). Call-outs reach the parts s, m, e, n, membrane and rna in either drawing.
     "shaded": true draws the particle as a soft shaded sphere with a darker rim, the nucleocapsid inside as
-    beads on a coil; it goes with all the keys above."""
+    beads on a coil; it goes with all the keys above. "shaded" with "detail" (or "proteins") draws a pale grey
+    particle inside a thin grey line with the proteins as flat shapes of their own round its margin: S flared
+    clubs standing off it, M bars across it, E small triangles, N rounded lumps on a zigzag of RNA inside.
+    Parts on both sides: "s" / "s left", "m" / "m right", "e" / "e right", "n" / "n right"."""
     p.space(120, 120)
     want = p.p.get("proteins")
     if isinstance(want, str):
@@ -2211,6 +3059,8 @@ def _coronavirus(p):
     elif want or p.p.get("detail"):
         want = ["S", "M", "E", "N"]
     empty = bool(p.p.get("empty")) and str(p.p.get("empty")).lower() not in ("false", "no")
+    if _truthy(p.p.get("shaded")) and want:
+        return _liv_virion_soft(p, [w_ for w_ in want if w_ in ("S", "M", "E", "N")], empty)
     if _truthy(p.p.get("shaded")):
         return _virion_shaded(p, [w_ for w_ in want if w_ in ("S", "M", "E", "N")] if want else None, empty)
     if want:
@@ -2495,14 +3345,19 @@ def _thin(p, k=.7):
     return max(.3, p.st.stroke * k) if p.st.stroke else max(.3, p.st.line * .5)
 
 
-def _rodent(p, body, tail, tail_w, ear, far_ear, eye, nose, hind, fore, haunch, belly, whisk):
+def _rodent(p, body, tail, tail_w, ear, far_ear, eye, nose, hind, fore, haunch, belly, whisk, back=None):
+    """pose: {"facing": "left"} turns the animal round; {"back": "dark"} (or a colour) gives it a darker back
+    and tail, as an animal drawn cut open often has."""
     pink = _pink(p)
     line = S.darker(p.color, .3) if p.st.fill != "none" else p.st.ink
-    _ribbon(p, tail, tail_w, p.solid(pink), n=14)
+    dark = _liv_back(p) if back else None
+    _ribbon(p, tail, tail_w, p.solid(dark or pink), n=14)
     p.ell(*far_ear, p.solid(p.tone(-.14)))
     p.path(fore[1], p.solid(pink))                      # the far fore paw
     p.path(hind[1], p.solid(pink))
     p.path(body, p.solid())
+    if dark and p.st.fill != "none":
+        p.path(back, f'fill="{dark}"')
     p.shade(belly, "#FFFFFF", .38 if S.luminance(p.color) > .25 else .18)
     p.stroke(haunch, line, w=_thin(p, .8))
     p.path(hind[0], p.solid(pink))
@@ -2581,6 +3436,7 @@ def _rodent_organ(p, trunk, head):
 @glyph("mouse", "organisms", "Mouse", 48, 26, "organism", aliases=("mice", "mus musculus", "rodent", "c57bl/6"))
 def _mouse(p):
     p.space(240, 130)
+    p = _liv_facing(p)
     _rodent(
         p,
         body=("M235,86 C229,73 216,61 200,56 C192,50 184,46 176,44 C160,32 138,24 114,24 C78,24 48,48 46,82 "
@@ -2595,7 +3451,9 @@ def _mouse(p):
               "M180,110 C179,115 182,119 188,119 L200,119 C204,119 204,115 200,114 L192,110 Z"),
         haunch="M62,104 C56,82 76,64 100,70 C120,76 126,96 114,110",
         belly="M66,102 C96,112 160,112 198,100 C170,93 104,92 66,102 Z",
-        whisk="M226,91 L238,98 M225,93 L234,103")
+        whisk="M226,91 L238,98 M225,93 L234,103",
+        back=("M178,46 C160,32 138,24 114,24 C78,24 48,48 46,82 C45,92 48,101 54,106 C54,78 80,47 114,45 "
+              "C138,44 158,52 172,62 C176,56 178,51 178,46 Z"))
     if p.p.get("organ"):
         _rodent_organ(p, (60, 31, 164, 107), (177, 50, 207, 72))
 
@@ -2603,6 +3461,7 @@ def _mouse(p):
 @glyph("rat", "organisms", "Rat", 58, 26, "organism", aliases=("rattus", "rats", "sprague dawley", "wistar"))
 def _rat(p):
     p.space(290, 130)
+    p = _liv_facing(p)
     _rodent(
         p,
         body=("M285,90 C278,78 264,68 246,64 C238,58 230,55 222,54 C200,40 170,32 140,32 C98,32 64,52 60,84 "
@@ -2618,7 +3477,9 @@ def _rat(p):
               "M224,110 C223,115 226,119 232,119 L246,119 C250,119 250,115 246,114 L236,110 Z"),
         haunch="M76,104 C70,84 90,68 116,74 C138,80 144,98 132,110",
         belly="M80,102 C120,112 200,112 246,101 C214,94 124,92 80,102 Z",
-        whisk="M276,95 L288,102 M275,97 L284,107")
+        whisk="M276,95 L288,102 M275,97 L284,107",
+        back=("M224,56 C200,40 170,32 140,32 C98,32 64,52 60,84 C59,94 62,102 68,107 C68,80 100,54 140,52 "
+              "C170,51 198,59 218,70 C222,65 224,60 224,56 Z"))
     if p.p.get("organ"):
         _rodent_organ(p, (74, 38, 212, 107), (228, 60, 254, 80))
 
@@ -2681,7 +3542,11 @@ def _zlarva(p):
 @glyph("fly", "organisms", "Fruit fly", 32, 30, "organism",
        aliases=("drosophila", "d. melanogaster", "insect", "fruit fly", "flies"))
 def _fly(p):
+    """From above. Drawn small (under about 6 mm wide), or with pose {"simple": true}, it is a bold silhouette:
+    body, two wings, six legs, nothing finer."""
     p.space(160, 150)
+    if _liv_small(p):
+        return _liv_fly_small(p)
     tan = p.nat("#DDA452")
     dark = S.darker(tan, .55)
     line = S.darker(tan, .42) if p.st.fill != "none" else p.st.ink
@@ -2738,8 +3603,11 @@ def _worm_w(t):
        aliases=("aedes", "anopheles", "culex", "aedes aegypti", "mosquitoes", "vector insect", "gnat"))
 def _mosquito(p):
     """Side view: a small head with a long proboscis, a humped thorax, a slim banded abdomen, long bent legs and
-    one narrow wing laid back."""
+    one narrow wing laid back. Drawn small (under about 6 mm wide), or with pose {"simple": true}, it is a
+    bold silhouette: body, a raised wing, long legs, the proboscis."""
     p.space(190, 140)
+    if _liv_small(p):
+        return _liv_mosquito_small(p)
     body = p.nat("#6B5B4D")
     dark = S.darker(body, .45) if p.st.fill != "none" else p.st.ink
     w = _thin(p, 1.5)
@@ -3504,8 +4372,11 @@ def _epithelium_section(p):
     it a layer of rounded cells (blue-grey). pose: {"cells": n (epithelial cells in the strip), "senescent": n (that
     many large, flattened red cells among the rounded ones), "infected": true (orange spindle shapes arriving
     from the outside and passing in), "signals": n (small red triangles spreading from the senescent cells, or
-    from the layer), "colors": [epithelium, layer, senescent, pathogen, signal]}. The four states of one tissue
-    are this one element in four poses, and they line up."""
+    from the layer), "colors": [epithelium, layer, senescent, pathogen, signal]}; "invaders": n (1-6) says how
+    many orange rods lie on and between the cells (it implies "infected", which draws three). Parts for
+    call-outs: "senescent", "signals", "invader" (the rod on the epithelium), "pamps" (the innermost rod),
+    "pathogen" (the one arriving). The four states of one tissue are this one element in four poses, and they
+    line up."""
     p.space(100, 110)
     line = p.st.fill == "none"
     green, blue, red, orange, sig = _pose_colors(
@@ -3549,11 +4420,12 @@ def _epithelium_section(p):
         y = 2 + i * ch
         p.rect(14, y + .4, 24, ch - .8, r=3.2, paint=p.solid(green, "linear"))
         nucleus(27, y + ch / 2, 3.6, min(5.6, ch * .3), green)
-    if _truthy(p.p.get("infected")):         # arriving from outside, lying on the surface, passing in
+    inv = _count(p.p.get("invaders"), 3, 1, 6) or (3 if _truthy(p.p.get("infected")) else 0)
+    if inv:                                  # arriving from outside, lying on the surface, passing in
         tip = S.mix(orange, p.st.bg, .45) if not line else p.st.ink
         p.stroke("M3,22 C3,32 6,37 11,39", tip, w=max(1.0, p.st.line * 2.2))
         p.path("M13.5,40 L8.2,41.6 L10.4,35.6 Z", f'fill="{tip}"')
-        for x, y, deg in ((6.5, 12, 58), (25, 2 + ch * 2, 4), (43, 4 + ch * 2.75, 28), (62, 6 + ch * 3.45, 12)):
+        for x, y, deg in ((6.5, 12, 58),) + _liv_invaders(ch)[:inv]:
             tilted(x, y, 8.6, 2.9, deg, p.solid(orange))
     if nsig:                                 # what the tissue gives off: small triangles spreading away
         srcs = [(x + 9, y) for x, y in homes] or [(68, 30), (68, 78)]
@@ -3640,6 +4512,11 @@ def _dish(p):
 
 @glyph("well_plate", "lab", "96-well plate", 44, 30, "equipment", aliases=("96 well plate", "microplate", "plate", "384"))
 def _plate(p):
+    # pose: "tilt": true (the plate lying in perspective, turned a little), "colors": a list (wells in blocks)
+    if _on(p.p.get("tilt")):
+        _lab_fit(p, 200, 110)
+        _plate3d(p)
+        return
     p.rect(2, 4, 96, 92, 6, p.paint(S.mix(p.color, p.st.bg, .55), kind="linear"))
     cols, rows = int(p.p.get("cols", 12)), int(p.p.get("rows", 8))
     hl = set(map(tuple, p.p.get("filled", [])))
@@ -3661,6 +4538,10 @@ def _pipette(p):
 
 @glyph("syringe", "lab", "Syringe", 44, 12, "equipment", aliases=("injection", "inject", "i.p.", "i.v.", "needle"))
 def _syringe(p):
+    # pose: "style": "flat" (plain flat parts with marks on the barrel), "tilt": true (held at a slant, needle
+    # down), "liquid": a colour
+    if _lab_syringe_posed(p):
+        return
     p.rect(2, 30, 8, 40, 1)
     p.rect(10, 46, 12, 8, 0)
     p.rect(22, 20, 50, 60, 4, p.paint(S.mix(p.color, p.st.bg, .6), kind="linear"))
@@ -3845,6 +4726,10 @@ def _camera(p):
                                                                            "microplate", "screening plate",
                                                                            "multiwell plate"))
 def _plate3d(p):
+    # pose: "tilt": true (turned a little, as a plate lying on the bench is drawn), "colors": a list (the wells
+    # in blocks of these colours, left to right)
+    if _lab_plate_posed(p):
+        return
     p.space(200, 110)
     p.path("M36,14 L196,14 L164,84 L4,84 Z", p.solid(S.mix(p.color, p.st.bg, .45), kind="linear"))
     p.path("M4,84 L164,84 L164,98 L4,98 Z", p.solid(p.tone(-.05), kind="linear"))
@@ -3864,7 +4749,11 @@ def _plate3d(p):
                                                                            "size exclusion", "affinity column",
                                                                            "fplc", "hplc"))
 def _column(p):
-    # pose: "resin" the bed's colour, "cap" the colour of the cap and the tip, "band" a colour, or false for none
+    # pose: "resin" the bed's colour, "cap" the colour of the cap and the tip, "band" a colour, or false for none;
+    # "tall": true (a long slim column with a stopper), "tip": the tip's colour
+    if _on(p.p.get("tall")):
+        _lab_column_tall(p)
+        return
     p.space(45, 200)
     capped = isinstance(p.p.get("cap"), str) and p.p.get("cap")
     cap = _pose_col(p, "cap", _c(p, "accent_2"))
@@ -3877,12 +4766,17 @@ def _column(p):
     p.path("M14,60 L31,60 L31,167 L14,167 Z", p.fill_only(bed))
     if _on(band):
         p.path("M14,96 L31,96 L31,112 L14,112 Z", p.fill_only(_pose_col(p, "band", _c(p, "accent"))))
-    p.path("M13,168 L32,168 L26,184 L26,196 L19,196 L19,184 Z", p.solid(cap if capped else p.tone(-.1), kind="linear"))
+    p.path("M13,168 L32,168 L26,184 L26,196 L19,196 L19,184 Z",
+           p.solid(_pose_col(p, "tip", cap if capped else p.tone(-.1)), kind="linear"))
 
 
 @glyph("infusion_bag", "lab", "Infusion bag", 16, 34, "equipment", aliases=("iv bag", "infusion", "transfusion",
                                                                           "cell product", "blood bag"))
 def _infusion(p):
+    # pose: "style": "flat" (a plain flat bag with a hanger, marks, a port and a drip chamber), "liquid": a colour
+    if _lab_is(p, "style", "flat", "plain"):
+        _lab_infusion_flat(p)
+        return
     p.space(80, 170)
     line = S.darker(p.color, .32) if p.st.fill != "none" else p.st.ink
     p.stroke("M40,4 C30,4 30,18 40,18 C50,18 50,4 40,4 M40,18 L40,28", line, w=max(.5, p.st.line))
@@ -3896,6 +4790,10 @@ def _infusion(p):
 @glyph("sorter", "lab", "Cell sorter", 34, 30, "equipment", aliases=("facs sorting", "cell sorting", "sorting",
                                                                    "fluorescence-activated cell sorting"))
 def _sorter(p):
+    # pose: "view": "side" (a nozzle, a stream of drops through a laser, two angled tubes), "colors": [c1, c2]
+    if _lab_is(p, "view", "side", "stream", "nozzle"):
+        _lab_sorter_side(p)
+        return
     p.space(170, 150)
     ink = S.darker(p.color, .45) if p.st.fill != "none" else p.st.ink
     p.path("M66,4 L104,4 L96,34 L74,34 Z", p.solid(p.tone(-.2)))
@@ -4272,7 +5170,11 @@ def _bluetooth_chip(p):
                 "opened bone", "long bone section"))
 def _bone_cut(p):
     # a long bone with the near side of its shaft cut away: hard bone above and below, the marrow between, the
-    # spongy ends left whole (pose "marrow": its colour)
+    # spongy ends left whole (pose "marrow": its colour; "view": "shaft": an upright cut piece of the shaft,
+    # "needle": true an aspiration needle in it)
+    if _lab_is(p, "view", "shaft", "piece", "upright", "section"):
+        _lab_bone_shaft(p)
+        return
     p.space(200, 110)
     ink = p.st.fill == "none"
     ivory = p.nat("#EFE4CC")
@@ -4320,6 +5222,696 @@ def _blood_cells(p):
                      f'ry="{f(r * k * .34)}" {p.fill_only(S.darker(red, .16))}/></g>')
 
 
+# ---- lab ware, read-outs and nucleic acids in the manner of workflow figures (helpers are prefixed _lab_)
+def _lab_fit(p, uw, uh):
+    """Narrow or shorten the pen's box to the proportions uw : uh about its middle, and draw in that space."""
+    k = min(p.w / uw, p.h / uh)
+    w, h = uw * k, uh * k
+    p.x0, p.y0, p.w, p.h = p.x0 + (p.w - w) / 2, p.y0 + (p.h - h) / 2, w, h
+    p.space(uw, uh)
+
+
+def _lab_sub(p, fx0, fy0, fx1, fy1, color=None, pose=None):
+    """A pen for a part of the element's box (given as fractions of it) that writes into the same drawing."""
+    q = Pen(p.doc, p.x0 + p.w * fx0, p.y0 + p.h * fy0, p.w * (fx1 - fx0), p.h * (fy1 - fy0), color or p.color,
+            pose or {})
+    q.out, q.natural = p.out, (p.natural if color is None else False)
+    return q
+
+
+def _lab_num(p, key, default, lo, hi):
+    """A pose number kept between lo and hi (true, words and nothing give the default)."""
+    v = p.p.get(key)
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v:
+        return default
+    return max(lo, min(hi, v))
+
+
+def _lab_is(p, key, *words):
+    return str(p.p.get(key) or "").lower().strip() in words
+
+
+def _lab_flat(p, fill, edge=None, k=.8):
+    """A flat fill with a soft outline in its own tone (ink on the ground where shapes are outlines only)."""
+    if p.st.fill == "none":
+        return f'fill="{p.st.bg}" stroke="{p.st.ink}" stroke-width="{f(_thin(p, k))}" stroke-linejoin="round"'
+    return (f'fill="{fill}" stroke="{edge or S.darker(fill, .4)}" stroke-width="{f(_thin(p, k))}" '
+            f'stroke-linejoin="round"')
+
+
+def _lab_edge_only(p, color, w):
+    """A stroke with no fill attribute, for a shape whose fill is already written."""
+    return f'stroke="{color}" stroke-width="{f(w)}" stroke-linejoin="round"'
+
+
+def _lab_raw(p, d, color, w, cap="butt"):
+    """A stroke of a width given in points (a ribbon, a capsule), whatever the style's line weight."""
+    p.out.append(f'<path d="{p.d(d)}" fill="none" stroke="{color}" stroke-width="{f(w)}" stroke-linecap="{cap}" '
+                 f'stroke-linejoin="round"/>')
+
+
+def _lab_turned(p, angle, length, thick):
+    """A pen for a drawing length x thick points that is then turned by angle about the middle of the element's
+    box; returns the pen and the function that puts what it drew into the element."""
+    cx, cy = p.x0 + p.w / 2, p.y0 + p.h / 2
+    q = Pen(p.doc, cx - length / 2, cy - thick / 2, length, thick, p.color, dict(p.p))
+    q.natural = p.natural
+
+    def done():
+        p.out.append(f'<g transform="rotate({f(angle)} {f(cx)} {f(cy)})">{q.svg()}</g>')
+    return q, done
+
+
+# -- a cut piece of bone, a sorter from the side, a plate lying on the bench
+def _lab_bone_shaft(p):
+    """An upright piece cut from the shaft of a long bone: hard bone at either side, the marrow between, the cut
+    ends uneven. pose "marrow": its colour; "needle": true, an aspiration needle in it."""
+    _lab_fit(p, 80, 170)
+    ink = p.st.fill == "none"
+    ivory = p.nat("#EFE4CC")
+    red = _pose_col(p, "marrow", _vessel_col(p, "#C9584F"))
+    wall = ("M10,13 C18,8 24,16 32,11 C40,6 48,15 56,10 C62,7 66,11 70,13 C65,52 65,118 70,157 C62,162 56,154 48,159 "
+            "C40,164 32,155 24,160 C18,163 14,159 10,157 C15,118 15,52 10,13 Z")
+    p.path(wall, p.solid(ivory))
+    cid = p.doc.uid("bs")
+    p.doc.defs[cid] = f'<clipPath id="{cid}"><path d="{p.d(wall)}"/></clipPath>'
+    p.path("M27,0 C31,52 31,118 27,170 L53,170 C49,118 49,52 53,0 Z",
+           p.solid(S.lighter(red, .42)) + f' clip-path="url(#{cid})"')
+    for i in range(1, 19):
+        x, y = 33.5 + 13 * _halton(i, 2), 20 + 130 * _halton(i, 3)
+        fat = i % 6 == 0
+        p.dot(x, y, 2.6 if fat else 2.1, p.st.ink if ink else (S.lighter(ivory, .5) if fat else S.darker(red, .12)))
+    _outline(p, wall, ivory)
+    if _on(p.p.get("needle")):
+        grey = p.st.ink if ink else "#8C8C8C"
+        p.stroke("M41,56 L72,38", grey, w=_thin(p, .9))
+        p.stroke("M70,39 L80,33", grey, w=max(.9, p.st.line * 2.2))
+
+
+@glyph("bone_shaft", "organs", "Piece of bone shaft (marrow showing)", 14, 30, "tissue",
+       aliases=("shaft of bone", "bone piece", "bone fragment", "femur shaft", "cut shaft", "bone biopsy"))
+def _lab_bone_shaft_g(p):
+    _lab_bone_shaft(p)
+
+
+def _lab_sorter_side(p):
+    """A sorter seen from the side: the nozzle, the stream breaking into drops as it passes the laser, two
+    plates, and two collection tubes set at an angle. pose "colors": the two sorted populations."""
+    _lab_fit(p, 220, 110)
+    ink = p.st.fill == "none"
+    dark = p.st.ink if ink else S.darker(p.color, .68)
+    grey = p.st.ink if ink else S.darker(S.mix(p.color, p.st.bg, .2), .2)
+    cols = _micro_stains(p, p.p.get("colors") or p.p.get("colours"), [_c(p, "accent_2"), _c(p, "accent")])
+    cols = (cols * 2)[:2]
+    p.path("M3,35 L20,35 L20,75 L3,75 Z", p.solid(S.mix(p.color, p.st.bg, .45)))
+    p.path("M9,38 L33,38 L45,49 L45,61 L33,72 L9,72 Z", f'fill="{dark}"')
+    p.path("M45,52 L57,53.6 L57,56.4 L45,58 Z", f'fill="{dark}"')
+    p.stroke("M60,3 L60,10 C60,15 70,15 70,10 L70,3", grey, w=_thin(p, .8))
+    p.stroke("M65,17 L65,97", p.st.ink if ink else "#E5484D", w=max(.5, p.st.line * .9))
+    p.stroke("M57,55 L79,55", dark, w=max(.8, p.st.line * 1.6))
+    for x, r in ((85, 2.7), (94, 2.7), (105, 2.4), (118, 2.2), (132, 2.2)):
+        p.dot(x, 55, r, dark)
+    _lab_raw(p, "M98,37 L134,29 M98,73 L134,81", grey, max(.9, p.sy(3.4)), "round")
+    for sgn, col in ((-1, cols[0]), (1, cols[1])):
+        a = math.radians(sgn * 21)
+        ox, oy, ln, r = 150, 55 + sgn * 19, 64, 11.5
+
+        def at(u, v):
+            return f"{ox + u * math.cos(a) - v * math.sin(a):.1f},{oy + u * math.sin(a) + v * math.cos(a):.1f}"
+        p.path(f"M{at(0, -r)} L{at(ln - r, -r)} C{at(ln + r * .4, -r)} {at(ln + r * .4, r)} {at(ln - r, r)} "
+               f"L{at(0, r)} C{at(-r * .5, r)} {at(-r * .5, -r)} {at(0, -r)} Z", p.solid(S.mix(p.color, p.st.bg, .86)))
+        for u, v in ((-14, 0), (-4, 2), (14, -4), (25, 3.5), (34, -3), (43, 4), (50, -2.5), (20, -1)):
+            x, y = (float(t) for t in at(u, v).split(","))
+            p.dot(x, y, 2.6, p.st.ink if ink else col)
+
+
+@glyph("sorter_side", "lab", "Cell sorter (side view: nozzle, drops, two tubes)", 44, 22, "equipment",
+       aliases=("sorter from the side", "sorting stream", "droplet sorter", "facs stream", "sort nozzle"))
+def _lab_sorter_side_g(p):
+    _lab_sorter_side(p)
+
+
+def _lab_plate_posed(p):
+    """plate_3d poses: "colors" (the wells in blocks of colour, more and smaller wells), "tilt" (turned a little
+    about its middle, as a plate lying on a bench is drawn). False where neither is asked."""
+    stains = _micro_stains(p, p.p.get("colors") or p.p.get("colours"), [])
+    tilt = _on(p.p.get("tilt"))
+    if not (stains or tilt):
+        return False
+    q, done = p, None
+    if tilt:
+        w0 = min(p.w / 1.08, p.h / .715)
+        q, done = _lab_turned(p, -10, w0, w0 * .55)
+    q.space(200, 110)
+    ink = q.st.fill == "none"
+    q.path("M36,14 L196,14 L164,84 L4,84 Z", q.solid(S.mix(q.color, q.st.bg, .45), kind="linear"))
+    q.path("M4,84 L164,84 L164,98 L4,98 Z", q.solid(q.tone(-.05), kind="linear"))
+    q.path("M164,84 L196,14 L196,28 L164,98 Z", q.solid(q.tone(-.18), kind="linear"))
+    rows, cols = (6, 10) if stains else (4, 8)
+    stains = stains or [q.p.get("liquid") or _c(q, "liquid")]
+    edge = S.darker(q.color, .3)
+    for r in range(rows):
+        for c in range(cols):
+            y = 23 + r * 52 / (rows - 1)
+            x = 36 - (y - 14) * .457 + 13 + c * 134 / (cols - 1)
+            u = (c + .5) / cols + (.5 - r / (rows - 1)) * .2
+            col = stains[max(0, min(len(stains) - 1, int(u * len(stains))))]
+            q.out.append(f'<ellipse cx="{f(q.X(x))}" cy="{f(q.Y(y))}" rx="{f(q.sx(5.2 if rows > 4 else 6))}" '
+                         f'ry="{f(q.sy(3.6 if rows > 4 else 4.4))}" fill="{q.st.bg if ink else col}" '
+                         f'stroke="{edge if len(stains) == 1 or ink else S.darker(col, .18)}" '
+                         f'stroke-width="{f(_thin(q, .5))}"/>')
+    if done:
+        done()
+    return True
+
+
+@glyph("plate_tilted", "lab", "Well plate lying tilted, wells in colour", 40, 27, "equipment",
+       aliases=("tilted plate", "plate in perspective", "coloured wells", "clonal expansion plate", "colony plate"))
+def _lab_plate_tilted_g(p):
+    p.p = dict({"tilt": True, "colors": ["#5B9BD5", "#3DAA4A", "#F0908A"]}, **p.p)
+    _lab_plate_posed(p)
+
+
+# -- the helix: upright, as a ribbon ladder, beside reads
+def _lab_dna_posed(p):
+    """dna poses: "upright" (the helix standing in its box), "style": "ribbon". False where neither is asked."""
+    if _on(p.p.get("upright")):
+        ln, th = p.h, min(p.w, p.h * .42)
+        q, done = _lab_turned(p, -90, ln, th)
+        q.p["upright"] = False
+        _dna(q)
+        done()
+        return True
+    if _lab_is(p, "style", "ribbon", "ladder", "wide"):
+        _lab_dna_ribbon(p)
+        return True
+    return False
+
+
+def _lab_dna_ribbon(p):
+    """The double helix as two outlined ribbons that cross, with rungs between them, its axis gently waving: the
+    helix drawn large, across a panel. pose "turns" (3.5), "wavy": false for a straight axis."""
+    turns = _lab_num(p, "turns", 3.5, 1, 8)
+    ink = p.st.fill == "none"
+    c = p.st.ink if ink else S.darker(p.color, .12)
+    face = p.st.bg if ink else S.lighter(p.color, .78)
+    wob = 0 if p.p.get("wavy") is False else 11
+    rw = max(1.5, p.h * .12)                                  # the ribbon's width, in points
+    ow = max(.35, min(max(p.st.line, .5), rw * .2))
+    amp = 44 - wob - rw / 2 / (p.h / 100)
+    half = 100 / turns / 2
+
+    def ax(i):
+        return 50 + wob * math.sin(i / 100 * 2 * math.pi * .85 + .6)
+
+    def y(i, s_):
+        return ax(i) + s_ * amp * math.sin(i / 100 * 2 * math.pi * turns)
+
+    def seg(i0, i1, s_):
+        n = 10
+        return "M" + " L".join(f"{i:.2f},{y(i, s_):.2f}" for i in [i0 + (i1 - i0) * k / n for k in range(n + 1)])
+    lo, hi = 2.0, 98.0
+    j = 0
+    while j * half < hi:                                      # rungs first: three to a half turn
+        for m in (1, 2, 3):
+            i = j * half + half * m / 4
+            if lo + 1 < i < hi - 1:
+                _lab_raw(p, f"M{i:.2f},{y(i, 1):.2f} L{i:.2f},{y(i, -1):.2f}", c, max(.4, ow * 1.15))
+        j += 1
+    k = 0
+    while (k - .5) * half < hi:                               # then the ribbons, one crossing at a time
+        i0, i1 = max(lo, (k - .5) * half - .3), min(hi, (k + .5) * half + .3)
+        if i1 > i0:
+            for s_ in ((1, -1) if k % 2 else (-1, 1)):
+                d = seg(i0, i1, s_)
+                _lab_raw(p, d, c, rw)
+                _lab_raw(p, d, face, rw - 2 * ow)
+        k += 1
+
+
+@glyph("dna_upright", "nucleic", "DNA helix, upright", 12, 30, "dna",
+       aliases=("upright helix", "standing helix", "vertical dna", "helix upright"))
+def _lab_dna_upright_g(p):
+    p.p = dict({"upright": True}, **p.p)
+    _dna(p)
+
+
+@glyph("dna_ribbon", "nucleic", "DNA double helix (wide ribbon ladder)", 64, 20, "dna",
+       aliases=("ribbon helix", "dna ladder", "wavy double helix", "long dna helix", "chromosomal dna"))
+def _lab_dna_ribbon_g(p):
+    p.p = dict({"style": "ribbon"}, **p.p)
+    _dna(p)
+
+
+def _lab_reads_thin(p):
+    """Reads as thin lines, staggered, with marks in several colours where they differ."""
+    p.space(130, 80)
+    ink = p.st.fill == "none"
+    c = p.st.ink if ink else p.color
+    marks = ("#3DAA4A", "#E0393E", "#F2B705")
+    for (x, y, w), dots in (((4, 20, 64), ((22, 0), (50, 1))), ((74, 30, 52), ((92, 2),)),
+                            ((36, 52, 62), ((46, 1), (72, 0), (90, 2)))):
+        _lab_raw(p, f"M{x},{y} L{x + w},{y}", c, max(.9, p.sy(5.5)), "round")
+        for dx, k in dots:
+            p.dot(dx, y, 4.2, p.st.ink if ink else marks[k])
+
+
+def _lab_helix_reads(p):
+    """An upright helix and, beside it, the reads made from it (pose "helix": true or the helix's colour)."""
+    _lab_fit(p, 200, 110)
+    hc = _pose_col(p, "helix", "#E0393E")
+    q = _lab_sub(p, .02, 0, .26, 1, color=hc, pose={"upright": True, "turns": 1.5})
+    _dna(q)
+    r = _lab_sub(p, .38, .16, 1, .84)
+    r.natural = p.natural
+    _lab_reads_thin(r)
+
+
+@glyph("helix_reads", "readouts", "DNA helix beside sequencing reads", 40, 22, "accent_2",
+       aliases=("helix and reads", "genome sequencing", "whole-genome sequencing", "wgs", "dna and reads"))
+def _lab_helix_reads_g(p):
+    p.p = dict({"helix": True}, **p.p)
+    _lab_helix_reads(p)
+
+
+# -- a gel with a ladder, a long column, a bag and a syringe drawn flat
+def _lab_gel(p):
+    """A pale slab with a hairline: a ladder lane of thin bands at the left, then lanes of heavy bands.
+    pose "ladder": false for none; "bands": heights down the gel (0-1) of one lane, or a list of such lists."""
+    line = p.st.fill == "none"
+    base = p.nat("#1FA2DD")                                   # the stain's blue unless it is given a colour
+    raw = p.p.get("bands")
+    raw = raw if isinstance(raw, list) and raw else [.3, .52]
+    lanes = raw if all(isinstance(v, list) for v in raw) else [raw]
+    lanes = [[float(v) / (100 if v > 1 else 1) for v in ln if isinstance(v, (int, float)) and not isinstance(v, bool)
+              and 0 <= v <= 100][:6] for ln in lanes[:5]]
+    ladder = _on(p.p.get("ladder", True))
+    edge = p.st.ink if line else S.mix(base, p.st.ink, .45)
+    p.rect(2, 2, 96, 96, 1, f'fill="{p.st.bg if line else S.mix(base, p.st.bg, .88)}" stroke="{edge}" '
+                            f'stroke-width="{f(_thin(p, .7))}"')
+    n = len(lanes) + (1 if ladder else 0)
+    pitch = 88 / max(n, 2)
+    lw = min(24, pitch * .58)
+    band = f'fill="{p.st.ink if line else base}"'
+    if ladder:
+        cx = 6 + pitch * .5
+        for fr in (.07, .16, .25, .37, .51, .67, .85):
+            p.rect(cx - lw * .42, 9 + 80 * fr, lw * .84, 2.6, 0, band)
+    for i, ln in enumerate(lanes):
+        cx = 6 + pitch * (i + (1 if ladder else 0) + .5)
+        for fr in ln:
+            p.rect(cx - lw / 2, 7.5 + 80 * fr, lw, 5.6, 0, band)
+
+
+def _lab_column_tall(p):
+    """A long slim column: a stopper with a collar, a narrow glass tube with its bed, a pointed tip.
+    pose "cap" and "tip" their colours (the tip takes the cap's), "resin", "band" as for column."""
+    _lab_fit(p, 30, 240)
+    cap = _pose_col(p, "cap", _c(p, "accent_2"))
+    tip = _pose_col(p, "tip", cap)
+    bed = S.mix(p.p.get("liquid") or _c(p, "ligand"), p.st.bg, .6)
+    if isinstance(p.p.get("resin"), str) and p.p.get("resin"):
+        bed = S.mix(_pose_col(p, "resin", bed), p.st.bg, .25)
+    p.path("M11,2 L19,2 L19,12 L11,12 Z", p.solid(cap, kind="linear"))
+    p.path("M6,12 L24,12 L24,24 L6,24 Z", p.solid(cap, kind="linear"))
+    p.path("M9,24 L21,24 L19,38 L11,38 Z", p.solid(cap, kind="linear"))
+    p.path("M11,38 L19,38 L19,204 L11,204 Z", p.solid(S.mix(p.color, p.st.bg, .8), kind="linear"))
+    p.path("M12,62 L18,62 L18,203 L12,203 Z", p.fill_only(bed))
+    if _on(p.p.get("band", False)):
+        p.path("M12,112 L18,112 L18,128 L12,128 Z", p.fill_only(_pose_col(p, "band", _c(p, "accent"))))
+    p.path("M11,204 L19,204 L18,220 L16,238 L14,238 L12,220 Z", p.solid(tip, kind="linear"))
+
+
+@glyph("column_tall", "lab", "Long slim column (size exclusion)", 7, 54, "equipment",
+       aliases=("long column", "size-exclusion column", "gel filtration column", "sec column", "tall column"))
+def _lab_column_tall_g(p):
+    _lab_column_tall(p)
+
+
+def _lab_infusion_flat(p):
+    """An infusion bag as a plain flat drawing: a hanger, the bag with its liquid and marks, a port, a drip
+    chamber on the line."""
+    p.space(80, 170)
+    ink = p.st.fill == "none"
+    glass = S.mix(p.color, p.st.bg, .82)
+    liq = _pose_col(p, "liquid", S.mix(_c(p, "ligand"), p.st.bg, .35))
+    edge = p.st.ink if ink else S.darker(S.mix(p.color, p.st.bg, .3), .25)
+    bag = ("M14,20 L66,20 C72,20 76,24 76,30 L76,102 C76,116 66,124 54,126 L26,126 C14,124 4,116 4,102 L4,30 "
+           "C4,24 8,20 14,20 Z")
+    p.path("M29,4 L51,4 L51,20 L29,20 Z", _lab_flat(p, glass, edge))
+    p.dot(40, 11, 3.4, p.st.ink if ink else p.st.bg)
+    p.path(bag, _lab_flat(p, glass, edge))
+    _level_fill(p, bag, 56, f'fill="{p.st.bg if ink else liq}"')
+    p.stroke("M61,66 L70,66 M64,78 L70,78 M61,90 L70,90 M64,102 L70,102", edge, w=_thin(p, .7))
+    p.path(bag, f'fill="none" stroke="{edge}" stroke-width="{f(_thin(p, .8))}" stroke-linejoin="round"')
+    if ink:
+        p.stroke("M4.5,56 L75.5,56", edge, w=_thin(p, .7))
+    p.path("M34,126 L46,126 L46,136 L34,136 Z", _lab_flat(p, glass, edge))
+    p.stroke("M40,136 L40,143 M40,158 L40,168", edge, w=max(.5, p.st.line))
+    p.path("M35,143 L45,143 L45,155 C45,159 35,159 35,155 Z", _lab_flat(p, glass, edge))
+    if not ink:
+        p.path("M35.6,150 L44.4,150 L44.4,155 C44.4,158 35.6,158 35.6,155 Z", f'fill="{liq}"')
+
+
+def _lab_syringe_flat(p):
+    """A syringe as a plain flat drawing, needle to the right: thumb rest, rod, flange, a barrel with marks and
+    its liquid, hub, needle."""
+    p.space(220, 60)
+    ink = p.st.fill == "none"
+    glass = S.mix(p.color, p.st.bg, .84)
+    liq = _pose_col(p, "liquid", _c(p, "liquid"))
+    edge = p.st.ink if ink else S.darker(S.mix(p.color, p.st.bg, .3), .25)
+    part = S.mix(p.color, p.st.bg, .45)
+    p.path("M4,13 L10,13 L10,47 L4,47 Z", _lab_flat(p, part, edge))
+    p.path("M10,26 L92,26 L92,34 L10,34 Z", _lab_flat(p, glass, edge))
+    p.path("M56,15 L152,15 L152,45 L56,45 Z", _lab_flat(p, glass, edge))
+    if not ink:
+        p.path("M98,16 L151.4,16 L151.4,44 L98,44 Z", f'fill="{liq}"')
+    p.path("M90,15.6 L98,15.6 L98,44.4 L90,44.4 Z", f'fill="{p.st.ink if ink else S.darker(part, .3)}"')
+    p.stroke("M108,15 L108,24 M119,15 L119,21 M130,15 L130,24 M141,15 L141,21", edge, w=_thin(p, .7))
+    p.path("M50,6 L56,6 L56,54 L50,54 Z", _lab_flat(p, part, edge))
+    p.path("M152,24 L161,26 L161,34 L152,36 Z", _lab_flat(p, glass, edge))
+    p.path("M161,23 L171,26 L171,34 L161,37 Z", _lab_flat(p, part, edge))
+    p.stroke("M171,30 L217,30", edge, w=max(.5, p.st.line))
+
+
+def _lab_syringe_posed(p):
+    flat = _lab_is(p, "style", "flat", "plain")
+    if _on(p.p.get("tilt")):
+        ln = min(p.w, p.h) * 1.22 if p.w < p.h * 2 else p.h * 3.4
+        q, done = _lab_turned(p, 128, ln, ln * 60 / 220)
+        q.p["tilt"] = False
+        _lab_syringe_flat(q)                 # held at a slant it is always the flat drawing
+        done()
+        return True
+    if flat:
+        _lab_fit(p, 220, 60)
+        _lab_syringe_flat(p)
+        return True
+    return False
+
+
+@glyph("syringe_tilted", "lab", "Syringe held at a slant", 24, 24, "equipment",
+       aliases=("slanted syringe", "syringe for injection", "intraventricular injection", "dose syringe"))
+def _lab_syringe_tilted_g(p):
+    p.p = dict({"tilt": True, "style": "flat"}, **p.p)
+    _lab_syringe_posed(p)
+
+
+# -- folded RNA as one open line; a hooked strand over a guide
+def _lab_rna_open(p, c, lead, w):
+    """rna_fold, open: the strand as one line that outlines its arms, no rungs: an upright arm, a forked arm to
+    the right, an arm below that hooks right, the end left free. pose "arms": 2 (no lower arm), 3, or 4 (a short
+    side arm on the upright one as well)."""
+    n = int(_lab_num(p, "arms", 3, 2, 4))
+    if lead:
+        p.stroke("M2,56 L30,56", lead, w=w)
+    d = "M30,56 L30,15 C30,6 39,6 39,15 "
+    if n >= 4:
+        d += "L39,24 L52,24 L52,33 L39,33 "
+    d += "L39,47 L51,47 L62,36 L62,15 C62,6 71,6 71,15 L71,33 L86,18 C93,11 101,19 94,26 L77,43 L64,56 "
+    if n >= 3:
+        d += "L39,56 L39,72 L66,72 C76,72 76,83 66,83 L38,83 L30,92 L30,98"
+    else:
+        d += "L39,56 L39,74 L32,84 L32,96"
+    p.stroke(d, c, w=w)
+
+
+def _lab_rna_hook(p, a, b, lead, w):
+    """rna_duplex, hooked: the guide comes up from the lead and bends away; the other strand lies along it on
+    the outside, then drops through a low hump and runs out. No rungs."""
+    p.space(138, 76)
+    if lead:
+        p.stroke("M2,66 L66,66", lead, w=w)
+    p.stroke("M30,12 L56,22 C63,25 66,30 66,38 L66,66", b, w=w)
+    p.stroke("M36,3 L62,13 C71,17 75,24 75,34 L75,50 C75,62 87,62 87,50 L87,44 C87,33 99,33 99,44 L99,58 "
+             "C99,68 106,72 116,73", a, w=w)
+
+
+# -- a mobile element's folded ends in their own shapes, the site's name on a splayed bracket
+def _lab_te_new(p):
+    return _lab_is(p, "hairpins", "kinked", "kink", "shaped", "true") or _on(p.p.get("primers"))
+
+
+def _lab_te_hairpins(p, x, y, red, blue, w):
+    """A low and a tall hairpin joined above the line (the double end); a single hairpin whose head is wider than
+    its neck (the other end)."""
+    p.stroke(f"M{x},{y} L{x},{y - 12} C{x},{y - 19} {x + 7},{y - 19} {x + 7},{y - 12} L{x + 7},{y - 6} "
+             f"L{x + 11},{y - 6} L{x + 11},{y - 16} C{x + 11},{y - 24} {x + 18},{y - 24} {x + 18},{y - 16} "
+             f"L{x + 18},{y}", red, w=w)
+    x1 = x + 44
+    p.stroke(f"M{x1},{y} L{x1},{y - 8} L{x1 - 2.6},{y - 11} L{x1 - 2.6},{y - 16} C{x1 - 2.6},{y - 24} "
+             f"{x1 + 8.6},{y - 24} {x1 + 8.6},{y - 16} L{x1 + 8.6},{y - 11} L{x1 + 6},{y - 8} L{x1 + 6},{y}",
+             blue, w=w)
+
+
+def _lab_te_site(p, sx, sy, tx, ty, w, ink, room=66):
+    """The site's name over a bracket whose legs splay from the site (sx, sy) up to the ends of the word
+    (centred at tx, standing on ty); the word is kept within `room` units."""
+    s = str(p.p["site"])[:12]
+    k = p.w / p.uw
+    sz = max(3.2, min(p.w * .11, p.st.small_size * .9, room * k / max(1, len(s)) / .62))
+    hw = len(s) * sz * .62 / 2 / k
+    if tx is None:                       # the word ends just past the site, clear of what stands to its right
+        tx = max(hw + 1, sx - 2 - hw)
+    p.stroke(f"M{tx - hw:.1f},{ty - 2.5} L{tx - hw:.1f},{ty} L{sx - 4},{sy} M{tx + hw:.1f},{ty - 2.5} "
+             f"L{tx + hw:.1f},{ty} L{sx + 4},{sy}", ink, w=w * .7)
+    p.out.append(f'<text x="{f(p.X(tx))}" y="{f(p.Y(ty) - sz * .38)}" font-family="{esc(p.st.font)}" '
+                 f'font-size="{f(sz)}" text-anchor="middle" fill="{ink}">{esc(s)}</text>')
+
+
+def _lab_te_excised(p, ink, w, red, blue):
+    """te_excised with a site name: the name stands at the upper left over a splayed bracket to the site, and the
+    loop lies to its right, clear of it."""
+    p.out.append(f'<g transform="translate(0 {f(p.sy(16))})">')
+    _te_fork(p, ink, w)
+    p.rect(44, 27, 9, 6, r=0, paint=f'fill="{ink}"')
+    if p.p.get("lower_copy"):
+        p.rect(44, 59, 9, 6, r=0, paint=f'fill="{ink}"')
+        for x0, x1, col in ((53, 68, red), (68, 100, "#B4B4B4"), (100, 115, blue)):
+            p.stroke(f"M{x0},62 L{x1},62", col if p.st.fill != "none" else ink, w=w * 2.6)
+    p.out.append("</g>")
+    grey = "#9A9A9A" if p.st.fill != "none" else ink
+    p.stroke("M90,4 L146,4 C160,4 160,34 146,34 L90,34 C76,34 76,4 90,4 Z", grey, w=w)
+    _te_hairpins(p, 92, 34, red, blue, w * 1.2)
+    if p.p.get("cuts"):
+        p.path("M44.5,58 L52.5,58 L48.5,50.5 Z", f'fill="{red}"')
+        p.path("M116,43 L124,43 L120,35.5 Z", f'fill="{red}"')
+    if p.p.get("site"):
+        _lab_te_site(p, 48.5, 42.5, 37, 27, w, ink)
+
+
+# -- image tiles: a confluent lawn of cells; the words outside at the left
+def _lab_micro_posed(p):
+    return (_lab_is(p, "style", "confluent", "monolayer", "dense", "lawn")
+            or _lab_is(p, "labels_side", "left", "outside") or _lab_is(p, "label_side", "left", "outside"))
+
+
+def _lab_rand(i, k):
+    """A fixed number in 0-1 for cell i, stream k (no random module: the same drawing every time)."""
+    v = math.sin(i * 12.9898 + k * 78.233) * 43758.5453
+    return v - math.floor(v)
+
+
+def _lab_confluent_tile(p, x0, y0, side, cols, dens, bar=False, skip=0):
+    """One image tile of a confluent layer: cells that touch, brighter here and dimmer there, with a few dark
+    gaps; where there are several stains they lie in patches over the first one."""
+    line = p.st.fill == "none"
+    ground = p.st.bg if line else "#0B0B0D"
+    edge = p.st.ink if line else (p.st.rule if S.luminance(p.st.bg) < .4 else ground)
+    cid = p.doc.uid("mg")
+    box = f'x="{f(x0)}" y="{f(y0)}" width="{f(side)}" height="{f(side)}"'
+    p.doc.defs[cid] = f'<clipPath id="{cid}"><rect {box}/></clipPath>'
+    p.out.append(f'<rect {box} fill="{ground}"/>')
+    if not line:
+        p.out.append(f'<rect {box} fill="{cols[0]}" fill-opacity=".3"/>')
+    n = 7 if line else int(10 + 14 * dens)
+    pitch = side / n
+    kinds = list(dict.fromkeys(cols))
+    share, acc = [], 0.0
+    for c in kinds:
+        acc += cols.count(c) / len(cols)
+        share.append(acc)
+    out = [f'<g clip-path="url(#{cid})">']
+    for j in range(n):
+        for i in range(n):
+            h = 1 + skip + i + j * n
+            x = (i + .5 + (_lab_rand(h, 1) - .5) * .9) * pitch
+            y = (j + .5 + (_lab_rand(h, 2) - .5) * .9) * pitch
+            u, v = x / side, y / side
+            fld = .5 + .26 * math.sin(u * 7.3 + 1.1 + skip) * math.cos(v * 5.1 + .4) + \
+                .24 * math.sin((u + v) * 9.7 + 2 + skip * .3)
+            lit = .3 + .85 * fld + (_lab_rand(h, 3) - .5) * .5
+            if line:
+                out.append(f'<circle cx="{f(x0 + x)}" cy="{f(y0 + y)}" r="{f(pitch * .36)}" fill="none" '
+                           f'stroke="{p.st.ink}" stroke-width="{f(_thin(p, .5))}"/>')
+                continue
+            if lit < .34:
+                continue                                         # a dark gap in the layer
+            g = .5 + .5 * math.sin(u * 10.5 + 3 * math.sin(v * 6.2 + skip) + skip * .7) * math.cos(v * 8.7 - 1.3)
+            g = max(0.0, min(.999, 1 - (g + (_lab_rand(h, 4) - .5) * .3)))
+            col = kinds[next((k for k, s_ in enumerate(share) if g < s_), len(kinds) - 1)]
+            r = pitch * (.46 + .22 * _lab_rand(h, 5))
+            out.append(f'<circle cx="{f(x0 + x)}" cy="{f(y0 + y)}" r="{f(r)}" fill="{col}" '
+                       f'fill-opacity="{f(min(1.0, lit))}"/>')
+    out.append("</g>")
+    p.out.append("".join(out))
+    p.out.append(f'<rect {box} fill="none" stroke="{edge}" stroke-width="{f(max(.4, p.st.stroke))}"/>')
+    if bar:
+        p.out.append(f'<path d="M{f(x0 + side * .7)},{f(y0 + side * .9)} L{f(x0 + side * .92)},{f(y0 + side * .9)}" '
+                     f'fill="none" stroke="{p.st.ink if line else "#FFFFFF"}" '
+                     f'stroke-width="{f(max(.6, side * .025))}"/>')
+
+
+def _lab_micro(p, tiles, labels, dens, bar):
+    """One or two image tiles, one above the other, in the manner the pose asks for: "style": "confluent" (a
+    dense lawn of cells), "labels_side": "left" (each word outside its tile at the left, turned to read upwards)."""
+    conf = _lab_is(p, "style", "confluent", "monolayer", "dense", "lawn")
+    labels = [str(v or "")[:14] for v in labels] + [""] * len(tiles)
+    left = any(labels) and not _lab_is(p, "labels_side", "", "inside") or _lab_is(p, "label_side", "left", "outside")
+    left = bool(left) and any(labels)
+    n = len(tiles)
+    gap = p.h * .025 if n > 1 else 0
+    fs = max(3.2, min(p.st.font_size, min(p.w, p.h / n) * .2)) if left else 0
+    room = fs * 1.45
+    side = min((p.w - room) * (.98 if n > 1 else .96), (p.h - gap * (n - 1)) / n - .5)
+    x0 = p.x0 + room + (p.w - room - side) / 2
+    y0 = p.y0 + (p.h - n * side - gap * (n - 1)) / 2
+    for k, cols in enumerate(tiles):
+        y = y0 + k * (side + gap)
+        if conf:
+            _lab_confluent_tile(p, x0, y, side, cols, dens, bar, skip=40 * k)
+        else:
+            _micro_tile(p, x0, y, side, cols, dens, "" if left else labels[k], bar, skip=40 * k)
+        if labels[k] and (left or conf):
+            if left:
+                s_ = min(fs, side * .96 / max(1, len(labels[k])) / .58)
+                tx, ty = x0 - room * .34, y + side / 2
+                p.out.append(f'<text x="{f(tx)}" y="{f(ty)}" font-family="{esc(p.st.font)}" font-size="{f(s_)}" '
+                             f'text-anchor="middle" fill="{p.st.ink}" transform="rotate(-90 {f(tx)} {f(ty)})">'
+                             f'{esc(labels[k])}</text>')
+            else:
+                s_ = max(3.2, min(side * .14, side * .86 / max(1, len(labels[k])) / .56))
+                p.out.append(f'<text x="{f(x0 + side * .06)}" y="{f(y + side * .06 + s_ * .85)}" '
+                             f'font-family="{esc(p.st.font)}" font-size="{f(s_)}" '
+                             f'fill="{p.st.ink if p.st.fill == "none" else "#FFFFFF"}">{esc(labels[k])}</text>')
+
+
+# -- many drugs tied in a bundle
+@glyph("drug_bundle", "lab", "Bundle of capsules and tablets (many drugs)", 24, 24, "drug",
+       aliases=("many drugs", "drug collection", "bundle of drugs", "drug panel", "approved drugs",
+                "clinically used drugs", "repurposing library", "bundle of pills"))
+def _lab_drug_bundle(p):
+    """Capsules of several colours fanned out and tied round the middle by a pale band, a tablet behind them.
+    pose "count": 4-8 capsules; "colors": their colours."""
+    p.space(100, 100)
+    ink = p.st.fill == "none"
+    n = int(_lab_num(p, "count", 6, 4, 8))
+    nat = ("#A9C7E8", "#6FA63A", "#F4D9B0", "#F2B45C", "#D9621E", "#4E8A2E", "#F0C7C0", "#8FB8DE")
+    tones = nat if p.natural else tuple(S.lighter(p.color, t) if t > 0 else S.darker(p.color, -t)
+                                        for t in (.55, -.1, .7, .3, -.25, .1, .45, .2))
+    cols = _micro_stains(p, p.p.get("colors") or p.p.get("colours"), list(tones))
+    th = p.sx(15.5)
+    ow = max(.35, _thin(p, .9))
+
+    def cap(x0, y0, x1, y1, col):
+        d = f"M{x0:.1f},{y0:.1f} L{x1:.1f},{y1:.1f}"
+        _lab_raw(p, d, p.st.ink if ink else S.darker(col, .42), th + 2 * ow, "round")
+        _lab_raw(p, d, p.st.bg if ink else col, th, "round")
+    tab = cols[(n + 1) % len(cols)]
+    p.circ(24, 73, 11, _lab_flat(p, tab, S.darker(tab, .42), .9))
+    p.stroke("M17,79 L31,67", p.st.ink if ink else S.darker(tab, .3), w=_thin(p, .6))
+    order = sorted(range(n), key=lambda i: -abs(i - (n - 1) / 2))           # the outer ones lie behind
+    for i in order:
+        a = math.radians(-44 + 88 * i / (n - 1))
+        off = (5, -5, 2, -3, 4, -2, 3, -4)[i]
+        cx, cy = 50 + 7 * math.sin(a) + off * math.sin(a), 52 - off * math.cos(a)
+        ux, uy = math.sin(a) * 27, -math.cos(a) * 27
+        cap(cx - ux, cy - uy, cx + ux, cy + uy, cols[i % len(cols)])
+    d = "M25,57 L75,51"
+    _lab_raw(p, d, p.st.ink if ink else "#6E6E6E", p.sx(15) + 2 * ow, "round")
+    _lab_raw(p, d, p.st.bg if ink else "#F7F7F7", p.sx(15), "round")
+
+
+# -- the polymerase as a plain oval on its transcript; a bolt; a boxed pool of polymerases
+def _lab_rnap_posed(p):
+    """rnap poses: "style": "oval" (a plain blue oval), "transcript": true (a wavy transcript trailing from it),
+    "label": its name inside, "ub": 1-5 (a short chain of ubiquitins docked on it; "ub_color"), "broken": true
+    (cracked, with splinters). False where none of them is asked."""
+    q = p.p
+    name = str(q.get("label") or q.get("name") or "")[:10]
+    ub = 3 if q.get("ub") is True else int(_lab_num(p, "ub", 0, 0, 5))
+    broken = _on(q.get("broken"))
+    if not (_lab_is(p, "style", "oval", "ellipse", "plain") or _on(q.get("transcript")) or ub or broken or name):
+        return False
+    p.space(150, 120)
+    ink = p.st.fill == "none"
+    blue = p.nat("#2F86D6")
+    edge = p.st.ink if ink else S.darker(blue, .4)
+    cx, cy, rx, ry = 86, 64, 45, 36
+    if _on(q.get("transcript", True)):
+        p.stroke("M46,80 C34,72 30,98 17,94 C9,92 7,84 2,86", edge, w=max(.7, p.st.line * 1.3))
+    p.ell(cx, cy, rx, ry, p.solid(blue))
+    p.shade("M52,50 C60,34 78,28 98,32 C80,36 66,44 58,58 Z", "#FFFFFF", .28)
+    red = p.st.ink if ink else _pose_col(p, "ub_color", "#D5303E")
+    if broken:
+        crack = p.st.ink if ink else "#FFFFFF"
+        cw = _thin(p, .8) if ink else max(.8, p.sx(4.2))
+        for d in ("M68,26 L77,45 L66,60 L79,77 L70,102", "M97,24 L91,43 L104,58 L93,78 L102,102",
+                  "M121,38 L113,53 L123,67 L115,88"):
+            p.out.append(f'<path d="{p.d(d)}" fill="none" stroke="{crack}" stroke-width="{f(cw)}" '
+                         f'stroke-linejoin="miter"/>')
+        p.stroke("M38,30 L32,22 M56,20 L53,11 M132,100 L138,108 M52,106 L47,114 M112,104 L115,113 M30,56 L22,53",
+                 edge if ink else blue, w=max(.6, p.st.line))
+        if ub:
+            p.circ(134, 26, 5, p.solid(red))
+            p.stroke("M142,18 L147,13 M144,27 L150,28 M135,16 L136,9", red, w=max(.5, p.st.line * .9))
+        return True
+    for x, y in ((125, 34), (137, 23), (126, 13), (140, 9), (113, 9))[:ub]:
+        p.circ(x, y, 7.6, p.solid(red))
+    if name:
+        size = max(3.0, min(p.sy(ry * 2) * .4, p.sx(rx * 2) * .88 / len(name) / .64))
+        p.text(cx, cy, name, size=size, color=p.st.ink if ink else S.text_on(blue, p.st))
+    return True
+
+
+@glyph("uv_bolt", "lab", "UV bolt (damage)", 20, 22, "highlight",
+       aliases=("uv light", "uv irradiation", "uv damage", "ultraviolet", "lightning bolt", "irradiation",
+                "dna damage stimulus"))
+def _lab_uv_bolt(p):
+    """A broad jagged bolt striking down to the right, lilac unless it is given a colour."""
+    p.space(100, 110)
+    p.path("M8,10 L52,4 L44,32 L68,29 L59,56 L80,53 L95,106 L42,72 L59,70 L25,46 L43,44 Z",
+           p.solid(p.nat("#B58BDD"), kind="linear"))
+
+
+@glyph("pool_box", "readouts", "Pool box (many or few polymerases in a box)", 26, 20, "accent_2",
+       aliases=("pool", "pool of polymerases", "polymerase pool", "counted pool", "boxed pool", "enzyme pool",
+                "pool size"))
+def _lab_pool_box(p):
+    """A small keyline box that holds a pool of small polymerases, each an oval with its transcript.
+    pose "count": 1-12 (8)."""
+    p.space(130, 100)
+    ink = p.st.fill == "none"
+    n = int(_lab_num(p, "count", 8, 1, 12))
+    blue = p.nat("#2F9BE0")
+    edge = p.st.ink if ink else S.darker(blue, .35)
+    ground = p.st.bg if (ink or S.luminance(p.st.bg) < .4) else "#FFFFFF"
+    p.out.append(f'<rect x="{f(p.X(3))}" y="{f(p.Y(3))}" width="{f(p.sx(124))}" height="{f(p.sy(94))}" '
+                 f'fill="{ground}" stroke="{p.st.ink if ink else p.st.muted}" stroke-width="{f(_thin(p, .7))}"/>')
+    if n <= 2:
+        spots = ((44, 36), (90, 66))[:n] if n == 2 else ((66, 50),)
+    elif n <= 4:
+        spots = ((40, 30), (94, 34), (44, 70), (98, 72))[:n]
+    else:
+        rows = (n + 2) // 3
+        spots = [(30 + c * 37 + (9 if r % 2 else 0), 10 + 80 * (r + .5) / rows) for r in range(rows)
+                 for c in range(3)][:n]
+    for x, y in spots:
+        p.stroke(f"M{x - 7},{y + 2} C{x - 12},{y - 2} {x - 13},{y + 8} {x - 19},{y + 5}", edge, w=_thin(p, .7))
+        p.ell(x, y, 8.6, 6.2, p.solid(blue))
+
+
 _LAB_PARTS = {
     "shake_flask": {"cap": (.5, .1), "medium": (.5, .82), "culture": (.5, .82), "neck": (.5, .26), "cells": (.5, .82)},
     "tube_round": {"liquid": (.5, .62), "beads": (.5, .86), "resin": (.5, .86), "rim": (.5, .06)},
@@ -4340,6 +5932,23 @@ _LAB_PARTS = {
     "micrograph": {"label": (.16, .14), "scale bar": (.81, .9)},
     "micrograph_pair": {"control": (.5, .25), "top": (.5, .25), "treated": (.5, .75), "bottom": (.5, .75)},
     "scatter_pair": {"trend": (.6, .4), "line": (.6, .4)},
+    "bone_shaft": {"marrow": (.5, .5), "cortex": (.2, .5), "cortical bone": (.2, .5), "needle": (.9, .2)},
+    "sorter_side": {"nozzle": (.13, .5), "laser": (.3, .2), "stream": (.45, .5), "drops": (.45, .5),
+                    "plates": (.52, .3), "upper tube": (.85, .22), "lower tube": (.85, .78), "tube": (.85, .22)},
+    "plate_tilted": {"wells": (.5, .45), "well": (.5, .45)},
+    "gel": {"ladder": (.24, .5), "band": (.72, .36), "bands": (.72, .36), "lane": (.72, .5)},
+    "column_tall": {"cap": (.5, .06), "stopper": (.5, .06), "resin": (.5, .5), "bed": (.5, .5), "tip": (.5, .94)},
+    "infusion_bag": {"bag": (.5, .45), "liquid": (.5, .55), "port": (.5, .77), "drip chamber": (.5, .88),
+                     "hanger": (.5, .06)},
+    "syringe": {"barrel": (.55, .5), "plunger": (.2, .5), "needle": (.9, .5), "liquid": (.57, .5)},
+    "drug_bundle": {"band": (.5, .54), "capsule": (.5, .2), "capsules": (.5, .2), "tablet": (.24, .73)},
+    "rnap": {"transcript": (.12, .76), "rna": (.12, .76), "ubiquitin": (.86, .2), "ub": (.86, .2),
+             "chain": (.86, .2), "body": (.57, .53)},
+    "pool_box": {"box": (.5, .04), "polymerase": (.5, .5)},
+    "dna_ribbon": {"strand": (.12, .3), "base pairs": (.5, .5), "rungs": (.5, .5)},
+    "helix_reads": {"helix": (.14, .5), "reads": (.68, .5)},
+    "te_excised": {"loop": (.59, .04), "site": (.24, .44), "joint": (.24, .46), "fork": (.8, .65)},
+    "te_fork": {"hairpins": (.42, .2), "fork": (.8, .55), "primers": (.14, .45), "site": (.24, .37)},
 }
 
 
@@ -4398,6 +6007,11 @@ def _blot(p):
 
 @glyph("gel", "readouts", "Gel", 26, 30, "neutral", aliases=("agarose gel", "dna gel", "pcr product", "electrophoresis"))
 def _gel(p):
+    # pose: "ladder": true (a ladder lane at the left), "bands": [0.3, 0.55] (heavy bands of one lane, as heights
+    # down the gel; a list of lists for several lanes)
+    if "ladder" in p.p or "bands" in p.p:
+        _lab_gel(p)
+        return
     if p.st.outline == "ink" or p.st.fill == "none" or not p.natural:
         # the drawn gel of a plain figure: a pale slab with a hairline, bands in one colour, the ladder at the left
         base = p.color if not p.natural else _c(p, "protein")
@@ -4473,6 +6087,14 @@ def _contact_map(p):
 @glyph("reads", "readouts", "Sequencing reads", 26, 16, "accent_2", aliases=("aligned reads", "read pile-up",
                                                                           "sequencing coverage", "variants"))
 def _reads(p):
+    # pose: "helix": true or a colour (an upright helix beside the reads), "thin": true (reads as thin lines
+    # with marks in several colours)
+    if _on(p.p.get("helix")):
+        _lab_helix_reads(p)
+        return
+    if _on(p.p.get("thin")):
+        _lab_reads_thin(p)
+        return
     p.space(130, 80)
     c = p.color if p.st.fill != "none" else p.st.bg
     for i, (x, w, dots) in enumerate(((6, 78, (40,)), (30, 84, (52, 92)), (14, 70, (58,)), (46, 78, (70,)))):
@@ -4561,6 +6183,11 @@ def _micrograph(p):
     # "label" a word in the corner, "bar" false for no scale bar
     cols = _micro_stains(p, p.p.get("colors") or p.p.get("colours") or p.p.get("color"),
                          [p.color] if not p.natural else ["#3DAA4A"])
+    # "style": "confluent" (a dense lawn of touching cells, uneven in brightness), "labels_side": "left" (the
+    # word outside the tile, turned)
+    if _lab_micro_posed(p):
+        _lab_micro(p, [cols], [p.p.get("label")], _unit(p.p.get("density"), .6), _on(p.p.get("bar", True)))
+        return
     side = min(p.w, p.h) * .96
     _micro_tile(p, p.x0 + (p.w - side) / 2, p.y0 + (p.h - side) / 2, side, cols, _unit(p.p.get("density"), .6),
                 p.p.get("label"), _on(p.p.get("bar", True)))
@@ -4579,6 +6206,9 @@ def _micrograph_pair(p):
     labels = p.p.get("labels") if isinstance(p.p.get("labels"), list) else []
     labels = [str(v) for v in labels[:2]] + ["", ""]
     dens = _unit(p.p.get("density"), .8)
+    if _lab_micro_posed(p):              # "style": "confluent", "labels_side": "left": as for micrograph
+        _lab_micro(p, [top, bottom], labels, dens, False)
+        return
     gap = p.h * .025
     side = min(p.w * .98, (p.h - gap) / 2 - .5)
     x0, y0 = p.x0 + (p.w - side) / 2, p.y0 + (p.h - 2 * side - gap) / 2
@@ -4788,12 +6418,16 @@ def _repeat_end(p):
 def _rna_fold(p):
     # a strand that runs in from the left and folds into three stems round one junction, then runs out
     # pose: "stems" 2, 3 or 4 (three as drawn here); "lead" false for no lead line, or its colour
+    # "open": true: the strand as one line with no rungs, its arms open outlines ("arms": 2, 3 or 4)
     p.space(122, 100)
     ink = p.st.fill == "none"
     c = p.st.ink if ink else p.color
     lead = p.st.ink if ink else _pose_col(p, "lead", _c(p, "gene"))
     w = max(.8, p.st.line * 1.8)
     rung = S.lighter(c, .3) if not ink else p.st.muted
+    if _on(p.p.get("open")):
+        _lab_rna_open(p, c, lead if _on(p.p.get("lead", True)) else None, w)
+        return
     n = p.p.get("stems")
     if isinstance(n, (int, float)) and not isinstance(n, bool) and int(n) in (2, 4):
         _rna_stems(p, int(n), c, lead if _on(p.p.get("lead", True)) else None, rung, w)
@@ -4868,6 +6502,9 @@ def _rna_duplex(p):
     b = p.st.ink if ink else _pose_col(p, "guide", p.st.ink)
     lead = p.st.ink if ink else _pose_col(p, "lead", _c(p, "gene"))
     w = max(.8, p.st.line * 1.8)
+    if _lab_is(p, "style", "hook", "hooked"):    # a short hooked strand over the guide, no rungs
+        _lab_rna_hook(p, a, b, lead if _on(p.p.get("lead", True)) else None, w)
+        return
     up = str(p.p.get("hairpin") or "").lower() == "up"
     oy = 16 if up else 0                    # with the hairpin up the whole drawing sits lower
     if _on(p.p.get("lead", True)):
@@ -5038,6 +6675,7 @@ def part_at(name, part, pose=None):
     return table.get(k) or table.get(k.rstrip("s")) or table.get(k.replace("_", " "))
 
 
+PARTS.update(_liv_join_parts(PARTS, _POSED_PARTS))
 PARTS.update(_LAB_PARTS)
 
 
