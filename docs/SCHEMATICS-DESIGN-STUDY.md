@@ -316,7 +316,7 @@ are one drawn object: a redrawing that carries every part but not the drawing wa
 the second reading). Scores are a reader's judgement of a pair of images, so a difference of 0.2 means little;
 the gap lists are the result that was used. Round 5: the scorers' 4.2, 4.0 and 4.0 read about 4.0, 3.8 and 3.7
 on the second reading. In round 5 every figure but one was closer than in round 4, yet only five of the thirty
-moved up a whole score: twenty-three of the thirty now stand at 4 (right structure and manner, visibly not the
+moved up a whole score: twenty-eight of the thirty now stand at 4 (right structure and manner, visibly not the
 original) and two at 5.
 
 What each round changed, from its gap list:
