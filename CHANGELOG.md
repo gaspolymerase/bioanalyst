@@ -78,6 +78,19 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
     second time);
   - a cycle leans its stages to the sides and keeps long drawings large; a follicular dendritic cell is a
     branched cell with antigen at its tips; emitted dots are a close cloud round their member.
+- **Round five of that comparison:**
+  - about thirty elements new or redrawn, each with poses: a receptor from the side as a helix bundle, a mouse
+    cut open on one organ, a ruffled macrophage, a strip of epithelium, a shaded virion, shaped protein
+    subunits, capped and tilted flasks, a plain plasmid ring, round tubes, a cut bone, micrograph tiles, RNA
+    folds; a pose reaches the drawing in every kind;
+  - an experiment draws an apparatus as a plan (chambers, channels, measured spans), clusters a dose series on
+    stacked timelines, and lets staged icons grow along the axis;
+  - a sequence map stands motifs on the bar as boxes under a dotted bracket, prints both residues at a
+    boundary, tiles overlapping fragments, and hangs a promoter under its gene;
+  - a model fills a closed cell from wall to wall, draws molecules inside one cell as a cartoon of groups and
+    complexes, and names a ligand on its own leader;
+  - an abstract's zoom can hold a free diagram with an inset network and its key; a scene takes any element
+    as its frame; Cell's plainer panels, statistic and chart items.
 - **Sub- and superscripts** in any label (`T_{FH}`, `Ca^{2+}`), and wrapping that never cuts a name.
 - **New elements**, among them plant stages, a plain round cell, a culture tube, a building, a hospital
   and a train.

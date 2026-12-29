@@ -177,6 +177,16 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
   - A compartment `{"type": "cell", "envelope": "none", "color": ...}` is a tinted region with no outline (a
     condensate, a domain).
   - `cycles` put entities on a ring; a flow can sit in a `container`.
+  - A closed cell's inside runs from wall to wall; the names of an exchange on the wall are set at the label
+    size; a wall entity takes a corner (`side: "bottom right"`: a flagellum at the cell's corner). A closed cell
+    is also laid out on a single column.
+  - `layout: "cartoon"` draws molecules inside one cell outline as a row of groups (what binds, what is cut,
+    what is released). An entity can be a `complex` of up to six parts docked together, carry `with: ["cut"]`,
+    be `released`, and take a `caption`.
+  - In a state series the ligand's name is its own text on a leader, and a state can set the ligand
+    (`pose: {"ligand": {"color", "label", "side"}}`). A word outside that `binds` a membrane protein sits at its
+    pocket. A row or a chain too wide for the page is drawn at a smaller scale, with a note.
+  - Call-out labels on an entity spread apart and keep clear of each other.
 - **Concept.** `arrangement: "cycle"` (stages on a ring round a centre); a stage can carry a `pictogram` (people
   as data, coloured by part) and a `stat` (a number set large); links take `dashed`. In a cycle a long drawing
   (a strand, a fork) is sized by area, and the words in the middle get their own room. In a narrow column the
