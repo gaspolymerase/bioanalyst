@@ -631,7 +631,8 @@ class _Abstract:
         rest = self.panels[1:]
         target = next((p for p in rest if p["id"] == z.get("to")), rest[0] if rest else None)
         top_h = self._zoom_top(ctxp, x1 - x0, y1 - y0)
-        self._panel(ctxp, x0, y0, x1 - x0, top_h, orient="row", header="inline", plain=True)
+        with _f7_spots(self, z) as spots:
+            _f7_context(self, ctxp, z, x0, y0, x1 - x0, top_h)
         yb = y0 + top_h + 22 * K.k
         others = [p for p in rest if p is not target]
         if target:
@@ -646,7 +647,7 @@ class _Abstract:
             if src not in self.items:        # left out: the middle item of the context
                 src = ctxp["items"][len(ctxp["items"]) // 2]["id"] if ctxp["items"] else None
             if src:
-                self._callout(self.items[src], self.rects[target["id"]], target)
+                self._callout(_f7_frame_on(self, ctxp, src, z, spots), self.rects[target["id"]], target)
         self._links()
 
     def _zoom_top(self, ctxp, w, free):
@@ -794,6 +795,8 @@ class _Abstract:
             gl = max(gl, 90 * K.k) if not p["items"] else gl + (self._embed_h(p, w - 2 * K.pad) or 50 * K.k)
         if p.get("diagram"):
             gl = max(gl, _free_need(self, p, w - 2 * K.pad))
+            if p["diagram"].get("h_mm") and not p["items"]:      # (its box is the height asked for, no more)
+                return _f7_row(self, p, w)
         if any(it.get("chart") for it in p["items"]):
             gl = max(gl, min(62 * K.k, slot * .8))
         if any(it.get("callouts") for it in p["items"]):      # an element with its parts named is the panel's subject
@@ -2491,11 +2494,15 @@ class _Abstract:
             # Nature and Science: a small square on the part, two black hairlines to the corners of a thin frame
             sq = min(src["w"], src["h"]) * .3
             sx0, sx1, sy = src["cx"] - sq / 2, src["cx"] + sq / 2, src["cy"] + sq / 2
-            body = (f'<path d="M{f(sx0)},{f(sy)} L{f(x)},{f(y)} M{f(sx1)},{f(sy)} L{f(x + w)},{f(y)}" '
-                    f'{doc.line_paint(st.ink, K.line * .7)}/>'
+            lines = (f'<path d="M{f(sx0)},{f(sy)} L{f(x)},{f(y)} M{f(sx1)},{f(sy)} L{f(x + w)},{f(y)}" '
+                     f'{doc.line_paint(st.ink, K.line * .7)}/>')
+            body = (("" if src.get("over") else lines) +
                     f'<rect x="{f(x)}" y="{f(y)}" width="{f(w)}" height="{f(h)}" fill="none" stroke="{st.ink}" '
                     f'stroke-width="{f(K.line * .8)}"/>')
             doc.add("callout", f'<g id="zoom" class="sc-el sc-callout" data-kind="callout">{body}</g>')
+            if src.get("over"):          # a frame on one member: its guide lines run over the drawing, from
+                doc.add("marks", f'<g id="zoom-lines" class="sc-el sc-callout" data-kind="callout">'   # its corners
+                                 f'{lines}</g>')
             # the square sits over the drawing it marks
             doc.add("marks", f'<rect id="zoom-from" class="sc-el sc-callout" data-kind="callout" x="{f(sx0)}" '
                              f'y="{f(src["cy"] - sq / 2)}" width="{f(sq)}" height="{f(sq)}" fill="none" '
@@ -3093,6 +3100,13 @@ class _Abstract:
             g = G.find(e["glyph"]) or G.GLYPHS["protein"]
             u = mw / max(g.w, g.h) * (.72 if e.get("highlight") else 1)
             cy = yy + (hh - size * .55) / 2
+            if _f7_is_rod(g, e.get("pose")):       # a filament drawn as a rod: a rod in the key, not a hairline
+                body += _f7_rod(st, bx + pad + mw / 2, cy, mw * 1.5, mw * .36,
+                                S.resolve_color(e.get("color"), st, g.role), K.line)
+                body += doc.text(bx + pad + mw + size * .7, cy, "\n".join(r_), size=size, anchor="start",
+                                 color=st.ink)
+                yy += hh
+                continue
             if e.get("highlight"):
                 body += (f'<circle cx="{f(bx + pad + mw / 2)}" cy="{f(cy)}" r="{f(mw * .5)}" '
                          f'fill="{"none" if line else "#FFF6A6"}" stroke="{st.ink if line else "#F2D43D"}" '
@@ -3114,7 +3128,8 @@ class _Abstract:
         names = net["nodes"]
         n = len(names)
         size = K.head * 1.05
-        tws = [measure(nm, size, True) for nm in names]
+        fam, nwt = _f7_net_type(net)
+        tws = [measure(nm, size, nwt == "bold") for nm in names]
         gap = max(24 * K.k, size * 2.6)
         hook = 15 * K.k
         ah = 10 * K.k                      # how far an arc stands off the names
@@ -3137,8 +3152,8 @@ class _Abstract:
         lw = K.line * 1.5
         body = ""
         for i, nm in enumerate(names):
-            body += doc.text((xs[i][0] + xs[i][1]) / 2, cy, nm, size=size, weight="bold", color=st.ink,
-                             eid=f"{nid}-node{i + 1}")
+            body += doc.text((xs[i][0] + xs[i][1]) / 2, cy, nm, size=size, weight=nwt, color=st.ink,
+                             eid=f"{nid}-node{i + 1}", family=fam)
         top, bot = cy - size * .62, cy + size * .62
         for j, a in enumerate(net["arrows"]):
             i0, i1 = a["a"], a["b"]
@@ -3467,6 +3482,8 @@ def _free_type_size(K, v, default):
 def _free_need(A, p, w):
     """The height a panel's diagram asks for at this width: its own shape, and a little more when the type is
     enlarged (the words need the room; the drawings stay as they are)."""
+    if p["diagram"].get("h_mm"):           # a row height asked for: exactly that, at any type size
+        return _f7_pt(A, p["diagram"]["h_mm"])
     s = getattr(A.doc, "scale", 1) or 1
     return w * p["diagram"]["aspect"] * (1 + .45 * (s - 1) if s > 1 else 1)
 
@@ -3508,7 +3525,8 @@ def _free_measure(A, e, base, w):
         return m
     n = e.get("count") or 1
     names = e.get("names") or []
-    nw = max([measure(q, size, True) for q in names] + [0])
+    ns = size * (e.get("name_size") or 1)       # (the letter beside each copy may be larger than the label)
+    nw = max([measure(q, ns, True) for q in names] + [0])
     spots = [(0.0, 0.0)]
     if n > 1 and e.get("cluster"):          # a loose cluster: a seeded spiral, each copy nudged off its place
         rnd = random.Random(zlib.crc32(e["id"].encode()))
@@ -3519,15 +3537,15 @@ def _free_measure(A, e, base, w):
             spots.append((rr * math.cos(th_) + rnd.uniform(-.1, .1) * pitch, rr * math.sin(th_) * .92))
     elif n > 1:                             # a row (two rows when many)
         cols = e.get("per_row") or (n if n <= 6 else math.ceil(n / 2))
-        px_ = gw * 1.18 + (nw + size * .3 - gw * .24 if names else 0)
+        px_ = gw * 1.18 + (nw + ns * .3 - gw * .24 if names else 0)
         spots = [((i % cols - (min(cols, n) - 1) / 2) * px_, (i // cols - ((n - 1) // cols) / 2) * gh * 1.15)
                  for i in range(n)]
     if names:                               # (the names stand at the right of each copy: the row is centred)
-        spots = [(px - (nw + size * .12) / 2, py) for px, py in spots]
-    x0, x1 = min(p[0] for p in spots) - gw / 2, max(p[0] for p in spots) + gw / 2 + (nw + size * .12 if names else 0)
+        spots = [(px - (nw + ns * .12) / 2, py) for px, py in spots]
+    x0, x1 = min(p[0] for p in spots) - gw / 2, max(p[0] for p in spots) + gw / 2 + (nw + ns * .12 if names else 0)
     y0, y1 = min(p[1] for p in spots) - gh / 2, max(p[1] for p in spots) + gh / 2
     spots = [(px - (x0 + x1) / 2, py - (y0 + y1) / 2) for px, py in spots]
-    m["name_w"] = nw
+    m["name_w"], m["name_size"] = nw, ns
     ang = e.get("angle") or 0
     ca, sa = abs(math.cos(math.radians(ang))), abs(math.sin(math.radians(ang)))
     ew, eh = x1 - x0, y1 - y0
@@ -3813,6 +3831,12 @@ def _free_draw(A, p, x, y, w, h):
     A._free_regions = {}
     dx = _free_axis(A, dg, pid, x, y, w, h, out)     # (what is placed is placed inside the axes)
     x, w = x + dx, w - dx
+    ents = [e for e in dg["entities"] if not ctx.hidden(e["id"])]
+    base = _free_unit(A, w, h)
+    M = {e["id"]: _free_measure(A, e, base, w) for e in ents}
+    pos = _free_place(ents, dg["relations"], M, w, h, 2.5 * K.k, 15 * K.k)
+    centre, rects = _f7_centres(A, ents, M, pos, x, y, w, h)
+    dg = _f7_fit_regions(dg, rects, x, y, w, h)      # (a region asked round some entities takes their place)
     _free_regions(A, dg, pid, x, y, w, h, out)
     key = dg.get("key") or ([{"glyph": g_, "label": l_, "color": c_, "highlight": h_}
                              for g_, l_, c_, h_ in A._legend_items(True)]
@@ -3822,27 +3846,11 @@ def _free_draw(A, p, x, y, w, h):
     for e in dg["entities"]:               # a key's swatch is drawn as the entity is (a filament as a rod)
         if e.get("pose"):
             posed.setdefault(e["glyph"], e["pose"])
-    key = [dict(k_, pose=k_.get("pose") or posed.get(k_["glyph"])) for k_ in key]
+    key = [dict(k_, pose=k_.get("pose") or A._sc_key_pose(k_["label"]) or posed.get(k_["glyph"])) for k_ in key]
     if key and not ctx.hidden(f"{pid}-key"):
         corner = dg.get("key_corner") or A.spec.get("legend_corner") or "left"
         corner_boxes.append(A._key_box(key, corner, x, y, w, h, f"{pid}-key", out))
-    ents = [e for e in dg["entities"] if not ctx.hidden(e["id"])]
-    base = _free_unit(A, w, h)
-    M = {e["id"]: _free_measure(A, e, base, w) for e in ents}
-    pos = _free_place(ents, dg["relations"], M, w, h, 2.5 * K.k, 15 * K.k)
-    boxes, rects, centre = {}, {}, {}
-    for e in ents:                         # every drawing's place first: words are then set clear of all of them
-        m = M[e["id"]]
-        cx, cy = x + pos[e["id"]][0], y + pos[e["id"]][1]
-        if e.get("align") and e.get("at") and m["kind"] == "text":    # ranged left: "at" is where the words begin
-            cx += m["gw"] / 2 * (1 if e["align"] == "left" else -1)
-        if m["gw"] < w:
-            cx = max(x + m["gw"] / 2, min(x + w - m["gw"] / 2, cx))
-        if not e.get("at") and m["gh"] < h:
-            cy = max(y + m["gh"] / 2, min(y + h - m["gh"] / 2, cy))
-        cx, cy = ctx.at(e["id"], cx, cy)
-        centre[e["id"]] = (cx, cy)
-        rects[e["id"]] = (cx - m["gw"] / 2, cy - m["gh"] / 2, cx + m["gw"] / 2, cy + m["gh"] / 2)
+    boxes = {}
     chords = [(centre[r["from"]], centre[r["to"]]) for r in dg["relations"]
               if isinstance(r["from"], str) and isinstance(r["to"], str) and r["from"] in centre and r["to"] in centre]
     labels = list(corner_boxes) + A._free_avoid[n0:]
@@ -3878,7 +3886,9 @@ def _free_draw(A, p, x, y, w, h):
             al = e.get("align")
             tx, anc = (cx - m["tw"] / 2, "start") if al == "left" else (cx + m["tw"] / 2, "end") if al == "right" \
                 else (cx, "middle")
-            body += doc.text(tx, ty, "\n".join(m["lines"]), size=m["size"], color=tcol, eid=f"lbl-{eid}", weight=wt,
+            # (a statistic set large is display type: its id says so, and the type check leaves it out)
+            body += doc.text(tx, ty, "\n".join(m["lines"]), size=m["size"], color=tcol,
+                             eid=f"lbl-{eid}" + ("-stat" if e.get("stat") else ""), weight=wt,
                              italic=bool(e.get("italic")), anchor=anc, lh=1.2)
             if m["sr"]:
                 body += A._step(cx - m["tw"] / 2 + m["sr"], cy - gh / 2 + m["sr"], e["step"], m["sr"])
@@ -3908,13 +3918,16 @@ def _free_draw(A, p, x, y, w, h):
             f"rotate({f(ang)} {f(cx)} {f(cy)})" if ang else "")
         body += f'<g transform="{tf.strip()}">{art}</g>' if tf else art
         for (sx, sy), nm in zip(m["spots"], e.get("names") or []):      # each copy's own short name
-            body += doc.text(cx + sx + gw / 2 + m["size"] * .12, cy + sy + gh * .26, nm, size=m["size"],
+            body += doc.text(cx + sx + gw / 2 + m["name_size"] * .12, cy + sy + gh * .26, nm, size=m["name_size"],
                              weight="bold", color=col, anchor="start")
         for mk in e.get("marks") or []:       # a filament's ends: "+" and "-"
             sg = -1 if mk["at"] == "start" else 1
             ux, uy = math.cos(math.radians(ang)) * sg, math.sin(math.radians(ang)) * sg
-            body += doc.text(cx + ux * (gw / 2 + K.sub * .7), cy + uy * (gw / 2 + K.sub * .7), mk["text"],
-                             size=K.lab, color=st.ink)
+            ms = K.lab * (mk.get("size") or 1)
+            body += doc.text(cx + ux * (gw / 2 + K.sub * .2 + ms * .5), cy + uy * (gw / 2 + K.sub * .2 + ms * .5),
+                             mk["text"], size=ms, color=st.ink)
+            if mk.get("size") and not any(c_.isalnum() for c_ in mk["text"]):
+                doc.texts.pop()           # (a sign set at its own size is a mark, not type to be checked)
         if e.get("step"):
             sr = K.head * .62
             body += A._step(cx - bw_ / 2 - sr * .2, cy - bh_ / 2 + sr * .4, e["step"], sr)
@@ -3922,7 +3935,7 @@ def _free_draw(A, p, x, y, w, h):
             others = [r_ for k_, r_ in rects.items() if k_ != eid] + labels + [r_ for _i, r_ in lab_rects]
             lx, ly = _free_label_spot(A, e, m, cx, cy, bw_, bh_, (x, y, w, h), others,
                                       [c_ for c_ in chords if centre[eid] in c_])
-            lx = max(x + m["tw"] / 2, min(x + w - m["tw"] / 2, lx)) if m["tw"] < w else lx
+            lx = max(x + m["tw"] / 2, min(x + w - m["tw"] / 2, lx)) if m["tw"] < w and not e.get("outside") else lx
             body += doc.text(lx, ly, "\n".join(m["lines"]), size=m["size"], color=tcol, eid=f"lbl-{eid}",
                              weight=wt, italic=bool(e.get("italic")), lh=1.2)
             lab_rects.append((eid, (lx - m["tw"] / 2, ly - m["th"] / 2, lx + m["tw"] / 2, ly + m["th"] / 2)))
@@ -3940,7 +3953,7 @@ def _free_draw(A, p, x, y, w, h):
     avoid = corner_boxes + [r_ for k_, r_ in rects.items() if M[k_]["kind"] != "text"] + [r_ for _i, r_ in lab_rects]
     A._free_avoid.extend(avoid)
     for eid, b in boxes.items():
-        A._free[eid] = dict(b, panel=pid, box=(x, y, w, h))
+        A._free[eid] = dict(b, panel=pid, box=(x, y, w, h), own=own.get(eid))
         A.items.setdefault(eid, {"cx": b["x"], "cy": b["y"], "w": b["w"], "h": b["h"], "panel": pid})
     if (getattr(doc, "scale", 1) or 1) > 1.001:       # enlarged words that run into each other: say so
         for i, (ia, ra) in enumerate(lab_rects):
@@ -4059,10 +4072,13 @@ def _free_rel(A, r, a, b, labs, geom, room, onto=None):
             p1 = clip_to_box(b["x"], b["y"], b["w"], b["h"], a["x"], a["y"], pad=2 * K.k)
             col = S.resolve_color(r["color"], st, "neutral") if r.get("color") else (
                 "#9B9B9B" if st.fill != "none" and st.key != "dark" else st.muted if st.key == "dark" else st.ink)
+            d_ = _chevron(p0[0], p0[1], p1[0], p1[1], 4.2 * K.k * wt)
+            path = [(p0[0] + (p1[0] - p0[0]) * i / 12, p0[1] + (p1[1] - p0[1]) * i / 12) for i in range(13)]
+            if r.get("bend"):             # bowed: a sweeping block arrow
+                d_, path = _f7_block(p0, p1, r["bend"], 4.2 * K.k * wt, 40 * K.k)
             svg = (f'<g id="{esc(r["id"])}" class="sc-el sc-relation sc-block" data-kind="relation" '
                    f'data-type="block" data-from="{esc(str(r["from"]))}" data-to="{esc(str(r["to"]))}">'
-                   f'<path d="{_chevron(p0[0], p0[1], p1[0], p1[1], 4.2 * K.k * wt)}" fill="{col}"/></g>')
-            path = [(p0[0] + (p1[0] - p0[0]) * i / 12, p0[1] + (p1[1] - p0[1]) * i / 12) for i in range(13)]
+                   f'<path d="{d_}" fill="{_f7_fade(doc, r, col, p0, p1)}"/></g>')
         else:
             pts = _free_route(r["route"], a, b, 2.5 * K.k) if r.get("route") else None
             rr = dict(r, **{"from": str(r["from"]), "to": str(r["to"])})
@@ -4163,15 +4179,227 @@ def _free_link(A, l_):
         if i_ in A._free:
             return A._free[i_]
         it = A.items.get(i_)
-        return {"x": it["cx"], "y": it["cy"], "w": it["w"], "h": it["h"]} if it else None
+        return {"x": it["cx"], "y": it["cy"], "w": it["w"], "h": it["h"]} if it else _f7_head_box(A, i_)
     if not hasattr(A, "_free"):
         return False
     a, b = box(l_["from"]), box(l_["to"])
     if not a or not b:
         return False
+    a, b = _f7_past_label(a, b), _f7_past_label(b, a)
     r = dict(l_, type=l_.get("type") or "activates", free=True)
     if l_.get("blocked") and not r.get("mark"):
         r["mark"] = "blocked"
     svg = _free_rel(A, r, a, b, A._free_avoid, {}, A.W * .8)
     A.doc.add("marks", svg.replace('class="sc-el sc-relation', 'class="sc-el sc-relation sc-free-link', 1))
     return True
+
+
+# ---------------------------------------------------------------------- the free panel: round 7
+def _f7_pt(A, mm):
+    """Millimetres at print size as points on the drawn page (which size.scale draws smaller and enlarges)."""
+    return mm * 72 / 25.4 / (getattr(A.doc, "scale", 1) or 1)
+
+
+def _f7_row(A, p, w):
+    """The row of a panel that holds only a diagram with a height of its own ("h_mm"): the diagram's box is
+    that tall, the row adds the panel's pads (and its title)."""
+    K = A.K
+    th = len(wrap(p["title"], w - 2 * K.pad, K.head, True)) * K.head * 1.2 + K.pad * .6 if p["title"] else 0
+    return th + _f7_pt(A, p["diagram"]["h_mm"]) + 2 * K.pad + (K.sub * 2.4 if p.get("note") else 0)
+
+
+def _f7_centres(A, ents, M, pos, x, y, w, h):
+    """Where every entity's drawing stands on the page: (centres, rects). An entity is kept inside the panel's
+    width unless it says "outside"."""
+    centre, rects = {}, {}
+    for e in ents:                         # every drawing's place first: words are then set clear of all of them
+        m = M[e["id"]]
+        cx, cy = x + pos[e["id"]][0], y + pos[e["id"]][1]
+        if e.get("align") and e.get("at") and m["kind"] == "text":    # ranged left: "at" is where the words begin
+            cx += m["gw"] / 2 * (1 if e["align"] == "left" else -1)
+        if m["gw"] < w and not e.get("outside"):
+            cx = max(x + m["gw"] / 2, min(x + w - m["gw"] / 2, cx))
+        if not e.get("at") and m["gh"] < h:
+            cy = max(y + m["gh"] / 2, min(y + h - m["gh"] / 2, cy))
+        cx, cy = A.ctx.at(e["id"], cx, cy)
+        centre[e["id"]] = (cx, cy)
+        rects[e["id"]] = (cx - m["gw"] / 2, cy - m["gh"] / 2, cx + m["gw"] / 2, cy + m["gh"] / 2)
+    return centre, rects
+
+
+def _f7_fit_regions(dg, rects, x, y, w, h):
+    """The diagram with every region that names entities ("around") given the place and size that hold them:
+    a box a pad larger than they are, an ellipse or a disc that passes outside their corners."""
+    regs = dg.get("regions") or []
+    if not any(r.get("around") for r in regs):
+        return dg
+    out = []
+    for reg in regs:
+        got = [rects[i] for i in reg.get("around") or [] if i in rects]
+        if got and reg["shape"] in ("box", "ellipse", "disc"):
+            pad = reg.get("pad") or 0
+            px_, py_ = (pad[0] * w, pad[1] * h) if isinstance(pad, list) else (pad * min(w, h), pad * min(w, h))
+            u0, v0 = min(r[0] for r in got) - px_, min(r[1] for r in got) - py_
+            u1, v1 = max(r[2] for r in got) + px_, max(r[3] for r in got) + py_
+            k = 1.2 if reg["shape"] == "ellipse" else 1.0
+            reg = dict(reg, at=[((u0 + u1) / 2 - x) / w, ((v0 + v1) / 2 - y) / h],
+                       size=[(u1 - u0) * k / w, (v1 - v0) * k / h], r=math.hypot(u1 - u0, v1 - v0) / 2 / h)
+        out.append(reg)
+    return dict(dg, regions=out)
+
+
+def _f7_block(p0, p1, bend, t, cap):
+    """A block arrow whose middle line is bowed (as a thin relation bows with "bend"): a shaft 2 x .62t thick
+    that follows the curve and a head 2.5t wide. Returns (path, points along the middle line)."""
+    (x0, y0), (x3, y3) = p0, p1
+    dx, dy = x3 - x0, y3 - y0
+    L = math.hypot(dx, dy) or 1
+    off = bend * min(L * .32, cap)
+    mx, my = (x0 + x3) / 2 - dy / L * off, (y0 + y3) / 2 + dx / L * off
+
+    def pt(u):
+        return ((1 - u) ** 2 * x0 + 2 * (1 - u) * u * mx + u * u * x3,
+                (1 - u) ** 2 * y0 + 2 * (1 - u) * u * my + u * u * y3)
+
+    def nrm(u):
+        tx, ty = 2 * (1 - u) * (mx - x0) + 2 * u * (x3 - mx), 2 * (1 - u) * (my - y0) + 2 * u * (y3 - my)
+        q = math.hypot(tx, ty) or 1
+        return -ty / q, tx / q
+    n = 24
+    mid = [pt(i / n) for i in range(n + 1)]
+    run = [0.0]
+    for a, b in zip(mid, mid[1:]):
+        run.append(run[-1] + math.dist(a, b))
+    hl = min(run[-1] * .5, t * 1.6)
+    uh = next((i / n for i in range(n, -1, -1) if run[-1] - run[i] >= hl), 0.0)      # where the head begins
+    left, right = [], []
+    m_ = max(2, round(n * uh))
+    for i in range(m_ + 1):
+        u = uh * i / m_
+        (px, py), (nx, ny) = pt(u), nrm(u)
+        left.append((px + nx * t * .62, py + ny * t * .62))
+        right.append((px - nx * t * .62, py - ny * t * .62))
+    (bx, by), (nx, ny) = pt(uh), nrm(uh)
+    pts = left + [(bx + nx * t * 1.25, by + ny * t * 1.25), (x3, y3), (bx - nx * t * 1.25, by - ny * t * 1.25)] \
+        + right[::-1]
+    return "M" + " L".join(f"{f(px)},{f(py)}" for px, py in pts) + " Z", mid
+
+
+def _f7_fade(doc, r, col, p0, p1):
+    """The paint of a block arrow: its colour, or ("fade") a run from almost nothing at its tail to the colour."""
+    if doc.style.fill == "none" or not r.get("fade"):
+        return col
+    gid = f"fade-{zlib.crc32((r['id'] + col).encode()) & 0xffffff:x}"
+    doc.defs[gid] = (f'<linearGradient id="{gid}" gradientUnits="userSpaceOnUse" x1="{f(p0[0])}" y1="{f(p0[1])}" '
+                     f'x2="{f(p1[0])}" y2="{f(p1[1])}"><stop offset="0" stop-color="{col}" stop-opacity=".08"/>'
+                     f'<stop offset=".7" stop-color="{col}"/></linearGradient>')
+    return f"url(#{gid})"
+
+
+def _f7_head_box(A, pid):
+    """The end of a link on a panel: its heading's words (a grid's column head), else the middle of its top."""
+    if pid not in A.rects:
+        return None
+    x, y, w, h = A.rects[pid]
+    t = next((t for t in reversed(A.doc.texts) if t[0] == f"lbl-{pid}"), None)
+    if t:                                  # (the middle of the words' top: every arrow of a fan lands there)
+        return {"x": t[1] + t[3] / 2, "y": t[2] - A.K.k, "w": 0, "h": 0}
+    return {"x": x + w / 2, "y": y, "w": 0, "h": 0}
+
+
+def _f7_past_label(a, b):
+    """The box a link leaves from: the drawing, or the drawing with its own words when the line to b would run
+    through them (the line then starts beyond the words)."""
+    lr = a.get("own")
+    if not lr or not seg_rect((a["x"], a["y"]), (b["x"], b["y"]), lr):
+        return a
+    u0, v0 = min(a["x"] - a["w"] / 2, lr[0]), min(a["y"] - a["h"] / 2, lr[1])
+    u1, v1 = max(a["x"] + a["w"] / 2, lr[2]), max(a["y"] + a["h"] / 2, lr[3])
+    return dict(a, x=(u0 + u1) / 2, y=(v0 + v1) / 2, w=u1 - u0, h=v1 - v0)
+
+
+def _f7_is_rod(g, pose):
+    """Whether a key entry is a long thin element posed as a solid rod (a filament)."""
+    return g.w >= 3 * g.h and str((pose or {}).get("style") or "").lower().strip() in (
+        "rod", "solid", "bar", "line", "stick")
+
+
+def _f7_rod(st, cx, cy, w, h, col, lw):
+    """A key's swatch for a rod: a short round-ended bar, thick enough to read as the rod in the panel."""
+    paint = (f'fill="{st.bg}" stroke="{st.ink}" stroke-width="{f(lw * .7)}"' if st.fill == "none"
+             else f'fill="{col}"')
+    return (f'<rect class="sc-glyph sc-key-rod" x="{f(cx - w / 2)}" y="{f(cy - h / 2)}" width="{f(w)}" '
+            f'height="{f(h)}" rx="{f(h / 2)}" {paint}/>')
+
+
+def _f7_net_type(net):
+    """The family and weight of the names of a summary network: ("font": "serif", "weight": "regular")."""
+    fam = "Georgia, 'Times New Roman', Times, serif" if net.get("font") == "serif" else None
+    return fam, None if net.get("weight") == "regular" else "bold"
+
+
+class _f7_spots:
+    """While the context of a zoom is drawn, notes where every member of its scenes is set (member id -> x, y),
+    so that the zoom frame can be put on one of them."""
+
+    def __init__(self, A, z):
+        self.A, self.on, self.got = A, bool(z.get("on")), {}
+
+    def __enter__(self):
+        if self.on:
+            at0, got = self.A.ctx.at, self.got
+
+            def at(eid, x, y):
+                got[eid] = at0(eid, x, y)
+                return got[eid]
+            self.A.ctx.at = at
+        return self.got
+
+    def __exit__(self, *exc):
+        if self.on:
+            del self.A.ctx.at
+        return False
+
+
+def _f7_context(A, ctxp, z, x, y, w, h):
+    """The context row of a zoom. With "names": "above" each drawing's name stands over it, not under."""
+    K = A.K
+    if z.get("names") != "above" or not any(it["label"] for it in ctxp["items"]):
+        A._panel(ctxp, x, y, w, h, orient="row", header="inline", plain=True)
+        return
+    slot = (w - 2 * K.pad) / max(1, len(ctxp["items"]))
+    rows = {it["id"]: wrap(A.ctx.label(it["id"], it["label"]), slot - 4, K.lab) for it in ctxp["items"]}
+    nh = max(len(r) for r in rows.values()) * K.lab * 1.2 + 2 * K.k
+    bare = dict(ctxp, items=[dict(it, label="") for it in ctxp["items"]])
+    A._panel(bare, x, y + nh, w, h - nh, orient="row", header="inline", plain=True)
+    for it in ctxp["items"]:
+        b = A.items.get(it["id"])
+        if b and it["label"]:
+            A.doc.add("items", A.doc.text(b["cx"], b["cy"] - b["h"] / 2 - 2.5 * K.k - len(rows[it["id"]]) * K.lab * .6,
+                                          "\n".join(rows[it["id"]]), size=K.lab, eid=f"lbl-{it['id']}",
+                                          weight="bold" if it.get("bold") else None, lh=1.2))
+
+
+def _f7_frame_on(A, ctxp, src, z, spots):
+    """What the zoom's frame is set on: the whole item, or ("on") one member of its scene: a small square of
+    "size" (a share of the scene's smaller side) centred on that member."""
+    box = A.items[src]
+    it = next((q for q in ctxp["items"] if q["id"] == src), None)
+    on = str(z.get("on") or "").strip().lower()
+    if not on or not it or not it.get("scene"):
+        return box
+    name, _, k = on.partition(":")
+    cs = it["scene"]["contents"]
+    ci = next((i for i, c in enumerate(cs) if str(c.get("label") or "").lower() == name), None)
+    if ci is None:
+        ci = next((i for i, c in enumerate(cs) if c["glyph"] == name or (G.find(name) or 0) is G.find(c["glyph"])),
+                  None)
+    mine = {e: p for e, p in spots.items() if ci is not None and e.startswith(f"{src}-{ci + 1}-")}
+    if not mine:
+        return box
+    eid = f"{src}-{ci + 1}-{k.strip()}"
+    if eid not in mine:                    # no number: the one nearest the middle of the scene
+        eid = min(mine, key=lambda e: math.dist(mine[e], (box["cx"], box["cy"])))
+    side = min(box["w"], box["h"]) * (z.get("size") or .16)
+    k_ = .3 if A.st.card != "tint" else .84
+    return {"cx": mine[eid][0], "cy": mine[eid][1], "w": side / k_, "h": side / k_, "over": True}
