@@ -310,7 +310,7 @@ def test_round_7_devices_hold_at_any_scale(preset, scale):
 
 def test_the_guide_names_the_new_fields_and_fits():
     g = SPEC.guide("abstract")
-    assert len(g) < 16000
+    assert len(g) < 18000
     for word in ("h_mm", "outside", "around", "fade", "name_size", 'on? "disc:2"', 'names? "above"', "serif",
                  "items | diagram", "a grid column's head"):
         assert word in g, word

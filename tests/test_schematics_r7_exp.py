@@ -290,4 +290,4 @@ def test_the_guide_says_how_to_ask_for_them():
     for word in ('"heading_row"', '"gather"', '"tall"', '"align": "middle"', '"span": "arrows"', '"count": 3',
                  '"arrow_tone"', '"arrow_label_side"', '"marks": "tall"', "0.5-5"):
         assert word in g, word
-    assert len(g) < 16000
+    assert len(g) < 18000

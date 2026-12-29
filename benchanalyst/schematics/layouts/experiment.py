@@ -1984,7 +1984,7 @@ class _Flow:
         ctx, doc, m, fs = self.ctx, self.doc, self.m, self.fs
         cx, cy = ctx.at(s["id"], cx, cy)
         lbl = ctx.label(s["id"], s["label"])
-        ds, cs = self.ds, self.cs
+        ds = self.ds
         bold, ital = self.b(s), bool(s.get("italic"))
         weight = "bold" if bold else None
         body, num = "", ""
