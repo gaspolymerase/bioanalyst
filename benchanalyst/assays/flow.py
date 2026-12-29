@@ -43,9 +43,16 @@ GATING_UNITS = {"gating", "current", "transformed", "gating scale", "display"}
 # a drawn singlet gate is compared with the density gate on the same channels (flow.scatter_gate_differs)
 SINGLET_DENSITY_REF = 0.97          # FlowCal density2d's usual singlet fraction
 SINGLET_DIFF_PTS = 10.0             # flagged when the kept share of the parent differs by more than this (points)
-# a viability ('live') cut placed well above the dye-negative peak (flow.live_cut_includes_dim)
-LIVE_EDGE_FRAC = 0.10               # the negative peak's right edge: where its density falls below 10% of its height
+# a viability ('live') cut compared with the dye-negative peak's upper edge: above it (flow.live_cut_includes_dim,
+# info) or inside the peak (flow.live_cut_inside_peak, warn). The edge is the peak's mode + LIVE_EDGE_SD SDs of its
+# upper side (from the half-height width on that side, so a dim shoulder or the dead peak further out does not widen
+# it; a Gaussian peak keeps 99.87% of its events below mode + 3 SD). Neither finding says where the cut belongs.
+LIVE_EDGE_SD = 3.0
 LIVE_DIM_PCT = 2.0                  # flagged when at least this % of the parent lies between the edge and the cut
+LIVE_INSIDE_PCT = 5.0               # flagged when the cut drops at least this % of the events below the edge
+# per-sample typed cuts that differ between stained tubes (flow.per_sample_thresholds); control tubes are left out
+CONTROL_TUBE_RE = re.compile(r"(unstain|fmo|isotype|compensation|comp[ _-]|single[ _-]?stain|beads?\b|blank|"
+                             r"dye[ _-]?only|no[ _-]?stain)", re.I)
 VIABILITY_RE = re.compile(r"(?<![a-z0-9])(dapi|7-?aad|propidium|pi|live|dead|viab\w*|zombie|sytox|fvd|draq7|"
                           r"to-?pro\S*|l/d|live/dead)(?![a-z])", re.I)
 
@@ -938,6 +945,8 @@ class FlowSession:
         old = self.gates.get(name, {})
         raw_all = {**{k: v for k, v in old.get("thresholds_raw", {}).items() if k not in skipped}, **thresholds_raw}
         dims = {s: d for s, d in dim_check.items() if d["pct_dim"] >= LIVE_DIM_PCT}
+        insides = {s: d for s, d in dim_check.items() if d["pct_neg_dropped"] >= LIVE_INSIDE_PCT}
+        per_cuts = self._per_sample_cuts(name, norm_rules, samples)
         self.gates[name] = {"parent": parent,
                             "rules": [{k: v for k, v in r.items() if k != "idx"} for r in norm_rules],
                             "thresholds": {**{k: v for k, v in old.get("thresholds", {}).items() if k not in skipped},
@@ -947,6 +956,8 @@ class FlowSession:
                             **({"thresholds_raw": raw_all} if raw_all else {}),
                             **({"copied_cut": copied} if copied else {}),
                             **({"live_dim": {"samples": dim_check, "flagged": sorted(dims)}} if dims else {}),
+                            **({"live_inside": {"samples": dim_check, "flagged": sorted(insides)}} if insides else {}),
+                            **({"per_sample_cuts": per_cuts} if per_cuts else {}),
                             **({"scale_suspect": scale_suspect} if scale_suspect else {}),
                             **({"skipped": {s: m for s, m in skipped.items()}} if skipped else {})}
         self._record("gate", name=name, parent=parent, rules=rules, samples=asked,
@@ -981,6 +992,10 @@ class FlowSession:
             rep["scale_warning"] = next(iter(scale_suspect.values()))["text"]
         if dims:
             rep["live_dim_note"] = self._live_dim_text(name, dim_check, sorted(dims))
+        if insides:
+            rep["live_inside_note"] = self._live_inside_text(name, dim_check, sorted(insides))
+        if per_cuts:
+            rep["per_sample_cuts_note"] = [self._per_sample_text(name, c) for c in per_cuts]
         if copied:
             rep["copied_cut"] = [c["text"] for c in copied]
         notes = self._panel_notes(samples, [r["channel"] for r in norm_rules])
@@ -1008,40 +1023,93 @@ class FlowSession:
                                "(flow_set_transform) or type the stored-scale value.")}
 
     def _live_dim_check(self, s, ch, th, v_parent, out):
-        """A viability cut above the dye-negative peak's right edge (where the main peak's density falls below
-        LIVE_EDGE_FRAC of its height): the events between the edge and the cut are dye-dim and count as live."""
+        """Where a viability ('live', '<') cut sits against the dye-negative peak's upper edge (negative_peak_edge:
+        mode + LIVE_EDGE_SD SDs of its upper side), with % live at the cut and at the edge. Above the edge, the
+        events between edge and cut are dye-dim and count as live (pct_dim); below it, the events between cut and
+        edge belong to the negative peak or its shoulder and count as dead (pct_inside, and pct_neg_dropped of the
+        events below the edge)."""
         v = np.asarray(v_parent, dtype=float)
         v = v[np.isfinite(v)]
         if len(v) < 50:
             return
-        d = density.describe(v)
-        if not d.get("peaks"):
+        pk = negative_peak_edge(v)
+        if pk is None:
             return
-        main = max(d["peaks"], key=lambda p: p["height"])["at"]
-        edge = (d.get("right_tail_of_main_peak") or {}).get(f"falls_below_{int(LIVE_EDGE_FRAC * 100)}pct", {}).get("at")
-        if edge is None or not (main < edge < th):
-            return
+        edge = pk["edge"]
         live_cut, live_edge = float((v <= th).mean()), float((v <= edge).mean())
-        out[s] = {"cut": _sig(th), "edge": _sig(edge), "pct_dim": round(100 * (live_cut - live_edge), 2),
+        out[s] = {"cut": _sig(th), "edge": _sig(edge), "mode": _sig(pk["mode"]), "sd": _sig(pk["sd"]),
+                  "pct_dim": round(max(0.0, 100 * (live_cut - live_edge)), 2),
+                  "pct_inside": round(max(0.0, 100 * (live_edge - live_cut)), 2),
+                  "pct_neg_dropped": round(max(0.0, 100 * (live_edge - live_cut) / live_edge), 2) if live_edge else 0.0,
                   "pct_live_at_cut": round(100 * live_cut, 2), "pct_live_at_edge": round(100 * live_edge, 2),
                   "edge_raw": _sig(float(self.to_raw(ch, edge)), 4), "cut_raw": _sig(float(self.to_raw(ch, th)), 4),
                   "channel": ch}
+
+    _CHOICES = ("the sheet's cut; a control cut-off from an unstained, dye-only or FMO control; or the valley before "
+                "the dead population")
 
     def _live_dim_text(self, name, per, flagged):
         ch = per[flagged[0]]["channel"]
         lo = min(per[s]["pct_dim"] for s in flagged)
         hi = max(per[s]["pct_dim"] for s in flagged)
-        ex = per[max(flagged, key=lambda s: per[s]["pct_dim"])]
+        sx = max(flagged, key=lambda s: per[s]["pct_dim"])
+        ex = per[sx]
         raw = f" ({ex['cut_raw']:g} and {ex['edge_raw']:g} on the stored scale)" if ch in self.transforms else ""
-        return (f"{name}: the cut on the viability dye {ch} sits above the right edge of the dye-negative peak (where "
-                f"its density falls below {int(LIVE_EDGE_FRAC * 100)}% of the peak; in "
-                f"{max(flagged, key=lambda s: per[s]['pct_dim'])} the cut is "
-                f"{ex['cut']:g} and the edge {ex['edge']:g}{raw}). In {len(flagged)} sample(s) {lo:g}-{hi:g}% of "
-                "the parent lies between the edge and the cut (the negative peak's shoulder and dye-dim events) and "
-                "counts as live with this cut, so % live depends on where the cut is put. 'Dye-negative' usually "
-                "means the negative peak: unless the sheet gives the cut or says dim events are live, put it at that "
-                "edge (or take it from the unstained control with a control cut-off), and say in the report which "
-                "you used (pct_live_at_edge and pct_live_at_cut per sample are in the gate's live_dim record).")
+        return (f"{name}: the live cut on the viability dye {ch} sits above the upper edge of the dye-negative peak "
+                f"(mode + {LIVE_EDGE_SD:g} SD of its upper side; in {sx} the cut is {ex['cut']:g} and the edge "
+                f"{ex['edge']:g}{raw}). In {len(flagged)} sample(s) {lo:g}-{hi:g}% of the parent lies between the "
+                f"edge and the cut (dye-dim events) and counts as live; in {sx} % live is {ex['pct_live_at_cut']:g} "
+                f"at the cut and {ex['pct_live_at_edge']:g} at the edge. % live depends on this choice: choose the cut "
+                f"for a reason ({self._CHOICES}) and say in the report which you used (pct_live_at_cut and "
+                "pct_live_at_edge per sample are in the gate's live_dim record).")
+
+    def _live_inside_text(self, name, per, flagged):
+        ch = per[flagged[0]]["channel"]
+        lo = min(per[s]["pct_inside"] for s in flagged)
+        hi = max(per[s]["pct_inside"] for s in flagged)
+        sx = max(flagged, key=lambda s: per[s]["pct_inside"])
+        ex = per[sx]
+        raw = f" ({ex['cut_raw']:g} and {ex['edge_raw']:g} on the stored scale)" if ch in self.transforms else ""
+        return (f"{name}: the live cut on the viability dye {ch} sits inside the dye-negative peak, below its upper "
+                f"edge (mode + {LIVE_EDGE_SD:g} SD of its upper side; in {sx} the cut is {ex['cut']:g} and the edge "
+                f"{ex['edge']:g}{raw}). In {len(flagged)} sample(s) {lo:g}-{hi:g}% of the parent lies between the cut "
+                f"and the edge (up to {max(per[s]['pct_neg_dropped'] for s in flagged):g}% of the events below the "
+                f"edge) and counts as dead; in {sx} % live is {ex['pct_live_at_cut']:g} at the cut and "
+                f"{ex['pct_live_at_edge']:g} at the edge. % live depends on this choice: choose the cut for a reason "
+                f"({self._CHOICES}) and say in the report which you used (per-sample values are in the gate's "
+                "live_inside record).")
+
+    def _per_sample_cuts(self, name, norm_rules, samples):
+        """Typed {sample: number} cuts that differ between the stained tubes (control tubes left out)."""
+        out = []
+        for r in norm_rules:
+            th = r["threshold"]
+            if not isinstance(th, dict) or r.get("control_cut") is not None:
+                continue
+            typed = r.get("typed_raw") if r.get("units") == "raw" else th
+            vals = {s: float(typed[s]) for s in samples if s in typed and not CONTROL_TUBE_RE.search(str(s))}
+            if len(vals) < 2 or max(vals.values()) - min(vals.values()) <= 1e-9 * max(1.0, abs(max(vals.values()))):
+                continue
+            lo, hi = min(vals, key=vals.get), max(vals, key=vals.get)
+            rec = {"channel": r["channel"], "n_tubes": len(vals), "n_values": len({round(x, 9) for x in vals.values()}),
+                   "min": _sig(vals[lo], 4), "max": _sig(vals[hi], 4), "min_sample": lo, "max_sample": hi,
+                   "units": "raw" if r.get("units") == "raw" else "gating", "samples": vals,
+                   "viability": self._is_viability(r["channel"], name)}
+            if rec["units"] == "gating" and r["channel"] in self.transforms:
+                rec["min_raw"] = _sig(float(self.to_raw(r["channel"], vals[lo])), 4)
+                rec["max_raw"] = _sig(float(self.to_raw(r["channel"], vals[hi])), 4)
+            out.append(rec)
+        return out
+
+    def _per_sample_text(self, name, rec):
+        raw = (f" ({rec['min_raw']:g} to {rec['max_raw']:g} on the stored scale)" if "min_raw" in rec
+               else " (stored scale)" if rec["units"] == "raw" else "")
+        return (f"{name}: the cut on {rec['channel']} differs between tubes: {rec['n_values']} values over "
+                f"{rec['n_tubes']} stained tubes, from {rec['min']:g} ({rec['min_sample']}) to {rec['max']:g} "
+                f"({rec['max_sample']}){raw}. One cut for all stained tubes is the usual choice (the same stain on the "
+                "same instrument settings gives the same negative population) unless the sheet gives per-tube cuts "
+                "or the tubes were acquired with different settings: use one value, or say in the report why the "
+                "cuts differ.")
 
     def scatter_gate_text(self, name):
         """The flow.scatter_gate_differs message for a drawn singlet gate (its density_check)."""
@@ -1057,7 +1125,8 @@ class FlowSession:
 
     def gate_findings(self):
         """Findings from the gates' own checks: drawn singlet gates far from the density gate, viability cuts
-        above the dye-negative peak, typed cuts that look like they came from another scale."""
+        above or inside the dye-negative peak, per-tube cuts that differ, typed cuts that look like they came from
+        another scale."""
         out = []
         for name, g in self.gates.items():
             dc = g.get("density_check")
@@ -1070,6 +1139,16 @@ class FlowSession:
                 out.append(Finding("flow.live_cut_includes_dim", "info",
                                    self._live_dim_text(name, ld["samples"], ld["flagged"]), list(ld["flagged"]),
                                    {"population": name, "samples": {s: ld["samples"][s] for s in ld["flagged"]}}))
+            li = g.get("live_inside")
+            if li and li.get("flagged"):
+                out.append(Finding("flow.live_cut_inside_peak", "warn",
+                                   self._live_inside_text(name, li["samples"], li["flagged"]), list(li["flagged"]),
+                                   {"population": name, "samples": {s: li["samples"][s] for s in li["flagged"]}}))
+            for c in g.get("per_sample_cuts", []):
+                out.append(Finding("flow.per_sample_thresholds", "warn" if c.get("viability") else "info",
+                                   self._per_sample_text(name, c), sorted(c["samples"]),
+                                   {"population": name, **{k: v for k, v in c.items() if k != "samples"},
+                                    "thresholds": c["samples"]}))
             sc = g.get("scale_suspect")
             if sc:
                 first = next(iter(sc.values()))
@@ -1704,6 +1783,59 @@ def _sig(v, digits=3):
     """A number rounded to `digits` significant digits (as a float)."""
     v = float(v)
     return float(f"{v:.{digits}g}") if np.isfinite(v) else v
+
+
+def negative_peak_edge(v, k=LIVE_EDGE_SD, desc=None):
+    """The dye-negative peak of a viability channel (values on the gating scale): its mode, the SD of its upper side
+    and its upper edge (mode + k SD), or None.
+
+    The negative peak is the lowest density peak at least 20% as tall as the tallest or holding at least 10% of the
+    events (in a mostly dead sample the dead peak is the tallest). Mode and widths come from a binned density on a window around the peak that is narrowed
+    until it resolves the peak (a whole-channel density is too smooth on a linear scale with a far dead peak); the SD
+    is the half-height width on each side / 1.1774, less the smoothing. The upper side's SD is used: a dim shoulder
+    or the dead peak lies below half height and does not widen it, and on an asinh or log scale the lower side is
+    stretched."""
+    from scipy.ndimage import gaussian_filter1d
+    v = np.asarray(v, dtype=float)
+    v = v[np.isfinite(v)]
+    if len(v) < 50:
+        return None
+    d = desc if desc is not None else density.describe(v)
+    if not d.get("peaks"):
+        return None
+    cuts = [-np.inf] + [x["at"] for x in d.get("valleys", [])] + [np.inf]
+    mass = [float(((v > lo) & (v <= hi)).mean()) for lo, hi in zip(cuts[:-1], cuts[1:])]
+    top = max(p["height"] for p in d["peaks"])
+    j = min(k for k, (p, ms) in enumerate(zip(d["peaks"], mass)) if p["height"] >= 0.2 * top or ms >= 0.1)
+    m = float(d["peaks"][j]["at"])
+    inner = v[(v > v.min()) & (v < v.max())]          # pile-ups at the channel's limits are not part of a peak
+    inner = inner[(inner > cuts[j]) & (inner <= cuts[j + 1])]     # this peak only: not past its valleys
+    sl = sr = 2 * density.bandwidth(inner if len(inner) >= 50 else v)
+    ok = False
+    for _ in range(6):
+        w = inner[(inner >= m - 5 * sl) & (inner <= m + 5 * sr)]
+        if len(w) < 50 or np.ptp(w) == 0:
+            break
+        q = np.quantile(w, [0.25, 0.75])
+        h = 0.45 * min(np.std(w), (q[1] - q[0]) / 1.349) * len(w) ** -0.2
+        h = max(min(h, 0.25 * min(sl, sr)), 1e-9)
+        cnt, e = np.histogram(w, bins=1024)
+        g = 0.5 * (e[1:] + e[:-1])
+        dd = gaussian_filter1d(cnt.astype(float), max(h / (e[1] - e[0]), 0.5), mode="constant")
+        i = int(np.argmax(dd))
+        r = np.nonzero(dd[i:] < dd[i] / 2)[0]
+        lf = np.nonzero(dd[:i + 1][::-1] < dd[i] / 2)[0]
+        if not len(r) or not len(lf):                    # the window does not reach half height: widen it
+            sl, sr = 2 * sl, 2 * sr
+            continue
+        m = float(g[i])
+        hr, hl = (g[i + r[0]] - m) / 1.1774, (m - g[i - lf[0]]) / 1.1774
+        sr = float(np.sqrt(max(hr ** 2 - h ** 2, 0.25 * hr ** 2)))
+        sl = float(np.sqrt(max(hl ** 2 - h ** 2, 0.25 * hl ** 2)))
+        ok = True
+    if not ok or not sr > 0:
+        return None
+    return {"mode": m, "sd": sr, "edge": m + k * sr}
 
 
 def _is_shape(kind, v):

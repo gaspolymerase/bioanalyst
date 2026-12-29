@@ -126,6 +126,29 @@ def _quant(v, nd=3):
     return dict(zip(["p1", "p10", "p50", "p90", "p99"], [_r(x, nd) for x in q]))
 
 
+def _border_note(excluded):
+    """One sentence: how the nuclei compare with CellProfiler's usual pipeline (it discards objects touching the
+    image border)."""
+    if excluded:
+        return ("Comparable with CellProfiler's usual pipeline on this point: nuclei touching the image edge were "
+                "dropped (exclude_border=True), as its default 'discard objects touching the border' does.")
+    return ("Nuclei touching the image edge are kept (exclude_border=False): counts include cut nuclei. CellProfiler's "
+            "usual pipeline discards them; use exclude_border=True to compare per-cell sizes, intensities or ratios "
+            "with it.")
+
+
+def _transloc_note(border_excluded, cytoplasm, cell_channel=None):
+    """One sentence: which options make the translocation ratio comparable with CellProfiler's usual pipeline."""
+    b = "dropped" if border_excluded else "kept (CellProfiler drops them: exclude_border=True in ihc_segment)"
+    if cytoplasm == "cell":
+        c = ("the whole propagated cell minus the nucleus, as CellProfiler's Cytoplasm = Cells - Nuclei"
+             + ("" if cell_channel else ", but outlined from the other channels' mean, not a cell stain"))
+    else:
+        c = ("a ring around each nucleus (CellProfiler's ring = nuclei expanded by N px minus the nuclei); a pipeline "
+             "with Cytoplasm = Cells - Nuclei matches cytoplasm='cell' instead, which gives other ratios")
+    return f"For comparison with CellProfiler: nuclei touching the image edge were {b}; the cytoplasm is {c}."
+
+
 def _otsu(v):
     from skimage.filters import threshold_otsu
     v = np.asarray(v, dtype=float)
@@ -1287,7 +1310,7 @@ class IhcSession:
         self._record("segment", method=method, channel=channel, nucleus_diameter_um=nucleus_diameter_um,
                      nucleus_diameter_px=nucleus_diameter_px, threshold=threshold, images=images,
                      min_size_frac=min_size_frac, exclude_border=exclude_border)
-        res = {"images": out}
+        res = {"images": out, "comparability": _border_note(exclude_border)}
         if ffres is not None:
             res["flatfield"] = ffres
         return res
@@ -1969,13 +1992,14 @@ class IhcSession:
 
     def count_objects(self, channel, method="threshold", diameter_um=None, diameter_px=None, threshold="auto",
                       min_size_um2=None, max_size_um2=None, within="image", name=None, images=None,
-                      object_type=None, second_chromogen=None):
+                      object_type=None, second_chromogen=None, classify=None):
         """Count spots (LoG) or blobs (threshold + watershed) in any channel (ihc_objects.py)."""
         from . import ihc_objects
         return ihc_objects.count_objects(self, channel, method=method, diameter_um=diameter_um,
                                          diameter_px=diameter_px, threshold=threshold, min_size_um2=min_size_um2,
                                          max_size_um2=max_size_um2, within=within, name=name, images=images,
-                                         object_type=object_type, second_chromogen=second_chromogen)
+                                         object_type=object_type, second_chromogen=second_chromogen,
+                                         classify=classify)
 
     def measure_objects(self, objects="nuclei", channels=None, background="percentile", images=None):
         """Per-object morphology and intensities with CTCF (ihc_objects.py)."""
@@ -2673,10 +2697,12 @@ class IhcSession:
                 core = np.where(find_boundaries(core, mode="inner"), 0, core)
             inner = expand_labels(nuc, g) if g else nuc
             cell_how = None
+            ring_alt = None
             if cytoplasm == "cell":
                 cells, cell_how = self._propagated_cells(img, nuc, d, seg["channel"], cell_channel)
                 ring = np.where(inner > 0, 0, cells)
                 outer = cells
+                ring_alt = np.where(inner > 0, 0, expand_labels(nuc, g + w))   # the default ring, for comparison
             else:
                 ring = np.where(inner > 0, 0, expand_labels(nuc, g + w))
                 outer = expand_labels(nuc, g + w)
@@ -2702,6 +2728,13 @@ class IhcSession:
                 nm = cm = a_ring = sat = np.array([])
             ok = (a_ring >= int(min_cyto_px)) & np.isfinite(cm) & (cm > 0) & (sat <= 0.05)
             ratio = np.where(ok, nm / np.where(cm > 0, cm, np.nan), np.nan)
+            ring_med = None
+            if ring_alt is not None and len(idx):
+                a_alt = np.asarray(ndi.sum(ones, ring_alt, idx), float)
+                c_alt = np.where(a_alt > 0, np.asarray(ndi.sum(x, ring_alt, idx), float) / np.maximum(a_alt, 1),
+                                 np.nan)
+                ok_alt = (a_alt >= int(min_cyto_px)) & np.isfinite(c_alt) & (c_alt > 0) & (sat <= 0.05)
+                ring_med = float(np.median(nm[ok_alt] / c_alt[ok_alt])) if ok_alt.any() else float("nan")
             frac = np.where(ok, nm / np.where(nm + cm > 0, nm + cm, np.nan), np.nan)
             df = seg["objects"][["label", "y", "x"]].copy()
             df[f"{ch}_nucleus_mean"] = nm
@@ -2729,6 +2762,10 @@ class IhcSession:
                                    ("pct_nuclear_enriched", enr, "%", "% of cells with nuclear > cytoplasmic mean"),
                                    ("cells_measured", k, "", "cells with a measurable cytoplasm ring")):
                 self.store.number(f"{P}/{key}", v, u, f"{lab} of {ch} in {n}", prov)
+            if ring_med is not None:
+                self.store.number(f"{P}/ratio_median_ring", ring_med, "",
+                                  f"median over cells of nuclear / cytoplasmic mean of {ch} in {n} with a {w} px ring "
+                                  "as the cytoplasm (for comparison with the whole-cell ratio)", {**prov, "ring_px": w})
             self.store.table(f"{P}/cells", df, f"per-cell nuclear/cytoplasmic {ch} in {n}", prov)
             if len(idx) and k < 0.8 * len(idx):
                 dropped[n] = len(idx) - k
@@ -2741,6 +2778,7 @@ class IhcSession:
                  "background": background,
                  "background_value": _r(bg, 5), "flatfield": bool(img.flat),
                  "ratio_quantiles": _quant(rv, 3),
+                 **({"ratio_median_ring": _r(ring_med, 4), "ring_px_compared": w} if ring_med is not None else {}),
                  "ids": {"ratio": f"{P}/ratio_median", "mean": f"{P}/ratio_mean", "table": f"{P}/cells"}}
             rec["images"][n] = r
             out.append(r)
@@ -2753,6 +2791,25 @@ class IhcSession:
                               f"no usable cytoplasm ring (fewer than {min_cyto_px} px, crowded by neighbours, or "
                               f"saturated) and are left out of the ratio (e.g. {next(iter(dropped.items()))}).",
                               list(dropped), {"dropped_cells": dropped}))
+        self.findings = [f for f in self.findings if not (f.code == "ihc.whole_cell_ratio"
+                                                          and set(map(str, f.samples)) <= set(names))]
+        if cytoplasm == "cell":
+            cmp_ = {r["image"]: (r["ratio_median"], r.get("ratio_median_ring")) for r in out}
+            ex = list(cmp_.items())[:3]
+            no_stain = not cell_channel
+            self._add(Finding("ihc.whole_cell_ratio", "warn" if no_stain else "info",
+                              f"{ch0} nuclear/cytoplasmic ratio with cytoplasm='cell': the cytoplasm is the whole "
+                              "propagated cell minus the nucleus"
+                              + (" and the cell outline comes from the mean of the other channels, not a cell "
+                                 "stain (give cell_channel, a membrane/actin/cytoplasmic stain, or use the ring)"
+                                 if no_stain else f" (cell outline from {cell_channel})")
+                              + ". It averages the far cytoplasm with the region next to the nucleus, where a ring "
+                              "samples only the latter, so the two give different ratios: median whole-cell vs ring "
+                              "ratio " + ", ".join(f"{k}: {a} vs {b}" for k, (a, b) in ex)
+                              + ". Say which cytoplasm the numbers use (the sheet's, or CellProfiler's Cytoplasm = "
+                              "Cells - Nuclei when comparing with such a pipeline).", list(cmp_),
+                              {"cell_channel": cell_channel, "ratio_cell_vs_ring": {k: list(v) for k, v in cmp_.items()},
+                               "ring_px": rec["params"].get("ring_px")}))
         if neg_cyto:
             self._add(Finding("ihc.translocation_background_floor", "warn",
                               f"after background subtraction the cytoplasm of many cells is at or below zero "
@@ -2763,7 +2820,9 @@ class IhcSession:
                      ring_px=ring_px, ring_um=ring_um, background=background,
                      background_percentile=background_percentile, min_cyto_px=min_cyto_px, images=images,
                      cytoplasm=cytoplasm, cell_channel=cell_channel)
+        border = all("border_excluded" in self.seg[n] for n in names)
         return {"channel": ch0, "images": out,
+                "comparability": _transloc_note(border, cytoplasm, cell_channel),
                 "readout": f"{ch0}_nuc_cyto_ratio (per image: median over cells of nuclear / cytoplasmic mean)",
                 "id_pattern": f"ihc/<image>/translocation/{clean_id_part(ch0)}/ratio_median|ratio_mean|"
                               "nuclear_fraction_median|pct_nuclear_enriched"}

@@ -129,8 +129,12 @@ def calcium_motion_correct(ws, images=None, reference_frames=None, max_shift_px=
       "soma-sized disk's pixels share activity beyond what the surrounding neuropil carries (each pixel's partial "
       "correlation with its disk, the ring around taken out; a Laplacian of Gaussian matched to the diameter, peaks "
       "above 3.5 robust SD), watershed, each ROI cut at 0.3 of its peak within 0.75 cell diameters, size filter "
-      "0.25-2.5 x a disk of the diameter; 'mean': local blobs on the mean image, cut at half-maximum (dye-loaded or "
-      "silent cells); 'labels': the scientist's label image or ImageJ ROI set (label_file); "
+      "0.25-2.5 x a disk of the diameter; on a one-photon movie (miniscope, wide-field) 'correlation' instead seeds "
+      "as CNMF-E/Minian do: frames band-passed against the smooth background, peaks of peak-to-noise ratio x local "
+      "correlation above the 99.5th percentile of the same on the movie's negative excursions (the null), "
+      "out-of-focus seeds dropped, correlated neighbours merged ('auto' uses it when the modality is stated or the "
+      "sheet says one-photon); 'mean': local blobs on the mean image, cut at half-maximum (dye-loaded or silent "
+      "cells); 'labels': the scientist's label image or ImageJ ROI set (label_file); "
       "'grid' (grid_px tiles) or 'whole_field' for cultures with synchronous activity. Give the soma diameter "
       "(cell_diameter_um with a pixel size, else cell_diameter_px). Each ROI gets shape measures and flags (small, "
       "large, elongated, irregular, no_soma_in_mean_image). modality: 'auto' (default: from the sheet, else the images), "
@@ -141,7 +145,9 @@ def calcium_motion_correct(ws, images=None, reference_frames=None, max_shift_px=
       {"method": {"type": "string", "enum": ["auto", "cellpose", "correlation", "mean", "labels", "grid",
                                              "whole_field"]},
        "cell_diameter_um": {"type": "number"}, "cell_diameter_px": {"type": "number"},
-       "threshold": {"type": "string", "description": "'auto' (median + 3 robust SD) or a number of robust SDs"},
+       "threshold": {"type": "string", "description": "'auto' (median + 3 robust SD) or a number of robust SDs "
+                     "(one-photon 'correlation': 'auto' = the null's 99.5th percentile, a number = robust SDs "
+                     "above the null's median)"},
        "label_file": {"type": "string", "description": "label image (TIFF/PNG/NPY) or ImageJ ROI set (.zip/.roi)"},
        "grid_px": {"type": "integer"}, "min_area_px": {"type": "number"}, "max_area_px": {"type": "number"},
        "modality": {"type": "string", "enum": ["auto", "one_photon", "two_photon"]},
@@ -244,7 +250,8 @@ def calcium_summarize(ws, group_by="sample"):
       "calcium_summarize with group_by), 'rois' (one row per ROI with its measures and flags), 'events' (one row per "
       "event) or 'dff' (frames x ROIs of one movie, give movie). columns gives the sheet's columns in order: a list of "
       "table columns (any case), {\"sheet name\": \"table column\"} to rename, \"column|first\" / |last / |count / "
-      "|round:N to reshape, {\"col\": \"const:X\"} for a constant.",
+      "|round:N to reshape, |mul:X / |div:X to rescale, |map:a=b;c=d to relabel, {\"col\": \"const:X\"} for a "
+      "constant.",
       {"filename": {"type": "string"},
        "what": {"type": "string", "enum": ["movies", "samples", "groups", "rois", "events", "dff"]},
        "movie": {"type": "string"},

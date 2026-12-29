@@ -37,7 +37,11 @@ def ihc_split_channels(ws, images=None, format="tif", previews=True):
       "objects under a quarter of the expected area). Per-image Otsu always splits something, so it counts specks in "
       "images that have no objects. For amyloid plaques or other extracellular deposits (6e10, 4G8, Abeta, tau "
       "plaques) use object_type='plaque': 25 um working diameter, objects under a 15 um disc (177 um^2) dropped, and "
-      "'auto' becomes the higher of the batch Otsu and the background threshold, so plaque-free tissue gives zero. "
+      "'auto' becomes the higher of the batch Otsu and the background threshold, so plaque-free tissue gives zero; "
+      "classify='shape' (opt-in) also drops cell-like objects (area <= 400 um^2, compact, sharp-edged, no halo: "
+      "e.g. APP+ neuronal somata on 6e10), reported per image as excluded_cell_like with an object_classes table "
+      "(features and class of every candidate); it also drops some small compact plaques, so use it where stained "
+      "cell bodies are a known contaminant (e.g. plaque-free or sparse tissue) and report the excluded count. "
       "In a duplex stain give second_chromogen (e.g. 'blue' for a blue Iba1/AP chromogen) so that its pixels are not "
       "counted as DAB. within: 'image' (whole field), "
       "'tissue' (brightfield tissue mask; density per mm^2 of tissue) or 'cells' (needs ihc_segment, and "
@@ -63,20 +67,23 @@ def ihc_split_channels(ws, images=None, format="tif", previews=True):
        "second_chromogen": {"type": "string",
                             "description": "brightfield duplex: the other chromogen not to count, 'blue', 'red', "
                                            "'aec', 'green' or an RGB OD vector '[r, g, b]'"},
+       "classify": {"type": "string", "enum": ["shape", "none"],
+                    "description": "'shape': drop cell-body-like objects (area <= 400 um^2, solidity >= 0.8, sharp "
+                                   "edge, no halo), deposits kept; default 'none'"},
        "min_size_um2": {"type": "number"}, "max_size_um2": {"type": "number"},
        "within": {"type": "string", "enum": ["image", "tissue", "cells"]},
        "name": {"type": "string", "description": "population name (default <channel>_objects or <channel>_spots)"},
        "images": IMAGES_DOC}, ["channel"])
 def ihc_count_objects(ws, channel, method="threshold", diameter_um=None, diameter_px=None, threshold="auto",
                       min_size_um2=None, max_size_um2=None, within="image", name=None, images=None, object_type=None,
-                      second_chromogen=None):
+                      second_chromogen=None, classify=None):
     s = _sess(ws)
     a = _args(images=images, threshold=threshold, second_chromogen=second_chromogen)
     return _trim(_run(ws, s.count_objects, channel, method=method, diameter_um=diameter_um, diameter_px=diameter_px,
                       threshold=a["threshold"], min_size_um2=min_size_um2, max_size_um2=max_size_um2, within=within,
                       name=name, images=a["images"], object_type=object_type,
-                      second_chromogen=a["second_chromogen"]),
-                 ["image", "count", "density_per_mm2", "threshold", "per_cell"])
+                      second_chromogen=a["second_chromogen"], classify=classify),
+                 ["image", "count", "density_per_mm2", "threshold", "per_cell", "classify"])
 
 
 @tool("Per-object measurements for the segmented nuclei ('nuclei', after ihc_segment), cells ('cells': the cells of "

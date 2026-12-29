@@ -266,7 +266,9 @@ def tumour_time_to_threshold(ws, threshold_mm3, group_by="group", dataset=None):
       "growth_rates (per animal), tgi, waterfall, body_weight, synergy. With several datasets, dataset='all' writes "
       "every dataset's rows with a dataset column first. "
       "columns picks, renames and reshapes (case-insensitive): a list of fields, {\"out\": \"field\"}, "
-      "\"field|first\" / |last / |count / |round:N, {\"col\": \"const:X\"}.",
+      "\"field|first\" / |last / |count / |round:N, {\"col\": \"const:X\"}; rescale with |mul:X / |div:X (a "
+      "fraction as percent: {\"pct_36\": \"surv_t36|mul:100\"}) and relabel values with |map:a=b;c=d (e.g. "
+      "{\"arm\": \"group|map:veh=Vehicle;tx=Treated\"}; unmapped values are kept), no custom step needed.",
       {"filename": {"type": "string"},
        "what": {"type": "string", "enum": ["animals", "medians", "km", "risk", "hazard_ratios", "tests", "growth",
                                            "growth_available", "growth_locf", "growth_rates", "tgi", "waterfall",

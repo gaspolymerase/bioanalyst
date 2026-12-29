@@ -1075,3 +1075,56 @@ on held-out flow data".
     1,234 cells of the two mixed B/T clusters are now "unresolved cluster (no type's markers)" instead of a
     muscle/platelet name; the CD8 T share is unchanged (1.7% vs the authors' 6.6%), so the CD8 gates did not transfer
     to this task. Its result files were restored to the committed version.
+- 2026-12-29: **scRNA CD8 T cells on PBMC: investigated on development data; no change kept** (exploratory;
+  `eval/RECENT-PAPERS-EVAL.md` round-3 "Next plan" item 9). Only `pbmc_chip`, `pbmc_hao` and `pbmc_covid` were used.
+  Their data and the scripts stay outside the repository. The evaluation task, the CHECK sets and the confirmatory
+  sets were not run or inspected.
+  - **The failure does not reproduce on the development sets.** These are scripted runs on the committed code. Recall
+    counts author CD8 T cells (any subset) named as any CD8 T type.
+    - CD8 T, P/R: chip 0.767/0.939, hao 0.860/0.932, covid 0.745/0.888.
+    - CD4 T, P/R: chip 0.971/0.816, hao 0.896/0.983, covid 0.953/0.907.
+    - NK, P/R: chip 0.929/0.808, hao 0.964/0.961, covid 0.933/0.977.
+    - The errors that remain run the other way: author CD4 T cells named CD8 T (887, 83 and 368 cells).
+    - Two stress versions of the same sets did not reproduce the failure either:
+      - coarser clusters (`scrna_process` resolution 0.5): CD8 recall 0.919 / 0.935 / 0.874;
+      - counts binomially thinned to 40% (chip: mean 939 UMI per cell): CD8 recall 0.784 / 0.861 / 0.856. On chip the
+        lost CD8 cells sit in a CD4 cluster (358 of its 3,869 cells, 9%, below the gates' 15% part floor) and in the
+        NK parts of mixed CD8/NK clusters.
+  - **Detection depth** (per cell, among cells the T-vs-NK gate calls T):
+    - The CD8 rule (CD8A and CD8B, no CD4/CD40LG) passes this share of author CD8 T cells:
+      - full depth: 27% / 66% / 53% (chip / hao / covid);
+      - half the counts: 13% / 39% / 36%;
+      - a quarter: 5% / 18% / 16%.
+      It needs two reads, so it falls roughly with the square of depth.
+    - CD4 or CD40LG (without CD8A/CD8B) is seen in only 14% / 53% / 44% of author CD4 T cells. So at low depth most
+      T cells stay undecided: on chip at 40%, 2,948 of the 3,997 cells of a CD8/NK cluster.
+    - Either CD8 gene alone passes 60% / 92% / 73% of author CD8 T cells, but also 13% / 2.2% / 6.8% of author CD4 T
+      cells.
+    - Two of CD8A, CD8B and LINC02446 (a CD8 naive/central-memory marker in Hao 2021) passes 32% / 73% / 58% of
+      author CD8 T cells, at 6.4% / 0.0% / 4.4% of CD4 T cells.
+  - **What was tried.** Each change was put behind a switch, run through the scripted markers → subcluster → annotate
+    steps on each set, then removed. Scripted ARI chip / hao / covid, from 0.6620 / 0.8449 / 0.7634:
+    1. *CD8 rule: two of CD8A, CD8B and LINC02446.* 0.6620 / 0.8449 / 0.7636. CD8 recall did not change.
+    2. *Gates in more clusters, with a lower floor.* The gates also ran in clusters whose re-clustering found both T and
+       NK parts, and a gated part needed 5% of the cluster instead of 15%. Result: 0.6613 / 0.8450 / 0.7638, with CD8
+       recall -0.004 / +0.001 / -0.009. Together with change 1 the result was 0.6586 on chip and 0.7639 on covid.
+       - On chip thinned to 40%, together with change 3, it fell from 0.698 to 0.666: 235 cells of the CD4 cluster
+         moved to NK.
+       - Without the lower floor the gates move nothing there: in the mixed CD8/NK clusters they mostly agree with
+         the re-clustering parts, and the cells left over are undecided.
+    3. *Sub-clustering before the gates.* Each T/NK cluster was re-clustered (Leiden, resolution 1.0, on its own
+       cells). A part's undecided cells took the gate type of its decided cells when that type held at least 60% of
+       at least 10 decided cells. Result: hao 0.8449 (CD8 P/R 0.862/0.932). Chip at 40% was unchanged at 0.698.
+    4. *Re-clustering a CD4 cluster* on its own HVGs and PCA, against the shared PCA (offline; chip at full depth and
+       at 40%). Neither gave CD8-pure parts. The part richest in CD8 held 223 author CD8 T cells and 313 CD4 T cells.
+    - A rule that classes a T cell CD8 on either gene alone was dropped. At 40% depth, together with change 3, it
+      called 1,234 cells CD8 in a chip CD4 cluster, 993 of them author CD4 T cells.
+    - None of the changes raised CD8 recall on any set by more than 0.003. `assays/scrna.py` is unchanged.
+    - The scripted ARIs are those of the 2026-12-28 entry, reproduced for chip (0.662), hao (0.845) and covid (0.763).
+      The other development sets were not rerun because no code changed.
+  - **Reading:** at resolution 1.0 these sets' CD8 T cells form their own clusters, so the gates have little to do.
+    Where CD8 T cells do sit inside CD4 or NK clusters (the thinned stress version), the per-cell CD4/CD8 genes are
+    too sparse for marker gates to recover them, and looser rules mislabel CD4 T cells. Development data do not show
+    what makes the evaluation task different. A further change needs a development set where CD8 T cells sit inside
+    NK or CD4 clusters at native depth (for example a lower-depth PBMC set), or a reference-based classifier
+    (`scrna_celltypist`, outside these numbers).

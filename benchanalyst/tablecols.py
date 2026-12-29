@@ -14,7 +14,10 @@ file has the columns an experiment sheet asks for, without a custom step.
         |neg       the number with its sign changed
         |add:X     the number plus the constant X (X may be negative)
         |mul:X     the number times the constant X;  |div:X  divided by X
-Transforms chain left to right: {"norm_value": "dct|neg|add:-5"} writes -5 - dCt, "conc|div:1000|round:3" ng from pg.
+        |map:a=b;c=d   relabel values: a becomes b, c becomes d, any other value is kept (exact match first, then
+                   ignoring case). Write a literal ; = | or \\ inside a label as \\; \\= \\| \\\\
+Transforms chain left to right: {"norm_value": "dct|neg|add:-5"} writes -5 - dCt, "conc|div:1000|round:3" ng from pg,
+{"arm": "group|map:ctrl=Control;tx=Treated"} the sheet's labels, "surv_t36|mul:100" a fraction as percent.
 Transforms reshape or rescale one stored value with constants from the call (recorded with the writer's call); they
 never combine several stored values, so every written number still derives from one stored artifact.
 
@@ -25,14 +28,54 @@ import re
 
 import pandas as pd
 
-TRANSFORMS = ("first", "last", "count", "upper", "lower", "round", "const", "neg", "add", "mul", "div")
+TRANSFORMS = ("first", "last", "count", "upper", "lower", "round", "const", "neg", "add", "mul", "div", "map")
 ARITH = ("neg", "add", "mul", "div")
 _SPLIT = re.compile(r"\s*[;,]\s*")
-SYNTAX = "|first, |last, |count, |upper, |lower, |round:N, |neg, |add:X, |mul:X, |div:X (chainable), const:X"
+SYNTAX = ("|first, |last, |count, |upper, |lower, |round:N, |neg, |add:X, |mul:X, |div:X, |map:a=b;c=d (chainable), "
+          "const:X")
 
 
 class ColumnError(ValueError):
     """A column spec that names no stored field, or an unknown transform. Tools re-raise it as their ToolError."""
+
+
+def _split_esc(s, sep):
+    """s split on `sep` where it is not escaped with a backslash; escapes are kept (removed by _unesc)."""
+    parts, cur, i = [], "", 0
+    while i < len(s):
+        ch = s[i]
+        if ch == "\\" and i + 1 < len(s):
+            cur += s[i:i + 2]
+            i += 2
+            continue
+        if ch == sep:
+            parts.append(cur)
+            cur = ""
+        else:
+            cur += ch
+        i += 1
+    parts.append(cur)
+    return parts
+
+
+def _unesc(s):
+    return re.sub(r"\\(.)", r"\1", s)
+
+
+def _parse_map(arg, name):
+    """{"from": "to"} from "a=b;c=d" (\\; \\= \\| \\\\ escape a literal ; = | \\)."""
+    m = {}
+    for pair in _split_esc(arg, ";"):
+        if not pair.strip():
+            continue
+        kv = _split_esc(pair, "=")
+        if len(kv) != 2:
+            raise ColumnError(f"|map on '{name}' needs from=to pairs separated by ';' (e.g. |map:ctrl=Control;tx=Treated), "
+                              f"got '{_unesc(pair)}'; write a literal ; = | inside a label as \\; \\= \\|")
+        m[_unesc(kv[0]).strip()] = _unesc(kv[1]).strip()
+    if not m:
+        raise ColumnError(f"|map on '{name}' has no from=to pairs (e.g. |map:ctrl=Control;tx=Treated)")
+    return m
 
 
 def _parse(f):
@@ -41,10 +84,14 @@ def _parse(f):
         return None, [("const", f[6:])]
     if "|" not in f:
         return f.strip(), []
-    name, *trs = f.split("|")
+    name, *trs = _split_esc(f, "|")
     out = []
     for tr in trs:
         op, _, arg = tr.strip().partition(":")
+        if op == "map":
+            out.append((op, _parse_map(arg, name.strip())))
+            continue
+        arg = _unesc(arg)
         if op not in TRANSFORMS or op == "const":
             raise ColumnError(f"unknown transform '|{tr}' on '{name}'; transforms: {SYNTAX}")
         if op in ("add", "mul", "div"):
@@ -80,6 +127,25 @@ def _apply_one(s, tr, n):
         except ValueError:
             raise ColumnError(f"|round needs a whole number of decimals, got '{arg}'") from None
         return pd.to_numeric(s, errors="coerce").round(k)
+    if op == "map":
+        low = {}
+        for k, v in arg.items():
+            low.setdefault(k.casefold(), v)
+
+        def relabel(v):
+            if v is None or (isinstance(v, float) and pd.isna(v)):
+                return v
+            keys = [str(v).strip()]
+            if isinstance(v, float) and v.is_integer():
+                keys.append(str(int(v)))
+            for k in keys:
+                if k in arg:
+                    return arg[k]
+            for k in keys:
+                if k.casefold() in low:
+                    return low[k.casefold()]
+            return v
+        return s.map(relabel)
     if op in ARITH:
         x = pd.to_numeric(s, errors="coerce")
         if op == "neg":
@@ -131,5 +197,5 @@ def select_columns(df, fields, columns=None, aliases=None, what=None):
         raise ColumnError(f"unknown fields {bad}" + (f" for {what}" if what else "") + f"; fields: {list(df.columns)}. "
                           'Rename with {"sheet_name": "field"}; reshape with "field|first" (first of "A3;A4"), '
                           '|last, |count, |round:N, rescale with |neg, |add:X, |mul:X, |div:X (chainable: '
-                          '"dct|neg|add:10"), or {"col": "const:X"}')
+                          '"dct|neg|add:10"), relabel with |map:a=b;c=d, or {"col": "const:X"}')
     return pd.DataFrame(out)

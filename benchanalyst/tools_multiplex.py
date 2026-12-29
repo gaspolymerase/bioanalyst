@@ -159,7 +159,8 @@ STANDARD_ALIASES = {**ALIASES, "standard": "label", "level": "label", "sample": 
       "analyte: the concentration, or its <LLOQ/>ULOQ text), 'analytes' (one row per analyte: model, rule, R^2, LLOQ, "
       "ULOQ, counts per status) or 'standards' (each standard: label, nominal conc, back_calc, recovery_pct). 'long' "
       "and 'standards' rows have wells ('A3;A4') and well (the first of them). columns: output columns in order, each "
-      "a field (case-insensitive) or {output name: field}, with reshaping 'field|first', |last, |count, |round:N or "
+      "a field (case-insensitive) or {output name: field}, with reshaping 'field|first', |last, |count, |round:N, "
+      "|mul:X, |map:a=b;c=d (relabel) or "
       "{\"col\": \"const:X\"}, e.g. [\"sample\", \"analyte\", {\"concentration\": \"conc|round:2\"}, \"status\"]. "
       "Excluded samples keep their row with status 'excluded'. Controls are left out of 'long' and 'wide' unless "
       "controls=true.",

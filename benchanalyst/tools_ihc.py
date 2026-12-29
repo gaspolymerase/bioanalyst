@@ -325,7 +325,7 @@ def ihc_summarize(ws, group_by="sample", sample_map=None, sample_pattern=None):
       "one row per cell with intensities and marker calls). Excluded images keep their row with empty values "
       "and the reason. columns picks, renames and reshapes (case-insensitive): a list of table columns, "
       "{output column: table column} (e.g. {\"double_pos_pct\": \"gfp_pos_rfp_pos_pct_of_cells\"}), "
-      "\"col|first\" / |last / |count, \"col|round:N\", {\"col\": \"const:X\"}.",
+      "\"col|first\" / |last / |count, \"col|round:N\", |mul:X, |map:a=b;c=d (relabel), {\"col\": \"const:X\"}.",
       {"filename": {"type": "string"},
        "what": {"type": "string", "enum": ["images", "samples", "groups", "objects", "cells"]},
        "columns": {"description": "list of table columns or {output: column} entries (or one {output: column} "

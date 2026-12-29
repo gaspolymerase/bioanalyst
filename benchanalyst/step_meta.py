@@ -324,7 +324,8 @@ _reg("gel_detect_lanes", "Find the lanes", "{val:gel/{gel}/n_lanes} lanes", merg
 _reg("gel_ladder", "Fit the size ladder", "smile {val:gel/{gel}/ladder/smile_px} px", merge="each",
      params=[P("method", "Fit", type="choice", choices=("pchip", "southern", "piecewise_loglinear"),
                does="How size is interpolated between ladder bands."),
-             P("ladder", "Ladder", type="text", adjustable=False)],
+             P("ladder", "Ladder", type="text", adjustable=False),
+             P("ladder_source", "Ladder source", type="text", adjustable=False)],
      key=[K("gel/{gel}/ladder/*/rms_pct", "fit error", "max", "%")], figures=["gel/{gel}/fig/ladder_fit"])
 _reg("gel_detect_bands", "Find and size the bands", "{sum:gel/{gel}/*/n_bands} bands in {count:gel/{gel}/*/n_bands} lanes",
      merge="each",
@@ -510,6 +511,8 @@ _reg("ihc_count_objects", "Count {channel} objects", "", assay="ihc", merge="eac
                does="plaque: deposits 15-50 µm with a batch/background threshold that can find none."),
              P("second_chromogen", "Second stain", type="choice", choices=("none", "blue", "red", "aec", "green"),
                does="Pixels coloured like this counterstain/second chromogen are not counted."),
+             P("classify", "Shape classes", type="choice", choices=("shape", "none"),
+               does="shape: cell-body-like objects (small, compact, sharp-edged) are not counted as deposits."),
              P("min_size_um2", "Smallest object", "µm²", min=0, max=10000),
              P("max_size_um2", "Largest object", "µm²", min=0, max=1e6), IMG])
 _reg("ihc_measure_objects", "Measure the objects", "", assay="ihc",

@@ -54,9 +54,11 @@ Rules:
 - Before each threshold, look at the channel with flow_channel_summary inside the parent
   population. Put thresholds in valleys between peaks. If a channel has no valley (one
   broad peak with a tail, typical for a viability dye), pick a point where the density
-  has fallen off on the right of the main peak and say so in the report. A viability dye's "negative" (live) gate
-  ends where the negative peak has fallen off (right_tail_of_main_peak), not in a valley far out at the foot of the
-  bright dead peak, unless the sheet gives the cut; flow.live_cut_includes_dim gives % live both ways. When the sheet
+  has fallen off on the right of the main peak and say so in the report. A viability dye's live cut changes % live:
+  take it from the sheet, from an unstained, dye-only or FMO control (a control cut-off), or from the valley before
+  the dead population, and say in the report which; flow.live_cut_includes_dim and flow.live_cut_inside_peak give %
+  live at the cut and at the negative peak's edge. Use one cut for all stained tubes unless the sheet says otherwise
+  or the tubes were acquired with different settings (flow.per_sample_thresholds). When the sheet
   names a control tube (FMO, unstained), take the cut-off from it with a flow_gate rule {"threshold": "control",
   "control": <tube>, "k": 3}; its cut-off on the stored scale is stored as .../control_cut_raw (cite that, never
   convert it yourself). Type a cut-off the sheet gives in the sheet's units: a stored-scale (linear) number on a
@@ -182,7 +184,7 @@ Rules:
   acknowledge the finding with the reason.
 - When the sheet names exact output columns, write them with the assay writer's columns argument (rename
   {"sheet name": "field"}, reshape "field|first", |round:N, const:X; rescale with chained |neg, |add:X, |mul:X,
-  |div:X), not a custom step. Groups the sheet says to
+  |div:X; relabel values to the sheet's names with |map:old=new;old2=new2), not a custom step. Groups the sheet says to
   analyse separately (strains, genomes, batches, plates) are analysed separately, one analysis per group.
 
 The report should cover: what was done (gating strategy or curve fit, with thresholds),
@@ -306,6 +308,9 @@ The data folder holds DNA gel images (agarose or PAGE: PCR genotyping, colony PC
   top_band_bp if the sheet or figure shows the top ladder band; otherwise report each reading's sizes
   (size_bp_candidate_<id>) as candidates, never one of them as the size, and say the calls marked withheld are
   undetermined.
+- Give gel_ladder a ladder, sizes_bp or top_band_bp only as the data folder records them, or with ladder_source
+  saying where they come from; never a ladder from memory or a guess. A ladder not recorded (gel.ladder_unsourced,
+  or an unnamed ladder: gel.ladder_assumed) leaves sizes withheld the same way.
 """
 
 

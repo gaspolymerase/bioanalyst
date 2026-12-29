@@ -28,6 +28,29 @@ def _sess(ws) -> GelSession:
     return s
 
 
+TEXT_SUFFIXES = (".md", ".txt", ".csv", ".tsv", ".yaml", ".yml", ".json", ".rtf", ".log")
+
+
+def data_text(ws):
+    """The data folder's text a ladder must be recorded in: the experiment sheet, every small text file (notes,
+    metadata, tables) and every file name."""
+    from .datafiles import data_files
+    parts = [getattr(ws, "sheet_text", "") or ""]
+    try:
+        files = data_files(ws.data_dir)
+    except OSError:
+        files = []
+    for p in files:
+        parts.append(str(p.relative_to(ws.data_dir)))
+        if p.suffix.lower() in TEXT_SUFFIXES:
+            try:
+                if p.stat().st_size <= 2_000_000:
+                    parts.append(p.read_text(errors="ignore")[:200_000])
+            except OSError:
+                pass
+    return "\n".join(parts)
+
+
 def _run(ws, fn, *a, **kw):
     """Run a session op; push the findings it raised (or changed) to the workspace, return them with keys."""
     s = _sess(ws)
@@ -89,27 +112,71 @@ def gel_detect_lanes(ws, gel, n_lanes=None, lane_labels=None, lane_boundaries=No
       "default, 'southern', 'piecewise_loglinear'; a global log-linear fit is the check). Give every ladder lane: with "
       "two (one at each side) sizes are corrected lane by lane for a smile or tilt. Reports bands matched, bands not "
       "seen, leave-one-out residuals (%) and R^2. top_band_bp = the size of the top ladder band visible, when bands ran "
-      "off or the match is ambiguous. Ladder not recorded: leave ladder and sizes_bp out and every ladder in the table "
-      "is tried; the best fit is used and named (gel.ladder_assumed). When another reading (another ladder, or the same "
+      "off or the match is ambiguous. A ladder, sizes_bp or top_band_bp the data folder does not record needs "
+      "ladder_source (where it comes from: lab notebook, the paper's methods); without it gel.ladder_unsourced blocks "
+      "and no size is reported. Ladder not recorded: leave ladder and sizes_bp out and every ladder in the table is "
+      "tried and the best fit named (gel.ladder_assumed), but a best fit alone is not used for sizes: bands get one size "
+      "per candidate ladder (size_bp_candidate_A/_B), band order stands. When another reading (another ladder, or the same "
       "ladder shifted by a band or more) fits about as well and top_band_bp does not settle it, no single size is "
       "reported: bands get one size per reading (size_bp_candidate_A/_B), genotypes are called only where every reading "
       "agrees, and gel.ladder_ambiguous blocks (an interactive analysis asks the scientist which reading is right).",
       {"gel": {"type": "string"}, "lanes": {"type": "array", "items": {"type": "integer"}},
        "ladder": {"type": "string"}, "sizes_bp": {"type": "array", "items": {"type": "number"}},
        "top_band_bp": {"type": "number"},
+       "ladder_source": {"type": "string", "description": "where the ladder (or its sizes, or top_band_bp) comes from "
+                         "when the data folder does not say it, e.g. 'lab notebook', 'paper methods p.3'"},
        "method": {"type": "string", "enum": ["pchip", "southern", "piecewise_loglinear"]},
        "rows": {"type": "array", "items": {"type": "integer"}}}, ["gel", "lanes"])
-def gel_ladder(ws, gel, lanes, ladder=None, sizes_bp=None, top_band_bp=None, method="pchip", rows=None):
+def gel_ladder(ws, gel, lanes, ladder=None, sizes_bp=None, top_band_bp=None, method="pchip", rows=None,
+               ladder_source=None):
     if isinstance(lanes, (int, str)):
         lanes = [int(lanes)]
+    _sess(ws).source_text = data_text(ws)
     res = _run(ws, _sess(ws).ladder, gel, lanes, ladder=ladder, sizes_bp=sizes_bp, top_band_bp=top_band_bp,
-               method=method or "pchip", rows=rows)
+               method=method or "pchip", rows=rows, ladder_source=ladder_source)
+    got = _ask_ladder_source(ws, res)
+    if got is not None:         # the scientist named the ladder: fit it again as theirs
+        lad_id, top = got
+        res = _run(ws, _sess(ws).ladder, gel, lanes, ladder=lad_id, sizes_bp=sizes_bp if lad_id == "custom" else None,
+                   top_band_bp=top, method=method or "pchip", rows=rows, ladder_source=SCIENTIST_SOURCE)
+        res["ladder_from_scientist"] = {"ladder": lad_id, **({"top_band_bp": top} if top else {})}
+        ladder, ladder_source = lad_id, SCIENTIST_SOURCE
     pick = _ask_ladder_reading(ws, res)
     if pick is not None:        # the scientist settled an ambiguous ladder: fit it again with that top band
         res = _run(ws, _sess(ws).ladder, gel, lanes, ladder=ladder, sizes_bp=sizes_bp, top_band_bp=pick,
-                   method=method or "pchip", rows=rows)
+                   method=method or "pchip", rows=rows, ladder_source=ladder_source or SCIENTIST_SOURCE)
         res["settled_by_scientist"] = {"top_band_bp": pick}
     return res
+
+
+SCIENTIST_SOURCE = "the scientist, asked during the analysis"
+
+
+def _ask_ladder_source(ws, res):
+    """A ladder not recorded in the data folder (named by the agent without a source, or not named) in an interactive
+    analysis: ask the scientist which ladder was loaded. Returns (ladder id, top_band_bp or None), or None (batch
+    run, no answer, or 'not sure': sizes stay withheld and the finding blocks)."""
+    uns = (res or {}).get("unsourced") if isinstance(res, dict) else None
+    if not uns or not getattr(ws, "interactive", False) or not getattr(ws, "ask_handler", None):
+        return None
+    cands = uns["candidates"]
+    opts = [f"{c['id']}: {c['label'].split(', the band')[0]} (top ladder band seen: {c['top_band_bp']:g} bp)"
+            for c in cands]
+    unsure = "Not sure: leave the gel unsized"
+    named = res.get("sizes_withheld") == "unsourced"
+    q = (f"The ladder on {res['gel']} is not recorded in the data folder"
+         + (" (it was named without a source)" if named else "")
+         + ". Which ladder was loaded? Band sizes depend on it, so they are withheld until it is known.")
+    ans = ws.ask_handler(q, opts + [unsure])
+    ws.questions.append({"question": q, "options": opts + [unsure], "answer": ans})
+    for c, o in zip(cands, opts):
+        a = str(ans or "").strip()
+        if a and (a == o or a.upper().startswith(f"{c['id']}:") or a.upper() == c["id"]):
+            if res.get("ambiguous"):             # each reading of an ambiguous ladder is settled by its top band
+                return c["ladder"], c["top_band_bp"]
+            fit = _sess(ws).ladders.get(res["gel"]) or {}
+            return c["ladder"], (fit.get("top_band_bp") if c["id"] == "A" else None)
+    return None
 
 
 def _ask_ladder_reading(ws, res):
@@ -208,7 +275,8 @@ def column_spec(columns):
       "bands, unexpected, het_molar_ratio), 'bands' (every band: size_bp, size_unc_bp, size text, intensity, fraction, "
       "flags), 'digest' or 'ladder'. columns: the output columns in order, each a table column (case-insensitive), "
       '{"output name": "column"} to rename (e.g. {"lane": "lane", "genotype": "genotype"}), or a reshape: "col|first" / '
-      '|last / |count, "col|round:N", {"col": "const:X"}. Excluded samples keep their row with no genotype.',
+      '|last / |count, "col|round:N", |map:a=b;c=d (relabel), {"col": "const:X"}. Excluded samples keep their '
+      'row with no genotype.',
       {"filename": {"type": "string"}, "what": {"type": "string", "enum": ["genotypes", "bands", "digest", "ladder"]},
        "columns": COLUMNS_SCHEMA}, ["filename"])
 def gel_write_table(ws, filename, what="genotypes", columns=None):

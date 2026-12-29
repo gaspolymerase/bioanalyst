@@ -79,8 +79,11 @@ NAME_ROLE_RE = [   # roles recognized from a label when the map has no role colu
     ("blank", re.compile(r"^(blank|blk|bkg|background|medium|media|no[_ ]?cells?)\d*$", re.I)),
     ("vehicle", re.compile(r"^(vehicle|veh|dmso|neg(ative)?([_ ]?ctrl|[_ ]?control)?|nc|untreated|mock)\d*$", re.I)),
     ("positive", re.compile(r"^(pos(itive)?([_ ]?ctrl|[_ ]?control)?|pc|max[_ ]?kill|kill|lysis|triton)\d*$", re.I)),
-    ("standard", re.compile(r"^(std|standard|cal)[_ ]?\d*$", re.I)),
+    ("standard", re.compile(r"^(std|standard|cal|calibrator)[_ \-]?\d*$", re.I)),
 ]
+# labels that look like numbered standards (s1, S 2, std3, Std-4, cal5) but, for the short "s" form, could as well be
+# samples: taken as standards only when a standards table names them (load or protein_quant standards=)
+STD_LIKE_RE = re.compile(r"^(s|std|standard|cal|calibrator)[_ \-]?\d+$", re.I)
 
 # Saturation. A reader at its ceiling reports an overflow marker (OVRFLW, Range?, ...) or clips to one value, so with
 # no reader_max given the ceiling is, in order: a maximum the export states ("Max OD: 4.0"), a plateau of identical
@@ -304,6 +307,54 @@ def infer_role(name, conc=None, role=None):
         if rx.match(n):
             return k
     return "compound" if conc is not None and conc > 0 else "sample"
+
+
+def _label_key(s):
+    """A label compared loosely: case, spaces, '_' and '-' ignored ('Std 1' = 'std-1' = 'STD1')."""
+    return re.sub(r"[\s_\-]+", "", str(s)).lower()
+
+
+def read_standards_arg(standards, resolve=Path):
+    """{label: conc} from a {label: conc} object or a standards table file (CSV/Excel with label and conc columns)."""
+    if standards is None or standards == "" or standards == {}:
+        return {}
+    if isinstance(standards, str) and standards.strip().startswith("{"):
+        try:
+            standards = json.loads(standards)
+        except ValueError:
+            raise PlateError(f"standards is not valid JSON: {standards[:80]}") from None
+    if isinstance(standards, (str, Path)):
+        from .elisa import read_standards
+        try:
+            return {str(k): float(v) for k, v in read_standards(resolve(str(standards))).items()}
+        except (OSError, ValueError, KeyError, IndexError) as e:
+            raise PlateError(f"could not read the standards table {standards}: {e}") from None
+    if not isinstance(standards, dict):
+        raise PlateError("standards is {label: concentration} or a standards table file (label, conc)")
+    out = {}
+    for k, v in standards.items():
+        c = _num_or_none(v)
+        if c is None:
+            raise PlateError(f"standard {k!r} has no numeric concentration ({v!r})")
+        out[str(k)] = c
+    return out
+
+
+def apply_standards(layout, stds):
+    """Wells whose label a standards table names become standards with its concentration (a plate map that labels
+    them s1..s8 or by any name reads them as samples otherwise). Returns the relabelled wells."""
+    if not stds:
+        return []
+    by_key = {_label_key(k): c for k, c in stds.items()}
+    changed = []
+    for w, i in list(layout.items()):
+        c = stds.get(i.name, by_key.get(_label_key(i.name)))
+        if c is None or i.role not in ("sample", "standard"):
+            continue
+        if i.role != "standard" or i.conc is None:
+            layout[w] = WellInfo("standard", i.name, i.conc if i.conc is not None else c, i.dilution)
+            changed.append(w)
+    return changed
 
 
 def read_layout(path):
@@ -1181,7 +1232,7 @@ class PlateSession:
         return DEFAULT_READER_MAX.get(readout), "default"
 
     def load(self, name, layout_file, plate_file=None, reads=None, readout="absorbance", reader_max=None,
-             plate_format_=None):
+             plate_format_=None, standards=None):
         specs = dict(reads or {})
         if plate_file:
             specs = {"signal": plate_file, **specs} if "signal" not in specs else specs
@@ -1200,6 +1251,10 @@ class PlateSession:
             ceilings[rid] = self._ceiling(reader_max, readout, self.resolve(f), vals[rid].values())
         fl, _ = split_spec(layout_file)
         layout = read_layout(self.resolve(fl))
+        relabelled = apply_standards(layout, read_standards_arg(standards, self.resolve))
+        if standards and not any(i.role == "standard" for i in layout.values()):
+            raise PlateError(f"no plate map label matches the standards {sorted(read_standards_arg(standards, self.resolve))[:8]}; "
+                             f"labels: {sorted({i.name for i in layout.values()})[:12]}")
         fmt = int(plate_format_) if plate_format_ else plate_format(list(layout) + [w for v in vals.values() for w in v])
         if fmt not in FORMATS:
             raise PlateError("plate_format is 96, 384 or 1536")
@@ -1211,7 +1266,7 @@ class PlateSession:
         p.ceilings = ceilings
         self.plates[name] = p
         self._record("load", name=name, layout_file=layout_file, plate_file=plate_file, reads=reads,
-                     readout=readout, reader_max=reader_max, plate_format_=plate_format_)
+                     readout=readout, reader_max=reader_max, plate_format_=plate_format_, standards=standards or None)
         self.store.text(f"plate/{name}/format", f"{fmt}-well {readout}", f"plate format ({name})",
                         {"tool": "plate_load", "files": p.files})
         sat = {r: p.saturated(r) for r in vals}
@@ -1248,7 +1303,16 @@ class PlateSession:
         for i in layout.values():
             if i.role == "compound":
                 comps.setdefault(i.name, set()).add(i.conc)
-        return {"plate": name, "format": fmt, "readout": readout, "reads": list(vals),
+        like = sorted({i.name for i in layout.values() if i.role == "sample" and STD_LIKE_RE.match(i.name)})
+        note = {}
+        if relabelled:
+            note["standards_from_table"] = (f"{len(relabelled)} wells labelled as the standards table names them "
+                                            "were read as standards with its concentrations")
+        if len(like) >= 3:
+            note["note"] = (f"the labels {like[:10]} look like numbered standards but are read as samples; if they are "
+                            "standards, give standards= (a standards table file or {label: concentration}) here or to "
+                            "the quantification tool")
+        return {**note, "plate": name, "format": fmt, "readout": readout, "reads": list(vals),
                 "reader_max": top if len({c for c, _ in ceilings.values()}) != 1 else next(iter(ceilings.values()))[0],
                 "reader_max_source": sorted({_CEIL_SRC[src] for _, src in ceilings.values()}),
                 "wells_by_role": roles,
@@ -1860,21 +1924,26 @@ class PlateSession:
               "exclude_wells": exclude_wells, "weighting": None if weighting == "none" else weighting,
               "loq": None if loq == "recovery" else loq, "outliers": None if outliers == "rout" else outliers,
               "outlier_q": None if outlier_q == 1.0 else outlier_q}
+        stds = read_standards_arg(standards, self.resolve)
+        relabelled = apply_standards(p.layout, stds)     # wells the standards name (s1..s8 read as samples) -> standards
         self.qc(plate, read, exclude_wells, record=False)
         v = p.usable(read, exclude_wells)
-        stds = {str(k): float(c) for k, c in (standards or {}).items()}
+        by_key = {_label_key(k): c for k, c in stds.items()}
         sw = {}
         for w, i in p.layout.items():
             if i.role != "standard":
                 continue
-            c = i.conc if i.conc is not None else stds.get(i.name)
+            c = i.conc if i.conc is not None else stds.get(i.name, by_key.get(_label_key(i.name)))
             if c is None:
                 raise PlateError(f"standard {i.name} has no concentration: give it in the plate map conc column "
                                  "or as standards={label: conc}")
             sw[w] = c
         if len({c for c in sw.values() if c > 0}) < 3:
+            like = sorted({i.name for i in p.layout.values() if i.role == "sample" and STD_LIKE_RE.match(i.name)})
             raise PlateError(f"{p.name}: need at least 3 non-zero standard concentrations, found "
-                             f"{sorted(set(sw.values()))}")
+                             f"{sorted(set(sw.values()))}"
+                             + (f"; the sample labels {like[:10]} look like standards: give standards={{label: conc}} "
+                                "or the standards table file" if like else ""))
         if model in ("4pl", "5pl") and len({c for c in sw.values()}) < {"4pl": 5, "5pl": 6}[model]:
             raise PlateError(f"{p.name}: a {model.upper()} needs at least {5 if model == '4pl' else 6} standard levels")
         bw = [w for w in p.role_wells("blank") if w in v]
@@ -2045,7 +2114,8 @@ class PlateSession:
             "curve": curve, "x": x, "y": y, "wells": swells, "srows": srows, "lloq": lloq, "uloq": uloq,
             "units": units, "weighting": weighting, "r2": r2, "blank": blank}
         self._curve_figure(p, x, y, curve, units, lloq, uloq)
-        return {"plate": p.name, "read": read, "blank": {"mean": blank, "from": blank_from},
+        return {**({"standards_from_labels": sorted({p.layout[w].name for w in relabelled})} if relabelled else {}),
+                "plate": p.name, "read": read, "blank": {"mean": blank, "from": blank_from},
                 "curve": {"model": chosen, "why": why, "weighting": weighting, "r2": r2,
                           "params": {k: float(f"{val:.6g}") for k, val in params.items()},
                           **({"coef_c_b_a": [float(c) for c in curve.params]} if chosen in ("linear", "quadratic") else {}),

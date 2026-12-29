@@ -299,6 +299,8 @@ def _gel_ws(tmp_path, ask=None):
     d = tmp_path / ("ask" if ask else "batch")
     d.mkdir()
     _short_gel(d / "g.tif", "thermo_generuler_100bp", 266, ref_gain=1.0)
+    # (round 4, deliberate) the ladder the call names must be recorded in the data folder (gel.ladder_unsourced)
+    (d / "experiment.md").write_text("Lane 1: GeneRuler 100 bp DNA Ladder.\n")
     ws = T.Workspace(d, tmp_path / ("out_ask" if ask else "out_batch"))
     ws.interactive, ws.ask_handler = bool(ask), ask
     T.execute(ws, "gel_load", {})

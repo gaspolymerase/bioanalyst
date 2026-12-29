@@ -47,7 +47,9 @@ def _run(ws, fn, *a, **kw):
       "plate (dual-luciferase firefly + renilla) give reads={read name: file} instead; 'file.csv#2' is the second "
       "grid (or second value column) in a file. layout_file: a plate map, either a table with columns well, role "
       "(blank, vehicle, positive, compound, standard, sample), name, conc, dilution, or a label grid "
-      "(BLANK, VEH/DMSO, POS, STD1, 'CMP-A@0.3' = compound CMP-A at 0.3). Returns wells per role, compounds and "
+      "(BLANK, VEH/DMSO, POS, STD1, 'CMP-A@0.3' = compound CMP-A at 0.3). standards: a standards table file (label, "
+      "conc) or {label: conc}; wells with those labels (e.g. s1..s8) become standards with those concentrations. "
+      "Returns wells per role, compounds and "
       "their dose range, samples, standards, and saturated wells (overflow or at the reader maximum; left out of "
       "every calculation). Load each plate once with its own name; all plates stay loaded. For a workbook with doses "
       "in rows and replicate readings in columns (no plate map), use plate_load_dose_table.",
@@ -59,16 +61,19 @@ def _run(ws, fn, *a, **kw):
        "reader_max": {"type": "number", "description": "the reader's saturation value; wells at or above it are "
                       "saturated. Default: a maximum stated in the export, else a plateau of identical top readings, "
                       "else 5 OD for absorbance (none otherwise); OVRFLW-type entries always. Kept OD > 4 is flagged"},
-       "plate_format": {"type": "integer", "enum": [96, 384, 1536], "description": "default: from the wells used"}},
+       "plate_format": {"type": "integer", "enum": [96, 384, 1536], "description": "default: from the wells used"},
+       "standards": {"type": ["string", "object"],
+                     "description": "standards table file (label, conc) or {label: conc}: the plate map's wells with "
+                                    "these labels are the standards"}},
       ["layout_file"])
 def plate_load(ws, layout_file, plate_file=None, name=None, reads=None, readout="absorbance", reader_max=None,
-               plate_format=None):
+               plate_format=None, standards=None):
     if not plate_file and not reads:
         raise ToolError("give plate_file, or reads for a plate with several reads")
     name = name or Path(str(plate_file or next(iter(reads.values()))).split("#")[0]).stem
     s = _sess(ws, create=True)
     return _run(ws, s.load, name, layout_file, plate_file=plate_file, reads=reads, readout=readout,
-                reader_max=reader_max, plate_format_=plate_format)
+                reader_max=reader_max, plate_format_=plate_format, standards=standards)
 
 
 @tool("Load a dose-response WORKBOOK laid out with doses in rows and replicate readings in columns (no plate map, no "
@@ -181,7 +186,9 @@ def plate_dose_response(ws, plate, read=None, compounds=None, direction="inhibit
       "removed. Stored as plate/<plate>/<sample>/conc (and status, cv_pct), plate/<plate>/curve/model, weighting, r2, "
       "lloq, uloq, standards (back-calculated recovery per level).",
       {"plate": {"type": "string"}, "read": {"type": "string"},
-       "standards": {"type": "object", "description": "{standard name: concentration} when the plate map has no conc"},
+       "standards": {"type": ["object", "string"],
+                     "description": "{standard label: concentration} or a standards table file (label, conc) when "
+                                    "the plate map has no conc; wells with these labels (e.g. s1..s8) are the standards"},
        "model": {"type": "string", "enum": ["auto", "linear", "quadratic", "4pl", "5pl"]},
        "weighting": {"type": "string", "enum": ["none", "1/y", "1/y2", "1/x", "1/x2"]},
        "loq": {"type": "string", "enum": ["recovery", "standards"]},
@@ -326,7 +333,8 @@ def _rows(s, what, plate):
       "ic50_type, ic50_relative/ic50_absolute (with _text and status_relative/status_absolute) and auc; plates from "
       "plate_load_dose_table add title_1, title_1_value, ... and series. All plates unless plate is given. columns: "
       "the output columns in order, each a field name (case-insensitive) or {output name: field}, with optional "
-      "reshaping 'field|first' (first of 'A3;A4'), |last, |count, |round:N, or {\"col\": \"const:X\"}, e.g. "
+      "reshaping 'field|first' (first of 'A3;A4'), |last, |count, |round:N, |mul:X, |map:a=b;c=d (relabel), or "
+      "{\"col\": \"const:X\"}, e.g. "
       "[\"compound\", {\"cell_line\": \"title_1\"}, {\"time_h\": \"title_2_value\"}, {\"ic50_uM\": \"ic50|round:3\"}]; "
       "default: every field. Excluded compounds/samples keep their row with empty values and status 'excluded'.",
       {"filename": {"type": "string"},

@@ -44,6 +44,10 @@ OBJECT_ALIASES = {"cells": "cell", "nucleus": "cell", "nuclei": "cell", "plaques
                   "deposits": "plaque", "aggregate": "plaque", "aggregates": "plaque"}
 PLAQUE_DIAMETER_UM = 25.0
 PLAQUE_MIN_DIAMETER_UM = 15.0
+# classify= default for object_type='plaque' (see CLASSIFY below). Off: on 8 development donors (SEA-AD MTG 6e10,
+# none in an evaluation set) the shape classes removed most false objects (APP+ somata) on plaque-free tissue but
+# also small compact plaques in dense donors, which the preset already undercounts (dev accuracy 0.30 -> 0.28)
+PLAQUE_CLASSIFY_DEFAULT = "none"
 BG_REF_SD = 5.0            # background-referenced threshold: tissue background median + this many robust SDs ...
 #                            (and, for brightfield stains, at least POS_FLOOR_OD above the background median)
 # second chromogen of a duplex stain, as RGB optical-density vectors (ImageJ Colour Deconvolution, Ruifrok & Johnston)
@@ -52,7 +56,20 @@ CHROMOGENS = {"blue": [0.74862, 0.60624, 0.26706],      # Fast Blue / alkaline-p
               "aec": [0.2743, 0.6796, 0.6803],          # AEC (red-brown)
               "green": [0.98003, 0.144316, 0.133146]}   # methyl green
 OBJ_CODES = ("ihc.objects_at_size_limit", "ihc.objects_dense", "ihc.objects_weak_split", "ihc.objects_no_pixel_size",
-             "ihc.objects_none_found")
+             "ihc.objects_none_found", "ihc.objects_cell_like_excluded")
+# classify='shape': deposits vs stained cell bodies (e.g. APP+ neuronal somata on a 6e10 stain). A cell body is small
+# (somata are 10-25 um across: at most a 22.5 um disc), compact (solidity), and sharply bounded: its stain falls off
+# within a few um at its edge, while a plaque's diffuse/fibrillar halo fades out gradually. Edge sharpness = mean
+# gradient (OD per um, 1 um smoothing) on a +-1.5 um band at the object boundary / the object's contrast over the
+# tissue background; and it has no halo (little stain in the 4 um ring outside it). Limits set a priori (sizes) and
+# on development tiles of SEA-AD donors outside any evaluation set (solidity, edge, halo), by visual labelling of the
+# objects; not tuned on counts.
+CLASSIFY = ("none", "shape")
+CELL_MAX_AREA_UM2 = 400.0
+CELL_MIN_SOLIDITY = 0.8
+CELL_MIN_EDGE = 0.22            # per um: the edge rises by the object's contrast within ~4.5 um
+CELL_MAX_HALO = 0.3             # stain in the 0-4 um ring outside / contrast: a deposit's halo or a touching fragment
+CELL_EXCLUDED_PCT = 25.0        # % of objects excluded as cell-like that raises a finding
 
 
 def _num(x):
@@ -340,7 +357,7 @@ def _disks(shape, coords, radii):
 
 def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=None, threshold="auto",
                   min_size_um2=None, max_size_um2=None, within="image", name=None, images=None, object_type=None,
-                  second_chromogen=None):
+                  second_chromogen=None, classify=None):
     _ensure_state(s)
     s._need()
     otype = None
@@ -381,6 +398,17 @@ def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=
         if mn_um2 is None and not no_ps:
             mn_um2 = float(np.pi * (PLAQUE_MIN_DIAMETER_UM / 2) ** 2)
             preset["min_size_um2"] = round(mn_um2, 1)
+    cls = str(classify).strip().lower() if classify not in (None, "", "auto") else None
+    if cls is not None and cls not in CLASSIFY:
+        raise IhcError(f"classify is 'shape' (drop cell-body-like objects: small, compact, sharp-edged) or 'none', "
+                       f"not {classify!r}")
+    if cls is None:
+        cls = PLAQUE_CLASSIFY_DEFAULT if otype == "plaque" else "none"
+    if cls == "shape":
+        if method != "threshold":
+            raise IhcError("classify='shape' classifies blobs: use method 'threshold'")
+        if any(not s.images[n].pixel_size_um for n in names):
+            raise IhcError("classify='shape' measures objects in um: give pixel_size_um to ihc_load")
     other = other_name = None
     if second_chromogen not in (None, "", "none"):
         if any(s.images[n].modality != "brightfield" for n in names):
@@ -438,7 +466,7 @@ def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=
     rec = s.objects.setdefault(key, {"params": {}, "images": {}, "labels": {}, "tables": {}})
     rec["params"] = {"channel": channel, "method": method, "diameter_um": d_um, "diameter_px": d_px_arg,
                      "threshold": threshold, "min_size_um2": mn_um2, "max_size_um2": mx_um2, "within": within,
-                     "object_type": otype, "second_chromogen": other_name}
+                     "object_type": otype, "second_chromogen": other_name, "classify": cls}
     _clear(s, OBJ_CODES, key)
     out, flags = [], {c: {} for c in OBJ_CODES}
     for n in names:
@@ -469,7 +497,7 @@ def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=
                                "of these, '*': the rest}") from None
         if other is not None:
             how += f"; pixels coloured like the {other_name} chromogen excluded"
-        res = _count_one(s, img, key, method, pr, t, how, mn_um2, mx_um2, within, flags)
+        res = _count_one(s, img, key, method, pr, t, how, mn_um2, mx_um2, within, flags, classify=cls == "shape")
         if mode in ("background",) or (mode == "auto" and otype == "plaque") or mode == "auto_batch":
             res["threshold_referenced"] = True
         rec["images"][n] = res
@@ -477,7 +505,7 @@ def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=
     _count_findings(s, key, method, flags, referenced=all(r.get("threshold_referenced") for r in out))
     s._record("count_objects", channel=channel, method=method, diameter_um=diameter_um, diameter_px=diameter_px,
               threshold=threshold, min_size_um2=min_size_um2, max_size_um2=max_size_um2, within=within, name=name,
-              images=images, object_type=object_type, second_chromogen=second_chromogen)
+              images=images, object_type=object_type, second_chromogen=second_chromogen, classify=classify)
     res = {"name": key, "method": method, "within": within, "images": out,
            "id_pattern": f"ihc/<image>/{key}/count|density_per_mm2|size_um2_median|threshold"
            + ("|per_cell_mean|per_cell_median|pct_cells_with_any" if within == "cells" else "")}
@@ -487,7 +515,58 @@ def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=
         res["preset_defaults"] = preset
     if other is not None:
         res["second_chromogen"] = other_name
+    if cls == "shape":
+        exc = sum(r["classify"]["excluded_cell_like"] for r in out)
+        res["classify"] = {"method": "shape", "excluded_cell_like": int(exc),
+                           "kept": int(sum(r["count"] for r in out)),
+                           "rule": (f"cell-like = area <= {CELL_MAX_AREA_UM2:g} um^2, solidity >= {CELL_MIN_SOLIDITY:g}"
+                                    f", edge sharpness >= {CELL_MIN_EDGE:g}/um (boundary gradient / contrast) and "
+                                    f"halo < {CELL_MAX_HALO:g} (stain just outside / contrast); "
+                                    "excluded from the count, listed in each image's object_classes table")}
     return res
+
+
+def shape_features(od, lab, ps, bg):
+    """Per-object shape/texture features of a labelled stain plane (od: optical density or intensity; ps: um/px;
+    bg: tissue background level). Returns a DataFrame: label, area_um2, solidity, eccentricity, contrast (mean -
+    bg), edge_sharpness (boundary gradient per um / contrast), granularity (mean white top-hat at 1.5 um, absolute
+    units: fibrillar/granular deposits are high, smooth cytoplasm low), halo (mean of the 0-4 um ring outside -
+    bg, / contrast)."""
+    from skimage.measure import regionprops
+    from skimage.morphology import white_tophat
+    od = np.asarray(od, np.float32)
+    cols = ["label", "area_um2", "solidity", "eccentricity", "contrast", "edge_sharpness", "granularity", "halo"]
+    if not lab.max():
+        return pd.DataFrame(columns=cols)
+    gm = ndi.gaussian_gradient_magnitude(od, max(0.5, 1.0 / ps)) / ps
+    wth = white_tophat(ndi.gaussian_filter(od, max(0.3, 0.5 / ps)), footprint=_disk(max(1, int(round(1.5 / ps)))))
+    pad = int(np.ceil(6.0 / ps))
+    rows = []
+    for rp in regionprops(lab):
+        y0, x0, y1, x1 = rp.bbox
+        Y0, X0, Y1, X1 = max(0, y0 - pad), max(0, x0 - pad), min(od.shape[0], y1 + pad), min(od.shape[1], x1 + pad)
+        mk = lab[Y0:Y1, X0:X1] == rp.label
+        o = od[Y0:Y1, X0:X1]
+        con = float(o[mk].mean() - bg)
+        c = max(con, 0.02)
+        din = ndi.distance_transform_edt(mk) * ps
+        dout = ndi.distance_transform_edt(~mk) * ps
+        band = ((dout > 0) & (dout <= 1.5)) | (mk & (din <= 1.5))
+        ring = (dout > 0) & (dout <= 4.0)
+        rows.append((rp.label, rp.area * ps * ps, rp.solidity, rp.eccentricity, con,
+                     float(gm[Y0:Y1, X0:X1][band].mean() / c), float(wth[Y0:Y1, X0:X1][mk].mean()),
+                     float((o[ring].mean() - bg) / c) if ring.any() else 0.0))
+    return pd.DataFrame(rows, columns=cols)
+
+
+def classify_cell_like(feat):
+    """True for objects shaped like a stained cell body rather than a deposit (see CELL_* above)."""
+    if not len(feat):
+        return np.zeros(0, bool)
+    return ((feat["area_um2"].to_numpy(float) <= CELL_MAX_AREA_UM2)
+            & (feat["solidity"].to_numpy(float) >= CELL_MIN_SOLIDITY)
+            & (feat["edge_sharpness"].to_numpy(float) >= CELL_MIN_EDGE)
+            & (feat["halo"].to_numpy(float) < CELL_MAX_HALO))
 
 
 def _relabel_keep(lab, keep_labels):
@@ -496,7 +575,7 @@ def _relabel_keep(lab, keep_labels):
     return new[lab]
 
 
-def _count_one(s, img, key, method, pr, t, how, mn_um2, mx_um2, within, flags):
+def _count_one(s, img, key, method, pr, t, how, mn_um2, mx_um2, within, flags, classify=False):
     from skimage.measure import regionprops_table
     n = img.name
     ps = img.pixel_size_um
@@ -564,6 +643,24 @@ def _count_one(s, img, key, method, pr, t, how, mn_um2, mx_um2, within, flags):
                             "x": kept["centroid-1"].to_numpy(float) if len(kept) else np.array([]),
                             "area_px": kept["area"].to_numpy(float) if len(kept) else np.array([]),
                             f"{ch}_mean": kept["intensity_mean"].to_numpy(float) if len(kept) else np.array([])})
+        if classify:
+            feat = shape_features(s.plane(img, ch), labels, ps, pr["bg_median"])
+            cell = classify_cell_like(feat)
+            feat.insert(1, "class", np.where(cell, "cell_like", "deposit"))
+            feat["y"], feat["x"] = obj["y"].to_numpy(float), obj["x"].to_numpy(float)
+            classes = feat
+            if cell.any():
+                keep_lab = obj["label"].to_numpy()[~cell]
+                labels = _relabel_keep(labels, keep_lab)
+                obj = obj[~cell].reset_index(drop=True)
+                obj["label"] = np.arange(1, len(obj) + 1)
+            for c in ("solidity", "edge_sharpness", "granularity"):
+                obj[c] = feat.loc[~cell, c].to_numpy(float)
+            n_cell = int(cell.sum())
+            extra["classify"] = {"excluded_cell_like": n_cell, "deposits": int((~cell).sum()),
+                                 "pct_excluded": _r(100.0 * n_cell / len(cell), 1) if len(cell) else 0.0}
+            if len(cell) >= 3 and 100.0 * n_cell / len(cell) > CELL_EXCLUDED_PCT:
+                flags["ihc.objects_cell_like_excluded"][n] = {"excluded": n_cell, "of": int(len(cell))}
         a = obj["area_px"].to_numpy(float)
         near = 0
         if min_px and len(a):
@@ -621,6 +718,12 @@ def _count_one(s, img, key, method, pr, t, how, mn_um2, mx_um2, within, flags):
         s.store.number(f"{P}/size_{su}_median", float(np.median(sizes)), su.replace("2", "^2"),
                        f"median {key} size in {img.name}", prov)
     s.store.table(f"{P}/objects", obj, f"{key} objects in {img.name}", prov)
+    if classify and method != "log":
+        s.store.table(f"{P}/object_classes", classes, f"{key}: every candidate object with its shape features and "
+                      f"class (deposit counted, cell_like excluded) in {img.name}", prov)
+        r_ids_cls = f"{P}/object_classes"
+    else:
+        r_ids_cls = None
     r = {"image": n, "sample": img.sample, "channel": ch, "method": method, "threshold": _r(t, 4),
          "threshold_how": how, "diameter_px": _r(d_px, 2), "diameter_source": pr["d_src"], "count": count,
          "region": pr["rdesc"],
@@ -628,6 +731,8 @@ def _count_one(s, img, key, method, pr, t, how, mn_um2, mx_um2, within, flags):
          "removed_small": removed_small, "removed_large": removed_large,
          "split_quality": {**sq, "basis": sq_basis} if sq else None,
          "ids": {"count": f"{P}/count", "objects": f"{P}/objects"}, **extra}
+    if r_ids_cls:
+        r["ids"]["object_classes"] = r_ids_cls
     if ps:
         area_mm2 = float(pr["region"].sum()) * ps ** 2 / 1e6
         dens = count / area_mm2 if area_mm2 else float("nan")
@@ -682,6 +787,11 @@ def _count_findings(s, key, method, flags, referenced=False):
             "Give pixel_size_um to ihc_load.")),
         "ihc.objects_none_found": ("warn", lambda ev: (
             f"{key}: no objects found in {sorted(ev)} ({ev}). Check the channel, the threshold and the diameter.")),
+        "ihc.objects_cell_like_excluded": ("warn", lambda ev: (
+            f"{key}: more than {CELL_EXCLUDED_PCT:g}% of the candidate objects were excluded as cell-like (small, "
+            f"compact, sharp-edged: e.g. stained neuronal somata rather than deposits) in {sorted(ev)} ({ev}). Check "
+            "the object_classes table and the overlay; if the stain marks cells you mean to count, give "
+            "classify='none'.")),
     }
     if referenced:
         # a batch/background-referenced threshold: images without objects are a result (e.g. plaque-free tissue)
@@ -1081,6 +1191,12 @@ def objects_methods_text(recipe_ops) -> str:
             if o.get("second_chromogen"):
                 s.append(f"Pixels whose optical-density colour was closer to the second chromogen "
                          f"({o['second_chromogen']}) than to the counted stain were not counted.")
+            cl = str(o.get("classify") or "").lower()
+            if cl == "shape" or (plaque and cl in ("", "auto") and PLAQUE_CLASSIFY_DEFAULT == "shape"):
+                s.append(f"Objects shaped like stained cell bodies (area ≤ {CELL_MAX_AREA_UM2:g} µm², solidity ≥ "
+                         f"{CELL_MIN_SOLIDITY:g}, a sharp edge: boundary gradient ≥ {CELL_MIN_EDGE:g} per µm of the "
+                         f"object's contrast, and stain in the 4 µm ring outside < {CELL_MAX_HALO:g} of it) were "
+                         "classified as cell-like and not counted.")
         w = o.get("within", "image")
         if w == "cells":
             s.append("Each object was assigned to the segmented cell containing its centre, and objects per cell "

@@ -219,7 +219,7 @@ def ihc3d_summarize(ws, group_by="sample"):
       "ihc3d_summarize with group_by), 'objects' (one row per 3-D object with measurements, positive calls and "
       "spot counts) or 'spots' (one row per spot). columns picks, renames and reshapes (case-insensitive): a list "
       "of table columns, {output column: table column}, \"col|first\" / |last / |count, \"col|round:N\", "
-      "{\"col\": \"const:X\"}.",
+      "|mul:X, |map:a=b;c=d (relabel), {\"col\": \"const:X\"}.",
       {"filename": {"type": "string"},
        "what": {"type": "string", "enum": ["stacks", "samples", "groups", "objects", "spots"]},
        "columns": {"description": "list of table columns or {output: column} entries (or one {output: column} "

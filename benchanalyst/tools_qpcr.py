@@ -252,7 +252,8 @@ QPCR_COLUMN_ALIASES["dct"] = ["dct", "mean_dct"]
       "objects, or one {output: field} object, e.g. [\"sample\", {\"gene\": \"target\"}, \"fold_change|round:3\"]; "
       "reshaping 'field|first' (first of 'A3;A4'), |last, |count, |round:N, {\"col\": \"const:X\"}; a sheet scale "
       "from a stored value with chained |neg, |add:X, |mul:X, e.g. {\"norm_value\": \"delta_cq|neg|add:10\"} for "
-      "'10 - deltaCq', \"delta_cq|neg|add:-5\" for '-5 - deltaCq'. Excluded samples keep their row with empty values "
+      "'10 - deltaCq', \"delta_cq|neg|add:-5\" for '-5 - deltaCq'; relabel with |map:a=b;c=d. Excluded samples "
+      "keep their row with empty values "
       "and the reason.",
       {"filename": {"type": "string"},
        "what": {"type": "string", "enum": ["fold_changes", "groups", "replicates", "standard_curves", "wells", "melt",

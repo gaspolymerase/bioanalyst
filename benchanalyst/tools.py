@@ -641,10 +641,15 @@ def _typed_label(ws, col, v):
       "(e.g. \"treatment vs control\"). Typed numbers are kept only as labels: whole numbers in identifier columns "
       "(lane, replicate, index, well, figure, ...) and doses/times the sheet names; any other typed number is refused, "
       "since every result in the file must be a stored one. Prefer the assay's own write tool (qpcr_write_table, "
-      "plate_write_table, ...) when it has the table.",
+      "plate_write_table, ...) when it has the table. columns (optional) reshapes the written columns as the assay "
+      "writers do: rename {\"out\": \"col\"}, \"col|round:N\", rescale |mul:X / |div:X / |add:X / |neg, relabel "
+      "|map:a=b;c=d.",
       {"filename": {"type": "string"},
-       "rows": {"type": "array", "items": {"type": "object"}}}, ["filename", "rows"])
-def write_values_csv(ws, filename, rows):
+       "rows": {"type": "array", "items": {"type": "object"}},
+       "columns": {"type": ["array", "object"],
+                   "description": "the rows' columns in order, {out: col} renames and transforms, e.g. "
+                                  "[\"group\", {\"pct\": \"fraction|mul:100|round:1\"}]"}}, ["filename", "rows"])
+def write_values_csv(ws, filename, rows, columns=None):
     if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in rows):
         raise ToolError("rows is a list of {column: value} objects")
     out, missing, typed = [], [], []
@@ -677,8 +682,19 @@ def write_values_csv(ws, filename, rows):
         raise ToolError(f"numbers must come from stored results, not be typed: {typed[:6]}; cite them as [[artifact_id]]")
     if missing:
         raise ToolError(f"no stored number or text for {sorted(set(missing))[:8]}; list_artifacts shows the IDs")
+    df = pd.DataFrame(out)
+    if columns:
+        from .tablecols import ColumnError, select_columns
+        if isinstance(columns, str) and columns.strip().startswith(("{", "[")):
+            columns = json.loads(columns)
+        try:
+            df = select_columns(df, list(df.columns), [columns] if isinstance(columns, dict) else columns,
+                                what="the rows")
+        except ColumnError as e:
+            raise ToolError(str(e)) from None
+        out = df.astype(object).where(df.notna(), None).to_dict("records")
     p = ws.out_path(filename)
-    pd.DataFrame(out).to_csv(p, index=False)
+    df.to_csv(p, index=False)
     ws.outputs.append(p.name)
     return {"wrote": p.name, "rows": len(out), "preview": out[:5]}
 
@@ -760,7 +776,8 @@ ELISA_STD_FIELDS = ["label", "conc_nominal", "od_mean", "od_sd", "cv_pct", "back
       "cv_pct, back_calc (the curve's back-calculated concentration), recovery_pct (100 x back_calc / nominal; both "
       "empty for the zero standard), in_quant_range, status ('ok', 'zero standard' or why it is out of spec). "
       "columns gives the sheet's columns in order (any case), {\"sheet name\": \"field\"} to rename, "
-      "\"conc|round:N\" to round, |mul:X / |div:X to change units, {\"col\": \"const:X\"} for a constant.",
+      "\"conc|round:N\" to round, |mul:X / |div:X to change units, |map:a=b;c=d to relabel, {\"col\": \"const:X\"} "
+      "for a constant.",
       {"filename": {"type": "string"}, "plate": {"type": "string"},
        "what": {"type": "string", "enum": ["samples", "standards"]},
        "columns": {"type": ["array", "object"], "description": "[\"sample\", {\"IL6_pg_ml\": \"conc\"}]"}},

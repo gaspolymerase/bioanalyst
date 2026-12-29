@@ -30,8 +30,12 @@ Ladder. Ladders are data (gel_ladders.json: vendor-published band lists with the
 the vendor's list without re-reading its page say so). A ladder named in the sheet ('1 kb Plus DNA Ladder (NEB)',
 'GeneRuler 100 bp Plus', 'DL2000', a catalog number) is resolved to one of them; a name without a vendor uses the
 default for that kind and says so (gel.ladder_assumed); custom sizes are accepted. A ladder not named at all: every
-ladder in the table is matched and the best fit is used and named (gel.ladder_assumed, with the ranking); another that
-fits about as well but sizes the lane differently makes it gel.ladder_ambiguous.
+ladder in the table is matched and the best fit is named (gel.ladder_assumed, with the ranking); another that fits about
+as well but sizes the lane differently makes it gel.ladder_ambiguous. Sourcing: from the tools, a ladder (name, sizes_bp
+or top_band_bp) must be recorded in the data folder's text (sheet, notes, metadata, file names) or come with a
+ladder_source (gel.ladder_unsourced otherwise), and an unnamed ladder is not sized from its best fit alone, however
+clear the margin (gel.ladder_assumed blocks); either way sizes are withheld as for an ambiguous ladder (one size per
+candidate reading). ladder='best_fit' opts into the best fit on purpose (a module or API caller).
 Observed ladder peaks are matched to the expected sizes by an order-preserving alignment that tolerates missing
 bands (run off the top or bottom of the gel, too faint) and extra peaks (wells, smudges): candidate alignments from
 pairs of anchors are refined by a quadratic fit of row against log10(bp) and a monotone one-to-one matching. The score:
@@ -255,6 +259,95 @@ def find_ladder_in_text(text):
         except GelError:
             continue
     return None
+
+
+# ------------------------------------------------------------------ is the ladder recorded in the data?
+BEST_FIT = ("best fit", "best_fit", "bestfit")
+_LADDER_LINE_RE = re.compile(r"[^\n.;]*\b(ladder|marker|size standard)s?\b[^\n.;]*", re.I)
+_BP_NUM_RE = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(kbp|kb|bp)?(?![\w])", re.I)
+
+
+def is_best_fit(ladder):
+    """ladder='best_fit': the caller opts into sizing from the best-fitting ladder of the table."""
+    return isinstance(ladder, str) and ladder.strip().lower() in BEST_FIT
+
+
+def _bp_numbers(text):
+    """Sizes in bp the text mentions: a number with bp/kb, or any number on a line about a ladder/marker."""
+    out = set()
+    for line in str(text or "").splitlines():
+        on_ladder = bool(_LADDER_LINE_RE.search(line))
+        for m in _BP_NUM_RE.finditer(line):
+            unit = (m.group(2) or "").lower()
+            if not unit and not on_ladder:
+                continue
+            try:
+                v = float(m.group(1).replace(",", ""))
+            except ValueError:
+                continue
+            out.add(v * 1000 if unit.startswith("kb") else v)
+    return out
+
+
+def _in_bp(v, nums):
+    return any(abs(float(v) / n - 1) <= 0.005 for n in nums if n > 0)
+
+
+def ladder_named_in_text(name, text):
+    """Does the text (sheet, notes, metadata, file names) name the ladder `name` resolves to? Its catalog number, one
+    of its aliases, or a line about a ladder that resolves to it (or to its kind, with no vendor named)."""
+    t = _norm(text)
+    if not t.strip() or not name:
+        return False
+    try:
+        lad, _, _ = _resolve_ladder(name)
+    except GelError:
+        lad = None
+    if lad is None or lad.get("id") == "custom":
+        n = _norm(name).strip()
+        return bool(n) and re.search(r"\b" + re.escape(n) + r"\b", t) is not None
+    for cat in [lad.get("catalog") or ""] + list(lad.get("catalogs") or []):
+        if cat and re.search(r"\b" + re.escape(cat.lower()) + r"\b", t):
+            return True
+    for al in lad.get("aliases") or []:
+        a = _norm(al).strip()
+        if a and re.search(r"\b" + re.escape(a) + r"(?! plus)\b", t):
+            return True
+    for m in _LADDER_LINE_RE.finditer(str(text)):
+        line = m.group(0)
+        try:
+            got, _, _ = _resolve_ladder(line)
+        except GelError:
+            continue
+        if got.get("id") == lad.get("id"):
+            return True
+        if _kind_of(line) and _kind_of(line) == lad.get("kind") and _vendor_of(line) is None:
+            return True
+    return False
+
+
+def ladder_sourcing(text, ladder=None, sizes_bp=None, top_band_bp=None, ladder_source=None):
+    """(sourced?, [what is not recorded]) for a ladder call. text None: the session is used directly (module, API),
+    whose caller is the source of what it names. A ladder_source (where the analyst got it) makes it sourced."""
+    src = bool(ladder_source and str(ladder_source).strip())
+    if is_best_fit(ladder):           # an explicit opt-in: free for a module or API caller, a reason from an agent
+        return (text is None or src), ([] if (text is None or src) else ["ladder='best_fit' without a ladder_source"])
+    given = bool(ladder) or bool(sizes_bp) or bool(top_band_bp)
+    if not given:
+        return False, []
+    if text is None or src:
+        return True, []
+    missing = []
+    if ladder and not sizes_bp and not ladder_named_in_text(ladder, text):
+        missing.append(f"the ladder {ladder!r}")
+    if sizes_bp:
+        nums = _bp_numbers(text)
+        found = sum(1 for s in sizes_bp if _in_bp(s, nums))
+        if found < max(3, int(np.ceil(0.6 * len(sizes_bp)))) and not (ladder and ladder_named_in_text(ladder, text)):
+            missing.append(f"the ladder sizes {list(sizes_bp)[:8]}")
+    if top_band_bp and not _in_bp(top_band_bp, _bp_numbers(text)):
+        missing.append(f"top_band_bp {float(top_band_bp):g}")
+    return not missing, missing
 
 
 def _merge_comigrating(sizes):
@@ -842,6 +935,10 @@ class GelSession:
         self.findings: list[Finding] = []
         self.ops: list[dict] = []
         self.figures = True
+        # the data folder's text (sheet, notes, metadata, file names), set by the tool layer: a ladder, its sizes or a
+        # top band named in a call must be found there (or come with a ladder_source). None: the session is used
+        # directly (a module or the API), whose caller is the source of the ladder it names.
+        self.source_text: str | None = None
 
     # ------------------------------------------------------------ helpers
     def _record(self, op, **kw):
@@ -1092,7 +1189,13 @@ class GelSession:
         return g.signal[:, ln["x0"]:ln["x1"]].mean(axis=1)
 
     # ------------------------------------------------------------- ladder
-    def ladder(self, gel, lanes, ladder=None, sizes_bp=None, top_band_bp=None, method="pchip", rows=None):
+    def ladder(self, gel, lanes, ladder=None, sizes_bp=None, top_band_bp=None, method="pchip", rows=None,
+               ladder_source=None, sourced=None):
+        """Fit the ladder. A ladder (name, sizes_bp or top_band_bp) that the data folder's text does not record and
+        that comes without a ladder_source, or no ladder at all, is not used for sizes: each band gets one size per
+        candidate reading (as for an ambiguous ladder) and the finding blocks. ladder='best_fit' opts into the best
+        fit of the table on purpose (free when the session is used directly; with a ladder_source from the tools).
+        sourced: the verdict recorded by an earlier run (replay); None decides it here."""
         g = self.gel(gel)
         if not g.lanes:
             raise GelError(f"detect lanes on {g.name} first (gel_detect_lanes)")
@@ -1107,18 +1210,37 @@ class GelSession:
         h = g.shape[0]
         r0, r1 = (int(rows[0]), int(rows[1])) if rows else (0, h)
         for code in ("gel.ladder_not_recognised", "gel.ladder_poor_fit", "gel.ladder_ambiguous", "gel.smile",
-                     "gel.ladder_assumed", "gel.ladder_lanes_disagree"):
+                     "gel.ladder_assumed", "gel.ladder_lanes_disagree", "gel.ladder_unsourced"):
             self._drop_gel(code, g.name)
+        best_fit = is_best_fit(ladder)
+        if sourced is None:
+            sourced, missing = ladder_sourcing(self.source_text, ladder, sizes_bp, top_band_bp, ladder_source)
+        else:
+            missing = [] if sourced else ["the ladder (recorded as not sourced)"]
+        sourced = bool(sourced)
+        named = None if best_fit else ladder
         chosen = None
-        if ladder or sizes_bp:
-            lad, how, assumed = resolve_ladder(ladder, sizes_bp)
+        if named or sizes_bp:
+            lad, how, assumed = resolve_ladder(named, sizes_bp)
         else:                                        # not named: every ladder in the table is tried
             chosen = self._choose_ladder(g, lane_ids, r0, r1, top_band_bp)
             lad, how, assumed = chosen["ladder"], chosen["how"], True
-            self._add(Finding("gel.ladder_assumed", "warn",
-                              f"{g.name}: the ladder is not named; {how}. Sizes depend on this choice: name the product "
-                              "(or give sizes_bp, or top_band_bp) if it is not the one loaded.", [g.name],
-                              {"ladder": lad["id"], "candidates": chosen["ranking"]}))
+            if sourced:
+                self._add(Finding("gel.ladder_assumed", "warn",
+                                  f"{g.name}: the ladder is not named; {how}. Sizes depend on this choice: name the "
+                                  "product (or give sizes_bp, or top_band_bp) if it is not the one loaded.", [g.name],
+                                  {"ladder": lad["id"], "candidates": chosen["ranking"], "best_fit": best_fit}))
+            elif not missing:
+                self._add(Finding("gel.ladder_assumed", "block",
+                                  f"{g.name}: the ladder is not named in the data folder (sheet, notes, metadata, file "
+                                  f"names) or the call; {how}. A best fit alone does not identify a ladder (ladders "
+                                  "share most sizes and a short run shows only some bands), so no size is reported: "
+                                  "each band keeps one size per candidate ladder (size_bp_candidate_<id>); band order "
+                                  "and calls on which every candidate agrees stand. To size the gel give the ladder "
+                                  "product as recorded, its sizes_bp, or top_band_bp, each with ladder_source (where "
+                                  "it comes from: the lab notebook, the paper's methods) if the data folder does not "
+                                  "say it.", [g.name],
+                                  {"ladder": lad["id"], "candidates": chosen["ranking"], "sizes_withheld": True}))
             if chosen["ambiguous"]:
                 self._add(Finding("gel.ladder_ambiguous", "warn",
                                   f"{g.name}: the ladder is not named and {chosen['ambiguous']}; name the ladder (or give "
@@ -1164,6 +1286,19 @@ class GelSession:
                                        "median_row_difference_px": _r(np.median(dif), 1) if dif else None}))
             good = [e for e in per.values() if e["ok"]]
         cands = None if top_band_bp else self._ladder_candidates(g, lad, per, good, chosen, r0, r1, method)
+        ambiguous = bool(cands)
+        if not sourced and good and not cands:        # a ladder not recorded: its reading (and others') as candidates
+            cands = self._withheld_candidates(g, lad, good, chosen, r0, r1, method)
+        if missing:
+            self._add(Finding("gel.ladder_unsourced", "block",
+                              f"{g.name}: {', '.join(missing)} given with the call appear(s) nowhere in the data "
+                              "folder (sheet, notes, metadata, file names) and no ladder_source says where it comes "
+                              "from. A ladder that is not recorded is a guess, so no size is reported: each band keeps "
+                              "one size per candidate reading (size_bp_candidate_<id>); band order and calls on which "
+                              "every candidate agrees stand. Give ladder_source (where the ladder comes from: the lab "
+                              "notebook, the paper's methods, the scientist) with the call, or the ladder as the data "
+                              "folder records it.", [g.name],
+                              {"missing": missing, "ladder": lad["id"], "sizes_withheld": True}))
         for e in per.values():
             e.pop("_pk", None)
         for c in cands or []:
@@ -1171,7 +1306,9 @@ class GelSession:
                 e.pop("_pk", None)
         fit = {"ladder": {k: lad.get(k) for k in ("id", "vendor", "product", "catalog", "sizes_bp", "source_url")},
                "how": how, "assumed": assumed, "method": method, "lanes": per, "top_band_bp": top_band_bp,
-               "smile": None, "ok": bool(good), **({"candidates": cands} if cands else {})}
+               "smile": None, "ok": bool(good), **({"candidates": cands} if cands else {}),
+               "sourced": sourced, "ladder_source": ladder_source,
+               "withheld": None if sourced else ("unsourced" if missing else "not named"), "ambiguous": ambiguous}
         bad = [e["lane"] for e in per.values() if not e["ok"] and not e.get("disagrees")]
         if bad:
             e0 = per[bad[0]]
@@ -1199,7 +1336,7 @@ class GelSession:
                                   "aligned. The lane probably holds another ladder: check the product in the sheet, or "
                                   "give sizes_bp.", [g.name], {"lanes": [e["lane"]], "extra_rows": extra,
                                                                "matched": len(m["pairs"]), "ladder": lad["id"]}))
-            if e["match"].get("ambiguous") and not cands:
+            if e["match"].get("ambiguous") and not ambiguous:
                 self._add(Finding("gel.ladder_ambiguous", "warn",
                                   f"{g.name}: ladder lane {e['lane']}: {e['match']['ambiguous']}.", [g.name],
                                   {"lane": e["lane"]}))
@@ -1211,7 +1348,7 @@ class GelSession:
                                   f"{e['loglinear']['r2']:.3f}. Sizes from it carry that error; check that the "
                                   "ladder named is the one loaded and that its bands are resolved.", [g.name],
                                   {"lane": e["lane"], "rms_pct": _r(e["rms_pct"], 2), "r2": _r(e["loglinear"]["r2"], 4)}))
-        if cands:
+        if ambiguous:
             self._drop_gel("gel.ladder_ambiguous", g.name)
             why = (chosen or {}).get("ambiguous") or next((e["match"]["ambiguous"] for e in good
                                                            if e["match"].get("ambiguous")), "")
@@ -1230,12 +1367,14 @@ class GelSession:
         self._store_ladder(g, fit)
         self._lanes_table(g)
         self._record("ladder", gel=g.name, lanes=lane_ids, ladder=ladder, sizes_bp=list(sizes_bp) if sizes_bp else None,
-                     top_band_bp=top_band_bp, method=method, rows=rows,
+                     top_band_bp=top_band_bp, method=method, rows=rows, ladder_source=ladder_source, sourced=sourced,
                      _resolved={"id": lad["id"], "product": lad["product"], "vendor": lad.get("vendor"),
                                 "catalog": lad.get("catalog"), "source_url": lad.get("source_url"), "how": how,
                                 "matched": {str(e["lane"]): len(e["rows"]) for e in good},
                                 "rms_pct": {str(e["lane"]): _r(e["rms_pct"], 2) for e in good},
-                                **({"readings": [f"{c['id']}: {c['label']}" for c in cands]} if cands else {})})
+                                **({"readings": [f"{c['id']}: {c['label']}" for c in cands]} if cands else {}),
+                                **({"withheld": fit["withheld"]} if fit["withheld"] else {}),
+                                **({"ladder_source": ladder_source} if ladder_source else {})})
         if g.name in self.bands:            # bands searched before: ladder lanes leave them, the rest are sized again
             for k in lane_ids:
                 self.bands[g.name]["lanes"].pop(k, None)
@@ -1291,6 +1430,35 @@ class GelSession:
             e0 = next(iter(lanes.values()))
             top = min(zip(e0["rows"], e0["sizes"]))          # the highest matched band (smallest row)
             label = (f"{lname.get('vendor', '')} {lname['product']}".strip() if other_lad is not lad else lname["product"])
+            out.append({"id": cid, "ladder": lname["id"], "top_band_bp": float(top[1]), "lanes": lanes,
+                        "label": f"{label}, the band at row {top[0]:.0f} in ladder lane {e0['lane']} read as "
+                                 f"{top[1]:g} bp"})
+        return out
+
+    def _withheld_candidates(self, g, lad, good, chosen, r0, r1, method):
+        """The readings of a ladder that is not recorded: the one used (named, or the best fit), then, for an unnamed
+        ladder, up to two other recognised ladders of the table that size the lane differently."""
+        readings = [(lad, OrderedDict((e["lane"], e) for e in good))]
+        for other in (chosen or {}).get("others") or []:
+            lanes = OrderedDict()
+            for e in good:
+                ln = next(x for x in g.lanes if x["lane"] == e["lane"])
+                pk = self._ladder_peaks(g, ln, r0, r1)
+                m, ok, _ = self._match_lane(pk, other, None, r0, r1)
+                if ok:
+                    ne = {"lane": e["lane"], "peaks": len(pk), "ok": True, "match": m, "_pk": pk,
+                          "center": e["center"], "fwhm": e["fwhm"]}
+                    self._ladder_entry(ne, method)
+                    lanes[e["lane"]] = ne
+            if lanes:
+                for e in good:
+                    lanes.setdefault(e["lane"], e)
+                readings.append((other, lanes))
+        out = []
+        for cid, (lname, lanes) in zip("ABCDEFGH", readings):
+            e0 = next(iter(lanes.values()))
+            top = min(zip(e0["rows"], e0["sizes"]))
+            label = f"{lname.get('vendor') or ''} {lname['product']}".strip()
             out.append({"id": cid, "ladder": lname["id"], "top_band_bp": float(top[1]), "lanes": lanes,
                         "label": f"{label}, the band at row {top[0]:.0f} in ladder lane {e0['lane']} read as "
                                  f"{top[1]:g} bp"})
@@ -1362,21 +1530,24 @@ class GelSession:
             rr, ll = np.array([p[0] for p in pr]), np.array([p[1] for p in pr])
             return [10 ** float(np.interp(r, rr, ll)) if rr[0] <= r <= rr[-1] else None for r in rws]
 
-        amb, amb_with = None, None
+        amb, amb_with, others = None, None, []
         b_rows = [r for _, r, _, _ in best["fits"][0]] if best["fits"] else []
         for other in scored[1:]:
-            if not other["ok"] or other["score"] < best["score"] - 1.0 or not other["fits"]:
+            if not other["ok"] or not other["fits"]:
                 continue
             sa, sb = sizes_at(best["fits"][0], b_rows), sizes_at(other["fits"][0], b_rows)
             dif = [(r, a, b) for r, a, b in zip(b_rows, sa, sb) if a and b]
             if len(dif) >= 3:
                 rel = [abs(np.log(b / a)) for _, a, b in dif]
                 if np.median(rel) > np.log(1.05):
-                    r, a, b = dif[int(np.argmax(rel))]
-                    amb = (f"{name(best)} and {name(other)} fit about equally well but size the ladder lane differently "
-                           f"(row {r:.0f}: {a:.0f} vs {b:.0f} bp)")
-                    amb_with = other["ladder"]
-                    break
+                    # recognised ladders that size the lane differently: the other readings of a ladder not recorded
+                    if len(others) < 2:
+                        others.append(other["ladder"])
+                    if amb is None and other["score"] >= best["score"] - 1.0:
+                        r, a, b = dif[int(np.argmax(rel))]
+                        amb = (f"{name(best)} and {name(other)} fit about equally well but size the ladder lane "
+                               f"differently (row {r:.0f}: {a:.0f} vs {b:.0f} bp)")
+                        amb_with = other["ladder"]
         ranking = [{"ladder": c["ladder"]["id"], "score": _r(c["score"], 1), "matched": c["matched"],
                     "recognised": bool(c["ok"])} for c in scored[:5]]
         nxt = next((c for c in scored[1:] if c["ok"]), None)
@@ -1385,7 +1556,8 @@ class GelSession:
                + ")")
         if not best["ladder"].get("verified", True):
             how += " (its band sizes are the vendor's published list, not re-read from its page)"
-        return {"ladder": best["ladder"], "how": how, "ranking": ranking, "ambiguous": amb, "ambiguous_with": amb_with}
+        return {"ladder": best["ladder"], "how": how, "ranking": ranking, "ambiguous": amb, "ambiguous_with": amb_with,
+                "others": others}
 
     @staticmethod
     def _ladder_entry(entry, method):
@@ -1536,12 +1708,23 @@ class GelSession:
         if fit.get("smile"):
             out["smile"] = {k: v for k, v in fit["smile"].items() if k != "per_size_px"}
         if fit.get("candidates"):
-            out["ambiguous"] = {
-                "note": "no single size: bands are sized under each reading and genotypes called only where all agree; "
-                        "settle it with top_band_bp or the ladder's name",
-                "candidates": [{"id": c["id"], "label": c["label"], "top_band_bp": c["top_band_bp"],
-                                "bands": {str(k): [{"bp": lab, "row": _r(r, 1)} for lab, r in zip(e["labels"], e["rows"])]
-                                          for k, e in c["lanes"].items()}} for c in fit["candidates"]]}
+            cand = [{"id": c["id"], "label": c["label"], "top_band_bp": c["top_band_bp"], "ladder": c["ladder"],
+                     "bands": {str(k): [{"bp": lab, "row": _r(r, 1)} for lab, r in zip(e["labels"], e["rows"])]
+                               for k, e in c["lanes"].items()}} for c in fit["candidates"]]
+            if fit.get("ambiguous", True):
+                out["ambiguous"] = {
+                    "note": "no single size: bands are sized under each reading and genotypes called only where all "
+                            "agree; settle it with top_band_bp or the ladder's name",
+                    "candidates": cand}
+            if fit.get("withheld"):
+                out["unsourced"] = {
+                    "note": "no single size: the ladder is not recorded in the data folder"
+                            + (" and is not named" if fit["withheld"] == "not named" else "")
+                            + "; bands are sized under each candidate reading (size_bp_candidate_<id>) and genotypes "
+                              "called only where all agree. Give the ladder as recorded, or with ladder_source.",
+                    "candidates": cand}
+        if fit.get("withheld"):
+            out["sizes_withheld"] = fit["withheld"]
         return out
 
     def lane_fit(self, g, ln, lanes=None):
@@ -1717,6 +1900,8 @@ class GelSession:
             self.store.items.pop(aid)
         pd_lanes, oor, sat = [], [], []
         cands = self.ladders.get(g.name, {}).get("candidates") if fitted else None
+        why = ("ladder_ambiguous", "ladder ambiguous") if self.ladders.get(g.name, {}).get("ambiguous", True) \
+            else ("ladder_unsourced", "ladder not recorded")
         for k, lv in bs["lanes"].items():
             ln = g.lane(k)
             f, how = self.lane_fit(g, ln) if fitted else (None, None)
@@ -1732,12 +1917,12 @@ class GelSession:
                         rng = [float(cf.sizes.min()), float(cf.sizes.max())] if cf is not None else None
                         sc.append({"candidate": cid, "size_bp": cs, "size_unc_bp": cu, "status": cst, "range": rng})
                     b.update(size_bp=None, size_unc_bp=None, status="ambiguous", range=None, size_candidates=sc)
-                    b["flags"].append("ladder_ambiguous")
+                    b["flags"].append(why[0])
                     if all((c["status"] == "ok" and c["size_bp"] < pd_max)
                            or (c["status"] == "<min" and c["range"] and c["range"][0] <= pd_max * 1.001) for c in sc):
                         b["flags"].append("primer_dimer")
                     b["size_text"] = " or ".join(f"{_size_text(c)} ({c['candidate']})" for c in sc) \
-                        + " (ladder ambiguous)"
+                        + f" ({why[1]})"
                     if "primer_dimer" in b["flags"]:
                         pd_lanes.append(k)
                     if "saturated" in b["flags"]:
@@ -1911,6 +2096,7 @@ class GelSession:
         if not self.ladders.get(g.name, {}).get("ok"):
             raise GelError(f"{g.name} has no recognised ladder: bands are not sized, so no genotype can be called "
                            "(gel_ladder with the ladder lane and product first)")
+        lw = "ladder ambiguous" if self.ladders[g.name].get("ambiguous", True) else "ladder not recorded"
         al = OrderedDict()
         for name, sizes in (alleles or {}).items():
             vals = [float(s) for s in _as_list(sizes)]
@@ -1997,7 +2183,7 @@ class GelSession:
                 unexpected = [b for b in usable if b["band"] in {u["band"] for u in unexpected}]   # every reading's sizes
                 agree = len(set(calls_c.values())) == 1
                 if not agree:
-                    call, matched, present = "withheld (ladder ambiguous)", {}, frozenset()
+                    call, matched, present = f"withheld ({lw})", {}, frozenset()
             else:
                 calls_c, agree = None, True
                 call, matched, unexpected, present = self._lane_call(usable, al, callmap, tol)
@@ -2007,10 +2193,11 @@ class GelSession:
                     "signal_rel": lv.get("signal_rel"), "het_molar_ratio": None, "flags": []}
             if calls_c:
                 info["candidate_calls"] = calls_c
-                info["flags"].append("ladder ambiguous: " + ("same call under every reading" if agree else
+                info["flags"].append(f"{lw}: " + ("same call under every reading" if agree else
                                                              "the readings give different calls"))
                 if not agree:
-                    info["status"] = ("withheld: the ladder is ambiguous and its readings give different calls ("
+                    info["status"] = (("withheld: the ladder is ambiguous" if lw == "ladder ambiguous" else
+                                       "withheld: the ladder is not recorded") + " and its readings give different calls ("
                                       + ", ".join(f"{c}: {v}" for c, v in calls_c.items()) + ")")
             # het: the molar ratio of the two alleles' bands (intensity / size)
             if len(present) == 2 and not calls_c:
@@ -2236,6 +2423,10 @@ class GelSession:
         if not self.ladders.get(g.name, {}).get("ok"):
             raise GelError(f"{g.name} has no recognised ladder: call gel_ladder first")
         cands = self.ladders[g.name].get("candidates")
+        if cands and not self.ladders[g.name].get("ambiguous", True):
+            raise GelError(f"{g.name}: the ladder is not recorded in the data folder (candidates: "
+                           + "; ".join(f"{c['id']}: {c['label']}" for c in cands) + "), so no fragment is sized: give "
+                           "gel_ladder the ladder as recorded, or with ladder_source (where it comes from)")
         if cands:
             raise GelError(f"{g.name}: the ladder is ambiguous (" + "; ".join(f"{c['id']}: {c['label']}" for c in cands)
                            + "), so no fragment can be sized: give gel_ladder top_band_bp (the size of the top ladder "
@@ -2777,10 +2968,15 @@ def methods_text(recipe) -> str:
                     if len(o["lanes"]) >= 2 else "")
                  + " Bands outside the ladder's range were reported as larger or smaller than its largest or smallest "
                  "band and not extrapolated."
-                 + (f" The ladder could be read in {len(r['readings'])} ways that fitted about equally well ("
+                 + (f" The ladder was not recorded with the data, so no single band size was reported: each band "
+                    f"was sized under each candidate ladder ({'; '.join(r.get('readings') or [])}), and a genotype was "
+                    "called only where all candidates gave the same call."
+                    if r.get("withheld") else
+                    f" The ladder could be read in {len(r['readings'])} ways that fitted about equally well ("
                     + "; ".join(r["readings"]) + "), so no single band size was reported: each band was sized under "
                     "every reading, and a genotype was called only where all readings gave the same call."
-                    if r.get("readings") else ""))
+                    if r.get("readings") else "")
+                 + (f" The ladder's identity came from {r['ladder_source']}." if r.get("ladder_source") else ""))
     for o in ops:
         if o["op"] != "detect_bands":
             continue

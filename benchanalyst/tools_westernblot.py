@@ -93,6 +93,8 @@ def wb_load(ws, files=None, names=None, inverted="auto", channel=None, imaging="
             done.append(r)
         res["transformed"] = done
         res["blots"] = s.describe()["blots"]
+        cur = {(f.code, tuple(f.samples), f.message) for f in s.findings}     # a set checked after every transform
+        res["findings"] = [f for f in res["findings"] if (f["code"], tuple(f["samples"]), f["message"]) in cur]
     return res
 
 
@@ -269,7 +271,8 @@ def column_spec(columns):
       "tp_factor with total-protein normalization), 'bands' (every band found, normalized or not) or 'samples' "
       "(after wb_summarize). columns: the output columns in order, each a table column (case-insensitive), "
       '{"output name": "column"} to rename (e.g. {"relative_pakt": "target_over_loading"}), or a reshape: '
-      '"col|first" / |last / |count, "col|round:N", {"col": "const:X"}. Excluded lanes (exclude_samples with '
+      '"col|first" / |last / |count, "col|round:N", |mul:X, |map:a=b;c=d (relabel), {"col": "const:X"}. '
+      'Excluded lanes (exclude_samples with '
       "'lane3' or '<blot>/lane3') keep their row with empty values.",
       {"filename": {"type": "string"}, "what": {"type": "string", "enum": ["lanes", "bands", "samples"]},
        "target": {"type": "string"}, "columns": COLUMNS_SCHEMA}, ["filename"])

@@ -700,6 +700,32 @@ def _box_key(lane):
     return str(int(lane))
 
 
+# ------------------------------------------------------------------ image sets (one figure / membrane)
+FIGURE_KEY_RE = re.compile(r"(?<![a-z])(?:supp(?:lementary)?[_\-\s.]*)?(fig(?:ure)?|panel)[_\-\s.]*(s?\d+)", re.I)
+
+
+def figure_key(stem):
+    """The figure an image file belongs to, from its name ('Figure9_gel1_x' -> 'figure 9'), or None."""
+    m = FIGURE_KEY_RE.search(str(stem))
+    return f"figure {m.group(2).lower()}" if m else None
+
+
+def _first_token(stem):
+    return re.split(r"[_\-\s.]+", str(stem).strip())[0].lower()
+
+
+def _transform_text(ts):
+    parts = []
+    for t in ts or []:
+        if t.get("rotate"):
+            parts.append(f"rotate {t['rotate']}")
+        if t.get("deskew_deg"):
+            parts.append(f"deskew {t['deskew_deg']:g} deg")
+        if t.get("crop"):
+            parts.append(f"crop {t['crop']}")
+    return ", ".join(parts) or "none"
+
+
 # ------------------------------------------------------------------ session
 class WesternBlotSession:
     def __init__(self, store: ArtifactStore):
@@ -727,6 +753,67 @@ class WesternBlotSession:
 
     def _drop(self, code, sample):
         self.findings = [g for g in self.findings if not (g.code == code and sample in g.samples)]
+
+    def _image_sets(self):
+        """{set name: [blots]} for images that belong together: the same figure in the file name, else the same
+        first name token shared by two or more files. Blots of a set that is a single file are left out."""
+        files = {}
+        for b in self.blots.values():
+            files.setdefault(b.path, []).append(b)
+        tok = {}
+        for p in files:
+            tok.setdefault(_first_token(p.stem), set()).add(p)
+        out = {}
+        for p, bl in files.items():
+            key = figure_key(p.stem)
+            if key is None and len(tok.get(_first_token(p.stem), ())) >= 2:
+                key = f"the '{_first_token(p.stem)}' images"
+            if key is not None:
+                out.setdefault(key, []).extend(bl)
+        return {k: v for k, v in out.items() if len({b.path for b in v}) >= 2}
+
+    def _set_of(self, b):
+        return next(((k, v) for k, v in self._image_sets().items() if b in v), (None, []))
+
+    def _check_transform_sets(self):
+        """wb.transform_inconsistent: in one set of images (a figure, a membrane's exposures), some files were turned,
+        deskewed or cropped (transform) and others not, or they were turned by different angles."""
+        self.findings = [f for f in self.findings if f.code != "wb.transform_inconsistent"]
+        for key, bl in self._image_sets().items():
+            done = [b for b in bl if getattr(b, "transforms", None)]
+            if not done:
+                continue
+            done_files = {b.path for b in done}
+            bare = [b for b in bl if not getattr(b, "transforms", None) and b.path not in done_files]
+            rot = {b.name: sum(int(t.get("rotate") or 0) for t in b.transforms) % 360 for b in done}
+            with_txt = "; ".join(f"{b.name}: {_transform_text(b.transforms)}" for b in done[:4])
+            if bare:
+                self._add(Finding("wb.transform_inconsistent", "warn",
+                                  f"{', '.join(b.name for b in bare)} belong(s) to {key} with {with_txt}, but "
+                                  "was loaded without a transform. Images of one figure or membrane usually need the "
+                                  "same turn and a crop to the same membrane region; a lane grid found on the whole "
+                                  "image can then miss the lanes (wb.lane_count_mismatch). Load it with its transform "
+                                  "(wb_load transform {blot: {rotate, deskew, crop}}), or say why it needs none.",
+                                  sorted(b.name for b in bare),
+                                  {"set": key, "without": [b.name for b in bare],
+                                   "with": {b.name: b.transforms for b in done}}))
+            elif len(set(rot.values())) > 1:
+                self._add(Finding("wb.transform_inconsistent", "warn",
+                                  f"the images of {key} were turned by different angles ({rot}): check that each is "
+                                  "upright with lane 1 on the left.", sorted(rot), {"set": key, "rotate": rot}))
+
+    def _transform_hint(self, b):
+        """A sentence for wb.lane_count_mismatch about the transform of this blot and its set."""
+        if getattr(b, "transforms", None):
+            return ""
+        key, bl = self._set_of(b)
+        done = [x for x in bl if getattr(x, "transforms", None)]
+        if done:
+            return (f" Other images of {key} were loaded with a transform ("
+                    + "; ".join(f"{x.name}: {_transform_text(x.transforms)}" for x in done[:3])
+                    + ") and this one was not: load it with the same transform before finding lanes.")
+        return (" The image was not transformed: if it holds more than this membrane (a second strip or panel, a "
+                "ladder, labels) or is turned, crop or rotate it first (wb_load transform), then find the lanes.")
 
     def blot(self, name) -> Blot:
         if not self.blots:
@@ -915,6 +1002,7 @@ class WesternBlotSession:
                               "image, not with an image that was not turned.", [b.name], {"deskew_deg": _r(angle, 2)}))
         self._record("transform", blot=b.name, rotate=rot, deskew=deskew, crop=list(crop) if crop else None,
                      _resolved={"deskew_deg": _r(angle, 3), "crop": box, "shape": [int(h), int(w)]})
+        self._check_transform_sets()
         self._display_image(b)
         return {"blot": b.name, "rotated_deg": rot, "deskew_deg": _r(angle, 2), "crop": box,
                 "height_px": b.shape[0], "width_px": b.shape[1],
@@ -981,12 +1069,14 @@ class WesternBlotSession:
             how = ("column-profile peaks on a fitted lane grid" + ("" if rows or grid["profile_rows"] >= h else
                                                                     f" (profile from the {grid['profile_rows']} band rows)"))
             if n_lanes and off_grid:
+                hint = self._transform_hint(b)
                 self._add(Finding("wb.lane_count_mismatch", "warn",
                                   f"{b.name}: {off_grid} clear lane peak(s) in the column profile fall between the "
                                   f"{n_lanes} lanes of the fitted grid: the lane count may be wrong or the lanes "
                                   "unevenly spaced. Check the count on the sheet; give lane_boundaries if the grid "
-                                  "is off.", [b.name],
-                                  {"n_lanes": int(n_lanes), "peaks_off_grid": off_grid, "peaks_found": n_peaks}))
+                                  "is off." + hint, [b.name],
+                                  {"n_lanes": int(n_lanes), "peaks_off_grid": off_grid, "peaks_found": n_peaks,
+                                   **({"transform_hint": hint.strip()} if hint else {})}))
             else:
                 self._drop("wb.lane_count_mismatch", b.name)
             if any(ln["clipped"] for ln in lanes):

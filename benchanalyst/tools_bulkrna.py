@@ -198,7 +198,8 @@ def bulk_genesets(ws, gmt, de=None, method="gsea", direction=None, fdr=0.05, min
 
 COLUMNS_DOC = ('columns: the output columns in order, each a table column ("log2fc"; case-insensitive), '
                '{"sheet_name": "column"} to rename, or a reshape: "col|first" / |last / |count (items of a list like '
-               '"A3;A4"), "col|round:N", {"col": "const:X"} (the same value in every row).')
+               '"A3;A4"), "col|round:N", |mul:X / |div:X (rescale), |map:a=b;c=d (relabel), {"col": "const:X"} '
+               '(the same value in every row).')
 COLUMNS_SCHEMA = {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]},
                   "description": 'table columns, or {"output": "column"} objects; "col|first", "col|round:N", '
                                  '{"col": "const:X"}'}

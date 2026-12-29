@@ -147,7 +147,10 @@ def sign_in(provider):
 CLI_SYSTEM = ("You are the model behind BioAnalyst's analysis agent. Each request holds the agent's tools and the "
               "conversation so far. You call tools by listing them in the tool_calls array of your JSON reply: BioAnalyst "
               "runs each one and sends you its result in the next request. That is the only way to run them here (there "
-              "is no native tool calling and no tool syntax in text). Reply with the JSON object only.")
+              "is no native tool calling and no tool syntax in text). Every listed tool exists: if you call one natively "
+              "by mistake, the CLI answers \"No such tool available\", which does not mean the tool is missing; "
+              "BioAnalyst still runs that call and sends its result next, so do not work around it. Reply with the JSON "
+              "object only.")
 # added when the scientist lets the model search the web (the chat box's globe; off in batch runs and the evaluation)
 CLI_WEB = (" The one exception: you can search the web yourself with your own WebSearch and WebFetch tools before you "
            "reply, to look up published knowledge (marker genes, cell type names, methods, kits and instruments). Those "
@@ -172,7 +175,28 @@ CONVERSATION (system, user, assistant and tool messages in order):
 """
 
 
-def _prompt(messages, tools):
+# put before a tool result whose call the model made natively: the CLI refused it ("No such tool available"), BioAnalyst
+# ran it, and the model must not read the refusal as the tool being unavailable
+SALVAGE_NOTE = ("(BioAnalyst note: {name} is a BioAnalyst tool and it exists. Your call to it was made natively, which "
+                "the CLI refuses with \"No such tool available\"; BioAnalyst executed the call anyway and its result "
+                "follows. Next time list it in tool_calls.)")
+# a sentence of the model's reply that reads the CLI's refusal as the tool being unavailable
+_REFUSAL_RE = re.compile(r"no such tool|tools? (?:is|are|was|were) (?:not|un)available", re.I)
+_UNAVAILABLE_RE = re.compile(r"not available|unavailable|not applied|wasn't applied|refused|rejected|failed|"
+                             r"not exist|doesn't exist|does not exist|not found", re.I)
+
+
+def _drop_refusal_text(text, names):
+    """text without the sentences that say a tool the model called natively was unavailable or refused."""
+    if not text:
+        return text
+    parts = re.split(r"(?<=[.!?])\s+|\n+", text)
+    keep = [x for x in parts if not (_REFUSAL_RE.search(x)
+                                     or (_UNAVAILABLE_RE.search(x) and any(n in x for n in names)))]
+    return " ".join(x.strip() for x in keep if x.strip())
+
+
+def _prompt(messages, tools, salvaged=None):
     # every tool in full: its whole description and parameter schema (the required ones named). Cutting them short
     # (400 and 600 characters, before 2026-12-11) hid options and rules from the model, which then failed in ways that
     # looked like the tools' fault.
@@ -188,6 +212,8 @@ def _prompt(messages, tools):
         if m.get("tool_calls"):
             c += "\nTOOL CALLS: " + json.dumps([{"name": x["function"]["name"], "arguments": x["function"]["arguments"]}
                                                 for x in m["tool_calls"]])
+        if m.get("role") == "tool" and (salvaged or {}).get(m.get("tool_call_id")):
+            c = SALVAGE_NOTE.replace("{name}", salvaged[m["tool_call_id"]]) + "\n" + c
         ms.append(f"[{m['role']}] {c}")
     return ENVELOPE.replace("{tools}", tl or "(none: answer in content)").replace("{messages}", "\n\n".join(ms))
 
@@ -296,6 +322,7 @@ class CLIChatClient:
         self.web = bool(web) and provider == "claude"   # the CLI's WebSearch and WebFetch, nothing else
         self.last_web = []                   # what the last reply looked up: [{"query", "links"}] and [{"url"}]
         self.last_native = []                # BioAnalyst calls the last reply made natively (refused by the CLI)
+        self.salvaged = {}                   # call id -> tool name of every such call that was run (noted in prompts)
         self.runner = runner or self._run_cli
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
         self.models = SimpleNamespace(list=lambda: SimpleNamespace(data=[SimpleNamespace(id=provider)]))
@@ -356,19 +383,35 @@ class CLIChatClient:
         if model and not self.fixed_model:
             self.model = model
         self.last_web, self.last_native = [], []
-        text = self.runner(_prompt(messages, tools))
+        text = self.runner(_prompt(messages, tools, self.salvaged))
         env = parse_envelope(text) if tools else {"content": text, "tool_calls": []}
         names = {(t.get("function") or {}).get("name") for t in tools or ()}
-        salvaged = [c for c in self.last_native if c["name"] in names]
-        if salvaged and not env["tool_calls"]:
+        salvaged, seen = [], set()
+        for c in self.last_native:
+            key = (c["name"], json.dumps(c.get("arguments") or {}, sort_keys=True, default=str))
+            if c["name"] in names and key not in seen:
+                seen.add(key)
+                salvaged.append(c)
+        if salvaged:
             # the model sometimes calls a listed tool natively (web on or off); the CLI refuses it and the reply then
-            # says the step "was not applied". The call is what the model meant, so it runs; its words about the
-            # refusal would be wrong, so the reply keeps only the record of what was looked up
-            env = {"content": "", "tool_calls": salvaged}
+            # says the step "was not applied" or the tool "is not available". The call is what the model meant, so it
+            # runs (first: it was made first), unless the reply's tool_calls already call that tool again; the reply's
+            # words about the refusal would be wrong, so they go, and the call's result is marked in later prompts as
+            # a BioAnalyst tool's result (SALVAGE_NOTE)
+            again = {c["name"] for c in env["tool_calls"]}
+            extra = [c for c in salvaged if c["name"] not in again]
+            native_names = {c["name"] for c in salvaged}
+            env = {"content": _drop_refusal_text(env["content"], native_names) if env["tool_calls"] else "",
+                   "tool_calls": extra + env["tool_calls"]}
+        else:
+            extra = []
         if self.last_web:    # the record of what was looked up goes with the reply, in the chat and the run's log
             env["content"] = ((env["content"] or "").rstrip() + "\n\n" + web_note(self.last_web)).strip()
         calls = [SimpleNamespace(id=f"cli{time.monotonic_ns()}_{i}", type="function",
                                  function=SimpleNamespace(name=c["name"], arguments=json.dumps(c.get("arguments") or {})))
                  for i, c in enumerate(env["tool_calls"])]
+        for c, x in zip(env["tool_calls"], calls):
+            if any(c is e for e in extra):
+                self.salvaged[x.id] = c["name"]
         msg = SimpleNamespace(content=env["content"], tool_calls=calls or None, reasoning_content=None)
         return SimpleNamespace(choices=[SimpleNamespace(message=msg, finish_reason="stop")], usage=None)

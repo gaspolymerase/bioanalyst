@@ -125,9 +125,11 @@ def test_top_band_hint_and_equal_bands_are_ambiguous(tmp_path):
 @pytest.mark.parametrize("ladder_id,crop_top", [("thermo_generuler_100bp", 266), ("thermo_generuler_1kb_plus", 170),
                                                 ("takara_dl2000", 200), ("invitrogen_1kb_plus", 150)])
 def test_unnamed_ladder_tries_every_ladder(tmp_path, ladder_id, crop_top):
-    """No ladder recorded: every ladder in the table is matched, the best is used and named with the ranking."""
+    """No ladder recorded: every ladder in the table is matched, the best is used and named with the ranking.
+    (round 4, deliberate) the best fit sizes the gel only when the caller opts in (ladder='best_fit'); without it the
+    sizes are withheld (tests/test_round4_gel_wb_if.py)."""
     s, _ = _gel_session(tmp_path, ladder_id, crop_top)
-    r = s.ladder("g", [1])
+    r = s.ladder("g", [1], "best_fit")
     f = next(f for f in s.findings if f.code == "gel.ladder_assumed")
     assert "not named" in f.message and f.evidence["candidates"][0]["ladder"] == f.evidence["ladder"]
     assert "fits best" in r["resolved_as"]
@@ -143,7 +145,7 @@ def test_unnamed_ladder_tries_every_ladder(tmp_path, ladder_id, crop_top):
         assert any(f.code == "gel.ladder_ambiguous" and f.severity == "block" for f in s.findings)
     else:
         assert abs(got[2] / 482 - 1) < 0.05 and abs(got[3] / 696 - 1) < 0.05, (r["ladder"], got)
-    assert s.ops[-2]["op"] == "ladder" and s.ops[-2]["ladder"] is None     # replays as a search
+    assert s.ops[-2]["op"] == "ladder" and s.ops[-2]["ladder"] == "best_fit"     # replays as a search
 
 
 def test_reference_band_on_a_faint_peak_is_flagged():
@@ -204,6 +206,7 @@ def test_gel_and_wb_writers_select_rename_and_reshape(tmp_path):
     d = tmp_path / "gel"
     d.mkdir()
     _short_gel(d / "g.tif", "thermo_generuler_100bp_plus", 200)
+    (d / "notes.txt").write_text("ladder: GeneRuler 100 bp Plus\n")   # (round 4) the ladder must be recorded
     ws = T.Workspace(d, tmp_path / "out")
     T.execute(ws, "gel_load", {})
     T.execute(ws, "gel_detect_lanes", {"gel": "g", "n_lanes": 3})
@@ -214,7 +217,7 @@ def test_gel_and_wb_writers_select_rename_and_reshape(tmp_path):
     assert not err, txt
     df = pd.read_csv(tmp_path / "out" / "bands.csv")
     assert list(df.columns) == ["lane", "bp", "kit"] and set(df.kit) == {"x"}
-    assert all(float(v).is_integer() for v in df.bp.dropna())
+    assert df.bp.notna().any() and all(float(v).is_integer() for v in df.bp.dropna())
     txt, err = T.execute(ws, "gel_write_table", {"filename": "b2.csv", "what": "bands", "columns": {"Lane": "LANE"}})
     assert not err and list(pd.read_csv(tmp_path / "out" / "b2.csv").columns) == ["Lane"]
     txt, err = T.execute(ws, "gel_write_table", {"filename": "b3.csv", "what": "bands", "columns": ["nope"]})

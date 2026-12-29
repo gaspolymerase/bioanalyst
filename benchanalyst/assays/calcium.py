@@ -131,6 +131,20 @@ RESPONDER_MIN_TRIALS_WILCOXON = 6
 ONE_PHOTON_HF_REL = 0.15
 ONE_PHOTON_BG_VAR = 0.05
 ONE_PHOTON_ROI_CONTRAST = 0.1
+# ROIs on one-photon movies ('correlation' when the movie is one-photon), after CNMF-E (Zhou et al. 2018 eLife) and
+# Minian: each frame band-passed (Gaussian of d/4 minus a box of one diameter: the smooth background goes), then
+# seeds at peaks of peak-to-noise ratio x local correlation. Calcium transients are positive, so the same two measures
+# on the negative excursions of the band-passed movie are the null of noise and filter residue: a seed must exceed
+# ONE_PHOTON_NULL_Q percent of the null on both (the filter's negative surround of active cells is not part of the
+# null). A seed whose activity still correlates one diameter away is an out-of-focus source; seeds closer than a
+# diameter with correlated traces are one cell. (Set on synthetic one-photon movies (tests/test_round4_calcium.py) and
+# checked on another mouse of DANDI:000718, not on the evaluation recording.)
+ONE_PHOTON_MAX_FRAMES = 1000    # the movie is binned in time to at most this many frames
+ONE_PHOTON_NULL_Q = 99.5
+ONE_PHOTON_HALO_SD = 4.0        # null samples within a diameter of a positive excursion over this many robust SD: out
+ONE_PHOTON_RING_MAX = 0.1       # correlation at 0.8-1.2 diameters over this fraction of the seed centre's: out of focus
+ONE_PHOTON_MERGE_R = 0.8
+ONE_PHOTON_FOOT = 0.2           # ROI: pixels within 0.75 d correlating with the seed over this fraction of its centre
 MODALITIES = ("auto", "one_photon", "two_photon")
 ONE_PHOTON_WORDS = ("one-photon", "one photon", "1-photon", "1p ", "miniscope", "mini-scope", "inscopix", "nvista",
                     "widefield", "wide-field", "wide field", "epifluorescence", "epi-fluorescence", "single-photon",
@@ -1348,6 +1362,151 @@ class CalciumSession:
         hp = tr - ndi.uniform_filter1d(tr, size=w, mode="nearest")
         return float((hp.max() - np.median(hp)) / max(_mad_sd(hp), 1e-9))
 
+    def _one_photon_labels(self, m, d, threshold, amin, amax):
+        """ROI labels on a one-photon movie (ONE_PHOTON_*): band-pass each binned frame, seed on peak-to-noise ratio x
+        local correlation against the null of the negative excursions, drop out-of-focus seeds, merge correlated
+        neighbours, and draw each ROI from its seed's correlation footprint. Returns (labels, threshold record)."""
+        from skimage.feature import peak_local_max
+        wk = m.work()
+        T, Y, X = wk.shape
+        v = m.valid
+        b = max(1, int(math.ceil(T / ONE_PHOTON_MAX_FRAMES)))
+        Tb = T // b
+        gs, rk = d / 4, max(1, int(math.ceil(d / 2)))
+        f = np.empty((Tb, Y, X), np.float32)
+        vf = v.astype(np.float32)                    # filters normalised over the valid (motion-covered) pixels, so the
+        gv = np.maximum(ndi.gaussian_filter(vf, gs, truncate=rk / gs), 1e-3)     # border makes no edge
+        bv = np.maximum(ndi.uniform_filter(vf, 2 * rk + 1), 1e-3)
+        for k in range(Tb):
+            fr = (wk[k * b:(k + 1) * b].mean(0) if b > 1 else np.array(wk[k], np.float32)) * vf
+            f[k] = (ndi.gaussian_filter(fr, gs, truncate=rk / gs) / gv - ndi.uniform_filter(fr, 2 * rk + 1) / bv) * vf
+        # residual motion (registration error of a fraction of a pixel) turns static structure (vessels, texture) into
+        # flicker along its edges: each frame minus its least-squares fit on the gradients of the mean band-passed
+        # frame (the first-order effect of a small shift)
+        gy, gx = np.gradient(f.mean(0))
+        G = np.stack([gy[v], gx[v]], 1).astype(np.float64)
+        GtG = G.T @ G
+        if np.linalg.cond(GtG) < 1e8:
+            P = np.linalg.solve(GtG, G.T)
+            for k in range(Tb):
+                c = P @ f[k][v]
+                f[k] -= (c[0] * gy + c[1] * gx).astype(np.float32)
+        sn, sd, rsd = (np.ones((Y, X), np.float32) for _ in range(3))
+        pnr = np.zeros((Y, X), np.float32)
+        band = max(4, int(16e6 // max(1, Tb * X)))
+        for r0 in range(0, Y, band):
+            r1 = min(Y, r0 + band)
+            sub = f[:, r0:r1]
+            sub -= np.median(sub, 0)[None]
+            s = 1.4826 * np.median(np.abs(np.diff(sub, axis=0)), 0) / math.sqrt(2)
+            sn[r0:r1] = np.maximum(s, 1e-6)
+            sd[r0:r1] = np.maximum(sub.std(0), 1e-6)
+            rsd[r0:r1] = np.maximum(1.4826 * np.median(np.abs(sub), 0), 1e-6)
+            pnr[r0:r1] = sub.max(0) / sn[r0:r1]
+        # the null leaves out the negative surround the filter puts around an active cell: samples within one diameter
+        # of a positive transient (over ONE_PHOTON_HALO_SD robust SD) in the same frame
+        halo = np.empty((Tb, Y, X), bool)
+        npnr = np.zeros((Y, X), np.float32)
+        hsz = int(2 * math.ceil(d) + 1)
+        for k in range(Tb):
+            halo[k] = ndi.maximum_filter(f[k] > ONE_PHOTON_HALO_SD * rsd, size=hsz)
+            np.maximum(npnr, np.where(halo[k], 0, -f[k]) / sn, out=npnr)
+        # local correlation (8 neighbours) of the band-passed movie with values under 2 noise SD set to 0, on the
+        # positive side (the cells) and the negative side (the null)
+        cn, cnn = np.zeros((Y, X)), np.zeros((Y, X))
+        band = max(4, int(8e6 // max(1, Tb * X)))
+        for r0 in range(0, Y, band):
+            r1 = min(Y, r0 + band)
+            a0, a1 = max(0, r0 - 1), min(Y, r1 + 1)
+            for sign, out in ((1, cn), (-1, cnn)):
+                g = sign * f[:, a0:a1]
+                g = np.where((g >= 2 * sn[None, a0:a1]) & ((sign > 0) | ~halo[:, a0:a1]), g, 0).astype(np.float32)
+                g -= g.mean(0)
+                gsd = g.std(0)
+                z = np.where(gsd > 0, g / np.where(gsd > 0, gsd, 1), 0).astype(np.float32) * v[None, a0:a1]
+                zp = np.pad(z, ((0, 0), (1, 1), (1, 1)))
+                off = r0 - a0 + 1
+                acc = np.zeros((r1 - r0, X))
+                for dy in (-1, 0, 1):
+                    for dx in (-1, 0, 1):
+                        if dy or dx:
+                            acc += (zp[:, off:off + r1 - r0, 1:1 + X]
+                                    * zp[:, off + dy:off + dy + r1 - r0, 1 + dx:1 + dx + X]).mean(0)
+                out[r0:r1] = acc
+        cnt = ndi.convolve(v.astype(float), np.array([[1, 1, 1], [1, 0, 1], [1, 1, 1]], float), mode="constant")
+        cn, cnn = (np.where(v, a / np.maximum(cnt, 1), 0) for a in (cn, cnn))
+        # a motion-corrected movie (shifted by Fourier interpolation) rings in the first pixels inside its valid area:
+        # no null samples or seeds there
+        vc = v
+        if m.shifts is not None and np.abs(np.asarray(m.shifts)).max() > 0:
+            vc = ndi.binary_erosion(v, iterations=2, border_value=0)
+            vc = vc if vc.sum() >= 0.5 * v.sum() else v
+        auto = str(threshold).lower() in ("auto", "", "none")
+        if auto:
+            p_min, c_min = (float(np.percentile(a[vc], ONE_PHOTON_NULL_Q)) for a in (npnr, cnn))
+        else:                                        # a number: robust SD above the null's median, on both measures
+            p_min, c_min = (float(np.median(a[vc]) + float(threshold) * _mad_sd(a[vc])) for a in (npnr, cnn))
+        score = np.where(vc, cn * pnr, 0)
+        pk = peak_local_max(score, min_distance=max(2, int(round(d / 4))), labels=vc.astype(int), exclude_border=False)
+        pk = [tuple(p) for p in pk if pnr[tuple(p)] > p_min and cn[tuple(p)] > c_min]
+        pk.sort(key=lambda p: -score[p])
+        R = int(math.ceil(1.2 * d))
+        yy, xx = np.mgrid[-R:R + 1, -R:R + 1]
+        rr = np.hypot(yy, xx)
+        ring = (rr >= 0.8 * d) & (rr <= 1.2 * d)
+        best = np.zeros((Y, X), np.float32)          # each pixel goes to the seed it correlates with most (/ centre)
+        lab = np.zeros((Y, X), np.int32)
+        kept, traces, n_oof, n_merged, n_size = [], [], 0, 0, 0
+        for (py, px) in pk:
+            y0, y1, x0, x1 = max(0, py - 1), py + 2, max(0, px - 1), px + 2
+            t = f[:, y0:y1, x0:x1].mean((1, 2)).astype(float)
+            t = (t - t.mean()) / max(t.std(), 1e-12)
+            if any(math.hypot(py - q[0], px - q[1]) < d and float(t @ u) / Tb > ONE_PHOTON_MERGE_R
+                   for q, u in zip(kept, traces)):
+                n_merged += 1
+                continue
+            wy0, wy1, wx0, wx1 = max(0, py - R), min(Y, py + R + 1), max(0, px - R), min(X, px + R + 1)
+            win = f[:, wy0:wy1, wx0:wx1]
+            c = np.tensordot(t, win, axes=(0, 0)) / Tb / sd[wy0:wy1, wx0:wx1]
+            vw = v[wy0:wy1, wx0:wx1]
+            sl = (slice(wy0 - py + R, wy1 - py + R), slice(wx0 - px + R, wx1 - px + R))
+            r_w, ring_w = rr[sl], ring[sl] & vw
+            c0 = float(c[(r_w <= 1) & vw].mean())
+            if c0 <= 0 or (ring_w.sum() >= 5 and float(c[ring_w].mean()) > ONE_PHOTON_RING_MAX * c0):
+                n_oof += 1
+                continue
+            cc, _ = ndi.label((c >= ONE_PHOTON_FOOT * c0) & (r_w <= 0.75 * d) & vw)
+            own = cc == cc[py - wy0, px - wx0]
+            own = ndi.binary_fill_holes(own) if cc[py - wy0, px - wx0] else own & False
+            if not amin <= own.sum() <= amax:
+                n_size += 1
+                continue
+            kept.append((py, px))
+            traces.append(t)
+            rel = np.where(own, c / c0, 0).astype(np.float32)
+            take = rel > best[wy0:wy1, wx0:wx1]
+            best[wy0:wy1, wx0:wx1][take] = rel[take]
+            lab[wy0:wy1, wx0:wx1][take] = len(kept)
+        out = np.zeros((Y, X), np.int32)
+        k2 = 0
+        for i, (py, px) in enumerate(kept, 1):
+            cc, _ = ndi.label(lab == i)
+            if not cc[py, px]:
+                continue
+            keep = cc == cc[py, px]
+            if keep.sum() < 0.5 * amin:
+                n_size += 1
+                continue
+            k2 += 1
+            out[keep] = k2
+        thr = {"on": "one-photon: band-passed frames (Gaussian d/4 minus a box of one diameter), peak-to-noise ratio x "
+                     "local correlation; null = the same on the negative excursions",
+               "pnr_min": round(p_min, 3), "corr_min": round(c_min, 3),
+               "null_percentile": ONE_PHOTON_NULL_Q if auto else None,
+               "k_robust_sd_above_null": None if auto else float(threshold), "frames_binned": b, "seeds": len(pk),
+               "out_of_focus_dropped": n_oof, "merged": n_merged, "size_dropped": n_size, "rois": k2}
+        return out, thr
+
     def detect_rois(self, method="auto", cell_diameter_um=None, cell_diameter_px=None, threshold="auto",
                     label_file=None, grid_px=None, min_area_px=None, max_area_px=None, images=None, modality="auto"):
         method = str(method or "auto").lower()
@@ -1356,7 +1515,10 @@ class CalciumSession:
                     "wide_field": "one_photon", "2p": "two_photon", "twophoton": "two_photon"}.get(modality, modality)
         if modality not in MODALITIES:
             raise CalciumError("modality is 'auto', 'one_photon' (miniscope, wide-field) or 'two_photon'")
-        if method == "auto":
+        if method == "auto" and (modality if modality != "auto" else self._sheet_modality()) == "one_photon":
+            method = "correlation"      # cell bodies do not show in a one-photon mean image: seed on activity
+            self._drop("calcium.no_cellpose", [])
+        elif method == "auto":
             method, why = ("cellpose", None) if cellpose_ready() else ("correlation", cellpose_missing())
             if why:
                 self._add(Finding("calcium.no_cellpose", "info", f"ROIs were found from activity (correlation), so "
@@ -1393,7 +1555,8 @@ class CalciumSession:
                      cell_diameter_px=cell_diameter_px, threshold=threshold,
                      label_file=Path(str(label_file)).name if label_file else None, grid_px=grid_px,
                      min_area_px=min_area_px, max_area_px=max_area_px, images=images,
-                     **({"modality": modality} if modality != "auto" else {}))
+                     **({"modality": modality} if modality != "auto" else {}),
+                     **({"seeding": "one_photon"} if any("pnr_min" in (o.get("threshold") or {}) for o in out) else {}))
         return {"movies": out}
 
     def _sheet_modality(self):
@@ -1442,10 +1605,13 @@ class CalciumSession:
         frac = float(np.median((low.var(0) / np.maximum(tot, 1e-12))[v]))
         return {"mean_image_structure": round(hf_rel, 4), "smooth_background_var_frac": round(frac, 4)}
 
-    def _set_modality(self, m, d, want):
-        """m.modality from the argument, else the sheet, else the image measures (ONE_PHOTON_*); on one-photon movies the
-        mean-image soma flag is taken off the ROIs (cells do not stand out from the out-of-focus background there)."""
-        if want in ("one_photon", "two_photon"):
+    def _set_modality(self, m, d, want, decided=None):
+        """m.modality from the argument, else the sheet, else the image measures (ONE_PHOTON_*) (or as decided, a
+        (modality, info) pair); on one-photon movies the mean-image soma flag is taken off the ROIs (cells do not stand
+        out from the out-of-focus background there)."""
+        if decided:
+            m.modality, m.modality_info = decided
+        elif want in ("one_photon", "two_photon"):
             m.modality, m.modality_info = want, {"source": "stated (modality)"}
         else:
             sheet = self._sheet_modality()
@@ -1485,7 +1651,13 @@ class CalciumSession:
         amax = float(max_area) / m.spatial_bin ** 2 if max_area else 2.5 * exp_area
         thr_used = None
         m._elongated = set()
-        if method in ("correlation", "mean"):
+        # one-photon movies get their own seeding (_one_photon_labels) when the modality is known beforehand (stated or
+        # the sheet); when it comes from the images (which need ROIs to measure), after the first pass below
+        pre = modality if modality in ("one_photon", "two_photon") else self._sheet_modality()
+        one_done = method == "correlation" and pre == "one_photon"
+        if one_done:
+            lab, thr_used = self._one_photon_labels(m, d, threshold, amin, amax)
+        elif method in ("correlation", "mean"):
             auto = str(threshold).lower() in ("auto", "", "none")
             if method == "correlation":
                 # activity at the scale of a cell body: the soma-scale partial correlation (_soma_contrast) through
@@ -1609,6 +1781,11 @@ class CalciumSession:
         m.tr = m.ev = m.stim = m.sync = None
         self._roi_table(m, method)
         self._set_modality(m, d, modality)
+        if method == "correlation" and not one_done and m.modality == "one_photon":
+            decided = (m.modality, dict(m.modality_info))
+            m.labels, thr_used = self._one_photon_labels(m, d, threshold, amin, amax)
+            self._roi_table(m, method)
+            self._set_modality(m, d, modality, decided=decided)
         n = len(m.rois)
         P = self._P(m)
         self._num(f"{P}/rois_detected", n, "", f"ROIs found in {m.name} ({method})", "calcium_detect_rois")
@@ -3013,7 +3190,21 @@ def methods_text(rec):
         mth = det.get("method", "correlation")
         dtxt = (f"{det['cell_diameter_um']:g} µm" if det.get("cell_diameter_um") else
                 f"{det['cell_diameter_px']:g} px" if det.get("cell_diameter_px") else "the default size")
-        if mth == "correlation":
+        if mth == "correlation" and det.get("seeding") == "one_photon":
+            thr = str(det.get("threshold", "auto"))
+            s.append("The recording was treated as one-photon, and ROIs were seeded as in CNMF-E (Zhou et al. 2018) "
+                     "and Minian: each frame (binned to at most 1,000 frames) was band-passed (Gaussian of a quarter "
+                     "cell diameter minus a box of one diameter) and its residual-motion component removed; seeds were "
+                     "local maxima of peak-to-noise ratio x local correlation (values under 2 noise SD set to zero) "
+                     "where both measures exceeded "
+                     + ("the 99.5th percentile" if thr in ("auto", "None") else f"the median + {thr} robust SD")
+                     + " of the same measures on the movie's negative excursions away from positive transients (the "
+                     "null). Seeds whose activity "
+                     "still correlated one diameter away (out-of-focus sources) were dropped, seeds within one "
+                     "diameter whose traces correlated above 0.8 were merged, and each ROI was drawn from the pixels "
+                     "within 0.75 diameters correlating with its seed's trace above 0.2 of the seed centre's "
+                     f"(expected diameter {dtxt}; ROIs of 0.25-2.5 times the expected area kept).")
+        elif mth == "correlation":
             s.append("Regions of interest (ROIs) were detected on the local correlation image (mean correlation of "
                      "each pixel's high-passed trace with its eight neighbours) minus its local background (Gaussian "
                      "blur of one cell diameter): local maxima above the median + "
@@ -3096,7 +3287,7 @@ def replay(recipe, data, store: ArtifactStore) -> CalciumSession:
     paths = find_movies(data) if isinstance(data, (str, Path)) else [Path(p) for p in data]
     sess = CalciumSession(store, data_dir)
     for op in recipe["ops"]:
-        kw = {k: v for k, v in op.items() if k != "op"}
+        kw = {k: v for k, v in op.items() if k not in ("op", "seeding")}      # seeding: a record, not an argument
         if op["op"] == "load":
             want = set(kw.pop("files", []) or [])
             use = [p for p in paths if p.name in want] if want else paths

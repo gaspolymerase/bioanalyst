@@ -48,7 +48,8 @@ def verify(ws) -> FindingLog:
         # the gates' own checks (drawn singlet gate vs density gate, viability cut above the negative peak, typed
         # cut from another scale); a re-gate that no longer trips a check resolves its finding
         gate_now = fs.gate_findings() if hasattr(fs, "gate_findings") else []
-        codes = {"flow.scatter_gate_differs", "flow.live_cut_includes_dim", "flow.threshold_scale_suspect"}
+        codes = {"flow.scatter_gate_differs", "flow.live_cut_includes_dim", "flow.live_cut_inside_peak",
+                 "flow.per_sample_thresholds", "flow.threshold_scale_suspect"}
         keys_now = {log.key(f) for f in gate_now}
         for f in list(log.items):
             if f.code in codes and log.key(f) not in keys_now:
