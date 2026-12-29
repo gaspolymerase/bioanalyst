@@ -2772,6 +2772,8 @@ def _liv_virion_soft(p, want, empty):
         for a in (45, 165, 285):
             shape(a, (("M", [(-4.2, 1.2)]), ("L", [(4.2, 1.2), (0, 8.8)])), flat(ec))
     lumps = ((45, 51), (60, 51), (75, 51)) if empty else _LIV_N_RING
+    if _b8_hairpin(p.p):                     # {"cargo": "hairpin"}: a tight row of N on a short RNA that ends in
+        lumps, empty = _b8_cargo(p, col, ink, "N" in want), True                   # a stem-loop; no genome
     if not empty:                            # the genome: a zigzag from lump to lump, an end running to the middle
         rc = col("RNA", S.mix(p.st.ink, p.st.bg, .55)) if not ink else p.st.ink
         d = ""
@@ -2787,7 +2789,7 @@ def _liv_virion_soft(p, want, empty):
               f"M{xb:.1f},{yb:.1f} L{xb + 7:.1f},{yb - 5:.1f} L{xb + 10.5:.1f},{yb - .5:.1f} "
               f"L{xb + 13.5:.1f},{yb - 7:.1f}")
         p.stroke(d, rc, w=max(.5, p.st.line))
-    elif "N" in want:                        # an empty particle: its lumps in a row on one line
+    elif "N" in want and not _b8_hairpin(p.p):       # an empty particle: its lumps in a row on one line
         p.stroke("M38,51 L84,51", col("N", _VIRION_COLORS["N"]) if not ink else p.st.ink, w=max(.5, p.st.line))
     if "N" in want:
         nc = col("N", S.mix(_VIRION_COLORS["N"], p.st.bg, .2))
@@ -6038,7 +6040,10 @@ def _lab_micro(p, tiles, labels, dens, bar):
                 "clinically used drugs", "repurposing library", "bundle of pills"))
 def _lab_drug_bundle(p):
     """Capsules of several colours fanned out and tied round the middle by a pale band, a tablet behind them.
-    pose "count": 4-8 capsules; "colors": their colours."""
+    pose "count": 4-8 capsules; "colors": their colours; "pills": "short": short rounded pills of unlike
+    lengths in pale colours inside a dark line, a wide white band across them (see _b8_bundle)."""
+    if _b8_short_pills(p.p):
+        return _b8_bundle(p)
     p.space(100, 100)
     ink = p.st.fill == "none"
     n = int(_lab_num(p, "count", 6, 4, 8))
@@ -6469,8 +6474,10 @@ def _micrograph_pair(p):
                 "model fit", "predicted against measured", "validation plot"))
 def _scatter_pair(p):
     # a framed scatter of one quantity against another, the points along the diagonal. pose: "x" and "y" the
-    # axis words (with none the frame fills the box), "trend" false for no line
+    # axis words (with none the frame fills the box), "trend" false for no line; "frame": "heavy" (or a factor)
+    # draws a heavier frame; with "points", "dots": "small" draws them finer
     xl, yl = str(p.p.get("x") or "")[:16], str(p.p.get("y") or "")[:16]
+    kf = _b8_frame(p.p)
     fs = max(3.2, min(p.w, p.h) * .15)
     bx, by = (fs * 1.3 if yl else 0), (fs * 1.3 if xl else 0)             # the room the words take, in points
     side = min(p.w - bx, p.h - by) - max(1.0, p.st.line)
@@ -6478,7 +6485,7 @@ def _scatter_pair(p):
     y0 = p.y0 + (p.h - by - side) / 2
     ink = p.st.ink
     p.out.append(f'<rect x="{f(x0)}" y="{f(y0)}" width="{f(side)}" height="{f(side)}" fill="{p.st.bg}" '
-                 f'stroke="{ink}" stroke-width="{f(max(.5, p.st.line))}"/>')
+                 f'stroke="{ink}" stroke-width="{f(max(.5, p.st.line) * kf)}"/>')
 
     def at(u, v):
         return x0 + u * side, y0 + (1 - v) * side
@@ -6516,7 +6523,7 @@ def _b7_columnar(q):
 def _b7_tissue_plan(q):
     """Where things lie in the columnar strip (design units, 100 x 110): the cell height, the senescent cells
     (x, y, half-length), the invading rods (x, y, turn) and the y of the gap they enter by."""
-    n = _count(q.get("cells"), 6, 3, 10) or 6
+    n = _count(q.get("cells") or q.get("rows"), 6, 3, 10) or 6
     ch = 106 / n
     sen = _count(q.get("senescent"), 1, 1, 3)
     homes = {0: (), 1: ((57, 71.5, 20.0),), 2: ((57, 71.5, 17.0), (57, 27.0, 17.0)),
@@ -6575,7 +6582,8 @@ def _b7_epithelium(p):
     """epithelium_section, pose {"style": "columnar"}: a column of tall epithelial cells with oval nuclei; behind
     it elongated cells that overlap one another like leaves, in two staggered files; a senescent cell is a long
     red cell set among them; invaders pass in between two epithelial cells. The other pose keys and the parts
-    are those of the plain strip."""
+    are those of the plain strip. {"bleed": true | share of the height | [top, bottom]}: the strip runs on past
+    its box at both ends, its cells cut straight where it stops; {"graded": true}: each cell paler in its middle."""
     p.space(100, 110)
     line = p.st.fill == "none"
     base = [p.nat("#B4D98B"), "#8CC3CE", "#C9303A", "#F28A2E", "#B8323A"]
@@ -6584,6 +6592,9 @@ def _b7_epithelium(p):
     n = round(106 / ch)
     nsig = _count(p.p.get("signals"), 6, 1, 14)
     thin = _thin(p, .8)
+    et, eb = _b8_bleed(p.p, ch)                  # how far the strip runs past its box, above and below
+    graded = _truthy(p.p.get("graded")) and not line and not p.doc.flat and not p.doc.proposed
+    mark = len(p.out)
 
     def core(col, i, own):
         """A nucleus colour: the tissue's own deep tone for the default colours, else the cell's colour, darker."""
@@ -6602,9 +6613,10 @@ def _b7_epithelium(p):
         """A cell's paint: where the style outlines a shape in its own colour, a firmer line of it, so that cells
         that overlap stay apart."""
         if line or p.doc.proposed or p.st.outline != "darker":
-            return p.solid(col, "flat")
-        return (f'fill="{col}" stroke="{S.darker(col, dark)}" stroke-width="{f(max(.4, p.st.stroke))}" '
-                f'stroke-linejoin="round"')
+            flat = p.solid(col, "flat")
+            return re.sub(r'fill="[^"]*"', f'fill="{_b8_grade(p, col)}"', flat, count=1) if graded else flat
+        return (f'fill="{_b8_grade(p, col) if graded else col}" stroke="{S.darker(col, dark)}" '
+                f'stroke-width="{f(max(.4, p.st.stroke))}" stroke-linejoin="round"')
 
     m = max(3, round(106 / 21.5))
     pitch = 106 / m
@@ -6612,20 +6624,21 @@ def _b7_epithelium(p):
     bcore = core(blue, 1, "#2F7F9A")
 
     def leaf(x, y, half, k):
-        half = min(half, y - 1.2, 108.8 - y)
+        half = min(half, y - 1.2 + (400 if et else 0), 108.8 - y + (400 if eb else 0))
         deg = (5.5, -4, 7, -6, 3)[k % 5]
         p.path(_b7_leaf(x, y, a * _uneven(k * 5, .9), half, deg, k), cell(blue))
         nucleus(x + .4, y + half * .2, 3.2, 3.3, bcore)
 
     # the far file: half a cell out of step with the near one, and left out where a senescent cell lies
-    far = [(2 + pitch * (j + 1), bb) for j in range(m - 1)]
+    kt, kb = (math.ceil(et / pitch) + 1 if et else 0), (math.ceil(eb / pitch) + 1 if eb else 0)
+    far = [(2 + pitch * (j + 1), bb) for j in range(-kt, m - 1 + kb)]
     far = [(y, h) for y, h in far if not any(sy - sb + 5 < y < sy + sb - 5 for _, sy, sb in homes)]
     for _, sy, sb in homes:                      # a short cell fills what is left under (or over) a senescent one
         for y0, y1 in ((sy + sb - 2, 108.5), (1.5, sy - sb + 2)):
             if 9 < y1 - y0 < pitch * 1.3 and not any(y0 - 3 < y < y1 + 3 for y, _ in far):
                 far.append(((y0 + y1) / 2, (y1 - y0) / 2))
     for j, (y, h) in enumerate(sorted(far, reverse=True)):
-        leaf(55, y, h, j * 2 + 1)
+        leaf(55, y, h, (j - kb) * 2 + 1)
     for x, y, b in homes:                        # a senescent cell: long, waisted, set among the others
         s = b / 20
         xs = max(.86, s)
@@ -6640,14 +6653,14 @@ def _b7_epithelium(p):
                 "C" + " ".join(f"{u:.1f},{v:.1f}" for u, v in hl[i:i + 3]) for i in (1, 4)),
                 S.lighter(red, .5), w=max(.3, thin * .8))
         nucleus(x + 1 * xs, y - 8.5 * s, 3.5 * xs, 5.6 * s, core(red, 2, "#8E1A22"))
-    for j in range(m - 1, -1, -1):               # the near file, each cell over the one below it
+    for j in range(m - 1 + kb, -1 - kt, -1):     # the near file, each cell over the one below it
         leaf(43.5, 2 + pitch * (j + .5), bb, j * 2)
     # the epithelium: tall cells side by side in this cut, each with an oval nucleus toward the layer
     gcore = core(green, 0, "#6F9427")
-    for i in range(n):
+    for i in range(-math.ceil(et / ch), n + math.ceil(eb / ch)):
         y = 2 + i * ch
         p.rect(15, y + .35, 21, ch - .7, r=3.6, paint=cell(green, .26))
-        if not line and ch > 9:
+        if not line and ch > 9 and not graded:
             p.rect(16.6, y + 1.95, 17.8, ch - 3.9, r=2.6, paint=p.fill_only(S.lighter(green, .28), "flat"))
         nucleus(27.4, y + ch / 2, 3.3, min(5.4, ch * .3), gcore)
     inv = _count(p.p.get("invaders"), 3, 1, 6) or (3 if _truthy(p.p.get("infected")) else 0)
@@ -6672,6 +6685,8 @@ def _b7_epithelium(p):
             p.path("M" + " L".join(f"{u:.1f},{v:.1f}" for u, v in pts) + " Z",
                    f'fill="{sig if not line else p.st.ink}" stroke="{S.darker(sig, .3) if not line else p.st.ink}" '
                    f'stroke-width="{f(thin * .6)}" stroke-linejoin="round"')
+    if et or eb:                                 # cut straight where the strip stops
+        _b8_cut(p, mark, -12, -et, 124, 110 + et + eb)
 
 
 # ---- a network drawn as nodes and edges
@@ -6739,7 +6754,8 @@ def _b7_scatter_points(q):
         u = .1 + .8 * (i + .5) / n
         v = u + (_halton(i + 1, 3) - .5) * .3 + (.03 if i % 2 else -.03)
         pts.append((u, min(.91, max(.09, v))))
-    return pts, min(.06, max(.03, .15 / math.sqrt(n)))
+    r = min(.06, max(.03, .15 / math.sqrt(n)))
+    return pts, max(.024, r * .68) if _b8_word(q, "dots", "small", "fine", "tiny") else r   # "dots": "small"
 
 
 # ---- a faint zona, an outer layer in patches, an embryo taller than wide
@@ -6826,12 +6842,14 @@ def _b7_cloud():
 
 
 def _b7_sofa(t=.68):
-    """A low sofa from the front: a rounded back, two arms that lean out, one seat cushion, short legs."""
-    return [(t - .25, [("L", "M-50,-8 L-54,0 M50,-8 L54,0", 3.4)]),
-            (t, [("P", "M-38,-60 L38,-60 C46,-60 50,-54 50,-46 L50,-8 L-50,-8 L-50,-46 C-50,-54 -46,-60 -38,-60 Z")]),
-            (t + .14, [("P", "M-42,-27 L42,-27 C47,-27 47,-13 42,-13 L-42,-13 C-47,-13 -47,-27 -42,-27 Z")]),
-            (t - .1, [("P", "M-64,-42 C-64,-50 -58,-53 -52,-51 C-46,-49 -43,-43 -43,-37 L-41,-8 L-59,-8 Z"),
-                      ("P", "M64,-42 C64,-50 58,-53 52,-51 C46,-49 43,-43 43,-37 L41,-8 L59,-8 Z")])]
+    """A wide low sofa from the front (100 tall, 230 wide: it shows either side of two people standing before
+    it): a rounded back, a seat cushion, two fat arms that lean out, short splayed legs."""
+    return [(t - .3, [("L", "M-84,-16 L-92,0 M84,-16 L92,0", 5.5)]),
+            (t, [("P", "M-68,-100 L68,-100 C84,-100 94,-90 94,-74 L94,-15 L-94,-15 L-94,-74 "
+                       "C-94,-90 -84,-100 -68,-100 Z")]),
+            (t + .1, [("P", "M-76,-56 L76,-56 C86,-56 86,-30 76,-30 L-76,-30 C-86,-30 -86,-56 -76,-56 Z")]),
+            (t - .1, [("P", "M-115,-58 C-115,-74 -104,-80 -94,-77 C-84,-74 -78,-66 -78,-56 L-81,-15 L-108,-15 Z"),
+                      ("P", "M115,-58 C115,-74 104,-80 94,-77 C84,-74 78,-66 78,-56 L81,-15 L108,-15 Z")])]
 
 
 def _b7_fern(t=.5):
@@ -6877,8 +6895,8 @@ def _b7_build_scenes():
     park = []
     put(park, _b7_cloud(), 96, 32, 20)
     put(park, _b7_cloud(), 66, 44, 14, flip=True)
-    park.append(([("P", _ill_box(42, 66, 100, 114) + " M72,52 L101,40 L101,114 L72,114 Z "
-                        + _ill_box(106, 36, 130, 114))], 0, 0, 0, .8))
+    park.append(([("P", _ill_box(42, 66, 100, 114) + " " + _ill_box(106, 36, 130, 114))], 0, 0, 0, .9))
+    park.append(([("P", "M72,52 L101,40 L101,114 L72,114 Z")], 0, 0, 0, .8))
     park.append(([("P", " ".join(_ill_box(x, y, x + 4, y + 7) for x, y in (
         (66, 70), (86, 56), (86, 68), (110, 42), (118, 42))))], 0, 0, 0, "white"))
     put(park, _b7_tree(.7, .7), 45, 112, 56)
@@ -6895,14 +6913,16 @@ def _b7_build_scenes():
     park.append(("person", 111, 117, 40, .3, {"pose": "walk"}))
     park.append(([("L", "M115.6,97.5 L128,110", .8)], 0, 0, 0, .3))
     park.append(("dog", 131, 117, 9, 0))
-    park.append(("balloon", 79, 111, 38, 0, {"front": True}))
+    park.append(([("L", "M77.5,109 C79.5,103 78,97 80.5,91", .6)], 0, 0, 0, .2, {"front": True}))
+    park.append(([("P", _ill_oval(81, 84.5, 4.6, 6.2) + " M79.6,91.8 L82.4,91.8 L81,89.6 Z")], 0, 0, 0, "accent",
+                 {"front": True}))
     # a couple at home: a sofa behind them, a side table with a plant and books, a clock on the wall
-    home = [([("P", _ill_oval(74, 112, 64, 9))], 0, 0, 0, .7)]
-    put(home, [(tn if tn == "white" else .3, sh) for tn, sh in _ill_clock("12:15")], 132, 43, 17)
-    put(home, _b7_sofa(.66), 50, 111, 80)
-    put(home, [(tn + .55, sh) for tn, sh in _ill_cabinet()], 124, 113, 27)
-    put(home, _b7_fern(.42), 117, 86, 33)
-    home.append(("books", 133, 86, 6, .2))
+    home = [([("P", _ill_oval(76, 113, 68, 8.5))], 0, 0, 0, .7)]
+    put(home, [(tn if tn == "white" else .5, sh) for tn, sh in _ill_clock("12:15")], 121, 37, 13)
+    put(home, _b7_sofa(.66), 66, 111, 56)
+    put(home, [(tn + .55, sh) for tn, sh in _ill_cabinet()], 131, 114, 27)
+    put(home, _b7_fern(.5), 125, 87, 31)
+    home.append(("books", 139, 87, 6, .2))
     # two children and a ball
     play = [([("P", _ill_oval(54, 91, 46, 6.5))], 0, 0, 0, .7), ("ball", 95, 96, 18, 0, {"front": True})]
     return {
@@ -6911,21 +6931,278 @@ def _b7_build_scenes():
                          "C124,10 138,28 138,46 C150,58 154,80 146,98 C154,114 148,134 134,134 Z",
                  "props": park,
                  "people": [("adult", 43, 126, 57, "stand"), ("adult", 59, 126, 59, "stand"),
-                            ("child", 29, 127, 34, "stand"), ("child", 73, 127, 33, "stand")]},
+                            ("child", 29, 127, 34, "stand"), ("child", 73, 127, 33, "stand")], "halo": .5},
         "home": {"size": (150, 124),
                  "blob": "M30,36 C44,10 84,0 108,14 C134,30 142,60 132,86 C126,104 100,112 70,112 "
                          "C40,112 14,104 12,82 C10,62 20,50 30,36 Z",
                  "props": home,
-                 "people": [("adult", 57, 115, 84, "stand"), ("adult", 84, 115, 88, "stand"),
-                            ("child", 104, 115, 50, "stand")],
-                 "n": 2},
+                 "people": [("adult", 55, 116, 86, "stand"), ("adult", 80, 116, 90, "stand"),
+                            ("child", 104, 116, 50, "stand")],
+                 "n": 2, "halo": .5},
         "play": {"size": (112, 100),
                  "blob": "M24,28 C42,8 80,8 94,28 C108,48 106,74 90,86 C72,98 36,98 20,84 C4,70 8,46 24,28 Z",
                  "props": play,
                  "people": [("child", 36, 93, 68, "walk"), ("child", 66, 93, 58, "wave"),
                             ("child", 14, 93, 44, "stand")],
-                 "n": 2, "core": (8, 22, 106, 100)},
+                 "n": 2, "core": (8, 22, 106, 100), "halo": .5},
     }
+
+
+# ================================================================== round 8, block B: flat figures with arms
+# out, pills in a bundle, a stem-loop in a particle and the particle's parts as marks for a key, a strip of
+# tissue that runs off its box
+def _b8_word(q, key, *words):
+    return str(q.get(key) or "").lower().strip().replace("-", "_").replace(" ", "_") in words
+
+
+def _b8_person_shapes(arms="down", child=False):
+    """A flat figure in an 84 x 150 box: a round head clear of the body, a broad trunk that narrows to the hips,
+    two straight legs a little apart, the arms as short bars: "down" (sloping away from the body), "out" (held
+    out level, the hands dropping), "up" (raised)."""
+    if child:                                   # a larger head on a shorter body
+        head, top, hip, foot = ("C", 42, 17, 15), 38, 97, 143.2
+    else:
+        head, top, hip, foot = ("C", 42, 12.5, 12), 29, 90, 143.2
+    body = (f"M30,{top} L54,{top} C60,{top} 63,{top + 3} 63,{top + 8} L57.5,{hip} L26.5,{hip} "
+            f"L21,{top + 8} C21,{top + 3} 24,{top} 30,{top} Z")
+    legs = ("L", f"M34,{hip - 4} L34,{foot} M50,{hip - 4} L50,{foot}", 13.4)
+    sh = top + 5.6
+    if arms == "out":
+        arm = f"M25,{sh} L9,{sh + 2.4} L6.4,{sh + 11} M59,{sh} L75,{sh + 2.4} L77.6,{sh + 11}"
+    elif arms == "up":
+        arm = f"M24.5,{sh + 1.5} L9.5,{sh - 19} M59.5,{sh + 1.5} L74.5,{sh - 19}"
+    else:
+        arm = f"M25,{sh} L9,{sh + 39} M59,{sh} L75,{sh + 39}"
+    return [head, ("P", body), legs, ("L", arm, 10.4)]
+
+
+@glyph("person_flat", "organisms", "Person (flat figure)", 16, 28.6, "accent_2",
+       aliases=("flat person", "flat figure", "arms-out person", "person with arms out", "contact", "subject",
+                "individual", "stick person"))
+def _b8_person_flat(p):
+    """A person as journals' diagrams of contacts and cohorts draw one: flat, one colour, no line: a round head,
+    a trunk, short arms, legs apart. pose: {"arms": "down" | "out" | "up"} ("pose": "arms_out" says the same),
+    {"kind": "child"}. Where shapes are outlines only it is one outline round the whole figure."""
+    q = p.p
+    arms = "down"
+    for key in ("arms", "pose", "stance"):
+        if _b8_word(q, key, "out", "arms_out", "open", "wide", "t", "spread", "held_out"):
+            arms = "out"
+        elif _b8_word(q, key, "up", "arms_up", "raised", "wave", "waving"):
+            arms = "up"
+    pen = _inset(p, 84, 150, foot=True)
+    pen.space(84, 150)
+    fill, edge, ew = _ill_tones(pen, p.color, p.st.bg)(0)
+    _ill_put(pen, _b8_person_shapes(arms, _b8_word(q, "kind", "child", "kid", "small")), fill, edge, ew)
+
+
+# ---- short pills in a bundle
+def _b8_short_pills(q):
+    return any(_b8_word(q, key, "short", "stubby", "mixed", "rounded", "round", "pale") for key in ("pills", "style"))
+
+
+# (middle x, middle y, the turn from upright in degrees, half-length between the round ends, thickness, colour)
+_B8_PILLS = ((35, 41, 22, 22, 17, "#BFD6F0"), (17, 57, 30, 3, 17.5, "#F6DCCB"), (20, 41, -40, 5, 18, "#CFE3B4"),
+             (51, 31, 30, 5, 15.5, "#F7EBDD"), (42, 41, -12, 4, 16.5, "#6FA63A"), (78, 38, 15, 18, 17.5, "#E0651C"),
+             (57, 54, 17, 22, 17.5, "#F6C65A"), (66, 77, -26, 7.5, 17, "#5E9A2E"))
+
+
+def _b8_bundle(p):
+    """drug_bundle, pose {"pills": "short"}: pills of unlike lengths, most of them short and fat, pale, each
+    inside a dark line and lit along one side, fanned out and held by a wide white band."""
+    p.space(100, 100)
+    ink = p.st.fill == "none"
+    n = int(_lab_num(p, "count", 8, 4, 8))
+    tones = [c for *_, c in _B8_PILLS] if p.natural else [
+        S.lighter(p.color, t_) if t_ > 0 else S.darker(p.color, -t_) for t_ in (.6, .75, .5, .8, -.05, -.2, .3, .1)]
+    cols = _micro_stains(p, p.p.get("colors") or p.p.get("colours"), tones)
+    k = p.sx(1)
+    ow = max(.35, min(_thin(p, 1.25), k * 1.5))
+    dark = p.st.ink if ink else S.mix(p.st.ink, p.st.bg, .22)
+
+    def pill(x0, y0, x1, y1, th, col, lit=True):
+        d = f"M{x0:.1f},{y0:.1f} L{x1:.1f},{y1:.1f}"
+        _lab_raw(p, d, dark, th * k + 2 * ow, "round")
+        _lab_raw(p, d, p.st.bg if ink else col, th * k, "round")
+        if lit and not ink and th * k > 2.4:        # paler along its middle: the pill is round
+            _lab_raw(p, d, S.mix(col, "#FFFFFF", .2), th * k * .56, "round")
+            _lab_raw(p, d, S.mix(col, "#FFFFFF", .4), th * k * .24, "round")
+    keep = sorted(range(len(_B8_PILLS)), key=lambda i: (3, 6, 0, 5, 2, 7, 4, 1).index(i))[:n]
+    for j, i in enumerate(sorted(keep)):
+        x, y, deg, half, th, _ = _B8_PILLS[i]
+        a = math.radians(deg)
+        ux, uy = math.sin(a) * half, -math.cos(a) * half
+        pill(x - ux, y - uy, x + ux, y + uy, th, cols[i % len(cols)] if p.natural else cols[j % len(cols)])
+    pill(30, 54.5, 73, 56, 19, p.st.bg if ink else "#CDCDCD", lit=False)
+    for i in range(0 if ink else 6):                 # the band's sheen: grey at its two ends, white between
+        u = 2.2 + i * 2.5
+        _lab_raw(p, f"M{30 + u:.1f},{54.5 + u * .035:.2f} L{73 - u:.1f},{56 - u * .035:.2f}",
+                 S.mix("#CDCDCD", "#FDFDFD", (i + 1) / 6), k * 19, "butt")
+
+
+# ---- a dose as a triangle with its number
+@glyph("dose_mark", "symbols", "Dose mark (a triangle, with its number)", 9, 8.4, "accent",
+       aliases=("dose triangle", "dose", "dosing mark", "injection mark", "treatment mark"))
+def _b8_dose_mark(p):
+    """A dose in a schedule: a filled triangle standing on its base, the dose's number in white low inside it.
+    pose: {"n": 25 (the number; none: a plain triangle), "dir": "down" (a second agent: point down, grey unless
+    the element has its own colour)}."""
+    q = p.p
+    down = any(_b8_word(q, key, "down", "inverted", "second") for key in ("dir", "direction", "point", "kind"))
+    line = p.st.fill == "none"
+    col = (S.mix(p.st.ink, p.st.bg, .3) if p.natural else p.color) if down else p.color
+    pen = _inset(p, 100, 93)
+    pen.space(100, 93)
+    d = "M3,3 L97,3 L50,91 Z" if down else "M50,2 L97,90 L3,90 Z"
+    pen.path(d, f'fill="{p.st.bg}" stroke="{p.st.ink}" stroke-width="{f(max(.4, p.st.stroke))}" '
+                f'stroke-linejoin="round"' if line else f'fill="{col}"')
+    n = q.get("n", q.get("number", q.get("dose", q.get("label"))))
+    s = "" if n is None or isinstance(n, bool) else (str(int(n)) if isinstance(n, float) and n == int(n) else str(n))
+    s = s.strip()[:4]
+    if s:                                            # the number sits where the triangle is widest, inside it
+        u = min(42.0, 89.7 / (.8 + .58 * len(s)))
+        pen.text(50, 7 + u * .37 if down else 86 - u * .35, s, size=pen.sx(u),
+                 color=p.st.ink if line else S.text_on(col, p.st))
+
+
+# ---- a scatter's frame
+def _b8_frame(q):
+    """scatter_pair, pose "frame": "heavy" | a factor: how much heavier than the style's line the frame is drawn
+    (1 when the pose does not say)."""
+    fr = q.get("frame")
+    if isinstance(fr, (int, float)) and not isinstance(fr, bool):
+        return max(.5, min(3.0, float(fr)))
+    return 1.7 if _b8_word(q, "frame", "heavy", "bold", "thick") else 1.0
+
+
+# ---- a strip of tissue that runs past its box, and cells paler in their middle
+def _b8_bleed(q, ch):
+    """Pose "bleed" on the columnar strip: how far (design units of a 110-high strip) it is drawn past its box
+    above and below. true: about a cell and a half, so that a cell is cut; a number: that share of the height;
+    [top, bottom]: one for each end; "top" / "bottom": one end only."""
+    v = q.get("bleed", q.get("runs_off", q.get("overflow")))
+    auto = ch * 1.45 - 2
+
+    def one(x):
+        if isinstance(x, bool) or x is None:
+            return auto if x else 0.0
+        try:
+            return max(0.0, min(2.0, float(x))) * 110
+        except (TypeError, ValueError):
+            return auto if _truthy(x) else 0.0
+    if isinstance(v, (list, tuple)) and len(v) == 2:
+        return one(v[0]), one(v[1])
+    if isinstance(v, str) and v.lower().strip() in ("top", "up", "above"):
+        return auto, 0.0
+    if isinstance(v, str) and v.lower().strip() in ("bottom", "down", "below"):
+        return 0.0, auto
+    return one(v), one(v)
+
+
+def _b8_grade(p, col):
+    """A paint for a cell that is paler in its middle and its own colour at the edge."""
+    key = f"b8g-{col.lstrip('#')}"
+    if key not in p.doc.defs:
+        k = .45 if S.luminance(col) < .42 else 1.0           # a deep colour stays deep
+        p.doc.defs[key] = (f'<radialGradient id="{key}" cx="0.5" cy="0.46" r="0.62">'
+                           f'<stop offset="0" stop-color="{S.lighter(col, .4 * k)}"/>'
+                           f'<stop offset="0.5" stop-color="{S.lighter(col, .2 * k)}"/>'
+                           f'<stop offset="1" stop-color="{S.darker(col, .05)}"/></radialGradient>')
+    return f"url(#{key})"
+
+
+def _b8_cut(p, mark, x, y, w, h):
+    """Clip what the pen has drawn since mark to a box (design units)."""
+    cid = p.doc.uid("tb")
+    p.doc.defs[cid] = (f'<clipPath id="{cid}"><rect x="{f(p.X(x))}" y="{f(p.Y(y))}" width="{f(p.sx(w))}" '
+                       f'height="{f(p.sy(h))}"/></clipPath>')
+    p.out[mark:] = [f'<g clip-path="url(#{cid})">'] + p.out[mark:] + ["</g>"]
+
+
+# ---- a stem-loop as the cargo of a particle, and the particle's parts as marks
+def _b8_hairpin(q):
+    return _b8_word(q, "cargo", "hairpin", "stem_loop", "stemloop", "reporter", "loop", "rna_hairpin")
+
+
+def _b8_stem_loop(p, x, y, h, w, color, lw, rungs=4):
+    """A stem with rungs and a round loop on top, standing on (x, y), h tall, the stem w wide."""
+    r = w * .95
+    top = y - h + 2 * r
+    d = (f"M{x - w / 2:.1f},{y:.1f} L{x - w / 2:.1f},{top:.1f} M{x + w / 2:.1f},{y:.1f} L{x + w / 2:.1f},{top:.1f} "
+         + " ".join(f"M{x - w / 2:.1f},{y - (y - top) * (i + .6) / rungs:.1f} "
+                    f"L{x + w / 2:.1f},{y - (y - top) * (i + .6) / rungs:.1f}" for i in range(rungs)))
+    p.stroke(d, color, w=lw)
+    a0 = math.asin(min(1, w / 2 / r))
+    cy = top - r * math.cos(a0)
+    turns = [a0 + (2 * math.pi - 2 * a0) * i / 16 for i in range(17)]
+    pts = [(x + r * math.sin(a), cy + r * math.cos(a)) for a in turns]
+    p.stroke("M" + " L".join(f"{u:.1f},{v:.1f}" for u, v in pts), color, w=lw)
+
+
+def _b8_cargo(p, col, ink, beads):
+    """coronavirus (shaded, with its proteins), pose {"cargo": "hairpin"}: three N lumps touching in a row on
+    a short RNA, which ends in a stem-loop beside them ("colors": {"cargo": ...} its colour). Returns where the
+    lumps lie."""
+    lumps = ((39.5, 63), (52.7, 63), (65.9, 63))
+    own = p.p.get("colors") if isinstance(p.p.get("colors"), dict) else {}
+    own = {str(k_).strip().lower(): v for k_, v in own.items()}
+    blue = own.get("cargo") or own.get("hairpin") or own.get("reporter") or p.p.get("cargo_color")
+    blue = p.st.ink if ink else S.resolve_color(blue, p.st, "neutral") if isinstance(blue, str) and blue else "#2F5FB0"
+    lw = max(.5, p.st.line)
+    if beads:
+        p.stroke("M31,63 L77.5,63", (col("N", _VIRION_COLORS["N"])) if not ink else p.st.ink, w=lw)
+    p.stroke("M72,63 L79.6,63", blue, w=lw)
+    _b8_stem_loop(p, 77.5, 63, 24, 4.2, blue, max(.4, lw * .85))
+    return lumps
+
+
+_B8_PART_NAMES = {"s": "S", "spike": "S", "m": "M", "membrane": "M", "e": "E", "envelope": "E", "n": "N",
+                  "nucleocapsid": "N", "bead": "N", "rna": "RNA", "grna": "RNA", "genome": "RNA", "zigzag": "RNA",
+                  "hairpin": "HP", "reporter": "HP", "cargo": "HP", "stem_loop": "HP", "stem-loop": "HP"}
+
+
+@glyph("virion_part", "microbes", "Part of an enveloped virus (a mark for a key)", 10, 10, "pathogen",
+       aliases=("virus part", "structural protein mark", "virion protein", "virion key mark"))
+def _b8_virion_part(p):
+    """One part of the detailed particle, alone and upright, as the particle draws it: for a key beside it.
+    pose: {"part": "S" | "M" | "E" | "N" | "gRNA" | "hairpin"}; its colour is the element's, else the part's
+    own in the particle; "line": the colour of the RNA a hairpin stands on."""
+    part = _B8_PART_NAMES.get(str(p.p.get("part") or p.p.get("protein") or "S").lower().strip(), "S")
+    ink = p.st.fill == "none"
+    own = p.natural or p.color.lower() == _c(p, "pathogen").lower()
+    q = _inset(p, 100, 100)
+
+    def flat(c):
+        return q.solid(c) if ink else f'fill="{c}"'
+
+    def pick(default):
+        return p.st.ink if ink and part in ("RNA", "HP") else default if own else p.color
+    lw = max(.45, q.sx(6.5))
+    if part == "S":                                  # the flared club, its scalloped top up
+        pts = ((-3.2, 3), (-7.4, 12.5), (-8.4, 15.5), (-5.6, 17.6), (-3.6, 16.2), (-2, 18.6), (2, 18.6), (3.6, 16.2),
+               (5.6, 17.6), (8.4, 15.5), (7.4, 12.5), (3.2, 3), (2.4, 1.6), (-2.4, 1.6), (-3.2, 3))
+        z = [(50 + u * 5.2, 96 - (v - 1.6) * 5.3) for u, v in pts]
+        d = (f"M{z[0][0]:.1f},{z[0][1]:.1f} L{z[1][0]:.1f},{z[1][1]:.1f} "
+             + " ".join("C" + " ".join(f"{x:.1f},{y:.1f}" for x, y in z[i:i + 3]) for i in (2, 5, 8))
+             + f" L{z[11][0]:.1f},{z[11][1]:.1f} C" + " ".join(f"{x:.1f},{y:.1f}" for x, y in z[12:15]) + " Z")
+        q.path(d, flat(pick(_VIRION_COLORS["S"])))
+    elif part == "M":                                # the rounded bar, upright
+        q.rect(34, 6, 32, 88, r=14, paint=flat(pick(_VIRION_COLORS["M"])))
+    elif part == "E":                                # the small triangle
+        q.path("M24,76 L76,76 L50,30 Z", flat(pick(S.darker(_VIRION_COLORS["E"], .1))))
+    elif part == "N":                                # the rounded lump
+        nc = pick(S.mix(_VIRION_COLORS["N"], p.st.bg, .2))
+        q.rect(12, 12, 76, 76, r=24, paint=flat(nc) if ink else
+               f'fill="{nc}" stroke="{S.darker(nc, .12)}" stroke-width="{f(max(.3, p.st.stroke * .5))}"')
+    elif part == "RNA":                              # the genome's zigzag
+        q.stroke("M4,72 L14,30 L26,72 L38,30 L50,72 L62,30 L74,72 L86,30 L96,72",
+                 pick(S.mix(p.st.ink, p.st.bg, .55)), w=lw)
+    else:                                            # a short RNA that ends in a stem-loop
+        line = _pose_col(p, "line", _VIRION_COLORS["N"]) if not ink else p.st.ink
+        q.stroke("M2,86 L62,86", line, w=lw)
+        blue = pick("#2F5FB0")
+        q.stroke("M56,86 L78,86", blue, w=lw)
+        _b8_stem_loop(q, 72, 86, 78, 13, blue, max(.4, lw * .85), rungs=3)
 
 
 
@@ -9210,9 +9487,10 @@ def _ill_props(p, tone, props, front=False):
         _ill_layers(p, tone, [(lt, _ill_at(shapes, x, y, h / 100, flip)) for lt, shapes in layers], base=t)
 
 
-def _ill_people(p, tone, people, n=None, colors=None):
+def _ill_people(p, tone, people, n=None, colors=None, halo=None):
     """The figures of a scene, the first n of them: each (kind, x, foot y, height, pose, flip). They are drawn
-    back to front, each with a thin edge of the ground colour so that two that overlap stay two."""
+    back to front, each with a thin edge of the ground colour so that two that overlap stay two (halo: that
+    edge as a share of its usual weight)."""
     k = min(p.w / p.uw, p.h / p.uh)
     chosen = list(enumerate(people[:len(people) if n is None else max(0, n)]))
     for i, (kind, x, y, h, pose, *rest) in sorted(chosen, key=lambda e: e[1][2]):
@@ -9221,6 +9499,8 @@ def _ill_people(p, tone, people, n=None, colors=None):
             fill = colors[i % len(colors)]
         if not edge:
             edge, ew = tone.ground, max(.35, min(1.1, h * k * .022))
+            if halo:
+                ew = max(.3, ew * halo)
         _ill_put(p, _ill_at(_ill_person(kind, pose), x, y, h / 100, bool(rest and rest[0])), fill, edge, ew)
 
 
@@ -9309,7 +9589,7 @@ def _vignette(p):
     n = p.p.get("people")
     n = sc.get("n") if n is None or n is True else _count(n, sc.get("n") or len(sc["people"]), 0, len(sc["people"]))
     colors = _pose_colors(p, "colors", [col] * len(sc["people"])) if p.p.get("colors") else None
-    _ill_people(q, tone, sc["people"], n, colors)
+    _ill_people(q, tone, sc["people"], n, colors, sc.get("halo"))
     _ill_props(q, tone, sc["props"], front=True)
 
 
