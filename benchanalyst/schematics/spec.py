@@ -2638,10 +2638,20 @@ Common fields: "kind", "title", "style" (one of: """ + ", ".join(S.STYLES) + """
 figure with few elements, which the journals draw large)}; "letter"? "a" (the panel letter, bold at the top left).
 A model entity or an abstract item takes "size"? 1.5-2.5 (the figure's subject, drawn that much larger). An
 element (a model entity, an abstract item, a concept stage) takes "pose"? {...}: how it is drawn this time.
-morula, early_blastocyst: {"inner": colour}; late_blastocyst: {"epi": colour, "pre": colour}; te_duplex: {"site":
-"TTGAT"}; te_fork: {"lower_copy": true, "cuts": true, "site"}; te_excised: {"lower_copy": true}; gpcr: see model;
-coronavirus: {"detail": true (S, M, E, N proteins as distinct shapes and colours; call-outs "S", "M", "E", "N",
-"membrane", "RNA"), "colors"? {"S": colour, ...}, "empty"? true (no genome: a virus-like particle)}."""]
+Poses (all keys optional). Embryos (eight_cell, morula, early_blastocyst, late_blastocyst): {"inner", "epi", "pre":
+colours, "irregular": true}; te_duplex: {"site": "TTGAT"}; te_fork, te_excised: {"lower_copy": true, "cuts": true,
+"site"}; gpcr: {"view": "bundle" (a tilted helix bundle), "loop": "wide"|"close"|"left", "loop_color", "ghosts":
+true, "probes": true|[c1, c2], "ligand": colour|{"color", "label", "side"}}; coronavirus: {"detail": true (S, M, E, N
+as distinct shapes; call-outs "S", "M", "E", "N", "membrane", "RNA"), "colors": {"S": colour}, "empty": true (no
+genome), "shaded": true}; mouse, rat: {"organ": "lung"|"liver"|"gut"|"brain", "organ_color", "cutaway": true (the
+organ fills the open trunk), "arrows": true}; macrophage_ruffled: {"blebbing": "right"|"left"|"all"};
+epithelium_section: {"senescent": 1, "infected": true, "signals": 12}; b_cell, t_cell, disc: {"receptors": 6};
+plant: {"stage": "juvenile"|"rosette"|"flowering"|"bushy"}; protein_lobed: {"lobes": 2|3, "colors": [..], "cleft":
+true, "cut": true}; fdc: {"arms": 6, "antigen": false}; flask, shake_flask: {"cap": colour, "medium": colour,
+"tilt": true}; plasmid: {"arc": colour, "arrow": false}; tube_round: {"liquid": colour, "level": 0.4, "beads":
+true}; column: {"resin": colour}; bone_cut: {"marrow": colour}; micrograph: {"colors": ["green", "red"], "density":
+0.8, "label"}; micrograph_pair: {"top", "bottom", "labels": ["mock", "treated"]}; scatter_pair: {"x", "y"}; well:
+{"shape": "flat"|"round"|"v", "medium"}; rna_fold: {"stems": 2|3|4}."""]
     if "experiment" in kinds:
         parts.append("""
 kind "experiment": "subjects" {glyph, label, n}; "groups" [{id, label, detail?}]; either "timeline"
