@@ -1,0 +1,291 @@
+{
+ "task": "prot_morenojusticia2025",
+ "paper": "Moreno-Justicia R et al. Human skeletal muscle fiber heterogeneity beyond myosin heavy chains. Nat Commun 2025;16:1764",
+ "doi": "10.1038/s41467-025-56896-6",
+ "year": 2025,
+ "assay": "proteomics (DIA, DIA-NN)",
+ "accuracy": 1.0,
+ "accuracy_formula": "fraction of the 12 proteins labelled on the authors' volcano with the right sign, log2FC within max(0.75, 25%) of the figure value and FDR < 0.05",
+ "quantities": [
+  {
+   "quantity": "RCC1 log2FC (TNNT1-NM - control)",
+   "reference": 10.6,
+   "got": 10.837,
+   "diff": 0.237,
+   "fdr": 1.18e-06,
+   "ok": true,
+   "source": "volcano 'TNNT1-NM vs control' (supplementary figure to Fig. 6; repo doc/figures/figure_6_S4/figure_6_S4C.png); drawn in the FDR < 0.05 class"
+  },
+  {
+   "quantity": "ASPN log2FC (TNNT1-NM - control)",
+   "reference": 4.0,
+   "got": 4.378,
+   "diff": 0.378,
+   "fdr": 0.000334,
+   "ok": true,
+   "source": "volcano 'TNNT1-NM vs control' (supplementary figure to Fig. 6; repo doc/figures/figure_6_S4/figure_6_S4C.png); drawn in the FDR < 0.05 class"
+  },
+  {
+   "quantity": "BGN log2FC (TNNT1-NM - control)",
+   "reference": 4.2,
+   "got": 4.493,
+   "diff": 0.293,
+   "fdr": 0.000589,
+   "ok": true,
+   "source": "volcano 'TNNT1-NM vs control' (supplementary figure to Fig. 6; repo doc/figures/figure_6_S4/figure_6_S4C.png); drawn in the FDR < 0.05 class"
+  },
+  {
+   "quantity": "COL6A2 log2FC (TNNT1-NM - control)",
+   "reference": 3.0,
+   "got": 3.156,
+   "diff": 0.156,
+   "fdr": 0.000764,
+   "ok": true,
+   "source": "volcano 'TNNT1-NM vs control' (supplementary figure to Fig. 6; repo doc/figures/figure_6_S4/figure_6_S4C.png); drawn in the FDR < 0.05 class"
+  },
+  {
+   "quantity": "SOD3 log2FC (TNNT1-NM - control)",
+   "reference": 2.4,
+   "got": 2.918,
+   "diff": 0.518,
+   "fdr": 0.000996,
+   "ok": true,
+   "source": "volcano 'TNNT1-NM vs control' (supplementary figure to Fig. 6; repo doc/figures/figure_6_S4/figure_6_S4C.png); drawn in the FDR < 0.05 class"
+  },
+  {
+   "quantity": "ANXA5 log2FC (TNNT1-NM - control)",
+   "reference": 1.5,
+   "got": 1.578,
+   "diff": 0.078,
+   "fdr": 0.0107,
+   "ok": true,
+   "source": "volcano 'TNNT1-NM vs control' (supplementary figure to Fig. 6; repo doc/figures/figure_6_S4/figure_6_S4C.png); drawn in the FDR < 0.05 class"
+  },
+  {
+   "quantity": "ANXA1 log2FC (TNNT1-NM - control)",
+   "reference": 1.4,
+   "got": 1.741,
+   "diff": 0.341,
+   "fdr": 0.00901,
+   "ok": true,
+   "source": "volcano 'TNNT1-NM vs control' (supplementary figure to Fig. 6; repo doc/figures/figure_6_S4/figure_6_S4C.png); drawn in the FDR < 0.05 class"
+  },
+  {
+   "quantity": "TNNT1 log2FC (TNNT1-NM - control)",
+   "reference": -5.8,
+   "got": -5.697,
+   "diff": 0.103,
+   "fdr": 0.00537,
+   "ok": true,
+   "source": "volcano 'TNNT1-NM vs control' (supplementary figure to Fig. 6; repo doc/figures/figure_6_S4/figure_6_S4C.png); drawn in the FDR < 0.05 class"
+  },
+  {
+   "quantity": "CKMT2 log2FC (TNNT1-NM - control)",
+   "reference": -2.75,
+   "got": -2.65,
+   "diff": 0.1,
+   "fdr": 0.00901,
+   "ok": true,
+   "source": "volcano 'TNNT1-NM vs control' (supplementary figure to Fig. 6; repo doc/figures/figure_6_S4/figure_6_S4C.png); drawn in the FDR < 0.05 class"
+  },
+  {
+   "quantity": "NDUFA5 log2FC (TNNT1-NM - control)",
+   "reference": -2.4,
+   "got": -1.943,
+   "diff": 0.457,
+   "fdr": 0.022,
+   "ok": true,
+   "source": "volcano 'TNNT1-NM vs control' (supplementary figure to Fig. 6; repo doc/figures/figure_6_S4/figure_6_S4C.png); drawn in the FDR < 0.05 class"
+  },
+  {
+   "quantity": "COX5A log2FC (TNNT1-NM - control)",
+   "reference": -2.2,
+   "got": -2.053,
+   "diff": 0.147,
+   "fdr": 0.0178,
+   "ok": true,
+   "source": "volcano 'TNNT1-NM vs control' (supplementary figure to Fig. 6; repo doc/figures/figure_6_S4/figure_6_S4C.png); drawn in the FDR < 0.05 class"
+  },
+  {
+   "quantity": "ATP5PF log2FC (TNNT1-NM - control)",
+   "reference": -1.75,
+   "got": -1.718,
+   "diff": 0.032,
+   "fdr": 0.0129,
+   "ok": true,
+   "source": "volcano 'TNNT1-NM vs control' (supplementary figure to Fig. 6; repo doc/figures/figure_6_S4/figure_6_S4C.png); drawn in the FDR < 0.05 class"
+  },
+  {
+   "quantity": "groups tested",
+   "reference": null,
+   "got": 1590,
+   "diff": null,
+   "ok": null,
+   "source": "no number in the paper"
+  },
+  {
+   "quantity": "hits at FDR < 0.05 (up / down)",
+   "reference": null,
+   "got": [
+    198,
+    82
+   ],
+   "diff": null,
+   "ok": null,
+   "source": "no number in the paper"
+  }
+ ],
+ "notes": [],
+ "run_dir": "/tmp/claude-0/s/571551301729/scratchpad/rp/module/prot_morenojusticia2025",
+ "module_info": {
+  "quantity": "MaxLFQ (DIA-NN)",
+  "format": "diann_pg_matrix",
+  "kept": 1932,
+  "filter_rule": ">= 2 valid values in at least one group",
+  "normalization": "none",
+  "steps": [
+   "log2 transformed",
+   "not normalized (the engine already normalized: MaxLFQ (DIA-NN))"
+  ],
+  "missing_pct": 11.95,
+  "load_findings": [],
+  "de": {
+   "contrast": "TNNT1_NM vs control (log2FC > 0 = higher in TNNT1_NM)",
+   "tested": true,
+   "key": "TNNT1_NM_vs_control",
+   "n_tested": 1590,
+   "n_sig_fdr": 280,
+   "n_up": 198,
+   "n_down": 82,
+   "imputation_dependent": null,
+   "top_proteins": [
+    {
+     "protein": "RCC1",
+     "log2fc": 10.837,
+     "ci": [
+      10.121,
+      11.552
+     ],
+     "p": 7.41e-10,
+     "fdr": 1.18e-06
+    },
+    {
+     "protein": "ASPN",
+     "log2fc": 4.378,
+     "ci": [
+      3.627,
+      5.13
+     ],
+     "p": 4.2e-07,
+     "fdr": 0.000334
+    },
+    {
+     "protein": "OGN",
+     "log2fc": 4.416,
+     "ci": [
+      3.619,
+      5.214
+     ],
+     "p": 6.43e-07,
+     "fdr": 0.000341
+    },
+    {
+     "protein": "BGN",
+     "log2fc": 4.493,
+     "ci": [
+      3.596,
+      5.389
+     ],
+     "p": 1.48e-06,
+     "fdr": 0.000589
+    },
+    {
+     "protein": "COL6A2",
+     "log2fc": 3.156,
+     "ci": [
+      2.487,
+      3.825
+     ],
+     "p": 2.44e-06,
+     "fdr": 0.000764
+    },
+    {
+     "protein": "LUM",
+     "log2fc": 3.2,
+     "ci": [
+      2.508,
+      3.893
+     ],
+     "p": 2.88e-06,
+     "fdr": 0.000764
+    },
+    {
+     "protein": "COL6A3",
+     "log2fc": 2.779,
+     "ci": [
+      2.147,
+      3.41
+     ],
+     "p": 4.31e-06,
+     "fdr": 0.000915
+    },
+    {
+     "protein": "COL6A1",
+     "log2fc": 2.581,
+     "ci": [
+      1.989,
+      3.172
+     ],
+     "p": 4.6e-06,
+     "fdr": 0.000915
+    },
+    {
+     "protein": "SOD3",
+     "log2fc": 2.918,
+     "ci": [
+      2.233,
+      3.604
+     ],
+     "p": 5.64e-06,
+     "fdr": 0.000996
+    },
+    {
+     "protein": "LAMB1",
+     "log2fc": 2.984,
+     "ci": [
+      2.216,
+      3.752
+     ],
+     "p": 1.18e-05,
+     "fdr": 0.00187
+    },
+    {
+     "protein": "LMNB1",
+     "log2fc": 2.553,
+     "ci": [
+      1.81,
+      3.295
+     ],
+     "p": 3.07e-05,
+     "fdr": 0.00444
+    },
+    {
+     "protein": "TNNT1",
+     "log2fc": -5.697,
+     "ci": [
+      -7.413,
+      -3.98
+     ],
+     "p": 4.06e-05,
+     "fdr": 0.00537
+    }
+   ],
+   "ids": {
+    "protein": "prot/de/TNNT1_NM_vs_control/<protein>/log2fc|ci_low|ci_high|p|fdr",
+    "counts": "prot/de/TNNT1_NM_vs_control/n_sig|n_up|n_down|n_tested",
+    "table": "prot/de/TNNT1_NM_vs_control/table"
+   }
+  }
+ },
+ "label": "module_v4"
+}

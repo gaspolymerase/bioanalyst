@@ -1,0 +1,144 @@
+{
+ "task": "multiplex_milliplex2025",
+ "paper": "MILLIPLEX MMHE-44K 15-plex, Kotz Lab 2025 (sandoval-luarte/data); no peer-reviewed paper",
+ "doi": "n/a (GitHub data repository; comparator = Belysa software)",
+ "year": 2025,
+ "assay": "Multiplex immunoassay (Luminex xMAP INTELLIFLEX / xPONENT)",
+ "accuracy": 0.9838,
+ "summary": {
+  "unknown_control_results_compared": 433,
+  "within_20pct_of_belysa": 0.9838,
+  "standard_levels_recovered_80_120pct": "88/99"
+ },
+ "quantities": [
+  {
+   "quantity": "Amylin: unknown/control conc vs Belysa",
+   "reference": "Belysa Avg. Result (n=7)",
+   "got": "median ratio 0.93",
+   "within_20pct": 1.0,
+   "ok": true,
+   "source": "Belysa 'Avg. Result' in mouse metabolic 5-7-25.xlsx (MILLIPLEX software)"
+  },
+  {
+   "quantity": "C-peptide: unknown/control conc vs Belysa",
+   "reference": "Belysa Avg. Result (n=40)",
+   "got": "median ratio 0.924",
+   "within_20pct": 1.0,
+   "ok": true,
+   "source": "Belysa 'Avg. Result' in mouse metabolic 5-7-25.xlsx (MILLIPLEX software)"
+  },
+  {
+   "quantity": "GIP total: unknown/control conc vs Belysa",
+   "reference": "Belysa Avg. Result (n=40)",
+   "got": "median ratio 1.01",
+   "within_20pct": 1.0,
+   "ok": true,
+   "source": "Belysa 'Avg. Result' in mouse metabolic 5-7-25.xlsx (MILLIPLEX software)"
+  },
+  {
+   "quantity": "GLP-1 total: unknown/control conc vs Belysa",
+   "reference": "Belysa Avg. Result (n=38)",
+   "got": "median ratio 1.012",
+   "within_20pct": 1.0,
+   "ok": true,
+   "source": "Belysa 'Avg. Result' in mouse metabolic 5-7-25.xlsx (MILLIPLEX software)"
+  },
+  {
+   "quantity": "Ghrelin: unknown/control conc vs Belysa",
+   "reference": "Belysa Avg. Result (n=15)",
+   "got": "median ratio 1.044",
+   "within_20pct": 1.0,
+   "ok": true,
+   "source": "Belysa 'Avg. Result' in mouse metabolic 5-7-25.xlsx (MILLIPLEX software)"
+  },
+  {
+   "quantity": "Glucagon: unknown/control conc vs Belysa",
+   "reference": "Belysa Avg. Result (n=39)",
+   "got": "median ratio 1.088",
+   "within_20pct": 1.0,
+   "ok": true,
+   "source": "Belysa 'Avg. Result' in mouse metabolic 5-7-25.xlsx (MILLIPLEX software)"
+  },
+  {
+   "quantity": "IL-6: unknown/control conc vs Belysa",
+   "reference": "Belysa Avg. Result (n=6)",
+   "got": "median ratio 0.991",
+   "within_20pct": 1.0,
+   "ok": true,
+   "source": "Belysa 'Avg. Result' in mouse metabolic 5-7-25.xlsx (MILLIPLEX software)"
+  },
+  {
+   "quantity": "Insulin: unknown/control conc vs Belysa",
+   "reference": "Belysa Avg. Result (n=40)",
+   "got": "median ratio 0.957",
+   "within_20pct": 1.0,
+   "ok": true,
+   "source": "Belysa 'Avg. Result' in mouse metabolic 5-7-25.xlsx (MILLIPLEX software)"
+  },
+  {
+   "quantity": "Leptin: unknown/control conc vs Belysa",
+   "reference": "Belysa Avg. Result (n=24)",
+   "got": "median ratio 1.071",
+   "within_20pct": 1.0,
+   "ok": true,
+   "source": "Belysa 'Avg. Result' in mouse metabolic 5-7-25.xlsx (MILLIPLEX software)"
+  },
+  {
+   "quantity": "MCP-1: unknown/control conc vs Belysa",
+   "reference": "Belysa Avg. Result (n=23)",
+   "got": "median ratio 1.162",
+   "within_20pct": 0.696,
+   "ok": false,
+   "source": "Belysa 'Avg. Result' in mouse metabolic 5-7-25.xlsx (MILLIPLEX software)"
+  },
+  {
+   "quantity": "PP: unknown/control conc vs Belysa",
+   "reference": "Belysa Avg. Result (n=35)",
+   "got": "median ratio 0.992",
+   "within_20pct": 1.0,
+   "ok": true,
+   "source": "Belysa 'Avg. Result' in mouse metabolic 5-7-25.xlsx (MILLIPLEX software)"
+  },
+  {
+   "quantity": "PYY: unknown/control conc vs Belysa",
+   "reference": "Belysa Avg. Result (n=38)",
+   "got": "median ratio 1.022",
+   "within_20pct": 1.0,
+   "ok": true,
+   "source": "Belysa 'Avg. Result' in mouse metabolic 5-7-25.xlsx (MILLIPLEX software)"
+  },
+  {
+   "quantity": "Resistin: unknown/control conc vs Belysa",
+   "reference": "Belysa Avg. Result (n=40)",
+   "got": "median ratio 1.089",
+   "within_20pct": 1.0,
+   "ok": true,
+   "source": "Belysa 'Avg. Result' in mouse metabolic 5-7-25.xlsx (MILLIPLEX software)"
+  },
+  {
+   "quantity": "Secretin: unknown/control conc vs Belysa",
+   "reference": "Belysa Avg. Result (n=22)",
+   "got": "median ratio 0.953",
+   "within_20pct": 1.0,
+   "ok": true,
+   "source": "Belysa 'Avg. Result' in mouse metabolic 5-7-25.xlsx (MILLIPLEX software)"
+  },
+  {
+   "quantity": "TNFa: unknown/control conc vs Belysa",
+   "reference": "Belysa Avg. Result (n=26)",
+   "got": "median ratio 1.118",
+   "within_20pct": 1.0,
+   "ok": true,
+   "source": "Belysa 'Avg. Result' in mouse metabolic 5-7-25.xlsx (MILLIPLEX software)"
+  },
+  {
+   "quantity": "standard-curve recovery within 80-120% of kit-assigned conc",
+   "reference": "99 standard levels (all analytes)",
+   "got": "88/99 = 0.889",
+   "ok": true,
+   "source": "per-analyte Expected in mouse metabolic 5-7-25.xlsx (kit-assigned)"
+  }
+ ],
+ "notes": "NEW real 2025 Luminex INTELLIFLEX / xPONENT export (newer than any in the existing validation), 15-plex, read through BioAnalyst multiplex module with defaults. Comparator = Belysa software's own back-calculated concentrations (another program's answer, not a spiked truth; no peer-reviewed paper). Accuracy = fraction of unknown/control sample-by-analyte results within 20% of Belysa.",
+ "label": "module_v4"
+}
