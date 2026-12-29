@@ -969,3 +969,138 @@ def test_a_cycle_of_long_drawings_keeps_them_large_by_leaning_its_stages_to_the_
     assert b["s3"]["x"] >= b["s2"]["x"] + b["s2"]["w"] - 1 or b["s2"]["x"] >= b["s3"]["x"] + b["s3"]["w"] - 1
     assert r["h_mm"] < r["w_mm"] * 1.05
     assert min(b[f"s{i}"]["w"] for i in range(5)) > r["w_pt"] * .22
+
+
+# ------------------------------------------------------------------ lab elements with poses
+def _drawn(name, pose=None, color=None, style="nature"):
+    from benchanalyst.schematics.svg import Doc
+    d = Doc(style, 200, 200)
+    g = G.find(name)
+    return G.draw(d, name, 100, 100, g.w * 2, g.h * 2, color=color, params=pose) + "".join(d.defs.values())
+
+
+LAB_ELEMENTS = ("shake_flask", "tube_round", "tube_beads", "well", "shaker", "roller_culture", "bluetooth_chip",
+                "bone_cut", "blood_cells", "micrograph", "micrograph_pair", "scatter_pair", "plasmid_ring",
+                "rna_duplex")
+
+
+def test_the_lab_elements_are_drawn_in_every_manner():
+    from xml.dom import minidom
+    for name in LAB_ELEMENTS:
+        g = G.find(name)
+        assert g and g.name == name, name
+        for style in ("nature", "science", "cell", "line", "dark", "soft3d"):
+            svg = _drawn(name, style=style)
+            minidom.parseString(f'<svg xmlns="http://www.w3.org/2000/svg">{svg}</svg>')
+            assert f"sc-glyph-{name}" in svg and not re.search(r"\b[mlcqa]-?\d", svg), (name, style)
+            assert "nan" not in svg.lower()
+        # line art holds no colour of its own (but a plasmid's one arc keeps its colour there, as it did)
+        line = _drawn(name, style="line") if name != "plasmid_ring" else ""
+        for hexc in re.findall(r'(?:fill|stroke)="(#[0-9A-Fa-f]{6})"', line):
+            r, g_, b = (int(hexc[i:i + 2], 16) for i in (1, 3, 5))
+            assert max(r, g_, b) - min(r, g_, b) <= 24, (name, hexc)
+    # the names a model would try find them
+    for alias, name in (("capped flask", "shake_flask"), ("affinity beads", "tube_beads"), ("orbital shaker", "shaker"),
+                        ("roller culture", "roller_culture"), ("bluetooth", "bluetooth_chip"),
+                        ("cut bone", "bone_cut"), ("peripheral blood", "blood_cells"),
+                        ("fluorescence image", "micrograph"), ("predicted vs measured", "scatter_pair"),
+                        ("plain plasmid", "plasmid_ring"), ("rna duplex", "rna_duplex"), ("microwell", "well")):
+        assert G.find(alias).name == name, alias
+    assert G.part_at("bone_cut", "marrow") and G.part_at("shake_flask", "cap") and G.part_at("column", "resin")
+    assert G.part_at("blood_cells", "white cell") and G.part_at("rna_duplex", "hairpin")
+
+
+def test_each_pose_key_of_a_lab_element_changes_its_drawing():
+    poses = {
+        "flask": [{"cap": True}, {"cap": "#39B54A"}, {"medium": "#F29CA6"}, {"tilt": True}],
+        "shake_flask": [{"cap": False}, {"cap": "blue"}, {"medium": "#F0E442"}, {"tilt": True}],
+        "plasmid": [{"arc": "#C97B2D"}, {"arrow": False}, {"arc_span": 60}, {"arc_span": 220}],
+        "plasmid_ring": [{"arc": "#39B54A"}, {"arrow": True}, {"arc_span": 150}],
+        "tube_round": [{"liquid": "#D7263D"}, {"liquid": False}, {"level": .8}, {"beads": True}, {"beads": "orange"}],
+        "tube_beads": [{"beads": "orange"}, {"liquid": "sky", "level": .7}],
+        "column": [{"resin": "pink"}, {"cap": "#C0392B"}, {"band": False}, {"band": "green"}],
+        "well": [{"shape": "round"}, {"shape": "v"}, {"medium": "#F6C6CC"}, {"cells": True}, {"cells": "#D7263D"}],
+        "shaker": [{"load": "flasks"}, {"medium": "pink"}],
+        "roller_culture": [{"medium": "#56B4E9"}],
+        "bone_cut": [{"marrow": "#E8A33A"}],
+        "blood_cells": [{"count": 14}, {"count": 4}, {"white": 0}, {"white": 4}],
+        "micrograph": [{"colors": ["red"]}, {"colors": ["green", "green", "red"]}, {"density": .2}, {"label": "mock"},
+                       {"bar": False}],
+        "micrograph_pair": [{"top": "yellow"}, {"bottom": ["blue"]}, {"labels": ["mock", "infected"]}, {"density": .3}],
+        "scatter_pair": [{"x": "Measured"}, {"y": "Predicted"}, {"x": "Measured", "y": "Predicted"}, {"trend": False}],
+        "rna_fold": [{"stems": 2}, {"stems": 4}, {"lead": False}, {"lead": "#3FA7D6"}],
+        "rna_duplex": [{"hairpin": "up"}, {"guide": "#3F5BD6"}, {"lead": False}, {"lead": "#3FA7D6"}],
+    }
+    for name, tries in poses.items():
+        seen = {_drawn(name, style="cell")}
+        for pose in tries:
+            svg = _drawn(name, pose, style="cell")
+            assert svg not in seen, (name, pose)
+            seen.add(svg)
+        # a pose it does not know, and bad values, change nothing and break nothing
+        assert _drawn(name, {"nonsense": 3}) == _drawn(name)
+        for bad in ({"level": "high", "count": "many", "white": None, "stems": "seven", "arc_span": "wide",
+                     "density": "dense", "colors": 4, "labels": "a", "shape": 7, "load": 2},):
+            assert _drawn(name, bad, style="line")
+    # an element given a colour of its own puts it where it matters: the liquid, the stain, the arc
+    assert "#5BC0EB" in _drawn("tube_round", color="#5BC0EB") and "#D7263D" in _drawn("micrograph", color="#D7263D")
+    assert "#C97B2D" in _drawn("plasmid_ring", color="#C97B2D")
+    # the plain ring has no arrowhead: its arc is the only coloured mark
+    assert _drawn("plasmid_ring", color="#C97B2D").count("#C97B2D") == 1
+    # a leaning flask keeps its medium level: the liquid is cut to the turned outline, not turned with it
+    lean = _drawn("shake_flask", {"tilt": True})
+    assert "<clipPath" in lean and re.search(r"<clipPath[^>]*><path[^>]*transform=\"rotate", lean)
+    assert not re.search(r"<rect[^>]*transform=", lean)
+    # the specks of an image tile are a fixed scatter
+    assert _drawn("micrograph") == _drawn("micrograph")
+
+
+def test_elements_that_took_poses_are_drawn_as_before_without_one():
+    import hashlib
+
+    def geometry(name, style):
+        from benchanalyst.schematics.svg import Doc
+        d = Doc(style, 200, 200)
+        g = G.find(name)
+        geo = re.findall(r' (?:d|cx|cy|r|rx|ry|x|y|width|height)="[^"]*"', G.draw(d, name, 100, 100, g.w * 2, g.h * 2))
+        return hashlib.sha1("".join(geo).encode()).hexdigest()[:12]
+    was = {"flask": "a4a21facbb5c", "plasmid": "96c8bc063447", "rna_fold": "ed48952bdd39", "column": "fc05a0312524"}
+    for name, h in was.items():
+        for style in ("nature", "cell", "line"):
+            assert geometry(name, style) == h, (name, style)
+
+
+def test_lab_elements_in_figures_and_a_saved_spec_with_poses():
+    from benchanalyst.schematics.render import render
+    flow = {"kind": "experiment", "style": "nature", "size": {"preset": "double"},
+            "sources": [{"id": "p1", "label": "Reporter", "glyph": "plasmid_ring", "color": "#C97B2D"},
+                        {"id": "p2", "label": "Wnt3a", "glyph": "plasmid_ring", "color": "#39B54A"}],
+            "steps": [{"label": "Suspension culture", "glyph": "shake_flask"},
+                      {"label": "Lysate", "glyph": "tube_round", "color": "#5BC0EB"},
+                      {"label": "Affinity beads", "glyph": "tube_beads"},
+                      {"label": "Shaking", "glyph": "shaker"}, {"label": "Rolling", "glyph": "roller_culture"},
+                      {"label": "Stain and image", "glyph": "micrograph_pair"}],
+            "readouts": [{"label": "Predicted against measured", "glyph": "scatter_pair"}]}
+    for style in ("nature", "science", "cell"):
+        r = render(flow, style)
+        assert not r["problems"], (style, r["problems"])
+        for name in ("plasmid_ring", "shake_flask", "tube_round", "tube_beads", "shaker", "roller_culture",
+                     "micrograph_pair", "scatter_pair"):
+            assert f'data-glyph="{name}"' in r["svg"], (style, name)
+    # where an element takes a pose (an abstract item, a model entity, a concept stage) the pose reaches the drawing
+    ga = {"kind": "abstract", "style": "science", "arrangement": "flow",
+          "panels": [{"title": "Zebrafish organoids", "items": [
+              {"label": "Culture", "glyph": "shake_flask", "pose": {"tilt": True, "cap": "blue"}},
+              {"label": "Marrow", "glyph": "bone_cut", "pose": {"marrow": "#E8A33A"}},
+              {"label": "Blood", "glyph": "blood_cells", "pose": {"count": 12, "white": 3}},
+              {"label": "Reporter", "glyph": "micrograph", "pose": {"colors": ["green", "red"], "label": "GFP"}},
+              {"label": "Fit", "glyph": "scatter_pair", "pose": {"x": "Measured", "y": "Predicted"}}]}]}
+    r = render(ga)
+    assert not r["problems"], r["problems"]
+    assert ">Measured<" in r["svg"] and ">GFP<" in r["svg"] and "<clipPath" in r["svg"]
+    again = render(json.loads(json.dumps(r["spec"])))
+    assert again["spec"] == r["spec"]
+    strip = lambda s: re.sub(r"<metadata.*?</metadata>", "", s, flags=re.S)       # noqa: E731
+    assert strip(again["svg"]) == strip(r["svg"])
+    for scale in (.8, 1.3, 1.6):
+        assert not render(dict(ga, size={"preset": "single", "scale": scale}))["problems"], scale
