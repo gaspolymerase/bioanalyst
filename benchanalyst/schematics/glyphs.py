@@ -6746,3 +6746,785 @@ def catalog():
              "membrane": g.membrane, "baseline": g.baseline, "aliases": list(g.aliases), "source": g.source,
              "license": g.license}
             for g in GLYPHS.values()]
+
+
+# ------------------------------------------------------------------ small editorial illustrations
+# Flat scenes, figures and signs of the kind a journal sets beside its numbers: a few flat tones of one colour
+# (dark figures in front, paler props behind, a pale soft backdrop) and one accent. Everything here is built from
+# three flat shapes: ("P", path) a closed filled path, ("L", path, width) a round-ended stroke, ("C", cx, cy, r) a
+# disc. A prop is a function that returns [(tone, shapes), ...] standing on (0, 0) and 100 tall, so a scene is a
+# list of placements and a new scene is one more entry in _ILL_SCENES.
+def _ill_tr(d, x, y, s=1.0, m=1, rot=0.0):
+    """A path with its points scaled by s (mirrored when m is -1), turned by rot degrees and moved to (x, y)."""
+    ca, sa = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+    out = []
+    for cmd, args in _CMD.findall(d):
+        n = [float(v) for v in _NUM.findall(args)]
+        pts = [(m * s * n[i], s * n[i + 1]) for i in range(0, len(n) - 1, 2)]
+        out.append(cmd.upper() + " ".join(f"{x + u * ca - v * sa:.2f},{y + u * sa + v * ca:.2f}" for u, v in pts))
+    return " ".join(out)
+
+
+def _ill_at(shapes, x, y, s=1.0, flip=False, rot=0.0):
+    """Shapes drawn about (0, 0), set at (x, y) at the scale s; flip mirrors them left to right."""
+    m = -1 if flip else 1
+    ca, sa = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+    out = []
+    for sh in shapes:
+        if sh[0] == "C":
+            u, v = m * s * sh[1], s * sh[2]
+            out.append(("C", x + u * ca - v * sa, y + u * sa + v * ca, sh[3] * s))
+        elif sh[0] == "P":
+            out.append(("P", _ill_tr(sh[1], x, y, s, m, rot)))
+        else:
+            out.append(("L", _ill_tr(sh[1], x, y, s, m, rot), sh[2] * s))
+    return out
+
+
+def _ill_put(p, shapes, fill, edge=None, ew=0.0):
+    """Flat shapes in one colour. With an edge the group is outlined once, round all of it together (the halo that
+    parts one figure from the next, or the outline of a style that draws outlines only)."""
+    k = min(p.w / p.uw, p.h / p.uh)
+    passes = ([(edge, ew)] if edge and ew > 0 else []) + [(fill, 0.0)]
+    hollow = bool(edge) and ew > 0 and fill == p.st.bg and p.st.fill == "none"
+    for col, grow in passes:
+        for sh in shapes:
+            if sh[0] == "C":
+                p.out.append(f'<circle cx="{f(p.X(sh[1]))}" cy="{f(p.Y(sh[2]))}" r="{f(sh[3] * k + grow)}" '
+                             f'fill="{col}"/>')
+            elif sh[0] == "P":
+                more = f' stroke="{col}" stroke-width="{f(2 * grow)}" stroke-linejoin="round"' if grow else ""
+                p.out.append(f'<path d="{p.d(sh[1])}" fill="{col}"{more}/>')
+            else:
+                w = sh[2] * k
+                if hollow and w < 2.5 * ew:          # too thin to be drawn hollow: one plain line
+                    if grow:
+                        p.out.append(f'<path d="{p.d(sh[1])}" fill="none" stroke="{col}" stroke-width="'
+                                     f'{f(max(w, ew))}" stroke-linecap="round" stroke-linejoin="round"/>')
+                    continue
+                p.out.append(f'<path d="{p.d(sh[1])}" fill="none" stroke="{col}" stroke-width="{f(w + 2 * grow)}" '
+                             f'stroke-linecap="round" stroke-linejoin="round"/>')
+
+
+def _ill_tones(p, color=None, ground=None, accent=None):
+    """The paints of a flat illustration: tone(t) -> (fill, edge, edge width). t runs from 0 (the figures' colour)
+    to 1 (the backdrop), below 0 darker than the figures; "accent", "white" and "ground" name the other paints.
+    Where shapes are outlines only, every tone is the page colour inside an outline that greys as the tone pales."""
+    st = p.st
+    color = color or p.color
+    ground = ground or S.mix(color, st.bg, .84)
+    accent = accent or _c(p, "accent")
+    pale = S.luminance(st.bg) > .4
+    white = st.bg if pale else S.mix(color, "#FFFFFF", .75)
+
+    def tone(t):
+        if st.fill == "none":
+            if t == "accent":
+                return st.bg, accent, max(st.stroke, .4)
+            k = {"white": .5, "ground": 1.0}.get(t, t)
+            return (st.bg, st.ink if k < .25 else st.muted if k < .75 else st.rule,
+                    max(st.stroke * (1 if k < .25 else .7), .3))
+        if t in ("accent", "white", "ground"):
+            return {"accent": accent, "white": white, "ground": ground}[t], None, 0.0
+        t = float(t)
+        return (S.darker(color, min(.6, -t)) if t < 0 else S.mix(color, ground, min(1.0, t))), None, 0.0
+    tone.ground, tone.color, tone.accent = ground, color, accent
+    return tone
+
+
+def _ill_layers(p, tone, layers, base=0.0, halo=None):
+    """A prop's layers [(tone, shapes), ...], each tone shifted by base (a prop set further back is paler)."""
+    for t, shapes in layers:
+        if isinstance(base, str):                    # the whole prop in one named paint
+            t = base
+        elif not isinstance(t, str):
+            t = round(max(-.6, min(1.0, t + base)), 1)          # in steps, so a scene holds a few tones, not many
+        fill, edge, ew = tone(t)
+        if halo and not edge:
+            edge, ew = halo
+        _ill_put(p, shapes, fill, edge, ew)
+
+
+def _ill_oval(cx, cy, rx, ry):
+    k = .5523
+    return (f"M{cx - rx},{cy} C{cx - rx},{cy - ry * k} {cx - rx * k},{cy - ry} {cx},{cy - ry} "
+            f"C{cx + rx * k},{cy - ry} {cx + rx},{cy - ry * k} {cx + rx},{cy} "
+            f"C{cx + rx},{cy + ry * k} {cx + rx * k},{cy + ry} {cx},{cy + ry} "
+            f"C{cx - rx * k},{cy + ry} {cx - rx},{cy + ry * k} {cx - rx},{cy} Z")
+
+
+def _ill_box(x0, y0, x1, y1):
+    return f"M{x0},{y0} L{x1},{y0} L{x1},{y1} L{x0},{y1} Z"
+
+
+def _ill_wedge(cx, cy, r, ax, ay, a0, a1):
+    """A slice of a disc from the point (ax, ay) inside it to the arc a0..a1 (degrees) of its rim."""
+    def at(a, q=1.0):
+        return cx + r * q * math.cos(math.radians(a)), cy + r * q * math.sin(math.radians(a))
+    (x0, y0), (x1, y1) = at(a0), at(a1)
+    mx, my = at((a0 + a1) / 2, 1 / math.cos(math.radians((a1 - a0) / 2)))
+    return f"M{ax:.1f},{ay:.1f} L{x0:.1f},{y0:.1f} Q{mx:.1f},{my:.1f} {x1:.1f},{y1:.1f} Z"
+
+
+# ---- the figures
+_ILL_POSES = {"standing": "stand", "front": "stand", "walking": "walk", "side": "walk", "run": "walk",
+              "waving": "wave", "arm up": "wave", "reaching": "reach", "play": "reach", "playing": "reach",
+              "sitting": "sit", "seated": "sit"}
+
+
+def _ill_person(kind="adult", pose="stand", leg=None):
+    """A flat figure with a round head standing on (0, 0), 100 tall: kind "adult" or "child" (a larger head, a
+    shorter body: draw it smaller); pose "stand" (from the front), "wave" (one arm up), "walk" and "reach" (from
+    the side, facing right), "sit" (from the front, the legs short). Returns the shapes of one silhouette."""
+    child = str(kind).lower() in ("child", "kid", "infant", "boy", "girl")
+    pose = _ILL_POSES.get(str(pose).lower(), str(pose).lower())
+    hr, sh, aw, lw = (12.5, 13.0, 8.4, 11.4) if child else (9.6, 14.5, 8.0, 11.0)
+    leg = (.62 if pose == "sit" else 1.0) if leg is None else leg
+    o = (1 - leg) * 36                           # how far a shorter leg lowers the body
+    top, hip = -100 + 2 * hr + 2.6 + o, (-38.0 if child else -40.0) + o
+    side = pose in ("walk", "reach")
+    if side:
+        sh *= .62
+    body = (f"M-5,{top:.1f} L5,{top:.1f} C{sh - 3:.1f},{top:.1f} {sh:.1f},{top + 3:.1f} {sh + .5:.1f},{top + 9:.1f} "
+            f"L{sh - 2:.1f},{hip:.1f} L{-sh + 2:.1f},{hip:.1f} L{-sh - .5:.1f},{top + 9:.1f} "
+            f"C{-sh:.1f},{top + 3:.1f} {-sh + 3:.1f},{top:.1f} -5,{top:.1f} Z")
+    foot = -lw / 2
+    out = [("C", 1.5 if side else 0.0, -100 + hr + o, hr), ("P", body)]
+    if side:
+        out += [("L", f"M-1,{hip - 3:.1f} L-10.5,{foot:.1f}", lw * .92),
+                ("L", f"M1,{hip - 3:.1f} L9.5,{foot:.1f}", lw * .92),
+                ("L", f"M-1,{top + 7:.1f} L-11,{hip - 7:.1f}", aw * .88),
+                ("L", f"M2,{top + 7:.1f} L16,{top - 15:.1f}" if pose == "reach"
+                 else f"M1,{top + 7:.1f} L11,{hip - 9:.1f}", aw * .88)]
+    else:
+        lx, ax = sh - lw / 2 - 2.0, sh + .8
+        out += [("L", f"M{-lx:.1f},{hip - 3:.1f} L{-lx:.1f},{foot:.1f}", lw),
+                ("L", f"M{lx:.1f},{hip - 3:.1f} L{lx:.1f},{foot:.1f}", lw),
+                ("L", f"M{-ax:.1f},{top + 9.5:.1f} L{-ax - 3.2:.1f},{hip - 3:.1f}", aw),
+                ("L", f"M{ax:.1f},{top + 8.5:.1f} L{ax + 7:.1f},{top - 19:.1f}" if pose == "wave"
+                 else f"M{ax:.1f},{top + 9.5:.1f} L{ax + 3.2:.1f},{hip - 3:.1f}", aw)]
+    return out
+
+
+# ---- the props: each stands on (0, 0) and is 100 tall; a tone is added to the tone it is placed with
+def _ill_tree(shape="tall", **_):
+    shape = {"round": "round", "bush": "round", "lobed": "round", "bare": "bare", "winter": "bare",
+             "pine": "pine", "conifer": "pine", "fir": "pine"}.get(str(shape).lower(), "tall")
+    twigs = [("L", "M0,0 L0,-64 M0,-34 L13,-52 M0,-46 L-11,-62", 3.2)]
+    if shape == "bare":
+        return [(0, [("L", "M0,0 L0,-78 M0,-30 L20,-62 M0,-44 L-18,-74 M0,-62 L10,-94 M-9,-59 L-22,-62 M10,-46 L26,-48 "
+                           "M0,-78 L-6,-100", 2.6)])]
+    if shape == "pine":
+        return [(-.2, [("L", "M0,0 L0,-30", 5)]),
+                (0, [("P", "M0,-100 L20,-62 L11,-62 L27,-34 L15,-34 L32,-12 L-32,-12 L-15,-34 L-27,-34 L-11,-62 "
+                           "L-20,-62 Z")])]
+    if shape == "round":
+        return [(0, [("C", -17, -52, 21), ("C", 16, -50, 23), ("C", 0, -72, 27)]), (-.2, twigs)]
+    return [(0, [("P", "M0,-100 C21,-100 31,-68 31,-50 C31,-32 18,-20 0,-20 C-18,-20 -31,-32 -31,-50 "
+                       "C-31,-68 -21,-100 0,-100 Z")]), (-.2, twigs)]
+
+
+_ILL_BLOCKS = ((-78, 24, 60), (-52, 20, 86), (-30, 28, 70), (0, 19, 100), (21, 26, 56), (49, 28, 80), (-98, 18, 40),
+               (79, 18, 46))
+
+
+def _ill_skyline(count=6, **_):
+    blocks = sorted(_ILL_BLOCKS[:max(2, min(len(_ILL_BLOCKS), int(count)))])
+    off = -(blocks[0][0] + blocks[-1][0] + blocks[-1][1]) / 2
+    walls = " ".join(_ill_box(x + off, -h, x + off + w, 0) for x, w, h in blocks)
+    panes = " ".join(_ill_box(x + off + 4 + i * 8, -h + 8 + j * 15, x + off + 8 + i * 8, -h + 14 + j * 15)
+                     for x, w, h in blocks for i in range(int((w - 6) // 8))
+                     for j in range(int((h - 14) // 15)) if (i + j + int(x)) % 3)
+    return [(0, [("P", walls)]), (.4, [("P", panes)])]
+
+
+def _ill_sofa(**_):
+    return [(0, [("P", "M-58,-100 L58,-100 C66,-100 70,-95 70,-88 L70,-30 L-70,-30 L-70,-88 C-70,-95 -66,-100 "
+                       "-58,-100 Z")]),
+            (-.3, [("L", "M-62,-8 L-64,0 M62,-8 L64,0", 4)]),
+            (-.1, [("P", "M-60,-48 L60,-48 L60,-10 L-60,-10 Z")]),
+            (.1, [("L", "M0,-46 L0,-13", 1.6)]),
+            (-.1, [("P", "M-84,-66 C-84,-74 -78,-78 -71,-78 C-64,-78 -58,-74 -58,-66 L-58,-8 L-84,-8 Z"),
+                    ("P", "M84,-66 C84,-74 78,-78 71,-78 C64,-78 58,-74 58,-66 L58,-8 L84,-8 Z")])]
+
+
+def _ill_lamp(**_):
+    return [(-.1, [("L", "M0,-2 L0,-76", 2.6), ("L", "M-11,-1.5 L11,-1.5", 3.4)]),
+            (0, [("P", "M-10,-100 L10,-100 L19,-72 L-19,-72 Z")])]
+
+
+def _ill_shelf(**_):
+    return [(-.2, [("L", "M-52,-3 L52,-3", 6)]),
+            (0, [("P", " ".join(_ill_box(x, -h, x + 12, -6) for x, h in ((-44, 74), (-18, 88), (-5, 70))))]),
+            ("accent", [("P", _ill_box(-31, -62, -19, -6))]),
+            (-.1, [("P", "M20,-34 L44,-34 L40,-6 L24,-6 Z"),
+                   ("P", "M32,-34 Q22,-62 14,-80 Q32,-66 32,-34 Z M32,-34 Q34,-70 40,-96 Q46,-66 32,-34 Z "
+                         "M32,-34 Q44,-58 56,-70 Q50,-48 32,-34 Z")])]
+
+
+def _ill_cabinet(**_):
+    return [(0, [("P", "M-46,-100 L46,-100 L46,-8 L-46,-8 Z")]), (-.3, [("L", "M-38,-8 L-39,0 M38,-8 L39,0", 5)]),
+            (.4, [("P", _ill_box(-38, -90, 38, -56) + " " + _ill_box(-38, -48, 38, -16))]),
+            (-.2, [("L", "M-7,-73 L7,-73 M-7,-32 L7,-32", 3.4)])]
+
+
+def _ill_plant(**_):
+    return [(0, [("P", "M0,-36 Q-26,-56 -40,-92 Q-8,-72 0,-36 Z M0,-36 Q-8,-72 0,-100 Q12,-70 0,-36 Z "
+                       "M0,-36 Q16,-66 42,-84 Q30,-50 0,-36 Z M0,-36 Q-30,-44 -46,-58 Q-22,-62 0,-36 Z "
+                       "M0,-36 Q28,-42 48,-52 Q26,-60 0,-36 Z")]),
+            (-.2, [("P", "M-20,-38 L20,-38 L15,0 L-15,0 Z")])]
+
+
+def _ill_books(**_):
+    return [(0, [("P", _ill_box(-50, -34, 46, 0))]), ("accent", [("P", _ill_box(-42, -68, 50, -34))]),
+            (-.2, [("P", _ill_box(-46, -100, 38, -68))])]
+
+
+def _ill_clock(time="10:10", **_):
+    m_ = re.match(r"\s*(\d{1,2})\s*[:.h]?\s*(\d{1,2})?", str(time))
+    hh, mm = (int(m_.group(1)) % 12, int(m_.group(2) or 0) % 60) if m_ else (10, 10)
+    ah, am = math.radians((hh + mm / 60) * 30 - 90), math.radians(mm * 6 - 90)
+    hands = (f"M0,-50 L{22 * math.cos(ah):.1f},{-50 + 22 * math.sin(ah):.1f} "
+             f"M0,-50 L{32 * math.cos(am):.1f},{-50 + 32 * math.sin(am):.1f}")
+    ticks = " ".join(f"M{38 * math.cos(a):.1f},{-50 + 38 * math.sin(a):.1f} L{42 * math.cos(a):.1f},"
+                     f"{-50 + 42 * math.sin(a):.1f}" for a in (i * math.pi / 2 for i in range(4)))
+    return [(0, [("C", 0, -50, 50)]), ("white", [("C", 0, -50, 43)]), (0, [("L", hands, 5.5), ("L", ticks, 3.5)])]
+
+
+def _ill_ball(**_):
+    return [("accent", [("C", 0, -50, 50)]),
+            ("white", [("P", " ".join(_ill_wedge(0, -50, 50, 12, -74, a0, a1)
+                                      for a0, a1 in ((-38, 2), (62, 96), (136, 166), (200, 232), (268, 296))))]),
+            ("accent", [("L", _ill_oval(0, -50, 48, 48), 4)])]
+
+
+def _ill_balloon(**_):
+    return [(-.1, [("L", "M0,-44 C4,-30 -4,-16 0,0", 1.6)]),
+            ("accent", [("P", "M0,-100 C16,-100 24,-88 24,-74 C24,-60 12,-48 3,-45 L5,-40 L-5,-40 L-3,-45 "
+                              "C-12,-48 -24,-60 -24,-74 C-24,-88 -16,-100 0,-100 Z")])]
+
+
+def _ill_bench(**_):
+    return [(0, [("L", "M-90,-52 L90,-52", 14), ("L", "M-90,-90 L90,-90", 12),
+                 ("L", "M-70,-48 L-70,-4 M70,-48 L70,-4", 9),
+                 ("L", "M-80,-88 L-80,-52 M80,-88 L80,-52", 7)])]
+
+
+def _ill_dog(**_):
+    return [("accent", [("L", "M-26,-46 L20,-46", 24), ("C", 36, -72, 15), ("L", "M44,-66 L58,-62", 9),
+                        ("L", "M30,-86 L27,-98", 8),
+                        ("L", "M-28,-38 L-31,-5 M-14,-38 L-12,-5 M14,-38 L12,-5 M26,-38 L29,-5", 7.5),
+                        ("L", "M-36,-52 L-52,-74", 6.5)])]
+
+
+def _ill_cloud(**_):
+    return [(0, [("C", -30, -34, 30), ("C", 4, -56, 44), ("C", 44, -30, 28), ("L", "M-34,-16 L46,-16", 32)])]
+
+
+def _ill_prop_person(kind="adult", pose="stand", **_):
+    return [(0, _ill_person(kind, pose))]
+
+
+_ILL_PROPS = {"tree": _ill_tree, "skyline": _ill_skyline, "sofa": _ill_sofa, "lamp": _ill_lamp, "shelf": _ill_shelf,
+              "cabinet": _ill_cabinet, "plant": _ill_plant, "books": _ill_books, "clock": _ill_clock,
+              "ball": _ill_ball, "balloon": _ill_balloon, "bench": _ill_bench, "dog": _ill_dog, "cloud": _ill_cloud,
+              "person": _ill_prop_person}
+
+
+def _ill_props(p, tone, props, front=False):
+    """Set props into the drawing: each (name or shapes, x, foot y, height, tone, options). A name is one of
+    _ILL_PROPS; plain shapes are drawn as they are, in the scene's own coordinates. Options: "flip", "front"
+    (drawn before the figures or after them) and whatever the prop itself takes."""
+    for name, x, y, h, t, *rest in props:
+        opt = dict(rest[0]) if rest else {}
+        if bool(opt.pop("front", False)) != front:
+            continue
+        if not isinstance(name, str):
+            _ill_layers(p, tone, [(t, name)])
+            continue
+        flip = bool(opt.pop("flip", False))
+        layers = _ILL_PROPS[name](**opt)
+        _ill_layers(p, tone, [(lt, _ill_at(shapes, x, y, h / 100, flip)) for lt, shapes in layers], base=t)
+
+
+def _ill_people(p, tone, people, n=None, colors=None):
+    """The figures of a scene, the first n of them: each (kind, x, foot y, height, pose, flip). They are drawn
+    back to front, each with a thin edge of the ground colour so that two that overlap stay two."""
+    k = min(p.w / p.uw, p.h / p.uh)
+    chosen = list(enumerate(people[:len(people) if n is None else max(0, n)]))
+    for i, (kind, x, y, h, pose, *rest) in sorted(chosen, key=lambda e: e[1][2]):
+        fill, edge, ew = tone(0)
+        if colors and p.st.fill != "none":
+            fill = colors[i % len(colors)]
+        if not edge:
+            edge, ew = tone.ground, max(.35, min(1.1, h * k * .022))
+        _ill_put(p, _ill_at(_ill_person(kind, pose), x, y, h / 100, bool(rest and rest[0])), fill, edge, ew)
+
+
+def _ill_edge(p, col, dark=.34):
+    """The outline a style gives a drawn thing of this colour, and its weight (0: the style draws none). Drawn
+    very small, a thing keeps a thinner outline, so that it does not close up."""
+    line = p.st.fill == "none"
+    ew = max(p.st.stroke, .35) if (line or (p.st.outline != "none" and p.st.stroke > 0)) else 0.0
+    if ew:
+        ew = max(.2, min(ew, min(p.w, p.h) * .045))
+    edge = p.st.ink if line else (p.st.edge or p.st.ink) if p.st.outline == "ink" else S.darker(col, dark)
+    return (edge if ew else None), ew
+
+
+# name -> the drawing's size, the backdrop, the props and the figures (the most important first)
+_ILL_SCENES = {
+    "park": {
+        "size": (160, 110),
+        "blob": "M16,102 C4,102 0,88 8,76 C-2,62 4,40 22,36 C22,16 46,6 62,16 C74,2 102,2 112,16 C128,6 150,18 "
+                "148,38 C162,46 164,66 154,78 C162,90 156,102 144,102 Z",
+        "props": [("cloud", 44, 30, 9, "white"), ("skyline", 88, 90, 58, .8), ("tree", 26, 92, 64, .5),
+                  ("tree", 46, 90, 38, .6), ("tree", 132, 91, 46, .6), ("tree", 147, 91, 34, .3, {"shape": "bare"}),
+                  ([("P", "M10,89 L151,89 C160,93 158,102 144,102 L16,102 C4,102 2,93 10,89 Z")], 0, 0, 0, .8),
+                  ([("L", "M26,97 L36,97 M48,97 L58,97 M70,97 L80,97 M92,97 L102,97 M114,97 L124,97 M136,97 L144,97",
+                     1.3)], 0, 0, 0, "white"),
+                  ("bench", 17, 96, 10, .3), ("person", 118, 93, 21, .4, {"pose": "walk"}),
+                  ("person", 107, 93, 13, .4, {"kind": "child", "pose": "walk"}),
+                  ("dog", 136, 95, 8, 0), ("balloon", 104, 78, 26, 0, {"front": True})],
+        "people": [("adult", 62, 97, 47, "stand"), ("adult", 77, 97, 49, "stand"), ("child", 46, 98, 29, "stand"),
+                   ("child", 94, 98, 27, "wave")]},
+    "home": {
+        "size": (150, 112),
+        "blob": "M28,24 C50,2 102,0 126,20 C148,38 152,72 134,92 C118,108 38,110 20,92 C2,74 6,46 28,24 Z",
+        "props": [([("P", _ill_oval(75, 99, 70, 8.5))], 0, 0, 0, .8),
+                  ("lamp", 19, 100, 76, .6), ("shelf", 60, 25, 19, .6), ("clock", 110, 40, 19, .1),
+                  ("sofa", 62, 101, 55, .7), ("cabinet", 126, 102, 30, .6), ("plant", 121, 72, 24, .4),
+                  ("books", 134, 72, 7, .3)],
+        "people": [("adult", 52, 103, 74, "sit"), ("adult", 72, 103, 78, "sit"), ("child", 91, 103, 44, "sit")],
+        "n": 2},
+    "play": {
+        "size": (112, 100),
+        "blob": "M24,28 C42,8 80,8 94,28 C108,48 106,74 90,86 C72,98 36,98 20,84 C4,70 8,46 24,28 Z",
+        "props": [([("P", _ill_oval(54, 91, 46, 6.5))], 0, 0, 0, .7), ("ball", 95, 96, 18, 0, {"front": True})],
+        "people": [("adult", 36, 93, 74, "walk"), ("child", 66, 93, 52, "wave"), ("child", 18, 93, 40, "walk")],
+        "n": 2, "core": (6, 14, 106, 100)},
+    "street": {
+        "size": (160, 104),
+        "blob": "M14,96 C2,96 0,80 10,70 C4,48 22,30 42,34 C52,12 92,8 108,28 C130,18 156,36 150,62 C162,74 160,96 "
+                "146,96 Z",
+        "props": [("cloud", 122, 34, 9, "white"), ("skyline", 80, 86, 62, .8, {"count": 8}),
+                  ("tree", 20, 88, 40, .6, {"shape": "round"}), ("tree", 143, 88, 44, .6),
+                  ([("P", "M8,85 L152,85 C161,88 160,96 146,96 L14,96 C2,96 0,88 8,85 Z")], 0, 0, 0, .8)],
+        "people": [("adult", 58, 92, 48, "walk"), ("adult", 82, 92, 50, "walk", True), ("adult", 106, 92, 47, "walk"),
+                   ("child", 126, 92, 30, "walk", True), ("adult", 36, 92, 46, "stand")],
+        "n": 3},
+}
+_ILL_SCENE_NAMES = {"family": "park", "outdoors": "park", "outside": "park", "community": "park", "city": "street",
+                    "town": "street", "crowd": "street", "public": "street", "work": "street", "commute": "street",
+                    "household": "home", "house": "home", "indoors": "home", "sofa": "home", "living room": "home",
+                    "inside": "home", "ball": "play", "playing": "play", "game": "play", "playground": "play",
+                    "children": "play", "school": "play"}
+
+
+@glyph("vignette", "symbols", "Scene with figures (park, home, play, street)", 62, 44, "accent_2",
+       aliases=("illustration", "editorial illustration", "family scene", "park scene", "home scene",
+                "family in a park", "family at home", "household scene"))
+def _vignette(p):
+    # a small flat scene on a soft pale backdrop. pose: "scene" "park" | "home" | "play" | "street"; "people" how
+    # many figures; "color" the figures (the props are paler tones of it); "ground" the backdrop; "accent" the one
+    # other colour (a ball, a balloon); "backdrop": false leaves the pale shape out
+    name = str(p.p.get("scene") or "park").lower().strip()
+    sc = _ILL_SCENES.get(name) or _ILL_SCENES[_ILL_SCENE_NAMES.get(name, "park")]
+    backdrop = _on(p.p.get("backdrop", True))
+    bx0, by0, bx1, by1 = (0, 0) + sc["size"] if backdrop else sc.get("core", (0, 0) + sc["size"])
+    q = _inset(p, bx1 - bx0, by1 - by0)
+    q.space(bx1 - bx0, by1 - by0)
+    q.x0, q.y0 = q.x0 - q.sx(bx0), q.y0 - q.sy(by0)     # without its backdrop a scene fills the box with the rest
+    col = _pose_col(p, "color", p.color)
+    ground = _pose_col(p, "ground", None)
+    tone = _ill_tones(q, col, ground, _pose_col(p, "accent", None))
+    if backdrop:
+        _ill_layers(q, tone, [("ground", [("P", sc["blob"])])])
+    _ill_props(q, tone, sc["props"])
+    n = p.p.get("people")
+    n = sc.get("n") if n is None or n is True else _count(n, sc.get("n") or len(sc["people"]), 0, len(sc["people"]))
+    colors = _pose_colors(p, "colors", [col] * len(sc["people"])) if p.p.get("colors") else None
+    _ill_people(q, tone, sc["people"], n, colors)
+    _ill_props(q, tone, sc["props"], front=True)
+
+
+def _ill_group(p, figures, colors=None):
+    """Figures side by side filling the element's box: each (kind, x, height, pose); drawn tallest first."""
+    def half(pose, h):
+        return (29 if _ILL_POSES.get(str(pose).lower(), str(pose).lower()) in ("wave", "reach") else 22.5) * h / 100
+    x0 = min(x - half(pose, h) for _, x, h, pose in figures)
+    x1 = max(x + half(pose, h) for _, x, h, pose in figures)
+    top = max(h for _, _, h, _ in figures) + 1.5
+    q = _inset(p, x1 - x0, top + 1.5, foot=True)
+    q.space(x1 - x0, top + 1.5)
+    tone = _ill_tones(q, p.color, p.st.bg)
+    _ill_people(q, tone, [(k, x - x0, top, h, pose) for k, x, h, pose in figures], colors=colors)
+
+
+def _ill_row(p, kind, default=1):
+    n = _count(p.p.get("count"), default, 1, 6) or default
+    pose = p.p.get("pose") or p.p.get("stance") or "stand"
+    gap = 30 if kind == "adult" else 31
+    _ill_group(p, [(kind, i * gap, 100, pose) for i in range(n)], _pose_colors(p, "colors", [p.color] * n))
+
+
+@glyph("adult", "organisms", "Adult (silhouette)", 14, 32, "accent_2",
+       aliases=("silhouette", "person silhouette", "pictogram person"))
+def _adult(p):
+    # a flat figure with a round head. pose: "count" 1-6 side by side, "colors" one for each, "pose" "stand" |
+    # "wave" | "walk" | "reach" | "sit"
+    _ill_row(p, "adult")
+
+
+@glyph("child", "organisms", "Child (silhouette)", 13, 24, "accent_2",
+       aliases=("kids", "children", "infant", "toddler"))
+def _child(p):
+    _ill_row(p, "child")
+
+
+@glyph("family", "organisms", "Family (silhouettes)", 34, 30, "accent_2",
+       aliases=("parents and children", "parents and child", "people"))
+def _family(p):
+    # adults in the middle, children at their sides. pose: "count" 2-6 in all (4), "adults" how many of them are
+    # adults (2), "colors" one for each figure, adults first
+    n = _count(p.p.get("count"), 4, 1, 6) or 4
+    na = p.p.get("adults")
+    na = max(0, min(n, _count(na, 2, 1, 4))) if na is not None else (1 if n <= 2 else 2)
+    xs = [(i - (na - 1) / 2) * 25 for i in range(na)] or [0.0]
+    figs = [("adult", x, 100 if i % 2 == 0 else 96, "stand") for i, x in enumerate(xs[:na])]
+    left, right = xs[0] - (27 if na else 0), xs[-1] + (27 if na else 0)
+    for j in range(n - na):
+        h = (60, 54, 46, 40, 36, 32)[j]
+        if j % 2 == 0:
+            figs.append(("child", left, h, "stand"))
+            left -= 19
+        else:
+            figs.append(("child", right, h, "stand"))
+            right += 19
+    _ill_group(p, figs, _pose_colors(p, "colors", [p.color] * n))
+
+
+# ---- single props as elements
+def _ill_single(p, layers, uw, base=0.0, accent=None):
+    """One prop as an element of its own, uw wide and 100 tall, in tones of the element's colour."""
+    q = _inset(p, uw + 2, 102, foot=True)
+    q.space(uw + 2, 102)
+    tone = _ill_tones(q, p.color, p.st.bg, accent)
+    _ill_layers(q, tone, [(t, _ill_at(shapes, uw / 2 + 1, 101, 1.0)) for t, shapes in layers], base=base)
+
+
+@glyph("tree", "organisms", "Tree", 20, 30, "enzyme", aliases=("trees", "woodland", "forest"))
+def _tree_el(p):
+    # pose: "shape" "tall" | "round" | "bare" | "pine"
+    shape = p.p.get("shape") or p.p.get("kind") or "tall"
+    _ill_single(p, _ill_tree(shape), 68, base=.1)
+
+
+@glyph("skyline", "lab", "City skyline", 44, 26, "neutral", aliases=("city skyline", "town", "urban"))
+def _skyline_el(p):
+    # pose: "count" 2-8 blocks
+    n = _count(p.p.get("count"), 6, 2, 8) or 6
+    blocks = sorted(_ILL_BLOCKS[:n])
+    _ill_single(p, _ill_skyline(n), blocks[-1][0] + blocks[-1][1] - blocks[0][0], base=.3)
+
+
+@glyph("ball", "symbols", "Ball", 14, 14, "accent", aliases=("beach ball", "football"))
+def _ball_el(p):
+    _ill_single(p, _ill_ball(), 100, accent=p.color)
+
+
+@glyph("clock_face", "symbols", "Clock face", 16, 16, "accent_2",
+       aliases=("clock face", "o'clock"))
+def _clock_face(p):
+    # pose: "time" "10:10"
+    _ill_single(p, _ill_clock(p.p.get("time") or "10:10"), 100)
+
+
+@glyph("bolt", "symbols", "Lightning bolt", 11, 18, "highlight", aliases=("lightning bolt",))
+def _bolt(p):
+    _ill_single(p, [(0, [("P", "M8,-100 L-24,-42 L-3,-42 L-14,0 L26,-62 L4,-62 L20,-100 Z")])], 54)
+
+
+# ---- pictograms: a dark sign in a rounded square, as a journal marks a place on a time line
+_ILL_SIGNS = {
+    "home": ([("P", "M50,19 L85,51 L76,51 L76,81 L58,81 L58,61 L42,61 L42,81 L24,81 L24,51 L15,51 Z"),
+              ("P", "M65,23 L74,23 L74,40 L65,32 Z")], []),
+    "train": ([("P", "M31,17 L69,17 C76,17 80,21 80,28 L80,64 C80,71 76,75 69,75 L31,75 C24,75 20,71 20,64 L20,28 "
+                     "C20,21 24,17 31,17 Z"), ("L", "M31,76 L23,87 M69,76 L77,87", 5)],
+              [("P", "M28,28 L72,28 L72,50 L28,50 Z"), ("C", 32, 63, 4.5), ("C", 68, 63, 4.5)]),
+    "work": ([("P", "M15,82 L15,50 L33,38 L33,50 L51,38 L51,50 L62,50 L65,18 L76,18 L79,50 L85,50 L85,82 Z")],
+             [("P", _ill_box(23, 59, 32, 68) + " " + _ill_box(40, 59, 49, 68) + " " + _ill_box(57, 59, 66, 68))]),
+    "bluetooth": ([("L", "M33,35 L65,64 L50,80 L50,20 L65,36 L33,65", 6)], []),
+    "clinic": ([("P", "M40,18 L60,18 L60,40 L82,40 L82,60 L60,60 L60,82 L40,82 L40,60 L18,60 L18,40 L40,40 Z")], []),
+    "phone": ([("P", "M34,14 L66,14 C70,14 73,17 73,21 L73,79 C73,83 70,86 66,86 L34,86 C30,86 27,83 27,79 L27,21 "
+                     "C27,17 30,14 34,14 Z")], [("P", _ill_box(32, 24, 68, 72)), ("C", 50, 79, 3)]),
+    "school": ([("P", "M50,16 L88,36 L50,56 L12,36 Z"), ("L", "M28,50 L28,66 C40,78 60,78 72,66 L72,50", 7),
+                ("L", "M84,38 L84,62", 4)], []),
+    "person": ([("C", 50, 28, 12), ("P", "M32,84 L32,58 C32,48 40,44 50,44 C60,44 68,48 68,58 L68,84 Z")], []),
+}
+_ILL_SIGN_NAMES = {"house": "home", "household": "home", "train": "train", "rail": "train", "metro": "train",
+                   "commute": "train", "transport": "train", "transit": "train", "bus": "train", "factory": "work",
+                   "workplace": "work", "office": "work", "industry": "work", "plant": "work", "bt": "bluetooth",
+                   "ble": "bluetooth", "proximity": "bluetooth", "hospital": "clinic", "health": "clinic",
+                   "cross": "clinic", "test": "clinic", "app": "phone", "mobile": "phone", "smartphone": "phone",
+                   "university": "school", "education": "school", "people": "person", "contact": "person"}
+
+
+def _ill_sign(p, name, framed):
+    """A dark sign, in a rounded square when framed. The element's colour tints the square; a sign without one
+    is drawn in the element's colour (a layout that draws its own box passes the ink)."""
+    name = str(name or "home").lower().strip()
+    solid, holes = _ILL_SIGNS.get(name) or _ILL_SIGNS[_ILL_SIGN_NAMES.get(name, "home")]
+    line = p.st.fill == "none"
+    q = _inset(p, 100, 100)
+    back = p.st.bg if line or not framed else S.mix(p.color, p.st.bg, .52)
+    own = p.color if not (framed or p.natural or line) else p.st.ink if line else S.mix(p.st.ink, p.st.bg, .1)
+    ink = _pose_col(p, "ink", own)
+    if framed:
+        k = min(q.w, q.h) / 100
+        q.out.append(f'<rect x="{f(q.X(5))}" y="{f(q.Y(5))}" width="{f(q.sx(90))}" height="{f(q.sy(90))}" '
+                     f'rx="{f(17 * k)}" fill="{back}" stroke="{ink}" stroke-width="{f(max(.35, min(.9, k * 3)))}"/>')
+    s_ = 1.0 if framed else 1.16                    # alone, the sign fills the box
+    _ill_put(q, _ill_at(solid, 50 - 50 * s_, 50 - 50 * s_, s_), ink)
+    if holes:
+        _ill_put(q, _ill_at(holes, 50 - 50 * s_, 50 - 50 * s_, s_), back)
+
+
+@glyph("pictogram", "symbols", "Pictogram (sign in a rounded square)", 14, 14, "neutral",
+       aliases=("pictogram sign", "sign in a square", "location sign"))
+def _pictogram(p):
+    # pose: "sign" "home" | "train" | "work" | "bluetooth" | "clinic" | "phone" | "school" | "person";
+    # "frame": false draws the sign alone; "ink" the sign's colour. The element's colour tints the square.
+    _ill_sign(p, p.p.get("sign") or p.p.get("icon") or "home", _on(p.p.get("frame", True)))
+
+
+def _ill_sign_glyph(name, label, aliases):
+    # the same signs under names of their own, for a place that takes an element's name and no pose (a room's
+    # sign, a badge): drawn alone, since such a place draws its own box; pose "frame": true adds the square
+    @glyph("sign_" + name, "symbols", label, 14, 14, "neutral", aliases=aliases)
+    def _sign(p):
+        _ill_sign(p, name, _on(p.p.get("frame", False)))
+    return _sign
+
+
+_ill_sign_glyph("home", "Home (sign)", ("home sign", "house sign", "home pictogram", "house pictogram"))
+_ill_sign_glyph("train", "Train (sign)", ("train sign", "train pictogram", "railway sign"))
+_ill_sign_glyph("work", "Factory (sign)", ("work sign", "factory sign", "factory pictogram"))
+_ill_sign_glyph("bluetooth", "Bluetooth (sign)", ("bluetooth sign", "bluetooth rune"))
+
+
+# ---- a hand and forearm from the side
+@glyph("hand", "organisms", "Hand and forearm", 34, 15, "organism",
+       aliases=("forearm", "human hand", "human arm", "sleeve", "bare arm", "hand and forearm"))
+def _hand(p):
+    # lying flat, seen from the side, the fingers to the right. pose: "sleeve" a colour, or false for a bare
+    # arm; "skin" a colour; "flip": true points it left. The element's colour is the skin's.
+    q = _inset(p, 150, 66)
+    q.space(150, 66)
+    line = p.st.fill == "none"
+    skin = _pose_col(p, "skin", p.nat("#EBC3A2"))
+    sleeve = _pose_col(p, "sleeve", _c(p, "accent_2"), true=_c(p, "accent_2"))
+    bare = "sleeve" in p.p and not _on(p.p.get("sleeve"))
+    flip = _truthy(p.p.get("flip"))
+    ox = 150 if flip else 0
+
+    def put(shapes, col):
+        _ill_put(q, _ill_at(shapes, ox, 0, 1.0, flip), p.st.bg if line else col, *_ill_edge(q, col))
+    x0 = 2 if bare else 50
+    for d, w in (("M84,41 L106,57", 8.0), ("M100,40 L130,53", 6.6), ("M103,35 L141,47.5", 7.4),
+                 ("M104,28 L146,38.5", 7.8), ("M102,21 L143,29.5", 7.6)):          # the thumb, then little to index
+        put([("L", d, w)], skin)
+    put([("P", f"M{x0},21 C64,19 76,14 88,13 C98,12 106,15 108,23 C110,32 108,40 102,44 C92,47 68,44 {x0},43 Z")],
+        skin)
+    if not bare:
+        put([("P", "M2,10 L50,13 L50,50 L2,55 Z")], sleeve)
+        put([("P", "M46,10.5 L55,11.5 L55,51 L46,52.5 Z")], S.darker(sleeve, .22) if not line else sleeve)
+
+
+# ---- cartoon viruses of several kinds together
+def _ill_bumpy(r_out, r_in, n, turn=0.0):
+    pts = []
+    for i in range(2 * n):
+        a = turn + i * math.pi / n
+        r = r_out if i % 2 == 0 else r_in
+        pts.append((r * math.cos(a), r * math.sin(a)))
+    return pts
+
+
+def _ill_virus(p, kind, x, y, r, col):
+    """One cartoon virus about r in radius at (x, y): "spiky" (a sphere with knobbed spikes), "star" (a rounded
+    star), "sun" (a sphere with pointed rays), "rod" (a capsule with short hairs), "tentacle" (a small sphere
+    with waving arms), "gear" (a sphere with blunt teeth)."""
+    line = _stroke_col(p) if p.st.fill == "none" else S.darker(col, .3)
+    w = max(.5, p.st.line * 1.1)
+    body, knob = p.solid(col), p.solid(S.darker(col, .12) if p.st.fill != "none" else col)
+
+    def ray(a, r0, r1):
+        return (f"M{x + r * r0 * math.cos(a):.1f},{y + r * r0 * math.sin(a):.1f} "
+                f"L{x + r * r1 * math.cos(a):.1f},{y + r * r1 * math.sin(a):.1f}")
+    if kind == "spiky":
+        for i in range(11):
+            a = i / 11 * 2 * math.pi + .2
+            p.stroke(ray(a, .6, .86), line, w=w)
+            p.circ(x + r * .9 * math.cos(a), y + r * .9 * math.sin(a), r * .115, knob)
+        p.circ(x, y, r * .64, body)
+        p.circ(x - r * .14, y - r * .12, r * .2, p.solid(S.lighter(col, .45)))
+    elif kind == "star":
+        pts = [(x + u, y + v) for u, v in _ill_bumpy(r, r * .6, 7, .3)]
+        p.path(_segs_path(pts[0], _smooth(pts, k=.2)), body)
+        p.circ(x, y, r * .3, p.solid(S.lighter(col, .4)))
+    elif kind == "sun":
+        pts = [(x + u, y + v) for u, v in _ill_bumpy(r, r * .66, 12, .1)]
+        p.path("M" + " L".join(f"{u:.1f},{v:.1f}" for u, v in pts) + " Z", knob)
+        p.circ(x, y, r * .6, body)
+    elif kind == "gear":
+        for i in range(9):
+            a = i / 9 * 2 * math.pi
+            p.circ(x + r * .76 * math.cos(a), y + r * .76 * math.sin(a), r * .2, knob)
+        p.circ(x, y, r * .74, body)
+        p.circ(x + r * .1, y - r * .05, r * .26, p.solid(S.lighter(col, .4)))
+    elif kind == "tentacle":
+        for i in range(8):
+            a = i / 8 * 2 * math.pi + .35
+            b = a + .5
+            c1 = (x + r * .62 * math.cos(b), y + r * .62 * math.sin(b))
+            e = (x + r * .92 * math.cos(a), y + r * .92 * math.sin(a))
+            p.stroke(f"M{x + r * .3 * math.cos(a):.1f},{y + r * .3 * math.sin(a):.1f} Q{c1[0]:.1f},{c1[1]:.1f} "
+                     f"{e[0]:.1f},{e[1]:.1f}", line, w=w * 1.3)
+            p.circ(e[0], e[1], r * .1, knob)
+        p.circ(x, y, r * .46, body)
+    else:                                            # a rod
+        ux, uy = math.cos(-.6), math.sin(-.6)
+        for i in range(-3, 4):
+            for s_ in (-1, 1):
+                bx, by = x + ux * i * r * .22, y + uy * i * r * .22
+                p.stroke(f"M{bx:.1f},{by:.1f} L{bx - uy * s_ * r * .58:.1f},{by + ux * s_ * r * .58:.1f}", line, w=w)
+        _rod(p, x - ux * r * .95, y - uy * r * .95, x + ux * r * .95, y + uy * r * .95, r * .78, body, r=.5)
+
+
+_ILL_VIRUSES = (("spiky", 54, 34, 23, "protein"), ("star", 96, 22, 19, "accent_2"), ("sun", 100, 64, 17, "highlight"),
+                ("rod", 64, 78, 19, "enzyme"), ("tentacle", 26, 82, 20, "kinase"), ("gear", 17, 44, 16, "accent"))
+
+
+@glyph("virus_mix", "microbes", "Virus mix (several kinds)", 40, 34, "pathogen",
+       aliases=("virus mix", "respiratory virus mix", "diverse virus mix", "virus assortment"))
+def _virus_mix(p):
+    # pose: "count" 1-6 (5), "colors" one for each, "kinds" a list of "spiky" | "star" | "sun" | "rod" |
+    # "tentacle" | "gear" in the order drawn
+    n = _count(p.p.get("count"), 5, 1, 6) or 5
+    kinds = p.p.get("kinds")
+    kinds = [str(k_).lower() for k_ in kinds] if isinstance(kinds, (list, tuple)) else []
+    use = _ILL_VIRUSES[:n]
+    cols = _pose_colors(p, "colors", [_c(p, role) for *_x, role in use])
+    if not p.natural:
+        cols = _pose_colors(p, "colors", [p.color] * n)
+    x0, y0 = min(x - r for _, x, _, r, _ in use), min(y - r for _, _, y, r, _ in use)
+    x1, y1 = max(x + r for _, x, _, r, _ in use), max(y + r for _, _, y, r, _ in use)
+    q = _inset(p, x1 - x0, y1 - y0)
+    q.space(x1 - x0, y1 - y0)
+    for i, (kind, x, y, r, _) in enumerate(use):
+        _ill_virus(q, kinds[i] if i < len(kinds) else kind, x - x0, y - y0, r, cols[i])
+
+
+# ---- a stop sign, a dropper and its drop, a lipid particle with strands
+@glyph("stop_sign", "symbols", "Stop sign", 13, 13, "inhibit",
+       aliases=("stop sign", "halt", "road sign"))
+def _stop_sign(p):
+    # pose: "text" the word on it ("STOP")
+    q = _inset(p, 100, 100)
+    line = p.st.fill == "none"
+    octa = "M31,4 L69,4 L96,31 L96,69 L69,96 L31,96 L4,69 L4,31 Z"
+    k = min(q.w, q.h) / 100
+    _ill_put(q, [("P", octa)], p.st.bg if line else p.color, *_ill_edge(q, p.color))
+    white = p.st.ink if line else "#FFFFFF"
+    if not line:
+        q.out.append(f'<path d="{q.d("M34,11 L66,11 L89,34 L89,66 L66,89 L34,89 L11,66 L11,34 Z")}" fill="none" '
+                     f'stroke="{white}" stroke-width="{f(max(.3, 2.6 * k))}" stroke-linejoin="round"/>')
+    word = str(p.p.get("text") if p.p.get("text") is not None else "STOP")[:6]
+    if word and _on(p.p.get("text", True)):
+        q.text(50, 51, word, size=q.w * .92 / max(4, len(word)), color=white)
+
+
+@glyph("dropper", "lab", "Dropper with a drop", 20, 28, "equipment",
+       aliases=("eye dropper", "pasteur pipette", "intranasal", "nasal drops", "drops", "instillation"))
+def _dropper(p):
+    # a glass dropper with a rubber bulb, leaning, a drop falling from its tip. pose: "tilt" degrees (35; 0 is
+    # upright, a minus sign leans it the other way), "liquid" a colour, "drop" a colour or false, "bulb" a colour
+    try:
+        tilt = max(-80.0, min(80.0, float(p.p.get("tilt", 35))))
+    except (TypeError, ValueError):
+        tilt = 35.0
+    line = p.st.fill == "none"
+    liquid = _pose_col(p, "liquid", _c(p, "accent_2"))
+    drop = _pose_col(p, "drop", liquid, true=liquid)
+    bulb = _pose_col(p, "bulb", S.mix(p.st.ink, p.color, .18))
+    glass = S.mix(p.color, p.st.bg, .62)
+    # drawn upright about (0, 0): the bulb above, the tip at (0, 46); then turned, and the box found from it
+    ca, sa = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
+    tip = (-46 * sa, 46 * ca)
+    ends = [(u * ca - v * sa, u * sa + v * ca) for u, v in ((-10, -46), (10, -46), (-10, -14), (10, -14), (0, 46))]
+    has_drop = "drop" not in p.p or _on(p.p.get("drop"))
+    xs = [e[0] for e in ends] + [tip[0] - 7, tip[0] + 7]
+    ys = [e[1] for e in ends] + ([tip[1] + 25] if has_drop else [])
+    x0, x1, y0, y1 = min(xs) - 2, max(xs) + 2, min(ys) - 2, max(ys) + 2
+    q = _inset(p, x1 - x0, y1 - y0)
+    q.space(x1 - x0, y1 - y0)
+
+    def put(shapes, col, at=(0.0, 0.0), rot=tilt):
+        _ill_put(q, _ill_at(shapes, at[0] - x0, at[1] - y0, 1.0, False, rot), p.st.bg if line else col,
+                 *_ill_edge(q, col))
+    put([("P", "M-5.5,-12 L5.5,-12 L5.5,22 C5.5,30 2.4,36 1.6,46 L-1.6,46 C-2.4,36 -5.5,30 -5.5,22 Z")], glass)
+    if not line:
+        _ill_put(q, _ill_at([("P", "M-3.6,8 L3.6,8 L3.6,22 C3.6,29 1.4,35 .9,43 L-.9,43 C-1.4,35 -3.6,29 -3.6,22 Z")],
+                            -x0, -y0, 1.0, False, tilt), liquid)
+    put([("P", "M-8,-18 L8,-18 L8,-11 L-8,-11 Z")], S.mix(bulb, p.st.bg, .25))
+    put([("P", "M0,-46 C6,-46 9.5,-40 9.5,-33 C9.5,-26 7,-22 6,-17 L-6,-17 C-7,-22 -9.5,-26 -9.5,-33 "
+               "C-9.5,-40 -6,-46 0,-46 Z")], bulb)
+    if has_drop:
+        put([("P", "M0,-9 C4.6,-2.5 6,0 6,3.4 C6,7 3.3,9.5 0,9.5 C-3.3,9.5 -6,7 -6,3.4 C-6,0 -4.6,-2.5 0,-9 Z")],
+            drop, at=(tip[0], tip[1] + 14), rot=0)
+
+
+@glyph("lipid_particle", "molecules", "Lipoplex (lipid complex)", 30, 22, "neutral",
+       aliases=("lipid complex", "lipoplex", "rna lipid complex", "lipid particles"))
+def _lipid_particle(p):
+    # a few small vesicles clustered, loose strands of nucleic acid among them. pose: "count" 1-6 vesicles (4),
+    # "strands" 0-4 (3), "colors" [the vesicles' ring, a strand, another strand]
+    q = _inset(p, 112, 78)
+    q.space(112, 78)
+    line = p.st.fill == "none"
+    n = _count(p.p.get("count"), 4, 1, 6) or 4
+    ns = p.p.get("strands")
+    ns = 3 if ns is None else _count(ns, 3, 0, 4)
+    ring, s1, s2 = _pose_colors(p, "colors", [p.st.ink if line or p.natural else S.darker(p.color, .5),
+                                               p.st.muted, p.st.ink if line else S.mix(_c(p, "dna"), p.st.ink, .15)])
+    strands = ("M4,20 C10,12 16,26 22,18 C28,10 32,22 38,16", "M72,40 C80,32 86,46 92,38 C98,30 102,42 108,36",
+               "M58,10 C64,4 70,14 76,8 C82,2 86,12 92,7", "M10,60 C18,52 24,66 32,58 C36,54 40,60 44,58")
+    k = min(q.w / q.uw, q.h / q.uh)
+    for i in range(ns):
+        q.stroke(strands[i], (s1, s2)[i % 2], w=max(.5, 1.5 * k))
+    places = ((40, 26), (66, 22), (52, 50), (80, 50), (24, 46), (94, 26))[:n]
+    off = (112 - (min(x for x, _ in places) + max(x for x, _ in places))) / 2 if n < 4 else 0
+    for x, y in places:
+        x += off
+        q.out.append(f'<circle cx="{f(q.X(x))}" cy="{f(q.Y(y))}" r="{f(12 * k)}" fill="{p.st.bg}" stroke="{ring}" '
+                     f'stroke-width="{f(max(.6, 4.4 * k))}"/>')
+        if 12 * k > 3.5:                              # the beads of the lipid layer, where they can be seen
+            q.out.append(f'<circle cx="{f(q.X(x))}" cy="{f(q.Y(y))}" r="{f(12 * k)}" fill="none" stroke="{p.st.bg}" '
+                         f'stroke-width="{f(1.5 * k)}" stroke-dasharray="0 {f(3.1 * k)}" stroke-linecap="round"/>')
+
+
+_ILLUS_PARTS = {
+    "vignette": {"figures": (.45, .6), "people": (.45, .6), "backdrop": (.5, .12), "ground": (.5, .93)},
+    "family": {"adult": (.5, .2), "parent": (.5, .2), "child": (.12, .6)},
+    "hand": {"sleeve": (.17, .5), "cuff": (.34, .5), "wrist": (.44, .48), "palm": (.6, .42), "fingers": (.84, .58),
+             "fingertips": (.96, .58), "thumb": (.67, .82), "skin": (.6, .42), "arm": (.42, .48)},
+    "dropper": {"bulb": (.8, .12), "tip": (.22, .68), "drop": (.22, .88), "liquid": (.38, .5)},
+    "stop_sign": {"sign": (.5, .5)},
+    "pictogram": {"sign": (.5, .5), "frame": (.08, .5)},
+    "lipid_particle": {"vesicle": (.36, .33), "lipid": (.36, .33), "strand": (.12, .2), "rna": (.12, .2),
+                       "genome": (.12, .2)},
+    "virus_mix": {"spiky": (.5, .28), "star": (.86, .18), "sun": (.9, .6), "rod": (.56, .76), "tentacle": (.2, .8)},
+}
+PARTS.update(_ILLUS_PARTS)
+_INDEX = None
