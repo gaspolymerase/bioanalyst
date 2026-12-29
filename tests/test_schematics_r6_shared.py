@@ -45,3 +45,25 @@ def test_the_wide_fork_holds_its_strands_further_apart_and_a_ring_sets_a_name_be
     assert render(out["spec"])["spec"] == out["spec"]
     tall = render(ring("te_excised"))
     assert not tall["problems"]
+
+
+def test_a_soft_virion_can_be_an_open_ring_and_a_micrograph_a_speckled_field():
+    from benchanalyst.schematics import render
+
+    def fig(pose):
+        return {"kind": "abstract", "style": "science", "panel_style": "none",
+                "panels": [{"title": "Particle", "items": [{"glyph": "coronavirus", "label": "", "pose": pose}]}]}
+    ball = render(fig({"shaded": True, "detail": True}))["svg"]
+    ring = render(fig({"shaded": True, "detail": True, "open": True}))["svg"]
+    assert "g-virion-" in ball and "g-virion-" not in ring
+
+    def tiles(style):
+        return {"kind": "experiment", "style": "science",
+                "steps": [{"label": "Infect cells", "glyph": "none"},
+                          {"label": "Stain and image", "glyph": "micrograph_pair",
+                           "pose": {"style": style, "top": ["#D2232A"], "bottom": ["#5DBB46", "#D2232A"],
+                                    "labels": ["mock", "virus"], "labels_side": "left"}}]}
+    lawn, field = render(tiles("confluent")), render(tiles("speckled"))
+    assert not field["problems"]
+    assert field["svg"].count("<circle") > 2 * lawn["svg"].count("<circle")
+    assert render(field["spec"])["spec"] == field["spec"]

@@ -2567,7 +2567,11 @@ def _liv_virion_soft(p, want, empty):
         p.circ(60, 60, 37, p.solid())
     else:
         fill = S.mix(mem, p.st.bg, .9)
-        if not p.doc.flat:
+        # pose "open": true (or "fill": false): an open ring, the page's own ground inside the thin line
+        ring = _truthy(p.p.get("open")) or str(p.p.get("fill", "")).lower() in ("false", "none")
+        if ring:
+            fill = p.st.bg
+        elif not p.doc.flat:
             key = "g-virion-" + re.sub(r"[^0-9A-Za-z]", "", mem + p.st.bg)
             if key not in p.doc.defs:
                 p.doc.defs[key] = (f'<radialGradient id="{key}" cx="0.42" cy="0.38" r="0.66">'
@@ -3073,6 +3077,7 @@ def _coronavirus(p):
     beads on a coil; it goes with all the keys above. "shaded" with "detail" (or "proteins") draws a pale grey
     particle inside a thin grey line with the proteins as flat shapes of their own round its margin: S flared
     clubs standing off it, M bars across it, E small triangles, N rounded lumps on a zigzag of RNA inside.
+    With these two, "open": true leaves the inside the page's own ground: an open ring, not a ball.
     Parts on both sides: "s" / "s left", "m" / "m right", "e" / "e right", "n" / "n right"."""
     p.space(120, 120)
     want = p.p.get("proteins")
@@ -5728,8 +5733,11 @@ def _lab_te_excised(p, ink, w, red, blue):
 
 # -- image tiles: a confluent lawn of cells; the words outside at the left
 def _lab_micro_posed(p):
-    return (_lab_is(p, "style", "confluent", "monolayer", "dense", "lawn")
+    return (_lab_is(p, "style", "confluent", "monolayer", "dense", "lawn", *_LAB_SPECKLE)
             or _lab_is(p, "labels_side", "left", "outside") or _lab_is(p, "label_side", "left", "outside"))
+
+
+_LAB_SPECKLE = ("speckled", "speckle", "fluorescence", "fine", "stain", "field")
 
 
 def _lab_rand(i, k):
@@ -5738,9 +5746,10 @@ def _lab_rand(i, k):
     return v - math.floor(v)
 
 
-def _lab_confluent_tile(p, x0, y0, side, cols, dens, bar=False, skip=0):
+def _lab_confluent_tile(p, x0, y0, side, cols, dens, bar=False, skip=0, fine=False):
     """One image tile of a confluent layer: cells that touch, brighter here and dimmer there, with a few dark
-    gaps; where there are several stains they lie in patches over the first one."""
+    gaps; where there are several stains they lie in patches over the first one. fine: a low-power field, the
+    cells small bright specks in their hundreds on the dark ground."""
     line = p.st.fill == "none"
     ground = p.st.bg if line else "#0B0B0D"
     edge = p.st.ink if line else (p.st.rule if S.luminance(p.st.bg) < .4 else ground)
@@ -5749,8 +5758,8 @@ def _lab_confluent_tile(p, x0, y0, side, cols, dens, bar=False, skip=0):
     p.doc.defs[cid] = f'<clipPath id="{cid}"><rect {box}/></clipPath>'
     p.out.append(f'<rect {box} fill="{ground}"/>')
     if not line:
-        p.out.append(f'<rect {box} fill="{cols[0]}" fill-opacity=".3"/>')
-    n = 7 if line else int(10 + 14 * dens)
+        p.out.append(f'<rect {box} fill="{cols[0]}" fill-opacity="{".16" if fine else ".3"}"/>')
+    n = 7 if line else int(30 + 14 * dens) if fine else int(10 + 14 * dens)
     pitch = side / n
     kinds = list(dict.fromkeys(cols))
     share, acc = [], 0.0
@@ -5771,12 +5780,12 @@ def _lab_confluent_tile(p, x0, y0, side, cols, dens, bar=False, skip=0):
                 out.append(f'<circle cx="{f(x0 + x)}" cy="{f(y0 + y)}" r="{f(pitch * .36)}" fill="none" '
                            f'stroke="{p.st.ink}" stroke-width="{f(_thin(p, .5))}"/>')
                 continue
-            if lit < .34:
+            if lit < (.5 if fine else .34):
                 continue                                         # a dark gap in the layer
             g = .5 + .5 * math.sin(u * 10.5 + 3 * math.sin(v * 6.2 + skip) + skip * .7) * math.cos(v * 8.7 - 1.3)
             g = max(0.0, min(.999, 1 - (g + (_lab_rand(h, 4) - .5) * .3)))
             col = kinds[next((k for k, s_ in enumerate(share) if g < s_), len(kinds) - 1)]
-            r = pitch * (.46 + .22 * _lab_rand(h, 5))
+            r = pitch * ((.3 + .22 * _lab_rand(h, 5)) if fine else (.46 + .22 * _lab_rand(h, 5)))
             out.append(f'<circle cx="{f(x0 + x)}" cy="{f(y0 + y)}" r="{f(r)}" fill="{col}" '
                        f'fill-opacity="{f(min(1.0, lit))}"/>')
     out.append("</g>")
@@ -5790,8 +5799,10 @@ def _lab_confluent_tile(p, x0, y0, side, cols, dens, bar=False, skip=0):
 
 def _lab_micro(p, tiles, labels, dens, bar):
     """One or two image tiles, one above the other, in the manner the pose asks for: "style": "confluent" (a
-    dense lawn of cells), "labels_side": "left" (each word outside its tile at the left, turned to read upwards)."""
-    conf = _lab_is(p, "style", "confluent", "monolayer", "dense", "lawn")
+    dense lawn of cells; "speckled": a low-power fluorescence field of small bright specks), "labels_side":
+    "left" (each word outside its tile at the left, turned to read upwards)."""
+    fine = _lab_is(p, "style", *_LAB_SPECKLE)
+    conf = fine or _lab_is(p, "style", "confluent", "monolayer", "dense", "lawn")
     labels = [str(v or "")[:14] for v in labels] + [""] * len(tiles)
     left = any(labels) and not _lab_is(p, "labels_side", "", "inside") or _lab_is(p, "label_side", "left", "outside")
     left = bool(left) and any(labels)
@@ -5805,7 +5816,7 @@ def _lab_micro(p, tiles, labels, dens, bar):
     for k, cols in enumerate(tiles):
         y = y0 + k * (side + gap)
         if conf:
-            _lab_confluent_tile(p, x0, y, side, cols, dens, bar, skip=40 * k)
+            _lab_confluent_tile(p, x0, y, side, cols, dens, bar, skip=40 * k, fine=fine)
         else:
             _micro_tile(p, x0, y, side, cols, dens, "" if left else labels[k], bar, skip=40 * k)
         if labels[k] and (left or conf):
