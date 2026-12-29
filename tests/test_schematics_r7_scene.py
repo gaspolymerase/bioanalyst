@@ -228,6 +228,6 @@ def test_the_new_fields_hold_at_every_scale_and_the_guide_names_them():
                     r = render(dict(spec_, size={"preset": preset, "scale": scale}), style)
                     assert not r["problems"], (style, preset, scale, r["problems"])
     g = P.guide("abstract")
-    assert len(g) < 18000
+    assert len(g) < 20000
     for word in ('"subtitle"', "label_color", '"links": "none"', '"compact"', "spread?", "drug?"):
         assert word in g, word

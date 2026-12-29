@@ -5962,7 +5962,9 @@ def _lab_confluent_tile(p, x0, y0, side, cols, dens, bar=False, skip=0, fine=Fal
             if lit < (.5 if fine else .34):
                 continue                                         # a dark gap in the layer
             g = .5 + .5 * math.sin(u * 10.5 + 3 * math.sin(v * 6.2 + skip) + skip * .7) * math.cos(v * 8.7 - 1.3)
-            g = max(0.0, min(.999, 1 - (g + (_lab_rand(h, 4) - .5) * .3)))
+            if fine:                                             # specks of each stain mixed cell by cell, no bands
+                g = .22 * g + .78 * _lab_rand(h, 4)
+            g = max(0.0, min(.999, 1 - (g + (0 if fine else (_lab_rand(h, 4) - .5) * .3))))
             col = kinds[next((k for k, s_ in enumerate(share) if g < s_), len(kinds) - 1)]
             r = pitch * ((.3 + .22 * _lab_rand(h, 5)) if fine else (.46 + .22 * _lab_rand(h, 5)))
             out.append(f'<circle cx="{f(x0 + x)}" cy="{f(y0 + y)}" r="{f(r)}" fill="{col}" '
