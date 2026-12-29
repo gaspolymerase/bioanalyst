@@ -94,7 +94,13 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
   `ligand`; an embryo stage's `inner`, `epi` and `pre` colours; a mobile element's `site`, `cuts` and
   `lower_copy`; `gene_states` with `genes: ["on", "off"]` (each gene on one DNA line glows green or red),
   `strong` and `lesion`; an enveloped virus with `detail` (its S, M, E and N proteins as distinct shapes) or
-  `empty` (a particle with no genome). An element that knows none of the values draws as before.
+  `empty` (a particle with no genome). An element that knows none of the values draws as before. More of them:
+  a receptor seen from the side as a helix bundle (`view: "bundle"`, probe colours, a named ligand); a mouse or
+  rat cut open on one `organ`; a virion `shaded`; an `irregular` embryo; `receptors` on a cell's surface; a
+  plant's `stage`; a flask's `cap`, `medium` and `tilt`; a plasmid's one `arc`; a tube's `liquid`, `level` and
+  `beads`; a column's `resin`; a cut bone's `marrow`; a micrograph tile's `colors`, `density` and `label`; an
+  RNA fold's `stems`. The guide's first block lists every pose, and a pose reaches the drawing in every kind
+  (experiment steps, readouts and events, sequence drawings and construct parts included).
 - **Experiment.** Workflow icons are sized from the page, with short equal arrows.
   - `sources` converge on the first step; a step's `branches` are parallel arms that rejoin; any step can name its
     inputs with `from`. `brackets` group steps under a name.
@@ -131,6 +137,12 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     only then set outside. `outline: true` draws a keyline round every domain. A repeat array names each repeat
     when there is room, else once over a bracket. A track takes its own `letter`. A boundary number that has no
     room is named in the notes.
+  - A site can stand on the bar as a coloured box (`shape: "box"`, a motif) or be a bent arrow (`marker:
+    "arrow"`); its label takes `weight: "bold"` and a second line. A bracket takes `line: "dotted"` and `drop`
+    (its ends come down to the bar, its name sits in the line). `numbers: "both"` prints both residues at a
+    shared boundary (365 and 366), and `numbers_color: "ink"` sets them dark. `stagger: true` tiles a track's
+    pieces on two levels (overlapping fragments). A promoter with `side: "below"` hangs under its gene. A dense
+    fan of site labels stands on two staggered rows before it is pushed sideways.
 - **Model.** Relations take a `color` and `dashed`; an entity can be a bare word (`glyph: "text"`).
   - `layout: "closed"` draws one cell as a closed outline with transporters on its wall and a region beside it.
     What is linked to a wall protein sits next to that wall; an entity with `outside: true` lies outside it.
@@ -160,7 +172,8 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
   (a strand, a fork) is sized by area, and the words in the middle get their own room. In a narrow column the
   ring grows taller, then its drawings smaller, until every arrow has room. Before either, the stages lean
   along the ring towards its two sides (a round of five becomes two columns under the top stage), and long
-  drawings are tried at one and a half times their size and kept there while the ring stays compact.
+  drawings are tried at one and a half times their size and kept there while the ring stays compact. Arc
+  labels wrap in a narrow column and may be set inside the ring.
 - **Abstract.**
   - An item can be a `scene`: a vessel, tissue, dish, circle, cell or room with kinds of cells (or people)
     scattered in it, a lining, two zones, a cell split into two states, letters beside individuals (`names`), and
@@ -194,6 +207,16 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
   - `panel_style: "none"` draws the panels with no cards and no rules (Science sets many objects free on the
     page). A link takes a `step` (a numbered badge on the arrow); a counted group and a words item take `mark`
     and `step` like a single drawing.
+  - A zoom's detail panel can hold a free `diagram`: entities placed by `at` on a tinted `region` (a disc or a
+    box), relations between them (one may end on another), an `inset` mini-network in a corner and a `key`;
+    `legend_place: "inside"` sets the figure's key in that panel.
+  - A scene's `frame` can be any element (`{"glyph": "macrophage_ruffled", "pose": ...}`); it takes a `badge`
+    (a small device on its edge) and a link of type `divides` (the paired arrows of a dividing cell). An item
+    with a `corner` is tucked on the panel's scene (a gradient wedge beside a circle).
+  - Cell's plainer manner: `panel_color: "grey"`, `strip_style: "ellipse"|"none"`, `measure_style: "word"`.
+    A square page that holds scenes or enlarged items grows a little taller, not smaller in type.
+  - An item can be a statistic with its arrow (`{"text": "86%", "size": 1.6, "arrow": true}`) or a small `chart`
+    (line, bars or heat, with axis names); a grid cell can hold a drawing with its `meter` beside it.
 
 ## Styles
 
@@ -227,7 +250,7 @@ Lab styles are saved under `<home>/schematic_styles/` and appear next to the bui
 
 ## Do we need a BioRender-style asset library?
 
-No hand-drawn library. Elements are **parametric**: about 140 glyphs drawn in code. They cover:
+No hand-drawn library. Elements are **parametric**: about 270 glyphs drawn in code. They cover:
 
 - molecules; membrane proteins drawn as the journals draw them (a receptor as Ig domains, one TM helix and kinase
   lobes; a cytokine receptor with its JAK; a GPCR as seven cylinders; a G protein as three lobes; a channel as
