@@ -302,11 +302,11 @@ differences were written down as a gap list tagged LAYOUT, ELEMENT, STYLE, TYPE,
 changed and the same ten were drawn again. Each round drew with a frozen copy of the engine. The originals are not
 kept in this repository; the figures are cited by PMCID.
 
-| Journal | Figures (PMCID) | Round 1 | Round 2 | Round 3 | Round 4 |
-|---|---|---|---|---|---|
-| Cell | 8598942, 9097017, 9596383, 9240327, 8525514, 7103762, 9042943, 9135795, 9439721, 10069481 | 3.2 | 3.4 | 3.9 | 4.1 |
-| Nature | 8636270, 9477739, 12058521, 10033409, 9402440, 8967714, 11922769, 9581776, 8791832, 8612924 | 2.3 | 2.9 | 3.3 | 3.7 |
-| Science | 8607935, 8809056, 9005165, 7164555, 11022498, 10026561, 10028731, 7164392, 9799368, 9007107 | 3.1 | 3.6 | 3.7 | 3.9 |
+| Journal | Figures (PMCID) | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 |
+|---|---|---|---|---|---|---|
+| Cell | 8598942, 9097017, 9596383, 9240327, 8525514, 7103762, 9042943, 9135795, 9439721, 10069481 | 3.2 | 3.4 | 3.9 | 4.1 | 4.2 |
+| Nature | 8636270, 9477739, 12058521, 10033409, 9402440, 8967714, 11922769, 9581776, 8791832, 8612924 | 2.3 | 2.9 | 3.3 | 3.7 | 4.0 |
+| Science | 8607935, 8809056, 9005165, 7164555, 11022498, 10026561, 10028731, 7164392, 9799368, 9007107 | 3.1 | 3.6 | 3.7 | 3.9 | 4.0 |
 
 The numbers are means of ten on one strict scale. Round 1 was re-scored on that scale after round 2. The round-2
 scorers gave Cell and Science 3.9; read again against the round-3 standard they are about 3.4 and 3.6, which is
@@ -314,7 +314,10 @@ what the table shows. The round-4 numbers are the scorers' own; a second reading
 one reader across all three journals, puts them at about 4.0, 3.5 and 3.5 (the difference is in the figures that
 are one drawn object: a redrawing that carries every part but not the drawing was given 4 by the scorer and 3 on
 the second reading). Scores are a reader's judgement of a pair of images, so a difference of 0.2 means little;
-the gap lists are the result that was used.
+the gap lists are the result that was used. Round 5: the scorers' 4.2, 4.0 and 4.0 read about 4.0, 3.8 and 3.7
+on the second reading. In round 5 every figure but one was closer than in round 4, yet only five of the thirty
+moved up a whole score: twenty-three of the thirty now stand at 4 (right structure and manner, visibly not the
+original) and two at 5.
 
 What each round changed, from its gap list:
 
@@ -333,7 +336,11 @@ What each round changed, from its gap list:
   into a cell when the scale was stepped down; fourteen of the fifty-two specs on hand were read differently the
   second time), a cycle that leans its stages to the sides and keeps long drawings large, a follicular dendritic
   cell that is a branched cell, emitted dots as a close cloud round their member, a docked binder's name set
-  under the receptor's posed loop.
+  under the receptor's posed loop. Then, for round 5: about thirty elements new or redrawn with poses (a
+  receptor as a helix bundle, a cut-away rodent, a ruffled macrophage, an epithelium strip, lab ware in the
+  journals' manner); an apparatus drawn as a plan; clustered doses on stacked timelines; motif boxes under a
+  dotted bracket, number pairs and tiled fragments on sequence maps; a closed cell filled wall to wall; an
+  in-cell molecular cartoon; a free diagram with an inset network inside a zoom; scene frames of any element.
 
 What decides the remaining gap is the same in all three journals: a figure whose subject is one **drawn object**
 (a cut-away animal, a molecular complex with shaped subunits, an apparatus) is redrawn here from stock elements
@@ -345,6 +352,14 @@ the name of a ligand on a receptor's pose; a zoomed detail as a disc with its re
 round it and a key inside the panel; a closed cell filled wall to wall with exchange labels at the label size; a
 type floor for stacked timelines; lab icons in each journal's own manner (a capped flask, a cut bone, a paired
 antibody fragment); and the drawn objects named above.
+
+Left open after round 5. What keeps a figure at 4 is now seldom its structure. It is (a) the manner of single
+elements (actin as a rod, not beads; a cut piece of bone, not a whole one; an RNA fold with open arms; a
+confluent micrograph), (b) where a label stands and how heavy it is (under a ring in bold; grey, between a
+strand and its loop), (c) the size of the figure's subject (a receptor twice the height of its bilayer), and
+(d) free composition: the illustrated abstracts set their labels and small drawings freely round one subject
+with curved arrows, where the layouts here make rows. An editorial illustration behind a set of numbers
+(PMC9799368) is not attempted.
 
 ## Claude Conjectures: how 270 figures make one argument each
 
