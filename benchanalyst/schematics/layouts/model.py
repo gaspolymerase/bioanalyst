@@ -259,6 +259,44 @@ def _turn(a, b, order, hp, rmax):
     return [p0] + arc + [p1]
 
 
+def _m7_way(r, a, b, hp, rmax):
+    """How a relation told its route runs from box a to box b, as keywords of _emit. "hv" / "vh": one turn with
+    a round corner; with "sweep" the whole turn is one curve (a quarter of an oval); "loop": it leaves a and
+    enters b on the same side in one round bow, "bend" of its length deep (to the right of its way; negative:
+    to the left)."""
+    rt = r.get("route")
+    ax, ay, bx, by = a["x"], a["y"], b["x"], b["y"]
+    if rt == "loop":
+        bend = r.get("bend") if r.get("bend") is not None else .3
+        L = math.hypot(bx - ax, by - ay) or 1
+        nx, ny = -(by - ay) / L * (1 if bend >= 0 else -1), (bx - ax) / L * (1 if bend >= 0 else -1)
+        if abs(nx) >= abs(ny):            # out of the side of each
+            sg = 1 if nx >= 0 else -1
+            p0, p1 = (ax + sg * (a["w"] / 2 + 1.5), ay), (bx + sg * (b["w"] / 2 + hp), by)
+            d0, d1 = (sg, 0), (-sg, 0)
+        else:                             # out of the top or the foot of each
+            sg = 1 if ny >= 0 else -1
+            p0, p1 = (ax, ay + sg * (a["h"] / 2 + 1.5)), (bx, by + sg * (b["h"] / 2 + hp))
+            d0, d1 = (0, sg), (0, -sg)
+        dd = math.dist(p0, p1) or 1
+        reach = max(abs(bend) * L, 4.0) / .75         # (a cubic's bow is three quarters of its handles)
+        return {"route": (p0, p1, d0, d1), "bend": reach / (dd * .9) - .25}
+    if r.get("sweep") and rt in ("hv", "vh"):
+        sx, sy = (1 if bx >= ax else -1), (1 if by >= ay else -1)
+        if rt == "hv":
+            p0, p1 = (ax + sx * (a["w"] / 2 + 1.5), ay), (bx, by - sy * (b["h"] / 2 + hp))
+            d0, d1 = (sx, 0), (0, sy)
+        else:                             # (from the part of a's top or foot nearer b: the middle is left free)
+            p0 = (ax + sx * min(a["w"] * .3, abs(bx - ax) * .2), ay + sy * (a["h"] / 2 + 1.5))
+            p1 = (bx - sx * (b["w"] / 2 + hp), by)
+            d0, d1 = (0, sy), (sx, 0)
+        if (p1[0] - p0[0]) * sx > 3 and (p1[1] - p0[1]) * sy > 3:
+            dd = math.dist(p0, p1)
+            reach = .58 * (abs(p1[0] - p0[0]) + abs(p1[1] - p0[1])) / 2
+            return {"route": (p0, p1, d0, d1), "bend": reach / (dd * .9) - .25}
+    return {"route": ("poly", _turn(a, b, rt, hp, rmax))}
+
+
 def _bowed(a, b, bend, hp):
     """The ends and the bow of a relation told how far it bends: its middle `bend` of its length off the straight
     line, to the right of the way it runs (to the left when negative). Returns (ends, bend for relation())."""
@@ -407,8 +445,11 @@ def _set_labels(ctx, W, top=MARGIN):
             path = _dense(g["path"])
             head = RELATIONS.get(r["type"], ("solid", "arrow", ""))[1]
             gap = 8 if r.get("hypothesis") else (5.5 if head == "equil" else 3.5)
-            one = [lbl]
-            two = wrap(lbl, max(measure(lbl, lsz) * .56, 5 * lsz), lsz) if measure(lbl, lsz) > 7 * lsz else one
+            one = lbl.split("\n") if "\n" in lbl else [lbl]         # (a break the author set is kept)
+            two = wrap(lbl, max(measure(lbl, lsz) * .56, 5 * lsz), lsz) if measure(lbl, lsz) > 7 * lsz \
+                and len(one) == 1 else one
+            told = {"left": (-1.0, 0.0), "right": (1.0, 0.0), "above": (0.0, -1.0),
+                    "below": (0.0, 1.0)}.get(r.get("label_side"))
 
             def box(p, n, off, lines_):
                 tw, th = max(measure(t_, lsz) for t_ in lines_), len(lines_) * lsz * 1.18
@@ -418,27 +459,32 @@ def _set_labels(ctx, W, top=MARGIN):
 
             def sides(u):
                 n = (u[1], -u[0])
+                if told:                            # the side the spec names, and no other
+                    return (told,)
                 if abs(u[0]) >= abs(u[1]):          # a line across: over it first (under a loop that dips)
                     first = n if (n[1] < 0) != bool(g.get("below")) else (-n[0], -n[1])
                 else:                               # an upright line: to its right first
                     first = n if n[0] > 0 else (-n[0], -n[1])
                 return first, (-first[0], -first[1])
-            best = None
             tries = [(lines_, off) for lines_ in ((one, two) if two != one else (one,))
                      for off in (gap, gap + lsz * .9)]
-            for lines_, off in tries:
-                for t in (.5, .4, .6, .3, .7):
-                    p, u = _along(path, t)
-                    for n in sides(u):
-                        B = box(p, n, off, lines_)
-                        c = cost(B)
-                        if best is None or c < best[0] - 1e-6:
-                            best = (c, B, lines_, None)
+            for told in ((told, None) if told else (None,)):
+                best = None
+                for lines_, off in tries:
+                    for t in (.5, .4, .6, .3, .7):
+                        p, u = _along(path, t)
+                        for n in sides(u):
+                            B = box(p, n, off, lines_)
+                            c = cost(B)
+                            if best is None or c < best[0] - 1e-6:
+                                best = (c, B, lines_, None)
+                        if best[0] < .5:
+                            break
                     if best[0] < .5:
                         break
-                if best[0] < .5:
+                if best[0] < 500:                   # (the side asked, unless the label would leave the page there)
                     break
-            if best[0] >= .5:                       # no free place on the line: out of the crowd, on a leader
+            if best[0] >= .5 and not told:          # no free place on the line: out of the crowd, on a leader
                 lines_ = two
                 for t in (.5, .35, .65):
                     p, u = _along(path, t)
@@ -569,9 +615,10 @@ def _draw_entity(ctx, e, n, label_pos="below"):
             doc.proposed = was
         if (e.get("pose") or {}).get("loop"):        # a loop swung out reaches past the element's own box
             lp = _LOOPS.get(str(e["pose"]["loop"]).lower(), "wide")
-            there = {"wide", "close", "left"} if e["pose"].get("ghosts") else {lp}
-            doc.reach = getattr(doc, "reach", []) + [(x - gw * (.68 if "left" in there else .5),
-                                                      x + gw * (.8 if "wide" in there else .5),
+            there = {"wide", "close", "left"} if e["pose"].get("ghosts") or e["pose"].get("ensemble") else {lp}
+            wide_ = 1.16 if e["pose"].get("ensemble") else 0          # (a cloud of loops spreads further)
+            doc.reach = getattr(doc, "reach", []) + [(x - gw * max(wide_, .68 if "left" in there else .5),
+                                                      x + gw * max(wide_, .8 if "wide" in there else .5),
                                                       y + gh * .2, y + gh * LOOP_DROP)]
         if e.get("callouts"):
             own = _label_rect(ctx, n, label_pos) if label_pos else None
@@ -946,8 +993,8 @@ def _cell(ctx, W):
                     str((n["e"].get("pose") or {}).get("heads") or "").lower() in _PALE for n in on)
                 if all(_own_bilayer(n["e"], spec) for n in on):       # (each draws its own lipids)
                     doc.reach = getattr(doc, "reach", []) + [
-                        (n["x"] - n["w"] * .69, n["x"] + n["w"] * .72, (t + b) / 2 - n["h"] * .2,
-                         (t + b) / 2 + n["h"] * .2) for n in on]
+                        (n["x"] - n["w"] * _m7_lipid_reach(n["e"])[0], n["x"] + n["w"] * _m7_lipid_reach(n["e"])[1],
+                         (t + b) / 2 - n["h"] * .2, (t + b) / 2 + n["h"] * .2) for n in on]
                 else:
                     parts.append(_bilayer(doc, bx0, bx1, (t + b) / 2, T,
                                           colr if c.get("color") else st.color("membrane"), pale=pale,
@@ -1099,7 +1146,8 @@ def _binder_name(ctx, eid, n, name):
     lines = wrap(name, 70, st.font_size)
     tw, th = max(measure(t_, st.font_size) for t_ in lines), len(lines) * st.font_size * 1.18
     pose = n["e"].get("pose") or {}
-    loop = pose.get("loop") and (pose.get("ghosts") or _LOOPS.get(str(pose["loop"]).lower(), "wide") == "wide")
+    loop = pose.get("loop") and (pose.get("ghosts") or pose.get("ensemble")
+                                 or _LOOPS.get(str(pose["loop"]).lower(), "wide") == "wide")
     x0 = max(1.0, min(n["x"] + n["w"] * .3, doc.w - 1 - tw))       # (under the rod's end, inside the page)
     y0 = n["y"] + n["h"] * (LOOP_DROP if loop else .72) + 2
     cx, cy = ctx.at(f"{eid}-binder", x0 + tw / 2, y0 + th / 2)
@@ -1127,6 +1175,19 @@ def _side_view(e):
 
 
 _PALE = ("pale", "plain", "light", "soft", "grey", "gray")
+
+
+def _m7_lipid_reach(e):
+    """How far the piece of bilayer a receptor draws for itself reaches left and right of its centre, in widths of
+    the receptor (pose "lipids": how many each side, "lipid_size": how large)."""
+    q = e.get("pose") or {}
+    try:
+        each = max(1, min(5, int(float(q.get("lipids") or 2))))
+        big = max(1.0, min(2.2, float(q.get("lipid_size") or 1)))
+    except (TypeError, ValueError):
+        each, big = 2, 1.0
+    out = 4.6 * big * (2 + 2.6 * (each - 1)) / 100
+    return .479 + out, .509 + out
 
 
 def _own_bilayer(e, spec=None):
@@ -1231,10 +1292,11 @@ def _draw_relations(ctx, rels, nodes, back, rings=()):
                 avoid.append(q)
         bow = a.get("bow") and a.get("band") == b.get("band")       # two things in one strip outside a closed cell
         hp_ = 2.5 if head != "none" else 1.5
-        if r.get("route"):                # told its way: one turn, or a bow of a given depth
-            pts = _turn(_route_box(ctx, a), _route_box(ctx, b), r["route"], hp_, ctx.st.font_size * 1.4)
-            drawn.extend(zip(pts, pts[1:]))
-            _emit(ctx, r, a, b, geoms, route=("poly", pts))
+        if r.get("route"):                # told its way: one turn, a sweep, a loop, or a bow of a given depth
+            way = _m7_way(r, _route_box(ctx, a), _route_box(ctx, b), hp_, ctx.st.font_size * 1.4)
+            if way["route"][0] == "poly":
+                drawn.extend(zip(way["route"][1], way["route"][1][1:]))
+            _emit(ctx, r, a, b, geoms, **way)
             continue
         if r.get("bend") is not None:
             ends, bnd = _bowed(a, b, r["bend"], hp_)
@@ -1324,6 +1386,8 @@ def _draw_special(ctx, rels, nodes, geoms, lab_rects, box_of):
             if not g:
                 continue
             tx, ty = g["mid"]
+            if r.get("at") is not None and g.get("path"):      # at the part of that line the spec names
+                tx, ty = _along(_dense(g["path"]), r["at"])[0]
             ba = box_of(a)
             x0, x1, y0, y1 = ba["x"] - ba["w"] / 2, ba["x"] + ba["w"] / 2, ba["y"] - ba["h"] / 2, ba["y"] + ba["h"] / 2
             if curved or (x0 - 1 <= tx <= x1 + 1) or (y0 - 1 <= ty <= y1 + 1):
@@ -1347,7 +1411,7 @@ def _draw_special(ctx, rels, nodes, geoms, lab_rects, box_of):
             ways = [{"route": ("poly", _turn(ba, tip, o_, hp, st.font_size * 1.4))} for o_ in ("hv", "vh")]
             ways += [dict(zip(("ends", "bend"), _bowed(ba, tip, v, hp))) for v in (.15, -.15, .3, -.3)]
             if r.get("route"):            # told its way
-                ways = [ways[0 if r["route"] == "hv" else 1]]
+                ways = [_m7_way(r, ba, tip, hp, st.font_size * 1.4)]
             elif r.get("bend") is not None:
                 ways = [dict(zip(("ends", "bend"), _bowed(ba, tip, r["bend"], hp)))]
             else:                         # straight, unless that runs through a name: then round it
@@ -1409,8 +1473,13 @@ def _draw_special(ctx, rels, nodes, geoms, lab_rects, box_of):
                              f'data-join="{r.get("join", "brace")}">{gather}</g>')
         ways = [{"route": ("poly", pts)}]
         tb = dict(tip_box, w=0, h=0, x=tip[0], y=tip[1])
-        if r.get("route"):
+        if math.dist(tip, clip_to_box(bb["x"], bb["y"], bb["w"], bb["h"], tip[0], tip[1], pad=0)) \
+                < max(9.0, st.arrow_size * 2.2) and not r.get("route") and r.get("bend") is None:
+            continue                      # the brace's point stands at the word it gathers into: no arrow between
+        if r.get("route") in ("hv", "vh") and not r.get("sweep"):
             ways = [{"route": ("poly", [tip] + _turn(tb, bb, r["route"], hp, st.font_size * 1.4)[1:])}]
+        elif r.get("route"):
+            ways = [_m7_way(r, tb, bb, hp, st.font_size * 1.4)]
         elif curved:          # straight from the brace, unless that runs through a name: then with one turn
             ways += [{"route": ("poly", [tip] + _turn(tb, bb, o_, hp, st.font_size * 1.4)[1:])}
                      for o_ in (("vh", "hv") if across else ("hv", "vh"))]
@@ -1968,7 +2037,7 @@ PAGE_H = 247 * 72 / 25.4            # the height of a journal page, pt
 
 
 # ------------------------------------------------------------------ side reactions of a membrane protein
-def _reactions(ctx, e, side, tv, ta, busy_in=False, busy_out=False, big=False):
+def _reactions(ctx, e, side, tv, ta, busy_in=False, busy_out=False, big=False, beside=False):
     """What a membrane protein does beside its main arrows, in the small type such things are written in: each
     "exchange" a curved arrow that touches the protein on the inside, its substrate at one end and its product at
     the head; each of "pumps" a short arrow through the membrane with the ion at its outer end. Worked out in the
@@ -1977,7 +2046,9 @@ def _reactions(ctx, e, side, tv, ta, busy_in=False, busy_out=False, big=False):
     middle of that face. big: the substrates and products of an exchange are set at the label size (a closed
     cell, where they are read with the pathway), the ions stay small. Returns (shapes, along, inward, outward):
     the room they take along the membrane (in
-    all, centred on the protein), into the cell and out of it (from the protein's faces)."""
+    all, centred on the protein), into the cell and out of it (from the protein's faces). beside: on a top or
+    bottom wall only the first exchange stands over the protein's inner face; each further one is set beside
+    the protein's end in the small type, its two names one over the other (a stack, not a row along the wall)."""
     st = ctx.st
     ss = max(5.0, st.font_size * .75)
     es = st.font_size if big else ss            # the type of an exchange's two names
@@ -1987,8 +2058,12 @@ def _reactions(ctx, e, side, tv, ta, busy_in=False, busy_out=False, big=False):
     depth = es * 1.1
     c = depth / .75
     spans = []
+    aside = []                # (exchanges set beside the protein's end)
     for x_ in e.get("exchange") or []:
         wi, wo = measure(x_["in"], es), measure(x_["out"], es)
+        if beside and not stack and spans:
+            aside.append(x_)
+            continue
         if stack:
             d = es * (1.0 if busy_in else .72)
             spans.append((d, 2 * d + es * 1.15, wi, wo, x_))
@@ -2013,6 +2088,17 @@ def _reactions(ctx, e, side, tv, ta, busy_in=False, busy_out=False, big=False):
                                                                 (a0 + d, v1)],
                        "tip": (a0 + d, v1), "dir": (0, 1), "texts": texts, "size": es,
                        "label": f"{x_['in']} > {x_['out']}"})
+    reach_a = ta
+    for j, x_ in enumerate(aside):            # beside the protein's left end, the product nearer the cell
+        d, dp = ss * .62, ss * .8
+        a1 = -(reach_a + dp + 1)
+        cc = dp / .75
+        shapes.append({"kind": "exchange", "n": len(spans) + j + 1,
+                       "curve": [(a1, -d), (a1 + cc, -d), (a1 + cc, d), (a1, d)], "tip": (a1, d), "dir": (-1, 0),
+                       "texts": [(a1 - 2, -d, x_["in"], "end"), (a1 - 2, d, x_["out"], "end")], "size": ss,
+                       "label": f"{x_['in']} > {x_['out']}"})
+        reach_a = -a1 + 2 + max(measure(x_["in"], ss), measure(x_["out"], ss)) + 1
+        lo, hi = min(lo, -reach_a), max(hi, ta)
     L = max(8.0, ss * 1.7)
     pumps = e.get("pumps") or []
     for j, pm in enumerate(pumps):
@@ -2072,7 +2158,9 @@ def _draw_reactions(ctx, eid, x, y, side, shapes):
         for n_, (a, v, txt, mode) in enumerate(sh["texts"]):
             lx, ly = at(a, v)
             anc = "middle"
-            if mode != "mid":                 # beside a side wall: set from the arrow's end, away from the wall
+            if mode in ("start", "end"):      # (beside the protein's end: set from the arrow, away from it)
+                anc = mode
+            elif mode != "mid":               # beside a side wall: set from the arrow's end, away from the wall
                 inward = (mode == "in")
                 anc = "start" if (side == "left") == inward else "end"
             body.append(doc.text(lx, ly, txt, size=sh.get("size", ss), anchor=anc,
@@ -2086,6 +2174,56 @@ def _draw_reactions(ctx, eid, x, y, side, shapes):
 
 
 # ------------------------------------------------------------------ closed: one cell as a closed outline
+def _m7_shape(e):
+    """The outline a wall protein is drawn in when the spec names one: "box" (a small box with round corners),
+    "disc" (a circle) or "lozenge" (a long round-ended shape); None: by its glyph."""
+    return e.get("shape") if e.get("shape") in ("box", "disc", "lozenge") else None
+
+
+def _m7_drawn(doc, own):
+    """Everything drawn so far that a name set afterwards must not lie on: every piece of type and the boxes of
+    the entities and their side reactions (x0, y0, x1, y1), without `own`."""
+    out = [(t[1], t[2], t[1] + t[3], t[2] + t[4]) for t in doc.texts if t[3] > 0]
+    out += [(b["x"], b["y"], b["x"] + b["w"], b["y"] + b["h"]) for i, b in doc.boxes.items()
+            if b.get("kind") in ("entity", "exchange", "pump") and i != own]
+    return out
+
+
+def _m7_name_at(ctx, n, lbl, cands, lines_too=True):
+    """Where the name of something on a cell's wall goes: the first of the places in cands ((x, y, anchor), the
+    usual place first) where it lies on nothing drawn (n["avoid"]), on neither line of the wall and inside the
+    page (n["walls"]); when none is clear, the one that covers least. The entity stays where it is."""
+    avoid, walls = n.get("avoid"), n.get("walls") if lines_too else None
+    if avoid is None or not lbl:
+        return cands[0]
+    fs = ctx.st.font_size
+    lines = lbl.split("\n")
+    tw, th = max(measure(t_, fs) for t_ in lines), len(lines) * fs * 1.2
+
+    def cost(c):
+        x, y, anc = c
+        x0 = x - tw if anc == "end" else (x if anc == "start" else x - tw / 2)
+        B = (x0 - 2, y - th / 2 - .5, x0 + tw + 2, y + th / 2 + .5)
+        v = sum(max(0.0, min(B[2], q[2]) - max(B[0], q[0])) * max(0.0, min(B[3], q[3]) - max(B[1], q[1]))
+                for q in avoid)
+        if walls:
+            (ox0, oy0, ox1, oy1), (jx0, jy0, jx1, jy1), (px0, px1) = walls
+            outside = B[2] <= ox0 or B[0] >= ox1 or B[3] <= oy0 or B[1] >= oy1
+            inside = B[0] >= jx0 and B[2] <= jx1 and B[1] >= jy0 and B[3] <= jy1
+            if not (outside or inside):       # across a line of the wall, or between the two
+                v += 40 + tw
+            v += 1e3 * (max(0.0, px0 - B[0]) + max(0.0, B[2] - px1))
+        return v
+    best = None
+    for c in cands:
+        v = cost(c)
+        if v < .5:
+            return c
+        if best is None or v < best[0] - 1e-6:
+            best = (v, c)
+    return best[1]
+
+
 def _closed(ctx, W):
     """One cell drawn as a closed rounded outline that fills the figure: membrane entities sit on the outline at
     their "side" (with their side reactions), the rest inside in columns, what is extracellular (or marked
@@ -2169,8 +2307,8 @@ def _closed(ctx, W):
         i = e["id"]
         pl = where[i]
         lab = ctx.label(i, e["label"])
-        pill = pl == "wall" and e["glyph"] not in _APPENDAGE and (e["glyph"] in TEXT_GLYPHS or (
-            plain and not e.get("color") and not ctx.o(i).get("color")))
+        pill = pl == "wall" and e["glyph"] not in _APPENDAGE and (e["glyph"] in TEXT_GLYPHS or _m7_shape(e) or (
+            plain and not e.get("color") and not ctx.o(i).get("color")) or e.get("face"))
         if pl == "wall" and e["glyph"] in _APPENDAGE:       # only its foot is in the wall: the rest sticks out
             gw, gh = glyph_size(e["glyph"], kk * ctx.scale(i))
             w, h = (gw, gw * .5) if side[i] in ("top", "bottom") else (gw * .5, gw)
@@ -2180,14 +2318,25 @@ def _closed(ctx, W):
             return
         if pill:
             lines = wrap(lab, (34 if wide and side[i] in ("top", "bottom") else 62) * kk, fs) if lab else [""]
-            h = len(lines) * fs * 1.2 + 7
-            w = max(max(measure(t_, fs) for t_ in lines) + 9, h)
-            if wide and side[i] in ("left", "right"):       # a lozenge that spans the double wall
-                spans[i] = max(w, T * zs + 12 * kk) / 2          # (as wide as it is at most, at any size of type)
-                w = max(w, T + 12 * kk)
+            shp, face = _m7_shape(e), e.get("face")
+            h = len(lines) * fs * 1.2 + (4.5 if shp == "box" else 7)
+            w = max(max(measure(t_, fs) for t_ in lines) + (7 if shp else 9), h)
+            if shp == "disc":                               # a round protein: as wide as its name
+                w = h = max(w, h)
+            # (how far past the wall's lines it reaches: a lozenge well past both, a small box just past them)
+            over = {"box": (5, 3.5), "disc": (8, 8)}.get(shp, (12, 7))
+            if face:                                        # it lies against one line of the wall: no wider than
+                spans[i] = 0.0                              # its name, and it takes no room outside the wall
+            elif wide and side[i] in ("left", "right"):     # a lozenge that spans the double wall
+                spans[i] = max(w, T * zs + over[0] * kk) / 2     # (as wide as it is at most, at any size of type)
+                w = max(w, T + over[0] * kk)
             elif wide:
-                spans[i] = max(h, T * zs + 7 * kk) / 2
-                h = max(h, T + 7 * kk)
+                spans[i] = max(h, T * zs + over[1] * kk) / 2
+                h = max(h, T + over[1] * kk)
+            if shp == "disc":
+                w = h = max(w, h)
+                if i in spans and not face:
+                    spans[i] = max(spans[i], w / 2)
             lw, lh = w, 0
         else:
             w, h = _node_size(ctx, e, kk, box_w)
@@ -2211,22 +2360,28 @@ def _closed(ctx, W):
     for i in [i for i in corner if list(corner.values()).count(corner[i]) > 1 and
               [j for j in corner if corner[j] == corner[i] and side[j] == side[i]][0] != i]:
         del corner[i]                             # (one thing a corner)
-    wpad = {s: max([(nodes[i]["w"] if s in ("left", "right") else nodes[i]["h"]) / 2 for i in wall[s]] + [0])
-            for s in sides}
+    wpad = {s: max([(nodes[i]["w"] if s in ("left", "right") else nodes[i]["h"]) / 2 for i in wall[s]
+                    if not nodes[i]["e"].get("face")] + [0]) for s in sides}
     # the side reactions of the wall's proteins: room along the wall, inside it and outside it
     react = {}
     wex, wout = dict.fromkeys(sides, 0.0), dict.fromkeys(sides, 0.0)
+
+    def reacts(i, s):         # (worked out again when a wall protein is given a width of its own)
+        n = nodes[i]
+        tv, ta = (n["w"] / 2, n["h"] / 2) if s in ("left", "right") else (n["h"] / 2, n["w"] / 2)
+        row = n["e"].get("exchange_style")
+        shapes, along, inw, outw = _reactions(ctx, n["e"], s, tv, ta,
+                                              any(where.get(j) == "in" for j in nb.get(i, [])),
+                                              any(where.get(j) == "out" for j in nb.get(i, [])), big=True,
+                                              beside=row == "stacked" or (pinned and row != "row"))
+        react[i] = shapes
+        n["span"] = max(2 * ta, along)
+        return inw, outw
     for s in sides:
         for i in wall[s]:
-            n = nodes[i]
-            if not (n["e"].get("exchange") or n["e"].get("pumps")):
+            if not (nodes[i]["e"].get("exchange") or nodes[i]["e"].get("pumps")):
                 continue
-            tv, ta = (n["w"] / 2, n["h"] / 2) if s in ("left", "right") else (n["h"] / 2, n["w"] / 2)
-            shapes, along, inw, outw = _reactions(ctx, n["e"], s, tv, ta,
-                                                  any(where.get(j) == "in" for j in nb.get(i, [])),
-                                                  any(where.get(j) == "out" for j in nb.get(i, [])), big=True)
-            react[i] = shapes
-            n["span"] = max(2 * ta, along)
+            inw, outw = reacts(i, s)
             wex[s], wout[s] = max(wex[s], inw), max(wout[s], outw)
     for s in sides:           # an appendage reaches out of the cell: room for it, and for its name beside it
         for i in wall[s]:
@@ -2508,6 +2663,19 @@ def _closed(ctx, W):
                 a0, a1 = (cy0, cy1) if ax else (cx0, cx1)
                 pos[i][ax] = a0 + nodes[i]["e"]["along"] * (a1 - a0)
                 put.add(i)
+        for i in wall[s]:                     # as wide as the spec says, and against one line of the wall ("face")
+            n = nodes[i]
+            if i in corner or not n.get("pill"):
+                continue
+            if n["e"].get("width"):
+                n["w"] = n["lw"] = max(n["w"] if n["e"]["glyph"] in TEXT_GLYPHS else n["h"],
+                                       n["e"]["width"] * (ix1 - ix0))
+                if i in react:
+                    reacts(i, s)
+            if n["e"].get("face"):
+                half = (n["w"] if ax else n["h"]) / 2
+                into = (1 if s in ("left", "top") else -1) * (1 if n["e"]["face"] == "inner" else -1)
+                pos[i][1 - ax] = fixed[s] + into * (T / 2 + half - .5)
         lines.append(([i for i in wall[s] if i not in corner and i not in put], ax, lo, hi, gap))
         own = strip[s] - wlab[s]              # the part of the strip the things outside stand in
         if s == "left":
@@ -2610,9 +2778,14 @@ def _closed(ctx, W):
     finally:
         ctx.st = doc.style = st
     edge = (_soft(st) if plain else st.muted) if plain or st.fill == "none" else S.darker(colr, .35)
-    for i, n in nodes.items():
+    # (what carries its name outside the wall is drawn last: the name keeps clear of everything on the wall)
+    for i, n in sorted(nodes.items(), key=lambda q: where.get(q[0]) == "wall" and not q[1].get("pill")):
         e = n["e"]
         if where.get(i) == "wall":
+            if not n.get("pill"):
+                n["avoid"] = _m7_drawn(doc, i)
+                n["walls"] = ((cx0, cy0, cx1, cy1), (cx0 + T, cy0 + T, cx1 - T, cy1 - T),
+                              (MARGIN / zs, W - MARGIN / zs))
             doc.add("entities", _draw_wall_entity(ctx, e, n, side[i], edge))
             if react.get(i):
                 doc.add("entities", _draw_reactions(ctx, i, n["x"], n["y"], side[i], react[i]))
@@ -2890,7 +3063,8 @@ def _draw_wall_entity(ctx, e, n, side, edge):
     lab_col = S.resolve_color(e["label_color"], st, "neutral") if e.get("label_color") else None
     parts, lab = [], ""
     if n.get("pill"):
-        rx = h / 2 if e["glyph"] in _STADIUM else min(st.radius + 1.5, h / 2)
+        rx = min(w, h) / 2 if (_m7_shape(e) or ("lozenge" if e["glyph"] in _STADIUM else "box")) != "box" \
+            else min(st.radius + 1.5, h / 2)
         dash = f' stroke-dasharray="{st.dash}"' if e.get("hypothesis") else ""
         parts.append(f'<rect x="{f(x - w / 2)}" y="{f(y - h / 2)}" width="{f(w)}" height="{f(h)}" rx="{f(rx)}" '
                      f'fill="{st.bg}" stroke="{edge}" stroke-width="{f(max(st.stroke, .5))}"{dash}/>')
@@ -2914,24 +3088,45 @@ def _draw_wall_entity(ctx, e, n, side, edge):
             gx, gy = x + sg * out * .7071, y + vs * out * .7071
         parts.append(G.draw(doc, e["glyph"], gx, gy, gw, gh, proposed=bool(e.get("hypothesis")), color=color,
                             params=dict(e.get("pose") or {}, **({"rotate": turn} if turn else {})) or None))
-        if lbl and crn:                   # its name under the wall, beside its foot
-            lx, ly = ctx.at(f"lbl-{eid}", x - sg * (gw * .8 + 5), y + vs * st.font_size * 1.5)
-            lab = doc.text(lx, ly, lbl, anchor="end" if sg > 0 else "start", eid=f"lbl-{eid}",
+        fs_ = st.font_size
+        if lbl and crn:                   # its name under the wall, beside its foot: clear of the wall's line and
+            a_ = "end" if sg > 0 else "start"                  # of what stands next to it on the wall
+            ly = y + vs * fs_ * 1.5
+            if n.get("walls"):
+                ly = max(ly, n["walls"][0][3] + fs_ * .75 + 1) if vs > 0 else min(ly, n["walls"][0][1] - fs_ * .75 - 1)
+            near, far = x - sg * (gw * .8 + 5), x - sg * (gw * .42 + 2)
+            cands = [(near, ly, a_), (far, ly + vs * fs_ * .35, a_), (far, ly + vs * fs_ * 1.3, a_),
+                     (near, ly + vs * fs_ * 1.3, a_), (far, ly + vs * fs_ * 2.4, a_),
+                     (gx + sg * (gw * .55 + 4), gy + vs * gh * .12, "start" if sg > 0 else "end"),
+                     (gx, gy + vs * (gh * .5 + fs_), "middle")]
+            lx, ly, a_ = _m7_name_at(ctx, n, lbl, cands)
+            lx, ly = ctx.at(f"lbl-{eid}", lx, ly)
+            lab = doc.text(lx, ly, lbl, anchor=a_, eid=f"lbl-{eid}",
                            weight=st.label_weight, color=lab_col, cls="sc-label sc-movable")
         elif lbl and n.get("reach"):      # its name beside its far end
             far = gh * .8
-            lx, ly, anc = {"left": (x - far, y - gw / 2 - st.font_size * .7, "middle"),
-                           "right": (x + far, y - gw / 2 - st.font_size * .7, "middle"),
-                           "top": (x + gw / 2 + 3, y - far, "start"),
-                           "bottom": (x - gw / 2 - 3, y + far, "end")}[side]
+            up_, dn_ = y - gw / 2 - fs_ * .7, y + gw / 2 + fs_ * .7
+            cands = {"left": [(x - far, up_, "middle"), (x - far, dn_, "middle"), (x - gh - 2, y, "end")],
+                     "right": [(x + far, up_, "middle"), (x + far, dn_, "middle"), (x + gh + 2, y, "start")],
+                     "top": [(x + gw / 2 + 3, y - far, "start"), (x - gw / 2 - 3, y - far, "end"),
+                             (x, y - gh - fs_ * .7, "middle")],
+                     "bottom": [(x - gw / 2 - 3, y + far, "end"), (x + gw / 2 + 3, y + far, "start"),
+                                (x, y + gh + fs_ * .7, "middle")]}[side]
+            lx, ly, anc = _m7_name_at(ctx, n, lbl, cands)
             lx, ly = ctx.at(f"lbl-{eid}", lx, ly)
             lab = doc.text(lx, ly, lbl, anchor=anc, eid=f"lbl-{eid}", weight=st.label_weight, color=lab_col,
                            cls="sc-label sc-movable")
         elif lbl:
-            up = y - h / 2 - st.font_size * .75          # over the glyph, outside the wall: clear of its arrows
-            lx, ly, anc = {"left": (x - 1, up, "end"), "right": (x + 1, up, "start"),
-                           "top": (x, y - h / 2 - st.font_size * .7, "middle"),
-                           "bottom": (x, y + h / 2 + st.font_size * .8, "middle")}[side]
+            up = y - h / 2 - fs_ * .75                   # over the glyph, outside the wall: clear of its arrows
+            dn = y + h / 2 + fs_ * .75
+            cands = {"left": [(x - 1, up, "end"), (x - 1, dn, "end"), (x - w / 2 - 3, y, "end")],
+                     "right": [(x + 1, up, "start"), (x + 1, dn, "start"), (x + w / 2 + 3, y, "start")],
+                     "top": [(x, y - h / 2 - fs_ * .7, "middle"), (x - w / 2 - 3, y - h / 2 - fs_ * .7, "end"),
+                             (x + w / 2 + 3, y - h / 2 - fs_ * .7, "start"), (x, y - h / 2 - fs_ * 1.9, "middle")],
+                     "bottom": [(x, y + h / 2 + fs_ * .8, "middle"), (x - w / 2 - 3, y + h / 2 + fs_ * .8, "end"),
+                                (x + w / 2 + 3, y + h / 2 + fs_ * .8, "start"),
+                                (x, y + h / 2 + fs_ * 2.0, "middle")]}[side]
+            lx, ly, anc = _m7_name_at(ctx, n, lbl, cands, lines_too=False)
             lx, ly = ctx.at(f"lbl-{eid}", lx, ly)
             lab = doc.text(lx, ly, lbl, anchor=anc, eid=f"lbl-{eid}", weight=st.label_weight, color=lab_col,
                            max_w=60 if anc != "middle" else None, cls="sc-label sc-movable")
@@ -3013,8 +3208,9 @@ def _cartoon_parts(ctx, e, k):
     for n_, p_ in enumerate(e.get("complex") or []):
         pid = f"{e['id']}-p{n_ + 1}"
         w, h = glyph_size(p_["glyph"], k * ctx.scale(e["id"]) * float(p_.get("size") or 1) * ctx.scale(pid))
+        pose = dict(p_.get("pose") or {}, rotate=p_["angle"]) if p_.get("angle") else p_.get("pose")
         out.append({"id": pid, "glyph": p_["glyph"], "color": p_.get("color"), "label": p_.get("label") or "",
-                    "w": w, "h": h, "e": e, "pose": p_.get("pose")})
+                    "w": w, "h": h, "e": e, "pose": pose, "at": p_.get("at"), "behind": bool(p_.get("behind"))})
     if not out:
         w, h = glyph_size(e["glyph"], k * ctx.scale(e["id"]))
         cnt = e.get("count", 1)
@@ -3039,6 +3235,11 @@ def _cartoon_dock(parts, apart=False):
             p_.update(x=(u - .5) * base["w"], y=(v - .5) * base["h"], side="right" if u > .5 else "left")
         return parts
     for p_ in parts[1:]:
+        if p_.get("at"):                   # docked where the spec says, in widths and heights of the first part
+            fx, fy = p_["at"]
+            p_.update(x=fx * base["w"], y=fy * base["h"],
+                      side="right" if fx > .12 else ("left" if fx < -.12 else ("above" if fy < 0 else "below")))
+            continue
         if p_["glyph"] in _STRANDS and not apart:      # a strand lies across the first part, held by it
             p_.update(x=base["w"] * .22, y=base["h"] * .12, side="right")
             continue
@@ -3358,7 +3559,7 @@ def _cartoon(ctx, W):
                 gv = (p_.get("pose") or {}).get("glow") or p_["e"].get("glow")
                 body.append(_glow(doc, q["ox"] + (gx0 + gx1) / 2, q["oy"] + (gy0 + gy1) / 2,
                                   max(gx1 - gx0, gy1 - gy0) * 1.25 + 4, _glow_color(ctx, gv)))
-        for p_ in sorted(q["parts"], key=lambda p_: p_["glyph"] in _STRANDS):
+        for p_ in sorted(q["parts"], key=lambda p_: (not p_.get("behind"), p_["glyph"] in _STRANDS)):
             px, py = q["ox"] + p_["x"], q["oy"] + p_["y"]
             if p_["id"] != g:
                 px, py = ctx.at(p_["id"], px, py)
@@ -3430,8 +3631,10 @@ def _states(doc, spec, W):
     trs = (spec.get("transitions") or [])[:max(n - 1, 0)]
     shown = [t for t in trs if (t["type"] != "none" or t["label"]) and not ctx.hidden(t["id"])]
     gap = 12 * k
+    tlen = max(.5, min(3.0, float(spec.get("transition_length") or 1)))      # the arrows between states, as long
     if shown:
-        gap = max([30 * k] + [min(measure(ctx.label(t["id"], t["label"]), st.small_size), 70 * k) + 8 for t in shown])
+        gap = max([(4 + 26 * tlen) * k]
+                  + [min(measure(ctx.label(t["id"], t["label"]), st.small_size), 70 * k) + 8 for t in shown])
     gutter = 0
     adds = {}
     for s in states:
@@ -3449,6 +3652,8 @@ def _states(doc, spec, W):
     heads_ = "pale" if any(str((p_.get("pose") or {}).get("heads") or "").lower() in _PALE
                            for p_ in list(spec["entities"]) + [c_ for s in states for c_ in s["changes"].values()]) \
         else None
+
+    inset = [0.0]             # how far the row of states is set in from the page's edges
 
     def rects(sd):
         """What a state draws, as (x0, x1, y0, y1): its entities, its type and what reaches past them (a loop
@@ -3472,14 +3677,15 @@ def _states(doc, spec, W):
         its middle (to the page's edge at the ends of the row), and where the arrow runs it leaves the arrow room."""
         worst = 0.0
         room = (cw + gap) / 2 - 1
-        at_arrow = (cw + gap - (14 * k + 6 if shown else 4)) / 2
+        at_arrow = (cw + gap - ((14 + 26 * max(0.0, tlen - 1)) * k + 6 if shown else 4)) / 2
         for si, (_s, _p, sd) in enumerate(subs):
             ty = arrow_y(sd)
             ty = sd.h / 2 if ty is None else ty
             for x0_, x1_, y0_, y1_ in rects(sd):
                 hit = y0_ - 5 < ty < y1_ + 5
-                left = cw / 2 + MARGIN - 1.5 if si == 0 else (min(room, at_arrow) if hit else room)
-                right = cw / 2 + MARGIN - 1.5 if si == len(subs) - 1 else (min(room, at_arrow) if hit else room)
+                left = cw / 2 + inset[0] + MARGIN - 1.5 if si == 0 else (min(room, at_arrow) if hit else room)
+                right = cw / 2 + inset[0] + MARGIN - 1.5 if si == len(subs) - 1 else \
+                    (min(room, at_arrow) if hit else room)
                 worst = max(worst, (cw / 2 - x0_) / left, (x1_ - cw / 2) / right)
         return worst
 
@@ -3495,6 +3701,10 @@ def _states(doc, spec, W):
             if over <= 1.003 or shrink < .25:
                 break
             shrink = shrink / over * (.985 if _try < 5 else .9)
+        return subs, all_rels, shrink, over
+
+    def judge(shrink, over):
+        """What a row drawn smaller than asked leaves behind: the scale stepped down, or a note."""
         slim = W / len(states) < 28 * 72 / 25.4            # (a state under 28 mm of the page is too narrow to read)
         if (over > 1.003 or shrink < .3 or slim) and getattr(doc, "scale", 1) > 1:
             doc.tight = "the state row"       # type too large for the row: render steps the scale down
@@ -3503,10 +3713,10 @@ def _states(doc, spec, W):
         if shrink < .97 and big and not getattr(doc, "tight", None):
             i_, sz = max(big, key=lambda q: q[1])
             doc.notes = list(getattr(doc, "notes", []) or []) + [
-                f"states: the row has no room for '{i_}' at size {round(sz, 2)}: every state is drawn at "
-                f"{round(shrink, 2)} of the sizes asked (a wider page, fewer states or a lower size.scale make room; "
-                f"\"stretch\" makes an entity taller without making it wider)"]
-        return subs, all_rels
+                f"states: '{i_}' is drawn at size {round(sz * shrink, 2)}, not the {round(sz, 2)} asked: the row "
+                f"has room for no more (every size in the states is {round(shrink, 2)} of what was asked; a wider "
+                f"page, fewer states, a shorter \"transition_length\" or a lower size.scale make room; \"stretch\" "
+                f"makes an entity taller without making it wider)"]
 
     def draw_one(si, s, cw, all_rels, shrink=1.0):
         ghost = {i for i in s["remove"]}
@@ -3543,7 +3753,8 @@ def _states(doc, spec, W):
         if names:
             gutter = max(measure(nm, st.small_size) for nm, *_ in names) + 5
             cw = (W - 2 * MARGIN - gutter - gap * (n - 1)) / max(n, 1)
-    subs, all_rels = draw_all(cw)
+    subs, all_rels, shrink, over = draw_all(cw)
+    judge(shrink, over)
     bold = "bold" if st.card != "plain" else st.label_weight
     heads = [wrap(ctx.label(f"title-{s['id']}", s["title"]), cw, st.font_size, bold == "bold") if s["title"] else []
              for s in states]
@@ -3559,7 +3770,7 @@ def _states(doc, spec, W):
     res_h = 0
     xs = []
     for si, (s, pre, sd) in enumerate(subs):
-        x, y = ctx.at(s["id"], MARGIN + gutter + si * (cw + gap), y0)
+        x, y = ctx.at(s["id"], MARGIN + gutter + inset[0] + si * (cw + gap), y0)
         xs.append(x)
         inner = "".join(svg for _key, _lab, items in sd.layers for svg in items)
         inner = re.sub(r'(\sid=")', r"\1" + pre, inner)
@@ -3603,7 +3814,7 @@ def _states(doc, spec, W):
         ty = y0 + (Hs / 2 if ay is None else ay)
         xa = xs[si] + max([cw] + [q[1] for q in rects(subs[si][2]) if q[2] - 5 < ty - y0 < q[3] + 5]) + 3
         xb = xs[si + 1] + min([0] + [q[0] for q in rects(subs[si + 1][2]) if q[2] - 5 < ty - y0 < q[3] + 5]) - 3
-        ln = min(xb - xa, 26 * k)
+        ln = min(xb - xa, 26 * k * tlen)
         mid, ty = ctx.at(t["id"], (xa + xb) / 2, ty)
         xa, xb = mid - ln / 2, mid + ln / 2
         col = S.resolve_color(t["color"], st, "activate") if t.get("color") else st.color("activate")

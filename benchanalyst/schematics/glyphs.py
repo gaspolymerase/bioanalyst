@@ -729,7 +729,9 @@ def _gpcr(p):
              "left": (f"M{b},70 C{b + 2},94 44,84 16,92 C-6,98 -18,112 -6,118 C8,124 46,108 {a},70", (-9, 113))}
     if pose in poses:
         acc = S.resolve_color(p.p["loop_color"], p.st, "accent") if p.p.get("loop_color") else _c(p, "accent")
-        if p.p.get("ghosts"):                # the poses it is not in, faint: the loop is an ensemble
+        if p.p.get("ensemble"):              # a cloud of faint loops: the loop is an ensemble
+            _m7_gpcr_ensemble(p, (a, 70), (b, 70), acc, lw)
+        elif p.p.get("ghosts"):              # the poses it is not in, faint
             for other, (d, _) in poses.items():
                 if other != pose:
                     p.stroke(d, S.mix(acc, p.st.bg, .72), w=lw * 1.5)
@@ -853,14 +855,19 @@ def _gpcr_bundle(p):
     _liv_gpcr_bilayer(p)
     if pose in poses:
         acc = S.resolve_color(p.p["loop_color"], p.st, "accent") if p.p.get("loop_color") else _c(p, "accent")
-        if p.p.get("ghosts"):
+        if p.p.get("ensemble"):
+            _m7_gpcr_ensemble(p, (a, ya), (b, yb), acc, lw)
+        elif p.p.get("ghosts"):
             for other, (d, _) in poses.items():
                 if other != pose:
                     p.stroke(d, S.mix(acc, p.st.bg, .72), w=lw * 1.5)
-    # the short loops that join the helices' ends, and the two tails
-    for d in ("M22,20 C21,11 36,6 40,13", "M41,16 C43,7 56,4 59,11", "M63,18 C65,9 78,8 80,15",
-              "M25,72 C23,83 38,87 41,79", "M47,76 C50,87 68,86 71,74", "M78,76 C80,84 87,80 87,70",
-              "M22,20 C14,16 10,10 14,2", "M87,70 C92,80 99,80 104,74"):
+    # the short loops that join the helices' ends, and the two tails (pose "lid": the outer ones are drawn
+    # afterwards, in front of the helices)
+    lid = _truthy(p.p.get("lid"))
+    outer = ("M22,20 C21,11 36,6 40,13", "M41,16 C43,7 56,4 59,11", "M63,18 C65,9 78,8 80,15",
+             "M22,20 C14,16 10,10 14,2")
+    for d in (() if lid else outer) + ("M25,72 C23,83 38,87 41,79", "M47,76 C50,87 68,86 71,74",
+                                       "M78,76 C80,84 87,80 87,70", "M87,70 C92,80 99,80 104,74"):
         p.stroke(d, loop_col, w=lw)
     if pose in poses:
         p.stroke(poses[pose][0], acc, w=lw * 2.1)
@@ -875,11 +882,133 @@ def _gpcr_bundle(p):
     for i in range(3, 7):
         x0, y0, x1, y1 = hs[i]
         _rod(p, x0, y0, x1, y1, 11.5, p.solid(p.tone(.14 if i % 2 else .04), "linear"))
+    if lid:
+        _m7_gpcr_lid(p, loop_col, lw)
     if p.p.get("ligand"):
-        _gpcr_ligand_name(p, 52.5, 13, name, side)
+        _gpcr_ligand_name(p, 52.5, 13 if not lid else 5, name, side)
     _liv_gpcr_binder(p)
     if pose in poses and p.p.get("probes"):
         _gpcr_probes(p, (((a + b) / 2, 86), poses[pose][1]))
+
+
+# ---- (round 7, model) the receptor's ensemble of loops and its lid; outlines for the parts of a drawn complex
+_M7_VARY = (.92, .58, 1.0, .7, .84, .62, .96, .66, .78)
+
+
+def _m7_num(v, lo, hi, default):
+    try:
+        return max(lo, min(hi, float(v))) if v is not None and not isinstance(v, bool) else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _m7_smooth(pts, closed=False):
+    """A smooth curve through design points (Catmull-Rom as cubics), as a unit path."""
+    n = len(pts)
+    d = f"M{pts[0][0]:.2f},{pts[0][1]:.2f}"
+    for i in range(n if closed else n - 1):
+        p0 = pts[i - 1] if (closed or i > 0) else pts[0]
+        p1, p2 = pts[i], pts[(i + 1) % n]
+        p3 = pts[(i + 2) % n] if (closed or i + 2 < n) else pts[-1]
+        d += (f" C{p1[0] + (p2[0] - p0[0]) / 6:.2f},{p1[1] + (p2[1] - p0[1]) / 6:.2f} "
+              f"{p2[0] - (p3[0] - p1[0]) / 6:.2f},{p2[1] - (p3[1] - p1[1]) / 6:.2f} {p2[0]:.2f},{p2[1]:.2f}")
+    return d + (" Z" if closed else "")
+
+
+def _m7_gpcr_ensemble(p, A, B, acc, lw):
+    """Pose "ensemble": true or a count (3-9): a cloud of faint loops hanging from the two helix ends A and B,
+    fanned from the far left round to the right, no two alike: the many places a flexible loop takes, behind
+    the one bold loop of the pose. "ensemble_colors": [c1, c2] colours them in turn (default: the loop's own
+    colour and the style's highlight); "ensemble_faint": 0.7 is how far they fade into the ground (0.4-0.92)."""
+    v = p.p.get("ensemble")
+    n = int(_m7_num(v, 3, 9, 6)) if not isinstance(v, bool) and str(v).strip().lower() not in ("true", "yes") else 6
+    cols = p.p.get("ensemble_colors") or p.p.get("ensemble_color")
+    if isinstance(cols, str):
+        cols = [t for t in re.split(r"[,;/ ]+", cols) if t]
+    cols = [S.resolve_color(str(c), p.st, "accent") for c in (cols or [])][:4] or [acc, _c(p, "highlight")]
+    faint = _m7_num(p.p.get("ensemble_faint", p.p.get("faint")), .4, .92, .7)
+    mx, my = (A[0] + B[0]) / 2, (A[1] + B[1]) / 2
+    x_lo, x_hi, y_hi = -64.0, 164.0, 125.0       # the room the cloud has, in the glyph's units
+    for j in range(n):
+        var = _M7_VARY[(j * 2 + n) % len(_M7_VARY)]
+        rho = (.76, .64, .72, .8, .68, .74)[j % 6]           # how far under the foot the lobe's middle hangs
+        ry = min(9.5 / (1 - rho), (y_hi - my) / (1 + rho)) * (.84 + .16 * var)
+        t = (j + .5) / n
+        X = -(mx - x_lo) / 2.55 * (1 - t) + (x_hi - mx) / 2.55 * t + (4 if j % 2 else -3)
+        if abs(X) < 9:
+            X = 9 if X >= 0 else -9
+        rx = max(12.0, abs(X) / math.sqrt(1 - rho * rho))
+        cx, cy = mx + X, my + rho * ry
+        a0 = math.atan2((my - cy) / ry, (mx - cx) / rx)      # where on the oval the foot is
+        turn = -1 if X < 0 else 1                             # away from the foot, round, and back
+        pts = [A, (A[0] + (X < 0 and -2 or 1), A[1] + 4)]
+        for i_, u in enumerate((.12, .25, .38, .5, .62, .75, .88)):
+            wob = .9 + .2 * _M7_VARY[(j * 3 + i_ * 2) % len(_M7_VARY)]
+            a_ = a0 + turn * u * 2 * math.pi
+            pts.append((min(max(cx + rx * wob * math.cos(a_), x_lo), x_hi),
+                        min(max(cy + ry * wob * math.sin(a_), my - 8.5), y_hi)))
+        pts += [(B[0] + (X < 0 and -1 or 2), B[1] + 4), B]
+        far = min(.94, faint + .2 * (abs(X) / 50 - .5) + (.03 if j % 2 else -.03))
+        p.stroke(_m7_smooth(pts), S.mix(cols[j % len(cols)], p.st.bg, max(.35, far)), w=lw * 1.5)
+
+
+def _m7_gpcr_lid(p, loop_col, lw):
+    """Bundle view, pose "lid": true: the outer loops in front of the helices' tops, and over them a short helix
+    lying across the pocket's mouth."""
+    for d in ("M22,21 C19,10 34,4 40,14", "M41,17 C44,9 52,7 55,9", "M63,18 C66,11 76,9 80,16",
+              "M22,21 C13,17 9,10 14,3", "M55,9 C50,3 46,0 54,-2", "M74,5 C84,8 86,13 80,16"):
+        p.stroke(d, loop_col, w=lw)
+    _rod(p, 53, -1, 75, 5, 9, p.solid(p.tone(.1), "linear"), r=.3)
+
+
+# One subunit of a drawn complex, each outline its own: (path in a 100 x 100 box, where its highlight lies)
+_M7_PARTS = {
+    "body": ("M38,5 C56,1 68,9 62,21 C54,34 50,46 57,57 C63,66 80,63 90,71 C101,81 93,96 74,97 "
+             "C50,99 22,92 13,70 C5,48 14,11 38,5 Z", (28, 38, 6, 16)),
+    "oval": ("M50,4 C73,4 87,25 86,51 C85,78 70,96 50,96 C30,96 15,78 14,51 C13,25 27,4 50,4 Z", (62, 28, 6, 13)),
+    "saddle": ("M5,53 C3,35 19,24 35,32 C44,36 52,36 60,28 C72,16 94,22 96,42 C98,60 84,72 66,70 "
+               "C52,68 44,72 30,75 C15,77 7,67 5,53 Z", (24, 44, 9, 5)),
+    "cap": ("M11,67 C3,36 24,8 52,8 C78,8 98,36 89,67 C85,77 70,71 50,73 C30,71 15,77 11,67 Z", (36, 30, 10, 7)),
+    "shield": ("M13,40 C13,20 34,10 56,14 C68,16 80,11 91,5 C90,22 93,40 88,58 C84,80 66,94 46,92 "
+               "C24,90 13,66 13,40 Z", (36, 36, 9, 8)),
+    "cloud": ("M5,58 C1,40 17,26 34,32 C44,18 70,16 80,32 C94,32 101,50 95,64 C89,80 66,84 50,78 "
+              "C36,86 9,80 5,58 Z", (40, 42, 14, 6)),
+    "tricorn": ("M50,5 C60,5 64,16 62,28 C61,36 68,42 77,44 C91,47 98,60 91,72 C84,82 70,80 62,72 "
+                "C55,66 45,66 38,72 C30,80 16,82 9,72 C2,60 9,47 23,44 C32,42 39,36 38,28 C36,16 40,5 50,5 Z",
+                (48, 22, 5, 9)),
+}
+_M7_PART_NAMES = {"body": "body", "kidney": "body", "boot": "body", "scaffold": "body", "oval": "oval",
+                  "egg": "oval", "ellipse": "oval", "saddle": "saddle", "bridge": "saddle", "anvil": "saddle",
+                  "cap": "cap", "dome": "cap", "head": "cap", "shield": "shield", "drop": "shield",
+                  "teardrop": "shield", "cloud": "cloud", "lump": "cloud", "tricorn": "tricorn", "three": "tricorn",
+                  "trefoil": "tricorn", "star": "tricorn"}
+
+
+@glyph("protein_part", "molecules", "Protein (one shaped subunit of a complex)", 26, 26, "protein",
+       aliases=("shaped subunit of a complex", "complex part", "subunit outline"))
+def _m7_protein_part(p):
+    """One subunit of a complex as a single outline with a thin dark edge and a soft highlight. pose: {"shape":
+    "body" (a tall scaffold with a bay in its right side, where another part docks, and a foot), "oval",
+    "saddle" (wide, two humps: it sits across the top of another), "cap" (a dome with a hollow base), "shield"
+    (round with one pointed corner), "cloud" (a wide soft lump) or "tricorn" (three arms); "hook": true (a small
+    dark hook in the bay of a body: the site that holds a substrate); "cut": true (a jagged break across it:
+    cleaved)}. Parts of distinct outline are docked in a complex with "at" and "angle" (layout "cartoon")."""
+    shape = _M7_PART_NAMES.get(str(p.p.get("shape") or "").lower().strip(), "oval")
+    path, (hx, hy, hrx, hry) = _M7_PARTS[shape]
+    p.path(path, p.solid(p.color))
+    p.shine(hx, hy, hrx, hry)
+    edge = S.darker(p.color, .5) if p.st.fill != "none" else p.st.ink
+    if _truthy(p.p.get("hook")):
+        # (on an oval it reaches out over its left edge, onto its host)
+        hk = {"body": "M68,52 L50,38 C45,34 46,27 53,29",
+              "oval": "M42,64 L13,45 C6,41 8,32 16,35"}.get(shape, "M62,62 L46,48 C41,44 42,37 49,39")
+        p.stroke(hk, p.st.ink, w=max(.6, p.st.line * 1.1))
+    if _truthy(p.p.get("cut")):
+        y0, y1 = {"saddle": (33, 70), "cap": (9, 72), "cloud": (21, 79), "tricorn": (6, 68)}.get(shape, (6, 95))
+        ys = [y0 + (y1 - y0) * i / 4 for i in range(5)]
+        for dx, col, w in ((0, p.st.bg, max(1.6, p.st.line * 3.2)), (-3.2, edge, _thin(p, .8)),
+                           (3.2, edge, _thin(p, .8))):
+            p.stroke("M" + " L".join(f"{(46, 56, 44, 56, 46)[i] + dx:.1f},{ys[i]:.1f}" for i in range(5)), col, w=w)
 
 
 @glyph("g_protein", "membrane", "G protein (heterotrimer)", 26, 18, "kinase",
@@ -2478,24 +2607,36 @@ def _liv_gpcr_bilayer(p):
     if not _liv_pale_heads(p):
         return
     st = p.st
-    pale = S.mix(st.ink, st.bg, .84)
+    # "lipids": 2 (how many each side, 1-5) and "lipid_size": 1 (1-2.2: larger heads, set as far apart)
+    try:
+        each = max(1, min(5, int(float(p.p.get("lipids") or 2))))
+        big = max(1.0, min(2.2, float(p.p.get("lipid_size") or 1)))
+    except (TypeError, ValueError):
+        each, big = 2, 1.0
+    pale = S.mix(st.ink, st.bg, .84 if big == 1 and each == 2 else .8)
     tail = S.mix(st.ink, st.bg, .7)
-    cy, half, r = 45.0, 17.0, 4.6
-    p.out.append(f'<rect x="{f(p.X(-21))}" y="{f(p.Y(cy - half - 2.5))}" width="{f(p.sx(144))}" '
+    cy, half = 45.0, 17.0 + 3 * (big - 1)
+    r = 4.6 * big                            # a head's radius, in units across
+    ry = r * min(p.w, p.h) / 100 / max(p.h / 100, 1e-6)       # the same, in units down (heads stay round)
+    ry = min(ry, half * .48)
+    pitch = 2.6 * r
+    xs = [-1 - (r - 4.6) - pitch * i for i in range(each)] + [104 + (r - 4.6) + pitch * i for i in range(each)]
+    x_lo, x_hi = min(xs) - r - 3.4, max(xs) + r + 2.4
+    p.out.append(f'<rect x="{f(p.X(x_lo))}" y="{f(p.Y(cy - half - 2.5))}" width="{f(p.sx(x_hi - x_lo))}" '
                  f'height="{f(p.sy(2 * half + 5))}" fill="{st.bg}"/>')
     d = ""
-    for x in (-13, -1, 104, 116):
+    for x in xs:
         for sg in (-1, 1):
-            hy = cy + sg * (half - r)
-            for dx in (-1.7, 1.7):
-                y0, y1 = hy - sg * r * .9, cy + sg * 1.2
+            hy = cy + sg * (half - ry)
+            for dx in (-1.7 * big, 1.7 * big):
+                y0, y1 = hy - sg * ry * .9, cy + sg * 1.2
                 ym, q = (y0 + y1) / 2, (y1 - y0) / 4
-                d += (f"M{x + dx},{y0:.1f} Q{x + dx + 1.5},{y0 + q:.1f} {x + dx},{ym:.1f} "
-                      f"Q{x + dx - 1.5},{ym + q:.1f} {x + dx},{y1:.1f} ")
-    p.stroke(d, tail, w=max(.3, st.line * .55))
-    for x in (-13, -1, 104, 116):
+                d += (f"M{x + dx:.1f},{y0:.1f} Q{x + dx + 1.5:.1f},{y0 + q:.1f} {x + dx:.1f},{ym:.1f} "
+                      f"Q{x + dx - 1.5:.1f},{ym + q:.1f} {x + dx:.1f},{y1:.1f} ")
+    p.stroke(d, tail, w=max(.3, st.line * .55) * (1 + (big - 1) * .5))
+    for x in xs:
         for sg in (-1, 1):
-            p.circ(x, cy + sg * (half - r), r, p.solid(pale) if st.fill == "none" else f'fill="{pale}"')
+            p.circ(x, cy + sg * (half - ry), r, p.solid(pale) if st.fill == "none" else f'fill="{pale}"')
 
 
 _LIV_BINDER = (71, 80, 92, 119)             # the binder's rod in the bundle view: from the foot, down and out
