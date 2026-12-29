@@ -121,7 +121,7 @@ TRACK_ALIASES = {"boxes": "fusion", "protein construct": "fusion", "expression c
                  "map": "genome", "orfs": "genome", "genome map": "genome", "viral genome": "genome",
                  "chromosome": "genome", "bar": "protein", "domain map": "protein", "glyph": "drawing",
                  "icon": "drawing", "rna": "drawing", "structure": "drawing"}
-SITE_MARKERS = ("tick", "lollipop", "triangle", "star", "none")
+SITE_MARKERS = ("tick", "lollipop", "triangle", "star", "box", "arrow", "none")
 SEGMENTS = {"butted": "butted", "contiguous": "butted", "abutting": "butted", "joined": "butted", "flat": "butted",
             "spaced": "spaced", "separate": "spaced", "gapped": "spaced", "rounded": "spaced", "beads": "spaced"}
 SITE_KINDS = ("mutation", "ptm", "binding", "cleavage", "guide", "primer", "snp", "deletion", "insertion",
@@ -1064,6 +1064,11 @@ class _Norm:
                 tr["letter"] = pl.strip()
             elif pl is not None and pl != "":
                 notes.append(f"tracks[{i}].letter: use one to three characters (\"b\"), left out")
+            wt = first(t, "weight", "site_weight", "sites_weight", "label_weight")
+            if str(wt or "").lower() in ("bold", "heavy", "strong"):
+                tr["weight"] = "bold"            # every site label of the track in bold
+            elif wt not in (None, "", "normal", "regular"):
+                notes.append(f"tracks[{i}].weight: '{wt}' is not bold, left out")
             if t.get("row") is not None and str(t.get("row")).strip() != "":
                 tr["row"] = str(t.get("row"))
             if _num(t.get("width")):
@@ -1219,12 +1224,18 @@ class _Norm:
                     if kd in ("signal", "linker"):
                         doms[-1]["kind"] = kd
                 nb = t.get("numbers", True)
+                pairs = str(nb).lower() in ("both", "pairs", "pair", "paired") or t.get("number_pairs") is True
                 nb = {"above": "above", "top": "above", "over": "above", "below": "below", "under": "below",
                       "bottom": "below"}.get(str(nb).lower(), nb is not False and str(nb).lower() not in ("none", "no"))
                 tr.update({"length": max(L, max((d["end"] for d in doms), default=0)), "domains": doms,
                            "unit": str(t.get("unit") or ("aa" if ty == "protein" else "nt")), "numbers": nb})
                 if ty == "genome" and "numbers" not in t:
                     tr["numbers"] = False                      # a genome is read off its ruler
+                if pairs and tr["numbers"]:
+                    tr["number_pairs"] = True                  # where two domains meet, the last and the first number
+                nc = first(t, "numbers_color", "number_color", "numbers_colour")
+                if nc is not None and str(nc).strip():
+                    tr["numbers_color"] = str(nc).strip()[:24]
                 ang = t.get("number_angle", t.get("numbers_angle"))
                 if ang is not None:
                     ang = {"vertical": 90, "upright": 90, "rotated": 90, "angled": 45, "slanted": 45, "diagonal": 45,
@@ -1242,6 +1253,9 @@ class _Norm:
                 for k_ in ("compact", "termini"):
                     if t.get(k_) or (k_ == "termini" and t.get("ends") in (True, "NC", "N-C")):
                         tr[k_] = True
+                if t.get("stagger") is True or str(first(t, "stagger", "levels", "staggered") or "").lower() in (
+                        "true", "yes", "2", "two", "alternate"):
+                    tr["stagger"] = True                       # every second segment a level lower (tiled pieces)
                 lk = str(t.get("linker") or "").lower()
                 if lk in ("line", "bar"):
                     tr["linker"] = lk
@@ -1251,6 +1265,8 @@ class _Norm:
             elif ty == "drawing":
                 gname = t.get("glyph") or t.get("element") or t.get("drawing") or "stem_loop"
                 tr.update({"glyph": _glyph(gname, notes, f"tracks[{i}]", "stem_loop"), "color": t.get("color")})
+                if _pose(t):
+                    tr["pose"] = _pose(t)
             else:
                 seq = re.sub(r"\s+", "", str(t.get("sequence") or ""))
                 tr.update({"sequence": seq[:400], "start": int(_num(t.get("start"), 1)),
@@ -2237,10 +2253,15 @@ def _sites(raw, tid, ids):
                     "at": at, "end": _num(s.get("end")), "label": str(s.get("label") or ""),
                     "kind": k if k in SITE_KINDS else "label", "color": s.get("color"),
                     "strand": "-" if str(s.get("strand") or "+") in ("-", "reverse", "rev") else "+",
-                    "key": bool(s.get("key") or s.get("bold")), **_site_extras(s)})
+                    "key": _bold(s), **_site_extras(s)})
         if out[-1].pop("kind_hint", None):
             out[-1]["kind"] = "insertion"
     return out
+
+
+def _bold(s):
+    """A site whose label is set bold: "key": true, "bold": true or "weight": "bold"."""
+    return bool(s.get("key") or s.get("bold")) or str(s.get("weight") or "").lower() in ("bold", "heavy", "strong")
 
 
 def _site_extras(s):
@@ -2250,9 +2271,11 @@ def _site_extras(s):
             "under": "below", "down": "below"}.get(str(s.get("side") or s.get("position") or "").lower())
     if side:
         ex["side"] = side
-    mk = str(s.get("marker") or s.get("mark") or "").lower()
+    mk = str(s.get("marker") or s.get("mark") or s.get("shape") or "").lower()
     mk = {"line": "tick", "bar": "tick", "pin": "lollipop", "dot": "lollipop", "circle": "lollipop",
-          "arrowhead": "triangle", "wedge": "triangle", "asterisk": "star", "no": "none"}.get(mk, mk)
+          "arrowhead": "triangle", "wedge": "triangle", "asterisk": "star", "no": "none", "square": "box",
+          "block": "box", "rect": "box", "rectangle": "box", "motif": "box", "bent": "arrow",
+          "bent arrow": "arrow", "bent_arrow": "arrow", "promoter": "arrow", "tss": "arrow"}.get(mk, mk)
     if mk in SITE_MARKERS:
         ex["marker"] = mk
     if s.get("group"):
@@ -2282,6 +2305,13 @@ def _part_extras(p, part, notes, where):
         part["rel"], part["bp"] = max(.2, min(3.0, _num(ln))), _num(p.get("bp"))
     elif isinstance(ln, str) and _num(ln) is None:
         notes.append(f"{where}.length: '{ln}' is not short, long or a number, left out")
+    if _pose(p):
+        part["pose"] = _pose(p)                  # handed to the part's drawing, as for any element
+    sd = str(p.get("side") or p.get("position") or "").lower()
+    if sd in ("below", "under", "bottom", "beneath") and part["type"] == "promoter":
+        part["side"] = "below"                   # a bent arrow hung under the line (under the part it drives)
+    elif sd in ("below", "under", "bottom", "beneath"):
+        notes.append(f"{where}.side: only a promoter stands under the line, left out")
     n = _num(p.get("repeats") if p.get("repeats") is not None else p.get("repeat_count"))
     if n is not None and part["type"] == "crispr_array":
         if n >= 1:
@@ -2348,7 +2378,7 @@ def _part_sites(raw, parts, tid, ids, notes, ti):
                     "frac": None if fr is None else max(0.0, min(1.0, fr)),
                     "label": str(s.get("label") or ""), "color": s.get("color"),
                     "kind": k if k in ("mutation", "ptm", "binding", "cleavage", "snp", "insertion") else "label",
-                    "strand": "+", "key": bool(s.get("key") or s.get("bold")), **ex})
+                    "strand": "+", "key": _bold(s), **ex})
     return out
 
 
@@ -2369,9 +2399,17 @@ def _part_regions(raw, parts, tid, ids, notes, ti):
 
 
 def _region_side(r):
+    """What a bracket may say beside its span: its side, a dotted or dashed line, legs that run to the bar."""
     side = {"above": "above", "top": "above", "over": "above", "below": "below", "bottom": "below",
             "under": "below"}.get(str(r.get("side") or r.get("position") or "").lower())
-    return {"side": side} if side else {}
+    ex = {"side": side} if side else {}
+    ln = {"dotted": "dotted", "dots": "dotted", "dot": "dotted", "dashed": "dashed", "dash": "dashed"}.get(
+        str(r.get("line") or r.get("stroke") or r.get("style") or "").lower())
+    if ln:
+        ex["line"] = ln
+    if r.get("drop") is True or str(r.get("drop") or r.get("legs") or "").lower() in ("true", "yes", "bar", "long"):
+        ex["drop"] = True
+    return ex
 
 
 def _segments(v, notes, where):
@@ -2712,11 +2750,13 @@ kind "sequence": "tracks" [...], each one of
      {step: 5000, unit: "nt"|"kb", side: "above"|"below"}}
   {"type": "residues", label, sequence, start, highlights: [{start, end, label}]}
   {"type": "drawing", label, glyph: "stem_loop"|"duplex"|"rna_fold" (a strand folding into three stems)|
-     "rna_duplex_hairpin" (a hairpin strand paired to a short one)|..., zoom_of}  (one drawn element under a map)
+     "rna_duplex_hairpin" (a hairpin strand paired to a short one)|..., pose?, zoom_of}  (one drawn element
+     under a map)
   More construct parts: {"type": "end", label: "TE"} (the end of a mobile element: a pale square over and
      under the line; aliases te, ir, tir); {"type": "crispr_array", "repeats": 3, "repeat_label"? "DR",
      "colors"? [...], "spacers"? false} (that many named diamonds on a thick line, spacer boxes between); any
-     part "length": "short"|"long"|0.5 (relative: a short RNA gene beside protein genes).
+     part "length": "short"|"long"|0.5 (relative: a short RNA gene beside protein genes). A promoter with
+     "side": "below" hangs under the gene it drives ("strand": "-": listed after its gene, pointing left).
   A fusion (or construct) can stand on end: "orientation": "vertical" stacks the parts top to bottom, pale with
      a darker outline, each named at its right (a receptor through a membrane, 25-40 mm wide): "membrane":
      {"at": part label} or {"between": [part, part], "label"?} draws two dashed lines across; part "shape":
@@ -2726,16 +2766,21 @@ kind "sequence": "tracks" [...], each one of
      "height"? "thin"|"tall"|0.6 (the bar; also gene, fusion). A name that does not fit its segment is set
      smaller, then turned to read upward inside a bar tall enough ("height": 1.8), then named outside on a
      short leader. "number_angle": 0 sets touching numbers on two lines, then smaller; none is dropped.
+     "numbers": "both": where two domains meet, both numbers as an upright pair (249 250); "numbers_color":
+     "ink"; "stagger": true: every second segment a level lower (overlapping fragments).
   Any track: "outline"? true (a dark keyline round every domain / box; false: none; also on the figure for all
      tracks), "letter"? "b" (a second panel starts at this track: its letter at the top left, as the figure's).
   crispr_array also "spacer_labels"? "sp" or ["sp1", "sp2"] (a small name under each spacer). Each repeat takes
      its own name over it; where they would touch, one name over a bracket (spacers likewise).
   sites: [{at, end?, label, kind: mutation|ptm|binding|cleavage|guide|primer|snp|deletion|insertion|loxp|frt,
-     side? "above"|"below", marker? tick|lollipop|triangle|star|none, color?, group? "name" (one bracket and
-     name for the sites of a group)}]; labels fan out on leaders, so close sites stay readable. A deletion
+     side? "above"|"below", marker? tick|lollipop|triangle|star|box|arrow|none, color?, group? "name" (one
+     bracket and name for the sites of a group), weight? "bold" (also on the track, for all its sites)}];
+     labels fan out on leaders, so close sites stay readable. Marker "box": a small box in the site's colour
+     on the bar, its letter over it (motifs); "arrow": a bent arrow (T7). A label may hold "\n". A deletion
      with at and end is a dashed gap; an insertion with "cassette": ["P2A", "GFP"] opens to those boxes. On a
      construct or fusion a site names its part: {"on": part label, label}.
-  regions (brackets): [{start, end, label, side? "above"|"below"}]; on a construct or fusion
+  regions (brackets): [{start, end, label, side? "above"|"below", line? "dotted"|"dashed", drop? true (legs
+     down to the bar, the name set in the line)}]; on a construct or fusion
      [{"from": part label, "to": part label, label}], e.g. extracellular / TM / intracellular.
   Any track: "row": 1 (tracks with one row sit side by side); "zoom_of": "earlier track" or {"track",
      "start", "end"} or {"track", "from": part, "to": part} (this track enlarges that region: two hairlines

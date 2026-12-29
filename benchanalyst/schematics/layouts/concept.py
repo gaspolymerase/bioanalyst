@@ -523,7 +523,9 @@ def _cycle(ctx, spec, W, k):
     labs = {}
     for l_ in links:
         lab = ctx.label(l_["id"], l_["label"])
-        labs[l_["id"]] = wrap(lab, 78 * k, small) if lab else []
+        # in a narrow column an arc's label is set on two lines, so that the ring (and its drawings) can be wider
+        lab_room = min(78 * k, max(avail * .2, max([measure(w_, small) for w_ in lab.split()] + [0]) + 2))
+        labs[l_["id"]] = wrap(lab, lab_room, small) if lab else []
     lab_w = max([measure(t, small) for ls in labs.values() for t in ls] + [0])
 
     def radii():
@@ -602,6 +604,8 @@ def _cycle(ctx, spec, W, k):
             if done:
                 break
         if done:
+            if q < .7:                   # it holds, but only with drawings far too small for enlarged type:
+                doc.tight = "the cycle"  # render steps the scale down to the largest that keeps them
             break
     else:                                # nothing fits: the plain ring (render steps an enlarged scale down)
         doc.tight = "the cycle"
@@ -652,7 +656,22 @@ def _cycle(ctx, spec, W, k):
                 off = 6
                 lx, ly = (rx + off) * c, (ry + off) * sn
                 anc = "start" if c > .25 else "end" if c < -.25 else "middle"
+                if anc == "middle" and len(ls) > 1 and measure(" ".join(ls), small) <= min(78 * k, avail * .6):
+                    ls = [" ".join(ls)]              # over or under the ring there is room for one line
+                    lw, lh = measure(ls[0], small), small * 1.2
                 ly += (lh / 2) * sn if anc != "middle" else (lh / 2 + 1) * (1 if sn > 0 else -1)
+                # outside the ring there is no room (the label would leave the page): inside it, when it stands
+                # clear of every stage and of the words in the middle
+                x_out = lx + (lw if anc == "start" else -lw if anc == "end" else 0)
+                if anc != "middle" and abs(x_out) > avail / 2 + .5:
+                    ix, iy = (rx - off) * c, (ry - off) * sn - (lh / 2) * sn
+                    ir = (ix - lw if c > 0 else ix, iy - lh / 2, ix if c > 0 else ix + lw, iy + lh / 2)
+                    hw_c = max([measure(t, st.font_size) for t in c_lines] + [0]) / 2 + 3 if c_txt else 0
+                    hh_c = len(c_lines) * st.font_size * 1.25 / 2 + 2 if c_txt else 0
+                    hit = [b for b in blocks if ir[0] < b["x"] + b["w"] / 2 + 2 and ir[2] > b["x"] - b["w"] / 2 - 2
+                           and ir[1] < b["y"] + b["h"] / 2 + 1 and ir[3] > b["y"] - b["h"] / 2 - 1]
+                    if not hit and not (ir[0] < hw_c and ir[2] > -hw_c and ir[1] < hh_c and ir[3] > -hh_c):
+                        lx, ly, anc = ix, iy, "end" if c > 0 else "start"
             x0_ = lx - (lw if anc == "end" else lw / 2 if anc == "middle" else 0)
             rects.append((x0_, ly - lh / 2, x0_ + lw, ly + lh / 2))
             body += doc.text(lx, ly, "\n".join(ls), size=small, anchor=anc, color=st.ink,
