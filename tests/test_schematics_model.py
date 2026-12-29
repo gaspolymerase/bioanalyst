@@ -1074,12 +1074,30 @@ def test_a_state_series_draws_its_subject_as_large_as_the_row_allows_and_says_so
         assert g["h"] > g["w"] * 1.4                    # stretched: taller than wide
         assert 1.6 < g["h"] * .68 / mem["h"] < 2.4      # the bundle about twice as tall as its bilayer
         assert g["w"] > r["w_pt"] / 2 * .32             # and a third of its column or more, not a small icon
-        assert 'class="sc-bilayer sc-bilayer-pale"' in r["svg"] and 'class="sc-rod"' in r["svg"]
+        assert 'class="sc-rod"' in r["svg"]
+        assert 'class="sc-bilayer' not in r["svg"]      # (seen from the side with pale heads it draws its own lipids)
         rod = re.search(r'class="sc-rod" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"', r["svg"])
         name = re.search(r'id="state2--lbl-pep"[^>]* x="([\d.]+)"', r["svg"])
         assert float(name.group(1)) > float(rod.group(1)) + float(rod.group(2)) / 2     # its name at the lower right
         tr = r["boxes"]["transition1"]
         assert abs(tr["y"] + tr["h"] / 2 - (mem["y"] + mem["h"] / 2)) < 2  # the arrow at the bilayer's height
+    front = render(dict(GATE, entities=[dict(GATE["entities"][0], pose={"loop": "wide", "heads": "pale"})],
+                        states=[{"title": "Resting", "result": {"text": "Low signal"}}, {"title": "Bound"}]), "nature")
+    assert 'class="sc-bilayer sc-bilayer-pale"' in front["svg"]       # the layout's own pale lipids otherwise
+    # nothing docked under the receptor: the result line still stands clear of the loop that hangs there
+    for style in STYLES:
+        lone = render(dict(GATE, states=[{"title": "Resting", "result": {"text": "Low signal"}},
+                                         {"title": "Open", "result": {"text": "High signal"}}]), style)
+        _clean(lone)
+        g = lone["boxes"]["state1--g"]
+        y_res = float(re.search(r'id="result-state1"[^>]* y="([\d.]+)"', lone["svg"]).group(1))
+        assert y_res - 8 > g["y"] + g["h"] / 2 + g["h"] * .3, style
+    named = render(dict(GATE, states=[GATE["states"][0], {"title": "Bound", "changes": {"g": {"pose": {
+        "view": "bundle", "loop": "left", "heads": "pale", "binder": {"color": "#6D6E71", "label": "Clock peptide"}}}},
+        "result": {"text": "High signal"}}]), "nature")
+    _clean(named)
+    assert named["boxes"]["state2--g-binder"]["label"] == "Clock peptide"
+    assert named["svg"].count(">Clock peptide<") == 1                  # set once, by the layout
     small = render(dict(GATE, entities=[dict(GATE["entities"][0], size=1.0, stretch=1)]), "nature")
     assert not any("no room" in n for n in small["notes"])
     assert small["boxes"]["state1--g"]["w"] < render(GATE, "nature")["boxes"]["state1--g"]["w"]
@@ -1157,4 +1175,126 @@ def test_round_six_fields_are_said_in_the_guide():
     g = guide("model")
     assert len(g) <= 16000
     for word in ('"stretch"', '"wall": "double"', '"at": [x, y]', '"weight"', '"glow"', '"locus"', '"heads": "pale"'):
+        assert word in g, word
+
+
+# a closed cell laid out by hand: every place a part of the cell, nothing packed
+PINNED = {
+    "kind": "model", "layout": "closed", "routing": "curved", "arrange": "pinned", "aspect": 1.5, "wall": "double",
+    "size": {"preset": "double"}, "legend": False,
+    "compartments": [{"type": "cell", "label": ""}, {"type": "membrane", "label": ""},
+                     {"id": "yolk", "type": "region", "label": "Yolk", "beside": "right", "width": .2}],
+    "entities": [
+        {"id": "imp", "label": "Importer", "glyph": "transporter", "in": "membrane", "side": "right", "along": .25},
+        {"id": "pump", "label": "Pump", "glyph": "transporter", "in": "membrane", "side": "left", "along": .7},
+        {"id": "sugar", "label": "Glucose", "glyph": "text", "in": "yolk", "at": [.5, .25]},
+        {"id": "glc", "label": "Glucose", "glyph": "text", "at": [.8, .2]},
+        {"id": "pyr", "label": "Pyruvate", "glyph": "text", "at": [.45, .2]},
+        {"id": "lac", "label": "Lactate", "glyph": "text", "at": [.45, .8]},
+        {"id": "wnt", "label": "Wnt signal", "glyph": "text", "at": [.62, .6]},
+        {"id": "cit", "label": "Citrate", "glyph": "text"}, {"id": "mal", "label": "Malate", "glyph": "text"},
+        {"id": "suc", "label": "Succinate", "glyph": "text"}],
+    "cycles": [{"members": ["cit", "mal", "suc"], "label": "Cycle", "at": [.18, .5], "radius": .1}],
+    "relations": [
+        {"from": "sugar", "to": "imp", "type": "converts"}, {"from": "imp", "to": "glc", "type": "converts"},
+        {"id": "along-top", "from": "glc", "to": "pyr", "type": "converts"},
+        {"id": "down", "from": "pyr", "to": "lac", "type": "converts", "mark": "cross"},
+        {"id": "elbow", "from": "glc", "to": "lac", "type": "converts", "route": "vh", "label": "ferments"},
+        {"id": "bow", "from": "wnt", "to": "pyr", "type": "activates", "bend": .3},
+        {"id": "stop", "from": "wnt", "to": {"relation": ["pyr", "lac"]}, "type": "inhibits", "route": "hv"},
+        {"from": "cit", "to": "mal", "type": "converts"}, {"from": "mal", "to": "suc", "type": "converts"},
+        {"from": "suc", "to": "cit", "type": "converts"}]}
+
+
+def _places(r):
+    """Where every entity and compartment stands, as parts of the page width."""
+    return {i: ((b["x"] + b["w"] / 2) / r["w_pt"], (b["y"] + b["h"] / 2) / r["w_pt"])
+            for i, b in r["boxes"].items() if b.get("kind") in ("entity", "compartment")}
+
+
+def _d(svg, rid):
+    return re.search(r'id="%s"[^>]*>\s*<path d="([^"]+)"' % rid, svg).group(1)
+
+
+def test_a_pinned_closed_cell_stands_as_it_is_placed_at_every_size_of_type():
+    r = render(PINNED, "nature")
+    assert not r["problems"], r["problems"]
+    b = r["boxes"]
+    cell, c = b["cell"], {i: _centre(q) for i, q in b.items()}
+    # "at" is a part of the inside of the wall: two in a row, two in a column, the cell as wide as "aspect" says
+    assert abs(c["glc"][1] - c["pyr"][1]) < .1 and abs(c["pyr"][0] - c["lac"][0]) < .1
+    assert abs((c["lac"][1] - c["pyr"][1]) / (c["glc"][0] - c["pyr"][0]) - (.6 / .35) / 1.5) < .01
+    # "along" its wall; "at" in the region beside the cell; the ring round its own centre, first member on top
+    assert abs(c["imp"][1] - (cell["y"] + .25 * cell["h"])) < .6
+    assert abs(c["pump"][1] - (cell["y"] + .7 * cell["h"])) < .6
+    assert c["sugar"][0] > cell["x"] + cell["w"] and abs(c["sugar"][1] - (cell["y"] + .25 * cell["h"])) < .6
+    assert c["cit"][1] < c["mal"][1] and c["cit"][1] < c["suc"][1] and c["cit"][0] < c["pyr"][0]
+    yolk = b["yolk"]
+    assert abs((r["w_pt"] - cell["x"] - cell["w"]) / r["w_pt"] - .2) < .03 and yolk["w"] > 0
+    # the same arrangement whatever the size of the type, and the same without the word when every place is given
+    for scale in (.8, 1.2, 1.4):
+        q = render(dict(PINNED, size={"preset": "double", "scale": scale}), "nature")
+        assert not q["problems"], q["problems"]
+        was, now = _places(r), _places(q)
+        assert set(was) == set(now) and max(abs(was[i][j] - now[i][j]) for i in was for j in (0, 1)) < .002, scale
+        big = q["boxes"]["glc"]["w"] / q["w_pt"]
+        assert (big > b["glc"]["w"] / r["w_pt"]) == (scale > 1)                 # only the type changes
+    free = {k: v for k, v in PINNED.items() if k != "arrange"}
+    assert _places(render(free, "nature")) == _places(r)
+    # a relation told its way: one turn (down first), a bow of a given depth, a straight arrow along a row
+    svg = r["svg"]
+    x0, y0, x1, y1 = map(float, re.match(r"M([\d.]+),([\d.]+) L([\d.]+),([\d.]+)", _d(svg, "elbow")).groups())
+    assert abs(x0 - x1) < .1 and y1 > y0 and "Q" in _d(svg, "elbow")
+    flat = render(dict(PINNED, relations=[dict(q, bend=0) if q.get("id") == "bow" else q
+                                          for q in PINNED["relations"]]), "nature")["svg"]
+    other = render(dict(PINNED, relations=[dict(q, bend=-.3) if q.get("id") == "bow" else q
+                                           for q in PINNED["relations"]]), "nature")["svg"]
+    assert len({_d(svg, "bow"), _d(flat, "bow"), _d(other, "bow")}) == 3
+    ys = [float(v) for v in re.findall(r",([\d.]+)", _d(svg, "along-top"))]
+    assert max(ys) - min(ys) < .1
+    # the cross sits on its line clear of every name, and no relation label lies on a thing
+    m = b["mark-down"]
+    for i, q in b.items():
+        if q.get("kind") == "entity":
+            assert (m["x"] + m["w"] < q["x"] or q["x"] + q["w"] < m["x"]
+                    or m["y"] + m["h"] < q["y"] or q["y"] + q["h"] < m["y"]), i
+    assert sorted((k["id"], k["level"]) for k in r["checks"] if k["id"] in ("label_clear", "overlap")) == [
+        ("label_clear", "ok"), ("overlap", "ok")]
+    for style in STYLES:
+        for preset in ("single", "double"):
+            for scale in (.8, 1.0, 1.3, 1.6):
+                q = render(dict(PINNED, size={"preset": preset, "scale": scale}), style)
+                assert not q["problems"], (style, preset, scale, q["problems"])
+
+
+def test_the_pinned_fields_are_read_back_and_bad_ones_dropped_with_a_note():
+    once = render(PINNED, "nature")["spec"]
+    assert once["arrange"] == "pinned" and once["aspect"] == 1.5
+    assert [e.get("along") for e in once["entities"][:2]] == [.25, .7] and once["entities"][2]["at"] == [.5, .25]
+    assert once["cycles"][0]["at"] == [.18, .5] and once["cycles"][0]["radius"] == .1
+    assert [c.get("width") for c in once["compartments"] if c.get("beside")] == [.2]
+    by = {q["id"]: q for q in once["relations"]}
+    assert by["elbow"]["route"] == "vh" and by["stop"]["route"] == "hv" and by["bow"]["bend"] == .3
+    assert render(once, "nature")["spec"] == once
+    same, _ = normalize(dict(PINNED, arrange="fixed", aspect="3:2", relations=[
+        dict(q, route="down-across") if q.get("id") == "elbow" else q for q in PINNED["relations"]]))
+    assert same["arrange"] == "pinned" and same["aspect"] == 1.5
+    assert {q["id"]: q for q in same["relations"]}["elbow"]["route"] == "vh"
+    bad, notes = normalize(dict(
+        PINNED, arrange="spiral", aspect="tall",
+        entities=[dict(PINNED["entities"][0], along="middle")] + PINNED["entities"][1:],
+        relations=[dict(q, route="zigzag", bend="a lot") if q.get("id") == "elbow" else q
+                   for q in PINNED["relations"]]))
+    assert "arrange" not in bad and "aspect" not in bad and "along" not in bad["entities"][0]
+    elbow = {q["id"]: q for q in bad["relations"]}["elbow"]
+    assert "route" not in elbow and "bend" not in elbow
+    for word in ("arrange", "aspect", "along", "route", "bend"):
+        assert any(word in n for n in notes), (word, notes)
+    # pinned by the word alone: what was given no place is set at the foot of the cell, and says so
+    lost = render(dict(PINNED, entities=[{k: v for k, v in e.items() if not (k == "at" and e["id"] == "wnt")}
+                                         for e in PINNED["entities"]]), "nature")
+    assert not lost["problems"] and any('"at"' in n and "wnt" in n for n in lost["notes"]), lost["notes"]
+    g = guide("model")
+    assert len(g) <= 14000
+    for word in ('"arrange": "pinned"', '"along"', '"aspect"', '"route": "hv"|"vh"', '"bend"', '"radius"'):
         assert word in g, word
