@@ -5876,7 +5876,7 @@ def _lab_rnap_posed(p):
 
 
 @glyph("uv_bolt", "lab", "UV bolt (damage)", 20, 22, "highlight",
-       aliases=("uv light", "uv irradiation", "uv damage", "ultraviolet", "lightning bolt", "irradiation",
+       aliases=("uv light", "uv irradiation", "uv damage", "ultraviolet", "irradiation",
                 "dna damage stimulus"))
 def _lab_uv_bolt(p):
     """A broad jagged bolt striking down to the right, lilac unless it is given a colour."""
