@@ -1459,7 +1459,7 @@ class _Norm:
             hv = t.get("height") if t.get("height") is not None else t.get("bar")
             hv = {"thin": .6, "slim": .6, "low": .6, "tall": 1.3, "thick": 1.3, "normal": 1}.get(
                 str(hv).lower(), _num(hv)) if hv is not None else None
-            if hv and ty in ("protein", "genome", "gene", "fusion") and not vertical:
+            if hv and ty in ("protein", "genome", "gene", "fusion", "construct") and not vertical:
                 tr["height"] = max(.4, min(2.0, hv))
             elif hv is not None and not hv:
                 notes.append(f"tracks[{i}].height: '{t.get('height', t.get('bar'))}' is not thin, tall or a number, "
@@ -1714,6 +1714,8 @@ class _Norm:
                     tr["names_outside"] = no                   # where a name too long for its segment goes
                 elif no:
                     notes.append(f"tracks[{i}].names_outside: '{no}' is not above or below, left out")
+                if first(t, "names_inside", "inside_names") is True:
+                    tr["names_inside"] = True                  # a name kept in its segment, smaller, to its edges
                 ang = t.get("number_angle", t.get("numbers_angle"))
                 if ang is not None:
                     ang = {"vertical": 90, "upright": 90, "rotated": 90, "angled": 45, "slanted": 45, "diagonal": 45,
@@ -3930,7 +3932,7 @@ kind "sequence": "tracks" [...], each one of
      "pair" is two lobes side by side (an scFv), kind "linker" the bare chain; regions are brackets at the left.
   protein/genome also: "number_angle"? 0|45|90 (boundary numbers that would touch are turned to read upward
      instead of dropped; 0 keeps them level), "names"? "below"|"above" (every name outside its segment),
-     "height"? "thin"|"tall"|0.6 (the bar; also gene, fusion). A name that does not fit its segment is set
+     "height"? "thin"|"tall"|0.6 (the bar; also gene, fusion, construct). A name that does not fit its segment is set
      smaller, then turned to read upward inside a bar tall enough ("height": 1.8), then named outside on a
      short leader. "number_angle": 0 sets touching numbers on two lines, then smaller; none is dropped.
      "numbers": "both": where two domains meet, both numbers as an upright pair (249 250); "numbers_color":
@@ -3940,7 +3942,8 @@ kind "sequence": "tracks" [...], each one of
      glow on any fill) | "ink" | "white". Not to scale: give every domain "w" (a relative width). A domain may
      take "h" (0.8: its height in bar heights), "dy" (0.15: shifted down, another reading frame) and
      "label_side": "above"|"below" (the name outside, right over the segment, on a second line where
-     neighbours touch); "names_outside": "above"|"below" for the names that do not fit.
+     neighbours touch); "names_outside": "above"|"below" for the names that do not fit, or "names_inside":
+     true (kept in their segments: smaller still, up to the edges).
   Any track: "outline"? true (a dark keyline round every domain / box; false: none; also on the figure for all
      tracks; "tone": each box edged in a darker tone of its fill), "letter"? "b" (a second panel starts at this
      track: its letter at the top left, as the figure's), "site_size"? 0.85 (site labels smaller or larger),
@@ -3965,7 +3968,8 @@ kind "sequence": "tracks" [...], each one of
      (set close under it, same left edge). A fusion part takes "w" (0.35: a sliver, in bar heights) and
      "label_side": "above" (its name outside), "bold". A zoomed drawing takes "place": "left"|"right"|"under"
      (to that side of its region, its name beside it, the two lines opening to both). A construct part's
-     "length" may be up to 8 (a long gene 4.6 beside a short one); on a crispr_array it spreads the repeats.
+     "length" may be up to 8 (a long gene 5 beside short ones, whose names are set smaller); on a
+     crispr_array it spreads the repeats.
   Top level: "same_scale": true draws all proteins (genes) to one scale, not each to full width; "compact":
      true for a map inside a small panel (track names over the tracks, tighter rows); "labels": "above"|"left"
      (track names over the tracks, the default under about 70 mm, or in a column at the left).""")
@@ -4039,7 +4043,8 @@ splits along a spine); "phases"? [{title, stages: [ids]}] (a dashed frame round 
 "conclusion"? (the take-home line); "arrangement": "cycle" puts the stages on a ring, read clockwise, with
 "center"? (a line of text in the middle; "center_width"? 0.5 of the page for its lines), "label_size"? 1.15
 and "arrow_weight"? 1.3 for the arcs (also "label_size" on one link); on a ring a stage takes "label_side":
-"inside" (its name on the drawing's open middle) and "label_color": "grey". A stage may also carry
+"inside" (its name in clear ground between the drawing's lines, never on one; where a drawing has none at
+the name's size, every name stands under) and "label_color": "grey". A stage may also carry
 "pictogram" {glyph (default human), count,
 parts: [{n, color, label}]} (a block of small figures, n of them in each colour: who was infected, who was
 protected) and "stat" {value: "86%", note: "95% CI 81-91"} (the number set large). 3-6 stages read best.""")

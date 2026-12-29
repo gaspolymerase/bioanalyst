@@ -14,6 +14,9 @@ conclusion in one band under the chain.
     conclusion  the take-home line
 """
 
+import math
+import re
+
 from .. import glyphs as G
 from .. import styles as S
 from ..spec import RELATIONS
@@ -479,6 +482,145 @@ def _stat_h(sv, st):
 
 
 # ------------------------------------------------------------------ a cycle
+
+# ------------------------------------------------------------------ the clear ground inside a drawing
+_EL = re.compile(r'<(/?)(g|path|rect|circle|ellipse|text|line)\b([^>]*)>')
+_AT = re.compile(r'([\w:-]+)="([^"]*)"')
+_PC = re.compile(r'([MLCQSTHVZ])([^MLCQSTHVZ]*)')
+_FL = re.compile(r'-?\d*\.?\d+(?:e-?\d+)?')
+
+
+def _ink_points(markup, step):
+    """Points along everything a drawing's markup draws (lines, boxes, discs, words), about `step` apart; None
+    when it holds something this cannot follow (a turned or scaled group, an arc)."""
+    pts, shift = [], [(0.0, 0.0)]
+
+    def seg(a, b):
+        n_ = max(1, int(math.hypot(b[0] - a[0], b[1] - a[1]) / step))
+        pts.extend((a[0] + (b[0] - a[0]) * i / n_, a[1] + (b[1] - a[1]) * i / n_) for i in range(n_ + 1))
+
+    def block(x, y, w, h):
+        for j in range(int(h / step) + 1):
+            seg((x, y + min(h, j * step)), (x + w, y + min(h, j * step)))
+    for close, tag, body in _EL.findall(markup):
+        at = dict(_AT.findall(body))
+        ox, oy = shift[-1]
+        if tag == "g":
+            if close:
+                if len(shift) > 1:
+                    shift.pop()
+                continue
+            tr = at.get("transform", "")
+            m = re.fullmatch(r'\s*translate\(\s*(-?[\d.]+)[\s,]*(-?[\d.]+)?\s*\)\s*', tr)
+            if tr and not m:
+                return None
+            if not body.rstrip().endswith("/"):
+                shift.append((ox + float(m.group(1)), oy + float(m.group(2) or 0)) if m else (ox, oy))
+            continue
+        if close:
+            continue
+        if at.get("transform") or re.search(r'[a-zA]', re.sub(r'[MLCQSTHVZ]', "", at.get("d", ""))):
+            return None
+        num = lambda k_: float(at.get(k_) or 0)                                  # noqa: E731
+        if tag == "path":
+            cur = start = None
+            for cmd, args in _PC.findall(at.get("d", "")):
+                v = [float(n_) for n_ in _FL.findall(args)]
+                if cmd == "Z":
+                    if cur and start:
+                        seg(cur, start)
+                    cur = start
+                    continue
+                if cmd in "HV":
+                    for n_ in v:
+                        nxt = (n_ + ox, cur[1]) if cmd == "H" else (cur[0], n_ + oy)
+                        seg(cur, nxt)
+                        cur = nxt
+                    continue
+                q = [(v[i] + ox, v[i + 1] + oy) for i in range(0, len(v) - 1, 2)]
+                per = {"M": 1, "L": 1, "T": 1, "Q": 2, "S": 2, "C": 3}[cmd]
+                for i in range(0, len(q) - per + 1, per):
+                    grp = q[i:i + per]
+                    if cmd == "M" and i == 0:
+                        cur = start = grp[0]
+                    elif per == 3:           # a curve, walked along itself
+                        a, (b, c, d) = cur, grp
+                        last = a
+                        for j in range(1, 13):
+                            t = j / 12
+                            u = 1 - t
+                            pt = tuple(u ** 3 * a[e] + 3 * u * u * t * b[e] + 3 * u * t * t * c[e] + t ** 3 * d[e]
+                                       for e in (0, 1))
+                            seg(last, pt)
+                            last = pt
+                        cur = d
+                    else:                    # a straight piece, or a shallow curve taken through its handle
+                        for pt in grp:
+                            seg(cur, pt)
+                            cur = pt
+        elif tag == "rect":
+            block(num("x") + ox, num("y") + oy, num("width"), num("height"))
+        elif tag in ("circle", "ellipse"):
+            rx_, ry_ = (num("r"), num("r")) if tag == "circle" else (num("rx"), num("ry"))
+            block(num("cx") + ox - rx_, num("cy") + oy - ry_, 2 * rx_, 2 * ry_)
+        elif tag == "line":
+            seg((num("x1") + ox, num("y1") + oy), (num("x2") + ox, num("y2") + oy))
+        elif tag == "text":
+            sz = num("font-size") or 6
+            block(num("x") + ox - sz * 4, num("y") + oy - sz, sz * 8, sz * 1.2)
+    return pts
+
+
+def _clear_spot(markup, x0, y0, w, h, need_w, need_h):
+    """Where a name need_w x need_h can stand inside a drawing (drawn in the box x0, y0, w, h) with none of its
+    lines through it: the middle of the roomiest clear ground that has the drawing both over and under it.
+    None when the drawing has no such ground at this size."""
+    c = max(.4, need_h / 8)
+    pts = _ink_points(markup, c * .5)
+    if pts is None or need_w > w or need_h > h:
+        return None
+    nx, ny = int(w / c) + 1, int(h / c) + 1
+    ink = [[0] * (nx + 1) for _ in range(ny + 1)]
+    for px, py in pts:
+        i, j = int((px - x0) / c), int((py - y0) / c)
+        if 0 <= i < nx and 0 <= j < ny:
+            ink[j][i] = 1
+    acc = [[0] * (nx + 1) for _ in range(ny + 1)]        # sums over the rows and columns before each cell
+    for j in range(ny):
+        row = 0
+        for i in range(nx):
+            row += ink[j][i]
+            acc[j + 1][i + 1] = acc[j][i + 1] + row
+
+    def count(i0, j0, i1, j1):
+        i0, j0, i1, j1 = max(0, i0), max(0, j0), min(nx, i1), min(ny, j1)
+        return acc[j1][i1] - acc[j0][i1] - acc[j1][i0] + acc[j0][i0] if i1 > i0 and j1 > j0 else 0
+    cw, ch = int(math.ceil(need_w / c)), int(math.ceil(need_h / c))
+    best = None
+    for j in range(0, ny - ch + 1):
+        for i in range(0, nx - cw + 1):
+            if count(i, j, i + cw, j + ch):
+                continue
+            over = sum(1 for e in range(i, i + cw, 2) if count(e, 0, e + 2, j))
+            under = sum(1 for e in range(i, i + cw, 2) if count(e, j + ch, e + 2, ny))
+            if min(over, under) * 2 < cw * .7:           # open above or below: beside the drawing, not inside it
+                continue
+            room = []                                    # the clear rows over and under, columns left and right
+            for di, dj in ((0, -1), (0, 1), (-1, 0), (1, 0)):
+                r_ = 0
+                while r_ < ch and not count(i + di * (r_ + 1), j + dj * (r_ + 1),
+                                            i + cw + di * (r_ + 1), j + ch + dj * (r_ + 1)) \
+                        and 0 <= i + di * (r_ + 1) <= nx - cw and 0 <= j + dj * (r_ + 1) <= ny - ch:
+                    r_ += 1
+                room.append(r_)
+            key = (-min(room[:2]), -min(room[2:]), abs(room[0] - room[1]), abs(i + cw / 2 - nx / 2))
+            if best is None or key < best[0]:
+                best = (key, i, j)
+    if best is None:
+        return None
+    return x0 + (best[1] + cw / 2) * c, y0 + (best[2] + ch / 2) * c
+
+
 def _cycle(ctx, spec, W, k):
     """The stages on a ring, read clockwise from the top, joined by arcs of one weight that follow the ring, each
     link's label outside its arc, and a line of text in the middle (Nature PMC8612924: a transposition cycle).
@@ -498,7 +640,26 @@ def _cycle(ctx, spec, W, k):
     small = st.font_size * .96 if st.card == "plain" else st.small_size
     tw_max = min(110 * k, avail * .3)
 
-    def build(q):
+    # a name set inside a drawing needs clear ground there: the long drawings may then be a little larger
+    cap = avail * (.38 if any(s.get("label_side") == "inside" and s["title"] for s in stages) else .3)
+    lanky = 1.2 if cap < avail * .33 else 1.5            # (names inside want the larger drawings: a taller ring)
+    spots = {}
+
+    def spot(s, sizes):
+        """Where a stage's name stands inside its drawing, from the drawing's middle (None: no clear ground)."""
+        gw, gh = sizes[0]
+        name = ctx.label(s["id"], s["title"])
+        key = (s["id"], round(gw, 1), round(gh, 1), name)
+        if key not in spots:
+            nt, defs, n_ = len(doc.texts), dict(doc.defs), doc._n
+            mk = G.draw(doc, s["glyphs"][0], 0, 0, gw, gh, params=s.get("pose"))
+            del doc.texts[nt:]
+            doc.defs, doc._n = defs, n_
+            spots[key] = _clear_spot(mk, -gw / 2, -gh / 2, gw, gh,
+                                     measure(name, st.font_size, bool(bold)) + st.font_size * .2, st.font_size * .95)
+        return spots[key]
+
+    def build(q, all_in=True):
         """The stages as blocks (drawing, title, caption), the drawings and the wrap width scaled by q."""
         blocks = []
         for s in stages:
@@ -507,14 +668,14 @@ def _cycle(ctx, spec, W, k):
                 gg = G.find(g) or G.GLYPHS["protein"]
                 box = (ib if len(s["glyphs"]) == 1 else ib * .8) * q
                 if gg.w > gg.h * 1.6:        # a long drawing (a strand, a fork) is sized by area, not by its length
-                    box = min(box * math.sqrt(gg.w / gg.h), avail * .3)
+                    box = min(box * math.sqrt(gg.w / gg.h), cap)
                 sizes.append(fit_glyph(g, box))
             gw = sum(w_ for w_, _ in sizes) + 5 * max(0, len(sizes) - 1)
             gh = max([h_ for _, h_ in sizes] + [0])
             tw = tw_max * min(q, 1)
-            # the name set on the drawing itself, where the drawing is large enough to hold it (else under it)
-            inside = s.get("label_side") == "inside" and bool(sizes) and st.font_size <= gh * .44 and \
-                measure(ctx.label(s["id"], s["title"]), st.font_size, bool(bold)) <= gw * .8
+            # the name set on the drawing itself, in clear ground between its lines (else under it)
+            inside = spot(s, sizes) if all_in and s.get("label_side") == "inside" and len(sizes) == 1 \
+                and s["title"] else None
             if inside or (sizes and gw > tw * .8):           # a name under a long drawing runs a little wider than it
                 tw = max(tw, gw if inside else min(gw * 1.5, avail * .5))
             tl = wrap(ctx.label(s["id"], s["title"]), tw, st.font_size, bool(bold)) if s["title"] else []
@@ -524,6 +685,8 @@ def _cycle(ctx, spec, W, k):
             h = gh + (3 if gh and ((tl and not inside) or cl) else 0) + tl_h + len(cl) * small * 1.25
             blocks.append({"s": s, "sizes": sizes, "gw": gw, "gh": gh, "tl": tl, "cl": cl, "inside": inside,
                            "w": max(w, 12), "h": max(h, 12)})
+        if all_in and any(b["s"].get("label_side") == "inside" and b["tl"] and not b["inside"] for b in blocks):
+            return build(q, False)       # one name finds no clear ground: every name under its drawing, alike
         return blocks
     blocks = build(1.0)
     labs, lsz = {}, {}
@@ -599,8 +762,12 @@ def _cycle(ctx, spec, W, k):
     done = False
     long_ = any((G.find(g) or G.GLYPHS["protein"]).w > (G.find(g) or G.GLYPHS["protein"]).h * 1.6
                 for s in stages for g in s["glyphs"])
-    for q in ((1.5, 1.25) if long_ else ()) + (1.0, .86, .74, .64, .55):
+    for q in ((1.75,) if long_ and lanky > 1.2 else ()) + ((1.5, 1.25) if long_ else ()) + \
+            (1.0, .86, .74, .64, .55):
         blocks[:] = build(q)
+        named_in = any(b["inside"] for b in blocks)
+        if q > 1.5 and not named_in:
+            continue
         rx, ry0 = radii()
         for lean in ((0, 9, 15, 21) if n >= 3 and n != 4 else (0,)):
             ang[:] = [t + math.radians(lean) * math.sin(2 * (t + math.pi / 2)) for t in even]
@@ -610,7 +777,7 @@ def _cycle(ctx, spec, W, k):
                     b["x"], b["y"] = at(t)
                 c_lines = centre_fit()
                 done = c_lines is not None and ring_ok()
-                if done or ry > rx * (1.9 if q <= 1 else 1.2):      # (larger drawings, but not a lanky ring)
+                if done or ry > rx * (1.9 if q <= 1 else lanky):    # (larger drawings, but not a lanky ring)
                     break
                 ry *= 1.06
             if done:
@@ -741,9 +908,9 @@ def _cycle(ctx, spec, W, k):
             lc_ = str(s["label_color"]).lower()
             tcol = st.muted if lc_ in ("grey", "gray", "muted") else st.ink if lc_ in ("ink", "black", "dark") \
                 else S.resolve_color(s["label_color"], st)
-        if b["tl"] and b["inside"]:      # on the drawing: in its open middle, left of centre, the lines kept clear
-            parts.append(doc.text(cx - b["gw"] * .13, cy - b["h"] / 2 + b["gh"] * .65, "\n".join(b["tl"]),
-                                  weight=bold, lh=1.2, color=tcol, eid=f"lbl-{s['id']}"))
+        if b["tl"] and b["inside"]:      # on the drawing: in the clear ground between its lines
+            parts.append(doc.text(cx + b["inside"][0], cy - b["h"] / 2 + b["gh"] / 2 + b["inside"][1],
+                                  "\n".join(b["tl"]), weight=bold, lh=1.2, color=tcol, eid=f"lbl-{s['id']}"))
         elif b["tl"]:
             parts.append(doc.text(cx, y, "\n".join(b["tl"]), weight=bold, baseline="top", lh=1.2,
                                   color=tcol, eid=f"lbl-{s['id']}"))
