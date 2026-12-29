@@ -558,3 +558,39 @@ def test_a_scene_member_can_emit_dots_and_take_a_pose():
     b = r["boxes"]["sc"]                    # every dot is inside the scene's frame
     for cx, cy in re.findall(r'cx="([\d.]+)" cy="([\d.]+)"', g):
         assert b["x"] <= float(cx) <= b["x"] + b["w"] and b["y"] <= float(cy) <= b["y"] + b["h"]
+
+
+def test_emitted_dots_stay_close_to_their_member_and_follow_its_outline():
+    from benchanalyst.schematics.render import render
+    r = render({"kind": "abstract", "style": "cell", "arrangement": "flow", "legend": False,
+                "panels": [{"title": "", "items": [{"id": "sc", "scene": "cell", "label": "", "contents": [
+                    {"glyph": "bacterium", "label": "", "named": "none", "at": [.5, .5],
+                     "emits": {"count": 20, "label": "Toxin"}}]}]}]})
+    assert not r["problems"], r["problems"]
+    g = re.search(r'<g id="sc-1-1-emits".*?</g>', r["svg"], re.S).group(0)
+    dots = [(float(x), float(y)) for x, y in re.findall(r'cx="([\d.]+)" cy="([\d.]+)"', g)]
+    assert len(dots) == 20
+    xs, ys = [x for x, _ in dots], [y for _, y in dots]
+    frame = r["boxes"]["sc"]
+    # a rod's cloud is long and low, like the rod, and takes a small part of the cell, not a ring across it
+    assert max(xs) - min(xs) > (max(ys) - min(ys)) * 1.25
+    assert max(xs) - min(xs) < frame["w"] * .5 and max(ys) - min(ys) < frame["h"] * .5
+    ty = float(re.search(r'<text[^>]* y="([\d.]+)"', g).group(1))
+    assert 0 < ty - max(ys) < (max(ys) - min(ys)) * .5       # and its name is just under the cloud
+
+
+def test_a_follicular_dendritic_cell_is_a_branched_cell_with_antigen_at_its_tips():
+    from benchanalyst.schematics import glyphs as G
+    from benchanalyst.schematics import styles as S
+    from benchanalyst.schematics.svg import Doc
+    import xml.etree.ElementTree as ET
+
+    def drawn(style, **pose):
+        doc = Doc(S.get(style), 100, 100)
+        return G.draw(doc, "fdc", 50, 50, 60, 54, params=pose)
+    six, four, bare = drawn("nature"), drawn("nature", arms=4), drawn("nature", antigen=False, nucleus=False)
+    tip = S.get("nature").color("inhibit")
+    assert six.count(f'fill="{tip}"') == 6 and four.count(f'fill="{tip}"') == 4 and tip not in bare
+    assert bare.count("<ellipse") < six.count("<ellipse")
+    for style in ("nature", "cell", "line", "dark"):
+        ET.fromstring(f'<svg xmlns="http://www.w3.org/2000/svg">{drawn(style)}</svg>')

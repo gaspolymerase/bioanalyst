@@ -1406,21 +1406,25 @@ class _Abstract:
                 seed = sum(ord(ch) for ch in m["eid"]) * .37
                 rd = max(1.0 * K.k, min(m["r"] * .085, 2.2 * K.k))
                 dots = []
+                # a close cloud that follows the member's own outline (a rod's is long and low), not a wide ring
+                ea, eb = gg.w * u / 2, gg.h * u / 2
+                pad = max(rd * 3, min(ea, eb) * .45)
+                reach = pad * (.55 + 1.5)
                 for q in range(em["count"]):
                     ang = seed + q * 2.39996
-                    rad = m["r"] * (1.3 + .75 * ((q * .618 + seed) % 1))
-                    dx_, dy_ = m["x"] + rad * math.cos(ang), m["y"] + rad * math.sin(ang)
+                    out_ = pad * (.55 + 1.5 * ((q * .618 + seed) % 1))
+                    dx_, dy_ = m["x"] + (ea + out_) * math.cos(ang), m["y"] + (eb + out_) * math.sin(ang)
                     dots.append(f'<circle cx="{f(dx_)}" cy="{f(dy_)}" '
                                 f'r="{f(rd)}" fill="{ec if st.fill != "none" else st.bg}" '
                                 f'stroke="{S.darker(ec, .3) if st.fill != "none" else st.ink}" '
                                 f'stroke-width="{f(K.line * .45)}"/>')
                 lab_ = ""
                 if em.get("label"):
-                    lab_ = doc.text(m["x"], m["y"] + m["r"] * 2.15 + K.sub * .6, em["label"], size=K.sub,
+                    lab_ = doc.text(m["x"], m["y"] + eb + reach + K.sub * .75, em["label"], size=K.sub,
                                     color=st.ink, eid=f'lbl-{m["eid"]}-emits')
                 out.append(f'<g id="{esc(m["eid"])}-emits" class="sc-el sc-emits" data-kind="emits" '
                            f'data-label="{esc(em.get("label") or "")}">{"".join(dots)}{lab_}</g>')
-                m["r"] *= 2.05           # labels and arrows keep clear of the cloud
+                m["r"] = max(ea, eb) + reach          # labels and arrows keep clear of the cloud
             places.setdefault(m["ci"], []).append((m["x"], m["y"], m["r"]))
         # what a label must keep clear of: the members, the arrows, the labels already set
         taken, trail = list(holes), []

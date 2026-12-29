@@ -157,7 +157,9 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
 - **Concept.** `arrangement: "cycle"` (stages on a ring round a centre); a stage can carry a `pictogram` (people
   as data, coloured by part) and a `stat` (a number set large); links take `dashed`. In a cycle a long drawing
   (a strand, a fork) is sized by area, and the words in the middle get their own room. In a narrow column the
-  ring grows taller, then its drawings smaller, until every arrow has room.
+  ring grows taller, then its drawings smaller, until every arrow has room. Before either, the stages lean
+  along the ring towards its two sides (a round of five becomes two columns under the top stage), and long
+  drawings are tried at one and a half times their size and kept there while the ring stays compact.
 - **Abstract.**
   - An item can be a `scene`: a vessel, tissue, dish, circle, cell or room with kinds of cells (or people)
     scattered in it, a lining, two zones, a cell split into two states, letters beside individuals (`names`), and
@@ -185,7 +187,9 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     the room it needs.
   - An item takes a `size` (`2`, or "hero") and is drawn that much larger than its neighbours: one animal or
     cell can carry a panel. A label beside a neighbour without one may run over that neighbour's slot.
-  - A scene member takes `emits` (small dots round it: what it secretes or sheds) and a `pose`.
+  - A scene member takes `emits` (small dots in a close cloud that follows its outline: what it secretes or
+    sheds, with the name just under the cloud) and a `pose`. In a divided scene a member's `zone` is one of
+    the two zone names, "first" / "second", or "center" for across the divide.
   - `panel_style: "none"` draws the panels with no cards and no rules (Science sets many objects free on the
     page). A link takes a `step` (a numbered badge on the arrow); a counted group and a words item take `mark`
     and `step` like a single drawing.
@@ -259,7 +263,7 @@ journal's licence), or your own drawing. Sources include Bioicons, Reactome icon
 
 The model never draws; it writes the spec, which keeps the job small enough for a local model.
 
-- `spec.guide(kind)` is the whole prompt, about 1.6k tokens: kinds, fields, element names, relation types and one
+- `spec.guide(kind)` is the whole prompt, under 10,000 characters a kind (about 2.5k tokens): kinds, fields, element names, relation types and one
   example per kind.
 - `spec.normalize(raw)` accepts what models actually write:
   - code fences, `<think>` blocks and trailing commas;
@@ -267,7 +271,8 @@ The model never draws; it writes the spec, which keeps the job small enough for 
   - the nearest element name for a misspelt one;
   - relations to unknown ids dropped.
 
-  It says what it changed.
+  It says what it changed. Its own output is read as itself (`normalize(normalize(x)) == normalize(x)`), so the
+  spec the editor stores is drawn the same when it is opened again; a test holds every template to this.
 - `spec.validate(spec)` returns what is still wrong as `{path, message, fix}`.
 - `draft.draft(client, model, description)` sends the guide, and if problems remain, sends them back once. It keeps
   the best attempt.

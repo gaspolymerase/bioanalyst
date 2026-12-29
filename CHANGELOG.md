@@ -72,7 +72,12 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
   - relation labels in a model place themselves clear of everything else, and a closed cell is laid out in
     the order it is declared, with a flagellum and a crossed-circle mark;
   - names are fitted inside narrow sequence domains before they leave them, domains take a keyline, and an
-    enveloped virus can draw its four proteins apart.
+    enveloped virus can draw its four proteins apart;
+  - a saved schematic is read and drawn the same when it is opened again (a words-only item or step, a
+    content's zone, a scene's links, row colours, a gathered arrow, a declined ruler were read differently the
+    second time);
+  - a cycle leans its stages to the sides and keeps long drawings large; a follicular dendritic cell is a
+    branched cell with antigen at its tips; emitted dots are a close cloud round their member.
 - **Sub- and superscripts** in any label (`T_{FH}`, `Ca^{2+}`), and wrapping that never cuts a name.
 - **New elements**, among them plant stages, a plain round cell, a culture tube, a building, a hospital
   and a train.

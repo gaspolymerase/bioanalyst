@@ -953,3 +953,19 @@ def test_a_saved_spec_is_read_and_drawn_the_same_again():
         assert not [p for p in first["problems"] if "layout failed" in p["message"]]
     # ... and the working notes a layout keeps do not reach the spec that is given back
     assert '"_' not in json.dumps(render(specs[len(T.TEMPLATES)])["spec"])
+
+
+def test_a_cycle_of_long_drawings_keeps_them_large_by_leaning_its_stages_to_the_sides():
+    from benchanalyst.schematics.render import render
+    names = ["Element in the genome", "Replication fork", "Excised circle", "Donor joint", "Acceptor joint"]
+    glyphs = ["te_duplex", "te_fork", "te_fork", "te_excised", "te_excised"]
+    r = render({"kind": "concept", "arrangement": "cycle", "style": "nature", "size": {"preset": "single"},
+                "center": "Peel and paste transposition",
+                "stages": [{"id": f"s{i}", "title": t, "glyph": g} for i, (t, g) in enumerate(zip(names, glyphs))],
+                "links": [{"from": f"s{i}", "to": f"s{(i + 1) % 5}", "label": "step"} for i in range(5)]})
+    assert not r["problems"] and not r["notes"], (r["problems"], r["notes"])
+    b = r["boxes"]
+    # the two at the foot stand apart, each drawing about a quarter of the page wide, and the ring is not lanky
+    assert b["s3"]["x"] >= b["s2"]["x"] + b["s2"]["w"] - 1 or b["s2"]["x"] >= b["s3"]["x"] + b["s3"]["w"] - 1
+    assert r["h_mm"] < r["w_mm"] * 1.05
+    assert min(b[f"s{i}"]["w"] for i in range(5)) > r["w_pt"] * .22

@@ -1529,18 +1529,45 @@ def _neut(p):
 @glyph("fdc", "immune", "Follicular dendritic cell", 44, 40, "cell_2", aliases=("follicular dendritic cell",
                                                                                 "stromal cell network"))
 def _fdc(p):
+    """A soft, uneven body with long arms that wave, a bead of antigen at each tip (pose: "arms" 3-8,
+    "antigen" false for bare tips, "nucleus" false for a plain body)."""
     p.space(132, 120)
-    arms = [(-100, 54, 15, 3), (-30, 60, 15, -3), (40, 54, 15, 3), (110, 56, 15, -3), (175, 58, 15, 3)]
-    for a, ln, w0, bend in arms:
-        r = math.radians(a)
+    try:
+        n = max(3, min(8, int(p.p.get("arms", 6))))
+    except (TypeError, ValueError):
+        n = 6
+    off = (4, -7, 6, -3, 8, -6, 2, -8)              # each arm a little off its even place, longer or shorter,
+    lens = (52, 42, 55, 44, 50, 40, 54, 45)         # bent one way or the other
+    bends = (9, -11, 8, -8, 11, -9, 10, -10)
+    tips = []
+    for i in range(n):
+        r = math.radians(-80 + 360 * i / n + off[i])
         ux, uy = math.cos(r), math.sin(r)
-        q = [(66, 60), (66 + ux * ln * .4 - uy * bend, 60 + uy * ln * .4 + ux * bend),
-             (66 + ux * ln * .75, 60 + uy * ln * .75), (66 + ux * ln, 60 + uy * ln)]
-        _ribbon(p, q, lambda t, w0=w0: w0 * (1 - .25 * t), p.solid(), n=10)
-        p.circ(q[3][0], q[3][1], 7.2, p.solid())
-        p.ell(q[2][0], q[2][1], 4.5, 3, p.solid(_c(p, "accent")))
-    p.circ(66, 60, 22, p.solid())
-    p.circ(66, 60, 10, p.solid(_c(p, "nucleus")))
+        ln, bend = lens[i], bends[i]
+        q = [(66, 60), (66 + ux * ln * .35 - uy * bend, 60 + uy * ln * .35 + ux * bend),
+             (66 + ux * ln * .7 + uy * bend * .8, 60 + uy * ln * .7 - ux * bend * .8),
+             (66 + ux * ln, 60 + uy * ln)]
+        _ribbon(p, q, lambda t: 15 * (1 - .5 * t), p.solid(), n=12)
+        p.circ(q[3][0], q[3][1], 5.4, p.solid())
+        tips.append(q[3])
+    rr = (24, 21, 25, 22, 26, 21, 24, 20, 25, 22)   # an uneven round, not a disc
+    pts = [(66 + rr[j] * math.cos(2 * math.pi * j / 10), 60 + rr[j] * .92 * math.sin(2 * math.pi * j / 10))
+           for j in range(10)]
+    d = f"M{pts[0][0]:.1f},{pts[0][1]:.1f}"
+    for j in range(10):                             # a smooth closed curve through the points
+        p0, p1, p2, p3 = pts[j - 1], pts[j], pts[(j + 1) % 10], pts[(j + 2) % 10]
+        d += (f" C{p1[0] + (p2[0] - p0[0]) / 6:.1f},{p1[1] + (p2[1] - p0[1]) / 6:.1f} "
+              f"{p2[0] - (p3[0] - p1[0]) / 6:.1f},{p2[1] - (p3[1] - p1[1]) / 6:.1f} {p2[0]:.1f},{p2[1]:.1f}")
+    p.path(d + " Z", p.solid())
+    if p.st.fill in ("flat", "tint") and not p.doc.proposed:      # the arms run into the body: no line at a join
+        for (x, y) in tips:
+            ux, uy = (x - 66) / math.hypot(x - 66, y - 60), (y - 60) / math.hypot(x - 66, y - 60)
+            p.circ(66 + ux * 21, 60 + uy * 20, 6.2, p.fill_only(kind="flat"))
+    if p.p.get("nucleus", True) not in (False, 0, "none"):
+        p.ell(63, 61, 9.5, 8.5, p.solid(_c(p, "nucleus")))
+    if p.p.get("antigen", True) not in (False, 0, "none"):
+        for x, y in tips:
+            p.circ(x, y, 3.6, p.solid(_c(p, "inhibit")))
 
 
 @glyph("monocyte", "immune", "Monocyte", 34, 34, "cell_2", aliases=("mono",))

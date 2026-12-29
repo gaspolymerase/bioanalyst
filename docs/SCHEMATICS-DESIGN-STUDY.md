@@ -302,16 +302,19 @@ differences were written down as a gap list tagged LAYOUT, ELEMENT, STYLE, TYPE,
 changed and the same ten were drawn again. Each round drew with a frozen copy of the engine. The originals are not
 kept in this repository; the figures are cited by PMCID.
 
-| Journal | Figures (PMCID) | Round 1 | Round 2 | Round 3 |
-|---|---|---|---|---|
-| Cell | 8598942, 9097017, 9596383, 9240327, 8525514, 7103762, 9042943, 9135795, 9439721, 10069481 | 3.2 | 3.4 | 3.9 |
-| Nature | 8636270, 9477739, 12058521, 10033409, 9402440, 8967714, 11922769, 9581776, 8791832, 8612924 | 2.3 | 2.9 | 3.3 |
-| Science | 8607935, 8809056, 9005165, 7164555, 11022498, 10026561, 10028731, 7164392, 9799368, 9007107 | 3.1 | 3.6 | 3.7 |
+| Journal | Figures (PMCID) | Round 1 | Round 2 | Round 3 | Round 4 |
+|---|---|---|---|---|---|
+| Cell | 8598942, 9097017, 9596383, 9240327, 8525514, 7103762, 9042943, 9135795, 9439721, 10069481 | 3.2 | 3.4 | 3.9 | 4.1 |
+| Nature | 8636270, 9477739, 12058521, 10033409, 9402440, 8967714, 11922769, 9581776, 8791832, 8612924 | 2.3 | 2.9 | 3.3 | 3.7 |
+| Science | 8607935, 8809056, 9005165, 7164555, 11022498, 10026561, 10028731, 7164392, 9799368, 9007107 | 3.1 | 3.6 | 3.7 | 3.9 |
 
 The numbers are means of ten on one strict scale. Round 1 was re-scored on that scale after round 2. The round-2
 scorers gave Cell and Science 3.9; read again against the round-3 standard they are about 3.4 and 3.6, which is
-what the table shows. Scores are a reader's judgement of a pair of images, so a difference of 0.2 means little; the
-gap lists are the result that was used.
+what the table shows. The round-4 numbers are the scorers' own; a second reading of the same thirty pairs, by
+one reader across all three journals, puts them at about 4.0, 3.5 and 3.5 (the difference is in the figures that
+are one drawn object: a redrawing that carries every part but not the drawing was given 4 by the scorer and 3 on
+the second reading). Scores are a reader's judgement of a pair of images, so a difference of 0.2 means little;
+the gap lists are the result that was used.
 
 What each round changed, from its gap list:
 
@@ -322,12 +325,25 @@ What each round changed, from its gap list:
   one, meters, assemblies, a workflow that feeds a timeline, side reactions on a transporter, a relation that
   ends on a relation, sequence maps at one column.
 - **After round 3**: no hyphenation, poses, placed scene members, an item `size`, unframed panels, a shared map
-  under the panels, enlarging that never re-arranges a figure.
+  under the panels, enlarging that never re-arranges a figure; then gene states, dots a scene member emits, a
+  virion with its four proteins, a workflow that stays on one row, devices over spans of a timeline, nested
+  brackets, relation labels that find clear ground, a closed cell in the declared order, domain names that turn
+  or step outside a narrow domain.
+- **After round 4**: a saved spec is read and drawn the same again (the scorers met a words-only item that turned
+  into a cell when the scale was stepped down; fourteen of the fifty-two specs on hand were read differently the
+  second time), a cycle that leans its stages to the sides and keeps long drawings large, a follicular dendritic
+  cell that is a branched cell, emitted dots as a close cloud round their member.
 
 What decides the remaining gap is the same in all three journals: a figure whose subject is one **drawn object**
 (a cut-away animal, a molecular complex with shaped subunits, an apparatus) is redrawn here from stock elements
 and arrows, and reads as a diagram of the original, not as the original. Figures that are diagrams to begin with
 (workflows, timelines, domain maps, grids, cycles) score 4 or 5.
+
+Left open after round 4, in the order the gap lists give them: receptors and division arrows on scene members;
+the names of a docked binder and of a ligand on a receptor's pose; a zoomed detail as a disc with its reactions
+round it and a key inside the panel; a closed cell filled wall to wall with exchange labels at the label size; a
+type floor for stacked timelines; lab icons in each journal's own manner (a capped flask, a cut bone, a paired
+antibody fragment); and the drawn objects named above.
 
 ## Claude Conjectures: how 270 figures make one argument each
 

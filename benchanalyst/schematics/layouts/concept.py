@@ -511,8 +511,9 @@ def _cycle(ctx, spec, W, k):
                 sizes.append(fit_glyph(g, box))
             gw = sum(w_ for w_, _ in sizes) + 5 * max(0, len(sizes) - 1)
             gh = max([h_ for _, h_ in sizes] + [0])
-            tl = wrap(ctx.label(s["id"], s["title"]), tw_max * q, st.font_size, bool(bold)) if s["title"] else []
-            cl = wrap(s["caption"], tw_max * q, small) if s["caption"] else []
+            tw = tw_max * min(q, 1)
+            tl = wrap(ctx.label(s["id"], s["title"]), tw, st.font_size, bool(bold)) if s["title"] else []
+            cl = wrap(s["caption"], tw, small) if s["caption"] else []
             w = max([gw] + [measure(t, st.font_size, bool(bold)) for t in tl] + [measure(t, small) for t in cl])
             h = gh + (3 if gh and (tl or cl) else 0) + len(tl) * st.font_size * 1.2 + len(cl) * small * 1.25
             blocks.append({"s": s, "sizes": sizes, "gw": gw, "gh": gh, "tl": tl, "cl": cl,
@@ -524,9 +525,12 @@ def _cycle(ctx, spec, W, k):
         lab = ctx.label(l_["id"], l_["label"])
         labs[l_["id"]] = wrap(lab, 78 * k, small) if lab else []
     lab_w = max([measure(t, small) for ls in labs.values() for t in ls] + [0])
-    side = max(max(b["w"] for b in blocks) / 2, lab_w * .75 + 6) + 4
-    rx = max(40 * k, min(avail / 2 - side, 150 * k))
-    ry = rx * (.74 if n > 2 else .5)
+
+    def radii():
+        side = max(max(b["w"] for b in blocks) / 2, lab_w * .75 + 6) + 4
+        rx_ = max(40 * k, min(avail / 2 - side, 150 * k))
+        return rx_, rx_ * (.74 if n > 2 else .5)
+    rx, ry = radii()
     c_lines = []
     c_txt = ctx.label("center", spec["center"]) if spec.get("center") and not ctx.hidden("center") else ""
     ang = [-math.pi / 2 + 2 * math.pi * i / n for i in range(n)]
@@ -573,24 +577,37 @@ def _cycle(ctx, spec, W, k):
         return True
     # the ring is as tall as its stages, its arrows and the words in the middle need: a narrow column (or large
     # type) makes it taller; and where two neighbours at one height still meet, the drawings are made smaller
-    ry0 = ry
-    for q in (1.0, .86, .74, .64, .55):
-        if q < 1:
-            blocks[:] = build(q)
-        ry = ry0
-        for _ in range(26):
-            for b, t in zip(blocks, ang):
-                b["x"], b["y"] = at(t)
-            c_lines = centre_fit()
-            done = c_lines is not None and ring_ok()
-            if done or ry > rx * 1.9:
+    # ... but first the stages move along the ring, away from the foot and towards its two sides (a squarer
+    # round, as a hand-set cycle of five is: two columns under the top stage), which costs no drawing its size
+    # ... and before either, long drawings (a strand, a fork) are tried larger: on the page they are a quarter
+    # to a third of the width
+    even = list(ang)
+    done = False
+    long_ = any((G.find(g) or G.GLYPHS["protein"]).w > (G.find(g) or G.GLYPHS["protein"]).h * 1.6
+                for s in stages for g in s["glyphs"])
+    for q in ((1.5, 1.25) if long_ else ()) + (1.0, .86, .74, .64, .55):
+        blocks[:] = build(q)
+        rx, ry0 = radii()
+        for lean in ((0, 9, 15, 21) if n >= 3 and n != 4 else (0,)):
+            ang[:] = [t + math.radians(lean) * math.sin(2 * (t + math.pi / 2)) for t in even]
+            ry = ry0
+            for _ in range(26):
+                for b, t in zip(blocks, ang):
+                    b["x"], b["y"] = at(t)
+                c_lines = centre_fit()
+                done = c_lines is not None and ring_ok()
+                if done or ry > rx * (1.9 if q <= 1 else 1.2):      # (larger drawings, but not a lanky ring)
+                    break
+                ry *= 1.06
+            if done:
                 break
-            ry *= 1.06
         if done:
             break
     else:                                # nothing fits: the plain ring (render steps an enlarged scale down)
         doc.tight = "the cycle"
-        ry = ry0
+        blocks[:] = build(1.0)
+        rx, ry = radii()
+        ang[:] = even
         for b, t in zip(blocks, ang):
             b["x"], b["y"] = at(t)
         c_lines = centre_fit()
