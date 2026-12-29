@@ -2278,6 +2278,13 @@ class _Norm:
                         entry["model"] = dict(p[k_], kind=kind_)
             out["panels"].append(entry)
         known_i = {it["id"] for p_ in out["panels"] for it in p_["items"]}
+        known_e = {}                                # the entities of the panels' free diagrams, by id
+        for p_ in out["panels"]:
+            for e_ in (p_.get("diagram") or {}).get("entities") or []:
+                known_e[e_["id"]] = p_["id"]
+                if e_["label"]:
+                    alias.setdefault(e_["label"], e_["id"])
+                    alias.setdefault(e_["label"].lower(), e_["id"])
         if strip and out["panels"]:
             out["strip"] = out["panels"].pop(0)
         for k_ in ("under", "sequence", "map"):      # one map across the full width under all the panels
@@ -2293,7 +2300,7 @@ class _Norm:
 
         def find(x):
             x = str(x or "")
-            if x in known_p or x in known_i:
+            if x in known_p or x in known_i or x in known_e:
                 return x
             return alias.get(x, alias.get(x.lower(), x))
         links = []
@@ -2303,7 +2310,9 @@ class _Norm:
                 continue
             a, b = find(l_.get("from") or l_.get("source")), find(l_.get("to") or l_.get("target"))
             ok = (a in known_p and b in known_p) or (a in known_i and b in known_i)
-            if not ok:
+            free = (a in known_e or b in known_e) and (a in known_e or a in known_i) and (
+                b in known_e or b in known_i) and a != b
+            if not (ok or free):
                 notes.append(f"links[{i}]: '{l_.get('from')}' -> '{l_.get('to')}' must join two panels or two items, "
                              f"left out")
                 continue
@@ -2315,6 +2324,11 @@ class _Norm:
                           "style": "hollow" if str(l_.get("style") or "").lower() in ("hollow", "outline", "open")
                           else None,
                           "hypothesis": bool(l_.get("hypothesis") or l_.get("proposed") or l_.get("dashed"))})
+            if free:                 # from an entity of one panel's diagram to one of another's: a drawn line
+                links[-1].update(_free_line(l_, str(l_.get("type") or "").lower() == "block" or bool(
+                    l_.get("block"))), free=True, dashed=bool(l_.get("dashed")), hypothesis=False)
+                if _num(l_.get("bend")) is not None:
+                    links[-1]["bend"] = max(-2.5, min(2.5, _num(l_.get("bend"))))
             if l_.get("step") is not None or l_.get("number") is not None:     # a numbered badge on the arrow
                 n_ = l_.get("step") if l_.get("step") is not None else l_.get("number")
                 links[-1]["step"] = str(int(n_) if isinstance(n_, float) and n_ == int(n_) else n_).strip()[:3]
@@ -2826,71 +2840,141 @@ def _xy(v):
 
 
 def _diagram(d, ids, pid, notes, where):
-    """A free diagram in a panel (the detail of a zoom): entities placed by "at" (fractions of the panel's box)
-    round and inside a tinted region (a disc or a box), relations between them, a small summary network in one
-    corner ("inset") and the key in a grey box inside ("key")."""
+    """A free diagram in a panel (any panel of any arrangement; a figure may be one such panel): entities placed
+    by "at" (fractions of the panel's box; left out, the layout places them: subjects first, the rest round what
+    they are related to), relations between them (curved, dashed, turning, a number or a red cross riding on the
+    line, to the panel's edge), tinted regions behind (a disc, a box, a half of the panel), an axis arrow along
+    the bottom or the left, a small summary network in one corner ("inset") and the key in a grey box ("key")."""
     ents, alias = [], {}
-    raw = [_abstract_item(e) for e in _list(d.get("entities") or d.get("items") or d.get("nodes"))[:20]]
+    raw = [_abstract_item(e) for e in _list(d.get("entities") or d.get("items") or d.get("nodes"))[:40]]
     raw = [e for e in raw if e]
     for j, e in enumerate(raw):
-        lbl = str(e.get("label") or e.get("name") or "")
+        lbl = str(e.get("label") or e.get("name") or (e.get("text") if isinstance(e.get("text"), str) else "") or "")
         g_raw = str(e.get("glyph") or e.get("icon") or "").lower().strip()
-        words = g_raw in ("text", "label", "words", "none") or (not g_raw and e.get("words"))
+        badge = g_raw in ("step", "badge", "number")
+        words = g_raw in ("text", "label", "words", "none") or (not g_raw and not e.get("chart") and (
+            e.get("words") or e.get("box")))
         eid = ids.take(e.get("id") or lbl or f"{pid}-e{j + 1}", f"{pid}-e{j + 1}")
         for k_ in (e.get("id"), lbl):
             if k_:
                 alias.setdefault(str(k_), eid)
                 alias.setdefault(str(k_).lower(), eid)
-        at = _xy(e.get("at") or e.get("position"))
-        if at is None:
-            at = [round((j + .5) / len(raw), 3), .5]
-            notes.append(f"{where}: entity '{lbl or eid}' has no \"at\": [x, y]; set in a row")
-        side = str(e.get("label_side") or e.get("side") or "").lower()
         marks = [{"at": "start" if str(m_.get("at") or "").lower() in ("start", "left", "minus") else "end",
                   "text": str(m_.get("text") or m_.get("label") or "")[:3]}
                  for m_ in _list(e.get("marks")) if isinstance(m_, dict)][:2]
-        glyph = "text" if words else _glyph(g_raw or _guess_glyph(lbl), notes, where, "protein")
-        ents.append({"id": eid, "glyph": glyph,
-                     "label": lbl, "color": e.get("color"), "at": at,
-                     "size": max(.4, min(4.0, _num(e.get("size"), 1) or 1)),
-                     "highlight": bool(e.get("highlight") or e.get("ring")), "pose": _pose(e),
-                     "angle": max(-180.0, min(180.0, _num(e.get("angle") or e.get("rotate"), 0) or 0)),
-                     "label_side": side if side in ("above", "below", "left", "right", "none") else None,
-                     "marks": marks, "bold": bool(e.get("bold"))})
+        glyph = "step" if badge else "text" if words else _glyph(g_raw or _guess_glyph(lbl), notes, where, "protein")
+        bold = bool(e.get("bold")) or str(e.get("weight") or "").lower() in ("bold", "heavy", "strong", "700")
+        ent = {"id": eid, "glyph": glyph, "label": lbl, "color": e.get("color"),
+               "at": _xy(e.get("at") or e.get("position")),
+               "size": max(.3, min(8.0, _num(e.get("size"), 1) or 1)),
+               "highlight": bool(e.get("highlight") or e.get("ring")), "pose": _pose(e),
+               "angle": max(-180.0, min(180.0, _num(e.get("angle") or e.get("rotate"), 0) or 0)),
+               "label_side": _free_side(e.get("label_side") if e.get("label_side") is not None else e.get("side")),
+               "marks": marks, "bold": bold}
+        for k_, v_ in _free_type(e).items():
+            ent[k_] = v_
+        if e.get("flip") or e.get("mirror"):
+            ent["flip"] = True
+        cnt = int(_num(e.get("count"), 1) or 1)
+        if cnt > 1 and not (words or badge):
+            ent["count"] = min(40, cnt)
+            if e.get("cluster") or str(e.get("arrange") or "").lower() in ("cluster", "loose", "cloud"):
+                ent["cluster"] = True
+            cols = [str(c) for c in _list(e.get("colors")) if isinstance(c, str)][:8]
+            if cols:
+                ent["colors"] = cols
+        nm = e.get("names")
+        nm = nm.split() if isinstance(nm, str) else [str(q) for q in nm] if isinstance(nm, list) else []
+        if nm and not (words or badge):        # a row of copies, each with its own short name beside it
+            ent.update(count=min(40, len(nm)), names=nm[:40])
+            ent.pop("cluster", None)
+        if isinstance(_num(e.get("per_row")), float) and ent.get("count"):
+            ent["per_row"] = max(1, min(40, int(_num(e["per_row"]))))
+        ch_ = e.get("chart")
+        ch_ = {"type": ch_} if isinstance(ch_, str) else ch_ if isinstance(ch_, dict) else None
+        if ch_:                              # a tiny schematic chart as an entity (as a panel's chart item)
+            ty_ = str(ch_.get("type") or "line").lower()
+            ent["chart"] = {"type": "heat" if ty_.startswith(("heat", "field", "map")) else "bars"
+                            if ty_.startswith("bar") else "line", "x": str(ch_.get("x") or ""),
+                            "y": str(ch_.get("y") or ""), "title": str(ch_.get("title") or ""),
+                            "color": ch_.get("color"), "color2": ch_.get("color2")}
+            ent["glyph"] = "line_plot"
+        bx = e.get("box") if e.get("box") is not None else e.get("boxed")
+        if bx and (words or badge):
+            ent["box"] = "dashed" if str(bx).lower().startswith(("dash", "dot")) else "line"
+            if e.get("box_color"):
+                ent["box_color"] = str(e["box_color"])
+        wd = _num(e.get("width") if e.get("width") is not None else e.get("max_w"))
+        if wd and words:
+            ent["width"] = max(.05, min(1.0, wd))
+        n_ = _free_step(e.get("step") if e.get("step") is not None else e.get("number"))
+        if n_ and not badge:
+            ent["step"] = n_
+        ents.append(ent)
     known = {e["id"] for e in ents}
+    regs = [r_ for r_ in _list(d.get("regions")) if isinstance(r_, (dict, str))] if isinstance(
+        d.get("regions"), list) else []
+    if d.get("region"):
+        regs.insert(0, d["region"])
+    regions = [q for q in (_free_region(r_, notes, where) for r_ in regs[:12]) if q]
+    for q, r_ in zip(regions, regs):          # a region with an id of its own can be an end of a relation
+        if isinstance(r_, dict) and r_.get("id"):
+            q["id"] = ids.take(r_["id"], f"{pid}-region")
+            alias.setdefault(str(r_["id"]), q["id"])
+            known.add(q["id"])
     rels, rid = [], {}
-    for j, r in enumerate(_list(d.get("relations") or d.get("links") or d.get("arrows"))[:30]):
+
+    def end(v):
+        """An end of a relation: an entity, a relation named earlier, an edge of the panel or a point."""
+        if _xy(v):
+            return _xy(v)
+        s = str(v)
+        got = alias.get(s, alias.get(s.lower(), s))
+        got = rid.get(got, got)
+        if got in known or got in rid.values():
+            return got
+        side = s.lower().replace("edge", "").replace("@", "").strip(" :_-")
+        side = {"out": "right", "next": "right", "": "right"}.get(side, side) if "edge" in s.lower() or s.startswith(
+            "@") or side in ("left", "right", "top", "bottom") else None
+        return "@" + side if side in ("left", "right", "top", "bottom") else None
+    for j, r in enumerate(_list(d.get("relations") or d.get("links") or d.get("arrows"))[:40]):
         if not isinstance(r, dict):
             continue
-        a = alias.get(str(r.get("from")), alias.get(str(r.get("from")).lower(), str(r.get("from"))))
-        b_raw = str(r.get("to"))
-        b = alias.get(b_raw, alias.get(b_raw.lower(), b_raw))
-        b = rid.get(b, b)
-        if a not in known or (b not in known and b not in rid.values()):
+        a, b = end(r.get("from")), end(r.get("to"))
+        if a is None or b is None or (isinstance(a, str) and a not in known and not a.startswith("@")):
             notes.append(f"{where}: relation '{r.get('from')}' -> '{r.get('to')}' names no entity of the diagram; "
                          "left out")
             continue
-        ty = str(r.get("type") or "activates").lower().strip()
+        ty = str(r.get("type") or r.get("style") or "activates").lower().strip()
+        block = ty in ("block", "heavy", "wide", "fat") or bool(r.get("block"))
+        wedge = ty in ("wedge", "opens", "zoom", "detail", "callout") or bool(r.get("wedge"))
+        if ty in ("line", "rule", "plain", "none"):      # a plain line (a rule, a boundary): straight unless bent
+            ty, r = "associates", dict(r, bend=r.get("bend", 0))
         ty = REL_ALIASES.get(ty, ty)
         new = ids.take(r.get("id") or f"{pid}-rel{j + 1}", f"{pid}-rel{j + 1}")
         if r.get("id"):
             rid[str(r["id"])] = new
         rid[new] = new
-        rels.append({"id": new, "from": a, "to": b, "type": ty if ty in RELATIONS else "activates",
-                     "label": str(r.get("label") or ""), "color": r.get("color"),
-                     "dashed": bool(r.get("dashed") or r.get("hypothesis")),
-                     "bend": (max(-1.5, min(1.5, _num(r.get("bend")))) if _num(r.get("bend")) is not None else None)})
+        rel = {"id": new, "from": a, "to": b, "type": ty if ty in RELATIONS else "activates",
+               "label": str(r.get("label") or ""), "color": r.get("color"),
+               "dashed": bool(r.get("dashed") or r.get("hypothesis")),
+               "bend": (max(-2.5, min(2.5, _num(r.get("bend")))) if _num(r.get("bend")) is not None else None)}
+        rel.update(_free_line(r, block))
+        if wedge:
+            rel["wedge"] = True
+        rels.append(rel)
     out = {"entities": ents, "relations": rels,
-           "aspect": max(.2, min(1.2, _num(d.get("aspect") or d.get("height"), .4) or .4))}
-    reg = d.get("region")
-    reg = {"shape": reg} if isinstance(reg, str) else reg if isinstance(reg, dict) else None
-    if reg:
-        shape = str(reg.get("shape") or "disc").lower()
-        size = reg.get("size") if _xy(reg.get("size")) else [.5, .7]
-        out["region"] = {"shape": "box" if shape in ("box", "rect", "rectangle", "rounded") else "disc",
-                         "at": _xy(reg.get("at")) or [.5, .5], "color": reg.get("color"),
-                         "r": max(.1, min(.5, _num(reg.get("r") or reg.get("radius"), .44) or .44)),
-                         "size": _xy(size), "label": str(reg.get("label") or "")}
+           "aspect": max(.12, min(1.6, _num(d.get("aspect") or d.get("height"), .4) or .4))}
+    if regions:
+        out["regions"] = regions
+    ax = d.get("axis") or d.get("axes")
+    ax = {"x": ax} if isinstance(ax, str) else ax if isinstance(ax, dict) else None
+    if ax:
+        axis = {k_: str(ax[k_]) for k_ in ("x", "y") if isinstance(ax.get(k_), str)}
+        if ax.get("y") is True:
+            axis["y"] = ""
+        if axis:
+            out["axis"] = axis
     net = d.get("inset") or d.get("summary") or d.get("network")
     if isinstance(net, dict):
         names = [str(n_) for n_ in _list(net.get("nodes") or net.get("names")) if str(n_).strip()][:4]
@@ -2919,10 +3003,127 @@ def _diagram(d, ids, pid, notes, where):
     if isinstance(key, list):
         ks = [{"glyph": _glyph(e.get("glyph") or e.get("icon"), notes, where, "protein"),
                "label": str(e.get("label") or ""), "color": e.get("color"),
-               "highlight": bool(e.get("highlight") or e.get("ring"))} for e in key if isinstance(e, dict)][:10]
+               "highlight": bool(e.get("highlight") or e.get("ring")),
+               **({"pose": _pose(e)} if _pose(e) else {})} for e in key if isinstance(e, dict)][:10]
         if ks:
             out["key"] = ks
             out["key_corner"] = _corner(d.get("key_corner") or d.get("legend_corner"), "left")
+    return out
+
+
+FREE_SIZES = {"label": "label", "normal": "label", "body": "label", "headline": "headline", "head": "headline",
+              "title": "headline", "large": "headline", "big": "headline", "small": "small", "sub": "small",
+              "caption": "small"}
+FREE_SHAPES = {"disc": "disc", "circle": "disc", "round": "disc", "box": "box", "rect": "box", "rectangle": "box",
+               "rounded": "box", "room": "box", "ellipse": "ellipse", "oval": "ellipse", "left": "left",
+               "right": "right", "top": "top", "bottom": "bottom", "upper": "top", "lower": "bottom",
+               "page": "page", "frame": "page", "figure": "page"}
+
+
+def _free_side(v):
+    """Where a label stands: a side, "none", an offset [dx, dy] in fractions of the panel's box, or None (the
+    layout finds a clear side)."""
+    if isinstance(v, (list, tuple)) and len(v) == 2 and all(
+            isinstance(q, (int, float)) and not isinstance(q, bool) for q in v):
+        return [max(-1.0, min(1.0, float(v[0]))), max(-1.0, min(1.0, float(v[1])))]
+    s = {"over": "above", "top": "above", "under": "below", "bottom": "below", "hidden": "none", "off": "none",
+         "inside": "inside", "on": "inside", "center": "inside", "centre": "inside"}.get(
+        str(v or "").lower().strip(), str(v or "").lower().strip())
+    return s if s in ("above", "below", "left", "right", "none", "inside") else None
+
+
+def _free_type(e):
+    """How an entity's words are set: label_size (label | headline | small | a factor), italic, label_color."""
+    out = {}
+    ls = e.get("label_size") if e.get("label_size") is not None else e.get("text_size")
+    if isinstance(ls, (int, float)) and not isinstance(ls, bool):
+        out["label_size"] = max(.6, min(3.0, float(ls)))
+    elif FREE_SIZES.get(str(ls or "").lower().strip()):
+        out["label_size"] = FREE_SIZES[str(ls).lower().strip()]
+    if e.get("italic") or str(e.get("style") or "").lower() == "italic":
+        out["italic"] = True
+    if isinstance(e.get("label_color"), str) and e["label_color"].strip():
+        out["label_color"] = e["label_color"].strip()
+    if str(e.get("align") or "").lower() in ("left", "start", "right", "end"):
+        out["align"] = "left" if str(e["align"]).lower() in ("left", "start") else "right"
+    return out
+
+
+def _free_step(n_):
+    if n_ is None or n_ is False or n_ == "":
+        return None
+    return str(int(n_) if isinstance(n_, float) and n_ == int(n_) else n_).strip()[:3] or None
+
+
+def _free_line(r, block=False):
+    """The optional fields of a drawn line (a relation of a diagram, a link between two diagrams): a heavy block
+    arrow, its weight, a number riding on it, a red cross or a no-entry sign on it, a path with corners."""
+    out = {}
+    if block:
+        out["block"] = True
+    wt = r.get("weight") if r.get("weight") is not None else r.get("width")
+    wt = {"heavy": 2.0, "bold": 2.0, "thick": 2.0, "light": .7, "thin": .7}.get(str(wt).lower(), _num(wt))
+    if wt and abs(wt - 1) > .01:
+        out["weight"] = max(.5, min(4.0, float(wt)))
+    n_ = _free_step(r.get("step") if r.get("step") is not None else r.get("number"))
+    if n_:
+        out["step"] = n_
+    mk = str(r.get("mark") or ("blocked" if r.get("blocked") or r.get("stop") else "")).lower().strip()
+    mk = {"x": "cross", "cross": "cross", "crossed": "cross", "blocked": "blocked", "block": "blocked",
+          "stop": "blocked", "no": "blocked", "?": "question", "question": "question"}.get(mk)
+    if mk:
+        out["mark"] = mk
+    rt = str(r.get("route") or "").lower().strip()
+    if rt in ("hv", "vh", "hvh", "vhv"):
+        out["route"] = rt
+        if str(r.get("corner") or r.get("corners") or "").lower() in ("round", "arc", "curved", "sweep"):
+            out["corner"] = "round"
+    ls = r.get("label_size")
+    if isinstance(ls, (int, float)) and not isinstance(ls, bool):
+        out["label_size"] = max(.6, min(3.0, float(ls)))
+    elif FREE_SIZES.get(str(ls or "").lower().strip()):
+        out["label_size"] = FREE_SIZES[str(ls).lower().strip()]
+    side = str(r.get("label_side") or "").lower().strip()
+    if side in ("above", "below", "left", "right"):
+        out["label_side"] = side
+    at = _num(r.get("at")) if not isinstance(r.get("at"), (list, tuple)) else None
+    if at is not None and 0 < at < 1:
+        out["at"] = at                     # where along the line its number, mark and label ride
+    return out
+
+
+def _free_region(reg, notes, where):
+    """One region behind a diagram: a disc, an ellipse, a rounded box, or a half of the panel."""
+    reg = {"shape": reg} if isinstance(reg, str) else reg
+    shape = FREE_SHAPES.get(str(reg.get("shape") or reg.get("side") or "disc").lower().strip(), "disc")
+    size = _xy(reg.get("size")) or ([_num(reg.get("w"), .5) or .5, _num(reg.get("h"), .7) or .7]
+                                    if reg.get("w") is not None or reg.get("h") is not None else [.5, .7])
+    out = {"shape": shape, "at": _xy(reg.get("at")) or [.5, .5], "color": reg.get("color"),
+           "r": max(.04, min(.6, _num(reg.get("r") or reg.get("radius"), .44) or .44)),
+           "size": [max(.02, min(1.0, float(size[0]))), max(.02, min(1.0, float(size[1])))],
+           "label": str(reg.get("label") or "")}
+    ln = reg.get("line") if reg.get("line") is not None else reg.get("outline", reg.get("rule"))
+    if ln:
+        out["line"] = "dashed" if str(ln).lower().startswith(("dash", "dot")) else "line"
+        if isinstance(reg.get("line_color"), str):
+            out["line_color"] = reg["line_color"]
+    if reg.get("fill") is False or str(reg.get("color") or "").lower() in ("none", "white", "transparent"):
+        out["fill"] = False
+        out["color"] = None
+        out.setdefault("line", "line")
+    if shape in ("left", "right", "top", "bottom"):
+        sp = _num(reg.get("split") if reg.get("split") is not None else reg.get("share"))
+        out["split"] = max(.1, min(.9, sp)) if sp else .5
+    ic = reg.get("icon") or reg.get("pictogram") or reg.get("sign")
+    if ic:
+        out["icon"] = _glyph(ic, notes, where, "house")
+        out["icon_corner"] = _corner(reg.get("icon_corner") or reg.get("icon_at"), "top")
+    bd = reg.get("badge")
+    if bd:
+        out["badge"] = _glyph(bd, notes, where, "chip")
+    ls = FREE_SIZES.get(str(reg.get("label_size") or "").lower().strip())
+    if ls:
+        out["label_size"] = ls
     return out
 
 
@@ -3646,12 +3847,21 @@ e.g. 10 people), highlight? (how many of them in colour), step? (a red numbered 
 a keyline box of words, {"glyph": "text", label} plain words, {"assembly": ["ZnF", "vWA", "UIM"], label} a
 complex as its named parts docked together (or [{label, color}])], arrows? "chain"|"none",
 note?, model? (a whole "model" spec drawn inside the panel), sequence? (a whole "sequence" spec under the
-panel's items), diagram? {"region"? {shape: disc|box, at, r, color}, "entities": [{id, glyph ("text": words
-alone), label, at: [x, y] (0 to 1 in the panel), color, highlight? (a yellow ring), angle?}], "relations":
-[{from, to (an entity, or a relation's id: it ends on that arrow), type, label, bend?}], "inset"? {corner,
-nodes: ["A", "B"], arrows: [{from, to, label: "I", type?}]} (a small summary network), "aspect"? 0.4} (the
-detail of a zoom drawn free: a disc with reactions round it; "legend_place": "inside" + "legend_corner":
-"left" sets the key as a grey box inside it)}];
+panel's items), diagram? {"aspect"? 0.4, "entities": [{id, glyph (or "text": words alone;
+"step": a numbered circle), label, at? [x, y] (0 to 1 in the panel; left out: subjects are set first, the rest
+round what they are related to), size? (1; a subject 3-5), color, pose?, flip?, angle?, count? + "cluster": true
+(a loose cluster) | colors? | names? "A B" (a row, a letter each), label_side? above|below|left|right|[dx, dy],
+label_size? label|headline|small|a factor, weight? "bold", italic?, label_color?, step? (a number on it),
+highlight?; words also box? true|"dashed", align? "left" (at is where they begin); chart? {type, x, y}}],
+"relations": [{from, to (an entity, a region's or a relation's id, [x, y], or "@right": the panel's edge), type
+(or "block": a heavy arrow, "wedge": a pale wedge opening onto `to`, "line"), label, bend?, dashed?, color?,
+weight?, step? (a number on the line), mark? "cross" (a red X)|"blocked", route? "hv"|"vh" (it turns; "corner":
+"round"), at? (0-1 along it)}], "regions"? [{shape: disc|box|ellipse|left|right|top|bottom|page, at, r | w, h,
+color, line? true|"dashed", label?, icon? glyph (on its top edge), badge?, id?}], "axis"? {"x": "Time", "y"?
+"Day 1"}, "inset"? {corner, nodes: ["A", "B"], arrows: [{from, to, label: "I", type?}]}} (a panel composed
+freely, in any arrangement: one subject, drawings and words round it, each with its own arrow;
+"legend_place": "inside" sets the key in a grey box; a top-level link {from, to, bend?, step?, label?} between
+entities of two panels' diagrams is a curved arrow from one subject to the next)}];
 an item may instead be a small scene: {"scene": vessel|tissue|dish|circle|cell|room|none, label, "contents": [{glyph
 (default round_cell; "disc": a flat cell), count, color, label (named once in place without a legend;
 "named": each|once|none), colors? [one per member], callouts? ["BCR"] (a part named on a short leader), names?
