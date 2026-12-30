@@ -177,8 +177,9 @@ def _well(r, c):
 class Column:
     """One column of a table block: header, row numbers (0-based in the file) and cell texts."""
 
-    def __init__(self, file, header, col):
+    def __init__(self, file, header, col, section=None):
         self.file, self.header, self.col = file, header, col
+        self.section = section     # the export section the column sits in ("DataType: Mean"), or None
         self.rows, self.texts, self.vals = [], [], []
 
     def numeric(self):
@@ -255,6 +256,21 @@ def _plate_rows(grid):
     return out
 
 
+SECTION_MARK = re.compile(r"^[A-Za-z][\w %/()-]{0,40}:$")
+
+
+def _section_above(grid, i):
+    """The section a header row opens in a multi-section instrument export: a marker row such as "DataType:","Mean"
+    (a label ending in ':' and one value) within the 3 rows above the header. None for ordinary tables."""
+    for k in range(i - 1, max(-1, i - 4), -1):
+        filled = [c.strip() for c in grid[k] if c.strip()]
+        if len(filled) == 2 and SECTION_MARK.match(filled[0]):
+            return f"{filled[0]} {filled[1]}"
+        if len(filled) > 2:
+            return None
+    return None
+
+
 def _parse_table(name, grid, truncated):
     t = Table(name, grid, truncated)
     used = set()
@@ -287,6 +303,7 @@ def _parse_table(name, grid, truncated):
         if len(filled) >= 2 and sum(_num(c) is None for c in filled) >= 0.6 * len(filled) and \
                 any(_num(c) is not None for c in nxt) and (i + 1) not in used:
             b = Block(name, i, [c.strip() for c in row])
+            b.section = _section_above(grid, i)
             j = i + 1
             while j < len(grid) and j not in used:
                 r = grid[j]
@@ -311,7 +328,7 @@ def _parse_table(name, grid, truncated):
         width = max(len(b.headers), max((len(r) for _, r in b.rows), default=0))
         for j in range(width):
             h = b.headers[j] if j < len(b.headers) and b.headers[j] else f"column {j + 1}"
-            col = Column(name, h, j)
+            col = Column(name, h, j, getattr(b, "section", None))
             for k, r in b.rows:
                 text = r[j].strip() if j < len(r) else ""
                 col.rows.append(k)
@@ -431,6 +448,10 @@ def _column_checks(tables):
     found = []
     for sa, a0, sb, b0, n, inf in _cell_runs(seqs, MIN_INFO_RUN):
         ca, cb = meta[sa], meta[sb]
+        # the sections of one instrument export report several statistics of the same measurement (Peak and Trimmed
+        # Peak, the bead counts in every section): repeats between them are the format, not a copy
+        if ca.file == cb.file and ca.section and cb.section and ca.section != cb.section:
+            continue
         whole = n >= 0.9 * len(ca.numeric()) and n >= 0.9 * len(cb.numeric())
         where_a = f"{ca.file} column '{ca.header}' rows {ca.rows[a0] + 1}-{ca.rows[a0 + n - 1] + 1}"
         where_b = f"{cb.file} column '{cb.header}' rows {cb.rows[b0] + 1}-{cb.rows[b0 + n - 1] + 1}"

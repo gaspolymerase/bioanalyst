@@ -100,7 +100,11 @@ warn findings are data-quality findings, so they must be acknowledged and named 
 
 Columns holding identifiers, design values, annotation or a per-sample value repeated on each row (a dilution, a
 lane's value) are left out, so the screens stay quiet on the outputs of all the synthetic data generators and the
-repo's test data. Planted copies of each kind are caught (`tests/test_forensics.py`).
+repo's test data. Planted copies of each kind are caught (`tests/test_forensics.py`). Exports split into sections by a marker
+row (xPONENT's `"DataType:","Median"`, then `Mean`, `Peak`, `Trimmed Peak` …) report several statistics of one
+measurement, so the bead count in every section and Peak = Trimmed Peak are the format: repeats between two
+sections of one file are not reported, while a copy inside one section still is. On the real MILLIPLEX export of
+the evaluation set the screens are quiet.
 
 ## 3. Statistics: the test is chosen by the design, and fragile results are flagged
 

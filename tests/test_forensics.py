@@ -276,3 +276,27 @@ def test_audit_screens_the_input_data(clean, tmp_path):
     found = audit.check_input_data(run, d, "", R)
     assert [f["code"] for f in found] == ["forensics.plate_block_copied"]
     assert R.items[0]["level"] == "REVIEW" and "not acknowledged in the run" in R.items[0]["text"]
+
+
+def _sectioned_export(vals, sections):
+    """A multi-section instrument export (xPONENT style): a "DataType:" marker row, a header, the wells, a blank."""
+    rows = [["Program", "xPONENT"], []]
+    for name, block in zip(sections, vals):
+        rows += [["DataType:", name], ["Location", "Sample", "IL6", "TNF", "Total Events"]]
+        rows += [[f"{i + 1}(1,A{i + 1})", f"S{i}"] + [str(v) for v in r] for i, r in enumerate(block)]
+        rows.append([])
+    return rows
+
+
+def test_repeats_between_sections_of_one_export_are_the_format(tmp_path):
+    rng = np.random.default_rng(3)
+    med = rng.lognormal(5, 1, size=(30, 2)).round(1)
+    events = rng.integers(300, 900, size=(30, 1))
+    blocks = [np.hstack([med, events]), np.hstack([(med * 1.07).round(1), events]), np.hstack([med, events])]
+    _write(tmp_path / "x.csv", _sectioned_export(blocks, ["Median", "Mean", "Trimmed Median"]))
+    codes = _codes(tmp_path)
+    assert not {"forensics.duplicate_columns", "forensics.copied_block"} & set(codes)
+    # a copy inside one section is still reported
+    blocks[1][:, 1] = blocks[1][:, 0]
+    _write(tmp_path / "x.csv", _sectioned_export(blocks, ["Median", "Mean", "Trimmed Median"]))
+    assert "forensics.duplicate_columns" in _codes(tmp_path)
