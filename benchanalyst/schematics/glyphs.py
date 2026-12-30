@@ -6008,7 +6008,7 @@ def _lab_micro(p, tiles, labels, dens, bar):
     left = any(labels) and not _lab_is(p, "labels_side", "", "inside") or _lab_is(p, "label_side", "left", "outside")
     left = bool(left) and any(labels)
     n = len(tiles)
-    gap = p.h * .025 if n > 1 else 0
+    gap = p.h * (.012 if conf else .025) if n > 1 else 0
     fs = max(3.2, min(p.st.font_size, min(p.w, p.h / n) * .2)) if left else 0
     room = fs * 1.45
     side = min((p.w - room) * (.98 if n > 1 else .96), (p.h - gap * (n - 1)) / n - .5)
