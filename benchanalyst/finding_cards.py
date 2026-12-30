@@ -346,7 +346,13 @@ def _stats_cards(ctx):
         if len(groups) < 2:
             continue
         G = {g: clean_id_part(g) for g in groups}
+        # the centre the test compares: group means, or medians when a rank test ran on substituted (censored)
+        # values and no mean was stored
+        center = "mean"
         means = {g: store.get(f"{base}/mean/{G[g]}") for g in groups}
+        if not all(_ok(m) for m in means.values()):
+            center = "median"
+            means = {g: store.get(f"{base}/median/{G[g]}") for g in groups}
         ns = {g: store.get(f"{base}/n/{G[g]}") for g in groups}
         if not all(_ok(m) for m in means.values()):
             continue
@@ -371,7 +377,7 @@ def _stats_cards(ctx):
                 b_, a_ = mm.group(1), mm.group(2)
 
         def mean_part(ln, g, with_unit):
-            ln.c(f"{base}/mean/{G[g]}", "num" if with_unit else "bare", unit if (with_unit or pct) else "")
+            ln.c(f"{base}/{center}/{G[g]}", "num" if with_unit else "bare", unit if (with_unit or pct) else "")
 
         sig = None
         if not tested:
@@ -382,7 +388,7 @@ def _stats_cards(ctx):
                     sent.t(" vs ")
                 sent.name(g).t(" ")
                 mean_part(sent, g, pct or i == len(groups) - 1)
-            sent.t(f"{after} (group means; " + ("no p-value could be computed)." if stored_p is not None
+            sent.t(f"{after} (group {center}s; " + ("no p-value could be computed)." if stored_p is not None
                                                  else "not tested: too few samples per group)."))
         elif two:
             kind = "comparison"
@@ -475,7 +481,7 @@ def _stats_cards(ctx):
                 pairs.append({"label": "Tukey pair", "parts": ln.parts})
         details += pairs
         for g in groups:
-            ln = ctx.line().t("mean ")
+            ln = ctx.line().t(f"{center} ")
             mean_part(ln, g, True)
             if _ok(ns[g]):
                 ln.t(", n = ").c(f"{base}/n/{G[g]}", "int")

@@ -68,6 +68,10 @@ outside the run folder (`anchor.py`: `~/.bioanalyst/anchors.jsonl`, HMAC key `an
 consistently later fails the audit; `bioanalyst audit --export-anchor RUN` prints the signed record to keep elsewhere.
 `record_conditions`, `compare_groups`, `multiplex_compare_groups` and `ratio_test` calls are replayed by `reproduce.py`
 (`study_replay.py`), so their statistics audit as verified.
+Before the first step and at every `verify`, the input tables and images are screened for signs of copying or
+invention (`forensics.py`, findings `forensics.*`, warn at most): repeated rows, columns, runs of values or plate
+wells, replicates too similar, terminal-digit preference, a constant at the column minimum (substituted non-detects),
+GRIM-impossible means, and duplicated, flipped or re-saved images and image regions copied within or between images.
 
 **Writers write what the sheet asks without custom code** (`tablecols.py`): every `*_write_table` / `write_elisa_csv`
 takes `columns` in order, renames (`{"sheet name": "field"}`), reshapes (`|first`, `|last`, `|count`, `|round:N`,

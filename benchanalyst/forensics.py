@@ -435,7 +435,7 @@ def _column_checks(tables):
         where_a = f"{ca.file} column '{ca.header}' rows {ca.rows[a0] + 1}-{ca.rows[a0 + n - 1] + 1}"
         where_b = f"{cb.file} column '{cb.header}' rows {cb.rows[b0] + 1}-{cb.rows[b0 + n - 1] + 1}"
         found.append({"kind": "columns" if whole else "block", "files": sorted({ca.file, cb.file}),
-                      "a": where_a, "b": where_b, "cells": n, "digits": round(inf, 1),
+                      "a": where_a, "b": where_b, "col_a": ca.header, "col_b": cb.header, "cells": n, "digits": round(inf, 1),
                       "values": ca.texts[a0:a0 + min(n, 6)]})
     return found
 
@@ -1236,8 +1236,8 @@ def _findings(cols, rows, plates, digits, reps, consts, grims, near, regions, sk
     for files, items in group(grims):
         shown = "; ".join(f"{d['where']}: mean {d['mean']} with n = {d['n']}" for d in items[:4])
         out.append(Finding("forensics.grim_inconsistent", "warn",
-                           f"Means of whole-number data that no set of {items[0]['n']}-ish whole numbers can give "
-                           f"(GRIM test): {shown}" + (" ..." if len(items) > 4 else "")
+                           f"Means of whole-number data that no set of n whole numbers can give (GRIM test): "
+                           f"{shown}" + (" ..." if len(items) > 4 else "")
                            + ". Check whether the mean, the n or the rounding is wrong, or the data are not whole "
                            "numbers.", list(files), {"files": list(files), "rows": items[:20], "n": len(items)}))
     for d in near:
@@ -1334,7 +1334,12 @@ def scan(data_dir, files=None, sheet_text="", time_budget=TIME_BUDGET_S, report=
     region_imgs = imgs[:MAX_IMAGES_REGIONS]
     if len(region_imgs) >= 2:
         regions += _one_per_pair(_shared_regions(region_imgs, full, deadline))
+    # the same image twice is a duplicate-image finding (byte copies: intake.duplicate_file), not a shared region
     same = {tuple(sorted(d["files"])) for d in near}
+    by_sha = defaultdict(list)
+    for name, sha, _, _ in imgs:
+        by_sha[sha].append(name)
+    same |= {tuple(sorted((a, b))) for names in by_sha.values() for a in names for b in names if a < b}
     regions = [d for d in regions if not (d["kind"] == "shared" and tuple(d["files"]) in same)]
     if report is not None:
         report.update({"tables": len(tables), "images": len(imgs), "skipped": skipped,
@@ -1378,9 +1383,9 @@ def _stem(name):
 
 
 def scan_ws(ws):
-    """scan() on the workspace's data files, once while they are unchanged. An assay's own duplicate-image finding on
-    the same files supersedes forensics.duplicate_image (raised at preflight, before the images were loaded): it is
-    dropped from the log, its acknowledgment carried over."""
+    """scan() on the workspace's data files, once while they are unchanged. An assay's own finding on the same problem
+    (duplicate images, duplicate omics samples) supersedes the forensics one raised at preflight, before the files were
+    loaded: that is dropped from the log, its acknowledgment carried over."""
     sig = _signature(ws)
     cache = ws.__dict__.get("_forensics")
     if cache is None or cache[0] != sig:
@@ -1394,15 +1399,33 @@ def scan_ws(ws):
     found = cache[1]
     log = ws.findings
     assay = [f for f in log.items if not f.code.startswith(("forensics.", "intake."))
-             and f.code.endswith(("duplicate_image", "duplicate_stack"))]
-    sets = [set(map(str, f.samples)) for f in assay]
-    for f in [g for g in log.items if g.code == "forensics.duplicate_image" and _covered(g, sets)]:
+             and f.code.endswith(("duplicate_image", "duplicate_stack", "duplicate_samples"))]
+    for f in [g for g in log.items if g.code.startswith("forensics.") and _superseded(g, assay)]:
         how = log.acknowledged.pop(log.key(f), None)
-        cover = next(a for a, c in zip(assay, sets) if _covered(f, [c]))
+        cover = _superseded(f, assay)
         if how and log.key(cover) not in log.acknowledged:
             log.acknowledged[log.key(cover)] = how
         log.items.remove(f)
-    return [f for f in found if not (f.code == "forensics.duplicate_image" and _covered(f, sets))]
+    return [f for f in found if not _superseded(f, assay)]
+
+
+def _superseded(f, assay):
+    """The assay finding that already reports this problem: an assay's duplicate-image finding on the same files, or
+    its duplicate-samples finding on the two columns (bulk RNA-seq and proteomics samples). None if there is none."""
+    if f.code == "forensics.duplicate_image":
+        for a in assay:
+            if a.code.endswith(("duplicate_image", "duplicate_stack")) and _covered(f, [set(map(str, a.samples))]):
+                return a
+    if f.code == "forensics.duplicate_columns":
+        pairs = f.evidence.get("pairs") or []
+        for a in assay:
+            if not a.code.endswith("duplicate_samples") or len(a.samples) != 2:
+                continue
+            x, y = (str(v) for v in a.samples)
+            if pairs and all((x in p.get("col_a", "") and y in p.get("col_b", "")) or
+                             (y in p.get("col_a", "") and x in p.get("col_b", "")) for p in pairs):
+                return a
+    return None
 
 
 def verify_hook(ws):

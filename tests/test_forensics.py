@@ -240,3 +240,18 @@ def test_assay_duplicate_supersedes_pixel_duplicate(clean, tmp_path):
     verifier.verify(ws)
     assert not [f for f in ws.findings.items if f.code == "forensics.duplicate_image"]
     assert "excluded the copy" in ws.findings.acknowledged.values()
+
+
+def test_omics_duplicate_sample_supersedes_duplicate_column(tmp_path):
+    from benchanalyst import synth_bulkrna
+    from benchanalyst.findings import Finding
+    d = tmp_path / "bulk"
+    synth_bulkrna.make_counts(d, plant=("duplicate",))
+    ws = T.Workspace(d, tmp_path / "out")
+    verifier.preflight(ws)
+    col = next(f for f in ws.findings.items if f.code == "forensics.duplicate_columns")
+    ws.findings.acknowledged[ws.findings.key(col)] = "dropped the copy"
+    ws.findings.add(Finding("bulkrna.duplicate_samples", "block", "identical", ["cont1", "cont1b"]))
+    verifier.verify(ws)
+    assert not [f for f in ws.findings.items if f.code == "forensics.duplicate_columns"]
+    assert ws.findings.acknowledged.get("bulkrna.duplicate_samples:cont1,cont1b") == "dropped the copy"

@@ -85,11 +85,15 @@ def results_summary(run_dir, labels=None, style=None):
             unit = cards[0]["unit"]
             if test and test.get("p") is not None:
                 name = test["name"]
+                center = "mean"
                 means = {g: store.get(f"stats/{name}/mean/{clean_id_part(g)}") for g in test["groups"]}
+                if not all(means.values()):      # a rank test on censored values stores medians instead
+                    center = "median"
+                    means = {g: store.get(f"stats/{name}/median/{clean_id_part(g)}") for g in test["groups"]}
                 parts = [f"{g} {_num(m.value, unit)}{'%' if unit in ('%', 'percent') else ''}" for g, m in means.items() if m]
                 p = test["p"]
                 ptxt = "p < 0.001" if p < 0.001 else f"p = {p:.2g}"
-                out["key_finding"] = {"before": f"{primary['label']}, mean per group: ", "strong": " vs ".join(parts),
+                out["key_finding"] = {"before": f"{primary['label']}, {center} per group: ", "strong": " vs ".join(parts),
                                       "after": f" ({test['test']}, {ptxt}).", "keys": [m.id for m in means.values() if m]
                                       + [test["p_id"]]}
             else:

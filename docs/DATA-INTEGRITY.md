@@ -78,6 +78,28 @@ Example, on a copy of a real ELISA run:
 - With one output value and one stored concentration edited, the audit returned FAIL. It named the edited result
   with its recorded and replayed values, and flagged the report as changed after the run.
 
+**Checks on the uploaded data itself** (`forensics.py`). Tracing proves a result came from the input files; it
+cannot tell whether those files were altered before upload. Deterministic screens run on the input tables and images
+before the AI's first step and again at every `verify`. They raise findings worth a look, never accusations: each
+says what was seen and asks the scientist to check it. Severity is warn at most (info when the evidence is weak);
+warn findings are data-quality findings, so they must be acknowledged and named in the report.
+
+| code | what it looks for |
+|---|---|
+| `forensics.duplicate_rows` | two records with different labels sharing most of their measured values |
+| `forensics.duplicate_columns`, `forensics.copied_block` | a column of measured values, or a run of 3+ values carrying 15+ significant digits, repeated in the same or another file |
+| `forensics.plate_block_copied` | wells of a plate grid repeated elsewhere on the plate or on another plate (A1:C5 = D1:F5) |
+| `forensics.replicates_too_similar` | replicate sets (same sample in a table, or wells a plate layout gives one label) tighter than the spread of sets of similar magnitude makes plausible, e.g. triplicates identical to every printed digit |
+| `forensics.terminal_digits` | last digits far from uniform (chi-square; 300+ values with 3-7 significant digits; integers, counts and instruments that round to a step are skipped) |
+| `forensics.constant_substitution` | many cells holding one small value, the column minimum (non-detects replaced by LLOQ/2 or similar) |
+| `forensics.grim_inconsistent` | a mean of whole-number data that the n given cannot produce (GRIM) |
+| `forensics.duplicate_image`, `forensics.near_duplicate_image` | the same image under two names, also after re-saving, intensity rescaling, flips or rotation (perceptual hash, then the fine-grain noise must match) |
+| `forensics.copy_move`, `forensics.region_shared` | a region repeated inside an image or between images (16x16 window keys, confirmed at full resolution: a copy carries its noise, similar bands or cells do not); coordinates in pixels |
+
+Columns holding identifiers, design values, annotation or a per-sample value repeated on each row (a dilution, a
+lane's value) are left out, so the screens stay quiet on the outputs of all the synthetic data generators and the
+repo's test data. Planted copies of each kind are caught (`tests/test_forensics.py`).
+
 ## 3. Statistics: the test is chosen by the design, and fragile results are flagged
 
 - **The design fixes the test** (`stats.py`), not the p-value:
@@ -126,8 +148,11 @@ Example, on a copy of a real ELISA run:
 - **Someone with write access to both the run folder and the BioAnalyst folder** (where the signing key lives) can
   rewrite a run and re-sign it. Exporting the signed record (`bioanalyst audit --export-anchor`) to the lab database
   or a commit at finish closes this; it is not done automatically.
-- **Data fabricated before upload** is out of scope. The guide's section 4 lists signs to look for (GRIM, image
-  duplication, substituted non-detects); these are not automated yet.
+- **Data fabricated before upload** is screened, not proven (`forensics.py`, section 2): copies, impossible means,
+  substituted non-detects, digit preferences and copied image regions are flagged. Values invented with realistic
+  noise, a whole experiment repeated under new names with fresh noise, or an image region copied and then rescaled
+  or blurred pass the screens. Image regions are matched at up to 1024 pixels a side (copy-move) and 384 (between
+  images), so copied regions smaller than about 16 pixels at that scale are missed.
 - **Statistics checks.** The checks on assumptions, outliers, pseudoreplication and scale use per-sample values, so
   they cover `compare_groups` (and `multiplex_compare_groups`, which uses it) and the qPCR group tests, which hand
   their per-sample dCt values to the test log. Other tests an assay tool runs itself (survival, tumour growth, omics)

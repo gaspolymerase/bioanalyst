@@ -566,6 +566,14 @@ are what a reader can still apply to any table.
 - Duplicated or spliced image panels [Bik 2016; Rossner 2004].
 - Values below a detection limit replaced by a constant [Helsel 2006].
 
+BioAnalyst runs these screens on the uploaded files before the analysis starts and again at every `verify`
+(`forensics.py`; findings `forensics.*`): GRIM on summary tables that give a mean and an n of count data; replicate
+sets too similar to each other compared with sets of similar magnitude; terminal-digit preference; a constant at the
+column minimum (substituted non-detects); rows, columns, runs of values or plate wells repeated within or between
+files; and duplicated, flipped or re-saved images and image regions copied within or between images. A finding asks
+the scientist to check; it is not proof. Not automated: recomputing p-values from summary statistics, and comparing
+group summaries across many tables (Carlisle's method).
+
 ---
 
 ## 5. References
