@@ -54,6 +54,30 @@ THEMES = {
               "subject": 30, "reference": 268, "third": 70, "fourth": 160, "neutral": (60, 0.012), "vivid": 0.6},
 }
 
+# a chart in a theme (figstyle's theme palettes): the control's grey and the four hues each at its own lightness,
+# so any two stay apart for colour-blind readers too (checked by palettes.check); chosen per theme by that check
+CHART_L = {"coral": [0.8, 0.58, 0.62, 0.76, 0.4],
+           "sage": [0.8, 0.66, 0.5, 0.76, 0.4],
+           "violet": [0.8, 0.5, 0.5, 0.76, 0.4],
+           "teal": [0.8, 0.5, 0.62, 0.76, 0.4],
+           "sun": [0.7, 0.5, 0.5, 0.82, 0.4],
+           "bloom": [0.7, 0.58, 0.5, 0.82, 0.4],
+           "mist": [0.8, 0.5, 0.62, 0.76, 0.4],
+           "earth": [0.7, 0.58, 0.5, 0.82, 0.4]}
+_CHART_C = (0.15, 0.13, 0.13, 0.11)
+
+
+def chart_colors(theme):
+    """The theme's colours for a chart's groups: its grey (the control), then subject, reference, third, fourth."""
+    th = THEMES[theme]
+    nh, nc = th.get("neutral", (250, 0.012))
+    Ls = CHART_L.get(theme, [0.8, 0.58, 0.62, 0.76, 0.4])
+    out = [S.from_oklch(Ls[0], min(0.03, nc * 2), nh)]
+    for job, L, C in zip(("subject", "reference", "third", "fourth"), Ls[1:], _CHART_C):
+        out.append(S.from_oklch(L, C * float(th.get(job + "_vivid", th.get("vivid", 1.0))), th[job]))
+    return out
+
+
 # lightness and chroma of each tier, on a light page and on a dark one (where grounds are dark and marks light)
 _TIERS = {"pale": (0.93, 0.035), "light": (0.865, 0.062), "mid": (0.775, 0.095), "deep": (0.60, 0.13),
           "ink": (0.30, 0.03)}

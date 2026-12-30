@@ -480,7 +480,7 @@ def register(app, *, job_or_404, final_figures, editor_state, home, shared_style
         m = final_figures(jid)
         ed = FE.load(out)
         new, notes = FS.apply_style(s, ed, ed.get("preset") or m.get("preset"), m["panels"])
-        st = _save_and_redraw(jid, new, f"Style “{s['name']}” ({FS.PROVENANCE})")
+        st = _save_and_redraw(jid, new, f"Style “{s['name']}” ({s.get('provenance', FS.PROVENANCE)})")
         st["match_notes"] = notes
         return st
 

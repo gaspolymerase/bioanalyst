@@ -140,7 +140,8 @@ def test_builtin_styles_listed_and_applied(finished):  # noqa: F811
     styles = c.get("/api/figure-styles").json()["styles"]
     built = [s for s in styles if s.get("builtin")]
     assert [s["slug"] for s in built] == [s["slug"] for s in FS.BUILTIN_STYLES]
-    assert all(s["provenance"] == "from your example figures" and s["keywords"] for s in built)
+    assert all(s["provenance"] == ("from your example figures" if s["examples"] else FS.JOURNAL_PROVENANCE)
+               and s["keywords"] for s in built)
     assert built[0]["name"] == "Violin, open dots · grey vs blue"
     st = c.post(f"/api/runs/{jid}/figure-styles/builtin-violin-open-grey-blue/apply").json()
     assert st["edits"]["palette"] == "ex_grey_blue" and st["edits"]["show_as"] == {"*": "violin"}

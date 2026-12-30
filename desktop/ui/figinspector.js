@@ -233,7 +233,7 @@ function chartLabel(E, key) {
 }
 
 // Colours: palette strips by group (tabs), the colour maps where a panel draws one, one colour per group
-const PAL_KIND = { few: 'categorical', categorical: 'categorical', examples: 'categorical', sequential: 'continuous', diverging: 'diverging' };
+const PAL_KIND = { few: 'categorical', categorical: 'categorical', journal: 'categorical', themes: 'categorical', examples: 'categorical', sequential: 'continuous', diverging: 'diverging' };
 function paletteTab(E) {
   const D = E.S.data;
   if (E.S.palTab) return E.S.palTab;

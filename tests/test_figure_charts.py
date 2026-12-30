@@ -295,11 +295,12 @@ def test_figure_system_and_settings_carry_the_charts_and_the_strips(tmp_path):
     from benchanalyst import web_figures as WF
     sysd = WF.system()
     assert set(sysd["charts"]["kinds"]) == set(FC.KINDS) and sysd["charts"]["charts"]["cuminc"]["kind"] == "survival"
-    assert [g["key"] for g in sysd["palette_groups"]] == ["few", "categorical", "examples", "sequential", "diverging"]
+    assert [g["key"] for g in sysd["palette_groups"]] == ["few", "categorical", "journal", "themes", "examples",
+                                                          "sequential", "diverging"]
     assert len(sysd["forms"]) == 5                                  # the lab's "Show data as" setting keeps its forms
     row = next(s for s in sett.effective({}) if s["key"] == "figures.palette")
     assert {p["key"] for p in row["palettes"]} == set(FS.CATEGORICAL) and all(p["colors"] for p in row["palettes"])
-    assert [g["key"] for g in row["palette_groups"]] == ["few", "categorical", "examples"]
+    assert [g["key"] for g in row["palette_groups"]] == ["few", "categorical", "journal", "themes", "examples"]
 
 
 # ------------------------------------------------------------------ copying a figure and its data (the clipboard)

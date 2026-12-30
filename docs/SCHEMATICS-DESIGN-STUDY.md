@@ -553,6 +553,49 @@ straight or at right angles.
 | The claim says "may"; evidence titles do not; every chart has a control and sample sizes | `lint._argument` |
 | Four hues on white, one dark-grey outline, Inter, flat fills | `styles.STYLES["conjecture"]` |
 
+## Statistical charts: how the three journals draw data (`figstyle.py`)
+
+Alongside the schematics, 171 distinct data figures from the main journals were read panel by panel (bar, dot,
+box and violin plots, line and survival curves, heat maps, volcano and embedding plots), about a third from each
+journal. Only the manner was kept; no data, figure or drawing was copied.
+
+### What the best of them share
+
+- **An open frame.** Left and bottom axes only, ticks pointing out, the axis line as heavy as the data lines,
+  four or five y ticks, no grid. Tick labels small and sans serif; axis titles in sentence case with the unit in
+  parentheses.
+- **A grey or black control against one accent.** Red is the most common accent, then blue, magenta and green.
+  A figure uses a median of three hues, and a condition keeps its colour in every panel of the figure.
+- **The samples shown.** Bars are solid and start at zero, with the points drawn over them and a capped error
+  bar; dot plots show every sample with a mean and its error in black. Box plots are white or pale, with the
+  points on top.
+- **Statistics.** Nature and Science mostly print the exact P over a plain bracket. Cell is mixed, often stars
+  over a bracket with ticked ends. When brackets stack, they are kept as few as the claim needs.
+- **Panel letters.** Nature uses bold lower case; Cell and Science use bold upper case.
+- **Shape.** Small panels, a little taller than wide for two or three groups (aspect about 0.9).
+
+### Faults seen even in these journals
+
+Rainbow palettes and jet colour maps, a tower of stacked brackets, tick labels too small to read at print
+size, bars drawn on a log axis, and one condition changing colour from panel to panel.
+
+### What the chart system takes from this
+
+- **Palettes "As the journals draw it"** (`j_grey_red`, `j_black_magenta`, `j_grey_green`, `j_blue_red`): a
+  grey or black control and one accent, each checked for colour-blind safety like every categorical palette.
+- **Palettes "Schematic themes"** (`theme_<key>`): each schematic colour theme (`schematics/themes.py`) as a
+  chart palette, a grey control, then the subject, reference, third and fourth hues at lightness steps chosen
+  so that neighbours stay apart for colour-blind readers (`CHART_L`, `chart_colors`), with pale fills of the
+  same hues. A figure and its schematic can then share one set of colours.
+- **Three built-in looks** that say where they come from (`provenance`): dots with a grey control, exact P and
+  plain brackets; solid bars with open points, stars and ticked brackets; and white box plots in blue and red
+  with exact P.
+
+The frame, ticks, fonts and line weights were already drawn this way by the journal styles, so they did not
+change. One difference is left open: panels are drawn at a fixed width, so a two-group chart comes out wider
+than the journals draw it. An aspect that follows the number of groups would fix this, but it would change
+every existing figure, so it has not been made.
+
 ## What was dropped
 
 **Journal covers.** The cover generator is gone. Covers are commissioned art: generic motifs scattered at

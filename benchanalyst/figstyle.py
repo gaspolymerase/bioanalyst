@@ -259,6 +259,26 @@ PALETTES = {
                 "note": "From your example figures (stacked flow histograms): grey reference, green fills, an orange "
                         "highlighted population; the reference line is a darker grey than the example's so it does "
                         "not merge with the green."},
+    # from the chart study of Cell, Nature and Science figures (docs/SCHEMATICS-DESIGN-STUDY.md, "Statistical
+    # charts"): the best-drawn charts set a grey or black control against one accent, and tie the accent to the
+    # biology (a reporter's green, a drug's red). OKLCH lightness 0.45-0.75 for the accents.
+    "j_grey_red": {"name": "Grey control, red accent", "colors": ["#8C8C8C", "#C4302B", "#3D6DB0", "#4A4A4A"],
+                   "kind": "categorical", "group": "journal", "journal_study": True, "intended": ["chroma", "band"],
+                   "note": "The commonest manner of the best journal charts: the control in grey, the condition "
+                           "that matters in red, a second condition in blue, a further control in dark grey."},
+    "j_black_magenta": {"name": "Black before, magenta after", "colors": ["#262626", "#C13584", "#8C8C8C"],
+                        "kind": "categorical", "group": "journal", "journal_study": True,
+                        "intended": ["chroma", "band"], "max_groups": 3,
+                        "note": "Before and after (or baseline and treatment): black against magenta, grey for a "
+                                "reference, as a time course or paired chart in the journals draws it."},
+    "j_grey_green": {"name": "Grey control, reporter green", "colors": ["#8C8C8C", "#2E9A4E", "#16592B"],
+                     "kind": "categorical", "group": "journal", "journal_study": True, "intended": ["chroma"],
+                     "max_groups": 3,
+                     "note": "A GFP or reporter readout: the chart takes the micrograph's green, the control grey."},
+    "j_blue_red": {"name": "Light blue vehicle, red drug", "colors": ["#7FB0DA", "#C4302B", "#2B5C9A"],
+                   "kind": "categorical", "group": "journal", "journal_study": True, "max_groups": 3,
+                   "note": "Vehicle in a light blue, the drug in red, a second dose in a deep blue: a treatment "
+                           "study held in one pairing across every panel."},
     # continuous data only: sequential maps (densities, heat maps of a magnitude) ...
     "viridis": {"name": "viridis", "kind": "continuous", "group": "sequential", "cmap": "viridis", "cvd_safe": True,
                 "colors": ["#440154", "#3B528B", "#21918C", "#5EC962", "#FDE725"], "note": "Continuous data only."},
@@ -281,13 +301,38 @@ PALETTES = {
              "colors": ["#762A83", "#AF8DC3", "#E7D4E8", "#F7F7F7", "#D9F0D3", "#7FBF7B", "#1B7837"],
              "note": "ColorBrewer PRGn: purple below the midpoint, green above."},
 }
+
+
+def _theme_palettes():
+    """One categorical palette per schematic colour theme (schematics/themes.py), so a chart and the schematic
+    beside it agree: the theme's grey for the control, then its subject, reference, third and fourth hues, each at
+    the lightness that keeps any two apart for colour-blind readers, with a pale tint of each as the fill of a
+    tinted bar, box or violin."""
+    from .schematics import styles as SS
+    from .schematics import themes as TH
+    out = {}
+    for k, t in TH.THEMES.items():
+        nh, nc = t.get("neutral", (250, 0.012))
+        cols = TH.chart_colors(k)
+        fills = [SS.from_oklch(0.92, min(0.02, nc), nh)] + [SS.tone(c, 0, L=.87, chroma=.45) for c in cols[1:]]
+        out["theme_" + k] = {"name": "Theme: " + t["name"], "colors": cols, "fills": fills, "kind": "categorical",
+                             "group": "themes", "theme": k, "intended": ["chroma"],
+                             "note": f"The colours of the schematic theme “{t['name']}”, so the chart and its "
+                                     "schematic agree: the control in the theme's grey, then the subject, the "
+                                     "reference and two more of its hues."}
+    return out
+
+
+PALETTES.update(_theme_palettes())
 CATEGORICAL = ["navy_saffron", "grey_accent", "tol_high_contrast", "blue_steps", "paired_blue_orange", "triad",
                "split_blue", "colorblind", "tol_bright", "tol_vibrant", "muted", "grayscale", "npg",
-               "ex_grey_blue", "ex_greens_violin", "ex_greens_bar", "ex_hist"]
+               "j_grey_red", "j_black_magenta", "j_grey_green", "j_blue_red",
+               "ex_grey_blue", "ex_greens_violin", "ex_greens_bar", "ex_hist"] + \
+    [k for k in PALETTES if k.startswith("theme_")]
 CONTINUOUS = ["viridis", "cividis", "white_red"]
 DIVERGING = ["rdbu", "puor", "prgn"]
-PALETTE_GROUPS = [("few", "2–4 groups"), ("categorical", "Categorical"),
-                  ("examples", "Your examples"), ("sequential", "Sequential"),
+PALETTE_GROUPS = [("few", "2–4 groups"), ("categorical", "Categorical"), ("journal", "As the journals draw it"),
+                  ("themes", "Schematic themes"), ("examples", "Your examples"), ("sequential", "Sequential"),
                   ("diverging", "Diverging")]
 # keys earlier versions saved in style.json
 LEGACY = {"default": "colorblind", "okabe_ito": "colorblind", "okabe-ito": "colorblind", "greyscale": "grayscale",
@@ -790,6 +835,7 @@ def preset_checks(p, page, font_sizes, stroke_widths, letters, palette, panels_m
 # by what they look like, not by the paper. Applying one writes ordinary figure edits (figedits.py): the palette,
 # "Show data as" and details; stored numbers never change, and the figure format's limits still win.
 PROVENANCE = "from your example figures"
+JOURNAL_PROVENANCE = "from the chart study of Cell, Nature and Science figures"
 BUILTIN_STYLES = [
     {"slug": "builtin-violin-open-grey-blue", "name": "Violin, open dots · grey vs blue",
      "keywords": ["violin", "open circles", "grey vs blue", "median + quartiles", "stars, n.s."],
@@ -830,9 +876,40 @@ BUILTIN_STYLES = [
 ]
 
 
+# the manners the best-drawn charts of the three journals share (docs/SCHEMATICS-DESIGN-STUDY.md, "Statistical
+# charts"): an open frame with outward ticks (the drawing's own), a grey control against one accent, the points
+# shown, exact P over plain brackets in Nature and Science, stars over ticked brackets in Cell
+BUILTIN_STYLES += [
+    {"slug": "builtin-journal-dots-grey-red", "name": "Dots, grey control · one accent",
+     "keywords": ["dots", "grey control", "red accent", "mean ± error", "exact P", "plain brackets"],
+     "examples": [], "provenance": JOURNAL_PROVENANCE, "chart_type": "dots", "palette": "j_grey_red",
+     "show_as": "dots",
+     "details": {"point_fill": "solid", "point_size": 3.5, "summary": "mean_error", "p_format": "p",
+                 "brackets": "significant", "bracket_ends": "none", "show_ns": False},
+     "what": "As most of the best Nature and Science charts: every sample a solid dot, the control in grey and the "
+             "condition in red, the mean and its error bar in black, exact P over plain brackets for the "
+             "comparisons that pass."},
+    {"slug": "builtin-journal-bars-solid", "name": "Solid bars + open dots",
+     "keywords": ["bar", "solid fill", "open circles", "stars", "ticked brackets"], "examples": [],
+     "provenance": JOURNAL_PROVENANCE, "chart_type": "bar", "palette": "j_grey_red", "show_as": "bar",
+     "details": {"bar_alpha": 1.0, "shape_fill": "translucent", "point_fill": "open", "point_size": 3.2,
+                 "summary": "mean_error", "p_format": "stars", "brackets": "significant", "bracket_ends": "down",
+                 "show_ns": False},
+     "what": "As the Cell charts draw a bar: a solid bar from zero, every sample an open circle on it, a capped "
+             "error bar, stars over brackets with their ends turned down."},
+    {"slug": "builtin-journal-box-white", "name": "Box on white · dots",
+     "keywords": ["box", "white fill", "coloured edges", "dots", "exact P"], "examples": [],
+     "provenance": JOURNAL_PROVENANCE, "chart_type": "box", "palette": "j_blue_red", "show_as": "box",
+     "details": {"shape_fill": "white", "point_fill": "solid", "point_size": 2.8, "p_format": "p",
+                 "brackets": "significant", "bracket_ends": "none", "show_ns": False},
+     "what": "A box plot as the journals' cleanest ones: white boxes edged in the group's colour, the samples as "
+             "small dots over them, exact P over plain brackets."},
+]
+
+
 def builtin_styles():
     """The built-in styles as the lab styles list shows them, each marked built-in with its provenance."""
-    return [{"slug": s["slug"], "name": s["name"], "builtin": True, "provenance": PROVENANCE,
+    return [{"slug": s["slug"], "name": s["name"], "builtin": True, "provenance": s.get("provenance", PROVENANCE),
              "keywords": s["keywords"], "examples": s["examples"], "what": s["what"], "palette": s.get("palette"),
              "continuous": s.get("continuous"), "chart_type": s["chart_type"], "created": None,
              "swatches": _swatches(s)} for s in BUILTIN_STYLES]
@@ -859,7 +936,7 @@ def apply_style(style, edits, preset_key=None, panels=()):
         ed["palette"] = style["palette"]
         ed["colors"] = {}
         mx = PALETTES[style["palette"]].get("max_groups")
-        notes.append(f"palette {PALETTES[style['palette']]['name']} ({PROVENANCE})"
+        notes.append(f"palette {PALETTES[style['palette']]['name']} ({style.get('provenance', PROVENANCE)})"
                      + (f"; made for {mx} groups, so colours repeat after that" if mx else ""))
     if style.get("continuous"):
         ed["continuous"] = style["continuous"]
