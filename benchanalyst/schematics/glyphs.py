@@ -4761,8 +4761,8 @@ def _epithelium_section(p):
         offs = ((10, -13), (17, -2), (9, 9), (22, 12), (25, -11), (14, 21), (29, 2), (20, -22), (30, 20), (8, -24),
                 (31, -19), (24, 28), (12, 31), (30, 11))
         if homes:                                # beside and above a senescent cell: its name stands below them
-            offs = ((9, -10), (16, 0), (10, 10), (20, -9), (14, -19), (22, 9), (27, 1), (9, -27), (25, -18),
-                    (31, -8), (19, -28), (30, 11), (29, -26), (16, 18))
+            offs = ((9, -10), (16, 0), (10, 10), (20, -9), (17, -18), (22, 9), (27, 1), (10, -19), (25, -18),
+                    (31, -8), (19, -28), (30, 11), (29, -26), (16, 18))   # (clear of the last invading rod)
         for i in range(nsig):
             sx_, sy_ = srcs[i % len(srcs)]
             dx, dy = offs[(i // len(srcs) + (5 if i % len(srcs) else 0)) % len(offs)]
@@ -6793,8 +6793,8 @@ def _b7_epithelium(p):
         offs = ((10, -13), (17, -2), (9, 9), (22, 12), (25, -11), (14, 21), (29, 2), (20, -22), (30, 20), (8, -24),
                 (31, -19), (24, 28), (12, 31), (30, 11))
         if homes:                                # beside and above a senescent cell: its name stands below them
-            offs = ((9, -10), (16, 0), (10, 10), (20, -9), (14, -19), (22, 9), (27, 1), (9, -27), (25, -18),
-                    (31, -8), (19, -28), (30, 11), (29, -26), (16, 18))
+            offs = ((9, -10), (16, 0), (10, 10), (20, -9), (17, -18), (22, 9), (27, 1), (10, -19), (25, -18),
+                    (31, -8), (19, -28), (30, 11), (29, -26), (16, 18))   # (clear of the last invading rod)
         for i in range(nsig):
             sx_, sy_ = srcs[i % len(srcs)]
             dx, dy = offs[(i // len(srcs) + (5 if i % len(srcs) else 0)) % len(offs)]
