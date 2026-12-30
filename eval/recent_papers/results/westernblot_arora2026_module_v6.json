@@ -1,0 +1,156 @@
+{
+ "task": "westernblot_arora2026",
+ "paper": "Arora I, et al. Cells (2026), ms cells-4533561 (tag v2.0-resubmission)",
+ "doi": "github.com/itika05/pten-mtorc1-cad-prostate",
+ "year": 2026,
+ "assay": "western blot: densitometry + loading-control normalization",
+ "accuracy": 0.2222,
+ "quantities": [
+  {
+   "quantity": "F8 pCAD/CAD lane 2",
+   "reference": 1.57,
+   "got": null,
+   "rel_err": null,
+   "ok": false,
+   "source": "original Table S7 (ms cells-4533561 first submission; withdrawn, ERRATUM.md 1a)"
+  },
+  {
+   "quantity": "F8 pCAD/CAD lane 3",
+   "reference": 2.57,
+   "got": null,
+   "rel_err": null,
+   "ok": false,
+   "source": "original Table S7 (ms cells-4533561 first submission; withdrawn, ERRATUM.md 1a)"
+  },
+  {
+   "quantity": "F8 pCAD/CAD lane 4",
+   "reference": 3.2,
+   "got": null,
+   "rel_err": null,
+   "ok": false,
+   "source": "original Table S7 (ms cells-4533561 first submission; withdrawn, ERRATUM.md 1a)"
+  },
+  {
+   "quantity": "F8 pCAD/CAD lane 5",
+   "reference": 4.2,
+   "got": null,
+   "rel_err": null,
+   "ok": false,
+   "source": "original Table S7 (ms cells-4533561 first submission; withdrawn, ERRATUM.md 1a)"
+  },
+  {
+   "quantity": "F8 pS6K1/S6K1 lane 2",
+   "reference": 3.22,
+   "got": 3.366266129846485,
+   "rel_err": 0.0454,
+   "ok": true,
+   "source": "original Table S7 (ms cells-4533561 first submission; withdrawn, ERRATUM.md 1a)"
+  },
+  {
+   "quantity": "F8 pS6K1/S6K1 lane 3",
+   "reference": 3.14,
+   "got": 2.8883600396298927,
+   "rel_err": 0.0801,
+   "ok": true,
+   "source": "original Table S7 (ms cells-4533561 first submission; withdrawn, ERRATUM.md 1a)"
+  },
+  {
+   "quantity": "F8 pS6K1/S6K1 lane 4",
+   "reference": 2.83,
+   "got": 2.571767654600181,
+   "rel_err": 0.0912,
+   "ok": true,
+   "source": "original Table S7 (ms cells-4533561 first submission; withdrawn, ERRATUM.md 1a)"
+  },
+  {
+   "quantity": "F8 pS6K1/S6K1 lane 5",
+   "reference": 2.36,
+   "got": 2.1132713584378786,
+   "rel_err": 0.1045,
+   "ok": true,
+   "source": "original Table S7 (ms cells-4533561 first submission; withdrawn, ERRATUM.md 1a)"
+  },
+  {
+   "quantity": "F8 CAD/actin lane 2",
+   "reference": 0.8,
+   "got": null,
+   "rel_err": null,
+   "ok": false,
+   "source": "original Table S7 (ms cells-4533561 first submission; withdrawn, ERRATUM.md 1a)"
+  },
+  {
+   "quantity": "F8 CAD/actin lane 3",
+   "reference": 0.74,
+   "got": null,
+   "rel_err": null,
+   "ok": false,
+   "source": "original Table S7 (ms cells-4533561 first submission; withdrawn, ERRATUM.md 1a)"
+  },
+  {
+   "quantity": "F8 CAD/actin lane 4",
+   "reference": 0.57,
+   "got": null,
+   "rel_err": null,
+   "ok": false,
+   "source": "original Table S7 (ms cells-4533561 first submission; withdrawn, ERRATUM.md 1a)"
+  },
+  {
+   "quantity": "F8 CAD/actin lane 5",
+   "reference": 0.35,
+   "got": null,
+   "rel_err": null,
+   "ok": false,
+   "source": "original Table S7 (ms cells-4533561 first submission; withdrawn, ERRATUM.md 1a)"
+  },
+  {
+   "quantity": "F9 NB26 pCAD/CAD lane 2",
+   "reference": 1.02,
+   "got": null,
+   "rel_err": null,
+   "ok": false,
+   "source": "original Table S7 (ms cells-4533561 first submission; withdrawn, ERRATUM.md 1a)"
+  },
+  {
+   "quantity": "F9 NB26 pCAD/CAD lane 3",
+   "reference": 1.21,
+   "got": null,
+   "rel_err": null,
+   "ok": false,
+   "source": "original Table S7 (ms cells-4533561 first submission; withdrawn, ERRATUM.md 1a)"
+  },
+  {
+   "quantity": "F9 NB26 pCAD/CAD lane 4",
+   "reference": 0.56,
+   "got": null,
+   "rel_err": null,
+   "ok": false,
+   "source": "original Table S7 (ms cells-4533561 first submission; withdrawn, ERRATUM.md 1a)"
+  },
+  {
+   "quantity": "F9 NB11 pCAD/CAD lane 2",
+   "reference": 1.2,
+   "got": null,
+   "rel_err": null,
+   "ok": false,
+   "source": "original Table S7 (ms cells-4533561 first submission; withdrawn, ERRATUM.md 1a)"
+  },
+  {
+   "quantity": "F9 NB11 pCAD/CAD lane 3",
+   "reference": 0.59,
+   "got": null,
+   "rel_err": null,
+   "ok": false,
+   "source": "original Table S7 (ms cells-4533561 first submission; withdrawn, ERRATUM.md 1a)"
+  },
+  {
+   "quantity": "F9 NB11 pCAD/CAD lane 4",
+   "reference": 0.1,
+   "got": null,
+   "rel_err": null,
+   "ok": false,
+   "source": "original Table S7 (ms cells-4533561 first submission; withdrawn, ERRATUM.md 1a)"
+  }
+ ],
+ "notes": "Reference = the ORIGINAL Table S7 ratios, which the authors later withdrew as irreproducible from the deposited images (ERRATUM.md). OK = within 25% of that value. module findings: {'wb.film_nonlinear': 9, 'wb.band_skew': 6, 'wb.saturated_band': 25, 'wb.missing_band': 1}",
+ "label": "module_v6"
+}

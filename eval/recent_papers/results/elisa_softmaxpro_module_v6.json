@@ -1,0 +1,171 @@
+{
+ "task": "elisa_softmaxpro",
+ "paper": "ELISAtools R package example assay (Feng et al. 2019, BMC Bioinformatics; data ~2009)",
+ "doi": "10.1186/s12859-019-3270-y",
+ "year": 2019,
+ "assay": "ELISA (SoftMax Pro export, 4PL standard curve)",
+ "accuracy": 1.0,
+ "quantities": [
+  {
+   "quantity": "standard s7 recovery (%)",
+   "reference": 46.875,
+   "got": 99.6,
+   "ok": true,
+   "source": "ELISAtools inst/extdata/stdConc.txt (kit-assigned standard concentrations)"
+  },
+  {
+   "quantity": "standard s6 recovery (%)",
+   "reference": 93.75,
+   "got": 107.5,
+   "ok": true,
+   "source": "ELISAtools inst/extdata/stdConc.txt (kit-assigned standard concentrations)"
+  },
+  {
+   "quantity": "standard s5 recovery (%)",
+   "reference": 187.5,
+   "got": 100.37,
+   "ok": true,
+   "source": "ELISAtools inst/extdata/stdConc.txt (kit-assigned standard concentrations)"
+  },
+  {
+   "quantity": "standard s4 recovery (%)",
+   "reference": 375.0,
+   "got": 103.22,
+   "ok": true,
+   "source": "ELISAtools inst/extdata/stdConc.txt (kit-assigned standard concentrations)"
+  },
+  {
+   "quantity": "standard s3 recovery (%)",
+   "reference": 750.0,
+   "got": 100.48,
+   "ok": true,
+   "source": "ELISAtools inst/extdata/stdConc.txt (kit-assigned standard concentrations)"
+  },
+  {
+   "quantity": "standard s2 recovery (%)",
+   "reference": 1500.0,
+   "got": 106.43,
+   "ok": true,
+   "source": "ELISAtools inst/extdata/stdConc.txt (kit-assigned standard concentrations)"
+  },
+  {
+   "quantity": "standard s1 recovery (%)",
+   "reference": 3000.0,
+   "got": 99.7,
+   "ok": true,
+   "source": "ELISAtools inst/extdata/stdConc.txt (kit-assigned standard concentrations)"
+  }
+ ],
+ "context_unknowns_vs_softmaxpro": {
+  "median_ratio_module_over_softmax": 1.2236,
+  "rows": [
+   {
+    "sample": "P1",
+    "softmax_adjresult": 195.78,
+    "module_conc": null,
+    "module_status": "<LLOQ",
+    "source": "SoftMax Pro AdjResult in Assay_2.txt (software's own back-calculation)"
+   },
+   {
+    "sample": "P2",
+    "softmax_adjresult": 136.471,
+    "module_conc": null,
+    "module_status": "<LLOQ",
+    "source": "SoftMax Pro AdjResult in Assay_2.txt (software's own back-calculation)"
+   },
+   {
+    "sample": "P3",
+    "softmax_adjresult": 143.215,
+    "module_conc": null,
+    "module_status": "<LLOQ",
+    "source": "SoftMax Pro AdjResult in Assay_2.txt (software's own back-calculation)"
+   },
+   {
+    "sample": "P4",
+    "softmax_adjresult": 183.759,
+    "module_conc": null,
+    "module_status": "<LLOQ",
+    "source": "SoftMax Pro AdjResult in Assay_2.txt (software's own back-calculation)"
+   },
+   {
+    "sample": "P5",
+    "softmax_adjresult": 139.351,
+    "module_conc": null,
+    "module_status": "<LLOQ",
+    "source": "SoftMax Pro AdjResult in Assay_2.txt (software's own back-calculation)"
+   },
+   {
+    "sample": "P6",
+    "softmax_adjresult": 340.984,
+    "module_conc": 477.9459,
+    "module_status": "ok",
+    "source": "SoftMax Pro AdjResult in Assay_2.txt (software's own back-calculation)"
+   },
+   {
+    "sample": "P7",
+    "softmax_adjresult": 399.717,
+    "module_conc": 576.9047,
+    "module_status": "ok",
+    "source": "SoftMax Pro AdjResult in Assay_2.txt (software's own back-calculation)"
+   },
+   {
+    "sample": "P8",
+    "softmax_adjresult": 608.622,
+    "module_conc": 723.6845,
+    "module_status": "ok",
+    "source": "SoftMax Pro AdjResult in Assay_2.txt (software's own back-calculation)"
+   },
+   {
+    "sample": "P9",
+    "softmax_adjresult": 500.43,
+    "module_conc": 622.805,
+    "module_status": "ok",
+    "source": "SoftMax Pro AdjResult in Assay_2.txt (software's own back-calculation)"
+   },
+   {
+    "sample": "P10",
+    "softmax_adjresult": 796.669,
+    "module_conc": 902.5626,
+    "module_status": "ok",
+    "source": "SoftMax Pro AdjResult in Assay_2.txt (software's own back-calculation)"
+   },
+   {
+    "sample": "P11",
+    "softmax_adjresult": 374.685,
+    "module_conc": 508.1758,
+    "module_status": "ok",
+    "source": "SoftMax Pro AdjResult in Assay_2.txt (software's own back-calculation)"
+   },
+   {
+    "sample": "P12",
+    "softmax_adjresult": 467.622,
+    "module_conc": 592.6429,
+    "module_status": "ok",
+    "source": "SoftMax Pro AdjResult in Assay_2.txt (software's own back-calculation)"
+   },
+   {
+    "sample": "P13",
+    "softmax_adjresult": 700.733,
+    "module_conc": 810.7001,
+    "module_status": "ok",
+    "source": "SoftMax Pro AdjResult in Assay_2.txt (software's own back-calculation)"
+   },
+   {
+    "sample": "P14",
+    "softmax_adjresult": 577.054,
+    "module_conc": 694.007,
+    "module_status": "ok",
+    "source": "SoftMax Pro AdjResult in Assay_2.txt (software's own back-calculation)"
+   },
+   {
+    "sample": "P15",
+    "softmax_adjresult": 713.388,
+    "module_conc": 822.824,
+    "module_status": "ok",
+    "source": "SoftMax Pro AdjResult in Assay_2.txt (software's own back-calculation)"
+   }
+  ]
+ },
+ "notes": "FALLBACK dataset: no recent reachable ELISA with raw OD + labelled standards + assigned concentrations was found (such data is on Zenodo/figshare/journal supplements, all blocked). BioAnalyst ElisaPlate (4PL, 1/y^2, defaults) on a real SoftMax Pro export. Accuracy = non-zero standards recovered within 80-120% of the kit-assigned value. Net OD per well matched SoftMax Pro's `Value` exactly on read. Module vs SoftMax unknowns differ systematically (see context): the two 4PL fits diverge on this unsaturated top standard, and the module refuses the lowest samples as <LLOQ where SoftMax extrapolates; neither has a spiked ground truth for unknowns.",
+ "label": "module_v6"
+}
