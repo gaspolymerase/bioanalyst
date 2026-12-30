@@ -98,6 +98,11 @@ def test_a_columnar_strip_has_tall_cells_leaf_cells_behind_and_the_senescent_cel
     # the arriving rod stands no higher for that: a cell that cuts the strip at its top would cut the rod
     rod = re.compile(r'<ellipse cx="[\d.]+" cy="([\d.]+)"[^>]*rotate\(58')
     assert rod.findall(_drawn("epithelium_section", q)) == rod.findall(inv) != []
+    # what a senescent cell gives off lies beside and above it, so that its name has clear ground below them
+    g = G.find("epithelium_section")
+    many = _drawn("epithelium_section", dict(q, signals=14))
+    ys = [float(v) for v in re.findall(r'<path d="M[\d.]+,([\d.]+) L[^"]*Z" fill="#B8323A"', many)]
+    assert len(ys) == 14 and max(ys) < 200 + g.h * 2 * (.86 - .5)
     assert G.part_at("epithelium_section", "pamps", q)[0] > .6
     assert G.part_at("epithelium_section", "senescent", q) == (.57, .65)
     assert G.part_at("epithelium_section", "signals", q)[0] > .8
