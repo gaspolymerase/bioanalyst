@@ -147,6 +147,11 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     `size` goes to 5 and `tall` lets a staged drawing stand taller than a day is wide; boxed events that would
     touch wrap their own words and keep a gap; `marks: "tall"` and `align: "middle"`; a bracket can span the
     arrows' words (`span: "arrows"`).
+  - A one-row workflow starts at the panel letter's line and a label stands close under its drawing. A timeline
+    can name its events in bold at the axis on hooked arrows (`event_style: "hook"`), with `minor_ticks`,
+    bold lanes (`lane_style`), a `mark_size`, and lane words that wrap. Stages can be numbered in tinted discs
+    (`numbering: "tint"`), set some words in bold (`emphasis`) and repeat the branch circles in a compact
+    block (`repeat_heads`). Devices and staged drawings may be wider than their span where there is room.
 - **Sequence.** Domains and parts are flat squares that touch (`segments: "spaced"` brings the gaps back).
   - Sites fan out on angled leaders, above or below, with a `marker` and a `group` bracket; a deletion is a dashed
     gap, an insertion opens to its `cassette`.
@@ -179,6 +184,9 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     takes `names_inside` (names kept in their segments, smaller) and a construct track a `height`.
   - Touching numbers stay on one level (nudged, or a little smaller) before a second level is used; a drawing
     track takes a `size`, any track a `gap`, and a construct part `over` (drawn over the part before it).
+  - A zoomed row stands close under its segment, beside a neighbouring site name where the two do not meet; a
+    site's name can be `boxed`, a box site can span a junction (`at`, `end`) and stand on the bar, and a
+    track's name can follow its right end (`name_side: "right"`).
 - **Model.** Relations take a `color` and `dashed`; an entity can be a bare word (`glyph: "text"`).
   - `layout: "closed"` draws one cell as a closed outline with transporters on its wall and a region beside it.
     What is linked to a wall protein sits next to that wall; an entity with `outside: true` lies outside it.
@@ -229,6 +237,11 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     `route: "loop"`, a `label_side`, and `at` where it ends on another relation; a brace that gathers has no
     arrowhead of its own. A complex's parts dock at set places (`at`, `angle`, `behind`); a state series takes
     `transition_length`.
+  - `shaded` gives protein parts a highlight and a core shadow, and complexes are drawn at about half the cell's
+    height; a locus can be a long loop with an array on it (`locus: "long"`, `array`); a product can `branch` up
+    or down from a cut; a proposed step carries a plain "?" in the plain and outline styles (`proposed_mark`).
+    A relation's line keeps clear of the names it passes, and one that ends on another merges without a head.
+    In a state series a receptor keeps its size beside an ensemble of loose strands.
 - **Concept.** `arrangement: "cycle"` (stages on a ring round a centre; `ring: "box"` lays them on a rectangle with arcs of like length); a stage can carry a `pictogram` (people
   as data, coloured by part) and a `stat` (a number set large); links take `dashed`. In a cycle a long drawing
   (a strand, a fork) is sized by area, and the words in the middle get their own room. In a narrow column the
@@ -304,6 +317,16 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     coloured `subtitle`; an item's name a `label_color`; an enlarged item grows into its band, not the page;
     emitted dots are a scattered cloud with short dashed arrows `to` named members; `compact` halves the
     page's margins and gaps.
+  - A grid item can fill its cell and be clipped by it (`bleed`), a page takes a graded `wash`, graded column
+    heads and an underlined title; a band never breaks a name inside a word, a link's caption lengthens its own
+    arrow, an assembly's parts take shapes or glyphs that dock into the next, and a name takes colours part by
+    part (`label_colors`); a split scene's centre member takes a `length`, a headline word a small drawing
+    under it, a panel a ruled frame (`frame: "rule"`); scattered members keep clear of a round outline and
+    take mixed sizes (`sizes`, `vary`).
+  - A statistic is its own entity (`stat` with `range`, `caption`, `heading`; the unit sign at half size);
+    scenes and statistics without places arrange themselves; a relation takes a `head` size; a diagram can
+    space a row (`rows`); a headline can be set left with a small figure in the line (`headline_figure`); a
+    shallow strip page sets its key beside the subject and lifts the map under it (`lift`).
 
 ## Styles
 
@@ -337,7 +360,7 @@ Lab styles are saved under `<home>/schematic_styles/` and appear next to the bui
 
 ## Do we need a BioRender-style asset library?
 
-No hand-drawn library. Elements are **parametric**: about 320 glyphs drawn in code. They cover:
+No hand-drawn library. Elements are **parametric**: about 330 glyphs drawn in code. They cover:
 
 - molecules; membrane proteins drawn as the journals draw them (a receptor as Ig domains, one TM helix and kinase
   lobes; a cytokine receptor with its JAK; a GPCR as seven cylinders; a G protein as three lobes; a channel as

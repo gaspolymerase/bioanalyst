@@ -11,7 +11,7 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
   fully editable. See `docs/SCHEMATICS.md`.
 - **Seven styles** (conjecture, nature, cell, science, line art, soft 3-D, dark), plus lab styles measured from a
   figure you drop in.
-- **About 320 parametric elements**, including SBOL Visual genetic parts. Openly licensed SVG icons can be imported;
+- **About 330 parametric elements**, including SBOL Visual genetic parts. Openly licensed SVG icons can be imported;
   they are sanitized and credited automatically.
 - **Journal checks** on every render: text size, line weight, colours, deuteranopia, contrast, label overlap and page
   height.
@@ -116,6 +116,16 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
   - arrangement: headings in one row along the top, sources that share an arrow, a ring laid on a rectangle
     with arcs alike, numbers kept on one level, wall names clear of their neighbours, arrows from one entity
     to the columns of a grid, a strip that is a free diagram.
+- **Round eight, the whole list and the page's proportion** (Science's shallow strips first):
+  - pages no deeper than the original's: a workflow that starts at the letter's line, event names at the axis
+    on hooked arrows, a zoomed row beside a site name, a key beside its subject with the map lifted under it,
+    a tissue strip that runs off its cell on a graded wash;
+  - statistics as entities with a small unit sign, scenes that place themselves, a headline with a figure in
+    the line, tinted number discs, a compact block of repeated stages;
+  - shaded protein parts and larger complexes, a long locus loop, loose ensemble strands, relations that keep
+    clear of names; docked assembly parts, a ruled panel, names never broken inside a word;
+  - elements: a filament network that fills its cell, upright and turned embryos, a flat rod, a hunched
+    rodent, a flat figure with arms out, short pills, a hairpin in a virion, key marks, a dose mark.
 - **Sub- and superscripts** in any label (`T_{FH}`, `Ca^{2+}`), and wrapping that never cuts a name.
 - **New elements**, among them plant stages, a plain round cell, a culture tube, a building, a hospital
   and a train.
