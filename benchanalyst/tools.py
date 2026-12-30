@@ -104,7 +104,7 @@ class Workspace:
                "conditions": self.conditions}
         if self.custom_steps:              # custom steps with their code (custom_step.recipe_entry); replayed last
             rec["custom_steps"] = self.custom_steps
-        if self.__dict__.get("study_calls"):   # record_conditions / compare_groups calls, replayed (study_replay.py)
+        if self.__dict__.get("study_calls"):   # study tool calls (compare_groups, ...), replayed (study_replay.py)
             rec["study"] = self.study_calls
         if getattr(self, "actors", None):  # who decided each step (whodecides.py); absent for batch and AI runs
             from .whodecides import recipe_actors
@@ -1189,9 +1189,10 @@ if assays.get("calcium"):
     calcium.replay(assays["calcium"], data, store)
 # --- end calcium imaging ---
 if recipe.get("study"):
-    # group statistics (record_conditions, compare_groups) re-run on the replayed values, same arguments
+    # group statistics (record_conditions, compare_groups, ratio_test, ...) re-run on the replayed values
     from benchanalyst.study_replay import replay as replay_study
-    for r in replay_study(recipe["study"], data, store):
+    sheet = (here / "sheet.md").read_text() if (here / "sheet.md").exists() else ""
+    for r in replay_study(recipe["study"], data, store, assays, sheet):
         if not r["ok"]:
             print("study step", r["tool"], r["name"] or "", "NOT replayed:", r["error"])
 env.write_run_record(out, replay=env.replay_block(here, check["recorded"], check), recipe_from=here)
@@ -1240,4 +1241,5 @@ from . import tools_gel  # noqa: E402,F401  (DNA gels: gel_ tools, review_gel)
 from . import tools_survival  # noqa: E402,F401  (survival / tumour growth)
 from . import tools_custom  # noqa: E402,F401
 from . import trace  # noqa: E402,F401  (data trace: inputs.json check at verify, trace.py)
+from . import forensics  # noqa: E402,F401  (checks on the uploaded data itself, at preflight and verify)
 from . import tools_calcium  # noqa: E402,F401  (calcium imaging)

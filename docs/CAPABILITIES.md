@@ -66,8 +66,8 @@ output value labelled verified / traced / custom / untraced / mismatch (verdict 
 `AUDIT.md`). Runs made before the trace existed audit as REVIEW. At finish the ledger head is signed and recorded
 outside the run folder (`anchor.py`: `~/.bioanalyst/anchors.jsonl`, HMAC key `anchor.key`), so a ledger rewritten
 consistently later fails the audit; `bioanalyst audit --export-anchor RUN` prints the signed record to keep elsewhere.
-`record_conditions` and `compare_groups` calls are replayed by `reproduce.py` (`study_replay.py`), so group statistics
-audit as verified.
+`record_conditions`, `compare_groups`, `multiplex_compare_groups` and `ratio_test` calls are replayed by `reproduce.py`
+(`study_replay.py`), so their statistics audit as verified.
 
 **Writers write what the sheet asks without custom code** (`tablecols.py`): every `*_write_table` / `write_elisa_csv`
 takes `columns` in order, renames (`{"sheet name": "field"}`), reshapes (`|first`, `|last`, `|count`, `|round:N`,

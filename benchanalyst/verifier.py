@@ -229,6 +229,11 @@ def preflight(ws):
             found += fs.file_qc()
         except Exception:  # noqa: BLE001 - unreadable files are reported by flow_load when the model loads them
             pass
+    try:        # copied rows, columns, wells or image regions, impossible means, substituted non-detects (forensics.py)
+        from .forensics import scan_ws
+        found += scan_ws(ws)
+    except Exception:  # noqa: BLE001 - a screen that fails must not stop the analysis
+        pass
     ws.findings.extend(found)
     _merge_duplicate_findings(ws.findings)
     return [f for f in found if f in ws.findings.items]

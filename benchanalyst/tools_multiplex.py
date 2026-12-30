@@ -15,6 +15,7 @@ from .artifacts import clean_id_part
 from .assays.multiplex import (FORMATS, MODELS, MultiplexError, MultiplexSession, analyte_id, detect_format,
                                norm_analyte, sheet_says_legendplex)
 from .tools import INTERACTIVE_TOOLS, ToolError, tool
+from .study_replay import recorded  # each call kept in the recipe, replayed by reproduce.py
 
 
 def _sess(ws, create=False) -> MultiplexSession:
@@ -245,6 +246,7 @@ def _columns(df, fields, columns, aliases=ALIASES):
                       "description": "adjustment across analytes: bh (false discovery rate, default), holm "
                                      "(family-wise), none (each analyte is a separate question fixed in advance)"}},
       ["group_field", "design"])
+@recorded
 def multiplex_compare_groups(ws, group_field, design, analytes=None, order=None, subject_field=None,
                              include_out_of_range=False, transform=None, censored=None, correction="bh"):
     from .assays.multiplex import OUT_OF_RANGE_FRAC

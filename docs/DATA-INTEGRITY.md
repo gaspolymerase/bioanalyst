@@ -65,8 +65,8 @@ forged `anchor.json` fails its signature. On another computer the key is absent:
 record only. `bioanalyst audit --export-anchor RUN` prints the signed record, to keep elsewhere (the lab database);
 `--anchor FILE` checks a run against such a record.
 
-**Group statistics are replayed too.** Each `record_conditions` and `compare_groups` call is kept in `recipe.json`
-with all its arguments and the conditions at that moment; `reproduce.py` re-runs them on the replayed values, so their
+**Group statistics are replayed too.** Each `record_conditions`, `compare_groups`, `multiplex_compare_groups` and
+`ratio_test` call is kept in `recipe.json` with all its arguments and the conditions at that moment; `reproduce.py` re-runs them on the replayed values, so their
 results end up "verified" (or "mismatch").
 
 The audit also lists the **numbers the AI chose**: settings typed into tool calls that the sheet does not name, such
@@ -131,8 +131,10 @@ Example, on a copy of a real ELISA run:
 - **Statistics checks.** The checks on assumptions, outliers, pseudoreplication and scale use per-sample values, so
   they cover `compare_groups` (and `multiplex_compare_groups`, which uses it) and the qPCR group tests, which hand
   their per-sample dCt values to the test log. Other tests an assay tool runs itself (survival, tumour growth, omics)
-  are covered by the multiple-comparison, re-testing and exclusion checks only. Model-free replay re-runs `compare_groups` only when every value it tested is recomputed by
-  the replay; a test on values the replay does not recompute stays "traced".
+  are covered by the multiple-comparison, re-testing and exclusion checks only.
+- **Replay of group tests.** `compare_groups` is replayed only when the replay recomputes every value it tested (a
+  test on values from a step `reproduce.py` does not replay stays "traced"). A study tool added later is replayed
+  only once it carries the `@recorded` marker (`study_replay.py`).
 - **Gaps the guide lists:**
   - values outside the quantifiable range are ranked or substituted (with a sensitivity check), not modelled with a
     censored-data regression;

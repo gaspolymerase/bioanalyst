@@ -50,7 +50,10 @@ MAX_IMAGE_BYTES = 400_000_000
 MAX_IMAGES_HASH = 300             # near-duplicate check
 MAX_IMAGES_REGIONS = 40           # copy-move / shared-region check
 IMAGE_SIDE = 384                  # images are reduced to at most this many pixels a side for the region check
+COPY_MOVE_SIDE = 1024             # copy-move inside an image is checked at up to this size
+KEEP_SIDE = 768                   # ... and kept in memory at most this size (full resolution is re-read to confirm)
 TIME_BUDGET_S = 90.0              # image checks stop after this (tables are fast)
+COPY_MOVE_BUDGET_S = 40.0         # copy-move inside images: all phases for the first half, then one, then none
 
 # tables
 MIN_INFO_RUN = 15.0               # significant digits (of uncommon values) a copied run must carry
@@ -906,7 +909,8 @@ def _reduce(g, side):
 
 def _thumb(g, n):
     from skimage.transform import resize
-    return resize(g, (n, n), anti_aliasing=True, preserve_range=True).astype(np.float32)
+    small, _ = _reduce(g, 2 * n)          # block means first: a Gaussian on the full image is slow
+    return resize(small, (n, n), anti_aliasing=True, preserve_range=True).astype(np.float32)
 
 
 def _phash_bits(t32):
@@ -947,18 +951,33 @@ def _noise_sigma(g):
     return float(np.median(np.abs(d - np.median(d))) * 1.4826 / math.sqrt(2)) if d.size else 0.0
 
 
-def _near_duplicates(imgs):
+class _Full:
+    """Full-resolution images, loaded again only to confirm a candidate (a few kept)."""
+
+    def __init__(self, paths):
+        self.paths, self.cache = paths, {}
+
+    def __call__(self, name):
+        if name not in self.cache:
+            if len(self.cache) >= 4:
+                self.cache.pop(next(iter(self.cache)))
+            self.cache[name] = _gray(self.paths[name])
+        return self.cache[name]
+
+
+def _near_duplicates(imgs, full):
     """Pairs of images that are the same picture: pixel-identical, or the same after flips/rotation, intensity
-    rescaling or re-saving (low-resolution hash close, and the fine-grain noise matches)."""
+    rescaling or re-saving (low-resolution hash close, and the fine-grain noise matches).
+    imgs: [(name, sha256, reduced image, reduction factor)]."""
     found = []
     items = []
-    for name, g, sha in imgs:
+    for name, sha, g, f in imgs:
         t32 = _thumb(g, 32)
-        items.append((name, g, sha, t32, _phash_bits(t32)))
+        items.append((name, sha, g, t32, _phash_bits(t32)))
     for i in range(len(items)):
         for j in range(i + 1, len(items)):
-            na, ga, sha_a, ta, ha = items[i]
-            nb, gb, sha_b, tb, _ = items[j]
+            na, sha_a, ga, ta, ha = items[i]
+            nb, sha_b, gb, tb, _ = items[j]
             if sha_a == sha_b:
                 continue      # byte copies: intake.duplicate_file
             best = None
@@ -970,13 +989,12 @@ def _near_duplicates(imgs):
             if best is None:
                 continue
             how, dist, fn = best
-            gb2 = np.ascontiguousarray(fn(gb))
-            if ga.shape == gb2.shape and np.array_equal(ga, gb2):
+            fa, fb = full(na), np.ascontiguousarray(fn(full(nb)))
+            if fa.shape == fb.shape and np.array_equal(fa, fb):
                 found.append({"kind": "identical", "files": [na, nb], "how": how, "hash_bits": dist})
                 continue
             n = 256
-            ra, rb = _resid(_thumb(ga, n)), _resid(_thumb(gb2, n))
-            r = _corr(ra, rb)
+            r = _corr(_resid(_thumb(fa, n)), _resid(_thumb(fb, n)))
             if r >= NEAR_DUP_RESID_R:
                 found.append({"kind": "near", "files": [na, nb], "how": how, "hash_bits": dist,
                               "fine_grain_r": round(r, 3)})
@@ -984,8 +1002,8 @@ def _near_duplicates(imgs):
 
 
 def _window_keys(g):
-    """Robust keys of every 16x16 window (stride 1), indexed by the window's top-left corner: low-frequency DCT
-    coefficients of the window scaled to unit contrast, quantised; windows without texture (flat or saturated
+    """Robust keys of every 16x16 window (stride 1), indexed by the window's top-left corner: the 8 lowest-frequency
+    DCT coefficients of the window scaled to unit contrast, quantised; windows without texture (flat or saturated
     background) get key 0."""
     from scipy.ndimage import correlate1d, uniform_filter
     B = BLOCK
@@ -993,7 +1011,7 @@ def _window_keys(g):
     if h < 2 * B or w < 2 * B:
         return None
     x = np.arange(B)
-    basis = [np.cos(np.pi * (2 * x + 1) * u / (2 * B)).astype(np.float32) for u in range(4)]
+    basis = [np.cos(np.pi * (2 * x + 1) * u / (2 * B)).astype(np.float32) for u in range(3)]
     off, hh, ww = B // 2, h - B + 1, w - B + 1      # an even-length filter at i covers [i - B/2, i + B/2)
     valid = (slice(off, off + hh), slice(off, off + ww))
     mean = uniform_filter(g, B, mode="nearest")
@@ -1001,7 +1019,7 @@ def _window_keys(g):
     std = np.sqrt(np.maximum(sq - mean * mean, 0))[valid]
     rows = [correlate1d(g, b, axis=1, mode="nearest") for b in basis]
     feats = [correlate1d(rows[u], basis[v], axis=0, mode="nearest")[valid]
-             for u in range(4) for v in range(4) if (u, v) != (0, 0)]
+             for u in range(3) for v in range(3) if (u, v) != (0, 0)]
     F = np.stack(feats, axis=-1)
     sigma = _noise_sigma(g)
     rng = float(np.percentile(g, 99.5) - np.percentile(g, 0.5)) or 1.0
@@ -1013,81 +1031,91 @@ def _window_keys(g):
     return keys
 
 
-def _region_matches(imgs, deadline):
-    """Repeated regions inside an image (copy-move) and shared regions between images: windows with the same key
-    at a consistent offset, confirmed by the fine-grain noise of the matched windows."""
-    data = []
-    for name, g, _ in imgs:
-        if time.monotonic() > deadline:
-            break
-        small, f = _reduce(g, IMAGE_SIDE)
-        small = small.astype(np.float32)
-        keys = _window_keys(small)
-        if keys is None:
-            continue
-        rng = float(np.percentile(small, 99.5) - np.percentile(small, 0.5)) or 1.0
-        data.append((name, small, f, keys, _resid(small), max(_noise_sigma(small), 1e-3 * rng)))
-    if not data:
-        return []
-    all_k, all_i, all_y, all_x = [], [], [], []
-    for ii, d in enumerate(data):
-        keys = d[3]
+def _reduce_by(g, f):
+    if f == 1:
+        return g
+    h, w = (g.shape[0] // f) * f, (g.shape[1] // f) * f
+    return g[:h, :w].reshape(h // f, f, w // f, f).mean(axis=(1, 3))
+
+
+def _keysets(ii, g, side, phases=True):
+    """Window keys of image ii reduced by an integer factor F to at most `side` pixels a side. With phases (F of 2),
+    keys at every phase of the reduction grid as well, so a copy that is not aligned to the grid still matches
+    exactly in some pair of phases. Returns [(image index, keys, F, (phase y, phase x))]."""
+    F = max(1, int(math.ceil(max(g.shape) / side)))
+    grid = [(0, 0)] if F == 1 or not phases or F > 2 else [(py, px) for py in range(F) for px in range(F)]
+    out = []
+    for py, px in grid:
+        keys = _window_keys(_reduce_by(g[py:, px:], F).astype(np.float32))
+        if keys is not None:
+            out.append((ii, keys, F, (py, px)))
+    return out
+
+
+def _votes(keysets, same_image, cross_image):
+    """Pairs of windows with the same key, grouped by image pair and offset in full-resolution pixels:
+    {(image a, image b, offset y, offset x): [(y, x) in image a]}."""
+    if not keysets:
+        return {}
+    all_k, all_s, all_y, all_x = [], [], [], []
+    for si, (_, keys, F, (py, px)) in enumerate(keysets):
         ys, xs = np.nonzero(keys)
         all_k.append(keys[ys, xs])
-        all_i.append(np.full(ys.size, ii, dtype=np.int32))
-        all_y.append(ys.astype(np.int32))
-        all_x.append(xs.astype(np.int32))
+        all_s.append(np.full(ys.size, si, dtype=np.int32))
+        all_y.append((ys * F + py).astype(np.int32))
+        all_x.append((xs * F + px).astype(np.int32))
     K = np.concatenate(all_k)
-    Ii, Y, X = np.concatenate(all_i), np.concatenate(all_y), np.concatenate(all_x)
+    S, Y, X = np.concatenate(all_s), np.concatenate(all_y), np.concatenate(all_x)
     order = np.argsort(K, kind="stable")
-    K, Ii, Y, X = K[order], Ii[order], Y[order], X[order]
+    K, S, Y, X = K[order], S[order], Y[order], X[order]
     bounds = np.flatnonzero(np.diff(K)) + 1
     starts = np.concatenate([[0], bounds])
     ends = np.concatenate([bounds, [K.size]])
     sizes = ends - starts
     sel = (sizes >= 2) & (sizes <= 12)
+    img = [k[0] for k in keysets]
+    fac = [k[2] for k in keysets]
     votes = defaultdict(list)
-    for s, e in zip(starts[sel], ends[sel]):
-        for a in range(s, e):
-            for b in range(a + 1, e):
-                ia, ib = int(Ii[a]), int(Ii[b])
+    for s0, e0 in zip(starts[sel], ends[sel]):
+        for a in range(s0, e0):
+            for b in range(a + 1, e0):
+                sa, sb = int(S[a]), int(S[b])
+                ia, ib = img[sa], img[sb]
+                if (ia == ib and not same_image) or (ia != ib and not cross_image) or fac[sa] != fac[sb]:
+                    continue
                 ya, xa, yb, xb = int(Y[a]), int(X[a]), int(Y[b]), int(X[b])
                 if (ia, ya, xa) > (ib, yb, xb):
                     ia, ya, xa, ib, yb, xb = ib, yb, xb, ia, ya, xa
                 dy, dx = yb - ya, xb - xa
-                if ia == ib and max(abs(dy), abs(dx)) < BLOCK:
+                if ia == ib and max(abs(dy), abs(dx)) < BLOCK * fac[sa]:
                     continue
-                votes[(ia, ib, dy, dx)].append((ya, xa))
+                votes[(ia, ib, dy, dx, fac[sa])].append((ya, xa))
         if len(votes) > 2_000_000:
             break
+    return votes
+
+
+def _confirmed_regions(votes, names, full, deadline):
     found = []
-    B = BLOCK
-    for (ia, ib, dy, dx), pts in votes.items():
-        if len(pts) < REGION_MIN_PAIRS:
-            continue
-        na, ga, fa, _, ra, _ = data[ia]
-        nb, gb, fb, _, rb, _ = data[ib]
+    for (ia, ib, dy, dx, F), pts in sorted(votes.items(), key=lambda kv: -len(kv[1])):
+        if len(pts) < REGION_MIN_PAIRS or time.monotonic() > deadline:
+            break
+        na, nb = names[ia], names[ib]
         pts = np.array(pts)
-        # a copy carries its noise: the matched windows agree to well within the image's noise (after allowing for a
-        # change of brightness/contrast); similar shapes with their own noise (bands, cells) do not
-        rs, resid = [], []
-        for ya, xa in pts[np.linspace(0, len(pts) - 1, min(len(pts), 30)).astype(int)]:
-            wa = ga[ya:ya + B, xa:xa + B]
-            wb = gb[ya + dy:ya + dy + B, xa + dx:xa + dx + B]
-            if wa.shape == wb.shape == (B, B):
-                rs.append(_corr(ra[ya:ya + B, xa:xa + B], rb[ya + dy:ya + dy + B, xa + dx:xa + dx + B]))
-                resid.append(_affine_resid(wa, wb))
-        noise = max(min(data[ia][5], data[ib][5]), 1e-12)
-        if not rs or float(np.median(rs)) < REGION_RESID_R or float(np.median(resid)) > REGION_NOISE_FRAC * noise:
+        r = _confirm_region(full(na), full(nb), pts, dy, dx, BLOCK * F)
+        if r is None:
             continue
         y0, x0 = pts.min(axis=0)
-        y1, x1 = pts.max(axis=0) + B
-        box_a = [int(x0 * fa), int(y0 * fa), int(x1 * fa), int(y1 * fa)]
-        box_b = [int((x0 + dx) * fb), int((y0 + dy) * fb), int((x1 + dx) * fb), int((y1 + dy) * fb)]
+        y1, x1 = pts.max(axis=0) + BLOCK * F
         found.append({"kind": "copy_move" if ia == ib else "shared", "files": sorted({na, nb}), "a": na, "b": nb,
-                      "box_a": box_a, "box_b": box_b, "windows": int(len(pts)),
-                      "fine_grain_r": round(float(np.median(rs)), 3)})
-    # one finding per image pair: the largest region (others listed)
+                      "box_a": [int(x0), int(y0), int(x1), int(y1)],
+                      "box_b": [int(x0 + dx), int(y0 + dy), int(x1 + dx), int(y1 + dy)],
+                      "windows": int(len(pts)), "fine_grain_r": round(r, 3)})
+    return found
+
+
+def _one_per_pair(found):
+    """One finding per image pair: the largest region, with up to five others listed."""
     best = {}
     for f in sorted(found, key=lambda d: -d["windows"]):
         best.setdefault((f["a"], f["b"]), []).append(f)
@@ -1098,6 +1126,47 @@ def _region_matches(imgs, deadline):
                              for r in regions[1:6]]
         out.append(f)
     return out
+
+
+def _copy_move(name, g, deadline, phases=True):
+    """Repeated regions inside one image, at up to COPY_MOVE_SIDE pixels a side (with phases, all reduction phases
+    when the image is at most twice that)."""
+    votes = _votes(_keysets(0, g, COPY_MOVE_SIDE, phases), same_image=True, cross_image=False)
+    return _confirmed_regions(votes, [name], lambda _: g, deadline)
+
+
+def _shared_regions(imgs, full, deadline):
+    """Regions shared between images (images reduced to IMAGE_SIDE; copies aligned to the reduction grid)."""
+    keysets = []
+    for ii, (_, _, g, f) in enumerate(imgs):
+        if time.monotonic() > deadline:
+            break
+        for k in _keysets(ii, g, IMAGE_SIDE, phases=False):
+            keysets.append((k[0], k[1], k[2] * f, k[3]))
+    votes = _votes(keysets, same_image=False, cross_image=True)
+    return _confirmed_regions(votes, [n for n, _, _, _ in imgs], full, deadline)
+
+
+def _confirm_region(ga, gb, pts, dy, dx, P):
+    """Full-resolution check of a candidate: P x P patches of image a at the matched windows and of image b at the
+    offset. A copy carries its noise, so the patches agree to well within the noise once a brightness/contrast change
+    is allowed for; similar shapes with their own noise (bands, cells) do not. Returns the fine-grain r or None."""
+    sample = pts[np.linspace(0, len(pts) - 1, min(len(pts), 20)).astype(int)]
+    rng_a = float(np.percentile(ga, 99.5) - np.percentile(ga, 0.5)) or 1.0
+    noise = max(min(_noise_sigma(ga), _noise_sigma(gb)), 1e-3 * rng_a, 1e-12)
+    resid, rs = [], []
+    for ya, xa in sample:
+        if ya + dy < 0 or xa + dx < 0:
+            continue
+        wa = ga[ya:ya + P, xa:xa + P]
+        wb = gb[ya + dy:ya + dy + P, xa + dx:xa + dx + P]
+        if wa.shape == wb.shape == (P, P):
+            resid.append(_affine_resid(wa, wb))
+            rs.append(_corr(_resid(wa), _resid(wb)))
+    if not resid or float(np.median(resid)) > REGION_NOISE_FRAC * noise:
+        return None
+    r = float(np.median(rs))
+    return r if r >= REGION_RESID_R else None
 
 
 # ------------------------------------------------------------------ findings
@@ -1208,7 +1277,7 @@ def scan(data_dir, files=None, sheet_text="", time_budget=TIME_BUDGET_S, report=
         from .datafiles import data_files
         files = [str(p.relative_to(data_dir)) for p in data_files(data_dir)]
     t0 = time.monotonic()
-    tables, imgs, skipped = [], [], []
+    tables, imgs, skipped, paths, regions, not_checked = [], [], [], {}, [], []
     for name in sorted(files):
         p = data_dir / name
         suf = p.suffix.lower()
@@ -1241,7 +1310,15 @@ def scan(data_dir, files=None, sheet_text="", time_budget=TIME_BUDGET_S, report=
             g = _gray(p)
             if g.ndim != 2 or min(g.shape) < 16:
                 continue
-            imgs.append((name, g, _sha(p)))
+            small, f = _reduce(g, KEEP_SIDE)
+            imgs.append((name, _sha(p), small.astype(np.float32), f))
+            paths[name] = p
+            spent = time.monotonic() - t0
+            if len(imgs) <= MAX_IMAGES_REGIONS and spent < COPY_MOVE_BUDGET_S:
+                # all reduction phases while time allows (finds copies not aligned to the grid), then one phase
+                regions += _one_per_pair(_copy_move(name, g, t0 + time_budget, phases=spent < COPY_MOVE_BUDGET_S / 2))
+            else:
+                not_checked.append(name)
         except Exception:  # noqa: BLE001 - unreadable images are reported by the image loaders
             continue
     cols = _column_checks(tables)
@@ -1251,14 +1328,17 @@ def scan(data_dir, files=None, sheet_text="", time_budget=TIME_BUDGET_S, report=
     reps = _replicate_checks(tables)
     consts = _constant_checks(tables, sheet_text)
     grims = _grim_checks(tables)
-    near = _near_duplicates(imgs) if len(imgs) >= 2 else []
+    full = _Full(paths)
+    near = _near_duplicates(imgs, full) if len(imgs) >= 2 else []
     deadline = t0 + time_budget
     region_imgs = imgs[:MAX_IMAGES_REGIONS]
-    regions = _region_matches(region_imgs, deadline) if region_imgs else []
+    if len(region_imgs) >= 2:
+        regions += _one_per_pair(_shared_regions(region_imgs, full, deadline))
     same = {tuple(sorted(d["files"])) for d in near}
     regions = [d for d in regions if not (d["kind"] == "shared" and tuple(d["files"]) in same)]
     if report is not None:
         report.update({"tables": len(tables), "images": len(imgs), "skipped": skipped,
+                       "copy_move_not_checked": not_checked,
                        "seconds": round(time.monotonic() - t0, 2)})
     return _findings(cols, rows, plates, digits, reps, consts, grims, near, regions, skipped)
 
@@ -1284,9 +1364,23 @@ def _signature(ws):
     return tuple(sig)
 
 
+def _covered(f, assay_sets):
+    names = {str(s) for s in f.samples}
+    return any(names <= c or {_stem(s) for s in names} <= {_stem(x) for x in c} for c in assay_sets)
+
+
+def _stem(name):
+    st = Path(str(name)).name
+    for suf in (".ome.tiff", ".ome.tif", ".tiff", ".tif", ".png", ".jpeg", ".jpg"):
+        if st.lower().endswith(suf):
+            return st[: -len(suf)]
+    return Path(st).stem
+
+
 def scan_ws(ws):
     """scan() on the workspace's data files, once while they are unchanged. An assay's own duplicate-image finding on
-    the same files supersedes forensics.duplicate_image."""
+    the same files supersedes forensics.duplicate_image (raised at preflight, before the images were loaded): it is
+    dropped from the log, its acknowledgment carried over."""
     sig = _signature(ws)
     cache = ws.__dict__.get("_forensics")
     if cache is None or cache[0] != sig:
@@ -1298,12 +1392,17 @@ def scan_ws(ws):
         ws.__dict__["_forensics"] = (sig, found, info)
         cache = ws.__dict__["_forensics"]
     found = cache[1]
-    covered = [set(map(str, f.samples)) for f in ws.findings.items
-               if not f.code.startswith(("forensics.", "intake.")) and f.code.endswith(("duplicate_image",
-                                                                                        "duplicate_stack"))]
-    stems = [{Path(s).stem for s in c} | c for c in covered]
-    return [f for f in found if not (f.code == "forensics.duplicate_image" and
-                                     any({Path(s).stem for s in f.samples} <= c for c in stems))]
+    log = ws.findings
+    assay = [f for f in log.items if not f.code.startswith(("forensics.", "intake."))
+             and f.code.endswith(("duplicate_image", "duplicate_stack"))]
+    sets = [set(map(str, f.samples)) for f in assay]
+    for f in [g for g in log.items if g.code == "forensics.duplicate_image" and _covered(g, sets)]:
+        how = log.acknowledged.pop(log.key(f), None)
+        cover = next(a for a, c in zip(assay, sets) if _covered(f, [c]))
+        if how and log.key(cover) not in log.acknowledged:
+            log.acknowledged[log.key(cover)] = how
+        log.items.remove(f)
+    return [f for f in found if not (f.code == "forensics.duplicate_image" and _covered(f, sets))]
 
 
 def verify_hook(ws):

@@ -1,4 +1,5 @@
-"""Model-free replay of the study tools (record_conditions, compare_groups), so group statistics audit as `verified`.
+"""Model-free replay of the study tools (record_conditions, compare_groups, multiplex_compare_groups, ratio_test), so
+their statistics audit as `verified`.
 
 Each successful call of a recorded tool is kept in the recipe (recipe.json "study"): the tool, every argument it was
 called with (after the scientist's pinned settings, defaults filled in), and the sample conditions and exclusions at
@@ -10,13 +11,14 @@ change here.
 
     @recorded                                   under @tool, on the tools to record
     calls(ws) -> list                           the calls so far (tools.Workspace.save_state puts them in the recipe)
-    replay(calls, data_dir, store) -> [{tool, name, ok, error}]
+    replay(calls, data_dir, store, recipe_assays=None, sheet_text="") -> [{tool, name, ok, error}]
 """
 
 import copy
 import functools
 import inspect
 from pathlib import Path
+from types import SimpleNamespace
 
 RECIPE_KEY = "study"
 
@@ -50,6 +52,9 @@ def recorded(fn):
 
     @functools.wraps(fn)
     def wrap(ws, *a, **kw):
+        d = getattr(ws, "__dict__", {})
+        if d.get("_study_depth"):          # called by another recorded tool (multiplex_compare_groups calls
+            return fn(ws, *a, **kw)        # compare_groups per analyte): the outer call is the one replayed
         try:
             bound = sig.bind(ws, *a, **kw)
             bound.apply_defaults()
@@ -59,9 +64,16 @@ def recorded(fn):
             reads = _reads(ws, args)
             if reads is not None:
                 before["reads"] = reads
+            stats_plan = ((getattr(getattr(ws, "checkpoint", None), "plan", None) or {}).get("statistics"))
+            if stats_plan:                 # the test the scientist confirmed at the Plan checkpoint (it wins)
+                before["plan_statistics"] = copy.deepcopy(stats_plan)
         except TypeError:
             args = None                    # fn raises the same TypeError, with the message execute() expects
-        out = fn(ws, *a, **kw)
+        d["_study_depth"] = 1
+        try:
+            out = fn(ws, *a, **kw)
+        finally:
+            d.pop("_study_depth", None)
         if args is not None:
             try:
                 calls(ws).append({"tool": fn.__name__, "args": _jsonable_args(args), **before})
@@ -71,32 +83,81 @@ def recorded(fn):
     return wrap
 
 
+class _ReplayedSessions(dict):
+    """ws.assays for a replay: an assay's session (multiplex_compare_groups reads the multiplex session's results) is
+    rebuilt on first use from the recipe, by the assay's own replay into a scratch store, so the replayed store gets
+    each result once."""
+
+    def __init__(self, recipe_assays, data_dir):
+        super().__init__()
+        self._recipe, self._data = recipe_assays or {}, data_dir
+
+    def _build(self, key):
+        if key in ("flow", "ihc") or key not in self._recipe:      # replayed from file lists, not a folder
+            return None
+        import importlib
+        import tempfile
+
+        from .artifacts import ArtifactStore
+        try:
+            mod = importlib.import_module(f"benchanalyst.assays.{key}")
+            sess = mod.replay(self._recipe[key], self._data, ArtifactStore(tempfile.mkdtemp(prefix="ba-replay-")))
+        except Exception:  # noqa: BLE001 - the tool then fails as it would without the assay; its results stay traced
+            return None
+        self[key] = sess
+        return sess
+
+    def get(self, key, default=None):
+        if dict.__contains__(self, key):
+            return dict.__getitem__(self, key)
+        s = self._build(key)
+        return default if s is None else s
+
+    def __missing__(self, key):
+        s = self._build(key)
+        if s is None:
+            raise KeyError(key)
+        return s
+
+
 class ReplayWorkspace:
     """What the study tools read from a workspace, on a replayed store. Attributes the tools may look for and that a
     replay has no use for (handlers, the agent's settings) read as None."""
 
-    def __init__(self, data_dir, store):
+    def __init__(self, data_dir, store, recipe_assays=None):
         from .findings import FindingLog
         self.data_dir = Path(data_dir).resolve() if data_dir else None
         self.store = store
         self.out_dir = Path(store.run_dir)
         self.findings = FindingLog()
         self.conditions, self.excluded = {}, {}
-        self.flow, self.plates, self.plate_inputs, self.assays = None, {}, {}, {}
+        self.flow, self.plates, self.plate_inputs = None, {}, {}
+        self.assays = _ReplayedSessions(recipe_assays, self.data_dir)
         self.outputs, self.settings, self.ablate, self.questions = [], {}, set(), []
         self.sheet_text = ""
         self.ask_handler = None
 
+    def data_path(self, name) -> Path:
+        p = (self.data_dir / name).resolve()
+        if self.data_dir not in p.parents and p != self.data_dir:
+            raise ValueError(f"{name} is outside the data directory")
+        if not p.exists():
+            raise ValueError(f"no file {name}")
+        return p
+
     def __getattr__(self, name):
-        if name.startswith("__"):
+        if name.startswith("__") or name.startswith("_study"):
             raise AttributeError(name)
         return None
 
 
-def replay(recipe_calls, data_dir, store):
-    """Re-run the recorded study calls on the replayed store. Returns one result per call."""
+def replay(recipe_calls, data_dir, store, recipe_assays=None, sheet_text=""):
+    """Re-run the recorded study calls on the replayed store (recipe_assays: the recipe's "assays", for tools that
+    read an assay's session; sheet_text: the run's sheet.md, for counts the sheet writes). Returns one result per
+    call."""
     from . import tools as T          # noqa: F401  (registers every tool)
-    ws = ReplayWorkspace(data_dir, store)
+    ws = ReplayWorkspace(data_dir, store, recipe_assays)
+    ws.sheet_text = sheet_text or ""
     out = []
     for c in recipe_calls or []:
         name = c.get("tool")
@@ -109,6 +170,8 @@ def replay(recipe_calls, data_dir, store):
             continue
         ws.conditions = copy.deepcopy(c.get("conditions") or {})
         ws.excluded = dict(c.get("excluded") or {})
+        ws.checkpoint = (SimpleNamespace(plan={"statistics": c["plan_statistics"]}) if c.get("plan_statistics")
+                         else None)
         reads = c.get("reads")
         if reads is not None:
             # the same samples as when the test ran: a value the replay did not recompute leaves the call out (its

@@ -15,6 +15,7 @@ import pandas as pd
 from .artifacts import clean_id_part
 from .ratio_test import RatioError, ratio_test as _test
 from .tools import ToolError, tool
+from .study_replay import recorded  # each call kept in the recipe, replayed by reproduce.py
 
 SOURCE_KEYS = ("file", "table", "artifacts")
 
@@ -147,6 +148,7 @@ def _resolve(ws, counts, expected):
        "method": {"type": "string", "enum": ["auto", "chisq", "exact"],
                   "description": "auto (default): chi-square when every expected count >= 5, else exact"}},
       ["name", "counts", "expected"])
+@recorded
 def ratio_test(ws, name, counts, expected, method="auto"):
     if isinstance(counts, str) and counts.strip().startswith("{"):
         import json

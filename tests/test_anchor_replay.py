@@ -234,3 +234,90 @@ def test_replay_leaves_out_a_test_whose_values_were_not_recomputed(tmp_path):
     r = study_replay.replay(calls, tmp_path, st)
     assert r[0]["ok"], r
     assert st.get("stats/x/n/B").value == 3
+
+
+def _replay_and_compare(ws, tmp_path):
+    """reproduce.py on a workspace's recorded steps: {artifact id: match | mismatch | not_replayed}."""
+    import subprocess
+    import sys
+    T.export_reproduction(ws)
+    out = tmp_path / "replayed"
+    p = subprocess.run([sys.executable, str(ws.out_dir / "reproduce.py"), str(ws.data_dir), str(out),
+                        "--allow-env-change"], capture_output=True, text=True, timeout=600)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "NOT replayed" not in p.stdout, p.stdout
+    status, details = audit.compare_stores(ws.out_dir, ArtifactStore.load(ws.out_dir), out, ArtifactStore.load(out))
+    return status, details
+
+
+def test_multiplex_compare_groups_replays_with_correction(tmp_path):
+    from benchanalyst.synth_multiplex import ANALYTES, make_plate
+    d = tmp_path / "d"
+    t = make_plate(d, seed=1, fmt="xponent")
+    ws = T.Workspace(d, tmp_path / "run")
+    ws.sheet_text = (d / "experiment.md").read_text()
+    for name, args in (("multiplex_load", {"analytes": list(ANALYTES)}), ("multiplex_analyze", {}),
+                       ("record_conditions", {"conditions": {s: {"group": v["group"]}
+                                                             for s, v in t["samples"].items()}}),
+                       ("multiplex_compare_groups", {"group_field": "group", "design": "two_group",
+                                                     "order": ["control", "LPS"]})):
+        txt, err = T.execute(ws, name, args)
+        assert not err, txt
+    calls = study_replay.calls(ws)
+    assert [c["tool"] for c in calls] == ["record_conditions", "multiplex_compare_groups"]   # not the inner tests
+    status, details = _replay_and_compare(ws, tmp_path)
+    stats_ids = [k for k in status if k.startswith("stats/mplex_")]
+    assert any(k.endswith("/p_adj") for k in stats_ids)
+    assert stats_ids and all(status[k] == "match" for k in stats_ids), {k: status[k] for k in stats_ids
+                                                                        if status[k] != "match"}
+
+
+def test_ratio_test_replays(tmp_path):
+    d = tmp_path / "data"
+    d.mkdir()
+    geno = ["+/+"] * 9 + ["+/-"] * 21 + ["-/-"] * 2
+    pd.DataFrame({"pup": range(1, len(geno) + 1), "genotype": geno}).to_csv(d / "pups.csv", index=False)
+    ws = T.Workspace(d, tmp_path / "run")
+    ws.sheet_text = "Het x het cross; 32 pups genotyped at P10."
+    (ws.out_dir / "sheet.md").write_text(ws.sheet_text)
+    for args in ({"name": "pups", "expected": {"WT": 1, "Het": 2, "KO": 1},
+                  "counts": {"file": "pups.csv", "column": "genotype", "map": {"+/+": "WT", "+/-": "Het", "-/-": "KO"}}},
+                 {"name": "sheet", "expected": "1:1", "counts": {"m": 32, "f": "[[stats/ratio/pups/cat/Het/observed]]"}},
+                 {"name": "typed", "expected": "1:1", "counts": {"m": 32, "f": 7}}):
+        txt, err = T.execute(ws, "ratio_test", args)
+        assert not err or "typed" in txt, txt
+    # the refused call (a typed count the sheet does not write) is not recorded
+    assert [c["args"]["name"] for c in study_replay.calls(ws)] == ["pups", "sheet"]
+    status, _ = _replay_and_compare(ws, tmp_path)
+    ids = [k for k in status if k.startswith("stats/ratio/")]
+    assert {k.split("/")[2] for k in ids} == {"pups", "sheet"} and all(status[k] == "match" for k in ids)
+
+
+def test_censored_compare_groups_replays_without_mismatch(tmp_path):
+    """compare_groups with censored values (<LLOQ / >ULOQ) reads the limits from stored results, so the model-free
+    replay recomputes the same statistics (verified, no mismatch) for both censored modes."""
+    from benchanalyst.synth_elisa import make_plate
+    data = tmp_path / "data"
+    make_plate(data, seed=5, dilution=2)
+    ws = T.Workspace(data, tmp_path / "run")
+    trace.write_input_manifest(ws.data_dir, ws.out_dir)
+
+    def run(name, args):
+        txt, err = T.execute(ws, name, args)
+        assert not err, txt
+        return txt
+    run("elisa_analyze", {"plate_file": "plate.csv", "layout_file": "layout.csv", "standards_file": "standards.csv",
+                          "dilution": 2, "name": "plate"})
+    rows = ws.plates["plate"].result["samples"]
+    samples = sorted({r["sample"] for r in rows})
+    statuses = {ws.store.get(f"elisa/plate/{s}/status").value for s in samples
+                if ws.store.get(f"elisa/plate/{s}/status") is not None}
+    run("record_conditions", {"conditions": {s: {"group": "A" if i % 2 else "B"} for i, s in enumerate(samples)}})
+    for mode in ("rank", "half_lloq"):
+        run("compare_groups", {"name": f"c_{mode}", "value_id": "elisa/plate/{sample}/conc", "group_field": "group",
+                               "design": "two_group", "order": ["A", "B"], "censored": mode})
+    status, details = _replay_and_compare(ws, tmp_path)
+    stats_ids = {k: v for k, v in status.items() if k.startswith("stats/c_")}
+    assert any(v == "match" for v in stats_ids.values()), stats_ids
+    assert not [k for k, v in status.items() if v == "mismatch"], (statuses, details)
+    assert any(s.startswith("<") or s.startswith(">") for s in statuses), statuses   # the plate has censored samples
