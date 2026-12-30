@@ -63,6 +63,8 @@ TERMINAL_P_WARN = 1e-9
 TERMINAL_W_WARN = 0.2
 REPLICATE_P_INFO = 5e-3           # chance (after multiplying by the number of sets) of a set this tight
 REPLICATE_P_WARN = 1e-5
+REPLICATE_P_TIGHT = 1e-6          # a set with some spread, but far less than its neighbours
+REPLICATE_NEIGHBOURS = 8          # sets nearest in magnitude that give the expected CV
 CONSTANT_MIN = 6
 CONSTANT_FRAC = 0.10
 CONSTANT_GAP = 1.5                # the next measured value at least this many times the constant (LLOQ/2 leaves a gap)
@@ -607,24 +609,27 @@ def _computed(col):
 
 
 def _id_determined(col, cols):
-    """A per-sample covariate: the column's value is fixed by a label column that repeats (a sample's dilution or
-    total protein written on each of its rows), so its values repeat by design."""
+    """A per-sample covariate: the column's value is fixed by one or two label columns that repeat (a sample's
+    dilution or total protein written on each of its rows; one lane's value repeated for every analysis method), so
+    its values repeat by design. Labels are text columns and whole-number identifier columns."""
     n = len(col.vals)
-    for lab in cols:
-        if lab is col or lab.numeric() or not any(lab.texts):
-            continue
-        distinct = set(lab.texts)
-        if len(distinct) >= n or len(distinct) < 2:
+    labels = [c for c in cols if c is not col and any(c.texts) and
+              (not c.numeric() or (SKIP_HEADER.search(c.header) and all(_is_integer_text(x) for _, x, _ in
+                                                                         c.numeric())))]
+    keys = [(c,) for c in labels] + [(a, b) for i, a in enumerate(labels) for b in labels[i + 1:]]
+    for key in keys[:60]:
+        tags = list(zip(*(c.texts for c in key)))
+        if len(set(tags)) >= n or len(set(tags)) < 2:
             continue
         seen = {}
         ok = True
-        for t, v in zip(lab.texts, col.vals):
+        for t, v in zip(tags, col.vals):
             if v is None:
                 continue
             if seen.setdefault(t, v) != v:
                 ok = False
                 break
-        if ok and len(set(seen.values())) >= 2:
+        if ok and len(set(seen.values())) >= 2 and len(seen) < sum(v is not None for v in col.vals):
             return True
     return False
 
@@ -718,15 +723,21 @@ def _replicate_checks(tables):
     from scipy.stats import chi2
     found = []
     for name, column, groups in _replicate_sets(tables):
-        cvs = []
+        cvs = []         # (log10 |mean|, CV) of the sets with a spread
         groups = [g for g in groups if all(abs(v) < 1e100 for _, v, _ in g)]
         for g in groups:
             vals = np.array([v for _, v, _ in g], dtype=float)
             if len(vals) >= 2 and np.mean(vals) != 0 and np.std(vals) > 0:
-                cvs.append(float(np.std(vals, ddof=1) / abs(np.mean(vals))))
+                cvs.append((math.log10(abs(float(np.mean(vals)))), float(np.std(vals, ddof=1) / abs(np.mean(vals)))))
         if len(cvs) < 5:
             continue
-        cv = float(np.median(cvs))
+        cv_all = float(np.median([c for _, c in cvs]))
+
+        def local_cv(mean):
+            """The CV of the sets nearest in magnitude (CVs grow towards the background)."""
+            lm = math.log10(abs(mean)) if mean else 0.0
+            near = sorted(cvs, key=lambda x: abs(x[0] - lm))[:REPLICATE_NEIGHBOURS]
+            return float(np.median([c for _, c in near]))
         allv = [v for g in groups for _, v, _ in g]
         lo, hi = min(allv), max(allv)
         hits = []
@@ -740,6 +751,7 @@ def _replicate_checks(tables):
             if hi > lo and (np.all(vals >= hi - 0.01 * (hi - lo)) or np.all(vals <= lo + 0.01 * (hi - lo))):
                 continue      # at a bound of the scale (a fit limit, r2 near 1): spread is squeezed
             unit = 10.0 ** -max(decimals(x) for x in texts)
+            cv = local_cv(float(np.mean(vals)))
             sd_pred = cv * abs(float(np.mean(vals)))
             if sd_pred <= 0:
                 continue
@@ -750,7 +762,7 @@ def _replicate_checks(tables):
                 continue
             p = float(chi2.cdf((k - 1) * (s_eff2 / sd_pred) / sd_pred, k - 1))
             p_same = float(chi2.cdf((k - 1) * (unit * unit / 12.0 / sd_pred) / sd_pred, k - 1))
-            hits.append((p, g, s, p_same))
+            hits.append((p, g, s, p_same, cv))
         if not hits:
             continue
         m = len(hits)
@@ -763,13 +775,14 @@ def _replicate_checks(tables):
             if p_many < REPLICATE_P_INFO and all(min(1.0, h[0] * m) >= REPLICATE_P_INFO for h in same):
                 found.append({"files": [name], "column": column,
                               "where": ["+".join(w for _, _, w in h[1]) for h in same[:6]],
-                              "values": [h[1][0][0] for h in same[:6]], "p": p_many, "typical_cv": round(cv, 4),
+                              "values": [h[1][0][0] for h in same[:6]], "p": p_many, "typical_cv": round(cv_all, 4),
                               "identical": True, "n_identical": len(same), "expected": round(expected, 2),
                               "severity": "warn" if p_many < REPLICATE_P_WARN else "info",
                               "sets": [[w for _, _, w in h[1]] for h in same[:20]]})
-        for p, g, s, _ in hits:
+        for p, g, s, _, cv in hits:
             padj = min(1.0, p * m)
-            if padj < REPLICATE_P_INFO:
+            # identical to all printed digits: REPLICATE_P_INFO; merely tight sets need much stronger evidence
+            if padj < (REPLICATE_P_INFO if s == 0 else REPLICATE_P_TIGHT):
                 found.append({"files": [name], "column": column, "where": [w for _, _, w in g],
                               "values": [x for x, _, _ in g], "p": padj, "typical_cv": round(cv, 4),
                               "identical": s == 0, "severity": "warn" if padj < REPLICATE_P_WARN else "info"})
