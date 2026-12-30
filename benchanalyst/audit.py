@@ -21,6 +21,7 @@ Writes <run>/audit.json and <run>/AUDIT.md.
 """
 
 import json
+import math
 import re
 import subprocess
 import sys
@@ -356,6 +357,76 @@ def label_cells(trace, status, pools=None):
 
 
 # ------------------------------------------------------------------ audit
+# ------------------------------------------------------------------ numbers the model chose (settings, not results)
+CHOSEN_SKIP_KEYS = re.compile(r"(?:^|_)(?:lane|lanes|index|idx|replicate|rep|row|col|column|well|plate|panel|figure|fig|"
+                              r"k|n_jobs|seed|limit|max_rows|page|turn|order|grid|dpi|width|height)(?:$|_)", re.I)
+
+
+def _leaves(o):
+    if isinstance(o, list):
+        for x in o:
+            yield from _leaves(x)
+    else:
+        yield o
+
+
+def chosen_numbers(run, sheet_text=""):
+    """Numbers the model typed into the arguments of tool calls that succeeded: gate thresholds, dilutions, standard
+    concentrations, diameters, cut-offs. They are settings, not results, so the trace cannot check them; a scientist
+    can, against the protocol. Numbers the experiment sheet names, booleans and identifier-like keys are left out.
+    Returns [{tool, arg, value, turn}]."""
+    traj = run / "trajectory.jsonl"
+    if not traj.exists():
+        return []
+    sheet = {round(v, 9) for v in T._sheet_numbers(sheet_text or "")}
+    calls, errors = [], []
+    for e in T.read_jsonl(traj)[0]:
+        if e.get("event") == "assistant":
+            for c in e.get("tool_calls") or []:
+                f = c.get("function") or {}
+                try:
+                    args = json.loads(f.get("arguments") or "{}")
+                except (TypeError, json.JSONDecodeError):
+                    args = {}
+                calls.append((e.get("turn"), f.get("name"), args))
+        elif e.get("event") == "tool":
+            errors.append(bool(e.get("is_error")))
+    out = []
+
+    def walk(o, path, turn, name):
+        if isinstance(o, bool) or o is None:
+            return
+        if isinstance(o, dict):
+            for k, v in o.items():
+                walk(v, f"{path}.{k}" if path else str(k), turn, name)
+        elif isinstance(o, list):
+            flat = [x for x in _leaves(o)]
+            if flat and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in flat):
+                out.append({"tool": name, "arg": path, "value": o, "turn": turn})   # a shape or a list: one row
+                return
+            for i, v in enumerate(o):
+                walk(v, f"{path}[{i}]", turn, name)
+        else:
+            v = o if isinstance(o, (int, float)) else None
+            if v is None and isinstance(o, str) and re.fullmatch(r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?", o.strip()):
+                v = float(o)
+            if v is None or not math.isfinite(v):
+                return
+            last = re.split(r"[.\[]", path)[-1] if path else ""
+            # a number the sheet names is the sheet's; small whole numbers are too common in any text to tell
+            in_sheet = round(float(v), 9) in sheet and not (float(v).is_integer() and abs(v) <= 10)
+            if CHOSEN_SKIP_KEYS.search(re.sub(r"\]$", "", last)) or in_sheet:
+                return
+            out.append({"tool": name, "arg": path, "value": v, "turn": turn})
+    for i, (turn, name, args) in enumerate(calls):
+        if i < len(errors) and errors[i]:
+            continue
+        if name in ("finish", "acknowledge", "exclude_samples", "ask_user", "list_artifacts", "read_file"):
+            continue
+        walk(args, "", turn, name)
+    return out
+
+
 def audit(run_dir, data_dir=None, replay=False, timeout=1800, write=True):
     """Audit a finished run folder. Returns the audit dict (verdict, reasons, and each check's details)."""
     from .artifacts import ArtifactStore
@@ -383,10 +454,18 @@ def audit(run_dir, data_dir=None, replay=False, timeout=1800, write=True):
     if tot.get("traced_custom"):
         R.review("trace", f"{tot['traced_custom']} output values come only from custom steps (not validated).")
     if tot.get("computed"):
-        R.note("trace", f"{tot['computed']} output values were computed by an assay's write tool without a stored "
-                        "copy; they are checked only through the file's checksum.")
+        if tr["write_log"] != T.WRITES:     # no checksum from when the file was written: cannot rule out an edit
+            R.review("trace", f"{tot['computed']} output values match no stored result, and the run has no write log "
+                              "with the files' checksums, so they cannot be told apart from values edited after the run: "
+                     + _short(f"{n}: {f['counts']['computed']}" for n, f in tr["files"].items()
+                              if f.get("counts", {}).get("computed")) + ".")
+        else:
+            R.note("trace", f"{tot['computed']} output values were computed by an assay's write tool without a stored "
+                            "copy; they are checked only through the file's checksum.")
     if tr["write_log"] != T.WRITES and tr["files"]:
         R.review("trace", f"the output columns' transforms were read from {tr['write_log']}, not from the write log.")
+    sheet_path = run / "sheet.md"
+    res["chosen_numbers"] = chosen_numbers(run, sheet_path.read_text() if sheet_path.exists() else "")
     res["trace"] = {"write_log": tr["write_log"], "totals": tot,
                     "files": {n: {k: v for k, v in f.items() if k not in ("_cells", "columns")}
                               for n, f in tr["files"].items()}}
@@ -460,6 +539,17 @@ def summary_text(res) -> str:
                   "recomputed by reproduce.py.", ""]
         for name, c in cells.items():
             lines.append(f"- {name}: " + ", ".join(f"{v} {k}" for k, v in c["counts"].items()))
+    chosen = res.get("chosen_numbers") or []
+    if chosen:
+        lines += ["", "## Numbers the AI chose (check them against the protocol)", "",
+                  "Settings typed into tool calls that the experiment sheet does not name. They are not results, so the "
+                  "trace cannot check them; each one changes the results computed from it.", "",
+                  "| step | tool | setting | value |", "|---|---|---|---|"]
+        lines += [f"| {c['turn']} | `{c['tool']}` | `{c['arg']}` | "
+                  + (f"{c['value']:g}" if isinstance(c["value"], (int, float)) else json.dumps(c["value"])) + " |"
+                  for c in chosen[:40]]
+        if len(chosen) > 40:
+            lines.append(f"| | | ... {len(chosen) - 40} more in audit.json | |")
     lines += ["", "Classes: verified = traced to a stored result the replay reproduced; traced = equal to a stored "
               "result; custom = only from a custom step; input = equal to a number in the input files; label = an "
               "identifier or design value; computed = written by a write tool without a stored copy; untraced = "

@@ -312,3 +312,30 @@ def test_stored_number_as_transform_constant_traces(tmp_path):
     df = pd.DataFrame({"amount": ["100", "33"]})
     res = trace.trace_table(df, pools, {"amount": ("frac", [("mul", "[[res/total]]")])}, set(), "write_values_csv")
     assert res["columns"]["amount"]["traced"] == 1 and res["columns"]["amount"]["untraced"] == 1
+
+
+def test_audit_lists_numbers_the_model_chose(tmp_path):
+    """Settings typed into successful tool calls (gate shapes, cuts) are listed for the scientist; numbers the sheet
+    names, failed calls and identifier-like keys are not."""
+    import json as _json
+
+    from benchanalyst import audit as A
+    calls = [
+        ("flow_gate_2d", {"name": "cells", "polygon": [[20000, 4000], [200000, 4000], [200000, 120000]]}, False),
+        ("flow_gate", {"name": "live", "rules": [{"channel": "DAPI-A", "op": "<", "threshold": 3}]}, False),
+        ("flow_gate", {"name": "x", "rules": [{"channel": "APC-A", "op": ">", "threshold": 7.5}]}, True),
+        ("elisa_analyze", {"plate_file": "p.csv", "dilution": 50, "lane": 4}, False),
+    ]
+    lines = [{"event": "start"}]
+    for i, (name, args, err) in enumerate(calls, 1):
+        lines.append({"event": "assistant", "turn": i,
+                      "tool_calls": [{"function": {"name": name, "arguments": _json.dumps(args)}}]})
+        lines.append({"event": "tool", "turn": i, "name": name, "is_error": err})
+    (tmp_path / "trajectory.jsonl").write_text("\n".join(_json.dumps(x) for x in lines))
+    got = A.chosen_numbers(tmp_path, sheet_text="Samples were diluted 1:50.")
+    pairs = {(c["tool"], c["arg"]) for c in got}
+    assert ("flow_gate_2d", "polygon") in pairs                       # one row for the whole shape
+    assert ("flow_gate", "rules[0].threshold") in pairs
+    assert not any(c["value"] == 7.5 for c in got)                    # a failed call
+    assert not any(c["arg"] == "dilution" for c in got)               # the sheet names 50
+    assert not any(c["arg"] == "lane" for c in got)                   # an identifier
