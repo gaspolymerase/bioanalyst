@@ -3717,6 +3717,7 @@ def _diagram(d, ids, pid, notes, where):
                             "y": str(ch_.get("y") or ""), "title": str(ch_.get("title") or ""),
                             "color": ch_.get("color"), "color2": ch_.get("color2")}
             ent["chart"].update(_f8_chart(ch_))
+            ent["chart"].update(_f9_chart(ch_))
             ent["glyph"] = "line_plot"
         bx = e.get("box") if e.get("box") is not None else e.get("boxed")
         if bx and (words or badge):
@@ -4103,6 +4104,23 @@ def _f8_chart(ch):
     """Round 8: a chart entity's colour key ("key": true; also colorbar, colour_key)."""
     return {"key": True} if any(ch.get(k_) for k_ in ("key", "colorbar", "colourbar", "color_key", "colour_key")) \
         else {}
+
+
+def _f9_chart(ch):
+    """Round 9: a chart entity's tick values: "ticks": {"x": [10, 30, 50], "y": [...], "key": [0.1, 0, -0.1]}
+    (up to eight a list; the key's values also as "key": {"ticks": [...]} or "key": [...])."""
+    tk = ch.get("ticks") if isinstance(ch.get("ticks"), dict) else {}
+    kv = ch.get("key")
+    kv = kv.get("ticks") if isinstance(kv, dict) else kv
+    out = {}
+    for name, vals in (("x", tk.get("x")), ("y", tk.get("y")), ("key", tk.get("key") or kv)):
+        if isinstance(vals, (list, tuple)):
+            got = [(f"{v:g}" if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v).strip())[:8]
+                   for v in vals if isinstance(v, (int, float, str)) and not isinstance(v, bool)]
+            got = [v.replace("-", "\u2212") if re.fullmatch(r"-\d+(\.\d+)?", v) else v for v in got if v]
+            if got:
+                out[name] = got[:8]
+    return {"ticks": out} if out else {}
 
 
 def _f8_rows(d, ents):
@@ -4973,10 +4991,12 @@ alone; "step": a numbered circle), label, at? [x, y] (0-1 in the panel; left out
 names? "A B" (a row, a letter each; name_size?), label_side? above|below|left|right|[dx, dy], label_size?
 label|headline|small|a factor, weight? "bold", italic?, label_color?, step?, highlight?, outside? true (it or
 its label may leave the panel), marks? [{at: start|end, text: "+", size?}]; words also box? true|"dashed",
-align? "left"; chart? {type, x, y, key? true (a colour key at its right)}; a statistic: {id, stat: "94.4%",
+align? "left"; chart? {type, x, y, key? true (a colour key at its right), ticks? {x: [10, 50, 90], y, key}
+(tick values)}; a statistic: {id, stat: "94.4%",
 range?, caption?, heading?, note?, color} or stats: [{value, range, caption}] (a heading, a long arrow, the
 number large with its unit sign small; "unit": false keeps the sign full size); scenes and statistics with no
-"at" are set in the declared order (scene, statistic, scene ...), the scenes out to the page's edge}],
+"at" are set in the declared order (scene, statistic, scene ...), the scenes out to the page's edge (one given
+"at" keeps that place)}],
 "rows"? [{y: 0.86, of: [ids], align?, x? [0.05, 1]}] (those entities space themselves at that height),
 "relations": [{from, to (an entity, a region's or a relation's id, [x, y], or "@right": the panel's edge), type
 (or "block": a heavy arrow, fade?; "wedge": a pale wedge onto `to`; "line"), label, bend?, dashed?,
