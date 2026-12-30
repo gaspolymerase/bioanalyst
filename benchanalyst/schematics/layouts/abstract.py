@@ -214,7 +214,7 @@ class _Abstract:
             return st.bg
         base = S.mix(col, "#9A9A9A", .15)
         target = .80 + (t - .87) * 1.2
-        if st.key == "dark":
+        if st.dark:
             return S.mix(base, st.bg, .78)
         lo, hi = 0.0, 1.0
         for _ in range(18):
@@ -575,7 +575,7 @@ class _Abstract:
             rc = (self.spec.get("grid_row_colors") or [])[r:r + 1]
             if rc and rc[0] and not line:
                 wc = S.resolve_color(rc[0], st, "highlight")       # (a colour given pale is the wash as it is)
-                wc = wc if S.luminance(wc) > .45 and st.key != "dark" else S.mix(wc, st.bg, wash_t)
+                wc = wc if S.luminance(wc) > .45 and not st.dark else S.mix(wc, st.bg, wash_t)
                 if graded:               # each cell a panel of its own: the colour gathers at one side
                     out += [_c8_graded(self, x0 + rw + c * (cw + gap), ya, cw, yb - ya, wc, graded, edge=True)
                             for c in range(nc)]
@@ -2534,7 +2534,7 @@ class _Abstract:
         bx, by, bw, bh = self.rects[pb]
         col = S.resolve_color(l_.get("color"), st, "neutral") if l_.get("color") else (
             "#9B9B9B" if st.fill != "none" else st.ink)
-        if st.key == "dark":
+        if st.dark:
             col = st.muted
         L = 13 * K.k
         T = 7 * K.k                      # half the shaft's thickness
@@ -2853,7 +2853,7 @@ class _Abstract:
         body = ""
         for k_, z in enumerate(zs):
             zc = S.resolve_color(z["color"], st, "cell") if z.get("color") else st.color(PANEL_ROLES[k_])
-            if S.luminance(zc) < .6 or st.key == "dark":        # (a colour given pale is the wash as it is)
+            if S.luminance(zc) < .6 or st.dark:        # (a colour given pale is the wash as it is)
                 zc = S.mix(zc, st.bg, .78)
             if side:
                 xa, xb = (bx, bx + bw_ / 2) if k_ == 0 else (bx + bw_ / 2, bx + bw_)
@@ -3054,7 +3054,7 @@ class _Abstract:
         if st.fill == "none":
             return
         col = self.pcol(p)
-        col = col if (S.luminance(col) > .6 and st.key != "dark") else self.tint(col)
+        col = col if (S.luminance(col) > .6 and not st.dark) else self.tint(col)
         self.doc.add("panels", f'<rect id="{esc(p["id"])}-wash" class="sc-el sc-band-wash" data-kind="wash" x="0" '
                                f'y="{f(y)}" width="{f(self.W)}" height="{f(h)}" fill="{col}"/>')
 
@@ -3344,8 +3344,8 @@ class _Abstract:
         K, st, doc = self.K, self.st, self.doc
         txt = self.ctx.label("takeaway", self.spec["takeaway"])
         lines = _balanced(txt, x1 - x0 - 4 * K.pad, K.head, True)
-        fill = "#E3E3E3" if st.fill != "none" and st.key != "dark" else st.bg
-        if st.key == "dark":
+        fill = "#E3E3E3" if st.fill != "none" and not st.dark else st.bg
+        if st.dark:
             fill = st.rule
         if st.card != "tint":         # a line of text over a thin rule, no band
             body = (f'<path d="M{f(x0)},{f(y + K.line)} L{f(x1)},{f(y + K.line)}" '
@@ -4246,7 +4246,7 @@ def _free_rel(A, r, a, b, labs, geom, room, onto=None):
             p0 = clip_to_box(a["x"], a["y"], a["w"], a["h"], b["x"], b["y"], pad=2 * K.k)
             p1 = clip_to_box(b["x"], b["y"], b["w"], b["h"], a["x"], a["y"], pad=2 * K.k)
             col = S.resolve_color(r["color"], st, "neutral") if r.get("color") else (
-                "#9B9B9B" if st.fill != "none" and st.key != "dark" else st.muted if st.key == "dark" else st.ink)
+                "#9B9B9B" if st.fill != "none" and not st.dark else st.muted if st.dark else st.ink)
             d_ = _chevron(p0[0], p0[1], p1[0], p1[1], 4.2 * K.k * wt)
             path = [(p0[0] + (p1[0] - p0[0]) * i / 12, p0[1] + (p1[1] - p0[1]) * i / 12) for i in range(13)]
             if r.get("bend"):             # bowed: a sweeping block arrow

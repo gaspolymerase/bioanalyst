@@ -318,7 +318,7 @@ class Doc:
     def proposed_edge(self, color):
         """The colour of a proposed shape's dashed outline: its own colour, darkened on a light ground."""
         st = self.style
-        if st.fill == "none" and st.key == "line":
+        if st.fill == "none" and st.outline == "ink":
             return st.ink
         return S.darker(color, 0.42) if S.luminance(st.bg) > 0.4 else S.lighter(color, 0.15)
 

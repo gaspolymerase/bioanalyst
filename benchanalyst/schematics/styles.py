@@ -78,7 +78,13 @@ class Style:
     proposed_tint: float = 0.72          # a proposed shape's fill: its colour mixed this far toward the background
     proposed_stroke: float = 1.5         # and its dashed outline, this many times the usual weight
     compartment_fill: float = 0.08       # how strongly compartments are tinted
+    bold_steps: bool = False             # workflow step names in bold (the graphical-abstract manner)
     palette: dict = field(default_factory=dict)
+
+    @property
+    def dark(self):
+        """A dark ground (light drawings on it): decided by the ground's colour, not by the style's name."""
+        return luminance(self.bg) < 0.2
 
     def color(self, role, default=None):
         c = self.palette.get(role) or self.palette.get(ARGUMENT_ROLES.get(role, ""))
@@ -169,7 +175,7 @@ STYLES = {
         ink="#1A1A1A", muted="#5F6670", rule="#C4C8D0", font_size=8, title_size=10, small_size=6.8, stroke=0.6,
         line=0.9, radius=5, fill="gradient", outline="darker", highlight=True, arrow_head="filled", arrow_size=4.6,
         curve=0.35, step_number="badge", panel_case="upper", ground="#EDF3F9", compartment_fill=0.12,
-        palette=_CELL),
+        bold_steps=True, palette=_CELL),
     "science": Style(
         "science", "Science", "Pale flat fills with thin outlines, grey block arrows, one strong colour: a compact "
         "panel beside the data",
@@ -185,7 +191,7 @@ STYLES = {
         "soft3d", "Soft 3-D", "Shaded volumes and soft shadows, like a commercial icon set: posters and talks",
         bg="#FFFFFF", font_size=8, title_size=10, stroke=0.0, line=1.0, radius=6, fill="gradient", outline="none",
         shadow=True, highlight=True, arrow_head="chevron", arrow_size=5, curve=0.45, compartment_fill=0.14,
-        palette=_CELL),
+        bold_steps=True, palette=_CELL),
     "dark": Style(
         "dark", "Dark", "Glowing colours on a near-black ground: talks",
         bg="#0E1116", ink="#ECEFF3", muted="#9AA4B0", rule="#2A313B", font_size=8, title_size=10, stroke=0.6,

@@ -1686,7 +1686,7 @@ class _Flow:
         self.k, self.W = k, W
         self.m = _manner(st)
         self.fs = st.font_size
-        self.bold = st.key in ("cell", "soft3d")
+        self.bold = st.bold_steps
         self.block = (spec.get("arrows") or st.flow_arrow) == "block"
         self.num = _numbering(spec, st)
         self.num_color = spec.get("number_color")          # the disc of a "tint" number: a pale tint of this

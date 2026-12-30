@@ -197,9 +197,9 @@ class _Argument:
             body.append(f'<rect x="{f(cx - gw / 2)}" y="{f(cy - gh / 2)}" width="{f(gw)}" height="{f(gh)}" '
                         f'rx="{f(min(max(st.radius, 1.5) * 1.6, gh / 2))}" {paint}/>')
             fill = doc.proposed_fill(col) if prop else col
-            ink = st.ink if (st.fill == "none" or prop and st.key != "dark") else S.text_on(
+            ink = st.ink if (st.fill == "none" or prop and not st.dark) else S.text_on(
                 S.mix(col, st.bg, max(st.tint, .35)) if st.fill == "tint" else fill, st)
-            if st.fill != "none" and prop and st.key == "dark":
+            if st.fill != "none" and prop and st.dark:
                 ink = st.ink
             body.append(doc.text(cx, cy, "\n".join(m["lines"]), size=K.lab, color=ink, italic=it["italic"],
                                  eid=f"lbl-{it['id']}"))
