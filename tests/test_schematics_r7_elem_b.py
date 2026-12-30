@@ -91,7 +91,10 @@ def test_a_columnar_strip_has_tall_cells_leaf_cells_behind_and_the_senescent_cel
     # its parts are found where this manner draws them, and the plain strip keeps its own
     q = {"style": "columnar", "cells": 6, "senescent": 1, "invaders": 3}
     fx, fy = G.part_at("epithelium_section", "invader", q)
-    assert .2 < fx < .32 and abs(fy - (2 + 2 * 106 / 6) / 110) < .01          # on the gap between two cells
+    # on a gap between two cells: one gap higher where a senescent cell lies below, so the rods end above it
+    assert .2 < fx < .32 and abs(fy - (2 + 1 * 106 / 6) / 110) < .01
+    fy0 = G.part_at("epithelium_section", "invader", {"style": "columnar", "cells": 6, "invaders": 3})[1]
+    assert abs(fy0 - (2 + 2 * 106 / 6) / 110) < .01
     assert G.part_at("epithelium_section", "pamps", q)[0] > .6
     assert G.part_at("epithelium_section", "senescent", q) == (.57, .65)
     assert G.part_at("epithelium_section", "signals", q)[0] > .8

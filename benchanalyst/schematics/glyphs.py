@@ -6626,6 +6626,9 @@ def _b7_tissue_plan(q):
     homes = {0: (), 1: ((57, 71.5, 20.0),), 2: ((57, 71.5, 17.0), (57, 27.0, 17.0)),
              3: ((57, 60.0, 14.5), (57, 24.0, 14.5), (57, 93.0, 14.5))}[sen]
     yb = 2 + ch * max(1, round(35.4 / ch))                      # the gap between two cells nearest a third down
+    tops = [y - half for _x, y, half in homes if y - half > ch * 1.5]
+    if tops and yb + 22 > min(tops) and yb - ch >= ch * .9:    # rods end above a senescent cell, not across it
+        yb -= ch
     yb2 = 2 + ch * min(n - 1, max(2, round(71 / ch)))
     rods = ((25.5, yb, 3), (42.5, yb + 10.5, 32), (64.5, yb + 16.5, 8), (25.5, yb2, -4), (44, yb - 14, 26),
             (67, yb - 8, -10))
@@ -6764,10 +6767,12 @@ def _b7_epithelium(p):
     if inv:                                      # arriving from outside, entering between two cells, passing in
         tip = S.mix(orange, p.st.bg, .45) if not line else p.st.ink
         dy = yb - 37.33
-        p.stroke(f"M3,{22 + dy:.1f} C3,{32 + dy:.1f} 6,{37 + dy:.1f} 11,{39 + dy:.1f}", tip,
+        fy = max(7.0, 12 + dy)                  # the arriving one stays inside the strip's top
+        y0 = min(fy + 10, 33 + dy)
+        p.stroke(f"M3,{y0:.1f} C3,{y0 + (39 + dy - y0) * .6:.1f} 6,{37 + dy:.1f} 11,{39 + dy:.1f}", tip,
                  w=max(1.0, p.st.line * 2.2))
         p.path(f"M13.5,{40 + dy:.1f} L8.2,{41.6 + dy:.1f} L10.4,{35.6 + dy:.1f} Z", f'fill="{tip}"')
-        for x, y, deg in ((6.5, 12 + dy, 58),) + rods[:inv]:
+        for x, y, deg in ((6.5, fy, 58),) + rods[:inv]:
             tilted(x, y, 8.6, 2.9, deg, cell(orange))
     if nsig:                                     # what the tissue gives off: small triangles spreading away
         srcs = [(x + 9, y - 3) for x, y, _ in homes] or [(64, 30), (64, 78)]
