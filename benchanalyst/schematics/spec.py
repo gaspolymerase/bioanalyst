@@ -1409,7 +1409,39 @@ class _Norm:
             if any(x is None for x in got):
                 notes.append(f"{where}.breaks: a break is the time of the tick it follows; the others left out")
             res["breaks"] = sorted({x for x in got if x is not None})
+        _Norm._experiment_axis_share(tl, res, events, ticks, notes, where)
         return res
+
+    @staticmethod
+    def _experiment_axis_share(tl, res, events, ticks, notes, where):
+        """Times set at a share of the axis: "axis_share": [{"t": 64, "at": 0.6}] (or {"64": 0.6}), or a
+        break that says where the stretch after it starts ("breaks": [{"after": 7, "start": 0.6}])."""
+        times = sorted({e["t"] for e in events} | {e["t_end"] for e in events if e.get("t_end") is not None}
+                       | {t["t"] for t in ticks})
+        v = tl.get("axis_share", tl.get("axis_shares", tl.get("pins")))
+        raw = [{"t": k_, "at": a_} for k_, a_ in v.items()] if isinstance(v, dict) and "t" not in v else \
+            (_list(v) if not isinstance(v, dict) else [v])
+        br = tl.get("breaks", tl.get("break", tl.get("axis_breaks")))
+        for x in _list(br) if isinstance(br, (list, dict)) else []:
+            st_ = x.get("start", x.get("at", x.get("share"))) if isinstance(x, dict) else None
+            after = _num(x.get("after", x.get("t"))) if isinstance(x, dict) else None
+            if st_ is not None and after is not None:      # the first time after the break
+                nxt = min([t for t in times if t > after], default=None)
+                raw.append({"t": nxt, "at": st_})
+        out = []
+        for i, x in enumerate(raw):
+            t_ = _num(x.get("t", x.get("time"))) if isinstance(x, dict) else None
+            a_ = _num(x.get("at", x.get("share", x.get("start")))) if isinstance(x, dict) else None
+            if t_ is None or a_ is None or t_ not in times or not 0 < a_ < 1:
+                notes.append(f"{where}.axis_share[{i}]: a time of the axis and a share between 0 and 1, left out")
+            elif not any(o["t"] == t_ for o in out):
+                out.append({"t": t_, "at": round(max(.05, min(.95, a_)), 3)})
+        out.sort(key=lambda o: o["t"])
+        keep = [o for i, o in enumerate(out) if all(p["at"] < o["at"] for p in out[:i])]
+        if len(keep) < len(out):
+            notes.append(f"{where}.axis_share: the shares must rise with the times; the others left out")
+        if keep:
+            res["axis_share"] = keep
 
     @staticmethod
     def _experiment_timeline_r8(tl, res, as_, notes, where):
@@ -1584,6 +1616,11 @@ class _Norm:
                 st_["chain"] = []
                 for j, x in enumerate(row[:8]):
                     x = {"label": x} if isinstance(x, str) else x
+                    if any(x.get(k_) is True for k_ in ("blank", "skip", "empty", "spacer")):
+                        st_["chain"].append({"id": ids.take(x.get("id") or f"{st_['id']}-{j + 1}",
+                                                            f"{st_['id']}-{j + 1}"), "label": "", "glyph": "",
+                                             "detail": "", "arrow": "", "icon": False, "blank": True})
+                        continue                  # an empty place in the row: the next arrow runs through it
                     xl = str(x.get("label") or x.get("name") or "")
                     xg = x.get("glyph") if x.get("glyph") not in (None, "") else x.get("icon", x.get("glyph"))
                     words = xg is False or str(xg or "").lower() in ("none", "text", "no") \
@@ -4706,7 +4743,7 @@ arrow ("bus": right angles; left out: arrows that fan in). "brackets"? [{steps: 
 below|above|left|right}] gather steps under one label (two over the same steps are nested; "line": false: the
 words alone; "detail": a second line inside the bracket; "span": "arrows": over the arrows into its steps and
 their words, not the steps). "arrows"? "block"|"line" and "numbering"? "circle"|"badge"|"tint"|"plain"|"none"
-override the style ("tint": a pale disc; "number_color": "#7C83C8" tints it); block arrows take "arrow_tone":
+override the style ("tint": white on a tinted disc; "number_color": "#7C83C8" tints it); block arrows take "arrow_tone":
 "dark" (solid dark grey, slim) and "arrow_label_side": "above" (the time over the arrow, not inside).
 "readouts" [{label, glyph}].
 More for a workflow: "headings": "bar"|"plain" writes each step's label ABOVE its icon (bar: on a pale grey bar,
@@ -4718,6 +4755,8 @@ More for a timeline: an event with t and t_end is a box or bar from its start ti
 the boxes of one side sit in one row, a point event's centred on its tick; boxes that would touch wrap their words.
 "breaks": [-14] puts an axis break (//) after the tick at that time (gaps drawn much shorter than they are get
 one anyway; "breaks": false for none). "axis_label": "Study week" names the axis at its start.
+"axis_share": [{"t": 64, "at": 0.6}] sets the tick of that time at that share of the axis (a break may say it for
+the time after it: "breaks": [{"after": 7, "start": 0.6}]): a long group name then has its room before the marks.
 Without boxes an event comes onto the axis from above; "side": "below" hangs it (icon, then label) under the
 times, and a period with "side": "above" is a bar over the axis. An event's icon takes "size"? 0.5-5 and "tall":
 1.3 (drawn taller than its element is); a rising series of stages under the times: sizes 2, 2.4, 3 ... with the
@@ -4755,7 +4794,9 @@ by thin arrows under ONE number, the step's label its heading ("heading_style": 
 "pose". "arrow": false: no arrow into a step; "number": "2a"|false. "emphasis": "two words" sets those words
 of a step's label in bold (a heading with "weight": "regular"). "repeat_heads": true on a stage whose
 "branches" are stages that begin with words: a compact block (the stage, short arrows, a copy of each arm's
-first small step), the arms starting again beside it with no long arrow; a heading stands on the small steps
+first small step), the arms starting again beside it with no long arrow; {"blank": true} in an arm's chain
+leaves that place empty: a long arrow runs through it and the next small step stands under the same one of the
+arm above; a heading stands on the small steps
 under it, so a tall drawing at the end of a row rises beside it (end a heading's line with "\n" to keep it short).
 "compact": true draws a workflow's arms tight.
 "show_title" takes "title_weight": "regular"|"bold" and "title_align": "center"|"right".
