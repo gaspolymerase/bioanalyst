@@ -687,6 +687,8 @@ def store_outputs(store, run_dir, name, prov, run):
         if not ID_RE.match(a.id):
             raise CustomStepError(f"bad artifact id {a.id!r}")
         store.items[a.id] = a
+        if hasattr(store, "_log"):         # the run's ledger (trace.py), as ArtifactStore._put does
+            store._log(a)
     for n in run.numbers:
         aid = prefix + n["key"]
         put(Artifact(aid, "number", float("nan") if n["value"] is None else n["value"], n["unit"],
@@ -867,7 +869,8 @@ def run_step(ws, name, purpose, code, inputs):
     prov = provenance(name, purpose, code, sha, ins, run, reviewed, folder)
     got = store_outputs(ws.store, ws.out_dir, name, prov, run)
     _record(ws, recipe_entry(name, purpose, code, sha, ins, got, reviewed, run))
-    found = []
+    found = [f.to_dict() | {"key": ws.findings.key(f)}
+             for f in integrity_findings(ws, name, code, ins, run, timeout_of(settings), ext, out)]
     if mode == "ask" and reviewed.startswith("not reviewed"):
         f = Finding("custom.unreviewed", "warn",
                     f"The custom step {name} ran without the scientist reviewing its code ({reviewed.split('(')[1][:-1]}"
@@ -893,6 +896,30 @@ def run_step(ws, name, purpose, code, inputs):
     if found:
         res["findings"] = found
     return res
+
+
+INTEGRITY_CODES = ("custom.hardcoded_values", "custom.output_independent_of_inputs")
+
+
+def integrity_findings(ws, name, code, ins, run, timeout_s, extensions, out):
+    """custom_lint's checks on a stored step: numbers typed into the code that reach results (static), and numbers
+    that stay the same when the measured input values are perturbed (a second sandbox run). Adds the findings to the
+    log (an earlier one of this step that the new code no longer raises is dropped) and returns them."""
+    from . import custom_lint
+    now = [custom_lint.hardcoded_finding(name, code)]
+    check = custom_lint.input_dependence(code, ins, run, Path(out).parent / f"{Path(out).name}-perturbed",
+                                         run_in_sandbox, min(timeout_s, max(15, run.wall_s * 3 + 5)),
+                                         extensions=extensions, seed=int(sha256_text(code)[:8], 16))
+    now.append(custom_lint.independence_finding(name, check))
+    now = [f for f in now if f is not None]
+    keys = {ws.findings.key(f) for f in now}
+    for f in list(ws.findings.items):
+        if f.code in INTEGRITY_CODES and list(f.samples) == [name] and ws.findings.key(f) not in keys:
+            ws.findings.items.remove(f)
+            ws.findings.acknowledged.pop(ws.findings.key(f), None)
+    for f in now:
+        ws.findings.add(f)
+    return now
 
 
 def input_choices(ws):

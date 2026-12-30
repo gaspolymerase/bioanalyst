@@ -91,6 +91,8 @@ def qpcr_ws(tmp_path_factory):
 
 def test_qpcr_delta_cq_is_stored_and_written_on_the_sheet_scale(qpcr_ws):
     ws = qpcr_ws
+    # an arithmetic constant must be one the sheet names (tablecols.check_constants)
+    ws.sheet_text = "norm_value = 10 - delta Cq; norm = -5 - delta Cq"
     txt, err = T.execute(ws, "qpcr_write_table", {"filename": "g.csv", "what": "fold_changes", "columns": [
         {"group": "sample"}, "target", "mean_ct", "reference_ct", "delta_cq", {"norm_value": "delta_cq|neg|add:10"},
         "dct"]})

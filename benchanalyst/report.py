@@ -129,6 +129,18 @@ def check(text, store: ArtifactStore, sheet_text="", seen=()):
             "from_tool_output": from_output, "custom": custom}
 
 
+def tool_output_note(chk, limit=40):
+    """The report's note on numbers accepted only because a tool result showed them (check()'s from_tool_output):
+    computed by a tool, but not cited, so the reader cannot follow them to a stored result. Empty when none."""
+    items = list(dict.fromkeys(x["text"] for x in (chk or {}).get("from_tool_output") or []))
+    if not items:
+        return ""
+    more = f" and {len(items) - limit} more" if len(items) > limit else ""
+    return ("\n## Numbers matched to tool output only\n\nThese numbers appeared in a tool's output during the "
+            "analysis but are not cited to a stored result, so they cannot be traced to one: "
+            + ", ".join(f"`{t}`" for t in items[:limit]) + more + ".\n")
+
+
 def _to_float(s):
     try:
         return float(s.replace(",", ""))

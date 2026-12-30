@@ -11,11 +11,13 @@ from .tools import tool
       "tools). Write the BODY of a Python function (no def line). It can read its inputs (inputs[name] is a Path; "
       "read_table(name) gives a DataFrame from CSV/TSV/Excel) and use numpy (np), pandas (pd), scipy (scipy, stats), "
       "statsmodels, scikit-learn, scikit-image and matplotlib (plt). Put every output in the dict `results`: "
-      "results['basal'] = 12.3 (a number), results['basal'] = {'A01': 12.3, 'A02': 11.8} (one number per sample or "
-      "well: stored as custom/<name>/basal/A01, so compare_groups can use value_id custom/<name>/basal/{sample}), "
+      "results['basal'] = float(basal) (a number), results['basal'] = dict(zip(df['well'], df['basal'])) (one "
+      "number per sample or well: stored as custom/<name>/basal/A01, so compare_groups can use value_id custom/<name>/basal/{sample}), "
       "results['per_well'] = a DataFrame (a table), results['traces'] = a matplotlib figure, or a short text; "
-      "units['basal'] = 'pmol/min' sets a unit. No network, no other programs, no files outside its own folder; it "
-      "is stopped after the lab's time limit. Returns the stored IDs and values: cite them as [[custom/<name>/<key>]]. "
+      "units['basal'] = 'pmol/min' sets a unit. Every result must be computed from the inputs: numbers typed into "
+      "the code that reach results are flagged (custom.hardcoded_values), and the step is run once more on inputs "
+      "with perturbed values to check that its numbers depend on the data. No network, no other programs, no files "
+      "outside its own folder; it is stopped after the lab's time limit. Returns the stored IDs and values: cite them as [[custom/<name>/<key>]]. "
       "In interactive analyses the scientist reviews the code and a dry run before anything is stored; they may "
       "send it back with words (change the code and call again with the same name) or reject it.",
       {"name": {"type": "string", "description": "short id for the step, e.g. mito_stress"},

@@ -26,7 +26,8 @@ from .tools import INTERACTIVE_TOOLS, ToolError, tool
 CHECKPOINT_TOOLS = {"propose_labels", "propose_plan"}
 INTAKE_OK = re.compile(r"^(list_files|read_file|ask_user|record_conditions|propose_labels|flow_declare_panel|"
                        r"[a-z]+_load|[a-z]+_load_kinetic|list_artifacts)$")
-PLAN_OK = re.compile(r"^(propose_plan|flow_tree|flow_set_transform|flow_compensate|[a-z_]+_summary|[a-z]+_qc)$")
+PLAN_OK = re.compile(r"^(propose_plan|flow_tree|flow_set_transform|flow_compensate|[a-z_]+_summary|[a-z]+_qc|"
+                     r"stats_advice)$")
 REPLICATES = ("biological", "technical")
 LABEL_FIELDS = ("group", "replicate", "control", "units", "pair")
 
@@ -263,5 +264,5 @@ def apply_plan(plan, name, args):
         if args.get("design") != design:
             note = f"the confirmed test was applied ({stats_mod.DESIGN_TESTS[design]})"
         args = {**args, "design": design, "group_field": "group",
-                **({"subject_field": "subject"} if design == "paired" else {})}
+                **({"subject_field": "subject"} if design in stats_mod.PAIRED_DESIGNS else {})}
     return args, note

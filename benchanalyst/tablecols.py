@@ -22,11 +22,30 @@ Transforms reshape or rescale one stored value with constants from the call (rec
 never combine several stored values, so every written number still derives from one stored artifact.
 
     df = select_columns(df, fields, columns, aliases={"gene": "feature"}, what="de")
+
+Typed constants cannot carry results (inside a tool call, where tools.execute sets CONTEXT to the workspace):
+  - const:X with a number X: only in a column that is not a result column (colkinds.allowed_constant), as a
+    whole-number identifier or a number the experiment sheet names;
+  - |map:a=b never turns a number into another number (that would rewrite a result), and maps to a number only
+    where const:X could write it;
+  - |mul:X and |div:X: a unit or scale factor (100, 1000, 1e6, 1e9 and their reciprocals, 60, 3600, 24, -1), a
+    number the sheet names, or a stored number cited as [[artifact_id]] (|div:[[elisa/p1/dilution]]); |add:X: a
+    number the sheet names (either sign) or a stored number cited as [[artifact_id]].
+Called outside a tool (library code, tests) only the |map rule applies, and [[artifact_id]] constants cannot be read.
 """
 
+import contextvars
+import math
 import re
 
 import pandas as pd
+
+from . import colkinds
+
+# the workspace of the tool call being run (set by tools.execute): its sheet_text decides which typed constants a
+# column may hold and its store resolves [[artifact_id]] constants. Anything with .sheet_text and .store works.
+CONTEXT = contextvars.ContextVar("tablecols_context", default=None)
+_CITE = re.compile(r"\[\[\s*([^\]]+?)\s*\]\]")
 
 TRANSFORMS = ("first", "last", "count", "upper", "lower", "round", "const", "neg", "add", "mul", "div", "map")
 ARITH = ("neg", "add", "mul", "div")
@@ -94,15 +113,70 @@ def _parse(f):
         arg = _unesc(arg)
         if op not in TRANSFORMS or op == "const":
             raise ColumnError(f"unknown transform '|{tr}' on '{name}'; transforms: {SYNTAX}")
-        if op in ("add", "mul", "div"):
+        if op in ("add", "mul", "div") and not _CITE.fullmatch(arg.strip()):
             try:
                 x = float(arg)
             except ValueError:
-                raise ColumnError(f"|{op} needs a number, e.g. |{op}:-5, got '{arg}'") from None
+                raise ColumnError(f"|{op} needs a number, e.g. |{op}:-5, or a stored number as [[artifact_id]], "
+                                  f"got '{arg}'") from None
             if op == "div" and x == 0:
                 raise ColumnError("|div:0 divides by zero")
         out.append((op, arg))
     return name.strip(), out
+
+
+def arg_value(arg, ctx=None):
+    """The number an arithmetic transform uses: the typed X, or the stored number [[artifact_id]] (read from the
+    store of `ctx` or of CONTEXT)."""
+    m = _CITE.fullmatch(str(arg).strip())
+    if not m:
+        return float(arg)
+    ctx = ctx if ctx is not None else CONTEXT.get()
+    store = getattr(ctx, "store", None)
+    a = store.get(m.group(1)) if store is not None else None
+    if a is None or a.kind != "number" or a.value is None or not math.isfinite(float(a.value)):
+        raise ColumnError(f"[[{m.group(1)}]] is not a stored number" + ("" if store is not None else
+                          " (stored numbers are read only inside a tool call)") + "; list_artifacts shows the IDs")
+    return float(a.value)
+
+
+def check_constants(out_name, trs, ctx=None):
+    """Raise ColumnError when the transforms of the column `out_name` would put typed numbers where results go (the
+    rules in the module docstring). Without a context (outside a tool call) only the |map rule is checked."""
+    ctx = ctx if ctx is not None else CONTEXT.get()
+    sheet = getattr(ctx, "sheet_text", "") or ""
+    for op, arg in trs:
+        if op == "map":
+            for k, v in arg.items():
+                if colkinds.is_number_text(k) and colkinds.is_number_text(v) and \
+                        colkinds.to_float(k) != colkinds.to_float(v):
+                    raise ColumnError(f"|map on '{out_name}' would turn the number {k} into {v}: |map relabels "
+                                      "values, it cannot change a number; use |mul/|div for a unit change, or write "
+                                      "the stored value")
+                why = colkinds.allowed_constant(sheet, out_name, v) if ctx is not None else None
+                if why:
+                    raise ColumnError(f"|map on '{out_name}' maps {k} to a typed number: {why}")
+        if ctx is None:
+            continue
+        if op == "const":
+            why = colkinds.allowed_constant(sheet, out_name, arg)
+            if why:
+                raise ColumnError(f"const:{arg} is refused for '{out_name}': {why}")
+        elif op in ("add", "mul", "div"):
+            if _CITE.fullmatch(str(arg).strip()):
+                arg_value(arg, ctx)                     # a stored number: refused only when it is not one
+                continue
+            x = float(arg)
+            if op in ("mul", "div") and colkinds.scale_factor(x):
+                continue
+            if colkinds.number_in_sheet(sheet, arg, signless=True):
+                continue
+            allowed = "a number the experiment sheet names" if op == "add" else \
+                "a unit or scale factor (100, 1000, 1e6, 1e9 or their reciprocals, 60, 3600, 24, -1), a number the " \
+                "experiment sheet names"
+            raise ColumnError(f"|{op}:{arg} on '{out_name}' is refused: an arithmetic constant must be {allowed}, or a "
+                              f"stored number cited as |{op}:[[artifact_id]]; {arg} is none of these, so the column "
+                              "would hold values no step computed")
 
 
 def _apply_one(s, tr, n):
@@ -150,7 +224,9 @@ def _apply_one(s, tr, n):
         x = pd.to_numeric(s, errors="coerce")
         if op == "neg":
             return -x
-        c = float(arg)
+        c = arg_value(arg)
+        if op == "div" and c == 0:
+            raise ColumnError("|div by a stored value of 0 divides by zero")
         return x + c if op == "add" else x * c if op == "mul" else x / c
     return s
 
@@ -179,6 +255,7 @@ def select_columns(df, fields, columns=None, aliases=None, what=None):
     out, bad = {}, []
     for o, f in spec:
         name, tr = _parse(f)
+        check_constants(o, tr)
         if name is None:
             out[o] = _apply(None, tr, len(df))
             continue

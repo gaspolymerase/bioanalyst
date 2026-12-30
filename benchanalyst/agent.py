@@ -173,6 +173,8 @@ Rules:
   Compare groups only with compare_groups; it picks the test from the design. Replicates are
   animals, donors or wells, never cells or events. Without a test result, do not call a
   difference significant.
+  Before choosing a design, call stats_advice(assay, n_per_group=..., paired=...) for the unit of
+  replication, the recommended test and its pitfalls (docs/STATISTICS-GUIDE.md).
 - If the sheet lacks something you need (which sample is the control, what a channel is),
   call ask_user instead of guessing; if nobody answers, state your assumption in the report.
 - At the end: write the requested output files, then call finish with the report, acknowledging each open finding
@@ -184,7 +186,9 @@ Rules:
   acknowledge the finding with the reason.
 - When the sheet names exact output columns, write them with the assay writer's columns argument (rename
   {"sheet name": "field"}, reshape "field|first", |round:N, const:X; rescale with chained |neg, |add:X, |mul:X,
-  |div:X; relabel values to the sheet's names with |map:old=new;old2=new2), not a custom step. Groups the sheet says to
+  |div:X; relabel values to the sheet's names with |map:old=new;old2=new2), not a custom step. X is a unit factor
+  (100, 1000, 1e6, 60, ...), a number the sheet names or a stored number as [[artifact_id]]; const:X never fills a
+  result column, and |map never turns one number into another. Groups the sheet says to
   analyse separately (strains, genomes, batches, plates) are analysed separately, one analysis per group.
 
 The report should cover: what was done (gating strategy or curve fit, with thresholds),
@@ -830,6 +834,12 @@ class Agent:
         system += CALCIUM_NOTE if has_calcium else ""
         t0 = time.monotonic()
         first = USER_TEMPLATE.format(files=", ".join(ws.file_names()), sheet_name=sheet_name or "-", sheet=sheet)
+        from . import trace as trace_mod      # inputs.json: the data files and their sha256, before the first step
+        if not (ws.out_dir / trace_mod.INPUTS).exists():
+            try:
+                trace_mod.write_input_manifest(ws.data_dir, ws.out_dir)
+            except OSError as e:
+                self._log(event="inputs_manifest_error", error=str(e))
         if "no_verifier" not in ws.ablate and not pin_stop:   # v1.6: deterministic data checks and the outputs, before turn 1
             first += preflight_text(ws)
             ws.save_state()
@@ -1075,6 +1085,9 @@ def analyze(data_dir, out_dir, cfg: AgentConfig | None = None, client=None, ask_
     out = Path(out_dir)
     if (out / "trajectory.jsonl").exists():
         (out / "trajectory.jsonl").unlink()
+    for name in ("inputs.json", "ledger.jsonl", "writes.jsonl", "trace.json", "report_source.md", "audit.json",
+                 "AUDIT.md"):
+        (out / name).unlink(missing_ok=True)     # a new analysis in this folder starts a new data trace (trace.py)
     ws = T.Workspace(data_dir, out)
     ws.ask_handler = ask_handler
     ws.review_handler = review_handler

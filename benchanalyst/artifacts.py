@@ -45,6 +45,7 @@ class ArtifactStore:
         self.dir.mkdir(parents=True, exist_ok=True)
         self.items: dict[str, Artifact] = {}
         self._index = self.run_dir / "artifacts.json"
+        self._ledger = None       # trace.Ledger: <run>/ledger.jsonl, one hash-chained line per write (opened lazily)
 
     # -- writing -----------------------------------------------------------
     def _put(self, a: Artifact) -> str:
@@ -52,7 +53,19 @@ class ArtifactStore:
             raise ValueError(f"bad artifact id {a.id!r}")
         self.items[a.id] = a
         self.save()
+        self._log(a)
         return a.id
+
+    def _log(self, a: Artifact):
+        """Append the write to the run's ledger (trace.py). A ledger that cannot be written never stops a step: the
+        audit reports the artifact as unlogged."""
+        try:
+            if self._ledger is None:
+                from .trace import Ledger
+                self._ledger = Ledger(self.run_dir)
+            self._ledger.append(a, self.run_dir)
+        except Exception:  # noqa: BLE001
+            pass
 
     def number(self, id, value, unit="", label="", provenance=None) -> str:
         v = float(value) if value is not None else float("nan")

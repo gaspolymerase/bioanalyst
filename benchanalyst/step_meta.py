@@ -125,13 +125,27 @@ _reg("exclude_samples", "Leave samples out", "{arg:samples}: {arg:reason}", kind
              P("reason", "Reason", type="text", adjustable=False, does="Why they were left out.")])
 _reg("compare_groups", "Compare the groups ({name})",
      "{val:stats/{name}/test}[, p = {val:stats/{name}/p}]", kind="stats", assay="study", merge="each",
-     params=[P("design", "Test design", type="choice", choices=("two_group", "multi_group", "paired", "repeated"),
+     params=[P("design", "Test design", type="choice", choices=("two_group", "multi_group", "paired", "repeated",
+                                                                "two_group_rank", "paired_rank", "multi_group_rank"),
                does="Which test compares the groups: two groups (Welch t), several (ANOVA with Tukey), paired, "
-                    "or repeated measures (mixed model)."),
+                    "or repeated measures (mixed model); or rank-based: Mann-Whitney, Wilcoxon signed-rank, "
+                    "Kruskal-Wallis with Dunn."),
              P("group_field", "Groups from", type="text", adjustable=False, does="The condition field that holds the groups."),
+             P("subject_field", "Subjects from", type="text", adjustable=False,
+               does="The condition field that says which samples come from one subject (paired and repeated designs)."),
              P("value_id", "Value compared", type="text", adjustable=False, does="The per-sample value that is compared."),
              P("order", "Reference group first", type="list", adjustable=False, does="The order of the groups.")],
      key=[K("stats/{name}/p", "p-value", "each"), K("stats/{name}/mean/*", "group mean", "each")])
+# the statistics guide (tools_statsguide.py): a lookup that changes no result
+_reg("stats_advice", "Stats advice", kind="hidden", assay="study",
+     params=[P("assay", "Experiment type", type="text", adjustable=False, does="Which experiment the advice is for."),
+             P("question", "Question", type="text", adjustable=False, does="The question in words."),
+             P("design", "Test design", type="text", adjustable=False, does="The design the advice is about."),
+             P("n_per_group", "Replicates per group", type="integer", adjustable=False,
+               does="Biological replicates in the smallest group (pairs if paired)."),
+             P("paired", "Paired", type="boolean", adjustable=False, does="Whether each subject is measured under "
+                                                                          "every condition."),
+             P("groups", "Groups", type="integer", adjustable=False, does="How many groups are compared.")])
 _reg("custom_step", "Custom step: {name}", "{count:custom/{name}/**} stored results", assay="custom", merge="each",
      params=[P("purpose", "What it computes", type="text", adjustable=False, does="The step's purpose in words."),
              P("code", "Code", type="text", adjustable=False, does="The step's Python code (shown in the Steps detail)."),

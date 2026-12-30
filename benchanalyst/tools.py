@@ -237,6 +237,10 @@ def execute(ws: Workspace, name, args):
     if plan_note:
         pin_notes = [plan_note, *pin_notes]
     before = {ws.findings.key(f): f.message for f in ws.findings.items}
+    from . import trace as trace_mod      # the write log and the ledger's tool names (trace.py)
+    trace_call = trace_mod.begin_call(ws, name)
+    from .tablecols import CONTEXT as _columns_context
+    _columns_token = _columns_context.set(ws)    # the writers' typed-constant checks read the sheet (tablecols.py)
     try:
         out = TOOLS[name]["fn"](ws, **args)
         if pin_notes:
@@ -263,10 +267,15 @@ def execute(ws: Workspace, name, args):
                f"{where.lineno}). This is a problem in the tool, not your call necessarily; try other arguments "
                "or another way, and mention it in the report if it blocks a result.")
         is_error = True
+    finally:
+        _columns_context.reset(_columns_token)
+    trace_mod.end_call(ws, trace_call, name, args, is_error)
     ws.save_state()
     text = out if isinstance(out, str) else json.dumps(_clean(out), default=str)
     if not is_error:
         ws.seen_numbers |= report_mod.numbers_in(text)
+        from .stats_audit import note_tests       # the session's test log (stats_audit.py)
+        note_tests(ws, name)
     if len(text) > MAX_RESULT_CHARS:
         text = text[:MAX_RESULT_CHARS] + f"... [truncated {len(text) - MAX_RESULT_CHARS} chars]"
     return text, is_error
@@ -304,6 +313,8 @@ def _written_output(ws, name):
 
 HARNESS_FILES = {"trajectory.jsonl", "meta.json", "artifacts.json", "findings.json", "recipe.json", "sheet.md",
                  "critic.json", "report.md", "reproduce.py", "environment.json", "environment_confirmed.json"}
+HARNESS_FILES |= {"inputs.json", "ledger.jsonl", "writes.jsonl", "trace.json", "report_source.md", "audit.json",
+                  "AUDIT.md"}   # the data trace and the audit (trace.py, audit.py)
 
 
 @tool("Read a text file from the data directory (experiment sheet, task, plate map, CSV; an Excel workbook is shown as CSV), "
@@ -598,41 +609,15 @@ def write_metrics_csv(ws, filename, columns, sample_column="subject"):
     return {"wrote": p.name, "rows": rows}
 
 
-# identifier columns: their typed small whole numbers are labels (lane 3, replicate 2), not results
-_ID_COL = re.compile(r"(?:^|_)(?:index|idx|lane|lanes|replicate|rep|well|row|col|column|id|no|num|number|position|pos|"
-                     r"order|plate|panel|figure|fig|gel|blot|membrane|animal|mouse|subject|donor|patient|sample|batch|"
-                     r"run|clone|passage|day|week|timepoint|visit|cohort|group|slide|field|fov|image)(?:$|_)", re.I)
-# design columns: a typed number is a label only when the sheet itself names it (a dose of 10 uM, day 7)
-_DESIGN_COL = re.compile(r"(?:^|_)(?:dose|doses|conc|concentration|dilution|time|times|hour|hours|h|hr|min|minutes|"
-                         r"day|days|week|weeks|um|nm|mm|mg|mg_kg|ug|ng|temperature|temp)(?:$|_)", re.I)
-
-# result words: a column carrying one of them holds results, whatever else its name says (rep_mean, lane_ratio)
-_RESULT_COL = re.compile(r"(?:^|_)(?:value|values|mean|median|average|avg|sd|std|sem|se|cv|ratio|fc|fold|log2fc|lfc|"
-                         r"p|pval|pvalue|padj|q|fdr|intensity|density|signal|area|volume|count|counts|n|pct|percent|"
-                         r"rate|auc|ic50|ec50|od|ct|cq|norm|normalized|relative|expression|result|estimate|ci|"
-                         r"lower|upper|score|amplitude)(?:$|_)", re.I)
+# what a column holds, judged from its name (colkinds.py; the names stay importable from here)
+from .colkinds import DESIGN_COL as _DESIGN_COL, ID_COL as _ID_COL, RESULT_COL as _RESULT_COL  # noqa: E402,F401
 
 
 def _typed_label(ws, col, v):
-    """A typed number that is an identifier, not a result: a small whole number (< 10000) in an identifier column
-    (lane_index, replicate, well_row, figure, ...), or a number the sheet names in a design column (dose, time, day,
-    concentration). Measurement columns (value, ratio, mean, p, ...) never qualify."""
-    if isinstance(v, bool) or v is None:
-        return False
-    s = str(v).strip()
-    if not re.fullmatch(r"[-+]?\d+(?:\.\d+)?", s):
-        return False
-    name = re.sub(r"[^A-Za-z0-9]+", "_", str(col)).strip("_")
-    name = re.sub(r"([a-z])([A-Z])", r"\1_\2", name)          # laneIndex -> lane_Index
-    if _RESULT_COL.search(name):
-        return False
-    if _ID_COL.search(name) and float(s) == int(float(s)) and abs(float(s)) < 10000:
-        return True
-    if _DESIGN_COL.search(name):
-        sheet = getattr(ws, "sheet_text", "") or ""
-        num = s.rstrip("0").rstrip(".") if "." in s else s
-        return bool(re.search(r"(?<![\d.])" + re.escape(num) + r"(?:\.0+)?(?![\d])", sheet))
-    return False
+    """A typed number that is an identifier, not a result (colkinds.typed_label): a small whole number in an
+    identifier column, or a number the sheet names in a design column. Measurement columns never qualify."""
+    from .colkinds import typed_label
+    return typed_label(getattr(ws, "sheet_text", "") or "", col, v)
 
 
 @tool("Write a CSV of stored values when no assay table fits what the sheet asks: rows is a list of rows, each "
@@ -1003,6 +988,10 @@ def finish(ws, report, acknowledge=None):
         problems.append("report rejected by the citation checker: " + json.dumps(
             {"citations_not_found": chk["missing"], "numbers_without_a_stored_value": chk["unsupported"]})
             + ". Cite stored values as [[artifact_id]] (list_artifacts shows them) or remove the numbers.")
+    from .stats_audit import finish_check as stats_check     # the report's statistics language (refuses once)
+    stats_problem, stats_notes = stats_check(ws, report)
+    if stats_problem:
+        problems.append(stats_problem)
     from .findings import is_data_quality, mentioned
     unmentioned = [f for f in ws.findings.items if checked and is_data_quality(f) and not mentioned(f, report)]
     ws.mention_refusals = getattr(ws, "mention_refusals", 0)
@@ -1017,6 +1006,12 @@ def finish(ws, report, acknowledge=None):
         problems.append("the report does not mention these data problems found in the files; add a sentence for "
                         "each (which sample, what is wrong, how it was handled) to the report's data-quality "
                         "section:\n" + "\n".join(lines))
+    from . import trace as trace_mod     # every number in the output files traced to a stored result (trace.py)
+    trace_res, trace_problem = trace_mod.finish_check(ws)
+    ws.trace_refusals = getattr(ws, "trace_refusals", 0)
+    if trace_problem and ws.trace_refusals < trace_mod.FINISH_REFUSALS and "no_citation_check" not in ws.ablate:
+        ws.trace_refusals += 1
+        problems.append(trace_problem)
     if problems:
         if len(problems) == 1:
             raise ToolError(problems[0])
@@ -1074,9 +1069,13 @@ def finish(ws, report, acknowledge=None):
     if chk.get("custom"):                    # cited values of custom steps: listed, tagged, not validated
         from .custom_step import report_section
         body += "\n" + report_section(ws, chk["custom"])
+    body += stats_notes
     if flagged:
         body += ("\n## Unverified numbers\n\nThe citation checker could not match these numbers to "
                  "any computed result: " + ", ".join(f"`{u['text']}`" for u in flagged) + "\n")
+    body += report_mod.tool_output_note(chk)     # numbers matched only to tool output: real, but not citations
+    body += "\n" + trace_mod.provenance_section(ws, trace_res)
+    (ws.out_dir / trace_mod.REPORT_SOURCE).write_text(report)     # the report with its [[citations]], for the audit
     (ws.out_dir / "report.md").write_text(body)
     ws.finished_report = {"citations": len(chk["cited"]), "hand_written_matched": len(chk["matched"]),
                           "from_tool_output": len(chk["from_tool_output"]),
@@ -1086,6 +1085,7 @@ def finish(ws, report, acknowledge=None):
                           "output_problems_at_finish": getattr(ws, "output_problems_at_finish", []) or [],
                           "data_quality_not_in_report": getattr(ws, "data_quality_not_in_report", []) or [],
                           **({"custom_cited": len(chk["custom"])} if chk.get("custom") else {})}
+    ws.finished_report["trace"] = trace_res.get("totals", {})
     export_reproduction(ws)
     return {"finished": True, **ws.finished_report}
 
@@ -1213,6 +1213,7 @@ def copy_inputs(src, dst):
 
 # Tool modules that register themselves with @tool when imported.
 from . import tools_study  # noqa: E402,F401
+from . import tools_statsguide  # noqa: E402,F401  (stats_advice: the statistics guide)
 from . import tools_ihc  # noqa: E402,F401
 from . import tools_scrna  # noqa: E402,F401
 from . import tools_review  # noqa: E402,F401
@@ -1229,4 +1230,5 @@ from . import tools_multiplex  # noqa: E402,F401
 from . import tools_gel  # noqa: E402,F401  (DNA gels: gel_ tools, review_gel)
 from . import tools_survival  # noqa: E402,F401  (survival / tumour growth)
 from . import tools_custom  # noqa: E402,F401
+from . import trace  # noqa: E402,F401  (data trace: inputs.json check at verify, trace.py)
 from . import tools_calcium  # noqa: E402,F401  (calcium imaging)

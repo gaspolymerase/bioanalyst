@@ -4,6 +4,7 @@
     benchanalyst fixed-flow DATA_DIR --out RUN_DIR
     benchanalyst replay RUN_DIR DATA_DIR --out NEW_RUN_DIR [--allow-env-change]
     benchanalyst env [--json] [--check RUN_DIR]
+    benchanalyst audit RUN_DIR [--data DIR] [--replay] [--json]   (exit 0 PASS, 1 REVIEW, 2 FAIL)
     benchanalyst synth-elisa --out DIR [--seed N --plant swap_standards,bad_replicate,saturate]
     benchanalyst check-endpoint [--base-url URL]
     benchanalyst web [--home DIR --port N --base-url URL --model NAME]
@@ -51,6 +52,15 @@ def main(argv=None):
     r.add_argument("--allow-env-change", action="store_true",
                    help="replay even when packages the analysis used, its clustering backend or its CellTypist model "
                         "differ here (both environments are recorded)")
+
+    au = sub.add_parser("audit", help="check a finished run independently: inputs, stored results, output files, "
+                                      "every output value and report number traced (exit 0 PASS, 1 REVIEW, 2 FAIL)")
+    au.add_argument("run")
+    au.add_argument("--data", help="the data folder (default: the one the run recorded)")
+    au.add_argument("--replay", action="store_true",
+                    help="also re-run the recorded steps without the model and compare every stored result")
+    au.add_argument("--timeout", type=int, default=1800, help="seconds the replay may take")
+    au.add_argument("--json", action="store_true", help="print JSON")
 
     e = sub.add_parser("env", help="this environment's fingerprint (uv.lock, installed set, backends), or the check "
                                    "against a run's")
@@ -126,6 +136,9 @@ def main(argv=None):
         run = Path(args.run)
         return subprocess.call([sys.executable, str(run / "reproduce.py"), args.data, args.out,
                                 *(["--allow-env-change"] if args.allow_env_change else [])])
+    if args.cmd == "audit":
+        from . import audit as audit_mod
+        return audit_mod.main(args.run, args.data, replay=args.replay, timeout=args.timeout, as_json=args.json)
     if args.cmd == "env":
         from . import environment as env_mod
         if args.check:

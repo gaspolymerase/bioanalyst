@@ -7,6 +7,14 @@
 | paired       | paired t-test (pairs by subject)       | mean paired difference, 95% CI; d_z   |
 | repeated     | linear mixed model, random intercept   | group coefficient, 95% CI             |
 |              | per subject (statsmodels MixedLM)      |                                       |
+| two_group_rank | Mann-Whitney U                       | Hodges-Lehmann shift, 95% CI; rank-biserial r |
+| paired_rank  | Wilcoxon signed-rank (pairs by subject)| Hodges-Lehmann pseudo-median, 95% CI; r |
+| multi_group_rank | Kruskal-Wallis, then Dunn (Holm)   | epsilon squared; pairwise median diffs |
+
+Every parametric design also gets a `sensitivity` result next to the main one: the rank-based counterpart
+(Mann-Whitney, Wilcoxon, Kruskal-Wallis), an exact permutation p for two_group and paired when n is small, and for
+repeated a test on the per-subject means when subjects are nested in groups. stats_audit.py flags results that
+depend on which of these is used.
 
 The unit of replication is the sample the caller passes (an animal, a donor,
 a well), never an event or a cell. Fewer than 3 replicates in a group is a
@@ -20,7 +28,9 @@ from scipy import stats as sps
 
 from .findings import Finding
 
-DESIGNS = ("two_group", "multi_group", "paired", "repeated")
+DESIGNS = ("two_group", "multi_group", "paired", "repeated", "two_group_rank", "paired_rank", "multi_group_rank")
+RANK_DESIGNS = ("two_group_rank", "paired_rank", "multi_group_rank")
+PAIRED_DESIGNS = ("paired", "paired_rank")
 MIN_REPLICATES = 3
 
 
@@ -56,6 +66,209 @@ def hedges_g(a, b):
     return float(g * (1 - 3 / (4 * (na + nb) - 9)))
 
 
+
+# ------------------------------------------------------------------ rank-based tests and their intervals
+EXACT_MAX_CELLS = 2500      # exact Mann-Whitney null distribution up to m * n pairs, then the normal approximation
+PERMUTATION_MAX = 20000     # exact permutation p only when there are at most this many relabelings
+
+
+def _rank_sum_pmf(m, n):
+    """Null distribution of the Mann-Whitney U (no ties) for sample sizes m, n: pmf over u = 0 .. m*n."""
+    N = m + n
+    maxs = sum(range(N - m + 1, N + 1))
+    c = np.zeros((m + 1, maxs + 1))
+    c[0, 0] = 1.0
+    for k in range(1, N + 1):
+        for j in range(min(k, m), 0, -1):
+            if k <= maxs:
+                c[j, k:] += c[j - 1, :maxs + 1 - k]
+    w = c[m]
+    off = m * (m + 1) // 2
+    u = w[off:off + m * n + 1]
+    return u / u.sum()
+
+
+def _signed_rank_pmf(n):
+    """Null distribution of the Wilcoxon signed-rank T+ (no ties, no zeros) for n pairs: pmf over 0 .. n(n+1)/2."""
+    M = n * (n + 1) // 2
+    d = np.zeros(M + 1)
+    d[0] = 1.0
+    for k in range(1, n + 1):
+        d[k:] = d[k:] + d[:M + 1 - k].copy()
+    return d / d.sum()
+
+
+def _ci_rank(sorted_est, pmf, normal_sd, alpha=0.05):
+    """Confidence interval from sorted pairwise differences or Walsh averages: [D_(k), D_(M-k+1)] with k the largest
+    integer such that P(stat <= k-1) <= alpha/2 (exact pmf when given, else the normal approximation). None when the
+    sample is too small for any such k (the interval would be the whole range)."""
+    M = len(sorted_est)
+    if pmf is not None:
+        cdf = np.cumsum(pmf)
+        k = int(np.searchsorted(cdf, alpha / 2 + 1e-12, side="right"))   # number of u values with cdf <= alpha/2
+    else:
+        k = int(math.floor(M / 2 - sps.norm.ppf(1 - alpha / 2) * normal_sd))
+    if k < 1 or k > M - k + 1:
+        return None, None
+    return float(sorted_est[k - 1]), float(sorted_est[M - k])
+
+
+def hodges_lehmann(a, b, alpha=0.05):
+    """Two-sample Hodges-Lehmann shift (median of all b_j - a_i) with its Moses confidence interval."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    d = np.sort(np.subtract.outer(b, a).ravel())
+    m, n = len(a), len(b)
+    pmf = _rank_sum_pmf(m, n) if m * n <= EXACT_MAX_CELLS else None
+    lo, hi = _ci_rank(d, pmf, math.sqrt(m * n * (m + n + 1) / 12))
+    return float(np.median(d)), lo, hi
+
+
+def pseudo_median(diff, alpha=0.05):
+    """One-sample Hodges-Lehmann estimate (median of the Walsh averages) with its signed-rank confidence interval."""
+    x = np.asarray(diff, float)
+    n = len(x)
+    i, j = np.triu_indices(n)
+    w = np.sort((x[i] + x[j]) / 2)
+    pmf = _signed_rank_pmf(n) if n <= 60 else None
+    lo, hi = _ci_rank(w, pmf, math.sqrt(n * (n + 1) * (2 * n + 1) / 24))
+    return float(np.median(w)), lo, hi
+
+
+def min_attainable_p(design, n):
+    """The smallest two-sided p a rank test can give at these sample sizes (no ties): with 3 per group a
+    Mann-Whitney test cannot reach p < 0.05, whatever the data."""
+    if design == "two_group_rank":
+        m, k = n
+        return float(min(1.0, 2 / math.comb(m + k, m)))
+    if design == "paired_rank":
+        return float(min(1.0, 2 / 2 ** n))
+    return None
+
+
+def permutation_p(a, b):
+    """Exact two-sided permutation p for the difference of means (every relabeling of the pooled values), or None
+    when there are more than PERMUTATION_MAX relabelings."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    pooled = np.concatenate([a, b])
+    N, m = len(pooled), len(a)
+    if math.comb(N, m) > PERMUTATION_MAX:
+        return None
+    from itertools import combinations
+    idx = np.array(list(combinations(range(N), m)))
+    tot = pooled.sum()
+    sa = pooled[idx].sum(axis=1)
+    stat = np.abs((tot - sa) / (N - m) - sa / m)
+    obs = abs(b.mean() - a.mean())
+    return float(np.mean(stat >= obs - 1e-12 * max(1.0, abs(obs))))
+
+
+def sign_flip_p(diff):
+    """Exact two-sided sign-flip permutation p for the mean paired difference, or None above 16 pairs."""
+    x = np.asarray(diff, float)
+    n = len(x)
+    if n > 16:
+        return None
+    signs = 1 - 2 * ((np.arange(2 ** n)[:, None] >> np.arange(n)) & 1)
+    stat = np.abs((signs * x).mean(axis=1))
+    obs = abs(x.mean())
+    return float(np.mean(stat >= obs - 1e-12 * max(1.0, obs)))
+
+
+def p_adjust(ps, method="holm"):
+    """Holm (family-wise error) or Benjamini-Hochberg ("bh", false discovery rate) adjusted p-values, in the input
+    order. Non-finite p-values are left out of the family and returned as they are."""
+    ps = [float(p) if p is not None else float("nan") for p in ps]
+    idx = [i for i, p in enumerate(ps) if math.isfinite(p)]
+    out = list(ps)
+    m = len(idx)
+    if not m:
+        return out
+    order = sorted(idx, key=lambda i: ps[i])
+    if method == "holm":
+        run = 0.0
+        for r, i in enumerate(order):
+            run = max(run, min(1.0, (m - r) * ps[i]))
+            out[i] = run
+    elif method == "bh":
+        run = 1.0
+        for r in range(m - 1, -1, -1):
+            i = order[r]
+            run = min(run, ps[i] * m / (r + 1))
+            out[i] = min(1.0, run)
+    else:
+        raise StatsError("method must be holm or bh")
+    return out
+
+
+def dunn(data, levels):
+    """Dunn's pairwise test after Kruskal-Wallis (mean ranks of the pooled sample, tie-corrected), Holm-adjusted."""
+    allv = np.concatenate([data[g] for g in levels])
+    ranks = sps.rankdata(allv)
+    N = len(allv)
+    _, t = np.unique(allv, return_counts=True)
+    tie = float((t ** 3 - t).sum()) / (12 * (N - 1)) if N > 1 else 0.0
+    mr, pos = {}, 0
+    for g in levels:
+        k = len(data[g])
+        mr[g] = float(ranks[pos:pos + k].mean())
+        pos += k
+    rows = []
+    for i in range(len(levels)):
+        for j in range(i + 1, len(levels)):
+            a, b = levels[i], levels[j]
+            var = (N * (N + 1) / 12 - tie) * (1 / len(data[a]) + 1 / len(data[b]))
+            z = (mr[b] - mr[a]) / math.sqrt(var) if var > 0 else 0.0
+            rows.append({"contrast": f"{b} - {a}", "difference": float(np.median(data[b]) - np.median(data[a])),
+                         "mean_rank_difference": mr[b] - mr[a], "z": float(z),
+                         "p": float(2 * sps.norm.sf(abs(z)))})
+    for r, pa in zip(rows, p_adjust([r["p"] for r in rows], "holm")):
+        r["p_adj"] = float(pa)
+    return rows
+
+
+def _sensitivity(design, data, levels, diff=None, subj_df=None):
+    """The rank-based (and, for small n, permutation) counterpart of a parametric result, stored next to it."""
+    out = {}
+    if design == "two_group":
+        a, b = data[levels[0]], data[levels[1]]
+        u = sps.mannwhitneyu(b, a, alternative="two-sided")
+        hl, lo, hi = hodges_lehmann(a, b)
+        out.update(rank_test="Mann-Whitney U test", rank_p=float(u.pvalue),
+                   rank_min_p=min_attainable_p("two_group_rank", (len(a), len(b))),
+                   shift=hl, shift_ci_low=lo, shift_ci_high=hi)
+        pp = permutation_p(a, b)
+        if pp is not None:
+            out.update(permutation_p=pp, permutation="exact, difference of means")
+    elif design == "paired":
+        if np.allclose(diff, 0):
+            return out
+        w = sps.wilcoxon(diff)
+        pm, lo, hi = pseudo_median(diff)
+        out.update(rank_test="Wilcoxon signed-rank test", rank_p=float(w.pvalue),
+                   rank_min_p=min_attainable_p("paired_rank", len(diff)), shift=pm, shift_ci_low=lo, shift_ci_high=hi)
+        pp = sign_flip_p(diff)
+        if pp is not None:
+            out.update(permutation_p=pp, permutation="exact sign-flip, mean paired difference")
+    elif design == "multi_group":
+        allv = np.concatenate([data[g] for g in levels])
+        if np.ptp(allv) > 0:
+            out.update(rank_test="Kruskal-Wallis test", rank_p=float(sps.kruskal(*[data[g] for g in levels]).pvalue))
+    elif design == "repeated" and subj_df is not None:
+        # subjects nested in groups (each subject in one group): the per-subject means are the independent units
+        per = subj_df.groupby("subject").group.nunique()
+        if len(per) and int(per.max()) == 1:
+            means = subj_df.groupby(["group", "subject"], observed=True).y.mean().reset_index()
+            sm = {g: means.loc[means.group == g, "y"].to_numpy(float) for g in levels}
+            if min(len(v) for v in sm.values()) >= MIN_REPLICATES:
+                if len(levels) == 2:
+                    p = sps.ttest_ind(sm[levels[1]], sm[levels[0]], equal_var=False).pvalue
+                    out.update(subject_means_test="Welch t-test on per-subject means", subject_means_p=float(p))
+                else:
+                    p = sps.f_oneway(*[sm[g] for g in levels]).pvalue
+                    out.update(subject_means_test="one-way ANOVA on per-subject means", subject_means_p=float(p))
+    return out
+
+
 def compare(values: dict, groups: dict, design="two_group", subjects: dict | None = None, order=None):
     """values: {sample: number}; groups: {sample: group}; subjects: {sample: subject}.
 
@@ -74,7 +287,8 @@ def compare(values: dict, groups: dict, design="two_group", subjects: dict | Non
     n = {g: int(len(v)) for g, v in data.items()}
     res = {"design": design, "groups": levels, "n": n,
            "means": {g: float(np.mean(v)) if len(v) else None for g, v in data.items()},
-           "sds": {g: float(np.std(v, ddof=1)) if len(v) > 1 else None for g, v in data.items()}}
+           "sds": {g: float(np.std(v, ddof=1)) if len(v) > 1 else None for g, v in data.items()},
+           "medians": {g: float(np.median(v)) if len(v) else None for g, v in data.items()}}
     small = [g for g, k in n.items() if k < MIN_REPLICATES]
     if len(levels) < 2:
         raise StatsError(f"need at least 2 groups, found {levels}")
@@ -110,9 +324,9 @@ def compare(values: dict, groups: dict, design="two_group", subjects: dict | Non
                               "p_adj": float(tk.pvalue[i, j])})
         res.update(test="one-way ANOVA + Tukey HSD", statistic=float(f.statistic), p=float(f.pvalue),
                    effect={"eta_squared": float(ss_b / ss_t) if ss_t else float("nan")}, pairwise=pairs)
-    elif design == "paired":
+    elif design in PAIRED_DESIGNS:
         if len(levels) != 2 or not subjects:
-            raise StatsError("paired needs 2 groups and a subject for every sample")
+            raise StatsError(f"{design} needs 2 groups and a subject for every sample")
         by = {}
         for k in s:
             by.setdefault(subjects.get(k), {})[groups[k]] = values[k]
@@ -124,6 +338,43 @@ def compare(values: dict, groups: dict, design="two_group", subjects: dict | Non
             return res, findings
         a, b = np.array(pairs).T
         diff = b - a
+    if design == "paired_rank":
+        nz = int(np.sum(diff != 0))
+        if nz == 0:
+            st, pv = 0.0, 1.0
+        else:
+            w = sps.wilcoxon(diff)
+            st, pv = float(w.statistic), float(w.pvalue)
+        rk = sps.rankdata(np.abs(diff[diff != 0]))
+        tp, tm = float(rk[diff[diff != 0] > 0].sum()), float(rk[diff[diff != 0] < 0].sum())
+        pm, lo, hi = pseudo_median(diff)
+        res.update(test="Wilcoxon signed-rank test", statistic=st, p=pv, n_pairs=len(pairs),
+                   min_attainable_p=min_attainable_p("paired_rank", max(nz, 1)),
+                   effect={"difference": pm, "ci_low": lo, "ci_high": hi, "estimate": "Hodges-Lehmann pseudo-median",
+                           "rank_biserial": (tp - tm) / (tp + tm) if tp + tm else 0.0,
+                           "contrast": f"{levels[1]} - {levels[0]}"})
+    elif design == "two_group_rank":
+        if len(levels) != 2:
+            raise StatsError(f"two_group_rank needs exactly 2 groups, found {levels}")
+        a, b = data[levels[0]], data[levels[1]]
+        u = sps.mannwhitneyu(b, a, alternative="two-sided")
+        hl, lo, hi = hodges_lehmann(a, b)
+        res.update(test="Mann-Whitney U test", statistic=float(u.statistic), p=float(u.pvalue),
+                   min_attainable_p=min_attainable_p("two_group_rank", (len(a), len(b))),
+                   effect={"difference": hl, "ci_low": lo, "ci_high": hi, "estimate": "Hodges-Lehmann shift",
+                           "rank_biserial": float(2 * u.statistic / (len(a) * len(b)) - 1),
+                           "contrast": f"{levels[1]} - {levels[0]}"})
+    elif design == "multi_group_rank":
+        allv = np.concatenate([data[g] for g in levels])
+        if np.ptp(allv) == 0:
+            h, pv = 0.0, 1.0
+        else:
+            k = sps.kruskal(*[data[g] for g in levels])
+            h, pv = float(k.statistic), float(k.pvalue)
+        res.update(test="Kruskal-Wallis test + Dunn's test (Holm)", statistic=h, p=pv,
+                   effect={"epsilon_squared": h / (len(allv) - 1) if len(allv) > 1 else float("nan")},
+                   pairwise=dunn(data, levels))
+    elif design == "paired":
         t = sps.ttest_rel(b, a)
         se = np.std(diff, ddof=1) / math.sqrt(len(diff))
         q = sps.t.ppf(0.975, len(diff) - 1)
@@ -132,7 +383,7 @@ def compare(values: dict, groups: dict, design="two_group", subjects: dict | Non
                            "ci_high": float(diff.mean() + q * se),
                            "d_z": float(diff.mean() / np.std(diff, ddof=1)) if np.std(diff, ddof=1) else float("nan"),
                            "contrast": f"{levels[1]} - {levels[0]}"})
-    else:  # repeated
+    elif design == "repeated":
         import pandas as pd
         import statsmodels.formula.api as smf
         if not subjects:
@@ -158,6 +409,14 @@ def compare(values: dict, groups: dict, design="two_group", subjects: dict | Non
                    effect={t: {"coef": float(fit.params[t]), "ci_low": float(ci.loc[t, 0]),
                                "ci_high": float(ci.loc[t, 1]), "p": float(fit.pvalues[t])} for t in terms},
                    p=float(min(fit.pvalues[t] for t in terms)) if terms else float("nan"))
+    try:                     # the rank-based / permutation counterpart of a parametric result (never fatal)
+        if design not in RANK_DESIGNS:
+            sens = _sensitivity(design, data, levels, diff if design == "paired" else None,
+                                df if design == "repeated" else None)
+            if sens:
+                res["sensitivity"] = sens
+    except (ValueError, ArithmeticError, np.linalg.LinAlgError):
+        pass
     # the normality the t-tests and the ANOVA assume, per group (paired: of the within-pair differences)
     if design in ("two_group", "multi_group"):
         norm = {g: shapiro_p(data[g]) for g in levels}
@@ -172,7 +431,9 @@ def compare(values: dict, groups: dict, design="two_group", subjects: dict | Non
 
 # ------------------------------------------------------------------ the test chosen from the labeled design (§3.3)
 DESIGN_TESTS = {"two_group": "Welch's t-test", "multi_group": "one-way ANOVA with Tukey's test",
-                "paired": "paired t-test", "repeated": "linear mixed model"}
+                "paired": "paired t-test", "repeated": "linear mixed model",
+                "two_group_rank": "Mann-Whitney U test", "paired_rank": "Wilcoxon signed-rank test",
+                "multi_group_rank": "Kruskal-Wallis test with Dunn's test"}
 CONTROL_ROLES = ("none", "unstained", "FMO", "isotype", "blank", "standard")
 
 
@@ -203,9 +464,9 @@ def choose_design(labels, override=None):
     design = chosen or ("paired" if paired else "two_group" if len(groups) == 2 else "multi_group")
     if chosen:
         sentence = f"You chose the {DESIGN_TESTS[design]}."
-        if design == "paired" and not paired:
+        if design in PAIRED_DESIGNS and not paired:
             sentence += " Label which samples are pairs (the Pair column), or it cannot run."
-        if design in ("two_group", "paired") and len(groups) != 2:
+        if design in ("two_group", "paired", "two_group_rank", "paired_rank") and len(groups) != 2:
             sentence += f" It compares two groups, and {len(groups)} are labeled."
     else:
         sentence = {

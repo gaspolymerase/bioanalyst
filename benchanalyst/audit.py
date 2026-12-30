@@ -1,0 +1,474 @@
+"""An independent audit of a finished run: it trusts nothing the run says about itself.
+
+    bioanalyst audit RUN_DIR [--data DIR] [--replay]        exit 0 PASS, 1 REVIEW, 2 FAIL
+
+It re-checks, from the files alone (trace.py writes them while the analysis runs):
+
+  (a) inputs     the data files now against inputs.json (sha256 of every file);
+  (b) ledger     the ledger's hash chain, and artifacts.json (and every stored table/figure file) against the last
+                 ledger entry of each artifact: a value edited after it was computed shows here;
+  (c) outputs    each output file against the sha256 recorded when its tool wrote it (writes.jsonl, hash-chained);
+  (d) trace      every numeric cell of every output table traced to a stored value (trace.trace_outputs);
+  (e) report     every number in the report: citations resolved, hand-written numbers matched to stored values, and
+                 report.md compared with its source rendered from the stored values now;
+  (f) replay     (--replay) reproduce.py re-runs the recorded steps without the model into a temporary folder; every
+                 replayed artifact is compared with the recorded one (numbers: relative 1e-6 + absolute 1e-9; tables:
+                 cell by cell), and each output cell is labelled verified / traced / custom / untraced / mismatch.
+
+Verdict: FAIL when anything is untraced, mismatched, edited, or the inputs changed; REVIEW when something could not be
+checked (a run made before the trace existed, custom-step values, a replay that did not run); PASS otherwise.
+Writes <run>/audit.json and <run>/AUDIT.md.
+"""
+
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from . import trace as T
+
+RTOL, ATOL = 1e-6, 1e-9
+EXIT = {"PASS": 0, "REVIEW": 1, "FAIL": 2}
+
+
+class _Reasons:
+    def __init__(self):
+        self.items = []
+
+    def fail(self, check, text):
+        self.items.append({"level": "FAIL", "check": check, "text": text})
+
+    def review(self, check, text):
+        self.items.append({"level": "REVIEW", "check": check, "text": text})
+
+    def note(self, check, text):
+        self.items.append({"level": "note", "check": check, "text": text})
+
+    def verdict(self):
+        levels = {r["level"] for r in self.items}
+        return "FAIL" if "FAIL" in levels else "REVIEW" if "REVIEW" in levels else "PASS"
+
+
+def _json(path, default=None):
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, json.JSONDecodeError):
+        return default
+
+
+def _short(items, n=6):
+    items = list(items)
+    return ", ".join(map(str, items[:n])) + (f" (+{len(items) - n} more)" if len(items) > n else "")
+
+
+# ---------------------------------------------------------------- (a) inputs
+def check_inputs(run, data_dir, R):
+    man = _json(run / T.INPUTS)
+    if man is None:
+        R.review("inputs", "no inputs.json: the run was made before input checksums were recorded, so the data files "
+                           "cannot be checked against what the analysis read.")
+        return {"present": False}
+    data = Path(data_dir) if data_dir else Path(man.get("data_dir") or "")
+    if not data.is_dir():
+        R.review("inputs", f"the data folder {data} is not here; give it with --data to check the input files.")
+        return {"present": True, "data_dir": str(data), "found": False}
+    d = T.compare_inputs(man, data, out_dir=run, rehash=True)
+    if d["changed"] or d["removed"]:
+        R.fail("inputs", "data files differ from the ones the analysis read: "
+               + _short([f"{x} changed" for x in d["changed"]] + [f"{x} missing" for x in d["removed"]]) + ".")
+    if d["added"]:
+        R.review("inputs", f"files not in inputs.json are in the data folder: {_short(d['added'])}.")
+    if man.get("written_at") == "finish":
+        R.note("inputs", "inputs.json was written at finish (this analysis was not started by the agent), so changes "
+                         "made during the analysis cannot be seen.")
+    return {"present": True, "data_dir": str(data), "files": len(man.get("files", [])), **d}
+
+
+# ---------------------------------------------------------------- (b) ledger
+def check_ledger(run, store, R):
+    led = T.check_ledger(run, store)
+    if not led.get("present"):
+        R.review("ledger", "no ledger.jsonl: the run was made before artifact writes were logged, so stored values "
+                           "cannot be checked for edits.")
+        return led
+    if led["broken"]:
+        R.fail("ledger", f"the ledger's hash chain is broken at {len(led['broken'])} entries (edited, removed or "
+               f"reordered lines): {_short(b.get('seq') or b.get('line') for b in led['broken'])}.")
+    if led["edited"]:
+        R.fail("ledger", f"{len(led['edited'])} stored results differ from the value logged when they were computed: "
+               + _short(f"{e['id']} ({e['problem']})" for e in led["edited"]) + ".")
+    if led["unlogged"]:
+        R.review("ledger", f"{len(led['unlogged'])} stored results have no ledger entry: {_short(led['unlogged'])}.")
+    if led["removed"]:
+        R.note("ledger", f"{len(led['removed'])} results logged during the analysis were later replaced or dropped by "
+                         "their tools (normal for re-runs).")
+    return led
+
+
+# --------------------------------------------------------------- (c) outputs
+def check_outputs(run, R):
+    entries, bad = T.read_jsonl(run / T.WRITES)
+    if not entries:
+        R.review("outputs", "no writes.jsonl: the run was made before output writes were logged, so the output files "
+                            "cannot be checked for edits after they were written.")
+        return {"present": False}
+    broken, _ = T.check_chain(entries, bad)
+    if broken:
+        R.fail("outputs", f"the write log's hash chain is broken at {len(broken)} entries (edited or removed lines).")
+    last = {}
+    for e in entries:
+        for f in e.get("files") or []:
+            last[f["name"]] = (e, f)
+    changed, missing = [], []
+    for name, (e, f) in last.items():
+        p = run / name
+        if not p.is_file():
+            missing.append(name)
+        elif T.sha256_file(p) != f.get("sha256"):
+            changed.append(name)
+    if changed:
+        R.fail("outputs", f"output files changed after their tool wrote them: {_short(changed)}.")
+    if missing:
+        R.review("outputs", f"output files in the write log are missing: {_short(missing)}.")
+    meta = _json(run / "meta.json", {}) or {}
+    unlogged = sorted({n for n in meta.get("outputs") or [] if n not in last})
+    if unlogged:
+        R.review("outputs", f"outputs named in meta.json that no logged tool call wrote: {_short(unlogged)}.")
+    return {"present": True, "files": len(last), "changed": changed, "missing": missing, "unlogged": unlogged,
+            "broken": broken}
+
+
+# ---------------------------------------------------------------- (e) report
+def _seen_numbers(run):
+    from .report import numbers_in
+    seen = set()
+    entries, _ = T.read_jsonl(run / "trajectory.jsonl")
+    for ev in entries:
+        if ev.get("event") == "tool" and not ev.get("is_error"):
+            seen |= numbers_in(ev.get("result") or "")
+    return seen
+
+
+def _report_source(run):
+    p = run / T.REPORT_SOURCE
+    if p.exists():
+        return p.read_text(), T.REPORT_SOURCE
+    entries, _ = T.read_jsonl(run / "trajectory.jsonl")
+    pending, src = [], None
+    for ev in entries:
+        if ev.get("event") == "assistant":
+            pending = [tc.get("function", {}) for tc in ev.get("tool_calls") or []]
+        elif ev.get("event") == "tool" and pending:
+            fn = pending.pop(0)
+            if fn.get("name") == "finish" and not ev.get("is_error"):
+                try:
+                    src = json.loads(fn.get("arguments") or "{}").get("report")
+                except json.JSONDecodeError:
+                    pass
+    return (src, "trajectory.jsonl") if src else (None, None)
+
+
+def check_report(run, store, R):
+    from . import report as rep
+    rpath = run / "report.md"
+    if not rpath.exists():
+        R.review("report", "no report.md (the analysis did not finish).")
+        return {"present": False}
+    md = rpath.read_text(errors="replace")
+    sheet = (run / "sheet.md").read_text(errors="replace") if (run / "sheet.md").exists() else ""
+    src, where = _report_source(run)
+    out = {"present": True, "source": where}
+    # numbers the model saw: tool results (trajectory.jsonl keeps them cut at a length, so the findings, which tool
+    # results repeat, are read from their own files too)
+    seen = _seen_numbers(run) | rep.numbers_in(md.split("\n## Data-quality findings", 1)[-1] if
+                                               "\n## Data-quality findings" in md else "")
+    if (run / "findings.json").exists():
+        seen |= rep.numbers_in((run / "findings.json").read_text(errors="replace"))
+    if src is not None:
+        chk = rep.check(src, store, sheet, seen)
+        rendered, _ = rep.render(src, store)
+        if not md.startswith(rendered):
+            R.fail("report", "report.md differs from its source rendered with the stored values now: the report "
+                             "text or the values it cites were changed after finish.")
+            out["edited"] = True
+    else:
+        body = md.split("\n## Data-quality findings")[0]
+        chk = rep.check(body, store, sheet, seen)
+        R.review("report", "the report's source with its [[citations]] is not saved; its numbers were matched to "
+                           "stored values by value only.")
+    out.update({"citations": len(chk["cited"]), "missing": chk["missing"], "unsupported": chk["unsupported"],
+                "matched": len(chk["matched"]), "from_tool_output": len(chk["from_tool_output"]),
+                "custom": chk.get("custom", [])})
+    if chk["missing"]:
+        R.fail("report", f"the report cites results that are not stored: {_short(chk['missing'])}.")
+    if chk["unsupported"]:
+        R.fail("report", "numbers in the report match no stored result: "
+               + _short(f"{u['text']} (\"{u.get('context', '')[:60]}\")" for u in chk["unsupported"]) + ".")
+    if chk["from_tool_output"]:
+        R.note("report", f"{len(chk['from_tool_output'])} numbers in the report match a number shown in a tool result "
+                         "but are not citations of stored results.")
+    if chk.get("custom"):
+        R.review("report", f"the report uses {len(chk['custom'])} values from custom steps (code written during the "
+                           "analysis, not validated).")
+    m = re.search(r"hash chain head `([0-9a-f]{8,64})`", md)
+    if m:
+        entries, _ = T.read_jsonl(run / T.LEDGER)
+        if not any(str(e.get("hash", "")).startswith(m.group(1)) for e in entries):
+            R.fail("report", "the ledger head the report recorded at finish is not in ledger.jsonl: the ledger was "
+                             "rewritten after finish.")
+            out["ledger_head_found"] = False
+        else:
+            out["ledger_head_found"] = True
+    return out
+
+
+# ---------------------------------------------------------------- (f) replay
+def _table_equal(a_path, b_path):
+    """(equal, cells compared, cells that differ) for two stored table CSVs."""
+    try:
+        a, b = pd.read_csv(a_path), pd.read_csv(b_path)
+    except Exception as e:  # noqa: BLE001
+        return False, 0, f"unreadable: {e}"
+    if list(a.columns) != list(b.columns) or a.shape != b.shape:
+        return False, int(a.size), f"shape {a.shape} vs {b.shape} or other columns"
+    bad = 0
+    for c in a.columns:
+        x, y = pd.to_numeric(a[c], errors="coerce"), pd.to_numeric(b[c], errors="coerce")
+        num = x.notna() | y.notna()
+        if num.any():
+            xv, yv = x.to_numpy(dtype=float), y.to_numpy(dtype=float)
+            ok = np.isclose(xv, yv, rtol=RTOL, atol=ATOL, equal_nan=True)
+            bad += int((~ok & num.to_numpy()).sum())
+        sx = [("" if pd.isna(v) else str(v)) for v in a[c][~num]]
+        sy = [("" if pd.isna(v) else str(v)) for v in b[c][~num]]
+        bad += sum(1 for u, w in zip(sx, sy) if u != w)
+    return bad == 0, int(a.size), bad
+
+
+def compare_stores(rec_run, rec_store, rep_run, rep_store):
+    """{artifact id: "match" | "mismatch" | "not_replayed"} (figures are not compared), and the details."""
+    status, details = {}, {}
+    for aid, a in rec_store.items.items():
+        if a.kind == "figure":
+            continue
+        b = rep_store.get(aid)
+        if b is None:
+            status[aid] = "not_replayed"
+            continue
+        if a.kind != b.kind:
+            status[aid], details[aid] = "mismatch", f"kind {a.kind} vs {b.kind}"
+        elif a.kind == "number":
+            x, y = a.value, b.value
+            same = (x is None and y is None) or (x is not None and y is not None and
+                                                 bool(np.isclose(float(x), float(y), rtol=RTOL, atol=ATOL,
+                                                                 equal_nan=True)))
+            status[aid] = "match" if same else "mismatch"
+            if not same:
+                details[aid] = f"recorded {x}, replayed {y}"
+        elif a.kind == "text":
+            same = str(a.value) == str(b.value)
+            status[aid] = "match" if same else "mismatch"
+            if not same:
+                details[aid] = f"recorded {str(a.value)[:60]!r}, replayed {str(b.value)[:60]!r}"
+        else:
+            ok, n, bad = _table_equal(Path(rec_run) / a.path, Path(rep_run) / b.path)
+            status[aid] = "match" if ok else "mismatch"
+            if not ok:
+                details[aid] = f"{bad} of {n} cells differ" if isinstance(bad, int) else bad
+    return status, details
+
+
+def run_replay(run, data_dir, timeout=1800):
+    """Run the run's reproduce.py into a temporary folder. Returns (replay folder or None, info dict)."""
+    script = run / "reproduce.py"
+    if not script.exists():
+        return None, {"ok": False, "error": "no reproduce.py"}
+    tmp = Path(tempfile.mkdtemp(prefix="bioanalyst-audit-"))
+    out = tmp / "replay"
+    info = {"folder": str(out)}
+    cmd = [sys.executable, str(script), str(data_dir), str(out)]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd=tmp)
+        if p.returncode == 3:              # the environment differs: replay anyway, and say so
+            info["environment_differs"] = True
+            p = subprocess.run(cmd + ["--allow-env-change"], capture_output=True, text=True, timeout=timeout,
+                               cwd=tmp)
+    except subprocess.TimeoutExpired:
+        return None, {**info, "ok": False, "error": f"timed out after {timeout} s"}
+    info.update({"ok": p.returncode == 0, "returncode": p.returncode, "stdout_tail": p.stdout[-2000:],
+                 "stderr_tail": p.stderr[-2000:]})
+    return (out if p.returncode == 0 else None), info
+
+
+# ------------------------------------------------------------------ cells
+CELL_LABELS = ("verified", "traced", "custom", "input", "label", "computed", "untraced", "mismatch")
+
+
+def replay_pools(status, rep_run, rep_store):
+    """For each table the replay changed: its replayed values, so a cell taken from an unchanged part of it still
+    counts as reproduced."""
+    pools = {}
+    for aid, st in status.items():
+        b = rep_store.get(aid) if st == "mismatch" else None
+        if b is None or b.kind != "table" or not b.path:
+            continue
+        df = T._read_table(Path(rep_run) / b.path)
+        if df is not None:
+            p = T.Pool()
+            for c in df.columns:
+                p.add(df[c], aid)
+            pools[aid] = p.build()
+    return pools
+
+
+def label_cells(trace, status, pools=None):
+    """Per output file: counts of the final cell labels, given the replay status of each source artifact."""
+    pools = pools or {}
+    out = {}
+    for name, f in trace.get("files", {}).items():
+        cells = f.get("_cells")
+        if not cells:
+            continue
+        counts = {k: 0 for k in CELL_LABELS}
+        bad = []
+        for col, items in cells.items():
+            for row, cls, src, lo, hi in items:
+                st = status.get(src) if src else None
+                if st == "mismatch" and src in pools:      # the table changed, but maybe not where this cell came from
+                    hit, _ = pools[src].match(np.array([lo]), np.array([hi]))
+                    st = "match" if hit[0] else "mismatch"
+                if cls == "traced":
+                    lab = "verified" if st == "match" else "mismatch" if st == "mismatch" else "traced"
+                elif cls == "traced_custom":
+                    lab = "mismatch" if st == "mismatch" else "custom"
+                else:
+                    lab = cls
+                counts[lab] += 1
+                if lab == "mismatch" and len(bad) < 50:
+                    bad.append({"row": row + 1, "column": col, "source": src})
+        out[name] = {"counts": {k: v for k, v in counts.items() if v}, "mismatch": bad}
+    return out
+
+
+# ------------------------------------------------------------------ audit
+def audit(run_dir, data_dir=None, replay=False, timeout=1800, write=True):
+    """Audit a finished run folder. Returns the audit dict (verdict, reasons, and each check's details)."""
+    from .artifacts import ArtifactStore
+    run = Path(run_dir).resolve()
+    R = _Reasons()
+    if not (run / "artifacts.json").exists():
+        R.fail("run", f"{run} has no artifacts.json: not a finished BioAnalyst run.")
+        res = {"run": str(run), "verdict": R.verdict(), "reasons": R.items}
+        return _write(run, res) if write and run.is_dir() else res
+    store = ArtifactStore.load(run)
+    man = _json(run / T.INPUTS, {}) or {}
+    meta = _json(run / "meta.json", {}) or {}
+    data = Path(data_dir) if data_dir else Path(man.get("data_dir") or meta.get("data_dir") or "")
+    res = {"run": str(run), "data_dir": str(data)}
+    res["inputs"] = check_inputs(run, data, R)
+    res["ledger"] = {k: v for k, v in check_ledger(run, store, R).items()}
+    res["outputs"] = check_outputs(run, R)
+    tr = T.trace_outputs(run, str(data) if data.is_dir() else None, keep_cells=True, write=write, store=store)
+    tot = tr["totals"]
+    bad = T.untraced_cells(tr)
+    if bad:
+        R.fail("trace", f"{tot.get('untraced', len(bad))} numeric values in the output files match no stored result "
+               "(possibly typed or edited): " + _short(f"{u['file']} row {u['row']} {u['column']}={u['value']}"
+                                                       for u in bad) + ".")
+    if tot.get("traced_custom"):
+        R.review("trace", f"{tot['traced_custom']} output values come only from custom steps (not validated).")
+    if tot.get("computed"):
+        R.note("trace", f"{tot['computed']} output values were computed by an assay's write tool without a stored "
+                        "copy; they are checked only through the file's checksum.")
+    if tr["write_log"] != T.WRITES and tr["files"]:
+        R.review("trace", f"the output columns' transforms were read from {tr['write_log']}, not from the write log.")
+    res["trace"] = {"write_log": tr["write_log"], "totals": tot,
+                    "files": {n: {k: v for k, v in f.items() if k not in ("_cells", "columns")}
+                              for n, f in tr["files"].items()}}
+    res["report"] = check_report(run, store, R)
+    if replay:
+        if not data.is_dir():
+            R.review("replay", "the replay needs the data folder; give it with --data.")
+            res["replay"] = {"ok": False, "error": "no data folder"}
+        else:
+            folder, info = run_replay(run, data, timeout)
+            res["replay"] = info
+            if folder is None:
+                R.review("replay", "the replay did not run to the end: " + (info.get("error") or
+                                                                         info.get("stderr_tail", "")[-300:]))
+            else:
+                rep_store = ArtifactStore.load(folder)
+                status, details = compare_stores(run, store, folder, rep_store)
+                n = {k: sum(1 for v in status.values() if v == k) for k in ("match", "mismatch", "not_replayed")}
+                info.update({"artifacts": n, "mismatch": [{"id": k, "detail": v} for k, v in details.items()][:200]})
+                if n["mismatch"]:
+                    R.fail("replay", f"{n['mismatch']} stored results differ when the recorded steps are re-run "
+                           "without the model: " + _short(f"{k} ({v})" for k, v in details.items()) + ".")
+                if n["not_replayed"]:
+                    R.note("replay", f"{n['not_replayed']} stored results are not recomputed by reproduce.py "
+                                     "(statistics and other steps it does not replay); they stay `traced`.")
+                if info.get("environment_differs"):
+                    R.review("replay", "the replay ran in an environment that differs from the analysis's "
+                                       "(see replay.stdout_tail).")
+                res["cells"] = label_cells(tr, status, replay_pools(status, folder, rep_store))
+                n_bad = sum(c["counts"].get("mismatch", 0) for c in res["cells"].values())
+                if n_bad:
+                    R.fail("replay", f"{n_bad} output values are not reproduced by the replay: " + _short(
+                        f"{n} row {b['row']} {b['column']} (from {b['source']})"
+                        for n, c in res["cells"].items() for b in c["mismatch"]) + ".")
+    if "cells" not in res:
+        res["cells"] = label_cells(tr, {})
+    res["verdict"] = R.verdict()
+    res["reasons"] = R.items
+    return _write(run, res) if write else res
+
+
+def _write(run, res):
+    (run / "audit.json").write_text(json.dumps(T.jsonable(res), indent=1))
+    (run / "AUDIT.md").write_text(summary_text(res))
+    return res
+
+
+def summary_text(res) -> str:
+    lines = [f"# Audit: {res['verdict']}", "", f"Run: `{res['run']}`"]
+    if res.get("data_dir"):
+        lines.append(f"Data: `{res['data_dir']}`")
+    lines.append("")
+    fails = [r for r in res["reasons"] if r["level"] == "FAIL"]
+    reviews = [r for r in res["reasons"] if r["level"] == "REVIEW"]
+    notes = [r for r in res["reasons"] if r["level"] == "note"]
+    if not fails and not reviews:
+        lines.append("Every check passed: inputs unchanged, stored results match their ledger, output files unchanged "
+                     "since written, every output value traced, and every number in the report matched.")
+    for title, items in (("Failed", fails), ("Needs review", reviews), ("Notes", notes)):
+        if items:
+            lines += ["", f"## {title}", ""] + [f"- ({r['check']}) {r['text']}" for r in items]
+    tot = (res.get("trace") or {}).get("totals") or {}
+    if tot:
+        lines += ["", "## Output values", "", "| class | cells |", "|---|---|"]
+        lines += [f"| {k} | {v} |" for k, v in tot.items() if v]
+    cells = res.get("cells") or {}
+    if res.get("replay", {}).get("artifacts"):
+        a = res["replay"]["artifacts"]
+        lines += ["", "## Replay without the model", "",
+                  f"{a['match']} stored results reproduced, {a['mismatch']} differ, {a['not_replayed']} not "
+                  "recomputed by reproduce.py.", ""]
+        for name, c in cells.items():
+            lines.append(f"- {name}: " + ", ".join(f"{v} {k}" for k, v in c["counts"].items()))
+    lines += ["", "Classes: verified = traced to a stored result the replay reproduced; traced = equal to a stored "
+              "result; custom = only from a custom step; input = equal to a number in the input files; label = an "
+              "identifier or design value; computed = written by a write tool without a stored copy; untraced = "
+              "equal to nothing stored; mismatch = its stored result differs on replay."]
+    return "\n".join(lines) + "\n"
+
+
+def main(run_dir, data_dir=None, replay=False, timeout=1800, as_json=False):
+    res = audit(run_dir, data_dir, replay=replay, timeout=timeout)
+    print(json.dumps(T.jsonable({k: v for k, v in res.items() if k != "cells"}), indent=1) if as_json
+          else summary_text(res))
+    return EXIT[res["verdict"]]
