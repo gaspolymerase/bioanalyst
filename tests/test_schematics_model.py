@@ -958,7 +958,8 @@ def test_a_released_product_is_drawn_as_pieces_apart():
 
 
 def test_a_cartoon_too_wide_for_its_page_wraps_into_rows_and_says_so():
-    r = render(dict(CARTOON, size={"preset": "single", "scale": 1.0}), "science")
+    # (on a single column the drawings now give way and the row is kept; a narrower page still wraps)
+    r = render(dict(CARTOON, size={"w_mm": 70, "scale": 1.0}), "science")
     assert not r["problems"], r["problems"]
     assert not [c for c in r["checks"] if c["id"] == "clipped" and c["level"] != "ok"], r["checks"]
     assert any("rows" in n for n in r["notes"])

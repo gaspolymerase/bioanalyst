@@ -98,7 +98,8 @@ def test_a_cartoon_keeps_its_row_whatever_is_named_beside_its_parts():
                        + TOON["entities"][1:]), "science")
     assert not [n for n in named["notes"] + bare["notes"] if "rows" in n]
     a, b = named["boxes"], bare["boxes"]
-    assert abs(a["rest-p1"]["w"] - b["rest-p1"]["w"]) < .01            # the same size of drawing
+    # about the same size of drawing (the row's arrows keep a least length now, so names at their height count)
+    assert abs(a["rest-p1"]["w"] - b["rest-p1"]["w"]) < b["rest-p1"]["w"] * .12
     assert abs((a["bound"]["x"] - a["rest"]["x"]) - (b["bound"]["x"] - b["rest"]["x"])) < 12
     # the cell is no deeper than what stands in it: the complex takes a third of its height or more
     assert a["rest"]["h"] > a["container"]["h"] * .33
@@ -158,7 +159,8 @@ def test_scraps_lie_round_a_complex_and_a_step_number_stands_on_its_names_line()
     assert abs(step["y"] + step["h"] / 2 - (bx["frag"]["y"] + bx["frag"]["h"] / 2)) < 1
     assert abs(cap_y - (step["y"] + step["h"] / 2)) < st_size(r) * 1.2
     # a named outcome under its drawing: the number before the name, on the name's line
-    under = render(dict(TOON, entities=[{k: v for k, v in e.items() if k != "label_side"}
+    # (a branch "up" has its name over it by default: "below" is said)
+    under = render(dict(TOON, entities=[dict(e, label_side="below") if e.get("label_side") else e
                                         for e in TOON["entities"]]), "science")
     s2 = under["boxes"]["step-frag"]
     assert s2["y"] + s2["h"] / 2 > under["boxes"]["frag"]["y"] + under["boxes"]["frag"]["h"]
@@ -172,7 +174,9 @@ def test_branches_stand_above_and_below_the_line_of_their_row():
     for style in STYLES:
         bx = render(TOON, style)["boxes"]
         mid = bx["bound"]["y"] + bx["bound"]["h"] / 2
-        assert bx["sigma"]["y"] + bx["sigma"]["h"] / 2 < mid < bx["pieces"]["y"] + bx["pieces"]["h"] / 2, style
+        # (a branch "up" has its name over it, so its drawing is the part of it nearest the row's line)
+        assert bx["sigma"]["y"] < mid < bx["pieces"]["y"] + bx["pieces"]["h"] / 2, style
+        assert bx["sigma"]["y"] + bx["sigma"]["h"] < bx["pieces"]["y"], style
         assert bx["frag"]["y"] + bx["frag"]["h"] < bx["bound"]["y"] + bx["bound"]["h"] / 2, style
     spec = normalize(TOON)[0]
     ents = {e["id"]: e for e in spec["entities"]}
