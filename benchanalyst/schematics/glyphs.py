@@ -4766,7 +4766,8 @@ def _epithelium_section(p):
         for i in range(nsig):
             sx_, sy_ = srcs[i % len(srcs)]
             dx, dy = offs[(i // len(srcs) + (5 if i % len(srcs) else 0)) % len(offs)]
-            x, y = min(sx_ + dx, 96), min(max(sy_ + dy, 5), 105)
+            # (short of the strip's right edge beside a senescent cell: a gauge box may stand against it)
+            x, y = min(sx_ + dx, 92.5 if homes else 96), min(max(sy_ + dy, 5), 105)
             a = math.radians((i * 67) % 360)
             pts = [(x + 3.6 * math.cos(a + t), y + 3.6 * math.sin(a + t)) for t in (0, 2.3, 3.98)]
             p.path("M" + " L".join(f"{u:.1f},{v:.1f}" for u, v in pts) + " Z",
@@ -6789,7 +6790,7 @@ def _b7_epithelium(p):
         for x, y, deg in ((6.5, fy, 58),) + rods[:inv]:
             tilted(x, y, 8.6, 2.9, deg, cell(orange))
     if nsig:                                     # what the tissue gives off: small triangles spreading away
-        srcs = [(x + 9, y - 3) for x, y, _ in homes] or [(64, 30), (64, 78)]
+        srcs = [(x + 5.5, y - 3) for x, y, _ in homes] or [(64, 30), (64, 78)]
         offs = ((10, -13), (17, -2), (9, 9), (22, 12), (25, -11), (14, 21), (29, 2), (20, -22), (30, 20), (8, -24),
                 (31, -19), (24, 28), (12, 31), (30, 11))
         if homes:                                # beside and above a senescent cell: its name stands below them
@@ -6798,7 +6799,8 @@ def _b7_epithelium(p):
         for i in range(nsig):
             sx_, sy_ = srcs[i % len(srcs)]
             dx, dy = offs[(i // len(srcs) + (5 if i % len(srcs) else 0)) % len(offs)]
-            x, y = min(sx_ + dx, 96), min(max(sy_ + dy, 5), 105)
+            # (short of the strip's right edge beside a senescent cell: a gauge box may stand against it)
+            x, y = min(sx_ + dx, 92.5 if homes else 96), min(max(sy_ + dy, 5), 105)
             ang = math.radians((i * 67) % 360)
             pts = [(x + 3.6 * math.cos(ang + t), y + 3.6 * math.sin(ang + t)) for t in (0, 2.3, 3.98)]
             p.path("M" + " L".join(f"{u:.1f},{v:.1f}" for u, v in pts) + " Z",
