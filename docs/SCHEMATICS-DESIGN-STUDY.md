@@ -590,6 +590,9 @@ size, bars drawn on a log axis, and one condition changing colour from panel to 
 - **Three built-in looks** that say where they come from (`provenance`): dots with a grey control, exact P and
   plain brackets; solid bars with open points, stars and ticked brackets; and white box plots in blue and red
   with exact P.
+- **Text you can read.** Labels drawn in a group's colour (tick labels, the numbers at risk, a legend) are
+  darkened in their own hue until they reach 3:1 on white, so a pale grey control or a sky blue stays legible;
+  the marks keep the palette's colour (`figures._readable_text`).
 
 The frame, ticks, fonts and line weights were already drawn this way by the journal styles, so they did not
 change. One difference is left open: panels are drawn at a fixed width, so a two-group chart comes out wider

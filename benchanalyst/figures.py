@@ -32,6 +32,7 @@ import numpy as np
 import pandas as pd
 
 from . import figstyle as FS
+from . import palettes as PL
 from .artifacts import ArtifactStore, clean_id_part
 
 # categorical palettes (figstyle.PALETTES): Okabe-Ito ("colorblind", the default), Tol bright / vibrant / muted ("muted"
@@ -783,6 +784,34 @@ def _overflow(fig):
     return {k: round(float(v) * 72, 1) for k, v in out.items() if v * 72 > 0.5}
 
 
+
+TEXT_CONTRAST = 3.0     # the least contrast on white for text drawn in a group's colour (labels, numbers at risk)
+
+
+def _readable_text(fig):
+    """Text drawn in a pale colour (a light palette's grey or sky blue) is darkened in its own hue until it reaches
+    TEXT_CONTRAST on white; the marks keep the palette's colour. White text, text on a box of its own and text over
+    images (which sits on a dark ground) are left alone."""
+    from matplotlib.colors import to_hex
+    from matplotlib.text import Text
+    for t in fig.findobj(Text):
+        if not t.get_text() or t.get_bbox_patch() is not None or (t.axes is not None and t.axes.images):
+            continue
+        try:
+            c = to_hex(t.get_color(), keep_alpha=False)
+        except ValueError:
+            continue
+        if PL.contrast(c) >= TEXT_CONTRAST:
+            continue
+        L, C, h = PL.oklch(c)
+        if L >= 0.93:
+            continue
+        while L > 0.2 and PL.contrast(c) < TEXT_CONTRAST:
+            L -= 0.02
+            c = PL.from_oklch(L, C, h)
+        t.set_color(c)
+
+
 def _save(plt, fig, out_dir, pid, fit_height=False):
     """Write SVG, PDF and PNG (300 dpi) at the figure's own size: the journal width, never cropped to the ink.
     Text reaching past the top or bottom grows the height; what still does not fit is kept in FIT_PROBLEMS.
@@ -805,6 +834,7 @@ def _save(plt, fig, out_dir, pid, fit_height=False):
         fig.set_size_inches(w, h + grow / 72 + 0.02)
         over = _overflow(fig)
     FIT_PROBLEMS[pid] = over
+    _readable_text(fig)
     _tag(fig, pid)
     files = {}
     for ext in ("svg", "pdf", "png"):

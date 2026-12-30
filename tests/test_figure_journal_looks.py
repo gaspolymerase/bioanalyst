@@ -47,3 +47,27 @@ def test_journal_looks_apply_and_say_where_they_come_from():
     assert dots["p_format"] == "p" and dots["bracket_ends"] == "none"           # exact P over plain brackets
     bars = FS.builtin_style("builtin-journal-bars-solid")["details"]
     assert bars["bar_alpha"] == 1.0 and bars["p_format"] == "stars" and bars["bracket_ends"] == "down"
+
+
+def test_pale_text_is_darkened_in_its_own_hue_and_marks_keep_the_palette():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import to_hex
+
+    from benchanalyst import figures as F
+    fig, (ax, ai) = plt.subplots(1, 2)
+    ln, = ax.plot([0, 1], [0, 1], color="#56B4E9")
+    pale = ax.text(0, 0, "drug_B", color="#56B4E9")
+    white = ax.text(0, 1, "in a bar", color="white")
+    dark = ax.text(1, 0, "vehicle", color="#262626")
+    ai.imshow([[0, 1]])
+    over = ai.text(0, 0, "GFP", color="#9AE68A")
+    F._readable_text(fig)
+    c = to_hex(pale.get_color())
+    assert PL.contrast(c) >= F.TEXT_CONTRAST
+    assert abs(PL.oklch(c)[2] - PL.oklch("#56B4E9")[2]) < 8          # the same hue
+    assert to_hex(ln.get_color()) == "#56b4e9"
+    assert to_hex(white.get_color()) == "#ffffff" and to_hex(dark.get_color()) == "#262626"
+    assert to_hex(over.get_color()) == "#9ae68a"
+    plt.close(fig)
