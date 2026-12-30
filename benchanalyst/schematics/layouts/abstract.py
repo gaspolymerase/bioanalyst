@@ -3675,6 +3675,7 @@ def _free_measure(A, e, base, w):
     if e.get("chart"):                      # a small chart: a readable size, larger with "size"
         cw_ = min(w * .5, 84 * K.k / (getattr(A.doc, "scale", 1) or 1) * e["size"])
         m.update(kind="chart", gw=cw_, gh=cw_ * .74, lines=[], tw=0.0, th=0.0)
+        _f9_chart_measure(A, e, m, w)      # (with tick values or a colour key: the plot and what stands round it)
         return m
     n = e.get("count") or 1
     names = e.get("names") or []
@@ -3988,10 +3989,11 @@ def _free_draw(A, p, x, y, w, h):
     auto = _f8_auto(ents)
     base = _free_unit(A, w, 1e9 if auto else h)
     M = {e["id"]: _free_measure(A, e, base, w) for e in ents}
-    pos = (_f8_arrange(A, ents, M, x, w)[0] if auto else
+    pos = (_f9_placed(ents, M, _f8_arrange(A, ents, M, x, w)[0], w, h) if auto else
            _free_place(ents, dg["relations"], M, w, h, 2.5 * K.k, 15 * K.k))
     pos = _f8_rows(A, dg, M, pos, w, h)
     centre, rects = _f7_centres(A, ents, M, pos, x, y, w, h)
+    centre, rects = _f9_clear_charts(A, ents, M, centre, rects, x, y, w, h, dg["relations"])
     dg = _f7_fit_regions(dg, rects, x, y, w, h)      # (a region asked round some entities takes their place)
     _free_regions(A, dg, pid, x, y, w, h, out)
     key = dg.get("key") or ([{"glyph": g_, "label": l_, "color": c_, "highlight": h_}
@@ -4020,6 +4022,10 @@ def _free_draw(A, p, x, y, w, h):
                        f'data-label="{esc(m["text"])}">{A._step(cx, cy, m["text"], m["r"])}</g>')
             doc.box(eid, cx - m["r"], cy - m["r"], 2 * m["r"], 2 * m["r"], kind="item", label=m["text"])
             boxes[eid] = {"x": cx, "y": cy, "w": 2 * m["r"], "h": 2 * m["r"]}
+            continue
+        if m["kind"] == "chart" and m.get("plot"):
+            _f9_chart(A, e, m, cx, cy)
+            boxes[eid] = {"x": cx, "y": cy, "w": m["gw"], "h": m["gh"]}
             continue
         if m["kind"] == "chart":
             kw_ = _f8_chart_key(A, e, cx, cy, m["gw"], m["gh"])       # (its colour key at the right, if asked)
@@ -4689,8 +4695,8 @@ def _f8_block_draw(A, e, m, cx, cy):
 def _f8_auto(ents):
     """Whether a diagram is scenes and statistic blocks with no place given: it is then set in the declared
     order (a scene, the statistic it leads to, the next scene ...), no coordinates needed."""
-    return bool(ents) and any(e.get("block") for e in ents) and not any(e.get("at") for e in ents) and all(
-        e.get("block") or (e["glyph"] not in ("text", "step") and not e.get("chart")) for e in ents)
+    return bool(ents) and any(e.get("block") for e in ents) and all(      # (an entity with "at" keeps its place)
+        e.get("block") or e.get("at") or _f9_scene(e) for e in ents)
 
 
 def _f8_grow(m, k):
@@ -4708,6 +4714,8 @@ def _f8_arrange(A, ents, M, x, w):
     Returns (places of the middles, from the panel's left and top; the height all of it takes)."""
     K = A.K
     edge, lap = 1.5 * K.k, .09            # (lap: the share of a scene's box that may pass behind a neighbour)
+    ents = [e for e in ents if e.get("block") or _f9_scene(e)]     # (placed words and charts stand apart)
+    clear = K.sub * 1.75                  # between a scene's foot and a long arrow that passes under it
     scenes = [e for e in ents if not e.get("block")]
     last_scene = max([i for i, e in enumerate(ents) if not e.get("block")] + [-1])
     row1 = [e for i, e in enumerate(ents) if e.get("block") and i < last_scene]
@@ -4762,6 +4770,9 @@ def _f8_arrange(A, ents, M, x, w):
     if tuck:
         m = M[tuck["id"]]
         m["set"] = True
+        if row2:                          # a long arrow will pass under it: it gives a little (to .85) so that
+            run = max(top + bh + K.sub * 1.6 + M[row2[0]["id"]]["arrow_y"], sh + clear)   # the arrow need not drop
+            _f8_grow(m, max(.85, min(1.0, (run - clear - top - bh) / max(m["gh"], 1.0))))
         pos[tuck["id"]] = [right - m["gw"] / 2, max(sh * .97, top + bh + m["gh"]) - m["gh"] / 2]
     low = max([sh] + ([pos[tuck["id"]][1] + M[tuck["id"]]["gh"] / 2] if tuck else []))
     y2 = 0.0
@@ -4770,13 +4781,15 @@ def _f8_arrange(A, ents, M, x, w):
         m2 = M[row2[0]["id"]]             # between them, else the whole row under them
         after = [pos[e["id"]][0] - M[e["id"]]["gw"] * (.5 - lap) for e in main if pos[e["id"]][0] > x2]
         fits = len(row2) == 1 and (not after or x2 + m2["words_w"] <= min(after))
-        y2 = max(top + bh + K.sub * 1.6, low + K.sub * (.5 if fits else .8) - (m2["arrow_y"] if fits else 0))
+        # (every scene's foot stands clear above the arrow's line: the row drops, the arrow is not cut short)
+        y2 = max(top + bh + K.sub * 1.6, low + (clear if fits else K.sub * .8) - (m2["arrow_y"] if fits else 0))
     for e in row2:
         m = M[e["id"]]
         m["set"] = True
         pos[e["id"]] = [x2 + m["gw"] / 2, y2 + m["gh"] / 2]
-        if e is row2[-1] and ends:        # (the last arrow of the second row runs as far as the first row's)
-            m["arrow_len"] = max(m["gw"] * .6, max(ends.values()) - x2)
+        if e is row2[-1] and ends:        # (the last arrow of the second row runs as far as the first row's,
+            far = max(list(ends.values()) + ([pos[tuck["id"]][0]] if tuck else []))    # and on beneath a small
+            m["arrow_len"] = max(m["gw"] * .6, far - x2)                                # last scene)
         x2 += m["gw"] + K.sub * 4
     need = max([low, top + bh] + [y2 + M[e["id"]]["gh"] for e in row2])
     return pos, need
@@ -4828,6 +4841,7 @@ def _f8_rows(A, dg, M, pos, w, h):
         if not ids:
             continue
         a, b = row.get("x") or (0.0, 1.0)
+        _f9_row_fit(A, [M[i] for i in ids], (b - a) * w)      # (words give way before anything touches)
         used = sum(M[i]["gw"] for i in ids)
         gap = max(A.K.sub * .6, min(w / 12, ((b - a) * w - used) / max(1, len(ids) - 1)))
         over = (b - a) * w - used - gap * (len(ids) - 1)
@@ -4956,6 +4970,225 @@ def _f8_head(doc, svg, k):
     doc.defs[new_id] = re.sub(r'(markerWidth|markerHeight)="([-\d.]+)"', big,
                               old.replace(f'id="{m_.group(1)}"', f'id="{new_id}"', 1))
     return svg.replace(m_.group(0), f'marker-end="url(#{new_id})"')
+
+
+# ---------------------------------------------------------------------- the free panel: round 9
+def _f9_scene(e):
+    """A drawing (not words, a numbered circle or a chart): what a self-arranged diagram sets beside its
+    statistics."""
+    return e["glyph"] not in ("text", "step") and not e.get("chart") and not e.get("block")
+
+
+def _f9_placed(ents, M, pos, w, h):
+    """The places of a self-arranged diagram with those of the entities that carry "at": each of these stands
+    where it says (at the size the arrangement gave it), the rest stay as they were arranged with it."""
+    pos = dict(pos)
+    for e in ents:
+        if e.get("at"):
+            pos[e["id"]] = [e["at"][0] * w, e["at"][1] * h]
+            M[e["id"]].pop("set", None)
+    return pos
+
+
+def _f9_row_fit(A, ms, room):
+    """A row that is fuller than its room: the words in it are set smaller (not under the journal's 5 pt, nor
+    under seven tenths) until a clear gap is left between each member and the next."""
+    K = A.K
+    gap = K.sub * 1.1
+    words = [m for m in ms if m["kind"] == "text"]
+    need = sum(m["gw"] for m in ms) + gap * (len(ms) - 1)
+    if need <= room or not words:
+        return
+    ww = sum(m["gw"] for m in words)
+    floor = 5.05 / (getattr(A.doc, "scale", 1) or 1) if A.st.card != "tint" else 0
+    k = max(.7, (room - (need - ww)) / max(ww, 1.0))
+    for m in words:
+        k_ = min(1.0, max(k, floor / max(m["size"], .1)))
+        for key in ("size", "tw", "th", "gw", "gh", "pad", "sr"):
+            if isinstance(m.get(key), (int, float)):
+                m[key] = m[key] * k_
+
+
+def _f9_tick_size(A):
+    K = A.K
+    floor = 5.05 / (getattr(A.doc, "scale", 1) or 1) if A.st.card != "tint" else 0
+    return max(K.sub * .74, floor)
+
+
+def _f9_chart_measure(A, e, m, w):
+    """A chart with tick values or a colour key: the plot (about two thirds of a plain chart's width at the same
+    "size") with, round it, the y name and its values at the left, the x values and the x name (one line)
+    under it, and the key with its values and the title (two lines) at the right."""
+    ch = e["chart"]
+    tk = ch.get("ticks") or {}
+    if not (tk or ch.get("key")):
+        return
+    K = A.K
+    fs, ft = K.sub * .9, _f9_tick_size(A)
+    pw = m["gw"] * .62
+    ph = pw * .84
+    yl = wrap(ch["y"], ph * 1.15, fs) if ch.get("y") else []
+    left = len(yl) * fs * 1.08 + (fs * .2 if yl else 0) + (
+        max(measure(str(t), ft) for t in tk["y"]) + ft * .55 if tk.get("y") else 0)
+    bottom = (ft * 1.5 if tk.get("x") else 0) + (fs * 1.45 if ch.get("x") else 0)
+    tl = (wrap(ch["title"], fs * 4.2, fs) if ch.get("key") else wrap(ch["title"], pw, fs)) if ch.get("title") else []
+    right, top = 0.0, ft * .5
+    if ch.get("key"):
+        kt = max([measure(str(t), ft) for t in tk.get("key") or []] + [0])
+        right = fs * .5 + max(fs * .8 + (ft * .35 + kt if kt else 0), max([measure(q, fs) for q in tl] + [0]))
+    elif tl:
+        top = len(tl) * fs * 1.2 + fs * .3
+    m.update(gw=left + pw + right, gh=top + ph + bottom, plot=(left, top, pw, ph), ylines=yl, tlines=tl)
+
+
+def _f9_scale(vals, i):
+    """Where the i-th tick value stands along its axis, 0 to 1: by its number when all are numbers, else evenly."""
+    try:
+        nums = [float(str(v).replace("\u2212", "-")) for v in vals]
+        lo, hi = min(nums), max(nums)
+        return .06 + .88 * (nums[i] - lo) / (hi - lo) if hi > lo else .5
+    except ValueError:
+        return .06 + .88 * i / max(1, len(vals) - 1)
+
+
+def _f9_chart(A, e, m, cx, cy):
+    """The chart of _f9_chart_measure, drawn: a field between two colours (through white) under a falling
+    curve, a line or three bars; tick marks with their values; the colour key."""
+    K, st, doc = A.K, A.st, A.doc
+    ch, eid = e["chart"], e["id"]
+    tk = ch.get("ticks") or {}
+    cx, cy = A.ctx.at(eid, cx, cy)
+    fs, ft = K.sub * .9, _f9_tick_size(A)
+    left, top, pw, ph = m["plot"]
+    x0, y0 = cx - m["gw"] / 2 + left, cy - m["gh"] / 2 + top
+    x1, y1 = x0 + pw, y0 + ph
+    line = st.fill == "none"
+    c1 = S.resolve_color(ch.get("color"), st, "accent")
+    c2 = S.resolve_color(ch.get("color2"), st, "enzyme")
+
+    def shade(t):                         # from the second colour through the page's white to the first
+        a, b = S.mix(c2, st.bg, .3), S.mix(c1, st.bg, .3)
+        return S.mix(a, st.bg, t * 2) if t < .5 else S.mix(st.bg, b, t * 2 - 1)
+    out, n = [], 12
+    curve = (f'M{f(x0)},{f(y0 + ph * .22)} C{f(x0 + pw * .4)},{f(y0 + ph * .3)} {f(x0 + pw * .75)},'
+             f'{f(y0 + ph * .5)} {f(x1)},{f(y0 + ph * .78)}')
+    if ch["type"] == "heat" and not line:
+        out += [f'<rect x="{f(x0)}" y="{f(y0 + ph * i / n)}" width="{f(pw)}" height="{f(ph / n + .3)}" '
+                f'fill="{shade(i / (n - 1))}"/>' for i in range(n)]
+    if ch["type"] == "bars":
+        for i, v in enumerate((.45, .8, .6)):
+            fill = st.bg if line else (c1 if i == 1 else S.mix(st.muted, st.bg, .4))
+            out.append(f'<rect x="{f(x0 + pw * (.14 + i * .3))}" y="{f(y1 - ph * v)}" width="{f(pw * .2)}" '
+                       f'height="{f(ph * v)}" fill="{fill}" stroke="{st.ink}" stroke-width="{f(K.line * .5)}"/>')
+    else:
+        out.append(f'<path d="{curve}" {doc.line_paint(st.ink if ch["type"] == "heat" else c1, K.line * 1.3)}/>')
+    out.append(f'<path d="M{f(x0)},{f(y0)} L{f(x0)},{f(y1)} L{f(x1)},{f(y1)}" {doc.line_paint(st.ink, K.line * .7)}/>')
+    ticks, tl_ = "", ft * .32
+    xs = tk.get("x") or []
+    step = 2 if xs and sum(measure(str(t), ft) + ft * .4 for t in xs) > pw else 1     # (too many: every other one)
+    for i, t in enumerate(xs):
+        tx = x0 + pw * _f9_scale(xs, i)
+        ticks += f'<path d="M{f(tx)},{f(y1)} L{f(tx)},{f(y1 + tl_)}" {doc.line_paint(st.ink, K.line * .6)}/>'
+        if i % step == 0:
+            ticks += doc.text(tx, y1 + tl_ + ft * .15, str(t), size=ft, color=st.ink, baseline="top", lh=1.0)
+    ys = tk.get("y") or []
+    for i, t in enumerate(ys):
+        ty = y1 - ph * _f9_scale(ys, i)
+        ticks += f'<path d="M{f(x0 - tl_)},{f(ty)} L{f(x0)},{f(ty)}" {doc.line_paint(st.ink, K.line * .6)}/>'
+        ticks += doc.text(x0 - tl_ - ft * .2, ty, str(t), size=ft, color=st.ink, anchor="end", lh=1.0)
+    if ticks:
+        out.append(f'<g class="sc-chart-ticks">{ticks}</g>')
+    if ch.get("x"):                       # the x name on one line, set smaller only if wider than the chart
+        xs_ = min(fs, fs * m["gw"] / max(measure(ch["x"], fs), 1.0))
+        mid = max(cx - m["gw"] / 2 + measure(ch["x"], xs_) / 2, min(cx + m["gw"] / 2 - measure(ch["x"], xs_) / 2,
+                                                                  (x0 + x1) / 2))
+        out.append(doc.text(mid, y1 + (ft * 1.5 if xs else 0) + fs * .25, ch["x"], color=st.ink, eid=f"{eid}-x",
+                            size=xs_, baseline="top"))
+    if m["ylines"]:
+        ty_ = doc.text(0, 0, "\n".join(m["ylines"]), size=fs, color=st.ink, eid=None, lh=1.08)
+        out.append(f'<g transform="translate({f(cx - m["gw"] / 2 + len(m["ylines"]) * fs * .54)} '
+                   f'{f((y0 + y1) / 2)}) rotate(-90)">{ty_}</g>')
+        doc.texts.pop()
+    key = ""
+    tl = m["tlines"]
+    if ch.get("key"):
+        kx = x1 + fs * .5
+        ky0 = y0 + len(tl) * fs * 1.15 + (fs * .35 if tl else 0)
+        bw = fs * .8
+        for i in range(n):
+            key += (f'<rect x="{f(kx)}" y="{f(ky0 + (y1 - ky0) * i / n)}" width="{f(bw)}" '
+                    f'height="{f((y1 - ky0) / n + .3)}" fill="{st.bg if line else shade(1 - i / (n - 1))}"/>')
+        key += (f'<rect x="{f(kx)}" y="{f(ky0)}" width="{f(bw)}" height="{f(y1 - ky0)}" fill="none" '
+                f'stroke="{st.ink}" stroke-width="{f(K.line * .5)}"/>')
+        ks = tk.get("key") or []
+        kstep = 2 if ks and len(ks) * ft * 1.02 > (y1 - ky0) else 1
+        for i, t in enumerate(ks):        # (in the order given, from the top)
+            ty = ky0 + (y1 - ky0) * (.06 + .88 * i / max(1, len(ks) - 1))
+            if i % kstep == 0:
+                key += doc.text(kx + bw + ft * .35, ty, str(t), size=ft, color=st.ink, anchor="start", lh=1.0)
+        if tl:
+            key += doc.text(kx, y0 + len(tl) * fs * .575 - ft * .5, "\n".join(tl), size=fs, color=st.ink,
+                            anchor="start", eid=f"{eid}-title", lh=1.15)
+        key = f'<g id="{esc(eid)}-key" class="sc-el sc-chart-key" data-kind="chart-key">{key}</g>'
+    elif tl:
+        out.append(doc.text((x0 + x1) / 2, y0 - len(tl) * fs * .6 - fs * .3, "\n".join(tl), color=st.ink,
+                            eid=f"{eid}-title", size=fs))
+    doc.add("items", f'<g id="{esc(eid)}" class="sc-el sc-item sc-chart" data-kind="item" '
+                     f'data-chart="{ch["type"]}" data-label="{esc(e["label"])}">{"".join(out)}{key}</g>')
+    doc.box(eid, cx - m["gw"] / 2, cy - m["gh"] / 2, m["gw"], m["gh"], kind="item", label=e["label"], glyph="chart")
+
+
+def _f9_clear_charts(A, ents, M, centre, rects, x, y, w, h, rels=()):
+    """A chart with tick values or a key is large: where it would stand on another entity's words or drawing,
+    or on a relation's line, it is moved the shortest way that clears them inside the panel; if there is no
+    such way, the result says so."""
+    gap, up = A.K.sub * .3, A.K.pad * .8      # (it may rise a little over the panel's top edge)
+
+    def spot(v):
+        if isinstance(v, list) and len(v) == 2:
+            return x + v[0] * w, y + v[1] * h
+        return centre.get(v) if isinstance(v, str) else None
+    lines = []                            # the relations' lines, as thin boxes (a routed one: its two legs)
+    for r_ in rels:
+        p0, p1 = spot(r_.get("from")), spot(r_.get("to"))
+        if p0 and p1:
+            mid = (p1[0], p0[1]) if r_.get("route") == "hv" else (p0[0], p1[1]) if r_.get("route") == "vh" else None
+            for a_, b_ in ([(p0, mid), (mid, p1)] if mid else [(p0, p1)] if p0[0] == p1[0] or p0[1] == p1[1] else []):
+                lines.append((f'{r_["id"]}', (min(a_[0], b_[0]) - .5, min(a_[1], b_[1]) - .5,
+                                              max(a_[0], b_[0]) + .5, max(a_[1], b_[1]) + .5),
+                              (r_.get("from"), r_.get("to"))))
+    for e in ents:
+        m = M[e["id"]]
+        if not m.get("plot") or A.ctx.o(e["id"]).get("dx") or A.ctx.o(e["id"]).get("dy"):
+            continue
+        r = rects[e["id"]]
+        others = [(q["id"], rects[q["id"]]) for q in ents if q["id"] != e["id"]] + [
+            (i, o) for i, o, ends_ in lines if e["id"] not in ends_]
+
+        def hits(dx, dy):
+            return [i for i, o in others if _overlap((r[0] + dx - gap, r[1] + dy - gap, r[2] + dx + gap,
+                                                      r[3] + dy + gap), o) > 0]
+        hit = hits(0, 0)
+        if not hit:
+            continue
+        moves = []
+        for i, o in others:
+            if i in hit:
+                moves += [(0, o[1] - gap - r[3]), (0, o[3] + gap - r[1]), (o[0] - gap - r[2], 0),
+                          (o[2] + gap - r[0], 0)]
+        ok = [mv for mv in moves if not hits(mv[0] * 1.01, mv[1] * 1.01) and r[0] + mv[0] >= x - .5
+              and r[2] + mv[0] <= x + w + .5 and r[1] + mv[1] >= y - up and r[3] + mv[1] <= y + h + .5]
+        if not ok:
+            doc = A.doc
+            said = f'the chart "{e["id"]}" stands on "{hit[0]}": give it a smaller size or another place'
+            doc.notes = list(getattr(doc, "notes", []) or []) + ([said] if said not in (
+                getattr(doc, "notes", []) or []) else [])
+            continue
+        dx, dy = min(ok, key=lambda mv: abs(mv[0]) + abs(mv[1]))
+        dx, dy = dx * 1.01, dy * 1.01
+        centre[e["id"]] = (centre[e["id"]][0] + dx, centre[e["id"]][1] + dy)
+        rects[e["id"]] = (r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy)
+    return centre, rects
 
 
 # ---- round 7: scenes, items, bands, flows (helpers; one block)
