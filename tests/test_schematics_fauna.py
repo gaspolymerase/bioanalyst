@@ -82,3 +82,11 @@ def test_a_hanging_mouse_draws_its_own_tail_into_the_tape():
     hanging = _draw("tail_suspension", colors={"tail": "#00AA00"})
     assert 'transform="rotate(90' in hanging                    # the mouse head down
     assert hanging.count('stroke="#00AA00"') == 1               # one tail, drawn by the scene up to the tape
+
+
+def test_the_rat_is_the_mouse_drawn_longer_with_smaller_ears():
+    for v in F.RAT_VIEWS:
+        assert _draw("rat", view=v) != _draw("mouse", view=v)
+    assert F.RAT_VIEWS["side"][0] > F.MOUSE_VIEWS["side"][0]
+    assert 'fill="#FFFFFF"' in _draw("rat", colors={"fur": "#FFFFFF"})
+    assert G.part_at("rat", "head", {"view": "top"})[0] > .6

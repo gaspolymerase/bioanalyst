@@ -68,7 +68,7 @@ _SIDE = [
     ("line", "fur", "M58,104 C56,84 72,70 92,74 C104,77 110,90 106,104"),
     ("fill", "skin", "M84,112 C82,121 86,126 94,126 L110,126 C115,126 115,120 110,119 L98,114 Z"),
     ("fill", "skin", "M150,110 C150,117 153,120 158,120 L168,120 C171,120 171,116 168,115 L160,111 Z"),
-    ("fill", "fur", "M150,58 C142,44 148,30 162,30 C176,30 181,44 175,54 C170,62 156,64 150,58 Z"),
+    ("fill", "earfur", "M150,58 C142,44 148,30 162,30 C176,30 181,44 175,54 C170,62 156,64 150,58 Z"),
     ("fill", "ear", "M154,55 C149,46 153,36 162,36 C171,36 174,45 170,52 C166,58 158,59 154,55 Z"),
     ("dot", "eye", _ep(188, 76, 3.8, 3.8)), ("dot", "glint", _ep(189.3, 74.7, 1.2, 1.2)),
     ("fill", "skin", _ep(212.5, 91, 2.8, 2.8)),
@@ -83,8 +83,8 @@ _TOP = _turn([
                     "C50,188 36,164 36,130 C36,98 44,72 56,62 C54,56 54,48 57,38 C60,26 64,16 70,16 Z"),
     ("back", "back", "M70,72 C84,74 94,98 94,130 C94,160 84,178 70,180 C56,178 46,160 46,130 C46,98 56,74 70,72 Z"),
     ("line", "fur", "M57,66 C64,70 76,70 83,66"),
-    ("fill", "fur", "M57,60 C45,64 37,58 37,50 C37,42 47,38 55,44 C59,48 61,56 57,60 Z"),
-    ("fill", "fur", "M83,60 C95,64 103,58 103,50 C103,42 93,38 85,44 C81,48 79,56 83,60 Z"),
+    ("fill", "earfur", "M57,60 C45,64 37,58 37,50 C37,42 47,38 55,44 C59,48 61,56 57,60 Z"),
+    ("fill", "earfur", "M83,60 C95,64 103,58 103,50 C103,42 93,38 85,44 C81,48 79,56 83,60 Z"),
     ("fill", "ear", "M56,57 C48,59 42,55 42,50 C42,45 48,43 53,46 C56,49 58,53 56,57 Z"),
     ("fill", "ear", "M84,57 C92,59 98,55 98,50 C98,45 92,43 87,46 C84,49 82,53 84,57 Z"),
     ("dot", "eye", _ep(62.5, 36, 2.3, 2.3)), ("dot", "eye", _ep(77.5, 36, 2.3, 2.3)),
@@ -105,8 +105,8 @@ _SUPINE = _turn([
     ("patch", "belly", "M80,70 C96,74 106,98 106,128 C106,160 96,180 80,182 C64,180 54,160 54,128 "
                        "C54,98 64,74 80,70 Z"),
     ("line", "fur", "M67,62 C75,66 85,66 93,62"),
-    ("fill", "fur", "M65,52 C56,54 50,48 52,42 C54,36 62,36 65,42 Z"),
-    ("fill", "fur", "M95,52 C104,54 110,48 108,42 C106,36 98,36 95,42 Z"),
+    ("fill", "earfur", "M65,52 C56,54 50,48 52,42 C54,36 62,36 65,42 Z"),
+    ("fill", "earfur", "M95,52 C104,54 110,48 108,42 C106,36 98,36 95,42 Z"),
     ("fill", "skin", _ep(80, 23.5, 2.4, 2.4)),
     ("hair", "whisker", "M74,28 L58,24 M74,30 L58,33 M86,28 L102,24 M86,30 L102,33"),
 ], H=240)
@@ -119,7 +119,7 @@ _REAR = [
     ("fill", "skin", "M70,184 C64,192 68,197 76,197 L100,197 C105,197 105,190 98,188 L86,186 Z"),
     ("fill", "fur", "M98,90 C106,94 111,102 111,109 C111,114 105,114 104,110 C102,104 98,100 93,98 Z"),
     ("fill", "skin", _ep(107.5, 112, 4, 3)),
-    ("fill", "fur", "M80,46 C68,46 62,34 68,26 C74,18 86,22 88,32 C89,40 86,46 80,46 Z"),
+    ("fill", "earfur", "M80,46 C68,46 62,34 68,26 C74,18 86,22 88,32 C89,40 86,46 80,46 Z"),
     ("fill", "ear", "M80,42 C72,42 68,34 72,29 C76,24 84,26 85,33 C86,38 84,42 80,42 Z"),
     ("dot", "eye", _ep(104, 46, 3.4, 3.4)), ("dot", "glint", _ep(105.1, 45, 1.1, 1.1)),
     ("fill", "skin", _ep(121, 52.5, 2.4, 2.4)),
@@ -133,13 +133,41 @@ _CURL = [
     ("fill", "fur", _ep(136, 88, 21, 15)),
     ("fill", "skin", _ep(155.5, 92, 2.3, 2.3)),
     ("line", "eye", "M135,85 C137.5,83 140.5,83 143,85"),
-    ("fill", "fur", "M120,78 C114,70 116,60 124,58 C132,56 136,64 133,72 C131,77 124,81 120,78 Z"),
+    ("fill", "earfur", "M120,78 C114,70 116,60 124,58 C132,56 136,64 133,72 C131,77 124,81 120,78 Z"),
     ("fill", "ear", "M122,75 C118,69 120,62 125,61 C130,60 132,66 130,71 C128,75 124,77 122,75 Z"),
     ("fill", "skin", _ep(146, 103, 5, 3)),
 ]
 
+def _bbox_centre(d):
+    nums = [float(n) for n in G._NUM.findall(d)]
+    xs, ys = nums[0::2], nums[1::2]
+    return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+
+
+def _ratify(shapes, uw, long_axis="x", stretch=1.2):
+    """A rat from a mouse view: the body drawn longer along its length, the ears and eyes smaller, the tail
+    thicker. long_axis is "x" for views lying head right and "y" for an upright one."""
+    out = []
+    for kind, part, d, *rest in shapes:
+        if long_axis == "x":
+            d = _map(d, lambda x, y: (x * stretch, y))
+        else:
+            d = _map(d, lambda x, y: (x, y * stretch))
+        if part in ("earfur", "ear", "eye", "glint"):
+            cx, cy = _bbox_centre(d)
+            k = .72 if part in ("earfur", "ear") else .85
+            d = _map(d, lambda x, y: (cx + (x - cx) * k, cy + (y - cy) * k))
+        if kind == "tube":
+            rest = [rest[0] * 1.6]
+        out.append((kind, part, d, *rest))
+    return out
+
+
 MOUSE_VIEWS = {"side": (240, 140, _SIDE), "top": (240, 140, _TOP), "supine": (240, 160, _SUPINE),
                "rear": (140, 200, _REAR), "curl": (180, 130, _CURL)}
+RAT_VIEWS = {"side": (288, 140, _ratify(_SIDE, 240)), "top": (288, 140, _ratify(_TOP, 240)),
+             "supine": (288, 160, _ratify(_SUPINE, 240)), "rear": (140, 240, _ratify(_REAR, 140, "y")),
+             "curl": (216, 130, _ratify(_CURL, 180))}
 _VIEW_ALIASES = {"lateral": "side", "walking": "side", "profile": "side", "dorsal": "top", "above": "top",
                  "prone": "top", "overhead": "top", "back": "supine", "ventral": "supine", "belly": "supine",
                  "belly up": "supine", "on its back": "supine", "rearing": "rear", "upright": "rear",
@@ -195,25 +223,25 @@ def _mouse_colors(p):
     return {
         "fur": fur, "skin": skin, "ear": p.part("ear", S.tone(skin, -.07, chroma=1.2)),
         "belly": p.part("belly", S.tone(fur, .07, chroma=.7)),
-        "tail": p.part("tail", skin),
+        "tail": p.part("tail", skin), "earfur": fur,
         "eye": p.part("eye", p.st.ink if line else dark_eye), "glint": "#FFFFFF",
         "whisker": S.tone(fur, -.12) if not line else p.st.muted, "back": p.part("back", back) if back else None,
     }
 
 
-def draw_mouse(p, view=None):
-    """The mouse in a view, flat in every style (no gradient, no gloss)."""
+def draw_mouse(p, view=None, animal="mouse"):
+    """The mouse (or the rat) in a view, flat in every style (no gradient, no gloss)."""
     was = p.doc.flat
     p.doc.flat = True
     try:
-        _draw_mouse(p, view)
+        _draw_mouse(p, view, animal)
     finally:
         p.doc.flat = was
 
 
-def _draw_mouse(p, view=None):
+def _draw_mouse(p, view=None, animal="mouse"):
     view = view or mouse_view(p.p)
-    uw, uh, shapes = MOUSE_VIEWS[view]
+    uw, uh, shapes = (RAT_VIEWS if animal == "rat" else MOUSE_VIEWS)[view]
     _fit_view(p, uw, uh)
     p = G._liv_facing(p)
     cols = _mouse_colors(p)
@@ -248,7 +276,8 @@ def _draw_mouse(p, view=None):
                 continue                               # no glint in line drawings or on a tiny eye
             p.out.append(f'<path d="{p.d(d)}" fill="{c}"/>')
     if view == "side" and p.p.get("organ"):
-        G._rodent_organ(p, (58, 50, 160, 112), (156, 58, 204, 94))
+        r = 1.2 if animal == "rat" else 1.0
+        G._rodent_organ(p, (58 * r, 50, 160 * r, 112), (156 * r, 58, 204 * r, 94))
 
 
 def _mouse_glyph(p):
@@ -257,11 +286,11 @@ def _mouse_glyph(p):
     draw_mouse(p)
 
 
-def mouse_parts(params, box=(48, 26)):
+def mouse_parts(params, box=(48, 26), views=None):
     """Part positions, as fractions of an element's box (its default size unless given), for the view a pose
     asks for, mirrored when it faces left."""
     params = params or {}
-    uw, uh, _ = MOUSE_VIEWS[mouse_view(params)]
+    uw, uh, _ = (views or MOUSE_VIEWS)[mouse_view(params)]
     k = min(box[0] / uw, box[1] / uh)
     sx, sy = uw * k / box[0], uh * k / box[1]
     left = G._liv_faces_left(params)
@@ -272,11 +301,22 @@ def mouse_parts(params, box=(48, 26)):
     return out
 
 
+def _rat_glyph(p):
+    if p.p and G._a7_rodent_flat(p):
+        return
+    draw_mouse(p, animal="rat")
+
+
 G.GLYPHS["mouse"].draw = _mouse_glyph
+G.GLYPHS["rat"].draw = _rat_glyph
 _old_posed = G._POSED_PARTS.get("mouse")
 G._POSED_PARTS["mouse"] = lambda q: {**(_old_posed(q) if _old_posed else {}),
                                      **({} if G._a7_is_flat(q) else mouse_parts(q))}
 G.PARTS["mouse"] = {**G.PARTS.get("mouse", {}), **mouse_parts({})}
+_old_rat = G._POSED_PARTS.get("rat")
+G._POSED_PARTS["rat"] = lambda q: {**(_old_rat(q) if _old_rat else {}),
+                                   **({} if G._a7_is_flat(q) else mouse_parts(q, (58, 26), RAT_VIEWS))}
+G.PARTS["rat"] = {**G.PARTS.get("rat", {}), **mouse_parts({}, (58, 26), RAT_VIEWS)}
 
 
 # ---------------------------------------------------------------- scenes: a mouse and the equipment around it

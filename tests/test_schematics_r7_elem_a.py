@@ -158,8 +158,8 @@ def test_the_parts_of_a_turned_mitochondrion_are_found_where_they_are_drawn():
 
 
 def test_the_flat_rodent_is_two_tones_with_no_eye_and_no_pink():
-    shaded, flat = _drawn("rat"), _drawn("rat", {"style": "flat"})
-    assert "Gradient" in shaded and "Gradient" not in flat and "stroke=" not in flat
+    flat = _drawn("rat", {"style": "flat"})                    # the plain rat is drawn flat now (fauna.py)
+    assert "Gradient" not in flat and "stroke=" not in flat
     fills = set(re.findall(r'fill="(#[0-9A-Fa-f]{6})"', flat))
     assert len(fills) == 3                                    # the body, the dark back, the far legs between them
     assert "<circle" not in flat                              # no eye, no nose
