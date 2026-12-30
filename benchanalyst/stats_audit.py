@@ -348,8 +348,10 @@ def _switching(ws, entries):
         for e in es:
             # the same design on the same samples (once the excluded ones are left out) is a re-run, not a switch;
             # the reference group's order matters only for the mixed model, whose reported p is its smallest term's
+            # another scale or another handling of censored values is another test
             key = (e["design"], frozenset(set(e["samples"]) - excl),
-                   tuple(e.get("order") or ()) if e["design"] == "repeated" else ())
+                   tuple(e.get("order") or ()) if e["design"] == "repeated" else (),
+                   e.get("transform") or "none", (e.get("censored") or {}).get("method"))
             old = next((i for i, v in enumerate(variants) if v[0] == key), None)
             if old is None:
                 variants.append((key, e))
@@ -485,7 +487,8 @@ def _assumptions(ws, e):
         reasons.append("the Shapiro-Wilk normality test fails for " + ", ".join(
             f"{g} (p = {_fmt_p(v)})" for g, v in bad.items()) + " with fewer than 15 values; consider the rank-based "
             "design or a log transform decided on scale grounds")
-    if e["design"] in ("two_group", "multi_group") and e.get("values"):
+    if e["design"] in ("two_group", "multi_group") and e.get("values") and \
+            (e.get("censored") or {}).get("method") != "tobit":      # a Tobit fit is not re-run as a t-test
         out_s = _outliers(e)
         if out_s:
             vals = {s: v for s, v in e["values"].items() if s not in out_s}
@@ -775,6 +778,11 @@ def lint_report(report, ws):
         notes.append({"rule": "test_not_named", "sentence": "",
                       "text": "The report gives p-values but never names the test that produced them; name each "
                               "test (and the correction for multiple tests, if any)."})
+    try:                                   # significance claimed against the p the sentence cites (integrity_checks)
+        from .integrity_checks import significance_claims
+        hard += significance_claims(report, ws)
+    except Exception:  # noqa: BLE001
+        pass
     return {"hard": hard, "notes": notes}
 
 

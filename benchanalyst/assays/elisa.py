@@ -133,8 +133,25 @@ class ElisaPlate:
             if lab and lab.lower() not in ("", "empty", "na", "-"):
                 groups.setdefault(lab, []).append(w)
         missing = [w for ws in groups.values() for w in ws if w not in self.od]
-        if missing:
+        n_lab = sum(len(ws) for ws in groups.values())
+        if missing and (len(missing) > 0.25 * n_lab or any(all(w in missing for w in groups[lab])
+                                                            for lab in groups if lab in self.standards)):
             raise ElisaError(f"plate map uses wells with no reading: {missing[:10]}")
+        if missing:
+            # a few failed wells (a blocked tip, an empty well): the rest of the plate is still analysed; a sample
+            # with no read well gets no result (status 'no reading'), never a value from elsewhere
+            hit = {lab: [w for w in ws if w in missing] for lab, ws in groups.items() if any(w in missing for w in ws)}
+            groups = {lab: [w for w in ws if w not in missing] for lab, ws in groups.items()}
+            groups = {lab: ws for lab, ws in groups.items() if ws or (lab not in self.standards
+                                                                     and not BLANK_RE.match(lab))}
+            none = sorted(lab for lab, ws in groups.items() if not ws)
+            self.findings.append(Finding(
+                "elisa.wells_no_reading", "warn",
+                f"{len(missing)} well(s) the plate map labels have no reading ("
+                + ", ".join(f"{lab}: {', '.join(w)}" for lab, w in hit.items()) + "). "
+                + (f"{', '.join(none)} {'has' if len(none) == 1 else 'have'} no read well, so no result (status "
+                   "'no reading'); do not fill in a value from another run. " if none else "")
+                + "Other labels use their remaining wells.", sorted(hit), {"wells": missing, "no_result": none}))
         return groups
 
     def analyze(self, blank_subtract=True, weighting="1/y2"):
@@ -273,6 +290,14 @@ class ElisaPlate:
         for lab, ws in groups.items():
             if lab in self.standards or BLANK_RE.match(lab):
                 continue
+            if not ws:                     # every well of the sample failed to read (elisa.wells_no_reading)
+                sid = f"{P}/{clean_id_part(lab)}"
+                self.store.text(sid + "/status", "no reading", f"quantification status of {lab}",
+                                {"tool": "elisa_fit"})
+                rows.append({"sample": lab, "wells": "", "od_mean": None, "cv_pct": None,
+                             "dilution": self.dilutions.get(lab, 1.0), "conc": None, "status": "no reading",
+                             "id": sid + "/status"})
+                continue
             vals = np.array([self.od[w] for w in ws], dtype=float)
             fin = vals[np.isfinite(vals)]
             od_mean = float(np.mean(sub(fin))) if len(fin) else np.nan
@@ -313,7 +338,7 @@ class ElisaPlate:
                                              "may be a pipetting error.", [lab], {"wells": ws, "cv_pct": cv}))
         if top_check is not None:
             self._flag_top(top_check, rows)
-        out_rng = [r["sample"] for r in rows if r["status"] != "ok"]
+        out_rng = [r["sample"] for r in rows if r["status"] not in ("ok", "no reading")]
         if out_rng:
             self.findings.append(Finding(
                 "elisa.samples_out_of_range", "warn",

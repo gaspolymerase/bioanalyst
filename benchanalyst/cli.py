@@ -5,6 +5,7 @@
     benchanalyst replay RUN_DIR DATA_DIR --out NEW_RUN_DIR [--allow-env-change]
     benchanalyst env [--json] [--check RUN_DIR]
     benchanalyst audit RUN_DIR [--data DIR] [--replay] [--json]   (exit 0 PASS, 1 REVIEW, 2 FAIL)
+    benchanalyst seal-export [--add PATH | --remove PATH | --list] [--home DIR]
     benchanalyst synth-elisa --out DIR [--seed N --plant swap_standards,bad_replicate,saturate]
     benchanalyst check-endpoint [--base-url URL]
     benchanalyst web [--home DIR --port N --base-url URL --model NAME]
@@ -62,9 +63,17 @@ def main(argv=None):
     au.add_argument("--timeout", type=int, default=1800, help="seconds the replay may take")
     au.add_argument("--json", action="store_true", help="print JSON")
     au.add_argument("--home", help="the BioAnalyst folder with the anchors log and signing key (default ~/.bioanalyst)")
-    au.add_argument("--anchor", metavar="FILE", help="also check the run against an anchor record kept elsewhere")
+    au.add_argument("--anchor", metavar="FILE", help="also check the run against an anchor record kept elsewhere, or an "
+                                                     "exported seal log (.jsonl, or its folder / git repository)")
     au.add_argument("--export-anchor", action="store_true",
                     help="print the run's signed anchor record (to keep outside this computer) and exit")
+
+    se = sub.add_parser("seal-export", help="where the signed record of every finished run is copied at finish "
+                                            "(a folder, or a git repository: committed locally, never pushed)")
+    se.add_argument("--add", metavar="PATH", help="add a folder or a git repository (its top folder)")
+    se.add_argument("--remove", metavar="PATH", help="stop copying to this destination")
+    se.add_argument("--list", action="store_true", help="list the destinations (the default)")
+    se.add_argument("--home", help="the BioAnalyst folder whose settings hold the list (default ~/.bioanalyst)")
 
     e = sub.add_parser("env", help="this environment's fingerprint (uv.lock, installed set, backends), or the check "
                                    "against a run's")
@@ -146,6 +155,23 @@ def main(argv=None):
         from . import audit as audit_mod
         return audit_mod.main(args.run, args.data, replay=args.replay, timeout=args.timeout, as_json=args.json,
                               home=args.home, anchor_file=args.anchor, export_anchor=args.export_anchor)
+    if args.cmd == "seal-export":
+        from . import anchor as anchor_mod
+        home = args.home                     # None: BIOANALYST_HOME, else ~/.bioanalyst (anchor.home_dir)
+        try:
+            if args.add:
+                anchor_mod.add_destination(args.add, home)
+            if args.remove:
+                anchor_mod.remove_destination(args.remove, home)
+        except ValueError as e:
+            print(str(e))
+            return 2
+        dests = anchor_mod.export_destinations(home)
+        if not dests:
+            print("No seal export: each run's signed record is kept on this computer only.")
+        for d in dests:
+            print(f"{d}  ({anchor_mod.dest_kind(d)}{'' if Path(d).is_dir() else ', not reachable now'})")
+        return 0
     if args.cmd == "env":
         from . import environment as env_mod
         if args.check:

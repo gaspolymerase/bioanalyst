@@ -51,7 +51,7 @@ COMPARE_DESIGNS = {
         "alternatives": "multi_group on log values",
         "bioanalyst": "compare_groups(design='multi_group_rank')"},
     "repeated": {
-        "test": "linear mixed model with a random intercept per subject",
+        "test": "linear mixed model with a random intercept per subject (t reference with Satterthwaite df)",
         "when": "several measurements per subject (time points, conditions, or cells/fields nested in animals)",
         "alternatives": "one summary per subject (mean, slope, area under the curve) and a two-group or multi-group "
                         "test",
@@ -108,8 +108,10 @@ TOPICS = {
     "censored": {"keywords": r"lloq|uloq|detection limit|below (the )?(limit|range)|nondetect|out of range|lod\b",
                  "advice": "Values below a detection limit are censored: never drop them silently, and substitute "
                            "LLOQ/2 only with a sensitivity check. Count them per group; use a rank test or a censored "
-                           "model (compare_groups censored='rank', the default when any are censored).",
-                 "refs": ["Helsel 2006", "Lubin 2004"]},
+                           "model (compare_groups censored='rank', the default when any are censored, or "
+                           "censored='tobit' for a censored normal model of two or more independent groups, on the log "
+                           "scale with transform='log').",
+                 "refs": ["Helsel 2006", "Lubin 2004", "Tobin 1958"]},
     "plots": {"keywords": r"plot|graph|figure|bar chart|superplot|show",
               "advice": "Show individual points; for nested data, SuperPlots (cells light, one point per animal).",
               "refs": ["Weissgerber 2015", "Lord 2020"]},
@@ -222,10 +224,12 @@ GUIDE = {
         ["extrapolating beyond the standards", "linear fits on sigmoid curves", "wells as replicates",
          "<LLOQ samples replaced by LLOQ/2 or dropped silently", "concentrations tested on the raw scale"],
         "elisa_analyze fits a 4PL and stores <LLOQ / >ULOQ as text; compare_groups tests concentrations (transform "
-        "log10 for the log scale) and handles <LLOQ / >ULOQ samples with censored (rank by default, half_lloq with a "
-        "sensitivity check, or exclude with a warning). " + _LOG,
-        ["no censored-data regression (Tobit-type) model; half_lloq is a substitution checked by sensitivity only"],
-        ["Findlay 2007", "Gottschalk 2005", "ICH M10", "Helsel 2006", "Lubin 2004"]),
+        "log10 for the log scale) and handles <LLOQ / >ULOQ samples with censored (rank by default, tobit for a "
+        "censored normal model with a likelihood-ratio p and Wald CIs, half_lloq with a sensitivity check, or exclude "
+        "with a warning). " + _LOG,
+        ["the Tobit model covers independent groups only (no paired or repeated designs with censored values) and "
+         "assumes normal values (on the log scale with a log transform) below the LLOQ, which the data cannot check"],
+        ["Findlay 2007", "Gottschalk 2005", "ICH M10", "Helsel 2006", "Lubin 2004", "Tobin 1958"]),
     "multiplex": _assay(
         "Multiplex bead assays (Luminex, MSD, LEGENDplex)", "3.6",
         "the biological sample; per analyte as for ELISA", "two_group",
@@ -238,7 +242,8 @@ GUIDE = {
          "plate confounded with group"],
         "multiplex_analyze (4PL / 5PL by F-test, quantifiable range, bead-count / hook / blank checks); "
         "multiplex_compare_groups runs compare_groups per analyte (any design, transform, censored values ranked by "
-        "default) and adjusts p across analytes (BH by default, Holm option), stored as p_adj.",
+        "default or modelled with censored='tobit') and adjusts p across analytes (BH by default, Holm option), "
+        "stored as p_adj.",
         ["no plate block or random effect when samples span plates"],
         ["Breen 2015", "Findlay 2007", "Benjamini 1995", "Helsel 2006"]),
     "platereader": _assay(
@@ -394,9 +399,10 @@ GUIDE = {
          "no randomisation by starting volume"],
         "tumour_growth (available and locf views, growth rates, dropouts), tumour_tgi (bootstrap CI, Welch on log "
         "volume with Holm), tumour_mixed_model, tumour_time_to_threshold.",
-        ["the mixed model uses a conservative between-within t reference (z results kept as p_z), not Kenward-Roger "
-         "or Satterthwaite"],
-        ["Laajala 2012", "Hather 2014", "Workman 2010", "Bates 2015", "Kenward 1997"]),
+        ["the mixed model's t reference uses Satterthwaite degrees of freedom (between-within where they cannot be "
+         "computed, e.g. a variance on its boundary), not Kenward-Roger; the synergy contrasts reuse the "
+         "combination term's df"],
+        ["Laajala 2012", "Hather 2014", "Workman 2010", "Bates 2015", "Satterthwaite 1946", "Kuznetsova 2017"]),
 }
 
 ALIASES = {
@@ -752,6 +758,10 @@ REFS = {
         'Kenward MG, Roger JH. Small sample inference for fixed effects from restricted maximum likelihood. '
         'Biometrics 53:983-997',
         '10.2307/2533558'),
+    'Kuznetsova 2017': (
+        'Kuznetsova A, Brockhoff PB, Christensen RHB. lmerTest package: tests in linear mixed effects models. J Stat '
+        'Softw 82(13):1-26',
+        '10.18637/jss.v082.i13'),
     'Laajala 2012': (
         'Laajala TD, Corander J, Saarinen NM, et al. Improved statistical modeling of tumor growth and treatment '
         'effect in preclinical animal studies with highly heterogeneous responses in vivo. Clin Cancer Res '
@@ -902,6 +912,10 @@ REFS = {
     'Sebaugh 2011': (
         'Sebaugh JL. Guidelines for accurate EC50/IC50 estimation. Pharm Stat 10:128-134',
         '10.1002/pst.426'),
+    'Satterthwaite 1946': (
+        'Satterthwaite FE. An approximate distribution of estimates of variance components. Biometrics Bulletin '
+        '2:110-114',
+        '10.2307/3002019'),
     'Senft 2023': (
         "Senft RA, et al. A biologist's guide to planning and performing quantitative bioimaging experiments. "
         'PLoS Biol 21:e3002167',
@@ -930,6 +944,9 @@ REFS = {
         'Taylor SC, Nadeau K, Abbasi M, Lachance C, Nguyen M, Fenrich J. The ultimate qPCR experiment: producing '
         'publication quality, reproducible data the first time. Trends Biotechnol 37:761-774',
         '10.1016/j.tibtech.2018.12.002'),
+    'Tobin 1958': (
+        'Tobin J. Estimation of relationships for limited dependent variables. Econometrica 26:24-36',
+        '10.2307/1907382'),
     'Tyanova 2016': (
         'Tyanova S, Temu T, Sinitcyn P, et al. The Perseus computational platform for comprehensive analysis of '
         '(prote)omics data. Nat Methods 13:731-740',

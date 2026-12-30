@@ -18,9 +18,9 @@ depend on which of these is used.
 
 compare(transform=...) tests on a log, log2, log10 or logit scale and reports differences back-transformed as ratios
 (odds ratios) with CIs; compare_censored() handles values outside the quantifiable range (<LLOQ / >ULOQ) by ranking
-them at the extremes, substituting LLOQ/2 with a sensitivity check, or excluding them with a warning. Mixed models
-(repeated, mixed_model) take p-values and CIs from a t reference with between-within degrees of freedom
-(t_reference); the Wald z results are kept as p_z.
+them at the extremes, substituting LLOQ/2 with a sensitivity check, modelling them as censored (Tobit), or excluding
+them with a warning. Mixed models (repeated, mixed_model) take p-values and CIs from a t reference with Satterthwaite
+degrees of freedom (between-within where it cannot be computed; t_reference); the Wald z results are kept as p_z.
 
 The unit of replication is the sample the caller passes (an animal, a donor,
 a well), never an event or a cell. Fewer than 3 replicates in a group is a
@@ -413,7 +413,7 @@ def _compare_core(values: dict, groups: dict, design="two_group", subjects: dict
         res.update(test="linear mixed model (random intercept per subject)", effect=eff,
                    p=float(min(eff[t]["p"] for t in terms)) if terms else float("nan"),
                    p_z=float(min(eff[t]["p_z"] for t in terms)) if terms else float("nan"),
-                   inference=tref["inference"], df_between=tref["df_between"])
+                   inference=tref["inference"], df_between=tref["df_between"], df_method=tref["df_method"])
     try:                     # the rank-based / permutation counterpart of a parametric result (never fatal)
         if design not in RANK_DESIGNS:
             sens = _sensitivity(design, data, levels, diff if design == "paired" else None,
@@ -435,20 +435,182 @@ def _compare_core(values: dict, groups: dict, design="two_group", subjects: dict
 
 
 # ------------------------------------------------------------------ mixed models: small-sample t reference
-T_INFERENCE = ("t reference with between-within degrees of freedom (between-subject terms, and terms with a random "
-               "slope: subjects minus between-subject fixed effects; other within-subject terms: observations minus "
-               "subjects minus within-subject fixed effects); the Wald z results are kept as p_z")
+T_INFERENCE_BW = ("t reference with between-within degrees of freedom (between-subject terms, and terms with a random "
+                  "slope: subjects minus between-subject fixed effects; other within-subject terms: observations minus "
+                  "subjects minus within-subject fixed effects); the Wald z results are kept as p_z")
+T_INFERENCE = T_INFERENCE_BW        # the old name, kept importable
+T_INFERENCE_SATT = ("t reference with Satterthwaite degrees of freedom computed from the REML fit (as lmerTest); the "
+                    "Wald z results are kept as p_z")
+
+
+class _Reml:
+    """The REML deviance of a statsmodels MixedLM model (random effects per group, no variance components) as a
+    function of lme4's variance parameters (the relative Cholesky factor of the random-effects covariance, row-wise
+    lower triangle, and the residual SD), with the fixed effects' covariance (X'V^-1 X)^-1 at those parameters. Uses
+    per-group cross-products and the Woodbury identity, so large groups cost nothing extra."""
+
+    def __init__(self, fit):
+        m = fit.model
+        if getattr(m, "k_vc", 0):
+            raise StatsError("variance components are not supported")
+        self.q, self.p = int(m.k_re), int(m.k_fe)
+        self.blocks = []
+        for X, Z, y in zip(m.exog_li, m.exog_re_li, m.endog_li):
+            X, Z, y = np.asarray(X, float), np.asarray(Z, float), np.asarray(y, float)
+            self.blocks.append((X.T @ X, X.T @ Z, Z.T @ Z, X.T @ y, Z.T @ y, float(y @ y), len(y)))
+        psi, s2 = np.asarray(fit.cov_re, float), float(fit.scale)
+        self.tri = np.tril_indices(self.q)
+        try:
+            lc = np.linalg.cholesky(psi / s2 + 1e-12 * np.eye(self.q))
+        except np.linalg.LinAlgError:
+            lc = np.zeros((self.q, self.q))
+        self.start = np.r_[lc[self.tri], math.sqrt(s2)]
+
+    def _parts(self, vp):
+        lam = np.zeros((self.q, self.q))
+        lam[self.tri] = vp[:-1]
+        s2 = float(vp[-1]) ** 2
+        A, b, logdet, keep = np.zeros((self.p, self.p)), np.zeros(self.p), 0.0, []
+        for XtX, XtZ, ZtZ, Xty, Zty, yty, n in self.blocks:
+            M = np.eye(self.q) + lam.T @ ZtZ @ lam
+            Mi = np.linalg.inv(M)
+            xzl, zly = XtZ @ lam, lam.T @ Zty
+            A += (XtX - xzl @ Mi @ xzl.T) / s2
+            b += (Xty - xzl @ Mi @ zly) / s2
+            logdet += n * math.log(s2) + np.linalg.slogdet(M)[1]
+            keep.append((XtX, xzl, Mi, zly, Xty, yty))
+        return A, b, logdet, keep, s2
+
+    def deviance(self, vp):
+        A, b, logdet, keep, s2 = self._parts(vp)
+        C = np.linalg.inv(A)
+        beta = C @ b
+        rss = 0.0
+        for XtX, xzl, Mi, zly, Xty, yty in keep:
+            zr = zly - xzl.T @ beta
+            rss += (yty - 2 * beta @ Xty + beta @ XtX @ beta - zr @ Mi @ zr) / s2
+        return float(logdet + np.linalg.slogdet(A)[1] + rss)
+
+    def vcov_beta(self, vp):
+        return np.linalg.inv(self._parts(vp)[0])
+
+
+def _num_hessian(f, x, h):
+    k = len(x)
+    H, f0 = np.zeros((k, k)), f(x)
+    for i in range(k):
+        ei = np.zeros(k)
+        ei[i] = h[i]
+        H[i, i] = (-f(x + 2 * ei) + 16 * f(x + ei) - 30 * f0 + 16 * f(x - ei) - f(x - 2 * ei)) / (12 * h[i] ** 2)
+        for j in range(i + 1, k):
+            ej = np.zeros(k)
+            ej[j] = h[j]
+            H[i, j] = H[j, i] = (f(x + ei + ej) - f(x + ei - ej) - f(x - ei + ej) + f(x - ei - ej)) / (4 * h[i] * h[j])
+    return H
+
+
+def _num_jacobian(f, x, h):
+    out = []
+    for i in range(len(x)):
+        e = np.zeros(len(x))
+        e[i] = h[i]
+        out.append((-f(x + 2 * e) + 8 * f(x + e) - 8 * f(x - e) + f(x - 2 * e)) / (12 * h[i]))
+    return out
+
+
+def satterthwaite(fit, contrasts=None):
+    """Satterthwaite degrees of freedom for contrasts of the fixed effects of a statsmodels MixedLM REML fit, computed
+    as lmerTest does: df = 2 v^2 / (g' A g) with v = l' C(theta) l the contrast's variance, g its gradient in the
+    variance parameters theta (numerical) and A = 2 H^-1 the asymptotic covariance of theta from the Hessian H of the
+    REML deviance. statsmodels' estimates are first polished by Newton steps on the REML deviance. contrasts: a list of
+    vectors (default: one per fixed effect). Multi-row contrasts (a matrix) give the F-test denominator df (lmerTest's
+    contestMD). Returns a list of df (float, or None where it cannot be computed). Raises StatsError when the model is
+    not supported or the Hessian is not positive definite (a variance on its boundary)."""
+    C, J, A, p = _satterthwaite_parts(fit)
+    out = []
+    for L in (contrasts if contrasts is not None else list(np.eye(p))):
+        out.append(_contrast_df(C, J, A, L))
+    return out
+
+
+def _satterthwaite_parts(fit):
+    """(C, J, A, p) for satterthwaite(): the fixed effects' covariance at the polished REML estimates, its derivatives
+    in the variance parameters, the asymptotic covariance of those parameters, and the number of fixed effects."""
+    R = _Reml(fit)
+    vp = R.start.copy()
+
+    def step_of(x):
+        return 1e-3 * np.maximum(np.abs(x), 0.1)
+    try:
+        dev = R.deviance(vp)
+        for _ in range(6):
+            h = step_of(vp)
+            g = np.asarray(_num_jacobian(R.deviance, vp, h))
+            H = _num_hessian(R.deviance, vp, h)
+            new = vp - np.linalg.solve(H, g)
+            d2 = R.deviance(new)
+            if not d2 < dev:
+                break
+            done = dev - d2 < 1e-9
+            vp, dev = new, d2
+            if done:
+                break
+        h = step_of(vp)
+        H = _num_hessian(R.deviance, vp, h)
+        ev = np.linalg.eigvalsh(H)
+        if not np.all(np.isfinite(ev)) or ev.min() <= 1e-10 * max(1.0, float(np.abs(ev).max())):
+            raise StatsError("the REML Hessian is not positive definite (a variance is estimated on its boundary)")
+        A = 2 * np.linalg.inv(H)
+        C = R.vcov_beta(vp)
+        J = _num_jacobian(R.vcov_beta, vp, h)
+    except (np.linalg.LinAlgError, ValueError, OverflowError) as e:
+        raise StatsError(f"Satterthwaite degrees of freedom could not be computed: {e}") from None
+    return C, J, A, R.p
+
+
+def _contrast_df(C, J, A, L):
+    """Satterthwaite df of one contrast (a vector) or the F-test denominator df of several (a matrix, contestMD)."""
+    def one(lv):
+        v = float(lv @ C @ lv)
+        gr = np.array([lv @ Jk @ lv for Jk in J])
+        den = float(gr @ A @ gr)
+        df = 2 * v * v / den if den > 0 else float("inf")
+        return df if math.isfinite(df) and df > 0 else None
+    L = np.atleast_2d(np.asarray(L, float))
+    if L.shape[0] == 1:
+        return one(L[0])
+    w, P = np.linalg.eigh(L @ C @ L.T)          # contestMD: one df per eigen-direction, then combined
+    nus = [one(row) for row in P.T @ L]
+    if any(x is None for x in nus):
+        return None
+    E = sum(x / (x - 2) for x in nus if x > 2)
+    return 2 * E / (E - L.shape[0]) if E > L.shape[0] else None
+
+
+def contrast_df(fit_result, contrast):
+    """The Satterthwaite df of a contrast of the fixed effects (vector in the order of fit_result["cov_fe"]["names"])
+    from a mixed_model() result, or None when they could not be computed (the caller falls back)."""
+    parts = (fit_result or {}).get("df_parts")
+    if not parts:
+        return None
+    try:
+        return _contrast_df(np.asarray(parts["C"], float), [np.asarray(j, float) for j in parts["J"]],
+                            np.asarray(parts["A"], float), contrast)
+    except (ValueError, np.linalg.LinAlgError):
+        return None
 
 
 def t_reference(fit, re_formula=None, alpha=0.05):
-    """p-values and CIs of a statsmodels MixedLM fit's fixed effects against a t distribution with between-within
-    degrees of freedom, a conservative stand-in for Kenward-Roger or Satterthwaite (which statsmodels lacks); the
-    large-sample Wald z results are kept as p_z, ci_low_z, ci_high_z. A term is between-subject when its column is
-    constant within every subject. Between-subject terms, and within-subject terms that involve a variable with a
-    random slope (re_formula), get df = subjects - between-subject parameters (intercept included); the other
-    within-subject terms get the residual within-subject df = observations - subjects - within-subject parameters.
-    Returns {terms: {name: {coef, se, ci_low, ci_high, p, df, z, p_z, ci_low_z, ci_high_z}}, df_between, df_within,
-    inference}."""
+    """p-values and CIs of a statsmodels MixedLM fit's fixed effects against a t distribution with Satterthwaite
+    degrees of freedom (satterthwaite(), as lmerTest; checked against lmerTest's published values), falling back per
+    term to between-within degrees of freedom, a conservative stand-in, when Satterthwaite cannot be computed (a
+    variance on its boundary, an unsupported model); the large-sample Wald z results are kept as p_z, ci_low_z,
+    ci_high_z. Between-within: a term is between-subject when its column is constant within every subject;
+    between-subject terms, and within-subject terms that involve a variable with a random slope (re_formula), get
+    df = subjects - between-subject parameters (intercept included); the other within-subject terms get the residual
+    within-subject df = observations - subjects - within-subject parameters.
+    Returns {terms: {name: {coef, se, ci_low, ci_high, p, df, df_method, z, p_z, ci_low_z, ci_high_z}}, df_between,
+    df_within, df_method, inference}."""
     m = fit.model
     names = [str(x) for x in m.exog_names]
     exog = np.asarray(m.exog, float)
@@ -462,13 +624,23 @@ def t_reference(fit, re_formula=None, alpha=0.05):
     p_b = int(sum(between))
     df_b = max(1, n_subj - p_b)
     df_w = max(1, n_obs - n_subj - (len(names) - p_b))
+    parts, why = None, None
+    try:
+        C, J, A, _ = _satterthwaite_parts(fit)
+        sat = [_contrast_df(C, J, A, lv) for lv in np.eye(len(names))]
+        parts = {"C": C.tolist(), "J": [j.tolist() for j in J], "A": A.tolist()}
+    except StatsError as e:
+        sat, why = [None] * len(names), str(e)
     q = 1 - alpha / 2
     zq = sps.norm.ppf(q)
     out = {}
     fe, bse = fit.fe_params, fit.bse_fe
     for j, nm in enumerate(names):
         coef, se = float(fe.iloc[j]), float(bse.iloc[j])
-        df = df_b if between[j] or slope(nm) else df_w
+        if sat[j] is not None:
+            df, how = float(sat[j]), "Satterthwaite"
+        else:
+            df, how = float(df_b if between[j] or slope(nm) else df_w), "between-within"
         z = coef / se if se > 0 else float("nan")
         if math.isfinite(z):
             p_t, p_z = float(2 * sps.t.sf(abs(z), df)), float(2 * sps.norm.sf(abs(z)))
@@ -478,8 +650,20 @@ def t_reference(fit, re_formula=None, alpha=0.05):
             p_t = p_z = float("nan")
         tq = sps.t.ppf(q, df)
         out[nm] = {"coef": coef, "se": se, "ci_low": coef - tq * se, "ci_high": coef + tq * se, "p": p_t,
-                   "df": int(df), "z": z, "p_z": p_z, "ci_low_z": coef - zq * se, "ci_high_z": coef + zq * se}
-    return {"terms": out, "df_between": int(df_b), "df_within": int(df_w), "inference": T_INFERENCE}
+                   "df": df, "df_method": how, "z": z, "p_z": p_z, "ci_low_z": coef - zq * se,
+                   "ci_high_z": coef + zq * se}
+    methods = {v["df_method"] for v in out.values()}
+    if methods == {"Satterthwaite"}:
+        method, inference = "Satterthwaite", T_INFERENCE_SATT
+    elif methods == {"between-within"}:
+        method = "between-within"
+        inference = T_INFERENCE_BW + (f" (Satterthwaite degrees of freedom could not be computed: {why})" if why else "")
+    else:
+        method = "mixed"
+        inference = (T_INFERENCE_SATT + "; terms where Satterthwaite could not be computed use between-within "
+                     "degrees of freedom (df_method per term)")
+    return {"terms": out, "df_between": int(df_b), "df_within": int(df_w), "df_method": method,
+            "inference": inference, "df_parts": parts}
 
 
 # ------------------------------------------------------------------ transforms decided on scale grounds
@@ -582,7 +766,7 @@ def compare(values: dict, groups: dict, design="two_group", subjects: dict | Non
 
 
 # ------------------------------------------------------------------ values outside the quantifiable range
-CENSOR_METHODS = ("exclude", "rank", "half_lloq")
+CENSOR_METHODS = ("exclude", "rank", "half_lloq", "tobit")
 RANK_OF = {"two_group": "two_group_rank", "multi_group": "multi_group_rank", "paired": "paired_rank",
            "two_group_rank": "two_group_rank", "multi_group_rank": "multi_group_rank", "paired_rank": "paired_rank"}
 
@@ -602,6 +786,8 @@ def compare_censored(values, censored, groups, design="two_group", subjects=None
       rank      - the rank-based design, censored values tied below (or above) every measured value.
       half_lloq - LLOQ/2 for values below the range and the ULOQ for values above it, with a sensitivity result at
                   0 (skipped for log and logit) and at the LLOQ.
+      tobit     - a censored normal (Tobit) model of the group differences (compare_tobit), with the rank-based
+                  result as its sensitivity check.
     Returns (result, findings) with result["censored"] describing what was done.
     """
     method = method or default_censor_method(design)
@@ -630,6 +816,25 @@ def compare_censored(values, censored, groups, design="two_group", subjects=None
         res["censored"] = summary
         res["values_used"] = {k: v for k, v in values.items() if k in groups}
         return res, found + findings
+    if method == "tobit":
+        res, found = compare_tobit(values, cens, groups, design, order, transform)
+        cm = res.pop("censored_model", {})
+        summary.update(design=design, **cm, note="Tobit model: censored samples enter the likelihood as 'at or below "
+                       "the LLOQ' ('at or above the ULOQ'); means are the model's estimates of the group means")
+        values_used = {k: v for k, v in values.items() if k in groups}
+        values_used.update({k: c["limit"] for k, c in cens.items()})
+        if res.get("tested"):
+            try:                     # the rank-based result, the check that needs no normal model
+                r2, _ = compare_censored(values, cens, groups, design, None, order, transform, "rank")
+                if r2.get("tested"):
+                    res["sensitivity"] = {"rank_test": r2["test"] + " (censored values tied at the extremes)",
+                                          "rank_p": r2["p"], "rank_min_p": r2.get("min_attainable_p")}
+            except (StatsError, ValueError, ArithmeticError):
+                pass
+        res["censored"] = summary
+        res["values_used"] = values_used
+        return res, found + [_censored_note(cens, per, "modelled as censored at their limits (Tobit model, "
+                                            "likelihood-ratio test)")]
     obs = np.array([v for k, v in values.items() if k in groups and v is not None and np.isfinite(v)], float)
     if method == "rank":
         if design not in RANK_OF:
@@ -707,6 +912,243 @@ def _censored_note(cens, per, how):
     return Finding("stats.censored_values", "info",
                    f"{len(cens)} samples were outside the quantifiable range ({txt}): {how}.", sorted(cens),
                    {"per_group": per})
+
+
+# ------------------------------------------------------------------ Tobit: censored normal regression
+TOBIT_DESIGNS = ("two_group", "multi_group")
+TOBIT_TEST = "Tobit model (censored normal regression), likelihood-ratio test (small-sample F reference)"
+TOBIT_SMALL_N = 6       # fewer measured (uncensored) values than this in a group: a warning (see compare_tobit)
+
+
+def _tobit_negll(par, y, status, X, hessian=False):
+    """Negative log-likelihood of a censored normal regression, its gradient and (hessian=True) its Hessian, in
+    (coef, log sigma). Each value contributes g(z) (minus log sigma when measured), z = (y - x b) / sigma."""
+    from scipy.special import log_ndtr
+    k = X.shape[1]
+    b, ls = par[:k], par[k]
+    s = math.exp(ls)
+    z = (y - X @ b) / s
+    ll, g1, g2 = np.empty_like(z), np.empty_like(z), np.empty_like(z)     # g(z), g'(z), g''(z)
+    o, lo, hi = status == 0, status < 0, status > 0
+    ll[o] = -ls - 0.5 * z[o] ** 2 - 0.5 * math.log(2 * math.pi)
+    g1[o], g2[o] = -z[o], -1.0
+    ll[lo] = log_ndtr(z[lo])
+    lam = np.exp(sps.norm.logpdf(z[lo]) - ll[lo])                        # phi / Phi
+    g1[lo], g2[lo] = lam, -lam * (z[lo] + lam)
+    ll[hi] = log_ndtr(-z[hi])
+    h = np.exp(sps.norm.logpdf(z[hi]) - ll[hi])                          # phi / (1 - Phi)
+    g1[hi], g2[hi] = -h, -h * (h - z[hi])
+    gb = -(X.T @ g1) / s                                                 # dz/db = -x / sigma
+    gs = -float(g1 @ z) - float(o.sum())                                 # dz/dlog sigma = -z
+    if not hessian:
+        return -float(ll.sum()), -np.r_[gb, gs]
+    H = np.empty((k + 1, k + 1))
+    H[:k, :k] = (X.T * g2) @ X / s ** 2
+    H[:k, k] = H[k, :k] = X.T @ (g1 + z * g2) / s
+    H[k, k] = float(z @ g1 + (z ** 2) @ g2)
+    return -float(ll.sum()), -np.r_[gb, gs], -H
+
+
+def tobit_fit(y, status, X):
+    """Maximum-likelihood fit of a Tobit (censored normal) regression y = X b + e, e ~ N(0, sigma^2), as in R's
+    AER::tobit / survreg(dist="gaussian"). status per value: 0 measured, -1 left-censored (the true value is at or
+    below y, e.g. y = the LLOQ), +1 right-censored (at or above y, e.g. the ULOQ). Newton-Raphson with step halving
+    from least squares (BFGS first if that fails). Returns {coef, se, cov (of coef and log sigma, from the observed
+    information), sigma, log_sigma, log_sigma_se, loglik, converged}; checked against AER::tobit's published fits."""
+    from scipy.optimize import minimize
+    y, status, X = np.asarray(y, float), np.asarray(status, int), np.asarray(X, float)
+    k = X.shape[1]
+    b0 = np.linalg.lstsq(X, y, rcond=None)[0]
+    s0 = float(np.std(y - X @ b0)) or float(np.std(y)) or 1.0
+
+    def newton(par, iters=100):
+        for _ in range(iters):
+            val, g, H = _tobit_negll(par, y, status, X, True)
+            try:
+                step = np.linalg.solve(H, g)
+                if not g @ step > 0:            # not a descent direction: fall back to the gradient
+                    step = g / max(1.0, float(np.abs(g).max()))
+            except np.linalg.LinAlgError:
+                step = g / max(1.0, float(np.abs(g).max()))
+            t = 1.0
+            while t > 1e-8 and not _tobit_negll(par - t * step, y, status, X)[0] <= val:
+                t /= 2
+            if t <= 1e-8:
+                break
+            par = par - t * step
+            if float(np.max(np.abs(t * step))) < 1e-11:
+                break
+        return par
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        par = newton(np.r_[b0, math.log(s0)])
+        val, g, H = _tobit_negll(par, y, status, X, True)
+        if not (np.all(np.isfinite(g)) and float(np.max(np.abs(g))) < 1e-6 * max(1.0, abs(val))):
+            opt = minimize(lambda p: _tobit_negll(p, y, status, X), np.r_[b0, math.log(s0)], jac=True,
+                           method="BFGS", options={"gtol": 1e-9, "maxiter": 1000})
+            par = newton(opt.x)
+            val, g, H = _tobit_negll(par, y, status, X, True)
+    try:
+        cov = np.linalg.inv(H)
+        ok = bool(np.all(np.isfinite(cov)) and np.all(np.diag(cov) > 0))
+    except np.linalg.LinAlgError:
+        cov, ok = np.full((k + 1, k + 1), np.nan), False
+    conv = ok and bool(np.all(np.isfinite(g))) and float(np.max(np.abs(g))) < 1e-4 * max(1.0, abs(val))
+    se = np.sqrt(np.diag(cov)) if ok else np.full(k + 1, np.nan)
+    return {"coef": par[:k], "se": se[:k], "cov": cov, "sigma": math.exp(par[k]), "log_sigma": float(par[k]),
+            "log_sigma_se": float(se[k]), "loglik": -val, "converged": bool(conv)}
+
+
+def compare_tobit(values, censored, groups, design="two_group", order=None, transform="none"):
+    """Group differences from a Tobit model when some samples are outside the quantifiable range: values below the
+    LLOQ are left-censored at their LLOQ, values above the ULOQ right-censored at their ULOQ (dilution applied), all
+    on the scale of the test (log limits for a log transform). One common SD. Every censored sample needs its limit.
+
+    The p-value is the likelihood-ratio test of the groups read against an F distribution, F = (exp(LR/N) - 1) (N - k)
+    / q on q = k - 1 and N - k df (N samples, k groups), and the differences have Wald 95% CIs with the covariance
+    scaled by N / (N - k) and a t(N - k) quantile. Without censoring both are exactly the ANOVA F-test and the t
+    intervals; the plain chi-square LR p and z intervals (as AER::tobit prints) are kept as p_chisq, ci_low_z,
+    ci_high_z. In simulation (eval/stats_validation/tobit_sim.py: two normal groups, 0-50% censored, 4-40 per group)
+    the chi-square p rejected a true null in 5-11% of data sets and the z intervals covered 85-95%; the F reference
+    rejected 4.0-5.9% from 8 per group on (2-6% below that, conservative under heavy censoring) and the t intervals
+    covered 94-98%. Returns (result, findings) in compare()'s layout, with result["censored_model"] holding the
+    model details."""
+    if design not in TOBIT_DESIGNS:
+        raise StatsError(f"censored='tobit' models independent groups (design two_group or multi_group), not "
+                         f"{design}; for paired, repeated or rank-based designs use censored='rank' or 'half_lloq'")
+    nolim = sorted(k for k, c in censored.items() if c.get("limit") is None)
+    if nolim:
+        raise StatsError(f"censored='tobit' needs each censored sample's LLOQ or ULOQ, and none is stored for "
+                         f"{nolim[:5]}; use censored='rank'")
+    findings = []
+    missing = [k for k in list(values) + list(censored) if k not in groups]
+    if missing:
+        findings.append(Finding("stats.samples_without_group", "warn",
+                                f"{missing} have values but no group; they were left out.", missing))
+    raw = {k: float(v) for k, v in values.items() if k in groups and v is not None and np.isfinite(v)}
+    lim = {k: float(c["limit"]) for k, c in censored.items() if k in groups}
+    side = {k: c["side"] for k, c in censored.items() if k in groups}
+    info = None
+    if transform and transform != "none":
+        tv, info = transform_values({**raw, **lim}, transform)
+        tv = dict(tv)
+    else:
+        tv = {**raw, **lim}
+    samples = list(raw) + [k for k in lim if k not in raw]
+    levels = list(order) if order else sorted({groups[k] for k in samples})
+    if len(levels) < 2:
+        raise StatsError(f"need at least 2 groups, found {levels}")
+    if design == "two_group" and len(levels) != 2:
+        raise StatsError(f"two_group needs exactly 2 groups, found {levels}")
+    samples = [k for k in samples if groups[k] in levels]
+    n = {g: sum(1 for k in samples if groups[k] == g) for g in levels}
+    per = {}
+    for k in lim:
+        d = per.setdefault(str(groups[k]), {"below": 0, "above": 0})
+        d[side[k]] += 1
+    res = {"design": design, "groups": levels, "n": n, "means": {g: None for g in levels},
+           "sds": {g: None for g in levels}, "medians": {}}
+    for g in levels:
+        v = sorted(tv[k] if k in raw else (-math.inf if side[k] == "below" else math.inf)
+                   for k in samples if groups[k] == g)
+        res["medians"][g] = float(np.median(v)) if v and math.isfinite(float(np.median(v))) else None
+    small = [g for g, k in n.items() if k < MIN_REPLICATES]
+    if small:
+        findings.append(Finding(
+            "stats.too_few_replicates", "block",
+            f"groups {small} have fewer than {MIN_REPLICATES} independent samples ({n}); no test was run. "
+            "Report the per-sample values descriptively.", [], {"n": n}))
+        res["tested"] = False
+        return res, findings
+    measured = {g: sum(1 for k in samples if groups[k] == g and k in raw) for g in levels}
+    none = [g for g in levels if measured[g] == 0]
+    if none:
+        raise StatsError(f"every sample of {none} is outside the quantifiable range, so a Tobit model has no "
+                         "estimate for that group (its mean runs to the limit); use censored='rank' and report how "
+                         "many samples were below the LLOQ per group")
+    y = np.array([tv[k] for k in samples], float)
+    status = np.array([0 if k in raw else (-1 if side[k] == "below" else 1) for k in samples], int)
+    gi = np.array([levels.index(groups[k]) for k in samples])
+    X = np.zeros((len(samples), len(levels)))
+    X[:, 0] = 1.0
+    for j in range(1, len(levels)):
+        X[gi == j, j] = 1.0
+    full = tobit_fit(y, status, X)
+    null = tobit_fit(y, status, X[:, :1])
+    if not (full["converged"] and null["converged"]):
+        raise StatsError("the Tobit model did not converge (often when almost every value in a group is censored); "
+                         "use censored='rank'")
+    lr = max(0.0, 2 * (full["loglik"] - null["loglik"]))
+    dfm, N = len(levels) - 1, len(samples)
+    df2 = N - len(levels)
+    p_chisq = float(sps.chi2.sf(lr, dfm))
+    if df2 >= 1:
+        fstat = math.expm1(min(lr / N, 700.0)) * df2 / dfm
+        p = float(sps.f.sf(fstat, dfm, df2))
+        tq, scale = float(sps.t.ppf(0.975, df2)), N / df2
+    else:
+        fstat, p, tq, scale = None, p_chisq, float(sps.norm.ppf(0.975)), 1.0
+    b, cov = full["coef"], full["cov"][:len(levels), :len(levels)]
+    zq = float(sps.norm.ppf(0.975))
+    for j, g in enumerate(levels):
+        res["means"][g] = float(b[0] + (b[j] if j else 0.0))
+        res["sds"][g] = float(full["sigma"])
+
+    def contrast(i, j):
+        L = np.zeros(len(levels))
+        if j:
+            L[j] += 1
+        if i:
+            L[i] -= 1
+        d = float(L @ b)
+        se_z = float(math.sqrt(max(L @ cov @ L, 0.0)))
+        se = se_z * math.sqrt(scale)
+        pw = float(2 * sps.t.sf(abs(d / se), df2)) if se > 0 and df2 >= 1 else \
+            float(2 * sps.norm.sf(abs(d / se))) if se > 0 else float("nan")
+        return {"difference": d, "se": se, "ci_low": d - tq * se, "ci_high": d + tq * se, "p": pw,
+                "ci_low_z": d - zq * se_z, "ci_high_z": d + zq * se_z}
+    res.update(test=TOBIT_TEST, statistic=float(fstat if fstat is not None else lr), p=p, df=dfm, df2=df2,
+               p_chisq=p_chisq, lr_statistic=float(lr))
+    if design == "two_group":
+        c = contrast(0, 1)
+        res["effect"] = {**{k: v for k, v in c.items() if k != "p"}, "p_wald": c["p"],
+                         "estimate": "Tobit difference of means", "contrast": f"{levels[1]} - {levels[0]}"}
+    else:
+        pairs = []
+        for i in range(len(levels)):
+            for j in range(i + 1, len(levels)):
+                pairs.append({"contrast": f"{levels[j]} - {levels[i]}", **contrast(i, j)})
+        for pr, pa in zip(pairs, p_adjust([pr["p"] for pr in pairs], "holm")):
+            pr["p_adj"] = float(pa)
+        res["effect"] = {"lr_statistic": float(lr)}
+        res["pairwise"] = pairs
+    res["normality"] = {}
+    res["tested"] = True
+    if info:
+        res["transform"] = info
+        res["raw_means"] = {g: (float(np.mean([raw[k] for k in samples if groups[k] == g and k in raw]))
+                                if not per.get(str(g)) else None) for g in levels}
+        res["back_means"] = {g: back_transform_mean(m, info) for g, m in res["means"].items()}
+        _back_effects(res, info)
+    n_cens = int((status != 0).sum())
+    res["censored_model"] = {"sigma": float(full["sigma"]), "loglik": float(full["loglik"]),
+                             "loglik_null": float(null["loglik"]), "lr_statistic": float(lr), "lr_df": dfm,
+                             "f_df2": df2, "p_chisq": p_chisq, "n_censored": n_cens, "n_measured": measured}
+    thin = {g: m for g, m in measured.items() if m < TOBIT_SMALL_N}
+    heavy = {g: k - measured[g] for g, k in n.items() if (k - measured[g]) * 2 > k}
+    if thin or heavy:
+        why = []
+        if thin:
+            why.append("few measured values (" + ", ".join(f"{g}: {m}" for g, m in thin.items()) + ")")
+        if heavy:
+            why.append("more than half of a group censored (" + ", ".join(f"{g}: {c} of {n[g]}"
+                                                                         for g, c in heavy.items()) + ")")
+        findings.append(Finding(
+            "stats.tobit_small_n", "warn",
+            f"The Tobit model rests on {' and '.join(why)}. The model then leans on its normal shape below the "
+            "LLOQ, which the data cannot check, and its p-value and CIs are approximate. Report the rank-based "
+            "result (stats/<name>/sensitivity/rank_p) next to it and do not rest a claim on one of them alone.",
+            [], {"n_measured": measured, "n_censored": n_cens}))
+    return res, findings
 
 
 # ------------------------------------------------------------------ the test chosen from the labeled design (§3.3)
@@ -796,7 +1238,8 @@ def mixed_model(df, formula, group_col, re_formula=None):
             "n_groups": int(len(fit.random_effects)),
             "random": "intercept" if not re_formula else f"intercept + {re_formula.lstrip('~').strip()}",
             "re_formula": re_formula, "warnings": bad[:3], "notes": notes[:4], "inference": tref["inference"],
-            "df_between": tref["df_between"], "df_within": tref["df_within"]}
+            "df_between": tref["df_between"], "df_within": tref["df_within"], "df_method": tref["df_method"],
+            "df_parts": tref["df_parts"]}
 
 
 def _mixed_fit_health(fit, caught):

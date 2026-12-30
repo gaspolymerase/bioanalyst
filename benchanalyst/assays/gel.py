@@ -12,7 +12,11 @@ intensities (relative amounts, het allele ratios) are approximate.
 Lanes. Detected on a regular grid from the column profile (n_lanes from the sheet keeps empty lanes, e.g. a clean
 no-template control, in place) or given as boundaries. A lane count that does not fit the profile, or lane labels
 from the sheet that do not match the lanes found, is a finding (gel.lane_count_mismatch). Lanes whose centre drifts
-sideways between the top and the bottom of the gel are tilted (gel.tilted_lanes; boxes are axis-aligned).
+sideways between the top and the bottom of the gel are tilted (gel.tilted_lanes; boxes are axis-aligned). Strips
+at the image sides that are no lane are left out of the lane search first (`find_edge_borders`): the tray or cassette
+edge (brighter than the gel in 90% of the rows, a sharp inner edge, no band structure) and the dark area outside the
+gel (gel.lanes_border_excluded, info, with the columns; borders='keep' turns it off). Given lane boundaries that lie
+mostly on such a strip are a finding (gel.lane_on_border).
 
 Bands. Each lane's row profile (mean over the central LANE_WIDTH_FRAC of the lane) has a rolling-ball baseline
 removed (a morphological opening); bands are peaks with a prominence of at least SNR_MIN times the profile noise
@@ -121,6 +125,10 @@ SATURATED_PCT = 1.0          # % of a band's pixels clipped: saturated
 MIN_FLAT_PX = 5
 SMILE_MIN_PX = 3.0           # ladder rows differing across the gel by more than this (or half a FWHM) = smile/tilt
 SMILE_MIN_PCT = 4.0          # a product sized this % differently across lanes, in a smooth curve = smile left over
+BORDER_MAX_FRAC = 0.2         # a bright strip at the image side wider than this x the width is not a tray border
+BORDER_DARK_MAX_FRAC = 0.35   # ... a dark one (outside the gel) wider than this is not a margin
+BORDER_FLOOR_Q = 10           # a border is brighter (darker) than the gel's floor in 100 - this % of the rows
+BORDER_MIN_REL = 0.08         # ... by at least this x the band brightness (bright strips)
 TILT_FRAC = 0.25             # lane centres drifting this x the pitch from the top to the bottom = tilted lanes
 UNEQUAL_HET = 3.0            # het molar allele ratio beyond 1/3..3
 KINK_TOL = 0.06             # spacing-per-log-unit deviation from a rise-then-fall curve tolerated (noise)
@@ -921,6 +929,93 @@ def _match(size, expected, tol):
     return k if rel[k] <= tol else None
 
 
+
+def find_edge_borders(signal):
+    """Strips at the image sides that are no lane: the gel tray or cassette edge, or the dark area outside the gel.
+    A border is a run of columns that starts at the image side (within max(4 px, 2% of the width): a frame line may
+    come first) where 90% of the rows are brighter than the gel's own background floor (bright: the 10th percentile
+    of the column, over the full height, above the floor of the central half of the gel by at least twice what the
+    lanes' own floors rise there and by 8% of the band brightness) or darker than it (dark: the 90th percentile below
+    the floor); it ends in a sharp inner edge (the level falls from 90% to 10% of its step over the gel beside it
+    within max(4 px, 3% of the width); the strip ends at the 50% point) and, when bright, its mean row profile has no
+    band structure (fewer than two peaks standing 30% of the strip's level out of its slow trend). A lane has bands,
+    a floor at the background, or looks like the lanes beside it; a background gradient has no sharp edge. Bright
+    strips wider than BORDER_MAX_FRAC of the width and dark ones wider than BORDER_DARK_MAX_FRAC are not borders.
+    After a border, the next strip inward is tested too (the dark margin, then the tray edge). Returns [{side, kind,
+    x0, x1 (exclusive), level_rel (the strip's level over the band brightness, negative when dark), width_px}]."""
+    sig = np.asarray(signal, float)
+    h, w = sig.shape
+    if w < 20 or h < 20:
+        return []
+    r0, r1 = int(0.03 * h), int(np.ceil(0.97 * h))
+    s = ndi.uniform_filter1d(sig[r0:r1], 3, axis=1)
+    q10, q90 = np.percentile(s, [BORDER_FLOOR_Q, 100 - BORDER_FLOOR_Q], axis=0)
+    a = int(0.25 * w)
+    inner = slice(a, max(a + 1, int(np.ceil(0.75 * w))))
+    floor = float(np.median(q10[inner]))
+    bright = float(np.percentile(s[:, inner], 99.5)) - floor
+    px_noise = max(_noise(s[:, inner].mean(axis=1)) * np.sqrt(s[:, inner].shape[1]), 1e-12)
+    rise = float(np.percentile(q10[inner], 90)) - floor
+    t_bright = max(2.0 * rise, BORDER_MIN_REL * bright, 6 * px_noise / np.sqrt(3))
+    t_dark = max(0.05 * bright, 6 * px_noise / np.sqrt(3))
+    gap0, sharp = max(4, int(0.02 * w)), max(4, int(0.03 * w))
+    out = []
+    for side in ("left", "right"):
+        order = np.arange(w) if side == "left" else np.arange(w)[::-1]
+        pos, tried = 0, set()
+        while len(tried) < 2:
+            found = None
+            for kind in ("bright", "dark"):
+                if kind in tried:
+                    continue
+                lvl = (q10 - floor) if kind == "bright" else (floor - q90)
+                ok = lvl[order] > (t_bright if kind == "bright" else t_dark)
+                start = next((i for i in range(pos, min(pos + gap0 + 1, w)) if ok[i]), None)
+                if start is None:
+                    continue
+                end = start
+                while end + 1 < w and ok[end + 1]:
+                    end += 1
+                if end - start < 1 or end + 1 > (BORDER_MAX_FRAC if kind == "bright" else BORDER_DARK_MAX_FRAC) * w:
+                    continue
+                core = order[start:end + 1]
+                edge = float(np.median(lvl[order[max(start, end - 2 * sharp):end + 1]]))  # the level by the edge
+                beyond = lvl[order[end + 1:min(w, end + 1 + 3 * sharp)]]                   # ... and past it
+                # (the gel's own background there: lanes push a bright strip's level up, a dark one's down)
+                out_lvl = float(np.percentile(beyond, 25 if kind == "bright" else 75)) if len(beyond) else 0.0
+                if edge - out_lvl < (t_bright if kind == "bright" else t_dark):
+                    continue
+                i90 = end
+                while i90 > start and lvl[order[i90]] < out_lvl + 0.9 * (edge - out_lvl):
+                    i90 -= 1
+                i10 = end
+                while i10 + 1 < w and lvl[order[i10 + 1]] > out_lvl + 0.1 * (edge - out_lvl):
+                    i10 += 1
+                if i10 - i90 > sharp:
+                    continue
+                level = float(np.median(lvl[core]))
+                if kind == "bright":
+                    prof = sig[r0:r1, core].mean(axis=1)
+                    hp = prof - ndi.median_filter(prof, size=max(9, (r1 - r0) // 8), mode="nearest")
+                    pk, _ = find_peaks(hp, prominence=max(0.3 * level, 5 * max(_noise(prof), 1e-12)), distance=3)
+                    if len(pk) >= 2:
+                        continue
+                i50 = i90                       # the strip ends where its step over the gel is half gone
+                while i50 + 1 < w and lvl[order[i50 + 1]] > out_lvl + 0.5 * (edge - out_lvl):
+                    i50 += 1
+                stop = min(i50 + 1, w)
+                x_in = int(order[stop - 1])
+                x0, x1 = (0, x_in + 1) if side == "left" else (x_in, w)
+                found = {"side": side, "kind": kind, "x0": x0, "x1": x1, "width_px": x1 - x0,
+                         "level_rel": _r((level if kind == "bright" else -level) / max(bright, 1e-12), 3)}
+                tried.add(kind)
+                pos = stop
+                break
+            if found is None:
+                break
+            out.append(found)
+    return out
+
 # ------------------------------------------------------------------ session
 class GelSession:
     def __init__(self, store: ArtifactStore):
@@ -1052,11 +1147,20 @@ class GelSession:
 
     # -------------------------------------------------------------- lanes
     def detect_lanes(self, gel, n_lanes=None, lane_boundaries=None, lane_labels=None, rows=None,
-                     width_frac=LANE_WIDTH_FRAC, exclude_lanes=None, exclude_reason=None):
+                     width_frac=LANE_WIDTH_FRAC, exclude_lanes=None, exclude_reason=None, borders="auto"):
         g = self.gel(gel)
         h, w = g.shape
         labels = [str(x) for x in lane_labels] if lane_labels else None
         self._drop("gel.lane_count_mismatch", g.name)
+        self._drop("gel.lanes_border_excluded", g.name)
+        self._drop("gel.lane_on_border", g.name)
+        if borders not in ("auto", "keep"):
+            raise GelError(f"borders must be 'auto' or 'keep', not {borders!r}")
+        edge = find_edge_borders(g.signal) if borders == "auto" else []
+        xa = max([b["x1"] for b in edge if b["side"] == "left"], default=0)
+        xb = min([b["x0"] for b in edge if b["side"] == "right"], default=w)
+        if xb - xa < 0.5 * w:                       # never leave less than half the gel
+            edge, xa, xb = [], 0, w
         if lane_boundaries:
             lanes = []
             for k, bd in enumerate(lane_boundaries, 1):
@@ -1066,14 +1170,23 @@ class GelSession:
                 lanes.append({"lane": k, "x0": x0, "x1": x1, "center": (x0 + x1) / 2, "role": "sample"})
             pitch = float(np.median(np.diff([ln["center"] for ln in lanes]))) if len(lanes) > 1 else float(w)
             how = "given boundaries"
+            on = [(ln["lane"], b) for ln in lanes for b in edge if b["kind"] == "bright" and
+                  min(ln["x1"], b["x1"]) - max(ln["x0"], b["x0"]) > 0.5 * (ln["x1"] - ln["x0"])]
+            if on:
+                self._add(Finding("gel.lane_on_border", "warn",
+                                  f"{g.name}: lane(s) {', '.join(str(k) for k, _ in on)} lie mostly on a strip at the "
+                                  "image side that is bright over the full height with no bands (the tray or cassette "
+                                  f"edge, columns {on[0][1]['x0']}-{on[0][1]['x1']}). Check the lane boundaries.",
+                                  [g.name], {"lanes": [k for k, _ in on], "borders": [b for _, b in on]}))
+            edge = []
             if labels and len(labels) != len(lanes):
                 raise GelError(f"{len(labels)} lane labels for {len(lanes)} lane boundaries")
         else:
             want = int(n_lanes) if n_lanes else None
-            grid = find_lane_grid(g.signal, want, rows, width_frac)
+            grid = self._lane_grid(g.signal, want, rows, width_frac, xa, xb)
             if want is None and labels and len(grid["lanes"]) != len(labels):
                 found = len(grid["lanes"])
-                grid = find_lane_grid(g.signal, len(labels), rows, width_frac)
+                grid = self._lane_grid(g.signal, len(labels), rows, width_frac, xa, xb)
                 self._add(Finding("gel.lane_count_mismatch", "warn",
                                   f"{g.name}: the column profile shows {found} lanes but the sheet names "
                                   f"{len(labels)}; the lane grid was fitted to the sheet's {len(labels)} lanes. Check "
@@ -1094,6 +1207,18 @@ class GelSession:
                 labels = None
             lanes, pitch = grid["lanes"], grid["pitch"]
             how = "column-profile peaks on a fitted lane grid"
+            if edge:
+                how += f" (tray border(s) at the image side left out: lanes looked for in columns {xa}-{xb})"
+                self._add(Finding("gel.lanes_border_excluded", "info",
+                                  f"{g.name}: " + "; ".join(
+                                      f"columns {b['x0']}-{b['x1']} at the {b['side']} side are "
+                                      + ("a strip brighter than the gel over the full height with no bands (the tray "
+                                         "or cassette edge)" if b["kind"] == "bright" else
+                                         "darker than the gel over the full height (outside the gel)")
+                                      for b in edge)
+                                  + f"; lanes were looked for in columns {xa}-{xb}. If a lane is there, give "
+                                  "borders='keep' or lane_boundaries.", [g.name], {"borders": edge,
+                                                                                    "lane_columns": [xa, xb]}))
             if any(ln.get("clipped") for ln in lanes):
                 self._add(Finding("gel.lane_count_mismatch", "warn",
                                   f"{g.name}: the fitted lane grid runs past the image edge; the lane count or the "
@@ -1114,7 +1239,7 @@ class GelSession:
             mine = lambda f: any(str(x) == g.name or str(x).startswith(g.name + "/") for x in f.samples)
             for f in [f for f in self.findings if mine(f) and f.code not in
                       ("gel.non_quantitative", "gel.duplicate_image", "gel.unreadable_file", "gel.lane_count_mismatch",
-                       "gel.tilted_lanes")]:
+                       "gel.tilted_lanes", "gel.lanes_border_excluded", "gel.lane_on_border")]:
                 self.findings.remove(f)
         roles = self.roles[g.name] = {}
         for ln in lanes:
@@ -1133,14 +1258,31 @@ class GelSession:
         self._record("detect_lanes", gel=g.name, n_lanes=n_lanes, lane_boundaries=lane_boundaries,
                      lane_labels=lane_labels, rows=rows, width_frac=width_frac,
                      exclude_lanes=[int(k) for k in exclude_lanes] if exclude_lanes else None,
-                     exclude_reason=exclude_reason)
+                     exclude_reason=exclude_reason, **({"borders": borders} if borders != "auto" else {}))
         self._overlay(g)
         return {"gel": g.name, "method": how, "pitch_px": _r(pitch, 2), "width_frac": width_frac,
+                **({"borders_left_out": [{k: b[k] for k in ("side", "kind", "x0", "x1")} for b in edge]} if edge else {}),
                 "lanes": [{"lane": ln["lane"], "label": g.labels.get(ln["lane"]), "x0": ln["x0"], "x1": ln["x1"],
                            "column_signal_rel": _r((c - bg) / med, 2)}
                           | ({"excluded": g.excluded[ln["lane"]]} if ln["lane"] in g.excluded else {})
                           | ({"role": "no-template control (from its label)"} if roles.get(ln["lane"]) == "ntc" else {})
                           for ln, c in zip(lanes, colsig)]}
+
+    @staticmethod
+    def _lane_grid(signal, n_lanes, rows, width_frac, xa, xb):
+        """find_lane_grid with the tray borders (columns before xa and from xb on) replaced, row by row, by the gel
+        beside them (the 10th percentile of the next max(3, 2% of the width) columns): no step is left at the border
+        for the column profile to take for a lane edge, and a lane next to the border keeps its own profile."""
+        h, w = signal.shape
+        if xa == 0 and xb == w:
+            return find_lane_grid(signal, n_lanes, rows, width_frac)
+        sig = np.array(signal, float)
+        k = max(3, w // 50)
+        if xa > 0:
+            sig[:, :xa] = np.percentile(sig[:, xa:min(w, xa + k)], 10, axis=1)[:, None]
+        if xb < w:
+            sig[:, xb:] = np.percentile(sig[:, max(0, xb - k):xb], 10, axis=1)[:, None]
+        return find_lane_grid(sig, n_lanes, rows, width_frac)
 
     def _tilt_check(self, g):
         """Lane centres drifting sideways between the top and the bottom third of the gel: tilted lanes."""

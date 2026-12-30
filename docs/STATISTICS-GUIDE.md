@@ -40,7 +40,8 @@ What to do:
   power when the number of measurements differs a lot between units.
 - Or fit a mixed (multilevel) model with a random effect for the unit [Aarts 2014; Aarts 2015; Yu 2022;
   Galbraith 2010]. This uses every measurement and gives correct error rates. With few units, use small-sample
-  degrees of freedom [Kenward 1997].
+  degrees of freedom: Kenward-Roger [Kenward 1997] or Satterthwaite [Satterthwaite 1946], as R's lmerTest computes
+  them [Kuznetsova 2017]. BioAnalyst uses Satterthwaite's.
 - Show both levels in the figure: individual cells (or wells) in light colour and one point per unit on top
   (SuperPlots) [Lord 2020].
 
@@ -159,8 +160,29 @@ Values below a limit of detection or quantification are censored, not missing at
 another constant invents data and can create or hide differences [Helsel 2006; Lubin 2004]. Dropping them biases the
 group mean upward. Report how many values in each group are below the limit; compare groups with a rank test (which
 treats them as tied at the bottom) or a censored-data model (Tobit), and say so. In BioAnalyst, `compare_groups`
-does this with `censored`: `rank` (the default when any value is censored), `half_lloq` (only with the sensitivity
-results at 0 and at the LLOQ it stores next to the main one) or `exclude` (flagged as `stats.censored_excluded`).
+does this with `censored`: `rank` (the default when any value is censored), `tobit`, `half_lloq` (only with the
+sensitivity results at 0 and at the LLOQ it stores next to the main one) or `exclude` (flagged as
+`stats.censored_excluded`).
+
+`censored='tobit'` (designs `two_group` and `multi_group`, also in `multiplex_compare_groups`) fits a censored normal
+regression [Tobin 1958]: a value below the LLOQ enters as "at or below its LLOQ", one above the ULOQ as "at or above
+its ULOQ" (dilution applied), on the log scale with `transform='log'`. The p-value is the likelihood-ratio test of
+the groups read against an F distribution, and the differences (ratios on the log scale) get Wald 95% CIs with a t
+quantile; with nothing censored both are exactly the ANOVA F-test and the t intervals. The large-sample chi-square p
+that R prints is stored too (stats/<name>/censored/p_chisq), and so is the rank-based result
+(stats/<name>/sensitivity/rank_p). A group with every value censored has no estimate and is refused; fewer than 6
+measured values in a group, or more than half of a group censored, raises `stats.tobit_small_n`.
+
+Checked against a reference: the fit reproduces R's AER::tobit on the Affairs data to every printed decimal
+(coefficients, standard errors and log(scale), left-censored and left- and right-censored; AER's saved test output for
+Kleiber and Zeileis, Applied Econometrics with R, 2008). In a simulation (two normal groups, 0-50% of values below a
+common LLOQ, 4-40 per group, 3000 data sets per setting; `eval/stats_validation/tobit_sim.py`):
+- the chi-square p rejected a true null in 5-11% of data sets (11% with 4 per group and nothing censored), and the z
+  intervals covered the true difference 85-95% of the time;
+- the F reference rejected 4.0-5.9% from 8 per group on, and 2-6% with 4-6 per group (conservative when half the
+  values are censored); the t intervals covered 94-98%.
+With 70% censored the F reference is conservative below 15 per group (0.5-2.7%) and near 5% from 15 on (results in
+`eval/stats_validation/tobit_sim.json`).
 
 ---
 
@@ -308,9 +330,12 @@ Common mistakes: extrapolating beyond the standards; linear fits on sigmoid curv
 
 BioAnalyst today: `elisa_analyze` fits a 4PL, reports <LLOQ / >ULOQ as text, never as a number; `compare_groups`
 tests per-sample concentrations (`transform` log10 for the log scale, ratios with CIs back) and handles <LLOQ / >ULOQ
-samples with `censored` (1.13); how many were censored per group is stored under stats/<name>/censored/.
+samples with `censored` (rank, Tobit, half_lloq or exclude; 1.13); how many were censored per group is stored under
+stats/<name>/censored/.
 
-Gaps: no censored-data regression (Tobit-type) model; `half_lloq` is a substitution checked only by sensitivity.
+Gaps: the Tobit model (`censored='tobit'`, 1.13) covers independent groups only; paired or repeated designs with
+censored values have the rank test or `half_lloq`. It assumes normal (log-normal with a log transform) values below
+the LLOQ, which the data cannot check.
 
 ### 3.6 Multiplex bead assays (Luminex, MSD, LEGENDplex)
 
@@ -328,7 +353,7 @@ ignored.
 
 BioAnalyst today: `multiplex_analyze` (4PL / 5PL by an F-test, quantifiable range, bead-count, hook and blank checks);
 `multiplex_compare_groups` runs `compare_groups` per analyte (any design, `transform`, out-of-range values ranked by
-default) and adjusts the p-values across the analytes tested (BH by default, Holm option), stored as p_adj; the
+default or modelled with `censored='tobit'`) and adjusts the p-values across the analytes tested (BH by default, Holm option), stored as p_adj; the
 statistics audit treats them as a corrected family.
 
 Gaps: no plate block or random effect when samples span plates.
@@ -545,11 +570,16 @@ BioAnalyst today: `tumour_growth` (curves in "available" and "locf" views, growt
 `tumour_time_to_threshold`.
 
 The mixed models (`tumour_mixed_model`, the synergy contrasts and `compare_groups` design `repeated`) take p-values
-and CIs from a t distribution with between-within degrees of freedom (between-subject terms and terms with a random
-slope: animals minus between-animal fixed effects), a conservative stand-in for Kenward-Roger [Kenward 1997]; the
-large-sample Wald z p-values are kept as p_z.
+and CIs from a t distribution with Satterthwaite degrees of freedom [Satterthwaite 1946], computed from the REML fit
+as R's lmerTest does [Kuznetsova 2017]: the variance of each contrast, its gradient in the variance parameters, and
+the Hessian of the REML deviance. Checked against lmerTest's own saved results: sleepstudy with a random slope (df
+17.000 for both terms), the ham data (intercept df 343.69, the other terms 319.00 and 323.00, p-values equal to 3
+significant digits) and the F-test denominator df for recipe in the cake data (254.016; a between-within count would
+give 42). Where Satterthwaite df cannot be computed (a variance estimated on its boundary), the between-within df are
+used (between-subject terms and terms with a random slope: animals minus between-animal fixed effects), and
+`df_method` says which; the large-sample Wald z p-values are kept as p_z.
 
-Gaps: no Kenward-Roger or Satterthwaite degrees of freedom (statsmodels has neither).
+Gaps: no Kenward-Roger degrees of freedom [Kenward 1997] (no small-sample adjustment of the standard errors).
 
 ---
 
@@ -693,6 +723,8 @@ journal, volume, pages and DOI.
 - Keene 1995. Keene ON. The log transformation is special. Stat Med 14:811-819. doi:10.1002/sim.4780140810
 - Kenward 1997. Kenward MG, Roger JH. Small sample inference for fixed effects from restricted maximum likelihood.
   Biometrics 53:983-997. doi:10.2307/2533558
+- Kuznetsova 2017. Kuznetsova A, Brockhoff PB, Christensen RHB. lmerTest package: tests in linear mixed effects models.
+  J Stat Softw 82(13):1-26. doi:10.18637/jss.v082.i13
 - Laajala 2012. Laajala TD, Corander J, Saarinen NM, et al. Improved statistical modeling of tumor growth and
   treatment effect in preclinical animal studies with highly heterogeneous responses in vivo. Clin Cancer Res
   18:4385-4396. doi:10.1158/1078-0432.CCR-11-3215
@@ -769,6 +801,8 @@ journal, volume, pages and DOI.
   doi:10.1186/1471-2288-13-152
 - Ruxton 2006. Ruxton GD. The unequal variance t-test is an underused alternative to Student's t-test and the
   Mann-Whitney U test. Behav Ecol 17:688-690. doi:10.1093/beheco/ark016
+- Satterthwaite 1946. Satterthwaite FE. An approximate distribution of estimates of variance components. Biometrics
+  Bulletin 2:110-114. doi:10.2307/3002019
 - Schemper 1996. Schemper M, Smith TL. A note on quantifying follow-up in studies of failure time. Control Clin
   Trials 17:343-346. doi:10.1016/0197-2456(96)00075-X
 - Schurch 2016. Schurch NJ, et al. How many biological replicates are needed in an
@@ -791,6 +825,8 @@ journal, volume, pages and DOI.
 - Taylor 2019. Taylor SC, Nadeau K, Abbasi M, Lachance C, Nguyen M, Fenrich J. The ultimate qPCR experiment:
   producing publication quality, reproducible data the first time. Trends Biotechnol 37:761-774.
   doi:10.1016/j.tibtech.2018.12.002
+- Tobin 1958. Tobin J. Estimation of relationships for limited dependent variables. Econometrica 26:24-36.
+  doi:10.2307/1907382
 - Tyanova 2016. Tyanova S, Temu T, Sinitcyn P, et al. The Perseus computational platform for comprehensive analysis
   of (prote)omics data. Nat Methods 13:731-740. doi:10.1038/nmeth.3901
 - Uno 2014. Uno H, Claggett B, Tian L, et al. Moving beyond the hazard ratio in quantifying the between-group

@@ -138,9 +138,11 @@ _reg("compare_groups", "Compare the groups ({name})",
              P("transform", "Scale of the test", type="choice", choices=("none", "log", "log2", "log10", "logit"),
                does="Log for concentrations, ratios and fold changes (results come back as ratios); logit for "
                     "fractions or percentages (odds ratios)."),
-             P("censored", "Values outside the range", type="choice", choices=("rank", "half_lloq", "exclude"),
+             P("censored", "Values outside the range", type="choice",
+               choices=("rank", "half_lloq", "tobit", "exclude"),
                does="How samples stored as <LLOQ or >ULOQ enter the test: ranked at the bottom or top, set to half "
-                    "the LLOQ (with a check at 0 and the LLOQ), or left out (biased).")],
+                    "the LLOQ (with a check at 0 and the LLOQ), modelled as censored at their limit (Tobit), or left "
+                    "out (biased).")],
      key=[K("stats/{name}/p", "p-value", "each"), K("stats/{name}/mean/*", "group mean", "each")])
 # the statistics guide (tools_statsguide.py): a lookup that changes no result
 _reg("stats_advice", "Stats advice", kind="hidden", assay="study",
@@ -180,6 +182,9 @@ for _op in ("bulk_write_table", "calcium_write_table", "gel_write_table", "ihc_w
             "multiplex_write_table", "plate_write_table", "prot_write_table", "qpcr_write_table", "scrna_write_table",
             "survival_write_table", "wb_write_table"):
     _reg(_op, "Write the table", "{arg:filename}", kind="output")
+_reg("prot_write_table", "Write the table", "{arg:filename}", kind="output",
+     params=[P("tested_only", "Tested groups only", type="boolean", adjustable=False,
+               does="For the DE table: only the protein groups that were tested.")])
 _reg("bulk_write_table", "Write the table", "{arg:filename}", kind="output",
      params=[P("fdr", "Summary false discovery rate", min=0.0001, max=1, step=0.001, adjustable=False,
                does="For the summary table: genes with an FDR at most this are counted up or down."),
@@ -340,7 +345,9 @@ _reg("wb_total_protein", "Measure total protein", "", assay="westernblot",
      figures=["wb/{blot}/fig/overlay"])
 _reg("wb_normalize", "Normalise {target} to {loading}", "{res:lanes.*.normalized|range} × control",
      assay="westernblot", merge="each",
-     params=[P("control_lanes", "Control lanes", type="list", adjustable=False, does="Lanes set to 1.")],
+     params=[P("control_lanes", "Control lanes", type="list", adjustable=False, does="Lanes set to 1."),
+             P("lane_offset", "Lane offset", type="integer", adjustable=False,
+               does="Pairs target lane k with loading lane k + offset (two strips of one scan).")],
      key=[K("wb/{target_blot}/*/{target|lower}/normalized", "relative to control", "each")])
 _reg("wb_linear_range", "Check the linear range", "", assay="westernblot")
 _reg("wb_summarize", "Summarise per sample", "", assay="westernblot",
@@ -355,7 +362,9 @@ _reg("gel_load", "Load the gel", "{count:gel/*/image} images", kind="load", figu
 _reg("gel_detect_lanes", "Find the lanes", "{val:gel/{gel}/n_lanes} lanes", merge="each",
      params=[P("n_lanes", "Lanes", type="integer", min=1, max=60, step=1, does="Every lane, ladders included."),
              P("width_frac", "Lane width", min=0.3, max=1.0, step=0.05, does="Fraction of the lane spacing in each profile."),
-             P("lane_labels", "Lane labels", type="list", adjustable=False)],
+             P("lane_labels", "Lane labels", type="list", adjustable=False),
+             P("borders", "Tray borders", type="choice", choices=("auto", "keep"),
+               does="auto: strips of the tray or cassette at the image sides are not taken for lanes.")],
      figures=["gel/{gel}/fig/annotated"])
 _reg("gel_ladder", "Fit the size ladder", "smile {val:gel/{gel}/ladder/smile_px} px", merge="each",
      params=[P("method", "Fit", type="choice", choices=("pchip", "southern", "piecewise_loglinear"),
@@ -549,6 +558,8 @@ _reg("ihc_count_objects", "Count {channel} objects", "", assay="ihc", merge="eac
                does="Pixels coloured like this counterstain/second chromogen are not counted."),
              P("classify", "Shape classes", type="choice", choices=("shape", "none"),
                does="shape: cell-body-like objects (small, compact, sharp-edged) are not counted as deposits."),
+             P("background_by", "Background per", type="text", adjustable=False,
+               does="Images sharing one background reference: the batch, each image, each sample or a slide regex."),
              P("min_size_um2", "Smallest object", "µm²", min=0, max=10000),
              P("max_size_um2", "Largest object", "µm²", min=0, max=1e6), IMG])
 _reg("ihc_measure_objects", "Measure the objects", "", assay="ihc",
@@ -770,7 +781,8 @@ _reg("multiplex_compare_groups", "Compare the groups per analyte", "", kind="sta
                does="Which test compares the groups for each analyte."),
              P("transform", "Scale of the test", type="choice", choices=("none", "log", "log2", "log10", "logit"),
                does="Log is usual for concentrations; results come back as ratios."),
-             P("censored", "Values outside the range", type="choice", choices=("rank", "half_lloq", "exclude"),
+             P("censored", "Values outside the range", type="choice",
+               choices=("rank", "half_lloq", "tobit", "exclude"),
                does="How samples stored as <LLOQ or >ULOQ enter the tests."),
              P("correction", "Correction across analytes", type="choice", choices=("bh", "holm", "none"),
                does="Adjusts the p-values for testing many analytes: false discovery rate (BH) or family-wise "
@@ -820,7 +832,9 @@ _reg("bulk_genesets", "Gene-set analysis", "{sum:bulk/**/n_sets_sig} sets at FDR
 
 # ---------------------------------------------------------------- proteomics
 _reg("prot_load", "Load the protein table", "{res:protein_groups} protein groups in {res:samples|len} samples", kind="load", assay="proteomics",
-     params=[P("quantity", "Quantity", type="text", adjustable=False), P("file", "File", type="text", adjustable=False)])
+     params=[P("quantity", "Quantity", type="text", adjustable=False), P("file", "File", type="text", adjustable=False),
+             P("genes_from", "Gene names from", type="text", adjustable=False,
+               does="Another protein table of the same search whose gene names fill the groups this one lacks.")])
 _reg("prot_filter", "Filter protein groups", "{res:kept} of {res:of} kept", assay="proteomics",
      params=[P("min_valid", "Fewest valid values", type="integer", min=1, max=50, step=1,
                does="Keep proteins with at least this many values in a group."),
@@ -874,7 +888,7 @@ _DOES = {
     ("ihc_count_objects", "method"): "threshold finds blobs; log finds spots of a given size.",
     ("ihc_count_objects", "diameter_um"): "The expected object or spot size.",
     ("ihc_count_objects", "threshold"): "Intensity above which an object is counted ('auto' per image; 'background' "
-                                        "from the batch's tissue background, so a section can have none).",
+                                        "from the tissue background of the batch or of each sample, so a section can have none).",
     ("ihc_count_objects", "min_size_um2"): "Smaller objects are not counted.",
     ("ihc_count_objects", "max_size_um2"): "Larger objects are not counted.",
     ("ihc_measure_objects", "background"): "How the background is subtracted before measuring intensities.",

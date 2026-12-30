@@ -273,6 +273,7 @@ def read_protein_table(path, fmt=None, quantity=None):
         out.update(quantity="matrix values", engine_normalized=False)
     X = X.reset_index(drop=True)
     ann = ann.reset_index(drop=True)
+    ann["genes"] = ann["gene"].fillna("").astype(str).replace("nan", "")      # every gene name of the group
     ann["gene"] = ann["gene"].fillna("").astype(str).str.split(";").str[0]
     ann["label"] = [g if g else str(i).split(";")[0] for g, i in zip(ann["gene"], ann["protein_ids"])]
     if "all_protein_ids" not in ann:
@@ -460,6 +461,40 @@ class ProtSession:
                 "species": ann["species"].value_counts().to_dict() if (ann["species"] != "").any() else None,
                 "ids": {"n_ids": "prot/<sample>/n_ids", "contaminant_pct": "prot/<sample>/contaminant_pct"},
                 "findings": [f.to_dict() for f in F]}
+
+    def fill_genes(self, file, resolve):
+        """Gene names for the groups the loaded table gives none for, from another protein table of the same search
+        (e.g. the DIA-NN pg_matrix's Genes column), matched by protein group ID (then by its first protein ID).
+        Fills gene, genes and label (which fell back to the first ID); returns how many groups were filled."""
+        if self.annot is None:
+            raise ProtError("call prot_load first")
+        r = read_protein_table(resolve(file))
+        src = r["annot"]
+        have = src["genes"].astype(str) != ""
+        if not have.any():
+            raise ProtError(f"{Path(str(file)).name} has no gene names either")
+        by_group = dict(zip(src.loc[have, "protein_ids"].astype(str), src.loc[have, "genes"].astype(str)))
+        by_first = {}
+        for ids, g in zip(src.loc[have, "protein_ids"].astype(str), src.loc[have, "genes"].astype(str)):
+            by_first.setdefault(ids.split(";")[0], g)
+        a = self.annot
+        empty = a["genes"].astype(str) == ""
+        filled = 0
+        for i in a.index[empty]:
+            pid = str(a.at[i, "protein_ids"])
+            g = by_group.get(pid) or by_first.get(pid.split(";")[0])
+            if g:
+                a.at[i, "genes"], a.at[i, "gene"], a.at[i, "label"] = g, g.split(";")[0], g.split(";")[0]
+                filled += 1
+        self._record("fill_genes", file=file)
+        info = {"file": Path(str(file)).name, "filled": filled, "without_gene_before": int(empty.sum()),
+                "groups": len(a)}
+        self.load_findings = [f for f in self.load_findings if f.code != "proteomics.genes_from_other_table"] + [
+            Finding("proteomics.genes_from_other_table", "info",
+                    f"The protein table gives no gene name for {int(empty.sum())} of {len(a)} groups; {filled} were "
+                    f"taken from {info['file']} by protein group ID (labels and the genes column use them).", [],
+                    info)]
+        return info
 
     # -------------------------------------------------------------- filter
     def filter(self, contaminants=True, decoys=True, only_by_site=True, min_valid=2, min_valid_mode="any_group",
@@ -838,6 +873,8 @@ class ProtSession:
             res["single_peptide"] = pep == 1
             if "species" in self.annot and (self.annot["species"] != "").any():
                 res["species"] = self.annot.loc[Yobs.index, "species"].to_numpy()
+            if "genes" in self.annot:      # every gene name of the group (label keeps the first, else the first ID)
+                res["genes"] = self.annot.loc[Yobs.index, "genes"].to_numpy()
             dependent = []
             if Yimp is not None:
                 r0 = ode.contrast_table(fit0, eb0, c)
@@ -1090,7 +1127,7 @@ def replay(recipe, data_dir, store: ArtifactStore) -> ProtSession:
     s = ProtSession(store)
     for op in recipe["ops"]:
         kw = {k: v for k, v in op.items() if k != "op"}
-        if op["op"] in ("load", "genesets"):
+        if op["op"] in ("load", "genesets", "fill_genes"):
             getattr(s, op["op"])(resolve=resolve, **kw)
         else:
             getattr(s, op["op"])(**kw)

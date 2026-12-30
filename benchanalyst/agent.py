@@ -73,6 +73,11 @@ Rules:
   across samples; per-sample shapes only when the populations move between files ({sample: polygon}, "*" for
   the rest). Singlet gates (FSC-A vs FSC-H, SSC-H vs SSC-W, ...) without coordinates from the sheet: use
   flow_gate_2d density=0.97 (the densest events), not a drawn shape; acknowledge flow.scatter_gate_differs.
+  Cells (debris) gate on FSC-A vs SSC-A without coordinates from the sheet: use flow_gate_2d
+  density={"fraction": 0.99, "valley": true} (drops the events below the FSC valley between debris and cells, then
+  keeps the densest 99%). If you draw it, start its lower FSC edge at that valley and say in the report where the
+  edge sits relative to the valley; flow.cells_gate_adds_debris reports the low-FSC events a drawn gate adds and their
+  viability-dye-positive share.
 - Gate in the order a flow analyst would: remove dead cells/debris first, then lineage
   markers, then subsets, within the live parent.
 - Data problems are part of the answer. Read every finding the tools return. If a file is
@@ -297,7 +302,8 @@ GEL_NOTE = """
 
 The data folder holds DNA gel images (agarose or PAGE: PCR genotyping, colony PCR or restriction digests):
 - Use the gel_ tools, not wb_ (western blots) or ihc_. gel_load; gel_detect_lanes with n_lanes and lane_labels from the
-  sheet's lane list (every lane, ladders included); gel_ladder with the ladder lane(s) and the ladder as the sheet names
+  sheet's lane list (every lane, ladders included; a tray or cassette strip at the image side is left out by itself and
+  named in gel.lanes_border_excluded, so no profile of your own is needed); gel_ladder with the ladder lane(s) and the ladder as the sheet names
   it (give both ladder lanes when there is one at each side: sizes are then corrected lane by lane; give sizes_bp when
   the tool says it does not hold that ladder's sizes); gel_detect_bands (sizes every band in bp with an uncertainty;
   bands outside the ladder are >max / <min, never extrapolated; primer dimers below primer_dimer_max_bp are left out).

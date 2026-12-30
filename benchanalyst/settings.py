@@ -431,6 +431,14 @@ SCHEMA = SCHEMA + (
             "reasons for removal count as events, before anything is analysed.", "boolean", True),
 )
 # survival / tumour growth (end)
+# data integrity: where the signed record (seal) of every finished run is copied (anchor.py, seal export)
+SCHEMA = SCHEMA + (
+    Setting("integrity.seal_export", "integrity", "Copy each run's seal to",
+            "Folders (a shared drive or synced folder) or git repositories, separated by ;. At finish the run's signed "
+            "record is added to bioanalyst-anchors.jsonl there (in a git repository also committed, never pushed), so "
+            "a run rewritten and signed again on this computer no longer matches its copy. Not set: the seal stays on "
+            "this computer only.", "text", None, words=("seal export", "export seal", "anchor export", "seal copy")),
+)
 BY_KEY = {s.key: s for s in SCHEMA}
 PINS = {(s.tool, s.arg): s for s in SCHEMA if s.tool}
 

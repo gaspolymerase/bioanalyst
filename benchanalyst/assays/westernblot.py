@@ -868,6 +868,8 @@ class WesternBlotSession:
                                       "the bands are now measured as their opposite. Load it again with inverted='auto' "
                                       "unless you are sure.", [name], {"given": inv, "detected": looks}))
             b = Blot(name, p, raw, dt, ceil, csrc, inv, isrc, note)
+            if name in self.blots:          # loaded again (a later wb_load call): its earlier lanes and results go
+                self._forget(name)
             if b.sha in seen:
                 self._add(Finding("wb.duplicate_image", "warn",
                                   f"{name} has exactly the same pixels as {seen[b.sha]}: one file saved twice, so "
@@ -903,7 +905,22 @@ class WesternBlotSession:
             raise WbError("no readable blot images")
         self._record("load", files=[Path(p).name for p in paths], names=names or None, inverted=inverted,
                      channel=channel, imaging=imaging, _resolved=resolved)
+        if any(getattr(b, "transforms", None) for b in self.blots.values()):
+            self._check_transform_sets()       # images loaded in an earlier call with a transform: compare with them
         return self.describe()
+
+    def _forget(self, name):
+        """Drop what the session holds for a blot that is loaded again: lanes go with the old Blot; ladders,
+        bands, results and the findings about it (not those about other blots) are cleared."""
+        self.ladders.pop(name, None)
+        self.tp.pop(name, None)
+        for dct in (self.bands, self.norm, self.linear):
+            for k in [k for k in dct if k[0] == name]:
+                dct.pop(k)
+        for k in [k for k, v in self.norm.items() if (v.get("loading") or ("",))[0] == name]:
+            self.norm.pop(k)
+        self.findings = [f for f in self.findings
+                         if not any(str(x) == name or str(x).startswith(name + "/") for x in f.samples)]
 
     def _display_image(self, b: Blot):
         """A grey 8-bit PNG of the blot (bands dark, contrast from the 0.5-99.8th percentiles), at most DISPLAY_MAX_PX
@@ -1899,7 +1916,18 @@ class WesternBlotSession:
         plt.close(fig)
 
     # --------------------------------------------------------- normalize
-    def normalize(self, target_blot, target, loading_blot, loading, control_lanes=(1,), lanes=None):
+    def normalize(self, target_blot, target, loading_blot, loading, control_lanes=(1,), lanes=None, lane_offset=0):
+        """Target density / loading density lane by lane, relative to the control lane(s). lane_offset n pairs target
+        lane k with loading lane k + n (two strips of one scan with the lanes found across both: e.g. a phospho strip
+        in lanes 1-4 and its total-protein strip in lanes 5-8 -> lane_offset 4); lanes and control_lanes are target
+        lanes. When no control lane has a usable ratio because its bands are saturated, the ratios of the unsaturated
+        pairs are still stored and reported (not relative to a control), saturated lanes marked, and
+        wb.no_usable_control is raised."""
+        try:
+            off = int(lane_offset or 0)
+        except (TypeError, ValueError):
+            raise WbError(f"lane_offset is a whole number of lanes (loading lane = target lane + offset), "
+                          f"not {lane_offset!r}") from None
         tkey, tbs = self._bandset(target_blot, target)
         tp_mode = clean_id_part(str(loading).lower()) in ("total_protein", "totalprotein", "tp", "revert")
         if tp_mode:
@@ -1919,11 +1947,16 @@ class WesternBlotSession:
             raise WbError(f"quantify {tkey[1]} on {tkey[0]} first (wb_quantify)")
         tb = self.blots[tkey[0]]
         tq = tbs["quant"]["lanes"]
-        use = [k for k in tq if k in lq and (not lanes or k in [int(x) for x in lanes])]
+        if off and lkey[0] == tkey[0] and lkey[1] == tkey[1]:
+            raise WbError("lane_offset pairs a target with a different loading control (or another blot)")
+        use = [k for k in tq if k + off in lq and (not lanes or k in [int(x) for x in lanes])]
+        if off and not use:
+            raise WbError(f"lane_offset {off}: no target lane k has a loading lane k{off:+d} "
+                          f"(target lanes {sorted(tq)}, loading lanes {sorted(lq)})")
         control = [int(c) for c in (control_lanes or [1])]
         rows = OrderedDict()
         for k in use:
-            t, l = tq[k], lq[k]
+            t, l = tq[k], lq[k + off]
             st, ratio = "ok", None
             lname = "total protein" if tp_mode else "loading control"
             if t["status"] == "saturated" or l["status"] == "saturated":
@@ -1938,6 +1971,8 @@ class WesternBlotSession:
                 ratio = t["density"] / l["density"]
             rows[k] = {"lane": k, "label": tb.labels.get(k), "target_density": t["density"],
                        "loading_density": l["density"], "ratio": ratio, "normalized": None, "status": st}
+            if off:
+                rows[k]["loading_lane"] = k + off
             if tp_mode:
                 rows[k]["tp_factor"] = l.get("factor")
                 rows[k]["tp_normalized_signal"] = (t["density"] / l["factor"]
@@ -1948,16 +1983,41 @@ class WesternBlotSession:
                            "ratio": None, "normalized": None, "status": f"excluded: {why}"}
         rows = OrderedDict(sorted(rows.items()))
         ctrl = [rows[c]["ratio"] for c in control if c in rows and rows[c]["ratio"] is not None]
-        if not ctrl:
-            raise WbError(f"no usable control lane among {control} (statuses: "
-                          f"{ {c: rows[c]['status'] for c in control if c in rows} }); choose other control_lanes")
-        ref = float(np.mean(ctrl))
         tname = tkey[1]
         lname = "total protein" if tp_mode else lkey[1]
+        nk = f"{tb.name}/{tname}"
+        self._drop("wb.no_usable_control", nk)
+        if not ctrl:
+            # only saturation falls back to ratios: an excluded or missing control lane is a choice to make again
+            if not any("saturated" in rows[c]["status"] for c in control if c in rows) \
+                    or not any(r["ratio"] is not None for r in rows.values()):
+                raise WbError(f"no usable control lane among {control} (statuses: "
+                              f"{ {c: rows[c]['status'] for c in control if c in rows} }); choose other control_lanes")
+            # every control lane is saturated or missing: keep the unsaturated pairs' ratios (not relative to a
+            # control) rather than an empty table; saturated lanes keep their 'refused: saturated' status
+            ok = [k for k, r in rows.items() if r["ratio"] is not None]
+            self._add(Finding("wb.no_usable_control", "warn",
+                              f"{nk}: no control lane among {control} has a usable ratio "
+                              f"({'; '.join(f'lane {c}: ' + rows[c]['status'] for c in control if c in rows) or 'not measured'}). "
+                              f"The {tname} / {lname} ratios of the {len(ok)} lane(s) without a saturated or missing "
+                              f"band (lanes {ok}) are stored (ratio, not relative to a control) and the saturated lanes "
+                              "are marked. Choose an unsaturated control lane (control_lanes=) to express them relative "
+                              "to it, or report the ratios with the saturated lanes named; never fill in the saturated "
+                              "lanes.", [nk], {"control_lanes": control, "lanes_with_ratio": ok,
+                                               "saturated": [k for k, r in rows.items() if "saturated" in r["status"]]}))
+        ref = float(np.mean(ctrl)) if ctrl else None
         for k, r in rows.items():
             sid = f"{tb.name}/lane{k}/{tname}"
             prov = {"tool": "wb_normalize", "loading": f"{lkey[0]}:{lkey[1]}", "control_lanes": control}
-            if r["ratio"] is not None:
+            if off:
+                prov["loading_lane"] = k + off
+            if r["ratio"] is not None and ref is None:
+                self.store.number(f"wb/{sid}/ratio", r["ratio"], "", f"{sid}: {tname} / {lname} (no usable control "
+                                  "lane: not relative to a control)", prov)
+                if self.store.get(f"wb/{sid}/normalized") is not None:
+                    self.store.items.pop(f"wb/{sid}/normalized")
+                    self.store.save()
+            elif r["ratio"] is not None:
                 r["normalized"] = r["ratio"] / ref
                 self.store.number(f"wb/{sid}/ratio", r["ratio"], "", f"{sid}: {tname} / {lname}", prov)
                 self.store.number(f"wb/{sid}/normalized", r["normalized"], "x control",
@@ -1971,7 +2031,8 @@ class WesternBlotSession:
                         self.store.items.pop(f"wb/{sid}/{m}")
                 self.store.save()
         # uneven loading: loading-control densities across the lanes that have one (total protein has its own check)
-        ld = {k: lq[k]["density"] for k in use if lq[k]["status"] == "ok" and lq[k]["density"] and lq[k]["density"] > 0}
+        ld = {k: lq[k + off]["density"] for k in use
+              if lq[k + off]["status"] == "ok" and lq[k + off]["density"] and lq[k + off]["density"] > 0}
         lk = f"{lkey[0]}/{lkey[1]}"
         self._drop("wb.uneven_loading", lk)
         if len(ld) >= 2 and not tp_mode:
@@ -1988,18 +2049,27 @@ class WesternBlotSession:
                                   {"relative_loading": {int(k): _r(v / med, 3) for k, v in ld.items()},
                                    "max_over_min": _r(mx / mn, 3)}))
         self.norm[tkey] = {"loading": lkey, "control_lanes": control, "reference_ratio": ref, "lanes": rows,
-                           "total_protein": tp_mode}
+                           "total_protein": tp_mode, **({"lane_offset": off} if off else {})}
         df = pd.DataFrame(list(rows.values()))
         self.store.table(f"wb/{tb.name}/{tname}/normalized", df, f"{tb.name} {tname} / {lname}",
                          {"tool": "wb_normalize"})
         self._record("normalize", target_blot=tkey[0], target=target, loading_blot=lkey[0], loading=loading,
-                     control_lanes=control, lanes=lanes)
-        return {"target": f"{tkey[0]}:{tname}", "loading": f"{lkey[0]}:{lkey[1]}", "control_lanes": control,
-                "lanes": [{"lane": r["lane"], "label": r["label"], "ratio": _r(r["ratio"], 4),
-                           "normalized": _r(r["normalized"], 4), "status": r["status"],
-                           "id": f"wb/{tb.name}/lane{r['lane']}/{tname}/normalized" if r["normalized"] is not None
-                           else None} | ({"tp_factor": _r(r.get("tp_factor"), 4)} if tp_mode else {})
-                          for r in rows.values()]}
+                     control_lanes=control, lanes=lanes, **({"lane_offset": off} if off else {}))
+        out = {"target": f"{tkey[0]}:{tname}", "loading": f"{lkey[0]}:{lkey[1]}", "control_lanes": control,
+               "lanes": [{"lane": r["lane"], "label": r["label"], "ratio": _r(r["ratio"], 4),
+                          "normalized": _r(r["normalized"], 4), "status": r["status"],
+                          "id": f"wb/{tb.name}/lane{r['lane']}/{tname}/normalized" if r["normalized"] is not None
+                          else None} | ({"tp_factor": _r(r.get("tp_factor"), 4)} if tp_mode else {})
+                         | ({"loading_lane": r["loading_lane"]} if "loading_lane" in r else {})
+                         | ({"ratio_id": f"wb/{tb.name}/lane{r['lane']}/{tname}/ratio"}
+                            if ref is None and r["ratio"] is not None else {})
+                         for r in rows.values()]}
+        if off:
+            out["lane_offset"] = off
+        if ref is None:
+            out["note"] = ("no usable control lane: ratios of the unsaturated pairs only (not relative to a control); "
+                           "saturated lanes are marked in status")
+        return out
 
     # --------------------------------------------------------- summarize
     def summarize(self, target=None, excluded=None, replicates=None):
@@ -2187,7 +2257,8 @@ class WesternBlotSession:
                              "ratio_raw": None if ex else r["ratio"],
                              "target_over_loading": None if ex else r["normalized"],
                              "status": ("excluded: " + note) if ex else r["status"]}
-                            | ({"tp_factor": None if ex else r.get("tp_factor")} if nm.get("total_protein") else {}))
+                            | ({"tp_factor": None if ex else r.get("tp_factor")} if nm.get("total_protein") else {})
+                            | ({"loading_lane": r.get("loading_lane")} if nm.get("lane_offset") else {}))
         if not rows:
             raise WbError("nothing normalized yet; call wb_normalize first")
         return pd.DataFrame(rows)
@@ -2650,6 +2721,11 @@ def methods_text(recipe) -> str:
             s.append(f"{o['target']} densities ({o['target_blot']}) were divided by the total-protein normalization "
                      f"factor of the same lane ({o['loading_blot']}) and expressed relative to the mean of control "
                      f"lane(s) {', '.join(map(str, o.get('control_lanes') or [1]))}.")
+        elif o.get("lane_offset"):
+            s.append(f"{o['target']} densities ({o['target_blot']}) were divided by the {o['loading']} loading-control "
+                     f"density of lane k {int(o['lane_offset']):+d} ({o['loading_blot']}; the loading-control strip of "
+                     f"the same scan) and expressed relative to the mean of control lane(s) "
+                     f"{', '.join(map(str, o.get('control_lanes') or [1]))}.")
         else:
             s.append(f"{o['target']} densities ({o['target_blot']}) were divided by the {o['loading']} loading-control "
                      f"density of the same lane ({o['loading_blot']}) and expressed relative to the mean of control "

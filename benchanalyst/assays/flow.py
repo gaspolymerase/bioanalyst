@@ -43,6 +43,16 @@ GATING_UNITS = {"gating", "current", "transformed", "gating scale", "display"}
 # a drawn singlet gate is compared with the density gate on the same channels (flow.scatter_gate_differs)
 SINGLET_DENSITY_REF = 0.97          # FlowCal density2d's usual singlet fraction
 SINGLET_DIFF_PTS = 10.0             # flagged when the kept share of the parent differs by more than this (points)
+# a drawn cells (debris) gate on FSC vs SSC is compared with the density cells gate: the densest CELLS_DENSITY_REF of
+# the events above the FSC density valley between debris and cells (flow.cells_gate_adds_debris). Checked on public
+# data with an expert-drawn cells gate (CytoExploreRData Activation): the valley sits within ~4,000 of the expert
+# gate's lower FSC edge, and the valley + densest 99% gate matches the expert gate with Jaccard 0.94-0.95. The expert
+# gate keeps 0.6-3.1% of its events below the valley; a gate drawn from FSC 20,000 keeps 16-20%.
+CELLS_DENSITY_REF = 0.99
+CELLS_ADDED_PCT = 5.0               # flagged when this % or more of the drawn gate's events lie below the valley
+CELLS_VALLEY_MIN_ABOVE = 25.0       # the debris valley: the lowest FSC valley with >= this % of events above it
+CELLS_VALLEY_MIN_BELOW = 2.0        # ... and >= this % below it
+CELLS_DEBRIS_RATIO = 0.5            # ... and a debris peak below it at under this fraction of the cells' FSC peak
 # a viability ('live') cut compared with the dye-negative peak's upper edge: above it (flow.live_cut_includes_dim,
 # info) or inside the peak (flow.live_cut_inside_peak, warn). The edge is the peak's mode + LIVE_EDGE_SD SDs of its
 # upper side (from the half-height width on that side, so a dim shoulder or the dead peak further out does not widen
@@ -1134,6 +1144,11 @@ class FlowSession:
                 out.append(Finding("flow.scatter_gate_differs", "warn", self.scatter_gate_text(name),
                                    list(dc["flagged"]), {"population": name, "x": g.get("x"), "y": g.get("y"),
                                                          "samples": {s: dc["samples"][s] for s in dc["flagged"]}}))
+            cc = g.get("cells_check")
+            if cc and cc.get("flagged"):
+                out.append(Finding("flow.cells_gate_adds_debris", "warn", self.cells_gate_text(name),
+                                   list(cc["flagged"]), {"population": name, "x": g.get("x"), "y": g.get("y"),
+                                                         "samples": {s: cc["samples"][s] for s in cc["flagged"]}}))
             ld = g.get("live_dim")
             if ld and ld.get("flagged"):
                 out.append(Finding("flow.live_cut_includes_dim", "info",
@@ -1319,11 +1334,13 @@ class FlowSession:
         prev = self.gates.get(name, {})
         keep = prev.get("kind") == "2d" and prev.get("x") == px and prev.get("y") == py and prev.get("shape") == kind
         dcheck = self._singlet_density_check(parent, ix, iy, masks, samples)
+        ccheck = self._cells_gate_check(parent, ix, iy, masks, samples)
         self.gates[name] = {"kind": "2d", "parent": parent, "x": px, "y": py, "shape": kind,
                             "geometry": {**(prev.get("geometry", {}) if keep else {}), **per},
                             "polygons": {**(prev.get("polygons", {}) if keep else {}), **verts},
                             "rules": [], "thresholds": {}, "cut_density": {},
-                            **({"density_check": dcheck} if dcheck else {})}
+                            **({"density_check": dcheck} if dcheck else {}),
+                            **({"cells_check": ccheck} if ccheck else {})}
         self._record("gate_2d", name=name, parent=parent, x=px, y=py, **{kind: value}, samples=samples)
         rep = self._gate_report(name, samples)
         rep.update({"x": self.channel_labels()[ix], "y": self.channel_labels()[iy], "shape": kind})
@@ -1331,6 +1348,8 @@ class FlowSession:
             rep["parent_not_defined_in"] = undefined
         if dcheck and dcheck["flagged"]:
             rep["density_check"] = {**dcheck, "note": self.scatter_gate_text(name)}
+        if ccheck:
+            rep["cells_check"] = {**ccheck, **({"note": self.cells_gate_text(name)} if ccheck["flagged"] else {})}
         for s in samples:
             aid = self.store.table(f"flow/{clean_id_part(s)}/{clean_id_part(name)}/polygon",
                                    pd.DataFrame(verts[s], columns=[px, py]),
@@ -1372,7 +1391,8 @@ class FlowSession:
         FSC-H or SSC-H vs SSC-W) against the density gate on the same channels and parent (densest
         SINGLET_DENSITY_REF of the events, FlowCal density2d defaults). A sample is flagged when the drawn gate's
         share of the parent differs from the density gate's by more than SINGLET_DIFF_PTS percentage points.
-        Debris gates (FSC vs SSC) are not checked: a debris gate keeps the cells, not a densest fraction."""
+        Debris gates (FSC vs SSC) are checked by _cells_gate_check instead: a debris gate keeps the cells, not a
+        densest fraction."""
         px, py = self.channels[ix], self.channels[iy]
         mx, my = re.match(r"^\s*([FS]SC)[-_ ]?([AHW])\b", px, re.I), re.match(r"^\s*([FS]SC)[-_ ]?([AHW])\b", py, re.I)
         if not (mx and my) or mx.group(1).upper() != my.group(1).upper() or mx.group(2).upper() == my.group(2).upper():
@@ -1404,13 +1424,32 @@ class FlowSession:
     def _gate_density(self, name, parent, ix, iy, spec, samples, given):
         """gate_2d with density=: per sample, the densest spec['fraction'] of the parent's events on x and y."""
         px, py = self.channels[ix], self.channels[iy]
+        vch = self._valley_channel(spec, ix, iy) if spec.get("valley") else None
         masks, verts, meds, infos = {}, {}, {}, {}
         for s in samples:
             smp = self.samples[s]
             vx, vy = self._values(s, ix, parent), self._values(s, iy, parent)
             if len(vx) < 10:
                 raise FlowError(f"gate not created: {s} has {len(vx)} events in {parent}, too few for a density gate")
-            m, outline, info = self._density_mask(s, ix, iy, vx, vy, spec)
+            above = np.ones(len(vx), dtype=bool)
+            vinfo = None
+            if vch is not None:
+                vv = vx if vch == ix else vy
+                val = scatter_valley(vv)
+                if val is not None:
+                    above = vv >= val["at"]
+                vinfo = ({"channel": self.channels[vch], "valley": _sig(val["at"]), "pct_below": val["pct_below"]}
+                         if val else {"channel": self.channels[vch], "valley": None,
+                                      "note": "no valley between debris and cells: no events dropped"})
+            if above.all():
+                m, outline, info = self._density_mask(s, ix, iy, vx, vy, spec)
+            else:
+                m_up, outline, info = self._density_mask(s, ix, iy, vx[above], vy[above], spec)
+                m = np.zeros(len(vx), dtype=bool)
+                m[np.nonzero(above)[0][m_up]] = True
+                info = {**info, "kept_pct_of_parent": round(100 * float(m.mean()), 2)}
+            if vinfo is not None:
+                info = {**info, "valley": vinfo}
             full = np.zeros(smp.n, dtype=bool)
             full[np.nonzero(self.pops[s][parent])[0][m]] = True
             masks[s] = full
@@ -1437,10 +1476,116 @@ class FlowSession:
             rep["samples"][s]["density"] = infos[s]
             rep["samples"][s]["medians_inside"] = meds[s]
             rep["samples"][s]["ids"]["polygon"] = aid
+            vi = infos[s].get("valley")
+            if vi and vi.get("valley") is not None:
+                rep["samples"][s]["ids"]["valley"] = self.store.number(
+                    f"flow/{clean_id_part(s)}/{clean_id_part(name)}/valley", vi["valley"], "",
+                    f"{name}: {vi['channel']} density valley between debris and cells in {s} (gating scale)",
+                    {"tool": "gate_2d", "shape": "density", "spec": spec})
         comp = self._compensation_note(samples, [px, py])
         if comp:
             rep["compensation_warning"] = comp
         return rep
+
+    def _valley_channel(self, spec, ix, iy):
+        """The channel index whose debris/cells valley a density spec's "valley" names: the FSC one of x and y for
+        True, or the named channel (one of x and y)."""
+        v = spec.get("valley")
+        if v is True:
+            for i in (ix, iy):
+                if _scatter_kind(self.channels[i]) == "FSC":
+                    return i
+            raise FlowError('density "valley": true needs a forward-scatter channel (FSC-A, FSC-H) as x or y')
+        i = self.channel_index(v)
+        if i not in (ix, iy):
+            raise FlowError(f'density "valley" must name x or y, not {v!r}')
+        return i
+
+    def _cells_gate_check(self, parent, ix, iy, masks, samples):
+        """A drawn cells (debris) gate on FSC vs SSC against the debris/cells valley on FSC. Per sample: the FSC
+        valley (scatter_valley), the drawn gate's lower FSC edge (1st percentile of FSC inside it), the events it keeps
+        below the valley (count, % of the drawn gate) and the viability-positive share of those events next to the
+        share above the valley (events above the dye-negative peak's upper edge, when a viability channel is known),
+        and the share kept by the density cells gate (densest CELLS_DENSITY_REF above the valley). A sample is
+        flagged when CELLS_ADDED_PCT % or more of the drawn gate's events lie below the valley. None for other gates."""
+        px, py = self.channels[ix], self.channels[iy]
+        kinds = {_scatter_kind(px), _scatter_kind(py)}
+        if kinds != {"FSC", "SSC"} or any(re.search(r"[-_ ]W$", c, re.I) for c in (px, py)):
+            return None
+        fi = ix if _scatter_kind(px) == "FSC" else iy
+        via = [i for i in self._fluor_idx() if self._is_viability(self.channels[i])]
+        spec = normalize_density(CELLS_DENSITY_REF)
+        per, flagged = {}, []
+        for s in samples:
+            pm = self.pops[s][parent]
+            if int(pm.sum()) < 200:
+                continue
+            f = self._values(s, fi, parent)
+            val = scatter_valley(f)
+            if val is None:
+                continue
+            drawn = masks[s][pm]
+            if not drawn.any():
+                continue
+            below = f < val["at"]
+            add = drawn & below
+            edge = float(np.percentile(f[drawn], 1))
+            rec = {"valley": _sig(val["at"]), "drawn_lower_edge": _sig(edge),
+                   "edge_minus_valley": _sig(edge - val["at"]),
+                   "kept_pct": round(100 * float(drawn.mean()), 1),
+                   "below_valley_events": int(add.sum()),
+                   "below_valley_pct_of_gate": round(100 * float(add.sum()) / int(drawn.sum()), 1)}
+            if val.get("cell_peak") is not None and val["cell_peak"] > val["at"]:
+                rec["edge_position"] = round((edge - val["at"]) / (val["cell_peak"] - val["at"]), 2)
+            try:
+                vx, vy = self._values(s, ix, parent), self._values(s, iy, parent)
+                up = ~below
+                m_up, _, _ = self._density_mask(s, ix, iy, vx[up], vy[up], spec)
+                rec["density_kept_pct"] = round(100 * float(m_up.sum()) / len(f), 1)
+            except Exception:  # noqa: BLE001 - a check, never a reason to refuse the gate
+                pass
+            for i in via[:1]:
+                v = self._values(s, i, parent)
+                t = self.transforms.get(self.channels[i])
+                w = v if t else np.arcsinh(v / 150.0)
+                pk = negative_peak_edge(w)
+                if pk is None:
+                    continue
+                pos = w > pk["edge"]
+                rec["viability_channel"] = self.channels[i]
+                if add.any():
+                    rec["below_valley_viability_pos_pct"] = round(100 * float(pos[add].mean()), 1)
+                if (drawn & ~below).any():
+                    rec["above_valley_viability_pos_pct"] = round(100 * float(pos[drawn & ~below].mean()), 1)
+            per[s] = rec
+            if rec["below_valley_pct_of_gate"] >= CELLS_ADDED_PCT:
+                flagged.append(s)
+        if not per:
+            return None
+        return {"reference": f"density={{\"fraction\": {CELLS_DENSITY_REF:g}, \"valley\": true}} on {px} vs {py}",
+                "fsc": self.channels[fi], "samples": per, "flagged": flagged,
+                "rule": f"{CELLS_ADDED_PCT:g}% or more of the drawn gate's events below the FSC valley"}
+
+    def cells_gate_text(self, name):
+        """The flow.cells_gate_adds_debris message for a drawn cells gate (its cells_check)."""
+        g = self.gates[name]
+        cc = g["cells_check"]
+        parts = []
+        for s in cc["flagged"][:4]:
+            r = cc["samples"][s]
+            t = (f"{s}: lower {cc['fsc']} edge {r['drawn_lower_edge']:g} vs valley {r['valley']:g}, "
+                 f"{r['below_valley_pct_of_gate']:g}% of the gate below the valley")
+            if "below_valley_viability_pos_pct" in r:
+                t += (f", {r['below_valley_viability_pos_pct']:g}% of those {r['viability_channel']}-positive "
+                      f"(vs {r.get('above_valley_viability_pos_pct', float('nan')):g}% above the valley)")
+            parts.append(t)
+        return (f"{name}: the drawn {g['shape']} on {g['x']} vs {g['y']} keeps events below the {cc['fsc']} density "
+                f"valley between debris and cells in {len(cc['flagged'])} sample(s) ({'; '.join(parts)}"
+                f"{'…' if len(cc['flagged']) > 4 else ''}). Low-FSC events are mostly debris and dead cells and "
+                f"change every % of this gate downstream (% live above all). Unless the sheet gives this gate's "
+                f"coordinates, use flow_gate_2d density={{\"fraction\": {CELLS_DENSITY_REF:g}, \"valley\": true}}, "
+                f"or start the drawn gate at the valley, or say in the report where its lower {cc['fsc']} edge sits "
+                f"relative to the valley and why.")
 
     def scatter_summary(self, x, y, parent=ROOT, samples=None, grid=8, plot=True):
         """Two channels inside a population, per sample: a coarse grid of % of events and the density peaks
@@ -1838,6 +1983,41 @@ def negative_peak_edge(v, k=LIVE_EDGE_SD, desc=None):
     return {"mode": m, "sd": sr, "edge": m + k * sr}
 
 
+def scatter_valley(v):
+    """The FSC density valley between debris (low FSC) and cells, or None: the lowest valley of the channel's density
+    with at least CELLS_VALLEY_MIN_ABOVE % of the events above it and CELLS_VALLEY_MIN_BELOW % below it, whose peak
+    below sits at under CELLS_DEBRIS_RATIO of the FSC of the cells' peak above (a linear FSC scale).
+    Returns {"at", "depth", "pct_below", "cell_peak"} (cell_peak: the tallest density peak above the valley)."""
+    v = np.asarray(v, dtype=float)
+    v = v[np.isfinite(v)]
+    if len(v) < 200:
+        return None
+    d = density.describe(v)
+    for x in d.get("valleys", []):
+        below = 100 - x["pct_events_above"]
+        if x["pct_events_above"] < CELLS_VALLEY_MIN_ABOVE or below < CELLS_VALLEY_MIN_BELOW:
+            continue
+        up = [p for p in d["peaks"] if p["at"] > x["at"]]
+        low = [p for p in d["peaks"] if p["at"] < x["at"]]
+        if not up or not low:
+            continue
+        peak = max(up, key=lambda p: p["height"])["at"]
+        # debris sits far below the cells (a peak at under half the cells' FSC); a valley between two cell populations
+        # (lymphocytes and monocytes or granulocytes, FSC ratio ~0.6-0.8) is not a debris valley
+        if not (peak > 0 and max(p["at"] for p in low) <= CELLS_DEBRIS_RATIO * peak):
+            return None
+        return {"at": float(x["at"]), "depth": x["depth"], "pct_below": round(below, 1), "cell_peak": peak}
+    return None
+
+
+def _scatter_kind(pnn):
+    """'FSC' or 'SSC' for a forward/side scatter channel name (FSC-A, SSC-H, FSC, BSC-A...), else None."""
+    m = re.match(r"^\s*(FSC|SSC|BSC|FS|SS)(?![A-Z])", str(pnn), re.I)
+    if not m:
+        return None
+    return "FSC" if m.group(1).upper() in ("FSC", "FS") else "SSC"
+
+
 def _is_shape(kind, v):
     if kind == "ellipse":
         return isinstance(v, dict) and "center" in v
@@ -1965,6 +2145,11 @@ def normalize_density(v):
         raise FlowError('density must be the fraction of events to keep (e.g. 0.97) or {"fraction": .., "bins": .., '
                         '"sigma": .., "scale": "logicle" | "linear" | "current"}')
     out = {**DENSITY_DEFAULTS, **{k: v[k] for k in DENSITY_DEFAULTS if v.get(k) is not None}}
+    if v.get("valley") not in (None, False, "", "none"):
+        # cells gate: drop the events below the FSC valley between debris and cells first (True = the FSC channel
+        # of the two, or a channel name)
+        out["valley"] = True if v["valley"] is True or str(v["valley"]).lower() in ("true", "fsc", "yes") \
+            else str(v["valley"])
     try:
         out["fraction"], out["bins"], out["sigma"] = float(out["fraction"]), int(out["bins"]), float(out["sigma"])
     except (TypeError, ValueError):

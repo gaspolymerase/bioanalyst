@@ -39,11 +39,14 @@ from sklearn.metrics import adjusted_rand_score
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 DEV = ["dental_pulp", "ts_skin", "ts_pancreas", "kidney_immune", "endometrium_immune", "hippocampus",
-       "pbmc_chip", "pbmc_hao", "pbmc_covid"]
+       "pbmc_chip", "pbmc_hao", "pbmc_covid", "pbmc_wilk", "pbmc_autoimm"]
 # PBMC development sets (PROTOCOL.md amendment 2026-12-28), built with eval/make_cellxgene_task.py --max-cells 20000
 # from the public Census h5ads (2025-11-10): pbmc_chip = Heimlich 2024 clonal haematopoiesis PBMCs (dataset
 # 19e46756-9100-4e01-8b0e-23b557558a4c), pbmc_hao = Hao 2021 healthy PBMCs (ed5d841d-6346-47d4-ab2f-7119ad7e3a35),
 # pbmc_covid = Arunachalam 2020 COVID-19 and healthy PBMCs as annotated by Jin 2021 (59b69042-47c2-47fd-ad03-d21beb99818f)
+# pbmc_wilk (PROTOCOL.md amendment 2026-12-30): Wilk 2020 COVID-19 and healthy PBMCs, Seq-Well, low depth (median about
+# 1,300 UMI per cell), dataset 456e8b9b-f872-488b-871d-94534090a865; pbmc_autoimm: CZI COVID-19 consortium
+# "Autoimmunity PBMCs", 10x 5' v1, dataset c2a461b1-0c15-4047-9fcb-1f966fe55100; same draw as above
 CHECK = ["bal_lung", "retina_fovea", "liver", "gut_epithelium"]
 # confirmatory round 1 (results 2026-11-30), development data since then (eval/SCRNA-DIAGNOSIS-2.md)
 ROUND1 = ["c_brain_ms_oligo", "c_colon_development", "c_colorectum_stromal", "c_kidney_fetal", "c_liver_cd45neg",

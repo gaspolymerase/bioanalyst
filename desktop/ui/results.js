@@ -175,6 +175,7 @@ function draw(body, d) {
   if (after) after.outerHTML = co; else if (co) el.querySelector('.fc-root').insertAdjacentHTML('afterbegin', co);
   if (keepMethods) { const det = el.querySelector('#methods-details'); det.open = true; el.querySelector('#methods-slot').replaceWith(keepMethods); }
   else if (st.route.tab === 'methods') { const det = el.querySelector('#methods-details'); if (det) { det.open = true; BA().tabMethods(el.querySelector('#methods-slot'), d); } }
+  window.BAAudit?.mount(el.querySelector('.fc-quiet'), d);     // the Audit row before the full report (audit.js)
 }
 
 // the Results stage (replaces app.js's stageResults body)

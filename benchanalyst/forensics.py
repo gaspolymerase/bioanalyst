@@ -23,12 +23,20 @@ Images (TIFF/PNG/JPG):
 - forensics.near_duplicate_image: the same image after re-saving, rescaling of intensities, flips or rotation.
 - forensics.copy_move: a region of an image repeats elsewhere in the same image.
 - forensics.region_shared: a region of one image repeats in another image.
+- forensics.tile_overlap (info): two images share the strip where their frames overlap at facing borders, at one
+  offset: neighbouring tiles of one scan (stitching overlap), not a copy.
+
+Images of one field (file names equal except a channel token: ch1, _c0, _w1, C=1, DAPI/GFP, Yokogawa A01Z01C01; or a
+plane/frame token: _z03, Opera p02, _t001) show the same cells, so their fine-grain texture correlates like a
+re-saved copy's (r up to 0.97 between Cell Painting channels, 0.99 between neighbouring frames); no correlation
+floor separates them from re-saves (eval/forensics_bench), so they are compared for identical pixels only.
 
     scan(data_dir, files=None, sheet_text="") -> [Finding]
     scan_ws(ws) -> [Finding]      cached on the workspace while the files are unchanged (preflight and verify)
 
 The thresholds were set on the outputs of the synthetic data generators (benchanalyst/synth_*) and the repo's test
-data, which raise nothing, and checked against planted copies (tests/test_forensics.py).
+data, which raise nothing, and checked against planted copies (tests/test_forensics.py). False alarms on public real
+data and detection of fabrications planted into it are measured in eval/forensics_bench/.
 """
 
 import hashlib
@@ -80,11 +88,15 @@ BLOCK = 16
 REGION_MIN_PAIRS = 24
 REGION_RESID_R = 0.6
 REGION_NOISE_FRAC = 0.5           # matched windows must agree to within this fraction of the image's noise
+CROSS_PHASE_KEYSETS = 96          # between images: keysets at all reduction phases, up to this many in all
+TILE_MIN_SHIFT = 0.1              # ... and frames shifted by at least this share of a side (less: the same field)
+TILE_MATCH = 0.9                  # share of the textured patches of two frames' overlap strip that must match: tiles
 
 CODES = ("forensics.duplicate_rows", "forensics.duplicate_columns", "forensics.copied_block",
          "forensics.plate_block_copied", "forensics.terminal_digits", "forensics.replicates_too_similar",
          "forensics.constant_substitution", "forensics.grim_inconsistent", "forensics.duplicate_image",
-         "forensics.near_duplicate_image", "forensics.copy_move", "forensics.region_shared")
+         "forensics.near_duplicate_image", "forensics.copy_move", "forensics.region_shared",
+         "forensics.tile_overlap")
 
 # warn-level findings about the data files are data-quality findings: acknowledged and named in the report
 DATA_QUALITY.update({
@@ -598,6 +610,14 @@ def _terminal_digits(tables):
             dec = Counter(decimals(x) for x, _ in nums)
             top = max(dec)
             use = [x for x, _ in nums if decimals(x) == top]
+            # values printed to a fixed number of significant digits, then to fixed decimals: the larger values end in
+            # a padding zero (1001.0 next to 386.1); a magnitude class almost all ending in 0 is left out
+            mag = defaultdict(list)
+            for x in use:
+                mag[len(x.strip().lstrip("+-").split(".")[0].lstrip("0"))].append(x)
+            use = [x for xs in mag.values() if not (len(xs) >= 10 and len(mag) > 1 and
+                                                    sum(x.strip()[-1] == "0" for x in xs) >= 0.9 * len(xs))
+                   for x in xs]
             stripped = len(dec) > 1          # trailing zeros dropped (10.4 for 10.40): 0 can never be the last digit
             last = Counter(int(x.strip()[-1]) for x in use)
             digits = list(range(1, 10)) if stripped else list(range(10))
@@ -986,10 +1006,72 @@ class _Full:
         return self.cache[name]
 
 
-def _near_duplicates(imgs, full):
+# channel and plane tokens in file names: images whose names are equal once these are masked show one field
+# Yokogawa ..T0001F001L01A02Z01C02: time point, field, action, plane, channel
+_YOKOGAWA = re.compile(r"(T\d{4})(F\d{3}L\d\d)(A\d\d)(Z\d\d)(C\d\d)")
+_CHANNEL_RES = [
+    re.compile(r"(?<![a-z])ch(?:annel)?[ _-]?\d{1,2}(?!\d)", re.I),            # ch1, channel_2, -ch1sk1fk1fl1
+    re.compile(r"(?<![A-Za-z0-9])[cCwW]\d{1,2}(?!\d)"),                       # _c0, _w1 (MetaXpress), -C1
+    re.compile(r"(?<![a-z])c=\d{1,2}(?!\d)", re.I),                           # C=0 (Fiji)
+    re.compile(r"(?<![a-z])(?:orig)?(?:dapi|hoechst|e?gfp|yfp|cfp|rfp|mcherry|tdtomato|fitc|tritc|txred|texasred|"
+               r"cy[357]|af\d{3}|alexa[ _-]?\d{3}|brightfield)(?![a-z])", re.I),  # dye names
+    re.compile(r"(?<![A-Za-z])(?:Orig)?(?:DNA|RNA|ER|AGP|Mito|MITO|BF|DIC)(?![a-z])"),  # Cell Painting channel names
+]
+_PLANE_RES = [
+    re.compile(r"(?<=f\d\d)p\d\d(?=-ch)"),                                     # Opera/Phenix r01c01f01p02-ch1
+    re.compile(r"(?<![A-Za-z0-9])(?:z|plane|slice|frame|time|tp)[ _-]?\d{1,4}(?!\d)", re.I),   # _z03, frame_12
+    re.compile(r"(?<![A-Za-z0-9])t\d{3,}(?!\d)", re.I),                         # _t001 (frames; _t1 is a tile)
+]
+MAX_CHANNELS = 10                 # more distinct channel tokens than this under one name: a series, not channels
+
+
+def _channel_key(name):
+    """(the name with channel and plane tokens masked, the channel tokens, the plane tokens), or None when the name
+    has neither."""
+    ch, pl = [], []
+
+    def mask(store):
+        def sub(m):
+            store.append(m.group(0).lower())
+            return "\0"
+        return sub
+
+    def yoko(m):
+        pl.extend([m.group(1).lower(), m.group(4).lower()])
+        ch.extend([m.group(3).lower(), m.group(5).lower()])
+        return "\0" + m.group(2) + "\0\0\0"
+    key = _YOKOGAWA.sub(yoko, name)
+    for rx in _PLANE_RES:
+        key = rx.sub(mask(pl), key)
+    for rx in _CHANNEL_RES:
+        key = rx.sub(mask(ch), key)
+    return (key, tuple(ch), tuple(pl)) if ch or pl else None
+
+
+def _channel_pairs(names):
+    """Pairs (name a, name b), sorted, of images of one field: names equal but for differing channel tokens (the
+    channels of a field, at most MAX_CHANNELS) or plane/frame tokens (the planes of a stack, the frames of a series,
+    saved as separate files). Their cells are the same, so their fine grain correlates like a re-saved copy's."""
+    groups = defaultdict(list)
+    for n in names:
+        k = _channel_key(n)
+        if k:
+            groups[k[0]].append(((k[1], k[2]), k[1], n))
+    out = set()
+    for members in groups.values():
+        if len({c for _, c, _ in members}) > MAX_CHANNELS:
+            continue
+        out |= {tuple(sorted((a, b))) for i, (ta, _, a) in enumerate(members) for tb, _, b in members[i + 1:]
+                if ta != tb}
+    return out
+
+
+def _near_duplicates(imgs, full, channels=frozenset()):
     """Pairs of images that are the same picture: pixel-identical, or the same after flips/rotation, intensity
     rescaling or re-saving (low-resolution hash close, and the fine-grain noise matches).
-    imgs: [(name, sha256, reduced image, reduction factor)]."""
+    imgs: [(name, sha256, reduced image, reduction factor)]. channels: pairs of names that are images of one field
+    (channels, planes, frames), checked for identical pixels only (their cells, and so their fine grain, are the
+    same)."""
     found = []
     items = []
     for name, sha, g, f in imgs:
@@ -1001,6 +1083,11 @@ def _near_duplicates(imgs, full):
             nb, sha_b, gb, tb, _ = items[j]
             if sha_a == sha_b:
                 continue      # byte copies: intake.duplicate_file
+            if tuple(sorted((na, nb))) in channels:
+                if ga.shape == gb.shape and np.array_equal(ga, gb) and np.array_equal(full(na), full(nb)):
+                    found.append({"kind": "identical", "files": [na, nb], "how": "as is", "hash_bits": 0,
+                                  "channels": True})
+                continue
             best = None
             for how, fn in DIHEDRAL:
                 hb = _phash_bits(np.ascontiguousarray(fn(tb)))
@@ -1059,12 +1146,12 @@ def _reduce_by(g, f):
     return g[:h, :w].reshape(h // f, f, w // f, f).mean(axis=(1, 3))
 
 
-def _keysets(ii, g, side, phases=True):
-    """Window keys of image ii reduced by an integer factor F to at most `side` pixels a side. With phases (F of 2),
-    keys at every phase of the reduction grid as well, so a copy that is not aligned to the grid still matches
+def _keysets(ii, g, side, phases=True, max_f=2):
+    """Window keys of image ii reduced by an integer factor F to at most `side` pixels a side. With phases (F up to
+    max_f), keys at every phase of the reduction grid as well, so a copy that is not aligned to the grid still matches
     exactly in some pair of phases. Returns [(image index, keys, F, (phase y, phase x))]."""
     F = max(1, int(math.ceil(max(g.shape) / side)))
-    grid = [(0, 0)] if F == 1 or not phases or F > 2 else [(py, px) for py in range(F) for px in range(F)]
+    grid = [(0, 0)] if F == 1 or not phases or F > max_f else [(py, px) for py in range(F) for px in range(F)]
     out = []
     for py, px in grid:
         keys = _window_keys(_reduce_by(g[py:, px:], F).astype(np.float32))
@@ -1073,9 +1160,9 @@ def _keysets(ii, g, side, phases=True):
     return out
 
 
-def _votes(keysets, same_image, cross_image):
+def _votes(keysets, same_image, cross_image, skip=frozenset()):
     """Pairs of windows with the same key, grouped by image pair and offset in full-resolution pixels:
-    {(image a, image b, offset y, offset x): [(y, x) in image a]}."""
+    {(image a, image b, offset y, offset x): [(y, x) in image a]}. skip: image index pairs (a < b) not compared."""
     if not keysets:
         return {}
     all_k, all_s, all_y, all_x = [], [], [], []
@@ -1093,9 +1180,12 @@ def _votes(keysets, same_image, cross_image):
     starts = np.concatenate([[0], bounds])
     ends = np.concatenate([bounds, [K.size]])
     sizes = ends - starts
-    sel = (sizes >= 2) & (sizes <= 12)
+    # a key held by many windows is a common texture, not a copy; a window's keys at the reduction phases of one image
+    # are often equal, so the limit grows with the phases per image
+    sel = (sizes >= 2) & (sizes <= 12 * max(Counter(k[0] for k in keysets).values()))
     img = [k[0] for k in keysets]
     fac = [k[2] for k in keysets]
+    phase0 = [k[3] == (0, 0) for k in keysets]
     votes = defaultdict(list)
     for s0, e0 in zip(starts[sel], ends[sel]):
         for a in range(s0, e0):
@@ -1104,6 +1194,10 @@ def _votes(keysets, same_image, cross_image):
                 ia, ib = img[sa], img[sb]
                 if (ia == ib and not same_image) or (ia != ib and not cross_image) or fac[sa] != fac[sb]:
                     continue
+                if skip and (min(ia, ib), max(ia, ib)) in skip:
+                    continue
+                if ia != ib and not phase0[sb if ia < ib else sa]:
+                    continue      # between images, the phases of the first image against phase 0 of the second
                 ya, xa, yb, xb = int(Y[a]), int(X[a]), int(Y[b]), int(X[b])
                 if (ia, ya, xa) > (ib, yb, xb):
                     ia, ya, xa, ib, yb, xb = ib, yb, xb, ia, ya, xa
@@ -1128,18 +1222,58 @@ def _confirmed_regions(votes, names, full, deadline):
             continue
         y0, x0 = pts.min(axis=0)
         y1, x1 = pts.max(axis=0) + BLOCK * F
-        found.append({"kind": "copy_move" if ia == ib else "shared", "files": sorted({na, nb}), "a": na, "b": nb,
-                      "box_a": [int(x0), int(y0), int(x1), int(y1)],
+        box = [int(x0), int(y0), int(x1), int(y1)]
+        kind = "copy_move" if ia == ib else "shared"
+        extra = {}
+        if kind == "shared":
+            frames = _frames_overlap(full(na), full(nb), dy, dx, BLOCK * F)
+            if frames:
+                # the frames overlap at facing borders: tiles of one scan (info), or, shifted by less than a tenth of
+                # a side, almost the same field under two names (stays a warn)
+                kind = "tile_overlap" if frames["shift"] >= TILE_MIN_SHIFT else "same_field"
+                extra = {"offset_px": [int(dx), int(dy)], "overlap_share": frames["share"]}
+        found.append({"kind": kind, "files": sorted({na, nb}), "a": na, "b": nb, "box_a": box,
                       "box_b": [int(x0 + dx), int(y0 + dy), int(x1 + dx), int(y1 + dy)],
-                      "windows": int(len(pts)), "fine_grain_r": round(r, 3)})
+                      "windows": int(len(pts)), "fine_grain_r": round(r, 3), **extra})
     return found
+
+
+def _frames_overlap(ga, gb, dy, dx, P):
+    """For a region shared at offset (dy, dx) (b[y + dy, x + dx] = a[y, x]): is it the overlap of two frames, i.e. does
+    the whole strip where the frames overlap (it touches facing borders of the two images by construction), not just
+    the matched windows, carry the same pixels? Patches on a grid over the strip are compared, flat ones left out. A
+    region pasted inside an image leaves the rest of the strip different. Returns None, or {"shift": the larger shift
+    as a share of the side, "share": the overlap's share of the smaller image}."""
+    ha, wa = ga.shape
+    hb, wb = gb.shape
+    if dx == 0 and dy == 0:
+        return None
+    ix0, ix1, iy0, iy1 = max(0, -dx), min(wa, wb - dx), max(0, -dy), min(ha, hb - dy)
+    if ix1 - ix0 < P or iy1 - iy0 < P:
+        return None
+    rng_a = float(np.percentile(ga, 99.5) - np.percentile(ga, 0.5)) or 1.0
+    noise = max(min(_noise_sigma(ga), _noise_sigma(gb)), 1e-3 * rng_a, 1e-12)
+    ys = np.linspace(iy0, iy1 - P, max(2, min(8, (iy1 - iy0) // P))).astype(int)
+    xs = np.linspace(ix0, ix1 - P, max(2, min(8, (ix1 - ix0) // P))).astype(int)
+    textured = same = 0
+    for y in ys:
+        for x in xs:
+            wa_ = ga[y:y + P, x:x + P]
+            if float(wa_.std()) < max(noise, 0.01 * rng_a):
+                continue      # flat background (glass, saturated) matches anything
+            textured += 1
+            same += _affine_resid(wa_, gb[y + dy:y + dy + P, x + dx:x + dx + P]) <= REGION_NOISE_FRAC * noise
+    if textured < 3 or same < TILE_MATCH * textured:
+        return None
+    return {"shift": round(max(abs(dx) / min(wa, wb), abs(dy) / min(ha, hb)), 3),
+            "share": round((ix1 - ix0) * (iy1 - iy0) / min(ha * wa, hb * wb), 3)}
 
 
 def _one_per_pair(found):
     """One finding per image pair: the largest region, with up to five others listed."""
     best = {}
     for f in sorted(found, key=lambda d: -d["windows"]):
-        best.setdefault((f["a"], f["b"]), []).append(f)
+        best.setdefault((f["a"], f["b"], f["kind"]), []).append(f)
     out = []
     for regions in best.values():
         f = dict(regions[0])
@@ -1156,16 +1290,31 @@ def _copy_move(name, g, deadline, phases=True):
     return _confirmed_regions(votes, [name], lambda _: g, deadline)
 
 
-def _shared_regions(imgs, full, deadline):
-    """Regions shared between images (images reduced to IMAGE_SIDE; copies aligned to the reduction grid)."""
-    keysets = []
-    for ii, (_, _, g, f) in enumerate(imgs):
-        if time.monotonic() > deadline:
-            break
-        for k in _keysets(ii, g, IMAGE_SIDE, phases=False):
-            keysets.append((k[0], k[1], k[2] * f, k[3]))
-    votes = _votes(keysets, same_image=False, cross_image=True)
-    return _confirmed_regions(votes, [n for n, _, _, _ in imgs], full, deadline)
+def _shared_regions(imgs, full, deadline, channels=frozenset(), keysets=None):
+    """Regions shared between images (images reduced to IMAGE_SIDE). keysets: computed at full resolution while the
+    images were read (_cross_keysets), with all reduction phases for the images the budget allowed, so copies not
+    aligned to the reduction grid match; without them, keys of the kept images, copies aligned to the grid only.
+    Images of one field (channels, planes: pairs of names) are not compared."""
+    if keysets is None:
+        keysets = []
+        for ii, (_, _, g, f) in enumerate(imgs):
+            if time.monotonic() > deadline:
+                break
+            for k in _keysets(ii, g, IMAGE_SIDE, phases=False):
+                keysets.append((k[0], k[1], k[2] * f, k[3]))
+    names = [n for n, _, _, _ in imgs]
+    skip = {(i, j) for i in range(len(names)) for j in range(i + 1, len(names))
+            if tuple(sorted((names[i], names[j]))) in channels}
+    votes = _votes(keysets, same_image=False, cross_image=True, skip=skip)
+    return _confirmed_regions(votes, names, full, deadline)
+
+
+def _cross_keysets(ii, g, n_phased):
+    """Keys of image ii (full resolution) for the between-image check: every reduction phase while fewer than
+    CROSS_PHASE_KEYSETS phased keysets exist (a pair needs only its first image phased), phase 0 after."""
+    F = max(1, int(math.ceil(max(g.shape) / IMAGE_SIDE)))
+    phases = 1 < F <= 4 and n_phased + F * F <= CROSS_PHASE_KEYSETS
+    return _keysets(ii, g, IMAGE_SIDE, phases=phases, max_f=4)
 
 
 def _confirm_region(ga, gb, pts, dy, dx, P):
@@ -1263,7 +1412,12 @@ def _findings(cols, rows, plates, digits, reps, consts, grims, near, regions, sk
                            "numbers.", list(files), {"files": list(files), "rows": items[:20], "n": len(items)}))
     for d in near:
         files = d["files"]
-        if d["kind"] == "identical":
+        if d["kind"] == "identical" and d.get("channels"):
+            out.append(Finding("forensics.duplicate_image", "warn",
+                               f"{files[0]} and {files[1]} are two channels or planes of one field but have identical "
+                               "pixels. Check whether one was saved in place of the other.", files,
+                               {"files": files, **d}))
+        elif d["kind"] == "identical":
             out.append(Finding("forensics.duplicate_image", "warn",
                                f"{files[0]} and {files[1]} have identical pixels ({d['how']}), saved as different "
                                "files. Check whether they are one image counted twice.", files,
@@ -1275,7 +1429,21 @@ def _findings(cols, rows, plates, digits, reps, consts, grims, near, regions, sk
                                "re-scaled or flipped copy of the other.", files, {"files": files, **d}))
     for d in regions:
         files = d["files"]
-        if d["kind"] == "copy_move":
+        if d["kind"] == "tile_overlap":
+            out.append(Finding("forensics.tile_overlap", "info",
+                               f"{d['a']} and {d['b']} overlap: the strip at {_box(d['box_a'])} of {d['a']} is the "
+                               f"strip at {_box(d['box_b'])} of {d['b']} (pixels), at their facing borders. This "
+                               "looks like neighbouring tiles of one scan, not a copy; if objects are counted per "
+                               "area, count the overlap once.", files, {"files": files, **d}))
+        elif d["kind"] == "same_field":
+            out.append(Finding("forensics.region_shared", "warn",
+                               f"{d['a']} and {d['b']} show almost the same field: the content of {d['a']} "
+                               f"appears in {d['b']} moved by {d['offset_px'][0]}, {d['offset_px'][1]} pixels (x, y), "
+                               f"and the overlap, {round(100 * d['overlap_share'])}% of the image, has the same "
+                               "pixels. If they are tiles of one scan, this area is counted twice; if they are meant "
+                               "to be different fields or samples, check whether one image was used twice.", files,
+                               {"files": files, **d}))
+        elif d["kind"] == "copy_move":
             out.append(Finding("forensics.copy_move", "warn",
                                f"{d['a']}: the region at {_box(d['box_a'])} repeats at {_box(d['box_b'])} "
                                f"(pixels, fine-grain noise r = {d['fine_grain_r']}). Check whether part of the image "
@@ -1298,7 +1466,7 @@ def scan(data_dir, files=None, sheet_text="", time_budget=TIME_BUDGET_S, report=
         from .datafiles import data_files
         files = [str(p.relative_to(data_dir)) for p in data_files(data_dir)]
     t0 = time.monotonic()
-    tables, imgs, skipped, paths, regions, not_checked = [], [], [], {}, [], []
+    tables, imgs, skipped, paths, regions, not_checked, cross = [], [], [], {}, [], [], []
     for name in sorted(files):
         p = data_dir / name
         suf = p.suffix.lower()
@@ -1334,6 +1502,8 @@ def scan(data_dir, files=None, sheet_text="", time_budget=TIME_BUDGET_S, report=
             small, f = _reduce(g, KEEP_SIDE)
             imgs.append((name, _sha(p), small.astype(np.float32), f))
             paths[name] = p
+            if len(imgs) <= MAX_IMAGES_REGIONS:
+                cross += _cross_keysets(len(imgs) - 1, g, sum(1 for k in cross if k[3] != (0, 0)))
             spent = time.monotonic() - t0
             if len(imgs) <= MAX_IMAGES_REGIONS and spent < COPY_MOVE_BUDGET_S:
                 # all reduction phases while time allows (finds copies not aligned to the grid), then one phase
@@ -1350,21 +1520,23 @@ def scan(data_dir, files=None, sheet_text="", time_budget=TIME_BUDGET_S, report=
     consts = _constant_checks(tables, sheet_text)
     grims = _grim_checks(tables)
     full = _Full(paths)
-    near = _near_duplicates(imgs, full) if len(imgs) >= 2 else []
+    channels = _channel_pairs([n for n, _, _, _ in imgs])
+    near = _near_duplicates(imgs, full, channels) if len(imgs) >= 2 else []
     deadline = t0 + time_budget
     region_imgs = imgs[:MAX_IMAGES_REGIONS]
     if len(region_imgs) >= 2:
-        regions += _one_per_pair(_shared_regions(region_imgs, full, deadline))
+        regions += _one_per_pair(_shared_regions(region_imgs, full, deadline, channels, cross))
     # the same image twice is a duplicate-image finding (byte copies: intake.duplicate_file), not a shared region
     same = {tuple(sorted(d["files"])) for d in near}
     by_sha = defaultdict(list)
     for name, sha, _, _ in imgs:
         by_sha[sha].append(name)
     same |= {tuple(sorted((a, b))) for names in by_sha.values() for a in names for b in names if a < b}
-    regions = [d for d in regions if not (d["kind"] == "shared" and tuple(d["files"]) in same)]
+    regions = [d for d in regions if not (d["kind"] in ("shared", "tile_overlap", "same_field")
+                                          and tuple(d["files"]) in same)]
     if report is not None:
         report.update({"tables": len(tables), "images": len(imgs), "skipped": skipped,
-                       "copy_move_not_checked": not_checked,
+                       "copy_move_not_checked": not_checked, "same_field_pairs_not_compared": len(channels),
                        "seconds": round(time.monotonic() - t0, 2)})
     return _findings(cols, rows, plates, digits, reps, consts, grims, near, regions, skipped)
 

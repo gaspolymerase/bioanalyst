@@ -31,13 +31,15 @@ def ihc_split_channels(ws, images=None, format="tif", previews=True):
 @tool("Count objects in any channel or stain plane, not only nuclei. method 'log': spots/puncta/foci by "
       "Laplacian-of-Gaussian detection at the given spot diameter (diameter_um or diameter_px required). method "
       "'threshold' (default): blobs such as plaques, cells, colonies: smoothing, threshold ('auto' = Otsu per image, "
-      "'auto_batch' = one threshold for all images, 'background' = tissue background of the batch + max(5 robust SD, "
+      "'auto_batch' = one threshold for all images, 'background' = tissue background (of the batch, or per "
+      "background_by) + max(5 robust SD, "
       "0.1 OD), or a number in the channel's units: OD for brightfield stains, 0-1 of the camera range for "
       "fluorescence), distance-transform watershed for touching objects, size filter (min/max_size_um2; default drops "
       "objects under a quarter of the expected area). Per-image Otsu always splits something, so it counts specks in "
       "images that have no objects. For amyloid plaques or other extracellular deposits (6e10, 4G8, Abeta, tau "
-      "plaques) use object_type='plaque': 25 um working diameter, objects under a 15 um disc (177 um^2) dropped, and "
-      "'auto' becomes the higher of the batch Otsu and the background threshold, so plaque-free tissue gives zero; "
+      "plaques) use object_type='plaque': 25 um working diameter, objects under a 10 um disc (78.5 um^2) dropped, and "
+      "'auto' becomes the higher of the batch Otsu and the background threshold of each sample (background_by: "
+      "'batch', 'image', 'sample' or a regex naming the slide), so plaque-free tissue can give zero; "
       "classify='shape' (opt-in) also drops cell-like objects (area <= 400 um^2, compact, sharp-edged, no halo: "
       "e.g. APP+ neuronal somata on 6e10), reported per image as excluded_cell_like with an object_classes table "
       "(features and class of every candidate); it also drops some small compact plaques, so use it where stained "
@@ -70,19 +72,24 @@ def ihc_split_channels(ws, images=None, format="tif", previews=True):
        "classify": {"type": "string", "enum": ["shape", "none"],
                     "description": "'shape': drop cell-body-like objects (area <= 400 um^2, solidity >= 0.8, sharp "
                                    "edge, no halo), deposits kept; default 'none'"},
+       "background_by": {"type": "string",
+                         "description": "which images share the background reference of a 'background' threshold or "
+                                        "the plaque preset: 'batch' (all images), 'image', 'sample', or a regex "
+                                        "naming the slide in the image name (e.g. '^(H\\d+\\.\\d+\\.\\d+)_'); "
+                                        "stain uptake differs between slides"},
        "min_size_um2": {"type": "number"}, "max_size_um2": {"type": "number"},
        "within": {"type": "string", "enum": ["image", "tissue", "cells"]},
        "name": {"type": "string", "description": "population name (default <channel>_objects or <channel>_spots)"},
        "images": IMAGES_DOC}, ["channel"])
 def ihc_count_objects(ws, channel, method="threshold", diameter_um=None, diameter_px=None, threshold="auto",
                       min_size_um2=None, max_size_um2=None, within="image", name=None, images=None, object_type=None,
-                      second_chromogen=None, classify=None):
+                      second_chromogen=None, classify=None, background_by=None):
     s = _sess(ws)
     a = _args(images=images, threshold=threshold, second_chromogen=second_chromogen)
     return _trim(_run(ws, s.count_objects, channel, method=method, diameter_um=diameter_um, diameter_px=diameter_px,
                       threshold=a["threshold"], min_size_um2=min_size_um2, max_size_um2=max_size_um2, within=within,
                       name=name, images=a["images"], object_type=object_type,
-                      second_chromogen=a["second_chromogen"], classify=classify),
+                      second_chromogen=a["second_chromogen"], classify=classify, background_by=background_by),
                  ["image", "count", "density_per_mm2", "threshold", "per_cell", "classify"])
 
 

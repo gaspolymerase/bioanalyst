@@ -767,10 +767,11 @@ class QpcrSession:
     # -------------------------------------------------------------- melt
     def melt_curves(self, secondary_ratio=MELT_SECONDARY, tm_tolerance=MELT_TM_TOL):
         """Melt-curve analysis with these limits (it runs with the defaults at load when melt data exist)."""
-        self._record("melt_curves", secondary_ratio=secondary_ratio, tm_tolerance=tm_tolerance)
         if not (self.melt_raw or self.instrument_peaks):
             raise QpcrError("no melt data: the export has no melt curve or melt peak data (QuantStudio 'Melt Curve "
                             "Raw Data', CFX 'Melt Curve Derivative Results' or 'Melt Curve Peak Results', RDML mdp)")
+        self._record("melt_curves", secondary_ratio=secondary_ratio, tm_tolerance=tm_tolerance)  # after the check:
+        # a refused call is not replayed (reproduce.py stopped at it, and the audit could not replay the run)
         return self._melt_analysis(float(secondary_ratio), float(tm_tolerance))
 
     def _melt_analysis(self, secondary_ratio, tm_tolerance):

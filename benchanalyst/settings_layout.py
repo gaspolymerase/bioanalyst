@@ -53,6 +53,7 @@ PLACES = (
 )
 PLACES += (("analysis", "Survival and tumour growth",                  # survival / tumour growth
             ["survival.review", "survival.volume_formula", "survival.weight_loss_limit_pct"], []),)
+PLACES += (("lab", "Data integrity", ["integrity.seal_export"], []),)      # seal export (anchor.py)
 
 
 def layout():

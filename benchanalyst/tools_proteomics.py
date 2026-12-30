@@ -36,11 +36,15 @@ def _run(ws, fn, *a, **kw):
       "reports (long or wide PG.Quantity), or a proteins x samples matrix. Zeros/'Filtered' are missing values. "
       "Reports identifications per sample, contaminant and keratin share, decoys, single-peptide groups, TMT plexes. "
       "Findings: a sample with far fewer identifications, high contaminant/keratin share, values already "
-      "log-transformed. sample_sheet: CSV with sample and condition/batch columns (found when there is one).",
+      "log-transformed. sample_sheet: CSV with sample and condition/batch columns (found when there is one). "
+      "genes_from: another protein table of the same search (e.g. the DIA-NN pg_matrix) whose gene names fill the "
+      "groups this table gives none for; used automatically when the table has no gene names at all and the folder "
+      "holds such a table.",
       {"file": {"type": "string"}, "quantity": {"type": "string"},
        "sample_sheet": {"type": "string"},
-       "sample_map": {"type": "object", "additionalProperties": {"type": "string"}}})
-def prot_load(ws, file=None, quantity=None, sample_sheet=None, sample_map=None):
+       "sample_map": {"type": "object", "additionalProperties": {"type": "string"}},
+       "genes_from": {"type": "string", "description": "a protein table in the data folder with a Genes column"}})
+def prot_load(ws, file=None, quantity=None, sample_sheet=None, sample_map=None, genes_from=None):
     if file:
         ws.data_path(file)
     else:
@@ -58,6 +62,19 @@ def prot_load(ws, file=None, quantity=None, sample_sheet=None, sample_map=None):
     ws.assays["proteomics"] = s
     res = _run(ws, s.load, file, ws.data_path, quantity=quantity, sample_map=sample_map, sample_sheet=sample_sheet)
     res["file"] = file
+    if genes_from:
+        ws.data_path(genes_from)
+        res["genes_from"] = _run(ws, s.fill_genes, genes_from, ws.data_path)
+    elif s.annot is not None and (s.annot["genes"].astype(str) == "").all():
+        # no gene names at all: take them from another protein table of the folder that has them (a pg_matrix first)
+        others = [str(p.relative_to(ws.data_dir)) for p in find_protein_files(ws.data_dir)
+                  if str(p.relative_to(ws.data_dir)) != str(file)]
+        for o in sorted(others, key=lambda x: not x.endswith("pg_matrix.tsv")):
+            try:
+                res["genes_from"] = _run(ws, s.fill_genes, o, ws.data_path)
+                break
+            except (ToolError, ProtError, ValueError, KeyError, OSError):
+                continue
     if sample_sheet:
         res["sample_sheet_file"] = sample_sheet
     return res
@@ -187,15 +204,25 @@ PROT_ALIASES = {"protein": "feature", "protein_id": "feature", "gene": "label", 
 @tool("Write a proteomics table to a CSV: what='de' (one row per protein group: feature (its majority protein IDs), "
       "protein_ids (the table's Protein IDs: every protein of the group; the column to give when a sheet asks for the "
       "protein IDs), label (the gene name, else the first ID: for reading, not an identifier), log2fc, se, ci_low, ci_high, t, p, fdr, "
-      "n_obs_<group> (observed values in each group), single_peptide, imputation columns when imputed), 'proteins' (annotation and kept "
+      "n_obs_<group> (observed values in each group), single_peptide, genes (every gene name of the group), imputation "
+      "columns when imputed; tested_only=true keeps the tested groups only), 'proteins' (annotation and kept "
       "flag), 'intensities' (log2, imputed when imputation was chosen), 'qc', 'missingness', 'gsea', 'ora'. "
       + COLUMNS_DOC,
       {"filename": {"type": "string"}, "what": {"type": "string", "enum": list(TABLES)}, "de": {"type": "string"},
-       "columns": COLUMNS_SCHEMA}, ["filename", "what"])
-def prot_write_table(ws, filename, what, de=None, columns=None):
+       "columns": COLUMNS_SCHEMA,
+       "tested_only": {"type": "boolean", "description": "what='de': only the protein groups that were tested (a p "
+                       "value; groups with too few observed values left out); default false (every group, untested "
+                       "ones with empty statistics)"}}, ["filename", "what"])
+def prot_write_table(ws, filename, what, de=None, columns=None, tested_only=False):
     s = _sess(ws)
     try:
         df = s.table(what, de)
     except ProtError as e:
         raise ToolError(str(e)) from None
+    if isinstance(tested_only, str):
+        tested_only = tested_only.strip().lower() in ("true", "yes", "1")
+    if tested_only:
+        if what != "de":
+            raise ToolError("tested_only applies to what='de'")
+        df = df[df["p"].notna()].reset_index(drop=True)
     return write_df(ws, df, filename, what, columns, aliases=PROT_ALIASES)

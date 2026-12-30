@@ -166,7 +166,7 @@ def test_plaque_preset_gives_zero_on_plaque_free_tiles(dab_tiles, tmp_path):
     c = _counts(res)
     assert c["free_0"] == 0 and c["free_1"] == 0
     assert c["plaque_0"] == 4 and c["plaque_1"] == 4
-    assert res["preset_defaults"] == {"diameter_um": 25.0, "min_size_um2": 176.7}
+    assert res["preset_defaults"] == {"diameter_um": 25.0, "min_size_um2": 78.5}         # a 10 um disc (round 5)
     r = next(r for r in res["images"] if r["image"] == "plaque_0")
     assert "plaque preset" in r["threshold_how"] and "blue" in r["threshold_how"]
     f = next(f for f in s.findings if f.code == "ihc.objects_none_found")

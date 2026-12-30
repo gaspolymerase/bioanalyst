@@ -22,7 +22,7 @@ DESIGN_COL = re.compile(r"(?:^|_)(?:dose|doses|conc|concentration|dilution|time|
 RESULT_COL = re.compile(r"(?:^|_)(?:value|values|mean|median|average|avg|sd|std|sem|se|cv|ratio|fc|fold|log2fc|lfc|"
                         r"p|pval|pvalue|padj|q|fdr|intensity|density|signal|area|volume|count|counts|n|pct|percent|"
                         r"rate|auc|ic50|ec50|od|ct|cq|norm|normalized|relative|expression|result|estimate|ci|"
-                        r"lower|upper|score|amplitude)(?:$|_)", re.I)
+                        r"lower|upper|score|amplitude|over)(?:$|_)", re.I)     # over: a ratio, target_over_loading
 
 _PLAIN_NUM = re.compile(r"[-+]?\d+(?:\.\d+)?")
 NUMBER_TEXT = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?%?")

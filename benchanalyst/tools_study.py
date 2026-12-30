@@ -107,7 +107,7 @@ def censored_side(ws, value_aid):
       "flow/metric/pct_donor_of_live/{sample} or elisa/plate/{sample}/conc. Groups come from "
       "record_conditions. Excluded samples are left out. Fewer than 3 replicates per group: no test. "
       "transform (log, log2, log10, logit) sets the scale of the test; samples stored as <LLOQ/>ULOQ are handled "
-      "by censored (default rank).",
+      "by censored (default rank; tobit models them as censored).",
       {"name": {"type": "string"}, "value_id": {"type": "string"},
        "group_field": {"type": "string"}, "design": {"type": "string", "enum": list(stats_mod.DESIGNS)},
        "subject_field": {"type": "string"},
@@ -120,7 +120,11 @@ def censored_side(ws, value_aid):
        "censored": {"type": "string", "enum": list(stats_mod.CENSOR_METHODS),
                     "description": "samples stored as <LLOQ / >ULOQ: rank (default when any: rank-based test with "
                                    "them tied at the bottom/top), half_lloq (LLOQ/2, with a sensitivity check at 0 "
-                                   "and the LLOQ), exclude (leave them out: biased, flagged)"}},
+                                   "and the LLOQ), tobit (two_group / multi_group: a censored normal model of the "
+                                   "group differences, likelihood-ratio p with a small-sample F reference, Wald CIs; "
+                                   "on the log scale with a log "
+                                   "transform; needs each sample's limit), exclude (leave them out: biased, "
+                                   "flagged)"}},
       ["name", "value_id", "group_field", "design"])
 @recorded
 def compare_groups(ws, name, value_id, group_field, design, subject_field=None, order=None, transform=None,
@@ -169,6 +173,7 @@ def compare_groups(ws, name, value_id, group_field, design, subject_field=None, 
     rank = used in stats_mod.RANK_DESIGNS
     tinfo = res.get("transform")
     on = f" ({tinfo['transform']} scale)" if tinfo else ""
+    est = " (Tobit model estimate)" if (res.get("censored") or {}).get("method") == "tobit" else ""
     for g, k in res["n"].items():
         ws.store.number(f"{base}/n/{clean_id_part(g)}", k, "samples", f"n in {g}", prov)
         if tinfo:       # the mean stays the plain mean of the values; the test's scale gets its own IDs
@@ -176,12 +181,12 @@ def compare_groups(ws, name, value_id, group_field, design, subject_field=None, 
                 ws.store.number(f"{base}/mean/{clean_id_part(g)}", res["raw_means"][g], "", f"mean in {g}", prov)
             if res["means"][g] is not None:
                 ws.store.number(f"{base}/transformed_mean/{clean_id_part(g)}", res["means"][g], "",
-                                f"mean in {g}{on}", prov)
+                                f"mean in {g}{on}{est}", prov)
                 bm = "geometric mean" if tinfo["transform"] != "logit" else "back-transformed mean of the logits"
                 ws.store.number(f"{base}/{'geometric_mean' if tinfo['transform'] != 'logit' else 'back_mean'}/"
-                                f"{clean_id_part(g)}", res["back_means"][g], "", f"{bm} in {g}", prov)
+                                f"{clean_id_part(g)}", res["back_means"][g], "", f"{bm} in {g}{est}", prov)
         elif res["means"][g] is not None:
-            ws.store.number(f"{base}/mean/{clean_id_part(g)}", res["means"][g], "", f"mean in {g}", prov)
+            ws.store.number(f"{base}/mean/{clean_id_part(g)}", res["means"][g], "", f"mean in {g}{est}", prov)
         if rank and (res.get("medians") or {}).get(g) is not None:
             ws.store.number(f"{base}/median/{clean_id_part(g)}", res["medians"][g], "", f"median in {g}{on}", prov)
     if res.get("tested"):
@@ -200,9 +205,10 @@ def compare_groups(ws, name, value_id, group_field, design, subject_field=None, 
                 if k in eff and not (isinstance(eff[k], float) and math.isnan(eff[k])):
                     ws.store.number(f"{base}/{k}", eff[k], "", k.replace("_", " ") if k == "rank_biserial" else k,
                                     prov)
-        elif "eta_squared" in eff or "epsilon_squared" in eff:
-            k0 = "eta_squared" if "eta_squared" in eff else "epsilon_squared"
-            ws.store.number(f"{base}/{k0}", eff[k0], "", k0.replace("_", " "), prov)
+        elif "eta_squared" in eff or "epsilon_squared" in eff or res.get("pairwise") is not None:
+            k0 = "eta_squared" if "eta_squared" in eff else "epsilon_squared" if "epsilon_squared" in eff else None
+            if k0:
+                ws.store.number(f"{base}/{k0}", eff[k0], "", k0.replace("_", " "), prov)
             for pr in res.get("pairwise", []):
                 c = clean_id_part(pr["contrast"].replace(" - ", "_vs_"))
                 for k in ("difference", "ci_low", "ci_high", "p", "p_adj", "ratio", "ratio_ci_low", "ratio_ci_high"):
@@ -252,6 +258,11 @@ def compare_groups(ws, name, value_id, group_field, design, subject_field=None, 
             if isinstance(v, float) and math.isfinite(v):
                 ws.store.number(f"{base}/censored/{k}", v, "", f"p with censored values at "
                                 f"{'0' if k == 'p_at_zero' else 'the LLOQ'} (sensitivity)", prov)
+        for k, lab in (("lr_statistic", "Tobit likelihood-ratio chi-square"), ("lr_df", "Tobit likelihood-ratio df"),
+                       ("p_chisq", "Tobit likelihood-ratio p, chi-square reference (large-sample)"),
+                       ("f_df2", "denominator df of the Tobit F reference"), ("sigma", f"Tobit model SD{on}")):
+            if isinstance(cz.get(k), (int, float)) and math.isfinite(cz[k]):
+                ws.store.number(f"{base}/censored/{k}", cz[k], "", lab, prov)
     ws.store.text(f"{base}/test", res.get("test", "not tested"), "statistical test", prov)
     from .stats_audit import log_test
     log_test(ws, name=name, p_id=f"{base}/p" if res.get("tested") else None, tool="compare_groups",

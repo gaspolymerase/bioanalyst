@@ -29,6 +29,11 @@ Planted problems (`plant`):
   partial_digest    (digest) one clone only partly cut: the uncut plasmid and a fragment pair stay
   wrong_clone       (digest) one clone with other fragments
 
+Cassette border (`border`): a strip of the gel tray or cassette at the image side ('left', 'right' or 'both'), as
+wide as `border_px` (default 0.75 x the lane pitch) and as tall as the image, brighter than the gel ('bright', the
+fluorescent plastic of a UV tray) or darker ('dark', outside the gel) with a slow top-to-bottom gradient and no
+bands. The lanes keep their positions; the truth records the border's columns.
+
 Writes the image and experiment.md into DIR and the truth to DIR_truth.json next to it (outside DIR).
 
 Usage: python -m benchanalyst.synth_gel --out DIR [--seed N] [--plant smile,ntc_contaminated]
@@ -97,9 +102,13 @@ def _ladder_def(ladder_id):
 
 def make_gel(out_dir, seed=0, kind="genotyping", n_samples=10, plant=(), ladder="thermo_generuler_1kb_plus", two_ladders=True,
              inverted=False, bit8=False, jpeg=False, alleles=None, height=520, pitch=34.0, name="gel1",
-             smile_px=None, tilt_px=None, noise=0.003, fragments=None, shear_px=0.0):
+             smile_px=None, tilt_px=None, noise=0.003, fragments=None, shear_px=0.0, border=None,
+             border_kind="bright", border_px=None, border_level=None, border_gap=0):
     """shear_px: lanes drift sideways by this many px from the top to the bottom of the image (a rotated scan).
-    fragments: (digest) the fragments of a correct clone (default 3000 + 1500 bp of a 4500 bp plasmid)."""
+    fragments: (digest) the fragments of a correct clone (default 3000 + 1500 bp of a 4500 bp plasmid).
+    border: None, 'left', 'right' or 'both' (a cassette/tray strip at that side; border_kind 'bright' or
+    'dark', border_px wide, border_gap px from the image side, border_level its signal, default 0.25 bright /
+    0.0 dark)."""
     rng = np.random.default_rng(seed)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -231,6 +240,18 @@ def make_gel(out_dir, seed=0, kind="genotyping", n_samples=10, plant=(), ladder=
         sig = sig + 0.22 * np.exp(-0.5 * ((yy - (WELL_ROW - 8)) / 2.0) ** 2) * shape
         if ln["role"] != "ntc":
             sig = sig + 0.006 * np.exp(-((yy - WELL_ROW) / (0.6 * h)) ** 2) * (yy > WELL_ROW - 4) * shape
+    border_cols = []
+    if border:
+        bw = float(border_px if border_px is not None else 0.75 * pitch)
+        lvl = border_level if border_level is not None else (0.25 if border_kind == "bright" else 0.0)
+        grad = 1.0 + 0.15 * (yy / h - 0.5) + 0.03 * smooth[:, :1]       # slow top-to-bottom change, no bands
+        for side in (("left", "right") if border == "both" else (border,)):
+            x0 = float(border_gap) if side == "left" else w - border_gap - bw
+            x1 = x0 + bw
+            # a flat strip with soft (1 px) edges, replacing the gel signal underneath
+            m = np.clip(np.minimum(xs - x0 + 0.5, x1 - xs + 0.5), 0, 1)[None, :]
+            sig = sig * (1 - m) + m * (lvl * grad if border_kind == "bright" else lvl + 0 * grad)
+            border_cols.append({"side": side, "x0": x0, "x1": x1, "kind": border_kind})
     sig = sig + rng.normal(0, 1, (h, w)) * (noise + 0.004 * np.sqrt(np.clip(sig, 0, None)))
     if shear_px:                                       # a rotated scan: each row shifted sideways a little more
         for y in range(h):
@@ -268,7 +289,7 @@ def make_gel(out_dir, seed=0, kind="genotyping", n_samples=10, plant=(), ladder=
                                     frags=" and ".join(f"{s:g}" for s in good), total=f"{sum(good):g}")
     (out / "experiment.md").write_text(sheet)
     truth = {"kind": kind, "file": path.name, "ladder": ladder, "height": h, "width": w, "centers": centers,
-             "smile_px": sm, "tilt_px": tl, "alleles": alleles,
+             "smile_px": sm, "tilt_px": tl, "alleles": alleles, "borders": border_cols,
              "lanes": [{"lane": k, **{kk: vv for kk, vv in ln.items()}, "planted": planted.get(k - 1, "")}
                        for k, ln in enumerate(lanes, 1)],
              "bands": truth_bands}

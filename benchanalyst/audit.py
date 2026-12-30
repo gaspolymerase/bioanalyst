@@ -114,11 +114,11 @@ def check_ledger(run, store, R):
 
 
 # ---------------------------------------------------------- (b2) the anchor
-def check_anchor(run, R, home=None, exported=None):
+def check_anchor(run, R, home=None, exported=None, export_logs=None):
     """The ledger head, write log and inputs.json against the record signed at finish and kept outside the run folder
-    (anchor.py): a consistent rewrite of the whole ledger shows here."""
+    (anchor.py): a consistent rewrite of the whole ledger shows here; and the record against its exported copies."""
     from . import anchor as A
-    res = A.check(run, home=home, exported=exported)
+    res = A.check(run, home=home, exported=exported, export_logs=export_logs)
     for level, items in (("fail", res["fail"]), ("review", res["review"]), ("note", res["note"])):
         for text in items:
             getattr(R, level)("anchor", text)
@@ -128,6 +128,9 @@ def check_anchor(run, R, home=None, exported=None):
 # --------------------------------------------------------------- (c) outputs
 def check_outputs(run, R):
     entries, bad = T.read_jsonl(run / T.WRITES)
+    if not entries and (run / "ledger.jsonl").exists() and not (_json(run / "meta.json", {}) or {}).get("outputs"):
+        R.note("outputs", "the run wrote no output files.")      # a traced run with nothing to check here
+        return {"present": False, "outputs": 0}
     if not entries:
         R.review("outputs", "no writes.jsonl: the run was made before output writes were logged, so the output files "
                             "cannot be checked for edits after they were written.")
@@ -483,10 +486,12 @@ def check_input_data(run, data, sheet_text, R):
     return out
 
 
-def audit(run_dir, data_dir=None, replay=False, timeout=1800, write=True, home=None, anchor_record=None):
+def audit(run_dir, data_dir=None, replay=False, timeout=1800, write=True, home=None, anchor_record=None,
+          anchor_logs=None):
     """Audit a finished run folder. Returns the audit dict (verdict, reasons, and each check's details).
     home: the BioAnalyst folder holding the anchors log and key (default: anchor.home_dir()); anchor_record: a signed
-    record kept elsewhere (bioanalyst audit --export-anchor), checked against the run's."""
+    record kept elsewhere (bioanalyst audit --export-anchor), checked against the run's; anchor_logs: exported seal
+    logs (folders, git repositories or .jsonl files) checked besides the ones the settings name."""
     from .artifacts import ArtifactStore
     run = Path(run_dir).resolve()
     R = _Reasons()
@@ -501,7 +506,7 @@ def audit(run_dir, data_dir=None, replay=False, timeout=1800, write=True, home=N
     res = {"run": str(run), "data_dir": str(data)}
     res["inputs"] = check_inputs(run, data, R)
     res["ledger"] = {k: v for k, v in check_ledger(run, store, R).items()}
-    res["anchor"] = check_anchor(run, R, home, anchor_record)
+    res["anchor"] = check_anchor(run, R, home, anchor_record, anchor_logs)
     res["outputs"] = check_outputs(run, R)
     tr = T.trace_outputs(run, str(data) if data.is_dir() else None, keep_cells=True, write=write, store=store)
     tot = tr["totals"]
@@ -530,6 +535,8 @@ def audit(run_dir, data_dir=None, replay=False, timeout=1800, write=True, home=N
                     "files": {n: {k: v for k, v in f.items() if k not in ("_cells", "columns")}
                               for n, f in tr["files"].items()}}
     res["report"] = check_report(run, store, R)
+    from .integrity_checks import audit_checks     # significance against its own p, sheet values, named findings
+    res["integrity"] = audit_checks(run, store, sheet_path.read_text() if sheet_path.exists() else "", R)
     if replay:
         if not data.is_dir():
             R.review("replay", "the replay needs the data folder; give it with --data.")
@@ -627,11 +634,18 @@ def main(run_dir, data_dir=None, replay=False, timeout=1800, as_json=False, home
             return EXIT["REVIEW"]
         print(json.dumps({k: rec.get(k) for k in (*A.RECORD_FIELDS, "signature", "key_id")}, indent=1))
         return EXIT["PASS"]
-    exported = _json(anchor_file) if anchor_file else None
+    exported = _json(anchor_file) if anchor_file and not str(anchor_file).endswith(".jsonl") else None
+    logs = None
     if anchor_file and not isinstance(exported, dict):
-        print(f"cannot read the anchor record {anchor_file} (give the JSON that --export-anchor printed).")
-        return EXIT["REVIEW"]
-    res = audit(run_dir, data_dir, replay=replay, timeout=timeout, home=home, anchor_record=exported)
+        p = Path(anchor_file).expanduser()
+        if p.is_dir() or (p.is_file() and p.suffix == ".jsonl"):    # an exported seal log (seal export)
+            exported, logs = None, [str(p)]
+        else:
+            print(f"cannot read the anchor record {anchor_file} (give the JSON that --export-anchor printed, an "
+                  "exported seal log .jsonl, or the folder / git repository holding bioanalyst-anchors.jsonl).")
+            return EXIT["REVIEW"]
+    res = audit(run_dir, data_dir, replay=replay, timeout=timeout, home=home, anchor_record=exported,
+                anchor_logs=logs)
     print(json.dumps(T.jsonable({k: v for k, v in res.items() if k != "cells"}), indent=1) if as_json
           else summary_text(res))
     return EXIT[res["verdict"]]

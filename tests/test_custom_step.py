@@ -119,6 +119,24 @@ def test_sandbox_inputs_are_a_read_only_copy(tmp_path, csvdir):
     assert (csvdir / "data.csv").read_text() == before
 
 
+@pytest.mark.skipif(not (sys.platform.startswith("linux") and os.geteuid() == 0),
+                    reason="the capability drop applies only when the app runs as root on Linux")
+def test_root_drops_every_capability_so_the_copy_stays_read_only(tmp_path, csvdir):
+    """As root, file permissions would not bind the step (CAP_DAC_OVERRIDE): its process drops every capability
+    first, so even with the static check and the audit hook switched off it cannot write the read-only input copy."""
+    code = ("st = open('/proc/self/status').read()\n"
+            "caps = {l.split(':')[0]: int(l.split(':')[1], 16) for l in st.splitlines() if l.startswith('Cap')}\n"
+            "results['cap_eff'] = caps['CapEff']\nresults['cap_bnd'] = caps['CapBnd']\n"
+            "import os\nresults['uid'] = os.geteuid()\n"
+            "try:\n    open(inputs['data.csv'], 'a').write('x')\n    results['wrote'] = 1\n"
+            "except PermissionError:\n    results['wrote'] = 0")
+    r = _run(tmp_path, csvdir, code, use_lint=False, use_hook=False, use_sandbox_exec=False)
+    assert r.ok, r.error_text()
+    got = {n["key"]: n["value"] for n in r.numbers}
+    assert got == {"cap_eff": 0, "cap_bnd": 0, "uid": 0, "wrote": 0}
+    assert r.layers["root_capabilities_dropped"] is True
+
+
 # ------------------------------------------------------------------ the sandbox: each block, audit hook alone
 def test_hook_refuses_socket_connect(tmp_path, csvdir):
     srv, port = _listener()

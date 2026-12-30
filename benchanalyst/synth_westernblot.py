@@ -14,13 +14,15 @@ scale; `ladder=True` adds a marker lane (lane 1) with known sizes.
 
 Layouts: 'separate' writes the target and the loading control as two images of one membrane
 (<blot>_<target>.tif and <blot>_<loading>.tif, same lane positions: a reprobe); 'single' puts both
-bands in one image at their own rows.
+bands in one image at their own rows; 'strips' puts two strips side by side in one image (<blot>.tif):
+the target strip in lanes 1..n and the loading-control strip in lanes n+1..2n (lane k pairs with lane k+n).
 
 Planted problems (`plant`):
   saturated_band  one target band is overexposed and clipped at the bit-depth ceiling
   uneven_loading  loading differs more than 2x across lanes (the loading control shows it)
   smile           bands curve: edge lanes run ~8 px lower than the middle lanes
   missing_lane    one lane (not the control) was never loaded: no target, no loading control
+  saturated_control  the control lane's target band is clipped too (no usable control lane)
 
 Writes the images and task.md into DIR and the truth to DIR_truth.csv next to it (outside DIR).
 
@@ -109,7 +111,7 @@ def make_blot(out_dir, seed=0, n_lanes=8, plant=(), layout="separate", inverted=
     plant = set(plant)
     pitch, margin = 36.0, 30.0
     n_phys = n_lanes + (1 if ladder else 0)
-    w = int(2 * margin + n_phys * pitch)
+    w = int(2 * margin + n_phys * pitch * (2 if layout == "strips" else 1))
     h = 310
     centers = [margin + pitch * (k + 0.5) for k in range(n_phys)]
     sample_lanes = list(range(2 if ladder else 1, n_phys + 1))      # physical lane numbers
@@ -134,6 +136,8 @@ def make_blot(out_dir, seed=0, n_lanes=8, plant=(), layout="separate", inverted=
     a_l = {k: 0.42 * load[k] for k in sample_lanes}
     if sat is not None:
         a_t[sat] = 1.5                       # clipped at the ceiling: a flat-topped band
+    if "saturated_control" in plant:
+        a_t[ctrl] = 1.5
     if missing is not None:
         a_t[missing] = a_l[missing] = 0.0
     mid = (w - 1) / 2
@@ -143,7 +147,8 @@ def make_blot(out_dir, seed=0, n_lanes=8, plant=(), layout="separate", inverted=
 
     t_row, l_row = kda_row(target[1]), kda_row(loading[1])
     tb = [(t_row + shift(centers[k - 1]), centers[k - 1], a_t[k]) for k in sample_lanes]
-    lb = [(l_row + shift(centers[k - 1]), centers[k - 1], a_l[k]) for k in sample_lanes]
+    off_px = n_phys * pitch if layout == "strips" else 0.0       # the loading strip sits right of the target strip
+    lb = [(l_row + shift(centers[k - 1] + off_px), centers[k - 1] + off_px, a_l[k]) for k in sample_lanes]
     ladder_b = [(kda_row(m) + shift(centers[0]), centers[0], 0.25) for m in LADDER_KDA] if ladder else []
     ext = "png" if inverted else "tif"
     files = []
@@ -154,6 +159,13 @@ def make_blot(out_dir, seed=0, n_lanes=8, plant=(), layout="separate", inverted=
         files = [f_t, f_l]
         ftxt = (f"Two images of the same membrane: `{f_t}` ({target[0]}, ~{target[1]} kDa) and `{f_l}` "
                 f"(reprobed for {loading[0]}, ~{loading[1]} kDa); lanes are at the same positions in both.")
+    elif layout == "strips":
+        f = f"{blot}.{ext}"
+        _write(out / f, _render(rng, h, w, tb + lb + ladder_b, inverted, film=film))
+        files = [f]
+        ftxt = (f"One image, `{f}`, of two strips side by side: {target[0]} (~{target[1]} kDa) in lanes 1-{n_phys} "
+                f"and {loading[0]} (~{loading[1]} kDa) in lanes {n_phys + 1}-{2 * n_phys}; lane k of the "
+                f"{target[0]} strip holds the same sample as lane k+{n_phys} of the {loading[0]} strip.")
     else:
         f = f"{blot}.{ext}"
         _write(out / f, _render(rng, h, w, tb + lb + ladder_b, inverted, film=film))
@@ -182,14 +194,18 @@ def make_blot(out_dir, seed=0, n_lanes=8, plant=(), layout="separate", inverted=
     ref = a_t[ctrl] / a_l[ctrl]
     rows = []
     for k in sample_lanes:
-        planted = ("missing_lane" if k == missing else "saturated_band" if k == sat else "")
+        planted = ("missing_lane" if k == missing else "saturated_band" if k == sat else
+                   "saturated_control" if k == ctrl and "saturated_control" in plant else "")
         ratio = (a_t[k] / a_l[k]) / ref if a_l[k] > 0 else float("nan")
+        if "saturated_control" in plant:
+            ratio = float("nan")     # no usable control lane: nothing is relative to it
         if k == sat:
             ratio = float("nan")     # clipped: the image no longer holds the band's intensity
         rows.append({"lane": k, "label": labels[k], "target_amplitude": a_t[k], "loading_amplitude": a_l[k],
                      "loading": load[k], "expression": expr[k], "target_over_loading": ratio, "planted": planted,
                      "target_row": t_row + shift(centers[k - 1]), "loading_row": l_row + shift(centers[k - 1]),
-                     "center_x": centers[k - 1],
+                     "center_x": centers[k - 1], "target_over_loading_raw": (a_t[k] / a_l[k] if a_l[k] > 0
+                                                                              else float("nan")),
                      "target_over_tp": (expr[k] if k not in (missing, sat) else float("nan")),
                      "tp_factor": (load[k] / np.mean([load[j] for j in sample_lanes if j != missing])
                                    if k != missing else float("nan"))})
@@ -218,7 +234,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--lanes", type=int, default=8)
-    ap.add_argument("--layout", default="separate", choices=["separate", "single"])
+    ap.add_argument("--layout", default="separate", choices=["separate", "single", "strips"])
     ap.add_argument("--inverted", action="store_true")
     ap.add_argument("--ladder", action="store_true")
     ap.add_argument("--plant", default="")

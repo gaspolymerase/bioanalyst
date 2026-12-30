@@ -11,11 +11,17 @@ metadata; without one no rate, rise or decay time is reported (counts and amplit
 
 Pipeline (each step a session method and an agent tool):
 1. motion_correct: rigid registration by phase cross-correlation (skimage.registration.phase_cross_correlation, in
-   the Fourier domain, subpixel with upsample_factor) of band-passed frames (difference of Gaussians, 1 px and a
-   quarter of the frame) against a reference averaged over the most stable segment of the movie (the window whose
-   frames correlate best with their own mean, refined by registering it to itself twice). Shifts are applied in the
-   Fourier domain; the border that wraps around is left out of every ROI. Per frame: shift (dy, dx) and the
-   correlation with the reference after correction (residual motion).
+   the Fourier domain, subpixel with upsample_factor) against a reference averaged over the most stable segment of the
+   movie (the window whose frames correlate best with their own mean, refined by registering it to itself twice). The
+   frames compared (_RegFilter) have hot pixels removed, the vignetting divided out and their edges tapered, and are
+   band-passed at cell scale (an eighth to one cell diameter) without the zero-frequency row and column, so
+   low-structure one-photon frames register on vessels and texture, not on the fixed frame border, the vignetting or a
+   column pattern. A frame whose correlation peak is weak (MOTION_PEAK_MIN robust SD above the rest of the
+   correlation surface) is registered as the mean of the frames around it, else keeps its shift only if that agrees
+   with its neighbours' (else takes theirs and counts as failed); a movie where most frames stay weak is left
+   uncorrected and reported (calcium.motion_unreliable). Shifts are applied in the
+   Fourier domain; the border that wraps around is left out of every ROI. Per frame: shift (dy, dx), peak strength and
+   the correlation with the reference after correction (residual motion).
 2. detect_rois: (a) 'correlation': the local correlation image (each pixel's mean Pearson correlation with its 8
    neighbours, on temporally binned and high-passed traces), lightly smoothed, minus its local background (a Gaussian
    blur of one cell diameter); seeds at local maxima above median + k robust SD of that contrast; watershed; each ROI
@@ -106,6 +112,22 @@ BLEACH_WARN_PCT = 20.0
 MOTION_LARGE_FRAC = 0.3         # max displacement > this fraction of a cell diameter (and > 3 px): large motion
 MOTION_JUMP_FRAC = 0.25         # frame-to-frame jump > this fraction of a diameter (and > 2 px): abrupt motion
 RESIDUAL_Z = 6.0                # correlation with the reference below median - 6 robust SD (and 0.05 below): residual
+# registration image (_RegFilter): band-pass from MOTION_LO_FRAC to MOTION_HI_FRAC of a cell diameter, so one-photon
+# frames register on vessels and cell-scale texture rather than on shot noise or the vignetting. When over 5% of the
+# frames have a weak correlation peak (under MOTION_PEAK_MIN robust SD above the rest of the correlation surface), the
+# reference is rebuilt from the well-placed frames of the whole movie. A frame still weak is registered as the mean of
+# MOTION_AVG_FRAMES frames around it; if that is weak too, the frame keeps its own shift when it agrees with the shift
+# interpolated from its neighbours, else takes the interpolated one and counts as failed. When over
+# MOTION_UNRELIABLE_FRAC of the frames stay weak, the movie is left uncorrected and reported (unreliable). Set on
+# synthetic one-photon movies with known shifts and on real frames with known added shifts (PROTOCOL.md 2026-12-30),
+# not on the evaluation recording: pure shot-noise frames against a real reference peak at 2.4-3.8 (median to
+# maximum, 96-128 px frames), real frames at 3.2-14. A strong peak is no proof of a right shift (fixed dust on the lens
+# gives a strong peak at zero), hence the neighbour check rather than the peak alone.
+MOTION_LO_FRAC = 0.125
+MOTION_HI_FRAC = 1.0
+MOTION_PEAK_MIN = 4.5
+MOTION_AVG_FRAMES = 5
+MOTION_UNRELIABLE_FRAC = 0.5
 SAT_MIN_FRAMES = 3
 LOW_SNR = 4.0                   # median event SNR of active ROIs below this
 LOW_SNR_NOISE = 0.15            # or median noise sigma (dF/F) above this with few active ROIs
@@ -545,6 +567,65 @@ def _register(ref_b, Fb, upsample):
     from skimage.registration import phase_cross_correlation
     sh, _, _ = phase_cross_correlation(ref_b, Fb, space="fourier", upsample_factor=upsample, normalization=None)
     return np.asarray(sh, float)
+
+
+class _RegFilter:
+    """The image the registration compares (MOTION_*): hot pixels removed (pixels of the mean image far above their
+    3 x 3 median, replaced by the mean of their four neighbours in every frame), the vignetting divided out
+    (the movie's mean image blurred by an eighth of the frame), the frame edges tapered (Tukey window, so the fixed
+    frame border does not pull the shift to zero), then a band-pass from MOTION_LO_FRAC to MOTION_HI_FRAC of a cell
+    diameter with the zero-frequency row and column removed (fixed row/column sensor patterns)."""
+
+    def __init__(self, wk, d):
+        from scipy.signal.windows import tukey
+        T, Y, X = wk.shape
+        idx = np.unique(np.linspace(0, T - 1, min(T, 200)).astype(int))
+        mean = wk[idx].mean(0).astype(np.float32)
+        res = mean - ndi.median_filter(mean, 3)
+        sd = _mad_sd(res.ravel())
+        hy, hx = np.nonzero(res > max(6 * sd, 1e-6))
+        keep = (hy > 0) & (hy < Y - 1) & (hx > 0) & (hx < X - 1)
+        self.hot = (hy[keep], hx[keep])
+        flat = ndi.gaussian_filter(mean, max(Y, X) / 8)
+        flat = flat / max(float(flat.mean()), 1e-9)
+        self.flat = np.where(flat > 0.05, flat, 0.05).astype(np.float32)
+        self.win = (tukey(Y, 0.25)[:, None] * tukey(X, 0.25)[None, :]).astype(np.float32)
+        lo = max(1.0, MOTION_LO_FRAC * d)
+        hi = min(max(4.0, MOTION_HI_FRAC * d), max(4.0, min(Y, X) / 4))
+        bp = _bandpass((Y, X), lo, hi)
+        bp[0, :] = 0
+        bp[:, 0] = 0
+        self.bp = bp
+        self.excl = max(2, int(round(lo * 2)))
+
+    def __call__(self, frame):
+        f = np.array(frame, np.float32)
+        hy, hx = self.hot
+        if len(hy):
+            f[hy, hx] = 0.25 * (f[hy - 1, hx] + f[hy + 1, hx] + f[hy, hx - 1] + f[hy, hx + 1])
+        f /= self.flat
+        f = (f - float(f.mean())) * self.win
+        return _fft2(f) * self.bp
+
+
+def _register_q(ref_b, Fb, upsample, excl):
+    """(shift, peak strength): the shift as _register, and the height of the cross-correlation peak above the rest of
+    the correlation surface in robust SD (pixels within excl px of the peak left out). A weak peak (MOTION_PEAK_MIN)
+    means the frame has too little structure in common with the reference to place it."""
+    import scipy.fft as sf
+    c = sf.ifft2(ref_b * np.conj(Fb), workers=1).real
+    i, j = np.unravel_index(int(np.argmax(c)), c.shape)
+    c = np.roll(c, (-i, -j), (0, 1))
+    Y, X = c.shape
+    keep = np.ones((Y, X), bool)
+    for a in range(-excl, excl + 1):
+        for b in range(-excl, excl + 1):
+            keep[a % Y, b % X] = False
+    rest = c[keep]
+    med = float(np.median(rest))
+    sd = 1.4826 * float(np.median(np.abs(rest - med)))
+    q = (float(c[0, 0]) - med) / sd if sd > 0 else 0.0
+    return _register(ref_b, Fb, upsample), q
 
 
 def _rolling_percentile(x, w, q):
@@ -1114,8 +1195,9 @@ class CalciumSession:
         wk = m.work()
         T, Y, X = wk.shape
         shape = (Y, X)
-        bp = _bandpass(shape)
+        bp = _bandpass(shape)              # the correlation-with-reference measure (residual motion), as before
         ramp = _ramp(shape)
+        rfil = _RegFilter(wk, m.diameter_px or self._default_diameter(m))
         nref = int(min(T, max(10, min(100, T // 10))))
         rf = _two(reference_frames, "reference_frames")
         if rf:
@@ -1126,39 +1208,75 @@ class CalciumSession:
             starts = np.unique(np.linspace(0, T - nref, min(12, max(1, T // nref))).astype(int))
             best, bs = -np.inf, 0
             for s in starts:
-                mean_b = _fft2(wk[s:s + nref].mean(0)) * bp
-                sc = np.mean([_corr_f(mean_b, _fft2(wk[t]) * bp) for t in range(s, s + nref, max(1, nref // 20))])
+                mean_b = rfil(wk[s:s + nref].mean(0))
+                sc = np.mean([_corr_f(mean_b, rfil(wk[t])) for t in range(s, s + nref, max(1, nref // 20))])
                 if sc > best:
                     best, bs = sc, s
             seg = slice(bs, bs + nref)
             how = f"most stable segment (frames {bs}-{bs + nref - 1})"
-        ref = wk[seg].mean(0)
-        for _ in range(2):                                 # refine: register the segment onto its own mean
-            ref_b = _fft2(ref) * bp
-            acc = np.zeros(shape, np.float64)
-            for t in range(seg.start, seg.stop):
-                F = _fft2(wk[t])
-                acc += _ifft2r(_phase_shift(F, _register(ref_b, F * bp, upsample), ramp))
-            ref = (acc / (seg.stop - seg.start)).astype(np.float32)
-        ref_b = _fft2(ref) * bp
+
+        def segment_ref():
+            ref_b = rfil(wk[seg].mean(0))
+            for _ in range(2):                             # refine: register the segment onto its own mean
+                acc = np.zeros(shape, np.complex128)
+                for t in range(seg.start, seg.stop):
+                    Fb = rfil(wk[t])
+                    acc += _phase_shift(Fb, _register(ref_b, Fb, upsample), ramp)
+                ref_b = (acc / (seg.stop - seg.start)).astype(np.complex64)
+            return ref_b
+
         lim = float(max_shift_px) if max_shift_px else max(Y, X) / 4
-        shifts = np.zeros((T, 2))
-        r = np.zeros(T)
-        failed = []
+        ref_b = segment_ref()
+        shifts, q = np.zeros((T, 2)), np.zeros(T)
         for t in range(T):
-            F = _fft2(wk[t])
-            Fb = F * bp
-            sh = _register(ref_b, Fb, upsample)
-            if np.abs(sh).max() > lim:
-                failed.append(t)
-                sh = shifts[t - 1] if t else np.zeros(2)
-            shifts[t] = sh
-            ph = _phase_shift(F, sh, ramp)
-            wk[t] = _ifft2r(ph)
-            r[t] = _corr_f(ref_b, ph * bp)
+            shifts[t], q[t] = _register_q(ref_b, rfil(wk[t]), upsample, rfil.excl)
+        ok = (q >= MOTION_PEAK_MIN) & (np.abs(shifts).max(1) <= lim)
+        if (~ok).sum() > 0.05 * T and ok.sum() >= 10:
+            # a noisy reference (a short or dim segment): average the well-placed frames of the whole movie (up to
+            # 300, spread over it) at their shifts, and register again on that reference
+            use = np.nonzero(ok)[0]
+            use = use[np.unique(np.linspace(0, len(use) - 1, min(len(use), 300)).astype(int))]
+            acc = np.zeros(shape, np.complex128)
+            for t in use:
+                acc += _phase_shift(rfil(wk[t]), shifts[t], ramp)
+            ref_b = (acc / len(use)).astype(np.complex64)
+            for t in range(T):
+                shifts[t], q[t] = _register_q(ref_b, rfil(wk[t]), upsample, rfil.excl)
+            how += ", then the whole movie"
+        weak = [t for t in range(T) if q[t] < MOTION_PEAK_MIN or np.abs(shifts[t]).max() > lim]
+        averaged, still = [], []
+        h = MOTION_AVG_FRAMES // 2
+        for t in weak:
+            # too little structure in one frame: the mean of the frames around it
+            s2, q2 = _register_q(ref_b, rfil(wk[max(0, t - h):min(T, t + h + 1)].mean(0)), upsample, rfil.excl)
+            if q2 >= MOTION_PEAK_MIN and np.abs(s2).max() <= lim:
+                shifts[t], q[t] = s2, q2
+                averaged.append(int(t))
+            else:
+                still.append(int(t))
+        # still weak: the shift interpolated from the well-placed frames on either side; a frame whose own estimate
+        # disagrees with it by more than a third of a cell (or is out of range) could not be placed and is failed
+        failed = []
+        weak_frames = list(still)
+        unreliable = len(still) > MOTION_UNRELIABLE_FRAC * T
+        if still:
+            good = np.setdiff1d(np.arange(T), still)
+            interp = np.zeros((len(still), 2))
+            if len(good):
+                for k in range(2):
+                    interp[:, k] = np.interp(still, good, shifts[good, k])
+            lim_iso = max(3.0, 0.3 * self._default_diameter(m))
+            off = (np.hypot(*(shifts[still] - interp).T) > lim_iso) | (np.abs(shifts[still]).max(1) > lim)
+            if unreliable:
+                shifts[:] = 0.0               # left uncorrected and reported as a whole (calcium.motion_unreliable)
+            else:
+                shifts[np.array(still)[off]] = interp[off]
+                failed = [t for t, o in zip(still, off) if o]
+        for t in range(T):
+            wk[t] = _ifft2r(_phase_shift(_fft2(wk[t]), shifts[t], ramp))
             if m.ratio:
                 for c in m.ratio:
-                    m.data[c][t] = _ifft2r(_phase_shift(_fft2(m.data[c][t]), sh, ramp))
+                    m.data[c][t] = _ifft2r(_phase_shift(_fft2(m.data[c][t]), shifts[t], ramp))
         # an isolated shift far from its neighbours' (a frame the registration could not lock on: too little
         # structure) is a failure, not motion: it is replaced by the running median of the shifts (5 frames)
         if T >= 5:
@@ -1173,6 +1291,9 @@ class CalciumSession:
                         m.data[c][t] = _ifft2r(_phase_shift(_fft2(m.data[c][t]), delta, ramp))
                 shifts[t] = med5[t]
             failed = sorted(set(failed) | {int(t) for t in iso})
+        ref = wk[seg].mean(0)
+        ref_q = _fft2(ref) * bp
+        r = np.array([_corr_f(ref_q, _fft2(wk[t]) * bp) for t in range(T)])
         m.shifts, m.shift_r = shifts, r
         dy, dx = shifts[:, 0], shifts[:, 1]
         top, bot = int(math.ceil(max(0.0, dy.max()))), int(math.ceil(max(0.0, -dy.min())))
@@ -1201,7 +1322,9 @@ class CalciumSession:
         m.qc["motion"] = {"reference": how, "max_shift_px": float(np.abs(shifts).max()),
                           "max_displacement_px": float(disp.max()), "mean_displacement_px": float(disp.mean()),
                           "max_jump_px": float(jump.max()), "jump_frames": [], "residual_frames": resid,
-                          "failed_frames": failed, "r_median": med, "border_px": [top, bot, left, right]}
+                          "failed_frames": failed, "r_median": med, "border_px": [top, bot, left, right],
+                          "peak_strength_median": float(np.median(q)), "averaged_frames": averaged,
+                          "weak_frames": weak_frames, "unreliable": bool(unreliable)}
         P = f"{self._P(m)}/motion"
         self._num(f"{P}/max_shift_px", float(np.abs(shifts).max()), "px", f"largest frame shift in {m.name}",
                   "calcium_motion_correct")
@@ -1210,7 +1333,8 @@ class CalciumSession:
         self._num(f"{P}/residual_motion_frames", len(resid), "", f"frames of {m.name} with residual motion",
                   "calcium_motion_correct")
         self.store.table(f"{P}/shifts", pd.DataFrame({"frame": np.arange(T), "dy_px": dy, "dx_px": dx,
-                                                      "corr_with_reference": r, "structure_agreement": agree}),
+                                                      "corr_with_reference": r, "structure_agreement": agree,
+                                                      "peak_strength": q}),
                          f"per-frame rigid shifts of {m.name}", {"tool": "calcium_motion_correct"})
         # mean image and the field mean after correction
         m.mean_trace = wk[:, valid].mean(1).astype(float) if valid.any() else m.mean_trace
@@ -1222,6 +1346,9 @@ class CalciumSession:
                 "max_displacement_px": _r(disp.max(), 2), "max_jump_px": _r(jump.max(), 2),
                 "residual_motion_frames": resid[:20], "n_residual_motion_frames": len(resid),
                 "failed_frames": failed[:20], "border_left_out_px": [top, bot, left, right],
+                "registration": {"peak_strength_median": _r(float(np.median(q)), 1),
+                                 "frames_registered_as_a_mean": len(averaged),
+                                 "frames_interpolated": len(weak_frames), "unreliable": bool(unreliable)},
                 "ids": {"shifts": f"{P}/shifts", "max_shift": f"{P}/max_shift_px"}}
 
     def _motion_findings(self, m):
@@ -1254,6 +1381,17 @@ class CalciumSession:
                               {"frames": rf[:200], "r_median": round(q["r_median"], 3)}))
         else:
             self._drop("calcium.residual_motion", [m.name])
+        if q.get("unreliable"):
+            n = len(q.get("weak_frames") or [])
+            self._add(Finding("calcium.motion_unreliable", "warn",
+                              f"{m.name}: {n} of {len(m.shifts)} frames had too little structure in common with the "
+                              "reference to be placed, even as the mean of neighbouring frames, so the movie was left "
+                              "uncorrected. Check it for motion, or give reference_frames from a still, sharp "
+                              "stretch.", [m.name],
+                              {"weak_frames": n, "frames": len(m.shifts),
+                               "peak_strength_median": round(q.get("peak_strength_median", 0.0), 1)}))
+        else:
+            self._drop("calcium.motion_unreliable", [m.name])
 
     def _default_diameter(self, m):
         if m.pixel_um:

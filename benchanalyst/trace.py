@@ -700,6 +700,9 @@ def trace_table(df, pools, spec=None, sheet_numbers=(), tool=None, keep_cells=Fa
                 cls[whole] = "label"
             if design_re is not None and not is_result and design_re.search(key):
                 cls[np.isin(v, list(sheet))] = "label"
+            # a design-column label only because the sheet names it (checked below against the column's other cells)
+            sheet_lab = (cls == "label") & np.isin(v, list(sheet)) if (
+                design_re is not None and not is_result and design_re.search(key)) else np.zeros(len(v), bool)
             if "count" in ops:                          # how many items a list cell has, counted by the writer
                 cls[cls == "untraced"] = "label"
             todo = cls == "untraced"
@@ -736,6 +739,18 @@ def trace_table(df, pools, spec=None, sheet_numbers=(), tool=None, keep_cells=Fa
                     reason[todo] = "a number written by |map (|map relabels; it does not compute)"
                 elif todo.any() and computed_ok:
                     cls[todo], src[todo], reason[todo] = "computed", f"tool:{tool}", ""
+            if sheet_lab.any() and np.isin(cls, ("traced", "traced_custom")).any():
+                # the column holds stored results: a number there that only the sheet names stands in for a result
+                # (a pilot or published value typed in place of a failed measurement), unless it is stored too
+                idx = np.nonzero(sheet_lab)[0]
+                for pool, label in ((pools["numbers"], "traced"), (pools["tables"], "traced"),
+                                    (pools["custom"], "traced_custom")):
+                    if pool is None or not len(idx):
+                        continue
+                    hit, s = pool.match(lo2[idx], hi2[idx])
+                    cls[idx[hit]], src[idx[hit]] = label, s[hit]
+                    idx = idx[~hit]
+                cls[idx], reason[idx] = "untraced", "a number the experiment sheet names, among stored results"
         c_counts = {k: int((cls == k).sum()) for k in CLASSES}
         for k in CLASSES:
             counts[k] += c_counts[k]
@@ -872,6 +887,10 @@ def provenance_section(ws, trace) -> str:
         lines.append(f"- The ledger head, the write log and the input checksums were signed and recorded outside this "
                      f"folder at finish (`{ANCHORS}` in this installation's BioAnalyst folder, entry {a['anchor_seq']}; "
                      f"a copy in `{RUN_ANCHOR}`).")
+        from .anchor import export_findings, report_lines      # seal export: copies kept outside this computer
+        lines += report_lines(a)
+        if export_findings(a) and getattr(ws, "findings", None) is not None:
+            ws.findings.extend(export_findings(a))              # a failed export is a warn finding, never a failure
     except Exception as e:  # noqa: BLE001 - anchoring must not lose the report; the audit says the anchor is missing
         lines.append(f"- The run could not be anchored outside its folder ({type(e).__name__}: {e}).")
     lines.append(f"- Check this run independently with `bioanalyst audit {out}` (add `--replay` to recompute every "

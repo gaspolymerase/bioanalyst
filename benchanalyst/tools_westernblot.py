@@ -50,7 +50,8 @@ def _run(ws, fn, *a, **kw):
       "light background are detected and inverted so that more protein = larger value. Reports size, bit depth and "
       "its ceiling (for the saturation check), whether it was inverted, whether it looks like film, and the "
       "strongest band rows of each image. transform turns (90/180/270), deskews or crops a blot before lanes are "
-      "found.",
+      "found. A later call adds its images to those already loaded (an image loaded again under the same name "
+      "replaces the earlier one and its results).",
       {"files": {"type": "array", "items": {"type": "string"}},
        "names": {"type": "object", "additionalProperties": {"type": "string"},
                  "description": "{file: blot name} (default: the file name without extension)"},
@@ -75,9 +76,17 @@ def wb_load(ws, files=None, names=None, inverted="auto", channel=None, imaging="
         raise ToolError("no image files (.tif .tiff .png .jpg .jpeg .bmp) in the data directory")
     if isinstance(inverted, str) and inverted.lower() in ("true", "false"):
         inverted = inverted.lower() == "true"
-    s = WesternBlotSession(ws.store)
-    ws.assays["westernblot"] = s
+    # a later wb_load call adds to the blots already loaded (one session, as the recipe replays it), so images of one
+    # figure loaded one by one are compared (wb.transform_inconsistent); a blot loaded again under its name replaces
+    # the earlier one and its results
+    s = ws.assays.get("westernblot")
+    earlier = list(s.blots) if s is not None else []
+    if s is None:
+        s = WesternBlotSession(ws.store)
+        ws.assays["westernblot"] = s
     res = _run(ws, s.load, paths, names=names, inverted=inverted, channel=channel, imaging=imaging)
+    if earlier:
+        res["loaded_before"] = earlier
     if transform:
         if isinstance(transform, str):
             try:
@@ -224,16 +233,21 @@ def wb_linear_range(ws, blot, target, loads, unit="ug", apply_to=None):
       "or loading='total_protein' with loading_blot = the total-protein image after wb_total_protein: target density "
       "/ lane total protein) and express it relative to the control lane(s) (control = 1). Target and loading "
       "control may be on one image or two images of the same membrane (lanes matched by number). Lanes with a "
-      "saturated or missing band are not normalized. Stored as wb/<target_blot>/lane<k>/<target>/normalized. "
+      "saturated or missing band are not normalized; when no control lane is usable, the unsaturated lanes' ratios "
+      "are still stored (wb/<blot>/lane<k>/<target>/ratio, not relative to a control) with the saturated lanes "
+      "marked (wb.no_usable_control). Stored as wb/<target_blot>/lane<k>/<target>/normalized. "
       "Finding: uneven loading (loading control varies more than 2x).",
       {"target_blot": {"type": "string"}, "target": {"type": "string"},
        "loading_blot": {"type": "string"}, "loading": {"type": "string", "description": "loading-control name, or "
                                                        "'total_protein'"},
        "control_lanes": {"type": "array", "items": {"type": "integer"}, "description": "default [1]"},
-       "lanes": LANES_DOC}, ["target_blot", "target", "loading_blot", "loading"])
-def wb_normalize(ws, target_blot, target, loading_blot, loading, control_lanes=None, lanes=None):
+       "lanes": LANES_DOC,
+       "lane_offset": {"type": "integer", "description": "pair target lane k with loading lane k + lane_offset (two "
+                       "strips of one scan with lanes found across both, e.g. target strip lanes 1-4 and loading "
+                       "strip lanes 5-8: 4); default 0"}}, ["target_blot", "target", "loading_blot", "loading"])
+def wb_normalize(ws, target_blot, target, loading_blot, loading, control_lanes=None, lanes=None, lane_offset=0):
     return _run(ws, _sess(ws).normalize, target_blot, target, loading_blot, loading,
-                control_lanes=control_lanes or [1], lanes=lanes)
+                control_lanes=control_lanes or [1], lanes=lanes, lane_offset=lane_offset)
 
 
 @tool("Summarize normalized values per sample (lane label) across blots. The unit of replication is the biological "

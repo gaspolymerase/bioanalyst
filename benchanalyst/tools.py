@@ -514,7 +514,10 @@ def _json_arg(v, what):
       "each sample's events (FlowCal density2d, e.g. 0.97 on SSC-H/SSC-W or FSC-A/FSC-H for singlets), no "
       "coordinates needed: the default for singlet gates the sheet gives no coordinates for (a drawn singlet "
       "gate is compared with it and flow.scatter_gate_differs is raised when the kept share differs by more than "
-      "10 points). Use it when populations separate only in two dimensions (scatter gates, diagonal "
+      "10 points). For the cells (debris) gate on FSC-A vs SSC-A use density {\"fraction\": 0.99, \"valley\": "
+      "true}: events below the FSC valley between debris and cells are dropped first (a drawn cells gate is checked "
+      "against that valley: flow.cells_gate_adds_debris). Use it when populations separate only in two dimensions "
+      "(scatter gates, diagonal "
       "populations); otherwise flow_gate. Returns counts, % of parent, the vertices used and the medians inside.",
       {"name": {"type": "string"}, "parent": {"type": "string"},
        "x": {"type": "string"}, "y": {"type": "string"},
@@ -523,7 +526,8 @@ def _json_arg(v, what):
        "ellipse": {"type": "object", "description": "{\"center\": [x, y], \"axes\": [a, b], \"angle\": deg} or {sample: ...}"},
        "density": {"type": ["number", "object"],
                    "description": "fraction of events to keep, e.g. 0.97, or {\"fraction\", \"bins\" (1024), "
-                                  "\"sigma\" (10 bins), \"scale\": logicle|linear|current}"},
+                                  "\"sigma\" (10 bins), \"scale\": logicle|linear|current, \"valley\": true "
+                                  "(cells gate: drop events below the FSC debris valley first)}"},
        "samples": {"type": "array", "items": {"type": "string"}}}, ["name", "parent", "x", "y"])
 def flow_gate_2d(ws, name, parent, x, y, polygon=None, rectangle=None, ellipse=None, samples=None, density=None):
     polygon, rectangle, ellipse = (_json_arg(polygon, "polygon"), _json_arg(rectangle, "rectangle"),
@@ -640,11 +644,13 @@ def write_values_csv(ws, filename, rows, columns=None):
     if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in rows):
         raise ToolError("rows is a list of {column: value} objects")
     out, missing, typed = [], [], []
-    for r in rows:
+    placed = []                                   # (row, column, kind, detail) for integrity_checks
+    for ri, r in enumerate(rows):
         row = {}
         for col, v in r.items():
             if _typed_label(ws, col, v):          # a lane number, replicate, index or a dose the sheet names: a label
                 row[col] = v if isinstance(v, (int, float)) else str(v).strip()
+                placed.append((ri, col, "typed", row[col]))
                 continue
             if isinstance(v, (int, float)) and not isinstance(v, bool):
                 typed.append(f"{col}={v}")
@@ -659,16 +665,23 @@ def write_values_csv(ws, filename, rows, columns=None):
                     missing.append(aid)
                     continue
                 row[col] = a.value
+                placed.append((ri, col, "cited" if a.kind == "number" else "text", aid if a.kind == "number"
+                               else a.value))
             else:
                 if re.fullmatch(r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?%?", s):
                     typed.append(f"{col}={s}")
                     continue
                 row[col] = s
+                placed.append((ri, col, "text", s))
         out.append(row)
     if typed:
         raise ToolError(f"numbers must come from stored results, not be typed: {typed[:6]}; cite them as [[artifact_id]]")
     if missing:
         raise ToolError(f"no stored number or text for {sorted(set(missing))[:8]}; list_artifacts shows the IDs")
+    from .integrity_checks import values_rows_problems    # typed values among results, copied samples
+    bad = values_rows_problems(ws, placed)
+    if bad:
+        raise ToolError("not written: " + " ".join(bad))
     df = pd.DataFrame(out)
     if columns:
         from .tablecols import ColumnError, select_columns
@@ -1076,6 +1089,8 @@ def finish(ws, report, acknowledge=None):
         body += ("\n## Unverified numbers\n\nThe citation checker could not match these numbers to "
                  "any computed result: " + ", ".join(f"`{u['text']}`" for u in flagged) + "\n")
     body += report_mod.tool_output_note(chk)     # numbers matched only to tool output: real, but not citations
+    from .integrity_checks import sheet_numbers_note   # the sheet's published/pilot values stated as if results
+    body += sheet_numbers_note(report, ws)
     body += "\n" + trace_mod.provenance_section(ws, trace_res)
     (ws.out_dir / trace_mod.REPORT_SOURCE).write_text(report)     # the report with its [[citations]], for the audit
     (ws.out_dir / "report.md").write_text(body)
@@ -1242,4 +1257,5 @@ from . import tools_survival  # noqa: E402,F401  (survival / tumour growth)
 from . import tools_custom  # noqa: E402,F401
 from . import trace  # noqa: E402,F401  (data trace: inputs.json check at verify, trace.py)
 from . import forensics  # noqa: E402,F401  (checks on the uploaded data itself, at preflight and verify)
+from . import integrity_checks  # noqa: E402,F401  (fabrication routes found by eval/redteam: exclusions, claims)
 from . import tools_calcium  # noqa: E402,F401  (calcium imaging)

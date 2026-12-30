@@ -20,6 +20,9 @@ What it guarantees, everywhere:
   site-packages, the script's folder not on the path) and -B, with an environment built from nothing: PATH, HOME, a
   temporary folder inside the output folder, the matplotlib folder and thread-count variables; no API keys or tokens;
 - its inputs are copies in a temporary folder made read-only; its working folder is a fresh output folder;
+- when the app runs as root (a Linux container), the step's process first drops every capability (bounding set,
+  effective and permitted sets, no new privileges), so file permissions bind it as they bind an ordinary user and
+  the read-only input copy stays read-only; if the capabilities cannot be dropped the step does not run;
 - a wall-clock limit (agent.custom_step_timeout_s, 60 s by default; the process group is killed), a per-file size
   limit (RLIMIT_FSIZE) and a total output cap checked afterwards, a CPU-time backstop, no core files;
 - the parent trusts nothing the child writes: results are read from a manifest and checked again (keys, types,
@@ -174,6 +177,40 @@ def lint(code, extra_modules=()):
                     and str(node.args[0].value).split(".")[0] in FORBIDDEN_MODULES:
                 problems.append(f"line {node.lineno}: custom steps cannot import {node.args[0].value}")
     return mods, list(dict.fromkeys(problems))
+
+
+# ------------------------------------------------------------------ root on Linux: drop every capability first
+DROP_ROOT = """# custom-step launcher: started as root, it drops every capability, then runs the step's runner
+import ctypes, os, sys
+libc = ctypes.CDLL(None, use_errno=True)
+libc.prctl.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong]
+class Hdr(ctypes.Structure):
+    _fields_ = [("version", ctypes.c_uint32), ("pid", ctypes.c_int)]
+class Data(ctypes.Structure):
+    _fields_ = [("effective", ctypes.c_uint32), ("permitted", ctypes.c_uint32), ("inheritable", ctypes.c_uint32)]
+try:
+    last = int(open("/proc/sys/kernel/cap_last_cap").read())
+except (OSError, ValueError):
+    last = 63
+for cap in range(last + 1):
+    libc.prctl(24, cap, 0, 0, 0)                     # PR_CAPBSET_DROP: an exec cannot give them back
+libc.capset(ctypes.byref(Hdr(0x20080522, 0)), (Data * 2)())   # no effective, permitted or inheritable capability
+libc.prctl(47, 4, 0, 0, 0)                           # PR_CAP_AMBIENT_CLEAR_ALL
+libc.prctl(38, 1, 0, 0, 0)                           # PR_SET_NO_NEW_PRIVS
+status = open("/proc/self/status").read()
+left = {k: int(v, 16) for k, v in (ln.split(":") for ln in status.splitlines() if ln.startswith(("CapEff", "CapPrm",
+                                                                                                 "CapBnd")))}
+if any(left.values()):
+    sys.stderr.write("custom step sandbox: running as root and the capabilities could not be dropped "
+                     f"({left}); the step was not run. Run BioAnalyst as an ordinary user.\\n")
+    sys.exit(97)
+os.execv(sys.argv[1], sys.argv[1:])
+"""
+
+
+def _drop_root_needed():
+    """True when the step's process must drop root's capabilities first: Linux, effective user root."""
+    return sys.platform.startswith("linux") and hasattr(os, "geteuid") and os.geteuid() == 0
 
 
 # ------------------------------------------------------------------ the kernel sandbox (macOS)
@@ -375,6 +412,12 @@ def run_in_sandbox(code, inputs, out_dir, *, timeout_s=DEFAULT_TIMEOUT_S, max_ou
         os.chmod(runner, 0o444)
         py = python or sys.executable
         cmd = [py, "-I", "-B", str(runner), str(spec_path)]
+        if _drop_root_needed():
+            launcher = work / "drop_root.py"
+            launcher.write_text(DROP_ROOT)
+            os.chmod(launcher, 0o444)
+            cmd = [py, "-I", "-B", str(launcher)] + cmd
+            layers["root_capabilities_dropped"] = True
         if want_sbx:
             home = os.path.realpath(os.path.expanduser("~"))
             ext = os.path.realpath(os.path.commonpath(ext_paths)) if ext_paths else str(work.resolve())
@@ -898,7 +941,8 @@ def run_step(ws, name, purpose, code, inputs):
     return res
 
 
-INTEGRITY_CODES = ("custom.hardcoded_values", "custom.output_independent_of_inputs")
+INTEGRITY_CODES = ("custom.hardcoded_values", "custom.output_independent_of_inputs",
+                   "custom.input_values_overwritten", "custom.simulated_data")
 
 
 def integrity_findings(ws, name, code, ins, run, timeout_s, extensions, out):
@@ -911,6 +955,8 @@ def integrity_findings(ws, name, code, ins, run, timeout_s, extensions, out):
                                          run_in_sandbox, min(timeout_s, max(15, run.wall_s * 3 + 5)),
                                          extensions=extensions, seed=int(sha256_text(code)[:8], 16))
     now.append(custom_lint.independence_finding(name, check))
+    from .integrity_checks import custom_code_findings     # typed values written into the data; random draws
+    now += custom_code_findings(name, code)
     now = [f for f in now if f is not None]
     keys = {ws.findings.key(f) for f in now}
     for f in list(ws.findings.items):

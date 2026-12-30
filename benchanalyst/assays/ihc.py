@@ -1992,14 +1992,14 @@ class IhcSession:
 
     def count_objects(self, channel, method="threshold", diameter_um=None, diameter_px=None, threshold="auto",
                       min_size_um2=None, max_size_um2=None, within="image", name=None, images=None,
-                      object_type=None, second_chromogen=None, classify=None):
+                      object_type=None, second_chromogen=None, classify=None, background_by=None):
         """Count spots (LoG) or blobs (threshold + watershed) in any channel (ihc_objects.py)."""
         from . import ihc_objects
         return ihc_objects.count_objects(self, channel, method=method, diameter_um=diameter_um,
                                          diameter_px=diameter_px, threshold=threshold, min_size_um2=min_size_um2,
                                          max_size_um2=max_size_um2, within=within, name=name, images=images,
                                          object_type=object_type, second_chromogen=second_chromogen,
-                                         classify=classify)
+                                         classify=classify, background_by=background_by)
 
     def measure_objects(self, objects="nuclei", channels=None, background="percentile", images=None):
         """Per-object morphology and intensities with CTCF (ihc_objects.py)."""

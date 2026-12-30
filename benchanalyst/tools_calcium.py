@@ -110,8 +110,11 @@ def calcium_load(ws, files=None, frame_rate_hz=None, pixel_size_um=None, channel
 @tool("Rigid motion correction of the loaded movies by subpixel phase cross-correlation against a reference averaged "
       "over the most stable segment (or reference_frames). Reports per movie the largest shift and displacement, "
       "abrupt jumps, and frames with residual motion after correction (z motion or non-rigid deformation); per-frame "
-      "shifts are stored (calcium/<movie>/motion/shifts). Findings: large or abrupt motion, residual motion. Run it "
-      "before calcium_detect_rois.",
+      "shifts are stored (calcium/<movie>/motion/shifts). Frames are compared at cell scale with the vignetting and "
+      "frame edges taken out (one-photon movies register on vessels and texture); a frame with a weak correlation peak "
+      "is registered as the mean of its neighbours, else checked against its neighbours' shifts. Findings: large or "
+      "abrupt motion, residual motion, motion_unreliable (most frames could not be placed: the movie is left "
+      "uncorrected). Run it before calcium_detect_rois.",
       {"images": IMAGES_DOC,
        "reference_frames": {"type": "array", "items": {"type": "integer"}, "description": "[first, last] frame"},
        "max_shift_px": {"type": "number", "description": "larger estimated shifts count as failed (default 1/4 frame)"}})

@@ -147,8 +147,10 @@ def test_flat_top_below_the_ceiling_is_saturation(tmp_path):
     assert f"lane{strongest}" in q["refused"]
     f = [x for x in s.findings if x.code == "wb.saturated_band"]
     assert f and "image maximum" in f[0].message
-    with pytest.raises(WbError, match="no usable control lane"):
-        s.normalize("blot1_pAKT", "pAKT", "blot1_GAPDH", "GAPDH", control_lanes=[strongest])
+    # a saturated control lane: the unsaturated lanes' ratios are kept (not relative to it), saturated lanes marked
+    norm = s.normalize("blot1_pAKT", "pAKT", "blot1_GAPDH", "GAPDH", control_lanes=[strongest])
+    assert all(x["normalized"] is None for x in norm["lanes"]) and "no usable control lane" in norm["note"]
+    assert [x for x in s.findings if x.code == "wb.no_usable_control"]
 
 
 def test_ladder_molecular_weight_labels_and_replicate_blots(tmp_path):

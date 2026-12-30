@@ -2051,7 +2051,7 @@ class SurvivalSession:
                                   ("rate_diff_ci_low", v["ci_low"], "95% CI low"),
                                   ("rate_diff_ci_high", v["ci_high"], "95% CI high"), ("p", v["p"], "p (group × day)")):
                 self._num(f"tumour/mixed/{gid}/{nm_}", val, "per day" if "rate" in nm_ else "",
-                          f"{lab} ({g} vs {control})" + (f", t reference, {v['df']} df" if nm_ != "rate_diff"
+                          f"{lab} ({g} vs {control})" + (f", t reference, {v['df']:.1f} df" if nm_ != "rate_diff"
                                                           and v.get("df") is not None else ""), prov)
             if v.get("p_z") is not None:   # the large-sample Wald z result, kept next to the t-reference one
                 self._num(f"tumour/mixed/{gid}/p_z", v["p_z"], "", f"Wald z p (group × day, large-sample) ({g} vs "
@@ -2126,6 +2126,8 @@ class SurvivalSession:
         relative volume at day t (< 1 synergy, > 1 antagonism); its 95% CI and z-test p come from the fixed effects'
         covariance."""
         from scipy import stats as sps_
+
+        from .. import stats as stats_mod
         models = ["bliss", "hsa"] if model in (None, "both") else [model]
         if any(m not in ("bliss", "hsa") for m in models):
             raise SurvivalError("model is bliss, hsa or both")
@@ -2182,8 +2184,10 @@ class SurvivalSession:
                     delta = float(c @ beta)
                     se = float(np.sqrt(max(c @ cov @ c, 0.0))) if cov is not None else float("nan")
                     z = delta / se if se > 0 else float("nan")
-                    # t reference with the combination's group x day degrees of freedom (stats.t_reference); z kept
-                    tdf = (fit["terms"].get(f"group[T.{combo}]:day") or {}).get("df") or fit.get("df_between")
+                    # t reference with the contrast's Satterthwaite df, else the combination's group x day df
+                    # (stats.t_reference); z kept
+                    tdf = stats_mod.contrast_df(fit, c) or \
+                        (fit["terms"].get(f"group[T.{combo}]:day") or {}).get("df") or fit.get("df_between")
                     p_z = float(2 * sps_.norm.sf(abs(z))) if np.isfinite(z) else float("nan")
                     p = float(2 * sps_.t.sf(abs(z), tdf)) if np.isfinite(z) and tdf else p_z
                     q = float(sps_.t.ppf(0.975, tdf)) if tdf else 1.959964

@@ -296,7 +296,7 @@ const STAGES = [['raw', 'Raw data', 'file'], ['label', 'Labels', 'tag'], ['analy
   ['results', 'Results', 'chart-column'], ['figures', 'Figures', 'image']];
 // older links (and the walk-through) use the old tab names; "labeling" and "labels" name the Labels stage (without
 // them, #/run/<id>/labeling fell through to the default stage and a finished run showed Results)
-const STAGE_ALIAS = { report: 'results', findings: 'results', methods: 'results', chat: 'results', final: 'figures',
+const STAGE_ALIAS = { report: 'results', findings: 'results', methods: 'results', chat: 'results', audit: 'results', final: 'figures',
   steps: 'analysis', figures: 'figures', files: 'raw', labeling: 'label', labels: 'label', raw_data: 'raw' };
 const scroller = () => $('.ascroll') || main();
 
@@ -439,6 +439,7 @@ function renderRun(fresh) {
   if (cv && cv.run !== d.id) meta.push(`<span><b>Not the current version.</b> <a href="#/run/${encodeURIComponent(cv.run)}/${stage}">Open version ${cv.n}</a></span>`);
   else if ((d.versions || []).length && !cv) meta.push(`<span>Newer: ${d.versions.map((v) => `<a href="#/run/${encodeURIComponent(v.id)}">${esc(v.title || v.id)}</a>`).join(', ')}</span>`);
   $('#run-meta').innerHTML = meta.join('');
+  window.BAAudit?.badge($('#run-meta'), d);                  // the run audit's PASS / REVIEW / FAIL (audit.js)
   $('#run-error').innerHTML = d.error ? `<div class="error-box">${esc(d.error)}</div>` : '';
   renderQuestion(d);
   renderReview(d);

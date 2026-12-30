@@ -91,19 +91,25 @@ def gel_load(ws, files=None, names=None, inverted="auto", channel=None):
 @tool("Find the lanes of a gel from its column profile on a regular lane grid. Give n_lanes (every lane, ladders "
       "included) and lane_labels (left to right, as the sheet lists them: ladder, samples, controls) so an empty lane "
       "(a clean no-template control) keeps its place; or lane_boundaries [[x0, x1], ...] in px. Lanes labelled NTC / "
-      "water / no template are treated as no-template controls. A lane count that does not fit the gel is a finding.",
+      "water / no template are treated as no-template controls. A lane count that does not fit the gel is a finding. "
+      "Strips at the image sides that are no lane (the tray or cassette edge: bright over the full height with no "
+      "bands; or the dark area outside the gel) are found and left out of the lane search (gel.lanes_border_excluded, "
+      "with their columns); borders='keep' turns that off.",
       {"gel": {"type": "string"}, "n_lanes": {"type": "integer"},
        "lane_labels": {"type": "array", "items": {"type": "string"}},
        "lane_boundaries": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}},
        "rows": {"type": "array", "items": {"type": "integer"}, "description": "[top, bottom] rows for the column profile"},
        "width_frac": {"type": "number", "description": "fraction of the lane spacing in each lane profile (default 0.7)"},
-       "exclude_lanes": {"type": "array", "items": {"type": "integer"}}, "exclude_reason": {"type": "string"}},
+       "exclude_lanes": {"type": "array", "items": {"type": "integer"}}, "exclude_reason": {"type": "string"},
+       "borders": {"type": "string", "enum": ["auto", "keep"],
+                   "description": "'auto' (default): tray/cassette strips at the image sides are left out of the lane "
+                                  "search; 'keep': search the whole width"}},
       ["gel"])
 def gel_detect_lanes(ws, gel, n_lanes=None, lane_labels=None, lane_boundaries=None, rows=None, width_frac=0.7,
-                     exclude_lanes=None, exclude_reason=None):
+                     exclude_lanes=None, exclude_reason=None, borders="auto"):
     return _run(ws, _sess(ws).detect_lanes, gel, n_lanes=n_lanes, lane_boundaries=lane_boundaries,
                 lane_labels=lane_labels, rows=rows, width_frac=width_frac, exclude_lanes=exclude_lanes,
-                exclude_reason=exclude_reason)
+                exclude_reason=exclude_reason, borders=borders or "auto")
 
 
 @tool("Fit the DNA ladder: its bands are matched to the vendor's sizes (ladder = the name in the sheet, e.g. "

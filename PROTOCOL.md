@@ -1128,3 +1128,69 @@ on held-out flow data".
     what makes the evaluation task different. A further change needs a development set where CD8 T cells sit inside
     NK or CD4 clusters at native depth (for example a lower-depth PBMC set), or a reference-based classifier
     (`scrna_celltypist`, outside these numbers).
+- 2026-12-30: **scRNA CD8 T cells on PBMC: two more development sets, at low depth and in 5' chemistry; the failure
+  does not reproduce; no change** (exploratory; `eval/RECENT-PAPERS-EVAL.md` round-4 "Next plan" item 6). The
+  evaluation task, the CHECK sets and the confirmatory sets were not run or inspected. Data and scripts stay outside the
+  repository.
+  - **Development sets added** (`eval/scrna_scripted.py` DEV), drawn like the 2026-12-28 sets
+    (`eval/make_cellxgene_task.py --max-cells 20000`, seed 20261228) from the public Census bucket (2025-11-10 h5ads).
+    None of their dataset or collection ids appears in `eval/`, `PROTOCOL.md`, `docs/` or `results/` (checked by grep
+    before download), and neither is the evaluation dataset or collection.
+    - `pbmc_wilk`: Wilk et al. 2020 (Nat Med), COVID-19 and healthy PBMCs, **Seq-Well** (median 1,316 UMI and 811 genes
+      per cell), dataset 456e8b9b-f872-488b-871d-94534090a865 (collection a72afd53-...), 20,000 of 44,721 cells,
+      13 donors, 19 author types (its "naive T cell" type does not say CD4 or CD8 and is left out of the CD4/CD8
+      counts below).
+    - `pbmc_autoimm`: CZI Single-Cell COVID-19 Consortia, "Autoimmunity PBMCs", **10x 5' v1** (median 4,447 UMI),
+      dataset c2a461b1-0c15-4047-9fcb-1f966fe55100 (collection eb735cc9-...), 20,001 of 97,499 cells, 22 donors,
+      26 author types.
+  - **Scripted runs on the committed code** (no CellTypist). Recall counts author CD8 T cells (any subset) named as any
+    CD8 T type.
+    - `pbmc_wilk`: ARI 0.730. CD8 T P/R 0.800/0.822, CD4 T R 0.918, NK P/R 0.881/0.828. Author CD8 T cells named NK:
+      274 (9.8%), CD4 T: 98 (3.5%). 1,884 of the 2,785 author CD8 T cells form their own cluster.
+    - `pbmc_autoimm`: ARI 0.599. CD8 T P/R 0.697/0.809, CD4 T P/R 0.924/0.945, NK P/R 0.789/0.949. Author CD8 T cells
+      named CD4 T: 222 (13.7%), NK: 70 (4.3%).
+  - **The misses look like author-label noise, not gate errors** (detection per cell of the gate genes):
+    - `pbmc_wilk`: 81 author effector CD8 T cells that the gates call NK inside a CD8 cluster detect CD3D/E/G in
+      9-12% and KLRF1/NCAM1/SH2D1B in 28-40% (the cells kept CD8 there: CD3 51-67%, those NK genes 1-6%); 46 called
+      CD4 T detect CD4 in 59% and CD8A in 7%.
+    - `pbmc_autoimm`: 65 author CD8 memory T cells named CD4 effector memory by the gates detect CD4 in 40%, CD40LG
+      in 26%, CD8A in 14% and CD8B in 3% (the author CD8 T cells kept CD8 in that cluster: CD8A 87%, CD8B 74%).
+  - **Reading.** Across the five PBMC development sets (three of 2026-12-28 and these two, from 1,300 to about 5,000
+    UMI per cell, 3' and 5' chemistry, Seq-Well and 10x) CD8 T recall is 0.81-0.94 and CD8 T cells mostly form their
+    own clusters; none shows the evaluation task's CD8 T cells absorbed into NK and CD4 clusters. With no development
+    set that reproduces it, nothing was changed (`assays/scrna.py` unchanged).
+  - **CellTypist not compared.** The package installs from PyPI (1.7.1 in the environment), but its models are served
+    from a host this sandbox cannot reach and no model file is on the machine, so `--celltypist` could not run.
+- 2026-12-30: **Calcium motion correction for low-structure one-photon frames** (exploratory; `eval/RECENT-PAPERS-EVAL.md`
+  round-4 "Next plan" item 7; `assays/calcium.py` `_RegFilter`, `_register_q`, `MOTION_*`; tests
+  `tests/test_round5_calcium_motion.py`). The evaluation recording (DANDI:000718) and its study's other mice were not
+  used.
+  - **Development data.** (1) Synthetic one-photon movies with known shifts (`synth_calcium.make_1p_motion_movie`: the
+    tissue moves, vignetting, dust, a column pattern and hot pixels stay on the sensor), 300 frames of 128 x 128 px,
+    drift 4 px plus a (5, -4) px jump, seven settings x 2 seeds. (2) DANDI:001839 (anterior insula, Inscopix nVoke,
+    GCaMP7f; one session, motion-corrected by the authors), 4 x 300 frames with known shifts added to the tissue only
+    (the vignetting, the temporal mean blurred by 1/8 of the frame, kept in place). (3) The Minian demo movie (Miniscope
+    V3, CA1, raw), 2 x 300 frames, real motion, no truth. Minian comes from the lab of the evaluation study, but it is
+    a different, earlier recording.
+  - **What changed.** The frames compared have hot pixels removed, the vignetting divided out, tapered edges and a
+    band-pass of 1/8 to 1 cell diameter without the zero-frequency row and column. Each frame gets a peak strength.
+    The reference is rebuilt from the whole movie when over 5% of the frames are weak. A weak frame is registered as
+    the mean of 5 frames, then checked against its neighbours. A movie where most frames stay weak is left
+    uncorrected (`calcium.motion_unreliable`). The peak threshold (4.5 robust SD) is above the largest peak of pure
+    shot-noise frames (2.4-3.8). A learned fixed-pattern subtraction was tried and dropped: it removed the cells of
+    slowly moving two-photon movies (error 4.6 px) and doubled the error on the easy synthetic setting.
+  - **RMS shift error (px), old -> new, seeds 0 / 1** (synthetic):
+    - easy: 0.75 / 0.54 -> 0.12 / 0.34
+    - low structure, no dust: 4.97 / 3.75 -> 0.28 / 0.35
+    - low structure, 2 dust spots: 5.21 / 4.63 -> 0.51 / 0.43
+    - low structure, 6 dust spots: 5.70 / 5.08 -> 2.39 / 2.61
+    - with 1 px shake: 2.86 / 4.04 -> 1.32 / 1.59
+    - very low contrast, or dim and noisy (both with 6 dust spots): 5.4-5.9 -> 4.1-5.9. Both versions fail.
+    The old registration locked on the fixed pattern and frame border. Its errors there were larger than leaving the
+    movie uncorrected (about 2.8 px).
+  - **Real frames:**
+    - DANDI:001839 with added shifts: 0.29 / 0.18 / 0.28 / 0.18 -> 0.13 / 0.16 / 0.21 / 0.14. These real frames have
+      more structure than the synthetic low-structure settings, and both versions work.
+    - Minian: the median correlation of corrected frames with their mean image is 0.910 -> 0.913 and 0.930 -> 0.932
+      (uncorrected 0.910 and 0.929). These stretches barely move, so this shows no harm, not a gain.
+  - Two-photon tests are unchanged (shift error < 0.35 px). The new version takes about 2-3 times as long per frame.

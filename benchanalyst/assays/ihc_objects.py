@@ -38,16 +38,28 @@ DENSE_NN = 1.5             # LoG resolves spots about one diameter apart: detect
 LOG_NOISE_SD = 5.0         # LoG auto threshold never below this many robust SDs of the LoG response
 SAT_OBJ_PCT = 1.0          # an object with more than this % of its pixels saturated is flagged
 # object_type='plaque' (alias 'deposit'): amyloid plaques and other extracellular deposits are 15-50 um across; the
-# preset counts at a 25 um working diameter (smoothing, watershed scale) and drops objects smaller than a 15 um disk
+# preset counts at a 25 um working diameter (smoothing, watershed scale) and drops objects smaller than a 10 um disc
+# (78.5 um^2). The floor was a 15 um disc (177 um^2) until round 5: on 8 development donors (SEA-AD MTG 6e10, none in an
+# evaluation set) it dropped about half of the deposits (the HALO reference's median object diameter is ~15 um), and a
+# 10 um disc raised accuracy (1 - median relative error per donor x layer) from 0.31 to 0.52; it also counts more small
+# 6e10+ objects on plaque-free tissue (7.5 -> 28 per mm^2 in the plaque-free donor), see classify='shape'
 OBJECT_TYPES = ("cell", "plaque")
 OBJECT_ALIASES = {"cells": "cell", "nucleus": "cell", "nuclei": "cell", "plaques": "plaque", "deposit": "plaque",
                   "deposits": "plaque", "aggregate": "plaque", "aggregates": "plaque"}
 PLAQUE_DIAMETER_UM = 25.0
-PLAQUE_MIN_DIAMETER_UM = 15.0
+PLAQUE_MIN_DIAMETER_UM = 10.0
 # classify= default for object_type='plaque' (see CLASSIFY below). Off: on 8 development donors (SEA-AD MTG 6e10,
 # none in an evaluation set) the shape classes removed most false objects (APP+ somata) on plaque-free tissue but
 # also small compact plaques in dense donors, which the preset already undercounts (dev accuracy 0.30 -> 0.28)
 PLAQUE_CLASSIFY_DEFAULT = "none"
+# background_by: which images share a background reference ('background' thresholds and the plaque preset).
+# 'batch' = all images of the call; 'image' = each image its own; 'sample' = the images of one sample; or a regex
+# searched in the image name whose match (or first group) names the slide (e.g. '^H\\d+\\.\\d+\\.\\d+')
+# The plaque preset's default is 'sample' (each sample, e.g. one slide's or one region's tiles, against its own tissue
+# background; stain uptake differs between slides): on the development donors it changed accuracy by < 0.01 and raised
+# the donor rank correlation with the reference from 0.79 to 0.83 (batch: one reference for every slide)
+BACKGROUND_BY = ("batch", "image", "sample")
+PLAQUE_BACKGROUND_BY = "sample"
 BG_REF_SD = 5.0            # background-referenced threshold: tissue background median + this many robust SDs ...
 #                            (and, for brightfield stains, at least POS_FLOOR_OD above the background median)
 # second chromogen of a duplex stain, as RGB optical-density vectors (ImageJ Colour Deconvolution, Ruifrok & Johnston)
@@ -310,17 +322,46 @@ def _thr_auto(img, v):
     return t
 
 
-def _bg_reference(img, preps):
-    """(threshold, how) referenced to the tissue background of the batch: median over the images of their
-    background median + max(BG_REF_SD robust SDs, POS_FLOOR_OD for brightfield stains). Unlike Otsu it does not
-    have to split anything: a batch without stained objects gets a threshold above its background."""
+def _bg_reference(img, preps, label="the batch"):
+    """(threshold, how) referenced to the tissue background of a group of images (the batch, a slide, one image):
+    median over the images of their background median + max(BG_REF_SD robust SDs, POS_FLOOR_OD for brightfield
+    stains). Unlike Otsu it does not have to split anything: a batch without stained objects gets a threshold above
+    its background."""
     med = float(np.median([p["bg_median"] for p in preps]))
     sd = float(np.median([p["bg_sd"] for p in preps]))
     step = BG_REF_SD * sd
     if img.modality != "fluorescence":
         step = max(step, POS_FLOOR_OD)
-    return med + step, (f"tissue background of the batch {med:.3g} + {step:.3g} (max of {BG_REF_SD:g} robust SDs"
+    return med + step, (f"tissue background of {label} {med:.3g} + {step:.3g} (max of {BG_REF_SD:g} robust SDs"
                         + (f" and {POS_FLOOR_OD} OD" if img.modality != "fluorescence" else "") + ")")
+
+
+def _bg_groups(s, names, by):
+    """({image: group key}, describe(group key) -> text) for background_by (see BACKGROUND_BY)."""
+    import re
+    by = str(by).strip()
+    if by.lower() == "batch":
+        return {n: "" for n in names}, lambda g: "the batch"
+    if by.lower() == "image":
+        return {n: n for n in names}, lambda g: f"image {g}" if g is not None else "each image"
+    if by.lower() == "sample":
+        return {n: str(s.images[n].sample) for n in names}, lambda g: f"sample {g}" if g is not None else "each sample"
+    try:
+        rx = re.compile(by)
+    except re.error as e:
+        raise IhcError(f"background_by is 'batch', 'image', 'sample' or a regex naming the slide in the image name; "
+                       f"{by!r} is not a valid regex ({e})") from None
+    out, miss = {}, []
+    for n in names:
+        m = rx.search(n) or rx.search(s.images[n].path.stem)
+        if not m:
+            miss.append(n)
+            continue
+        out[n] = m.group(1) if m.groups() and m.group(1) is not None else m.group(0)
+    if miss:
+        raise IhcError(f"background_by regex {by!r} matches no slide name in {miss[:3]}"
+                       + (f" and {len(miss) - 3} more" if len(miss) > 3 else ""))
+    return out, lambda g: f"slide {g}" if g is not None else "each slide"
 
 
 def _watershed(fg, d_px):
@@ -357,7 +398,7 @@ def _disks(shape, coords, radii):
 
 def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=None, threshold="auto",
                   min_size_um2=None, max_size_um2=None, within="image", name=None, images=None, object_type=None,
-                  second_chromogen=None, classify=None):
+                  second_chromogen=None, classify=None, background_by=None):
     _ensure_state(s)
     s._need()
     otype = None
@@ -454,6 +495,9 @@ def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=
         raise IhcError("threshold 'background' is for method 'threshold'; LoG's 'auto' is already referenced to "
                        "the noise of the filter response")
     pooled = bgref = None
+    bg_by = background_by if background_by not in (None, "", "auto") else (
+        PLAQUE_BACKGROUND_BY if otype == "plaque" else "batch")
+    group_of, by_desc = _bg_groups(s, names, bg_by)
     if "auto_batch" in modes:
         if method == "log":
             allv = np.concatenate([p["vals"] for p in prep.values()])
@@ -462,11 +506,16 @@ def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=
             allv = np.concatenate([np.asarray(p["vals"])[::7] for p in prep.values()])
             pooled = _thr_auto(first, allv)
     if "background" in modes:
-        bgref = _bg_reference(first, list(prep.values()))
+        members = {}
+        for n in names:
+            members.setdefault(group_of[n], []).append(prep[n])
+        refs = {g: _bg_reference(first, ps_, label=by_desc(g)) for g, ps_ in members.items()}
+        bgref = {n: refs[group_of[n]] for n in names}
     rec = s.objects.setdefault(key, {"params": {}, "images": {}, "labels": {}, "tables": {}})
     rec["params"] = {"channel": channel, "method": method, "diameter_um": d_um, "diameter_px": d_px_arg,
                      "threshold": threshold, "min_size_um2": mn_um2, "max_size_um2": mx_um2, "within": within,
-                     "object_type": otype, "second_chromogen": other_name, "classify": cls}
+                     "object_type": otype, "second_chromogen": other_name, "classify": cls,
+                     "background_by": bg_by if "background" in modes else None}
     _clear(s, OBJ_CODES, key)
     out, flags = [], {c: {} for c in OBJ_CODES}
     for n in names:
@@ -475,9 +524,9 @@ def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=
         spec = spec_of[n]
         mode = str(spec).lower() if isinstance(spec, str) else None
         if mode == "auto" and otype == "plaque":
-            t = max(pooled, bgref[0])
+            t = max(pooled, bgref[n][0])
             how = (f"plaque preset: the higher of Otsu on all images pooled ({pooled:.3g}) and the "
-                   f"{bgref[1]}; zero objects is a valid result")
+                   f"{bgref[n][1]}; zero objects is a valid result")
         elif mode in ("auto", "otsu"):
             if method == "log":
                 t, how = _log_auto(pr["vals"], pr["floor"]), (f"per image: Otsu on the LoG peak responses, not below "
@@ -488,7 +537,7 @@ def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=
         elif mode == "auto_batch":
             t, how = pooled, "one threshold from all images pooled"
         elif mode == "background":
-            t, how = bgref[0], bgref[1] + "; zero objects is a valid result"
+            t, how = bgref[n][0], bgref[n][1] + "; zero objects is a valid result"
         else:
             try:
                 t, how = float(spec), "given"
@@ -505,7 +554,8 @@ def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=
     _count_findings(s, key, method, flags, referenced=all(r.get("threshold_referenced") for r in out))
     s._record("count_objects", channel=channel, method=method, diameter_um=diameter_um, diameter_px=diameter_px,
               threshold=threshold, min_size_um2=min_size_um2, max_size_um2=max_size_um2, within=within, name=name,
-              images=images, object_type=object_type, second_chromogen=second_chromogen, classify=classify)
+              images=images, object_type=object_type, second_chromogen=second_chromogen, classify=classify,
+              **({"background_by": background_by} if background_by not in (None, "", "auto") else {}))
     res = {"name": key, "method": method, "within": within, "images": out,
            "id_pattern": f"ihc/<image>/{key}/count|density_per_mm2|size_um2_median|threshold"
            + ("|per_cell_mean|per_cell_median|pct_cells_with_any" if within == "cells" else "")}
@@ -515,6 +565,8 @@ def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=
         res["preset_defaults"] = preset
     if other is not None:
         res["second_chromogen"] = other_name
+    if "background" in modes:
+        res["background_by"] = {"by": bg_by, "groups": len(set(group_of.values()))}
     if cls == "shape":
         exc = sum(r["classify"]["excluded_cell_like"] for r in out)
         res["classify"] = {"method": "shape", "excluded_cell_like": int(exc),

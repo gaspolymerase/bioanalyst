@@ -208,14 +208,16 @@ def _repeated(n_subj=4, seed=1):
     return vals, groups, subj
 
 
-def test_repeated_uses_between_within_t_reference():
+def test_repeated_uses_a_small_sample_t_reference():
     vals, groups, subj = _repeated()
     r, _ = stats.compare(vals, groups, "repeated", subj, order=["a", "b"])
     e = r["effect"]["group[T.b]"]
-    assert e["df"] == 8 - 2                            # 8 subjects, intercept + group are between-subject
-    assert e["p"] == pytest.approx(2 * sps.t.sf(abs(e["coef"] / e["se"]), 6))
+    # balanced, random intercept: Satterthwaite gives the between-subject df (8 subjects - intercept - group)
+    assert e["df"] == pytest.approx(8 - 2, abs=1e-3) and e["df_method"] == "Satterthwaite"
+    assert e["p"] == pytest.approx(2 * sps.t.sf(abs(e["coef"] / e["se"]), e["df"]))
     assert e["p"] > e["p_z"] and (e["ci_high"] - e["ci_low"]) > (e["ci_high_z"] - e["ci_low_z"])
-    assert r["p_z"] == pytest.approx(e["p_z"]) and "between-within" in r["inference"]
+    assert r["p_z"] == pytest.approx(e["p_z"]) and "Satterthwaite" in r["inference"]
+    assert r["df_method"] == "Satterthwaite"
 
 
 def test_mixed_model_terms_and_tumour_ids(tmp_path):
@@ -224,15 +226,18 @@ def test_mixed_model_terms_and_tumour_ids(tmp_path):
     m = stats.mixed_model(_lmm_df(d), "logv ~ group * day", "animal", "~day")
     n_animals = d["animal"].nunique()
     t = m["terms"]
-    assert t["group[T.A]"]["df"] == n_animals - 4                   # intercept + 3 group terms vary between animals
-    assert t["group[T.A]:day"]["df"] == n_animals - 4              # a random slope on day: between df too
-    assert m["df_between"] == n_animals - 4 and "p_z" in t["day"]
+    assert m["df_between"] == n_animals - 4 and "p_z" in t["day"]   # intercept + 3 group terms vary between animals
+    for k in ("group[T.A]", "group[T.A]:day"):         # Satterthwaite, or the between-subject df as the fallback
+        assert t[k]["df_method"] in ("Satterthwaite", "between-within")
+        if t[k]["df_method"] == "between-within":
+            assert t[k]["df"] == n_animals - 4
+        assert 1 <= t[k]["df"] <= m["n_obs"]
     s = _session(d, tmp_path)
     out = s.mixed_model()
     st = s.store
     p, pz = st.get("tumour/mixed/A/p").value, st.get("tumour/mixed/A/p_z").value
     assert p >= pz and "t reference" in st.get("tumour/mixed/A/p").label
-    assert out["groups"][0]["df"] == m["df_between"] and st.get("tumour/mixed/inference") is not None
+    assert out["groups"][0]["df"] == pytest.approx(t["group[T.A]:day"]["df"]) and st.get("tumour/mixed/inference")
 
 
 # ------------------------------------------------------------------ 5. per-sample checks for qPCR group tests

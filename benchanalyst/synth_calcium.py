@@ -11,6 +11,8 @@ camera noise (Poisson shot noise, read noise, offset, 12-bit clipping).
     make_movie(...) -> (movie uint16 (T, Y, X) or (T, 2, Y, X) for a 340/380 ratio movie, truth dict)
     write_movie(folder, name, movie, fps, pixel_um, layout=...) -> [paths]
     make_set(folder, ...) -> truth DataFrame for several movies and samples
+    make_1p_motion_movie(...) -> (movie uint8, shifts): a one-photon (miniscope-like) movie whose tissue moves by known
+        shifts while the optics and sensor (vignetting, dust, column pattern, hot pixels) stay in place
     roi_match(labels, truth_masks, iou=0.3) -> recall, precision, matches
 """
 
@@ -291,3 +293,67 @@ def roi_match(labels, truth_masks, iou=0.3):
         ur.add(j)
         out.append((i, j, round(float(v), 3)))
     return len(out) / nt, len(out) / nr, out
+
+
+def make_1p_motion_movie(T=300, Y=128, X=128, fps=20.0, d=12.0, n_cells=40, seed=0, drift_px=4.0,
+                         jumps=((150, (5, -4)),), shake_px=0.0, vessel_contrast=0.08, texture=0.03, vignette=0.6,
+                         dust=6, column_noise=1.5, background=120.0, gain=3.0, read_noise=2.0,
+                         cell_amp=(0.05, 0.4)):
+    """A low-structure one-photon movie with known rigid shifts (the motion-correction development data). The tissue
+    (a smooth neuropil field, faint cell-scale texture, dark vessels of vessel_contrast, Gaussian cells with sparse
+    transients, out-of-focus blobs) moves by the shifts (a smooth random walk of drift_px, jumps (frame, (dy, dx)),
+    per-frame shake_px); vignetting, dust spots (25% dips), a column pattern and hot pixels stay fixed to the sensor;
+    Poisson and read noise, 8-bit. Returns (movie uint8 (T, Y, X), shifts (T, 2)): the content of frame t is moved by
+    shifts[t] (rows, columns), so a correct registration estimates -shifts up to a constant."""
+    def kern(tau):
+        t = np.arange(int(6 * tau * fps) + 1) / fps
+        k = np.exp(-t / tau) - np.exp(-t / 0.06)
+        return k / k.max()
+    rng = np.random.default_rng(seed)
+    m = int(np.ceil(drift_px + max([max(abs(a), abs(b)) for _, (a, b) in jumps] or [0]) + 3 * shake_px + 6))
+    Yc, Xc = Y + 2 * m, X + 2 * m
+    yy, xx = np.mgrid[0:Yc, 0:Xc]
+    smooth = ndi.gaussian_filter(rng.standard_normal((Yc, Xc)), 3 * d)
+    smooth = 1 + 0.15 * smooth / smooth.std()
+    tex = ndi.gaussian_filter(rng.standard_normal((Yc, Xc)), d / 4)
+    tissue = smooth * (1 + texture * tex / tex.std())
+    for _ in range(3):
+        a, c0, w = rng.uniform(0, np.pi), rng.uniform(0.2, 0.8, 2) * [Yc, Xc], rng.uniform(1.5, 3.5)
+        curv = rng.uniform(-0.004, 0.004)
+        u = (yy - c0[0]) * np.cos(a) - (xx - c0[1]) * np.sin(a)
+        v = (yy - c0[0]) * np.sin(a) + (xx - c0[1]) * np.cos(a)
+        tissue = tissue * (1 - vessel_contrast * np.exp(-np.abs(u - curv * v ** 2) ** 2 / (2 * w ** 2)))
+    pos = rng.uniform(m + d, [Yc - m - d, Xc - m - d], (n_cells, 2))
+    A = np.exp(-((yy[None] - pos[:, 0, None, None]) ** 2 + (xx[None] - pos[:, 1, None, None]) ** 2)
+               / (2 * (d / 4) ** 2)).astype(np.float32).reshape(n_cells, -1)
+    sp = rng.random((T, n_cells)) < rng.uniform(0.02, 0.3, n_cells) / fps
+    C = np.stack([np.convolve(sp[:, i], kern(0.5))[:T] for i in range(n_cells)], 1) * rng.uniform(*cell_amp, n_cells)
+    po = rng.uniform(0, [Yc, Xc], (30, 2))
+    B = np.exp(-((yy[None] - po[:, 0, None, None]) ** 2 + (xx[None] - po[:, 1, None, None]) ** 2)
+               / (2 * (1.5 * d) ** 2)).astype(np.float32).reshape(30, -1)
+    spo = rng.random((T, 30)) < 0.2 / fps
+    Co = np.stack([np.convolve(spo[:, i], kern(0.8))[:T] for i in range(30)], 1) * 0.15
+    sh = np.zeros((T, 2))
+    if drift_px:
+        w = ndi.gaussian_filter1d(np.cumsum(rng.standard_normal((T, 2)), 0), fps, axis=0)
+        w -= w.mean(0)
+        sh += w * drift_px / max(np.abs(w).max(), 1e-9)
+    for k, (jy, jx) in jumps:
+        sh[k:] += [jy, jx]
+    if shake_px:
+        sh += rng.normal(0, shake_px, (T, 2))
+    oy, ox = np.mgrid[0:Y, 0:X]
+    vig = (1 - vignette) + vignette * np.exp(-((oy - Y / 2) ** 2 + (ox - X / 2) ** 2) / (0.55 * max(Y, X)) ** 2)
+    for _ in range(dust):
+        c, s = rng.uniform(0, [Y, X]), rng.uniform(2, 6)
+        vig = vig * (1 - 0.25 * np.exp(-((oy - c[0]) ** 2 + (ox - c[1]) ** 2) / (2 * s ** 2)))
+    fixed = rng.normal(0, column_noise, X)[None, :] + np.zeros((Y, 1))
+    fixed.flat[rng.choice(Y * X, 30, replace=False)] += 60
+    out = np.empty((T, Y, X), np.uint8)
+    for k in range(T):
+        f = tissue * (1 + 0.03 * np.sin(k / fps / 7)) + (C[k] @ A).reshape(Yc, Xc) + (Co[k] @ B).reshape(Yc, Xc)
+        f = ndi.shift(f, sh[k], order=3, mode="nearest")[m:m + Y, m:m + X]
+        f = background * f * vig + fixed
+        f = rng.poisson(np.maximum(f, 0) * gain) / gain + rng.normal(0, read_noise, (Y, X))
+        out[k] = np.clip(np.round(f), 0, 255)
+    return out, sh

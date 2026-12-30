@@ -300,3 +300,84 @@ def test_repeats_between_sections_of_one_export_are_the_format(tmp_path):
     blocks[1][:, 1] = blocks[1][:, 0]
     _write(tmp_path / "x.csv", _sectioned_export(blocks, ["Median", "Mean", "Trimmed Median"]))
     assert "forensics.duplicate_columns" in _codes(tmp_path)
+
+
+# ------------------------------------------------------------------ channels of one field, tiles of one scan
+def _texture(seed, shape=(1400, 1400), sigma=2.0):
+    from scipy.ndimage import gaussian_filter
+    rng = np.random.default_rng(seed)
+    s = gaussian_filter(rng.random(shape), sigma)
+    return (s - s.min()) / (s.max() - s.min()), rng
+
+
+def test_channel_tokens_in_file_names():
+    key = forensics._channel_key
+    assert key("r02c03f01p01-ch1sk1fk1fl1.tiff")[0] == key("r02c03f01p01-ch5sk1fk1fl1.tiff")[0]
+    assert key("r02c03f01p01-ch1sk1fk1fl1.tiff")[0] != key("r02c09f01p01-ch1sk1fk1fl1.tiff")[0]   # c03/c09: column
+    assert key("P1_A01_T0001F001L01A02Z01C02.tif")[0] == key("P1_A01_T0001F001L01A03Z02C03.tif")[0]  # Yokogawa
+    pairs = forensics._channel_pairs(["s1_w1.tif", "s1_w2.tif", "s2_w1.tif", "DAPI/f1.tif", "GFP/f1.tif",
+                                      "x_c0.tif", "x_c1.tif", "img C=0.tif", "img C=1.tif", "f1_OrigDNA.tif",
+                                      "f1_OrigER.tif", "H20_Layer1_t1.tif", "H20_Layer1_t2.tif"])
+    assert pairs == {("s1_w1.tif", "s1_w2.tif"), ("DAPI/f1.tif", "GFP/f1.tif"), ("x_c0.tif", "x_c1.tif"),
+                     ("img C=0.tif", "img C=1.tif"), ("f1_OrigDNA.tif", "f1_OrigER.tif")}
+    assert key("H20_Layer1_t1.tif") is None and key("Batch1_plate.tif") is None
+    # planes of a stack and frames of a series saved as files: their fine grain correlates like a re-save's
+    assert forensics._channel_pairs(["stack_z01.tif", "stack_z02.tif", "r01c01f01p01-ch1sk1fk1fl1.tiff",
+                                     "r01c01f01p02-ch1sk1fk1fl1.tiff", "mov_t001.tif", "mov_t002.tif"]) == {
+        ("stack_z01.tif", "stack_z02.tif"), ("mov_t001.tif", "mov_t002.tif"),
+        ("r01c01f01p01-ch1sk1fk1fl1.tiff", "r01c01f01p02-ch1sk1fk1fl1.tiff")}
+
+
+def test_channels_of_one_field_are_not_near_duplicates(tmp_path):
+    """Two stains of the same cells share their fine grain (r ~ 1 here, up to 0.97 on Cell Painting fields): under
+    neutral names they are reported as one image, as channels of one field they are not, unless pixel-identical."""
+    from scipy.ndimage import gaussian_filter
+    s, rng = _texture(4, (600, 600))
+    c1 = (s * 3000 + rng.normal(0, 20, s.shape) + 300).astype(np.uint16)
+    c2 = ((0.6 * s + 1.2 * gaussian_filter(rng.random(s.shape), 8)) * 2500 + rng.normal(0, 20, s.shape)
+          + 200).astype(np.uint16)
+    tifffile.imwrite(tmp_path / "a.tif", c1)
+    tifffile.imwrite(tmp_path / "b.tif", c2)
+    assert "forensics.near_duplicate_image" in _codes(tmp_path)
+    for p in tmp_path.iterdir():
+        p.unlink()
+    tifffile.imwrite(tmp_path / "well1_ch1.tif", c1)
+    tifffile.imwrite(tmp_path / "well1_ch2.tif", c2)
+    info = {}
+    assert forensics.scan(tmp_path, report=info) == [] and info["same_field_pairs_not_compared"] == 1
+    tifffile.imwrite(tmp_path / "well1_ch2.tif", c1, description="saved again")
+    f = _codes(tmp_path)["forensics.duplicate_image"]
+    assert f.severity == "warn" and "two channels or planes of one field" in f.message
+
+
+def _scene():
+    s, rng = _texture(8)
+    return (s * 3000 + rng.normal(0, 30, s.shape) + 500).astype(np.uint16)
+
+
+def test_overlapping_tiles_are_info_not_a_copy(tmp_path):
+    """Neighbouring tiles cut from one scan share the strip at their facing borders (offset not aligned to the
+    reduction grid): forensics.tile_overlap (info), no warn."""
+    a = _scene()
+    tifffile.imwrite(tmp_path / "slide_t1.tif", a[0:700, 0:700])
+    tifffile.imwrite(tmp_path / "slide_t2.tif", a[9:709, 521:1221])
+    found = forensics.scan(tmp_path)
+    assert [f.code for f in found] == ["forensics.tile_overlap"]
+    f = found[0]
+    assert f.severity == "info" and "neighbouring tiles" in f.message
+    assert f.evidence["box_a"][0] in range(505, 537) and f.evidence["offset_px"] == [-521, -9]
+
+
+def test_region_pasted_between_tiles_or_same_field_stays_a_warn(tmp_path):
+    a = _scene()
+    t1, t2 = a[0:700, 0:700].copy(), a[700:1400, 700:1400]
+    t1[301:397, 255:351] = t2[120:216, 433:529]       # pasted away from the borders, odd offset
+    tifffile.imwrite(tmp_path / "slide_t1.tif", t1)
+    tifffile.imwrite(tmp_path / "slide_t2.tif", t2)
+    assert _codes(tmp_path)["forensics.region_shared"].severity == "warn"
+    for p in tmp_path.iterdir():
+        p.unlink()
+    tifffile.imwrite(tmp_path / "field_A.tif", a[0:700, 0:700])
+    tifffile.imwrite(tmp_path / "field_B.tif", a[0:700, 21:721])     # the same field shifted by 3% of the side
+    f = _codes(tmp_path)["forensics.region_shared"]
+    assert f.severity == "warn" and "almost the same field" in f.message

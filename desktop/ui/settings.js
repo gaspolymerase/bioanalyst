@@ -184,7 +184,7 @@ function labCatGroups() {
         value: '<button type="button" class="btn small" data-act="save-backend">Save and restart</button><button type="button" class="btn small" data-act="restart">Restart</button><button type="button" class="btn small" data-act="open-log">Open log</button>' }));
   }
   const gallery = galleryGroup(row, S.gallery);
-  return [{ group: 'Where your work lives', rows: main }, ...(gallery ? [gallery] : []), keptGroup(), { group: 'Analysis engine', advanced: true, rows: engine, extra: DESKTOP ? '<pre class="log" id="log-tail">Loading log…</pre>' : '' }];
+  return [{ group: 'Where your work lives', rows: main }, ...labGroups('lab'), ...(gallery ? [gallery] : []), keptGroup(), { group: 'Analysis engine', advanced: true, rows: engine, extra: DESKTOP ? '<pre class="log" id="log-tail">Loading log…</pre>' : '' }];
 }
 
 function privacyGroups() {

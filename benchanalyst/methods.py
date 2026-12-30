@@ -170,8 +170,12 @@ def _rule_thr(r, cut=None, transform=None):
 def _density_text(d):
     frac = d.get("fraction", d) if isinstance(d, dict) else d
     pct = _num(100 * float(frac)) if isinstance(frac, (int, float)) else str(frac)
-    return (f"a density gate keeping the densest {pct}% of events (FlowCal density2d-style: 2-D histogram on an "
-            "asinh scale, Gaussian smoothing, densest bins until they hold the fraction)")
+    txt = (f"a density gate keeping the densest {pct}% of events (FlowCal density2d-style: 2-D histogram on an "
+           "asinh scale, Gaussian smoothing, densest bins until they hold the fraction)")
+    if isinstance(d, dict) and d.get("valley"):
+        txt += (", among the events above the forward-scatter density valley between debris and cells (found in each "
+                "sample)")
+    return txt
 
 
 def _thr(th):

@@ -70,10 +70,11 @@ DENY_IMPORT_STEP = frozenset({"socket", "_socket", "ssl", "_ssl", "subprocess", 
                               "smtplib", "poplib", "imaplib", "nntplib", "telnetlib", "socketserver", "xmlrpc",
                               "xmlrpc.client", "xmlrpc.server", "webbrowser", "asyncio", "pty",
                               "concurrent.futures.process", "dbm", "shelve"})
-# harmless system files the allowed packages read (time zones, the OS version, CPU limits of a container)
+# harmless system files the allowed packages read (time zones, the OS version, CPU limits of a container, the
+# libraries loaded in this process: threadpoolctl reads /proc/self/maps on Linux)
 READ_SYSTEM = ("/dev/null", "/dev/urandom", "/dev/random", "/usr/share/zoneinfo", "/private/var/db/timezone",
                "/etc/localtime", "/private/etc/localtime", "/System/Library/CoreServices/SystemVersion.plist",
-               "/sys/fs/cgroup", "/proc/self/cgroup", "/proc/self/mountinfo")
+               "/sys/fs/cgroup", "/proc/self/cgroup", "/proc/self/mountinfo", "/proc/self/maps")
 
 
 class SandboxRefusal(PermissionError):

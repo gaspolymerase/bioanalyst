@@ -680,6 +680,8 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
                                 error=got.get("error"))
                 env_mod.attach_home(job.out_dir, home)    # one copy of its uv.lock under <home>/environments/
                 job.set(status="finished" if job.meta.get("finished") else "stopped")
+                if job.status == "finished" and getattr(app.state, "audit_start", None):
+                    app.state.audit_start(job.out_dir)     # the run audit in the background (web_audit.py)
             except Exception as e:  # noqa: BLE001
                 job.set(status="error", error=f"{type(e).__name__}: {e}")
             if job.log:
@@ -1981,6 +1983,8 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
     web_keep.register(app, home=home, cfg=cfg, client=client, job_or_404=job_or_404, jobs=jobs, workflows=workflows,
                       shared_workflow_dirs=shared_workflow_dirs, library=library, pindex=pindex,
                       final_figures=final_figures, inherit_figure_edits=inherit_figure_edits)
+    from . import web_audit                     # the run audit: PASS / REVIEW / FAIL on the run and Results pages
+    web_audit.register(app, job_or_404=job_or_404, jobs=jobs)
 
     if ui.is_dir():
         from fastapi.staticfiles import StaticFiles
