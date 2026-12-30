@@ -302,11 +302,11 @@ differences were written down as a gap list tagged LAYOUT, ELEMENT, STYLE, TYPE,
 changed and the same ten were drawn again. Each round drew with a frozen copy of the engine. The originals are not
 kept in this repository; the figures are cited by PMCID.
 
-| Journal | Figures (PMCID) | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 | Round 6 | Round 7 |
-|---|---|---|---|---|---|---|---|---|
-| Cell | 8598942, 9097017, 9596383, 9240327, 8525514, 7103762, 9042943, 9135795, 9439721, 10069481 | 3.2 | 3.4 | 3.9 | 4.1 | 4.2 | 4.4 | 4.7 |
-| Nature | 8636270, 9477739, 12058521, 10033409, 9402440, 8967714, 11922769, 9581776, 8791832, 8612924 | 2.3 | 2.9 | 3.3 | 3.7 | 4.0 | 4.2 | 4.5 |
-| Science | 8607935, 8809056, 9005165, 7164555, 11022498, 10026561, 10028731, 7164392, 9799368, 9007107 | 3.1 | 3.6 | 3.7 | 3.9 | 4.0 | 4.1 | 4.1 |
+| Journal | Figures (PMCID) | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 | Round 6 | Round 7 | Round 8 |
+|---|---|---|---|---|---|---|---|---|---|
+| Cell | 8598942, 9097017, 9596383, 9240327, 8525514, 7103762, 9042943, 9135795, 9439721, 10069481 | 3.2 | 3.4 | 3.9 | 4.1 | 4.2 | 4.4 | 4.7 | 4.9 |
+| Nature | 8636270, 9477739, 12058521, 10033409, 9402440, 8967714, 11922769, 9581776, 8791832, 8612924 | 2.3 | 2.9 | 3.3 | 3.7 | 4.0 | 4.2 | 4.5 | 4.9 |
+| Science | 8607935, 8809056, 9005165, 7164555, 11022498, 10026561, 10028731, 7164392, 9799368, 9007107 | 3.1 | 3.6 | 3.7 | 3.9 | 4.0 | 4.1 | 4.1 | 4.5 |
 
 The numbers are means of ten on one strict scale. Round 1 was re-scored on that scale after round 2. The round-2
 scorers gave Cell and Science 3.9; read again against the round-3 standard they are about 3.4 and 3.6, which is
@@ -325,6 +325,11 @@ Round 7: the scorers' 4.7, 4.5 and 4.1 read about 4.6, 4.4 to 4.5 and 4.1 on the
 Cell and two in Nature are close calls). Thirteen figures stand at 5: seven in Cell, five in Nature, one in
 Science. In Science nine of the ten were closer than in round 6 and none moved: the one thing named for each
 in round 6 was built, and the reader now stops at the next thing on the list.
+Round 8: the scorers' 4.9, 4.9 and 4.5 read about 4.7, 4.6 to 4.7 and 4.4 to 4.5 on the second reading.
+Twenty-three figures stand at 5 (nine in Cell, nine in Nature, five in Science). The second reading keeps
+PMC8636270 and PMC12058521 at 4 (their arrows and cells are visibly another drawing) and counts PMC8607935 and
+two Cell figures as close calls. Three Nature figures at 5 are still placed by coordinates read off the
+original, so those three scores are of pictures placed by eye, not of what the layout does by itself.
 
 What each round changed, from its gap list:
 
@@ -360,6 +365,13 @@ What each round changed, from its gap list:
   taller than a day on a timeline; a ring with boxed or round stages; wall proteins as boxes, discs or
   lozenges and relations that turn or loop; arrows from one entity to the columns of a grid, regions fitted
   round entities, drug names on a receptor, scattered clouds, panels with a coloured subtitle.
+- **After round 7**, worked from each figure's whole list with the page's proportion first: a workflow that
+  starts at the letter's line, event names at a time axis on hooked arrows, lanes whose words wrap, a compact
+  block of repeated stages; a zoomed row beside a site name and a boxed site; a key beside its subject with
+  the map lifted under it; statistics as entities and scenes that place themselves; a grid item that runs off
+  its cell on a graded wash; docked assembly parts and a ruled panel; shaded protein parts, a long locus loop
+  and loose ensemble strands; a filament network that fills its cell, two late embryo stages, a flat figure
+  with arms out.
 
 What decides the remaining gap is the same in all three journals: a figure whose subject is one **drawn object**
 (a cut-away animal, a molecular complex with shaped subunits, an apparatus) is redrawn here from stock elements
@@ -395,6 +407,13 @@ In Science it is depth, spacing and placement: the originals are shallow strips,
 empty band under a panel letter, set event names a line above a time axis, hang a zoomed row far below its
 segment, float a tissue strip inside its panel where the original runs it off the edges, and give a key and a
 title a depth of their own. A third figure (PMC12058521) has members placed by coordinates.
+
+Left open after round 8. Seven figures stand at 4: a staged workflow whose arms should converge on the first
+drawing and whose device should be wider than its day (PMC9439721); a ligand's name that finds no clear place
+on a receptor (PMC10033409); a small heat chart without tick values (PMC7164555); dose marks that are legible
+only at a size that makes the page a quarter deeper (PMC11022498); a block of stages a third deeper than the
+original (PMC10026561); a cartoon row whose arrows have no room (PMC10028731); a long arrow that runs under a
+small scene (PMC9799368). Placement without coordinates for a pinned cell and for scene members is not solved.
 
 ## Claude Conjectures: how 270 figures make one argument each
 
