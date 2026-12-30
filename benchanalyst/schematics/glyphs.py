@@ -148,8 +148,9 @@ class Pen:
         return re.sub(r' stroke[-\w]*="[^"]*"', "", self.doc.paint(color or self.color, kind, fill_alpha=1))
 
     def shade(self, path, color, alpha=0.5):
-        """A soft patch of shading or light with no outline; skipped where shapes are outlines only."""
-        if self.st.fill != "none":
+        """A soft patch of shading or light with no outline; skipped where shapes are outlines only. A white patch
+        is a gloss highlight: skipped too where the style draws no highlights (a flat look has no gloss)."""
+        if self.st.fill != "none" and not (str(color).upper() == "#FFFFFF" and not self.st.highlight):
             self.out.append(f'<path d="{self.d(path)}" fill="{color}" fill-opacity="{f(alpha)}"/>')
 
     def dot(self, cx, cy, r, color):
@@ -10115,3 +10116,4 @@ _INDEX = None
 
 from . import fauna  # noqa: E402,F401  (redraws the mouse in its views)
 from . import cellart  # noqa: E402,F401  (cells with processes, as one silhouette)
+from . import molart  # noqa: E402,F401  (proteins redrawn flat)
