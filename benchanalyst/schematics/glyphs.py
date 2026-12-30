@@ -206,8 +206,9 @@ class Pen:
 
 
 def _c(pen, role):
-    """A role's colour in this style (for glyph parts that have their own role, such as a cell's nucleus)."""
-    return pen.st.color(role)
+    """A role's colour in this style (for glyph parts that have their own role, such as a cell's nucleus); pose
+    {"colors": {role: colour}} recolours that part of the element."""
+    return pen.part(role, pen.st.color(role))
 
 
 # ================================================================== molecules
@@ -10113,3 +10114,4 @@ PARTS.update(_ILLUS_PARTS)
 _INDEX = None
 
 from . import fauna  # noqa: E402,F401  (redraws the mouse in its views)
+from . import cellart  # noqa: E402,F401  (cells with processes, as one silhouette)
