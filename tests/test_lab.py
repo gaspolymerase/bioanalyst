@@ -364,7 +364,8 @@ def test_project_scan_override_draft_and_analyze_all(flow_dir, tmp_path):
     for _ in range(200):
         d = c.get(f"/api/projects/{p['id']}").json()
         lr = next(e for e in d["experiments"] if e["name"] == "flow_blood")["latest"]
-        if lr and lr["status"] == "finished":
+        # the activity entry is written just after the status: wait for both
+        if lr and lr["status"] == "finished" and any(ev["kind"] == "run_finished" for ev in d["activity"]):
             break
         time.sleep(0.05)
     assert lr and lr["status"] == "finished"
