@@ -306,7 +306,6 @@ def test_bench_routes_preview_suggest_and_apply(runs):
         assert set(body["progress"]) == {"done", "total", "step"}
         time.sleep(0.1)
         body = c.get(f"/api/runs/{jid}/bench/preview/{body['pending']}").json()
-    assert "figures" in body, body
     assert body["figures"] and body["key_numbers"][0]["label"] == "events"
     fig = next(f for f in body["figures"] if f["after"])
     assert c.get(f"/api/runs/{jid}/bench/files/{fig['after']}").status_code == 200
