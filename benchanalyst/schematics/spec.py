@@ -4683,7 +4683,8 @@ true, "layers": [3, 3, 1]}; scatter_pair: {"points": 7}; blastocysts: {"zona": "
 "length": 4.5}; mouse, rat: {"posture": "hunched"}; flagellum: {"body": "white"}; person_flat: {"arms": "out"};
 drug_bundle: {"pills": "short"}; coronavirus: {"cargo": "hairpin"}; virion_part: {"part": "S"|"M"|"E"|"N"|"gRNA"|
 "hairpin"} (a key mark); dose_mark: {"n": 25, "dir": "down"}; epithelium_section: {"bleed": 0.13, "graded": true};
-scatter_pair: {"frame": "heavy"}; part_cup, part_wedge, part_lobe (docking parts): {"side": "left"}."""]
+scatter_pair: {"frame": "heavy"}; part_cup, part_wedge, part_lobe (docking parts): {"side": "left"};
+protein_part: {"shaded": true}; gpcr: {"helix_width": 1.35, "ensemble_style": "ovals"}."""]
     if "experiment" in kinds:
         parts.append("""
 kind "experiment": "subjects" {glyph, label, n}; "groups" [{id, label, detail?}]; either "timeline"
