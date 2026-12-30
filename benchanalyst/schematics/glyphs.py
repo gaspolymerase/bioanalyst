@@ -6778,7 +6778,7 @@ def _b7_epithelium(p):
     if inv:                                      # arriving from outside, entering between two cells, passing in
         tip = S.mix(orange, p.st.bg, .45) if not line else p.st.ink
         dy = yb - 37.33
-        fy = max(7.0, 12 + dy)                  # the arriving one stays inside the strip's top
+        fy = max(12.0, 12 + dy)                 # the arriving one stays whole, a cell that cuts the strip included
         y0 = min(fy + 10, 33 + dy)
         p.stroke(f"M3,{y0:.1f} C3,{y0 + (39 + dy - y0) * .6:.1f} 6,{37 + dy:.1f} 11,{39 + dy:.1f}", tip,
                  w=max(1.0, p.st.line * 2.2))

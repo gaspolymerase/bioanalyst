@@ -95,6 +95,9 @@ def test_a_columnar_strip_has_tall_cells_leaf_cells_behind_and_the_senescent_cel
     assert .2 < fx < .32 and abs(fy - (2 + 1 * 106 / 6) / 110) < .01
     fy0 = G.part_at("epithelium_section", "invader", {"style": "columnar", "cells": 6, "invaders": 3})[1]
     assert abs(fy0 - (2 + 2 * 106 / 6) / 110) < .01
+    # the arriving rod stands no higher for that: a cell that cuts the strip at its top would cut the rod
+    rod = re.compile(r'<ellipse cx="[\d.]+" cy="([\d.]+)"[^>]*rotate\(58')
+    assert rod.findall(_drawn("epithelium_section", q)) == rod.findall(inv) != []
     assert G.part_at("epithelium_section", "pamps", q)[0] > .6
     assert G.part_at("epithelium_section", "senescent", q) == (.57, .65)
     assert G.part_at("epithelium_section", "signals", q)[0] > .8
