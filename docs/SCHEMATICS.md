@@ -152,6 +152,8 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     bold lanes (`lane_style`), a `mark_size`, and lane words that wrap. Stages can be numbered in tinted discs
     (`numbering: "tint"`), set some words in bold (`emphasis`) and repeat the branch circles in a compact
     block (`repeat_heads`). Devices and staged drawings may be wider than their span where there is room.
+    Timeline lanes are barely taller than their marks, a mark carries its number at 5 pt, and `axis_share`
+    (or a break's `start`) pins where a stretch of a broken axis begins; a chain can hold a `blank` place.
 - **Sequence.** Domains and parts are flat squares that touch (`segments: "spaced"` brings the gaps back).
   - Sites fan out on angled leaders, above or below, with a `marker` and a `group` bracket; a deletion is a dashed
     gap, an insertion opens to its `cassette`.
@@ -242,6 +244,9 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     or down from a cut; a proposed step carries a plain "?" in the plain and outline styles (`proposed_mark`).
     A relation's line keeps clear of the names it passes, and one that ends on another merges without a head.
     In a state series a receptor keeps its size beside an ensemble of loose strands.
+    Arrows between the groups of a cartoon row keep a least length, and a relation that cannot be drawn is named
+    in a note, never left out silently; over a helix bundle a ligand's name stands above the helices beside the
+    lid.
 - **Concept.** `arrangement: "cycle"` (stages on a ring round a centre; `ring: "box"` lays them on a rectangle with arcs of like length); a stage can carry a `pictogram` (people
   as data, coloured by part) and a `stat` (a number set large); links take `dashed`. In a cycle a long drawing
   (a strand, a fork) is sized by area, and the words in the middle get their own room. In a narrow column the
@@ -327,6 +332,10 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
     scenes and statistics without places arrange themselves; a relation takes a `head` size; a diagram can
     space a row (`rows`); a headline can be set left with a small figure in the line (`headline_figure`); a
     shallow strip page sets its key beside the subject and lifts the map under it (`lift`).
+  - A scene's foot stands clear above a long statistic arrow that passes under it; an entity with `at` in a
+    self-arranged diagram keeps its place while the rest arrange themselves; a chart takes `ticks` for both
+    axes and for a ticked colour key. Scene members without a place are always drawn, in the ground the placed
+    ones leave free; a zoom frame is never empty; every dividing pair is marked.
 
 ## Styles
 
