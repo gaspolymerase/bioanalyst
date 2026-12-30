@@ -375,6 +375,7 @@ def _model_entity(e, i, ids, notes, comps, alias):
         if _num(p_.get("size"), 0) and abs(_num(p_.get("size"), 1) - 1) > .01:
             part["size"] = max(.4, min(3.0, float(_num(p_.get("size"), 1))))
         part.update(_m7_part_place(p_, notes, f"entities[{i}].complex[{j}]"))
+        part.update(_m8_part_fields(p_, notes, f"entities[{i}].complex[{j}]"))
         if _pose(p_):
             part["pose"] = _pose(p_)
         if p_.get("glow") or p_.get("halo"):        # a halo behind this part alone
@@ -395,6 +396,7 @@ def _model_entity(e, i, ids, notes, comps, alias):
     loc = e.get("locus") if e.get("locus") is not None else e.get("on_dna")
     if loc is True or str(loc or "").lower().strip() in ("true", "yes", "loop", "locus", "chromosome", "dna"):
         ent["locus"] = True                         # a gene on a drawn loop of DNA, its name in the gene's box
+    ent.update(_m8_cartoon_fields(e, loc, notes, f"entities[{i}]"))
     glow = e.get("glow") if e.get("glow") is not None else e.get("halo")
     if glow is True or (isinstance(glow, str) and glow.strip() and glow.strip().lower() not in ("false", "no", "off")):
         ent["glow"] = True if glow is True or glow.strip().lower() in ("true", "yes", "on") else glow.strip()[:24]
@@ -463,6 +465,97 @@ def _m7_part_place(p_, notes, at):
     if p_.get("behind") is True or str(p_.get("behind") or "").lower() in ("true", "yes"):
         out["behind"] = True
     return out
+
+
+_M8_BRANCH = {"up": "up", "above": "up", "top": "up", "upper": "up", "down": "down", "below": "down",
+              "bottom": "down", "lower": "down"}
+_M8_LONG = ("long", "long loop", "plasmid", "wide", "large", "genome")
+_M8_MARKS = {"plain": "plain", "text": "plain", "?": "plain", "letter": "plain", "badge": "badge", "disc": "badge",
+             "circle": "badge", "none": "none", "off": "none", "false": "none", "no": "none"}
+
+
+def _m8_cartoon_fields(e, loc, notes, at):
+    """What an entity of a cartoon may say more: "locus": "long" (the loop of DNA drawn long, a plasmid),
+    "array": true or its name (a second, plain box on the loop: a repeat array), "branch": "up" | "down" (its
+    place in its column: above or below the row's line) and "label_side": "right" (its name beside it on one
+    line, after its step number, instead of under it)."""
+    out = {}
+    if str(loc or "").lower().strip() in _M8_LONG:
+        out["locus"] = "long"
+    arr = next((e[k_] for k_ in ("array", "spacer_array", "crispr_array", "repeats") if e.get(k_) is not None), None)
+    if arr is True or str(arr or "").lower().strip() in ("true", "yes"):
+        out["array"] = True
+    elif isinstance(arr, str) and arr.strip() and arr.strip().lower() not in ("false", "no", "none"):
+        out["array"] = arr.strip()[:24]
+    elif arr not in (None, False, "", 0, "false", "no", "none"):
+        notes.append(f"{at}.array: true or the array's name, left out")
+    br = e.get("branch") if e.get("branch") is not None else e.get("lane")
+    if br is not None:
+        if str(br).lower().strip() in _M8_BRANCH:
+            out["branch"] = _M8_BRANCH[str(br).lower().strip()]
+        else:
+            notes.append(f"{at}.branch: \"up\" or \"down\", left out")
+    ls = e.get("label_side") if e.get("label_side") is not None else e.get("name_side")
+    if ls is not None:
+        v = _M7_SIDES.get(str(ls).lower().strip())
+        if v == "right":
+            out["label_side"] = "right"
+        elif v != "below":
+            notes.append(f"{at}.label_side: \"right\" (beside the drawing, on one line) or \"below\", left out")
+    return out
+
+
+def _m8_part_fields(p_, notes, at):
+    """A part of a complex drawn as loose scraps round it: "scatter": 4 (that many small copies set about the
+    complex, each turned its own way; they take no room in the row)."""
+    out = {}
+    sc = next((p_[k_] for k_ in ("scatter", "loose", "scraps") if p_.get(k_) is not None), None)
+    if sc is True:
+        out["scatter"] = 4
+    elif _num(sc) is not None and not isinstance(sc, bool) and float(_num(sc)) >= 1:
+        out["scatter"] = int(max(1, min(8, float(_num(sc)))))
+    elif sc not in (None, False, 0, "", "false", "no"):
+        notes.append(f"{at}.scatter: a count from 1 to 8, left out")
+    tall = p_.get("stretch") if p_.get("stretch") is not None else p_.get("tall")
+    if _num(tall) is not None and not isinstance(tall, bool) and float(_num(tall)) > 0:
+        if abs(float(_num(tall)) - 1) > .01:
+            out["stretch"] = max(.5, min(2.5, float(_num(tall))))     # that much taller at the same width
+    elif tall is not None:
+        notes.append(f"{at}.stretch: a number (1.5: half as tall again at the same width), left out")
+    return out
+
+
+def _m8_model_top(raw, out, notes):
+    """Top-level fields of a model: "shaded": true | false (the parts of drawn complexes with soft shading,
+    whatever the style) and "proposed_mark": "plain" | "badge" | "none" (the "?" on a proposed step)."""
+    sh = raw.get("shaded") if raw.get("shaded") is not None else raw.get("shading")
+    if isinstance(sh, bool) or str(sh).lower().strip() in ("true", "yes", "soft", "on", "false", "no", "off", "flat"):
+        out["shaded"] = sh is True or str(sh).lower().strip() in ("true", "yes", "soft", "on")
+    elif sh is not None:
+        notes.append("shaded: true or false, left out")
+    pm = next((raw[k_] for k_ in ("proposed_mark", "question_mark", "hypothesis_mark") if raw.get(k_) is not None),
+              None)
+    if pm is not None:
+        v = _M8_MARKS.get(str(pm).lower().strip())
+        if v:
+            out["proposed_mark"] = v
+        else:
+            notes.append("proposed_mark: plain, badge or none; the style's is used")
+
+
+def _m8_relation_fields(r, rel, notes, at):
+    """A relation's "head": false (the line alone, no arrowhead) or true (a relation that ends on another keeps
+    the head it would merge without)."""
+    hd = r.get("head") if r.get("head") is not None else r.get("arrowhead")
+    if hd is None:
+        return
+    v = str(hd).lower().strip()
+    if hd is True or v in ("true", "yes", "arrow", "keep"):
+        rel["head"] = True
+    elif hd is False or v in ("false", "no", "none", "off", "merge"):
+        rel["head"] = False
+    else:
+        notes.append(f"{at}: head is true or false; left out")
 
 
 def _m7_relation_fields(r, rel, notes, at):
@@ -664,6 +757,7 @@ def _model_relations(raw_rels, ids, notes, alias, at, known=()):
             else:
                 notes.append(f"{at}[{i}]: route '{r['route']}' is not known (\"hv\", \"vh\" or \"loop\"), left out")
         _m7_relation_fields(r, rel, notes, f"{at}[{i}]")
+        _m8_relation_fields(r, rel, notes, f"{at}[{i}]")
         if r.get("mark"):                       # a sign on the middle of the line: a small crossed circle
             mk = str(r["mark"]).lower().strip()
             if mk in ("cross", "x", "crossed", "crossed circle", "blocked", "block", "junction", "studied", "\u2297"):
@@ -2036,6 +2130,7 @@ class _Norm:
                 out["numbering"] = num
             else:
                 notes.append("numbering: circle, plain, badge or none; the style's is used")
+        _m8_model_top(raw, out, notes)
         if _weight(raw.get("weight")):
             out["weight"] = _weight(raw.get("weight"))       # the weight of every arrow, pt
         wall = str(raw.get("wall") or "").lower().strip()
@@ -4439,7 +4534,10 @@ its height; a wall entity takes "along": 0.2 (0 to 1 along its wall), an outside
 A relation takes "route": "hv"|"vh" (across then down or up, or the reverse, in one round turn; "sweep": true: the
 whole turn one curve) or "bend": 0.3 (its middle that part of its length to the right of its way; 0 straight,
 negative to the left); "route": "loop" with "bend" leaves and enters on one side (a C); "label_side":
-left|right|above|below; ending on a relation, "at": 0.8 (where along it). A wall entity takes "shape":
+left|right|above|below; ending on a relation, "at": 0.8 (where along it); a "converts" that ends on a relation
+merges with it without a head ("head": true keeps it; "head": false takes the head off any relation). A told loop
+or bend keeps clear of the names it passes. "proposed_mark": "plain"|"badge"|"none" is the "?" on a "hypothesis"
+relation (plain in the nature and science styles). A wall entity takes "shape":
 box|disc|lozenge, "face": "inner"|"outer" (it lies against that line of the wall, not across it), "width": 0.2 (of
 the inside) and "exchange_style": "stacked"|"row" (its second side reaction beside it | in a row).
 layout "flow" takes "container"? {label, glyph: "cell"|"bacterium"}: the chain drawn inside one cell outline; an
@@ -4453,8 +4551,14 @@ or the "count" copies, apart), or "with": [ids] docks whole entities together. R
 ("step", "label", "hypothesis" for a "?"); "at": "wall" stands an entity on the outline (a phage), its relation a
 thread hanging inside; "container". Too wide for the page, the groups go on in a second row (a note says so).
 A cartoon entity takes "glow": true or a colour (a soft halo: active; also on a complex part), "step": 2 (a ringed
-number before it: a numbered outcome) and, with glyph "gene", "locus": true (a long loop of DNA with the gene's box
-and its name on it; entities "with" it sit bound on the DNA).
+number before its name: a numbered outcome) and, with glyph "gene", "locus": true (a loop of DNA with the gene's box
+and its name on it; entities "with" it sit bound on the DNA) or "locus": "long" (a wide plasmid loop; a text entity
+it leads to is written in the loop's open corner), "array": true or a name (a second plain box on the loop).
+"branch": "up"|"down" sets an entity above or below the row's line (two outcomes of one step fork); "label_side":
+"right" writes its name beside it on one line (drawing, number, name). A complex part takes "stretch": 1.3 (taller
+at the same width) and "scatter": 3 (that many loose copies round the complex: scraps, taking no room in the row).
+Top-level "shaded": true draws every protein_part with a soft highlight and core shadow in any style (the default
+in cell, soft3d and dark). Names beside parts and branches reach into the arrows' room and do not widen the row.
 layout "states": write the scene once (compartments, entities, relations), then "states" [{title, changes?
 {entity id: {color?, label?, glyph?, in? (moved to that compartment), state?, pose?, knockout?, highlight?}}, remove?
 [entity or relation ids], add? [entities only this state has], relations? [only this state's], result? {text,
@@ -4462,7 +4566,9 @@ color?} (a line under the state)}] (2-4 states) and "transitions": "arrow"|"reve
 [{type, label?}] ("transition_length": 2: twice as long); "compartment_labels": "first" (named once, the
 default)|"all"|"none"; "membrane": "short"
 (only a short piece of bilayer either side of the membrane proteins; a gpcr pose "heads": "pale" draws soft grey
-lipids). An entity's "size" enlarges it as far as the row has room (a note says when it has not); "stretch": 1.6
+lipids; "ensemble": 7 a cloud of loose faint strands that may lie over the neighbour state's and takes no room in
+the row; "helix_width": 1.35 fatter cylinders; "lid": true the outer loops in front).
+An entity's "size" enlarges it as far as the row has room (a note says when it has not); "stretch": 1.6
 draws it that much taller at the same width; "shape": "rod" with "angle" is a plain cylinder (docked on a gpcr
 seen from the side it lies along the foot, its name at the lower right). Arrows run at
 right angles; "routing": "curved" for curves. 5-15 entities read best.""")

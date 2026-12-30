@@ -188,7 +188,8 @@ def _unit(a, b):
 
 
 def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None, ends=None, avoid=None,
-             label_ids=False, label_avoid=None, label_size=None, label_italic=True, label_color=None, geom=None):
+             label_ids=False, label_avoid=None, label_size=None, label_italic=True, label_color=None, geom=None,
+             question=True):
     """An arrow from box a to box b ({x, y, w, h} centred), drawn in the relation's line and head. route is
     (p0, p1, d0, d1) for a cubic, or ("arc", p0, p1, depth) for a loop out to one side and back; ends replaces
     the clipped end points of the plain bow. avoid: rects (x0, y0, x1, y1) of other elements and labels: a plain
@@ -200,7 +201,8 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
     label keeps the relation's colour). geom: a dict that is filled with where the line runs: "start" and "end"
     (its two ends), "u0" (its direction at the start), "mid" (its middle) and "horiz" (whether it runs across
     there), for what is drawn onto the line afterwards (a step number, a relation that ends on this one), and
-    "path" (points along the line, for a caller that passes label="" and sets the label itself)."""
+    "path" (points along the line, for a caller that passes label="" and sets the label itself). question: False
+    leaves out the "?" badge on a proposed relation (the caller sets its own mark)."""
     st = doc.style
     lab_avoid = list(avoid or []) + list(label_avoid or [])
     line, head, _ = reltypes.get(r["type"], ("solid", "arrow", ""))
@@ -222,7 +224,7 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
         if geom is not None and len(pts) > 1:
             pm, ph = poly_at(pts, .5)
             geom.update(start=pts[0], end=pts[-1], u0=_unit(pts[0], pts[1]), mid=pm, horiz=ph, path=list(pts))
-        if r.get("hypothesis"):
+        if r.get("hypothesis") and question:
             out.append(G.draw(doc, "question", mx, my, 8, 8, color=st.color("accent")))
         lbl = label if label is not None else r.get("label")
         if lbl:
@@ -277,7 +279,7 @@ def relation(doc, r, a, b, reltypes, bend=None, eid=None, label=None, route=None
         out = [_equil(doc, d, col, w, dash, pt(0), _unit(pt(0), pt(.04)), pt(1), _unit(pt(.96), pt(1)))]
     else:
         out = [f'<path d="{d}" {doc.line_paint(col, w, dash)}{m}/>']
-    if r.get("hypothesis"):
+    if r.get("hypothesis") and question:
         out.append(G.draw(doc, "question", mid[0], mid[1], 8, 8, color=st.color("accent")))
     lbl = label if label is not None else r.get("label")
     if lbl:

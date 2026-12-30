@@ -310,14 +310,54 @@ def _bowed(a, b, bend, hp):
     return (p0, p1), 2 * bend * L / min(L * .32, 28)
 
 
-def _least_hits(ctx, r, a, b, geoms, avoid, tries):
+def _m8_bow(a, b, bend, hp):
+    """A relation told how far it bends, as keywords of _emit. The bow's far point lies off the middle of the
+    straight way, `bend` of its length times two to the right (so the bow's own middle is `bend` off); the line
+    leaves the middle of the side of a that faces that point and meets the middle of the side of b that faces
+    it, heading into b. (Clipping the ends toward the far point put the head on a corner of a wide name,
+    running past it.)"""
+    A, B = (a["x"], a["y"]), (b["x"], b["y"])
+    if abs(bend) < .05:
+        ends, bnd = _bowed(a, b, bend, hp)
+        return {"ends": ends, "bend": bnd}
+    C = ((A[0] + B[0]) / 2 - (B[1] - A[1]) * 2 * bend, (A[1] + B[1]) / 2 + (B[0] - A[0]) * 2 * bend)
+
+    def face(box, pad):               # the middle of the side of a box that looks at the bow's far point
+        dx, dy = C[0] - box["x"], C[1] - box["y"]
+        if abs(dx) >= abs(dy):
+            return (box["x"] + (box["w"] / 2 + pad) * (1 if dx >= 0 else -1), box["y"])
+        return (box["x"], box["y"] + (box["h"] / 2 + pad) * (1 if dy >= 0 else -1))
+    p0, p1 = face(a, 1.5), face(b, hp)
+    l0, l1, dd = math.dist(p0, C), math.dist(C, p1), math.dist(p0, p1)
+    if l0 < 1 or l1 < 1 or dd < 3:
+        ends, bnd = _bowed(a, b, bend, hp)
+        return {"ends": ends, "bend": bnd}
+    d0, d1 = ((C[0] - p0[0]) / l0, (C[1] - p0[1]) / l0), ((p1[0] - C[0]) / l1, (p1[1] - C[1]) / l1)
+    if (p0[0] - A[0]) * d0[0] + (p0[1] - A[1]) * d0[1] <= 0 or (B[0] - p1[0]) * d1[0] + (B[1] - p1[1]) * d1[1] <= 0:
+        ends, bnd = _bowed(a, b, bend, hp)      # (the far point lies over one of the boxes: the plain bow)
+        return {"ends": ends, "bend": bnd}
+    return {"route": (p0, p1, d0, d1), "bend": (l0 + l1) / 3 / (dd * .9) - .25}
+
+
+def _m8_loops(r, a, b, hp, rmax):
+    """The ways a relation told to loop may run: as deep as told, then less deep step by step, for the first
+    that keeps its distance from every name it passes."""
+    bend = r.get("bend") if r.get("bend") is not None else .3
+    return [_m7_way(dict(r, bend=bend * f_), a, b, hp, rmax) for f_ in (1, .8, .62, .46, .32)]
+
+
+def _least_hits(ctx, r, a, b, geoms, avoid, tries, pad=1.0, land=0.0):
     """Draw a relation each way in tries (keywords of _emit) until one runs through nothing in avoid (rects of
-    things and names); the way that runs through fewest is kept."""
+    things and names; pad: the distance it keeps from them; land: the last stretch of the line that is let
+    off, where it lands on a line that itself runs by a name); the way that runs through fewest is kept."""
     kept = None
     for kw in tries:
         _emit(ctx, r, a, b, geoms, **kw)
         g = geoms.get(r["id"]) or {}
-        h = _path_hits(g["path"], avoid) if g.get("path") else 99
+        path = g.get("path")
+        if path and land:
+            path = [q for q in _dense(path, 2.0) if math.dist(q, g["path"][-1]) > land] or path[:1]
+        h = _path_hits(path, avoid, pad) if path else 99
         if kept is None or h < kept[0]:
             kept = (h, ctx.pending[-1], g)
         ctx.pending.pop()
@@ -345,13 +385,56 @@ def _emit(ctx, r, a, b, geoms, **kw):
     was = ctx.doc.style
     if r.get("weight"):                   # this arrow's own weight
         ctx.doc.style = _heavy(was, r["weight"])
+    plain = bool(r.get("hypothesis")) and _m8_proposed_mark(ctx) != "badge"
+    types = RELATIONS
+    if kw.pop("headless", False) or r.get("head") is False:       # the line alone: it merges, or was told so
+        types = dict(RELATIONS, **{r["type"]: (RELATIONS.get(r["type"], ("solid",))[0], "none", "")})
     try:
-        svg = relation(ctx.doc, r, a, b, RELATIONS, eid=r["id"], geom=g, label="", **kw)
+        svg = relation(ctx.doc, r, a, b, types, eid=r["id"], geom=g, label="", question=not plain, **kw)
     finally:
         ctx.doc.style = was
     if g:
         geoms[r["id"]] = g
     ctx.pending.append((r, g, svg))
+
+
+def _m8_cloud_room(ctx, e, x, gw):
+    """How far a receptor's cloud of faint loops may spread to the left and to the right of its middle, in
+    widths of the receptor: 1.16, less where the page ends (the first and the last state of a row)."""
+    if not ((e.get("pose") or {}).get("ensemble") and (e.get("pose") or {}).get("loop")) or gw <= 0:
+        return None
+    first, last = ctx.spec.get("_ends") or (True, True)
+    left = min(1.16, (x + MARGIN - 2) / gw) if first else 1.16
+    right = min(1.16, (ctx.doc.w - x + MARGIN - 2) / gw) if last else 1.16
+    return max(.55, left), max(.55, right)
+
+
+def _m8_proposed_mark(ctx):
+    """How a proposed relation is marked: "badge" (the "?" on a coloured disc), "plain" (a "?" in the type of the
+    names, beside the line) or "none". The spec's "proposed_mark", else plain where the style draws plain or
+    outlined cards (the journals' manner) and the badge elsewhere."""
+    return ctx.spec.get("proposed_mark") or ("plain" if ctx.st.card in ("plain", "outline") else "badge")
+
+
+def _m8_question(ctx, r, g):
+    """A plain "?" beside the middle of a proposed relation's line (under a line that runs across, right of one
+    that runs down), an element of its own (q-<relation id>) that can be moved."""
+    doc, st = ctx.doc, ctx.st
+    qid = f"q-{r['id']}"
+    if ctx.hidden(qid):
+        return
+    fs = st.font_size
+    path = g.get("path") or [g["mid"]]
+    i = min(range(len(path)), key=lambda j: math.dist(path[j], g["mid"]))
+    a_, b_ = path[max(0, i - 1)], path[min(len(path) - 1, i + 1)]
+    L = math.dist(a_, b_) or 1.0
+    nx, ny = -(b_[1] - a_[1]) / L, (b_[0] - a_[0]) / L
+    if ny < -.01 or (abs(ny) <= .01 and nx < 0):          # the side below the line, or to its right
+        nx, ny = -nx, -ny
+    x, y = ctx.at(qid, g["mid"][0] + nx * fs * .75, g["mid"][1] + ny * fs * .8)
+    doc.add("relations", f'<g id="{esc(qid)}" class="sc-el sc-rel-question" data-kind="rel-mark" data-mark="?">'
+                         + doc.text(x, y, "?", size=fs, color=st.ink, eid=f"lbl-{qid}") + '</g>')
+    doc.box(qid, x - fs * .35, y - fs * .6, fs * .7, fs * 1.2, kind="rel-mark", label="?")
 
 
 def _rel_mark(ctx, r, g):
@@ -404,6 +487,10 @@ def _set_labels(ctx, W, top=MARGIN):
     doc, st = ctx.doc, ctx.st
     pend, ctx.pending = ctx.pending, []
     doc.layer("relations")
+    if _m8_proposed_mark(ctx) == "plain":
+        for r_, g, _s in pend:        # a proposed step's plain "?" first: the labels keep clear of it
+            if r_.get("hypothesis") and g.get("mid"):
+                _m8_question(ctx, r_, g)
     lsz = _lab_size(ctx)
     lk = _lab_kw(ctx)
     hard = [(b["x"], b["y"], b["x"] + b["w"], b["y"] + b["h"]) for b in doc.boxes.values()
@@ -601,6 +688,9 @@ def _draw_entity(ctx, e, n, label_pos="below"):
         pose = n.get("pose", e.get("pose"))
         if e.get("angle") and e.get("shape") != "rod":
             pose = dict(pose or {}, rotate=e["angle"])
+        room_ = _m8_cloud_room(ctx, e, x, gw)
+        if room_:
+            pose = dict(pose or {}, ensemble_room=list(room_))
         for i in range(cnt if e.get("shape") != "rod" else 0):
             ox = (i - (cnt - 1) / 2) * gw * .45
             parts.append(G.draw(doc, e["glyph"], x + ox, y, gw, gh, proposed=bool(e.get("hypothesis")),
@@ -615,11 +705,14 @@ def _draw_entity(ctx, e, n, label_pos="below"):
             doc.proposed = was
         if (e.get("pose") or {}).get("loop"):        # a loop swung out reaches past the element's own box
             lp = _LOOPS.get(str(e["pose"]["loop"]).lower(), "wide")
-            there = {"wide", "close", "left"} if e["pose"].get("ghosts") or e["pose"].get("ensemble") else {lp}
-            wide_ = 1.16 if e["pose"].get("ensemble") else 0          # (a cloud of loops spreads further)
-            doc.reach = getattr(doc, "reach", []) + [(x - gw * max(wide_, .68 if "left" in there else .5),
-                                                      x + gw * max(wide_, .8 if "wide" in there else .5),
+            there = {"wide", "close", "left"} if e["pose"].get("ghosts") and not e["pose"].get("ensemble") \
+                else {lp}
+            doc.reach = getattr(doc, "reach", []) + [(x - gw * (.68 if "left" in there else .5),
+                                                      x + gw * (.8 if "wide" in there else .5),
                                                       y + gh * .2, y + gh * LOOP_DROP)]
+            if e["pose"].get("ensemble"):     # a cloud of faint loops spreads further: it may lie over a
+                rl, rr_ = room_ or (1.16, 1.16)                    # neighbour's cloud, not past the page
+                doc.reach.append((x - gw * rl, x + gw * rr_, y + gh * .2, y + gh * LOOP_DROP, "cloud"))
         if e.get("callouts"):
             own = _label_rect(ctx, n, label_pos) if label_pos else None
             parts.append(callouts(doc, e["callouts"], x, y, gw, gh, eid, size=st.font_size * .85,
@@ -1143,13 +1236,20 @@ def _binder_label(ctx, e):
 def _binder_name(ctx, eid, n, name):
     """The binder's name as text of its own: at the lower right of the protein, under its foot and its loop."""
     doc, st = ctx.doc, ctx.st
-    lines = wrap(name, 70, st.font_size)
-    tw, th = max(measure(t_, st.font_size) for t_ in lines), len(lines) * st.font_size * 1.18
     pose = n["e"].get("pose") or {}
+    cloud = bool(pose.get("loop") and pose.get("ensemble"))
+    # (a long name is set on two lines of about one length)
+    lines = wrap(name, max(30, measure(name, st.font_size) * .58) if cloud and " " in name.strip() else 70,
+                 st.font_size)
+    tw, th = max(measure(t_, st.font_size) for t_ in lines), len(lines) * st.font_size * 1.18
     loop = pose.get("loop") and (pose.get("ghosts") or pose.get("ensemble")
                                  or _LOOPS.get(str(pose["loop"]).lower(), "wide") == "wide")
     x0 = max(1.0, min(n["x"] + n["w"] * .3, doc.w - 1 - tw))       # (under the rod's end, inside the page)
     y0 = n["y"] + n["h"] * (LOOP_DROP if loop else .72) + 2
+    if cloud:                 # over a cloud of faint loops: beside the rod's end, the cloud behind it
+        last = (ctx.spec.get("_ends") or (0, 0))[1]
+        x0 = max(1.0, min(n["x"] + n["w"] * .5 + 2, doc.w - 1 - tw + (MARGIN - 2 if last else 0)))
+        y0 = n["y"] + n["h"] * .6 if x0 >= n["x"] + n["w"] * .56 else n["y"] + n["h"] * .715
     cx, cy = ctx.at(f"{eid}-binder", x0 + tw / 2, y0 + th / 2)
     body = doc.text(cx, cy - th / 2, "\n".join(lines), baseline="top", eid=f"lbl-{eid}-binder",
                     weight=st.label_weight)
@@ -1292,6 +1392,11 @@ def _draw_relations(ctx, rels, nodes, back, rings=()):
                 avoid.append(q)
         bow = a.get("bow") and a.get("band") == b.get("band")       # two things in one strip outside a closed cell
         hp_ = 2.5 if head != "none" else 1.5
+        if r.get("route") == "loop":      # told to loop: as deep as told unless it then runs against a name
+            _least_hits(ctx, r, a, b, geoms, avoid,
+                        _m8_loops(r, _route_box(ctx, a), _route_box(ctx, b), hp_, ctx.st.font_size * 1.4),
+                        pad=max(2.5, ctx.st.font_size * .45))
+            continue
         if r.get("route"):                # told its way: one turn, a sweep, a loop, or a bow of a given depth
             way = _m7_way(r, _route_box(ctx, a), _route_box(ctx, b), hp_, ctx.st.font_size * 1.4)
             if way["route"][0] == "poly":
@@ -1299,8 +1404,7 @@ def _draw_relations(ctx, rels, nodes, back, rings=()):
             _emit(ctx, r, a, b, geoms, **way)
             continue
         if r.get("bend") is not None:
-            ends, bnd = _bowed(a, b, r["bend"], hp_)
-            _emit(ctx, r, a, b, geoms, bend=bnd, ends=ends)
+            _emit(ctx, r, a, b, geoms, **_m8_bow(a, b, r["bend"], hp_))
             continue
         if not curved and not bow:
             prefer = a.get("prefer") or b.get("prefer") or ("v" if a["band"] != b["band"] else "h")
@@ -1379,6 +1483,10 @@ def _draw_special(ctx, rels, nodes, geoms, lab_rects, box_of):
             continue
         r = _rel(ctx, r)
         head = RELATIONS.get(r["type"], ("solid", "arrow", ""))[1]
+        # what flows into another flow merges with it: no head of its own (two heads in a row otherwise)
+        merge = bool(r.get("to_relation")) and r["type"] == "converts" and r.get("head") is not True
+        if merge or r.get("head") is False:
+            head = "none"
         hp = 2.5 if head not in ("none", "tbar") else 1.2
         a = nodes[r["from"]]
         if r.get("to_relation"):
@@ -1410,13 +1518,23 @@ def _draw_special(ctx, rels, nodes, geoms, lab_rects, box_of):
             tip = {"x": tx, "y": ty, "w": 0, "h": 0}
             ways = [{"route": ("poly", _turn(ba, tip, o_, hp, st.font_size * 1.4))} for o_ in ("hv", "vh")]
             ways += [dict(zip(("ends", "bend"), _bowed(ba, tip, v, hp))) for v in (.15, -.15, .3, -.3)]
-            if r.get("route"):            # told its way
+            clear = 1.0
+            if r.get("route") == "loop":  # told to loop: as deep as told unless it then runs against a name
+                # (then less deep, then a plain bow from the side that is free)
+                clear = max(2.5, st.font_size * .45)
+                sd_ = -1 if (r.get("bend") or 0) < 0 else 1
+                ways = _m8_loops(r, ba, tip, hp, st.font_size * 1.4) + [
+                    dict(zip(("ends", "bend"), _bowed(ba, tip, v * sd_, hp))) for v in (.1, -.1, .2, -.2, .32, -.32)]
+            elif r.get("route"):          # told its way
                 ways = [_m7_way(r, ba, tip, hp, st.font_size * 1.4)]
             elif r.get("bend") is not None:
                 ways = [dict(zip(("ends", "bend"), _bowed(ba, tip, r["bend"], hp)))]
             else:                         # straight, unless that runs through a name: then round it
                 ways = [{"route": ("poly", pts)}] + ways
-            _least_hits(ctx, r, a, dict(tip, w=1, h=1), geoms, others(r["from"]), ways)
+            if merge:
+                ways = [dict(w_, headless=True) for w_ in ways]
+            _least_hits(ctx, r, a, dict(tip, w=1, h=1), geoms, others(r["from"]), ways, pad=clear,
+                        land=clear * 2 + 2 if clear > 1 else 0)
             continue
         b = nodes.get(r["to"])
         srcs = [box_of(nodes[i]) for i in r["from_all"] if i in nodes]
@@ -3152,6 +3270,14 @@ _STRANDS = {"rna", "mrna", "dna", "peptide", "fibril"}
 _LOCUS = ((.10, .16), (.36, .16), (.64, .10), (.90, .22), (.96, .56), (.80, .90), (.56, .93), (.43, .72), (.30, .52),
           (.15, .64), (.04, .48), (.03, .28))
 _LOCUS_DOCK = ((.30, .52), (.06, .12), (.66, .50), (.80, .90))
+# a long locus (a plasmid, a chromosome): a wide meander; the gene's box lies on its top stretch (from the second
+# point), the array's box on the stretch that runs down its middle. Its upper right corner is left open (right of
+# _M8_LOCUS_OPEN of its width, over half its height): what the locus leads to is written there.
+_M8_LOCUS = ((.05, .38), (.18, .13), (.44, .08), (.60, .17), (.67, .42), (.82, .56), (.96, .70), (.94, .90),
+             (.79, .95), (.64, .80), (.53, .58), (.39, .52), (.31, .72), (.16, .88), (.04, .66))
+_M8_LOCUS_DOCK = ((.05, .38), (.53, .58), (.80, .74), (.20, .62))
+_M8_LOCUS_OPEN = .70
+_M8_SCATTER = (150, 28, 330, 212, 268, 185, 5, 90)       # where loose scraps lie round their group, degrees
 
 
 def _glow(doc, x, y, r, color):
@@ -3170,11 +3296,12 @@ def _glow_color(ctx, v):
         else S.mix("#6FB1DC", ctx.st.bg, .25)
 
 
-def _locus_art(ctx, e, x, y, w, h, color):
+def _locus_art(ctx, e, x, y, w, h, color, long=False):
     """A gene on its genomic locus: a long closed loop of DNA and on it the gene's box with its bent arrow, the
-    gene's name inside the box in italics. Returns svg."""
+    gene's name inside the box in italics. long: the wide meander of a plasmid. The entity's "array" adds a
+    second, plain box lying along the DNA further on (a repeat array), its name beside it. Returns svg."""
     doc, st = ctx.doc, ctx.st
-    pts = [(x - w / 2 + u * w, y - h / 2 + v * h) for u, v in _LOCUS]
+    pts = [(x - w / 2 + u * w, y - h / 2 + v * h) for u, v in (_M8_LOCUS if long else _LOCUS)]
     n = len(pts)
     d = f"M{f(pts[0][0])},{f(pts[0][1])}"
     for i in range(n):                 # a smooth closed curve through the points
@@ -3185,8 +3312,12 @@ def _locus_art(ctx, e, x, y, w, h, color):
     out = f'<path class="sc-locus-dna" d="{d} Z" {doc.line_paint(color, lw)}/>'
     name = ctx.label(e["id"], e["label"])
     fs = st.font_size * .92
-    bw, bh = max(measure(name, fs) + 6, w * .2), fs * 1.45
+    bw, bh = max(measure(name, fs) + 6, w * (.14 if long else .2)), fs * 1.45
     bx, by = pts[0][0] + w * .05, pts[0][1] - bh / 2
+    if long:
+        (ax_, ay_), (cx_, cy_) = pts[1], pts[2]
+        bx = ax_ + w * .05
+        by = ay_ + (cy_ - ay_) * min(1.0, (bx + bw / 2 - ax_) / max(cx_ - ax_, 1)) - bh / 2 - h * .012
     ink = st.ink
     out += (f'<rect class="sc-locus-gene" x="{f(bx)}" y="{f(by)}" width="{f(bw)}" height="{f(bh)}" '
             f'fill="{S.mix(color, st.bg, .86)}" stroke="{ink}" stroke-width="{f(max(.5, st.line * .8))}"/>')
@@ -3195,6 +3326,23 @@ def _locus_art(ctx, e, x, y, w, h, color):
             f'{doc.line_paint(ink, max(.5, st.line * .8))} marker-end="{doc.marker("arrow", ink)}"/>')
     if name and not ctx.hidden(f"lbl-{e['id']}"):
         out += doc.text(bx + bw / 2, by + bh / 2, name, size=fs, italic=True, eid=f"lbl-{e['id']}")
+    if e.get("array") and not ctx.hidden(f"{e['id']}-array"):
+        (ax_, ay_), (cx_, cy_) = (pts[12], pts[11]) if long else (pts[8], pts[7])
+        mx, my = ctx.at(f"{e['id']}-array", (ax_ + cx_) / 2, (ay_ + cy_) / 2)
+        deg = math.degrees(math.atan2(cy_ - ay_, cx_ - ax_))
+        aw, ah = max(fs * 2.3, math.dist((ax_, ay_), (cx_, cy_)) * .62), fs * 1.05
+        lw_ = max(.5, st.line * .8)
+        out += (f'<g class="sc-locus-array" transform="rotate({f(deg)} {f(mx)} {f(my)})">'
+                f'<rect x="{f(mx - aw / 2)}" y="{f(my - ah / 2)}" width="{f(aw)}" height="{f(ah)}" fill="{st.bg}" '
+                f'stroke="{ink}" stroke-width="{f(lw_)}"/>'
+                f'<path d="M{f(mx - aw / 2 - 1.5)},{f(my - ah * .1)} L{f(mx - aw / 2 - 1.5)},{f(my - ah * .92)} '
+                f'L{f(mx - aw / 2 + 4)},{f(my - ah * .92)}" {doc.line_paint(ink, lw_)} '
+                f'marker-end="{doc.marker("arrow", ink)}"/></g>')
+        an = ctx.label(f"{e['id']}-array", e["array"]) if isinstance(e["array"], str) else ""
+        if an:
+            tx, ty = ctx.at(f"lbl-{e['id']}-array", mx + aw * .5 + 2, my + ah * .9)
+            out += doc.text(tx, ty, an, size=st.small_size, anchor="start", italic=True, eid=f"lbl-{e['id']}-array")
+        doc.box(f"{e['id']}-array", mx - aw / 2, my - aw / 2, aw, aw, kind="part", label=an or "array")
     return out
 
 
@@ -3203,21 +3351,31 @@ def _cartoon_parts(ctx, e, k):
     out = []
     if e.get("locus"):
         s_ = ctx.scale(e["id"])
-        return [{"id": e["id"], "glyph": "_locus", "color": e.get("color"), "label": e["label"], "w": 64 * k * s_,
-                 "h": 46 * k * s_, "e": e, "pose": None, "own": True, "locus": True}]
+        long = e["locus"] == "long"
+        return [{"id": e["id"], "glyph": "_locus", "color": e.get("color"), "label": e["label"],
+                 "w": (124 if long else 64) * k * s_, "h": (92 if long else 46) * k * s_, "e": e, "pose": None,
+                 "own": True, "locus": True, "long": long}]
+    sh = ctx.spec.get("shaded")
+
+    def posed(pose):                  # (the figure's "shaded" reaches every part that does not say itself)
+        return dict(pose or {}, shaded=sh) if sh is not None and "shaded" not in (pose or {}) else pose
     for n_, p_ in enumerate(e.get("complex") or []):
         pid = f"{e['id']}-p{n_ + 1}"
         w, h = glyph_size(p_["glyph"], k * ctx.scale(e["id"]) * float(p_.get("size") or 1) * ctx.scale(pid))
+        h *= float(p_.get("stretch") or 1)
         pose = dict(p_.get("pose") or {}, rotate=p_["angle"]) if p_.get("angle") else p_.get("pose")
         out.append({"id": pid, "glyph": p_["glyph"], "color": p_.get("color"), "label": p_.get("label") or "",
-                    "w": w, "h": h, "e": e, "pose": pose, "at": p_.get("at"), "behind": bool(p_.get("behind"))})
+                    "w": w, "h": h, "e": e, "pose": posed(pose), "at": p_.get("at"),
+                    "behind": bool(p_.get("behind")), "scatter": p_.get("scatter")})
+    if out and all(p_["scatter"] for p_ in out):
+        out[0]["scatter"] = None      # (something must stand for the scraps to lie round)
     if not out:
         w, h = glyph_size(e["glyph"], k * ctx.scale(e["id"]))
         cnt = e.get("count", 1)
         far = 1.3 if e.get("released") else 1.0          # (several copies let go lie further apart)
         out.append({"id": e["id"], "glyph": e["glyph"], "color": e.get("color"), "label": e["label"],
                     "w": w * (1 + (cnt - 1) * .55 * far), "h": h * (1 if cnt < 2 else 2.4 * far), "e": e,
-                    "pose": e.get("pose"), "own": True, "count": cnt, "gw": w, "gh": h, "far": far})
+                    "pose": posed(e.get("pose")), "own": True, "count": cnt, "gw": w, "gh": h, "far": far})
     return out
 
 
@@ -3226,14 +3384,19 @@ def _cartoon_dock(parts, apart=False):
     little way off). Sets x, y (from the first part's centre) and the side its name goes to."""
     def reach(p_, ux, uy):          # how far an oval the size of the part reaches from its centre that way
         return 1 / math.sqrt((ux / (p_["w"] / 2)) ** 2 + (uy / (p_["h"] / 2)) ** 2)
+    loose = [p_ for p_ in parts if p_.get("scatter")]
+    for p_ in loose:                   # (scraps are set round the finished group when it is drawn)
+        p_.update(x=0.0, y=0.0, side="below")
+    parts = [p_ for p_ in parts if not p_.get("scatter")]
     base = parts[0]
     base.update(x=0.0, y=0.0, side="right" if len(parts) > 1 else "below", dy=base["h"] * .22)
     n_ = 0
     if base.get("locus"):              # what stands with a locus is bound on its DNA
+        dock = _M8_LOCUS_DOCK if base.get("long") else _LOCUS_DOCK
         for j, p_ in enumerate(parts[1:]):
-            u, v = _LOCUS_DOCK[j % len(_LOCUS_DOCK)]
+            u, v = dock[j % len(dock)]
             p_.update(x=(u - .5) * base["w"], y=(v - .5) * base["h"], side="right" if u > .5 else "left")
-        return parts
+        return parts + loose
     for p_ in parts[1:]:
         if p_.get("at"):                   # docked where the spec says, in widths and heights of the first part
             fx, fy = p_["at"]
@@ -3248,7 +3411,7 @@ def _cartoon_dock(parts, apart=False):
         ux, uy = math.cos(a), math.sin(a)
         d = (reach(base, ux, uy) + reach(p_, ux, uy)) * (1.45 if apart else .8)
         p_.update(x=ux * d, y=uy * d, side="right" if ux > .3 else ("left" if ux < -.3 else "above"))
-    return parts
+    return parts + loose
 
 
 def _cartoon_names(parts, fs):
@@ -3307,8 +3470,51 @@ def _cartoon(ctx, W):
     cont = spec.get("container") or {"id": "container", "label": "", "envelope": "single"}
     k = _kk(ctx, W) * 1.25            # (few things, drawn large)
     top = MARGIN + (st.title_size * 2 if spec.get("show_title") and spec.get("title") else 0)
-    for _ in range(12):               # smaller until the columns and the arrows between them fit the cell
-        pad, agap = 12 * k, 20 * k
+    outdeg = {g: sum(1 for r in inner if r["from"] == g) for g in gids}
+
+    def tall(g):
+        return groups[g]["y1"] - groups[g]["y0"] + groups[g]["cap_h"]
+
+    def stack(vgap):                  # each group's top, from the line of its row
+        offs = {}
+        for col in cols:
+            ups = [g for g in col if by[g].get("branch") == "up"]
+            downs = [g for g in col if by[g].get("branch") == "down"]
+            rest = [g for g in col if g not in ups and g not in downs]
+            col[:] = ups + rest + downs   # ("branch": above or below the row's line, whatever goes on from it)
+            main = next((g for g in rest if outdeg[g]), None) if len(col) > 1 else (col[0] if col else None)
+            if main is None and rest and (ups or downs):
+                main = rest[0]
+            if len(col) == 1 and not rest:             # one branch alone: off the line, its own way
+                offs[col[0]] = -tall(col[0]) - vgap / 2 if ups else vgap / 2
+                continue
+            if main is None:              # a column of ends: stacked round the middle
+                y = -(sum(tall(g) for g in col) + (len(col) - 1) * vgap) / 2
+                for g in col:
+                    offs[g] = y
+                    y += tall(g) + vgap
+                continue
+            offs[main] = -tall(main) / 2
+            up, down = -tall(main) / 2, tall(main) / 2
+            for g in reversed(col[:col.index(main)]):      # declared before the one that goes on: above it
+                up -= vgap + tall(g)
+                offs[g] = up
+            for g in col[col.index(main) + 1:]:
+                offs[g] = down + vgap
+                down += vgap + tall(g)
+        return offs
+
+    def drawn(g):                     # what a group draws, as rects from its column's middle and its row's line
+        q = groups[g]
+        dx, dy = -(q["ix0"] + q["ix1"]) / 2, offs[g] - q["y0"]
+        out = [(q["ix0"] + dx, q["y0"] + dy, q["ix1"] + dx, q["y1"] + q["cap_h"] + dy)]
+        return out + [(p_["nx0"] + dx, p_["ny"] - fs * .6 + dy, p_["nx1"] + dx, p_["ny"] + fs * .6 + dy)
+                      for p_ in q["parts"] if p_.get("name")]
+    badge = _m8_proposed_mark(ctx) == "badge"
+    srad = max(4.0, fs * .62) * ctx.step_k        # a ringed step number's radius
+    ag = 20.0
+    for _ in range(20):               # shorter arrows, then smaller, until the columns and the arrows fit the cell
+        pad, agap = 12 * k, ag * k
         groups = {}
         for g in gids:
             parts = [p_ for e in ents if find(e["id"]) == g for p_ in _cartoon_parts(ctx, e, k)]
@@ -3317,13 +3523,15 @@ def _cartoon(ctx, W):
                 w, h = _node_size(ctx, by[g], k, 90 * k)
                 sw_ = 2 * max(4.0, fs * .62) * ctx.step_k + 2 if by[g].get("step") else 0
                 groups[g] = {"parts": [], "text": True, "x0": -w / 2, "x1": w / 2, "y0": -h / 2, "y1": h / 2,
-                             "lx0": -w / 2 - sw_, "lx1": w / 2, "cap": "", "cap_h": 0}
+                             "lx0": -w / 2 - sw_, "lx1": w / 2, "cap": "", "cap_h": 0,
+                             "ix0": -w / 2 - sw_, "ix1": w / 2}
                 continue
             _cartoon_dock(parts, apart=bool(by[g].get("released")))
-            x0, x1 = min(p_["x"] - p_["w"] / 2 for p_ in parts), max(p_["x"] + p_["w"] / 2 for p_ in parts)
-            y0, y1 = min(p_["y"] - p_["h"] / 2 for p_ in parts), max(p_["y"] + p_["h"] / 2 for p_ in parts)
+            firm = [p_ for p_ in parts if not p_.get("scatter")]
+            x0, x1 = min(p_["x"] - p_["w"] / 2 for p_ in firm), max(p_["x"] + p_["w"] / 2 for p_ in firm)
+            y0, y1 = min(p_["y"] - p_["h"] / 2 for p_ in firm), max(p_["y"] + p_["h"] / 2 for p_ in firm)
             lx0, lx1 = x0, x1
-            single = len(parts) == 1
+            single = len(firm) == 1
             said = ctx.label(f"cap-{g}", str(by[g].get("caption") or ""))      # the line under the group
             cap = said or (ctx.label(g, by[g]["label"]) if (single or by[g].get("complex")) else "")
             if parts[0].get("locus") and not said:
@@ -3334,51 +3542,92 @@ def _cartoon(ctx, W):
                 if single:            # (one thing with a caption of its own keeps its name, over it)
                     p_["name"] = ctx.label(g, p_["label"]) if said and said != p_["label"] else ""
                     p_["side"] = "above"
-                if p_.get("locus"):
+                if p_.get("locus") or p_.get("scatter"):
                     p_["name"] = ""
             _cartoon_names(parts, fs)
             for p_ in parts:
                 if not p_["name"]:
                     continue
                 tw = measure(p_["name"], fs)
-                if p_["side"] == "right":
-                    lx1 = max(lx1, p_["nx"] + tw)
-                elif p_["side"] == "left":
-                    lx0 = min(lx0, p_["nx"] - tw)
-                else:
-                    lx0, lx1 = min(lx0, p_["nx"] - tw / 2), max(lx1, p_["nx"] + tw / 2)
+                p_["nx0"], p_["nx1"] = {"right": (p_["nx"], p_["nx"] + tw), "left": (p_["nx"] - tw, p_["nx"])}.get(
+                    p_["side"], (p_["nx"] - tw / 2, p_["nx"] + tw / 2))
+                lx0, lx1 = min(lx0, p_["nx0"]), max(lx1, p_["nx1"])
                 y0, y1 = min(y0, p_["ny"] - fs * .6), max(y1, p_["ny"] + fs * .6)
+            ix0, ix1 = x0, x1         # what stands at the height of the row's arrows, and under it
             for r in rels:            # room beside the thread that comes in through the wall for its word
                 if r["from"] in on_wall and find(r["to"]) == g and (r.get("label") or r.get("step")):
-                    lx0 = min(lx0, x0 - 6 * k - measure(ctx.label(r["id"], r.get("label") or ""), _lab_size(ctx))
-                              - (max(8.0, fs * 1.55) + 3 if r.get("step") else 0))
+                    lx0 = ix0 = min(lx0, x0 - 6 * k - measure(ctx.label(r["id"], r.get("label") or ""),
+                                                              _lab_size(ctx))
+                                    - (max(8.0, fs * 1.55) + 3 if r.get("step") else 0))
             if not single and not by[g].get("complex") and parts[0]["label"] and not cap \
                     and not parts[0].get("locus"):
                 cap = ctx.label(g, parts[0]["label"])         # (the first of a "with" group names it)
-            if by[g].get("step") and not ctx.hidden(f"step-{g}"):          # an outcome's number, before it
-                lx0 = min(lx0, x0) - 2 * max(4.0, fs * .62) * ctx.step_k - 4
-            lines = wrap(cap, max(70 * k, x1 - x0 + 20 * k), fs) if cap else []
+            step = bool(by[g].get("step")) and not ctx.hidden(f"step-{g}")
+            beside = by[g].get("label_side") == "right" and bool(cap)
+            # (a branch off the row's line has room beside it: its name stays on one line longer)
+            lines = wrap(cap, max(70 * k, x1 - x0 + 20 * k, fs * 10 if by[g].get("branch") else 0), fs) \
+                if cap and not beside else []
             cw_ = max([measure(t_, fs) for t_ in lines] + [0])
-            groups[g] = {"parts": parts, "x0": x0, "x1": x1, "y0": y0, "y1": y1, "cap": "\n".join(lines),
-                         "cap_h": len(lines) * fs * 1.2 + (4 if lines else 0),
-                         "lx0": min(lx0, (x0 + x1) / 2 - cw_ / 2), "lx1": max(lx1, (x0 + x1) / 2 + cw_ / 2)}
-        colw = [max([groups[g]["lx1"] - groups[g]["lx0"] for g in col] + [0]) for col in cols]
-        gaps_ = [agap + (max(8.0, fs * 1.55) if any(r.get("step") for r in inner if rank[r["from"]] == c
-                                                     and rank[r["to"]] == c + 1) else 0) for c in range(R - 1)]
-        need = sum(colw) + sum(gaps_)
+            cap_h = len(lines) * fs * 1.2 + (4 if lines else 0)
+            q = {"parts": parts, "x0": x0, "x1": x1, "cap": "\n".join(lines), "cap_h": cap_h, "cap_dx": 0.0}
+            if beside:                # the drawing, its number, its name: one line
+                q.update(cap=cap, side_cap=x1 + 4 + (2 * srad + 3 if step else 0))
+                if step:
+                    q["step_at"] = (x1 + 4 + srad, (y0 + y1) / 2)
+                lx1 = ix1 = max(lx1, q["side_cap"] + measure(cap, fs))
+            elif step and lines:      # the number stands before the name, on the name's line
+                q["cap_dx"] = srad + 1.5
+                q["step_at"] = ((x0 + x1) / 2 + q["cap_dx"] - measure(lines[0], fs) / 2 - srad - 3,
+                                y1 + 3 + fs * .6)
+                cw_ += 2 * srad + 3
+            elif step:                # nothing named: the number before the drawing
+                q["step_at"] = (min(lx0, x0) - srad - 4, (y0 + y1) / 2)
+                lx0 = ix0 = min(lx0, x0) - 2 * srad - 5
+            ya = (y0 + y1 + cap_h) / 2
+            for p_ in parts:          # a name at the arrows' height is in their way; one above or below is not
+                if p_["name"] and abs(p_["ny"] - ya) < fs * .6 + 4:
+                    ix0, ix1 = min(ix0, p_["nx0"]), max(ix1, p_["nx1"])
+            cc = (x0 + x1) / 2
+            ix0, ix1 = min(ix0, cc - cw_ / 2), max(ix1, cc + cw_ / 2)
+            q.update(y0=y0, y1=y1, lx0=min(lx0, ix0), lx1=max(lx1, ix1), ix0=ix0, ix1=ix1)
+            groups[g] = q
+        offs = stack(12 * k)
+        # a column is as wide as what stands on the row's line; a branch above or below it, and the names beside
+        # the parts, may reach past the column into the room of the arrows, where nothing else is at that height
+        colw = [max([groups[g]["ix1"] - groups[g]["ix0"] for g in col if not by[g].get("branch")]
+                    or [groups[g]["ix1"] - groups[g]["ix0"] for g in col] or [0]) for col in cols]
+        boxes = [[b_ for g in col for b_ in drawn(g)] for col in cols]
+        colL = [max([-b_[0] - cw_c / 2 for b_ in bs] + [0]) for bs, cw_c in zip(boxes, colw)]
+        colR = [max([b_[2] - cw_c / 2 for b_ in bs] + [0]) for bs, cw_c in zip(boxes, colw)]
+        gaps_ = [max([agap + (max(8.0, fs * 1.55) if any(r.get("step") for r in inner if rank[r["from"]] == c
+                                                          and rank[r["to"]] == c + 1) else 0)]
+                     + [a_[2] - colw[c] / 2 - b_[0] - colw[c + 1] / 2 + 5 for a_ in boxes[c] for b_ in boxes[c + 1]
+                        if a_[1] < b_[3] + 2 and b_[1] < a_[3] + 2]) for c in range(R - 1)]
+        tuck = {}                     # what a long locus leads to stands in the open corner of its loop
+        for c in range(R - 1):
+            (ga_, gb_) = (cols[c][0], cols[c + 1][0]) if len(cols[c]) == len(cols[c + 1]) == 1 else (None, None)
+            lp = groups[ga_]["parts"][0] if ga_ and groups[ga_]["parts"] else None
+            if lp and lp.get("long") and groups[gb_].get("text") and not by[gb_].get("branch") \
+                    and groups[gb_]["y1"] - groups[gb_]["y0"] <= lp["h"] * .5:
+                tuck[c] = (ga_, gb_, lp)
+                gaps_[c] = lp["w"] * (_M8_LOCUS_OPEN - .5) + 3 - groups[ga_]["ix1"]
+        need = sum(colw) + sum(gaps_) + (colL[0] + colR[-1] if R else 0)
         room = W - 2 * MARGIN - 2 * pad - 2
         if need <= room or k < .62:
             break
-        k *= .92
+        if ag > 12.5:
+            ag -= 2.5
+        else:
+            k *= .92
     if need > room and sum(colw) + sum(gaps_) * .5 <= room:       # a little too wide: the arrows give way
-        fit = (room - sum(colw)) / max(sum(gaps_), 1)
-        gaps_ = [g_ * fit for g_ in gaps_]
+        fit = (room - sum(colw) - (colL[0] + colR[-1] if R else 0)) / max(sum(gaps_), 1)
+        gaps_ = [g_ if c in tuck else max(g_ * fit, colR[c] + colL[c + 1] + 2) for c, g_ in enumerate(gaps_)]
     lines_, cur_, wsum = [], [], 0.0     # wider than the cell: the chain goes on in a second row (and enlarged
     for c in range(R):                   # type is stepped down first)
-        wc = colw[c] + (gaps_[c - 1] if cur_ else 0)
-        if cur_ and wsum + wc > room + .5:
+        wc = colw[c] + (gaps_[c - 1] if cur_ else colL[c])
+        if cur_ and wsum + wc + colR[c] > room + .5:
             lines_.append(cur_)
-            cur_, wsum, wc = [], 0.0, colw[c]
+            cur_, wsum, wc = [], 0.0, colw[c] + colL[c]
         cur_.append(c)
         wsum += wc
     lines_.append(cur_)
@@ -3390,58 +3639,42 @@ def _cartoon(ctx, W):
             "shorter names or a smaller size.scale keeps one row)"]
     wall_h = max([glyph_size(by[i]["glyph"], k * ctx.scale(i))[1] for i in on_wall] + [0])
     cy0 = top + wall_h * .78 + (2 if wall_h else 0)
-    outdeg = {g: sum(1 for r in inner if r["from"] == g) for g in gids}
-    vgap = 12 * k
-
-    def tall(g):
-        return groups[g]["y1"] - groups[g]["y0"] + groups[g]["cap_h"]
-    offs = {}                         # each group's top, from the middle line of the cell
-    for col in cols:
-        main = next((g for g in col if outdeg[g]), None) if len(col) > 1 else (col[0] if col else None)
-        if main is None:              # a column of ends: stacked round the middle
-            y = -(sum(tall(g) for g in col) + (len(col) - 1) * vgap) / 2
-            for g in col:
-                offs[g] = y
-                y += tall(g) + vgap
-            continue
-        offs[main] = -tall(main) / 2
-        up, down = -tall(main) / 2, tall(main) / 2
-        for g in reversed(col[:col.index(main)]):      # declared before the one that goes on: above it
-            up -= vgap + tall(g)
-            offs[g] = up
-        for g in col[col.index(main) + 1:]:
-            offs[g] = down + vgap
-            down += vgap + tall(g)
-    colh = [2 * max([max(-offs[g], offs[g] + tall(g)) for g in col] + [0]) for col in cols]
+    for ga_, gb_, lp in tuck.values():
+        offs[gb_] = offs[ga_] - lp["h"] / 2 - groups[ga_]["y0"] + lp["h"] * .25 - tall(gb_) / 2
+    tucked = {(ga_, gb_) for ga_, gb_, _ in tuck.values()}
     cl = ctx.label(cont["id"], cont.get("label") or "")
     head = st.small_size * 1.6 if cl else 0
-    lineh = [max([colh[c] for c in ln] + [50 * k if len(lines_) == 1 else 0]) for ln in lines_]
+    # (a row is as deep as what stands above its line and what stands below it: the line need not be its middle)
+    rise = [max([-offs[g] for c in ln for g in cols[c]] + [0]) for ln in lines_]
+    fall = [max([offs[g] + tall(g) for c in ln for g in cols[c]] + [0]) for ln in lines_]
+    lineh = [max(a_ + b_, 50 * k if len(lines_) == 1 else 0) for a_, b_ in zip(rise, fall)]
     inner_h = sum(lineh) + (len(lines_) - 1) * 16 * k
     cy1 = cy0 + pad + head + inner_h + pad
     cx0, cx1 = MARGIN + 1, W - MARGIN - 1
     nodes = {}
     mids, starts, spares = {}, {}, {}
     y = cy0 + pad + head
-    for ln, lh_ in zip(lines_, lineh):
-        used = sum(colw[c] for c in ln) + sum(gaps_[c] for c in ln[:-1])
+    for ln, lh_, a_, b_ in zip(lines_, lineh, rise, fall):
+        used = sum(colw[c] for c in ln) + sum(gaps_[c] for c in ln[:-1]) + colL[ln[0]] + colR[ln[-1]]
         for c in ln:
-            mids[c], spares[c] = y + lh_ / 2, max(0, room - used) / len(ln)
+            mids[c], spares[c] = y + a_ + (lh_ - a_ - b_) / 2, max(0, room - used) / len(ln)
         starts[ln[0]] = True
         y += lh_ + 16 * k
     x = 0.0
     for c, col in enumerate(cols):
         midy, spare = mids[c], spares[c]
         if starts.get(c):
-            x = cx0 + pad + spare / 2
+            x = cx0 + pad + spare / 2 + colL[c]
         for g in col:
             q = groups[g]
-            gx = x + colw[c] / 2 - (q["lx0"] + q["lx1"]) / 2          # the group's own origin
+            gx = x + colw[c] / 2 - (q["ix0"] + q["ix1"]) / 2          # the group's own origin
             gy = midy + offs[g] - q["y0"]
             ox, oy = ctx.at(g, gx, gy)
             q.update(ox=ox, oy=oy)
             nodes[g] = {"x": ox + (q["x0"] + q["x1"]) / 2, "y": oy + (q["y0"] + q["y1"]) / 2, "w": q["x1"] - q["x0"],
                         "h": q["y1"] - q["y0"], "lw": q["lx1"] - q["lx0"], "lh": q["cap_h"], "e": by[g],
-                        "k": k * ctx.scale(g), "bw": 90 * k, "side": "below", "bx": ox + (q["lx0"] + q["lx1"]) / 2}
+                        "k": k * ctx.scale(g), "bw": 90 * k, "side": "below", "bx": ox + (q["lx0"] + q["lx1"]) / 2,
+                        "ix": ox + (q["ix0"] + q["ix1"]) / 2, "iw": q["ix1"] - q["ix0"]}
         x += colw[c] + spare + (gaps_[c] if c < R - 1 else 0)
     # the cell
     rr = min((cy1 - cy0) / 2, 46 * k)
@@ -3503,16 +3736,20 @@ def _cartoon(ctx, W):
         if r["from"] not in by or r["to"] not in by or _special(r):
             continue
         ga, gb = find(r["from"]), find(r["to"])
-        if ga == gb or ga not in nodes or gb not in nodes or nodes[ga].get("wall"):
-            continue
+        if ga == gb or ga not in nodes or gb not in nodes or nodes[ga].get("wall") or (ga, gb) in tucked:
+            continue                  # (what stands inside the loop it comes from needs no arrow)
         a, b = nodes[ga], nodes[gb]
         r = _rel(ctx, r)
         ba = {"x": a.get("bx", a["x"]), "y": a["y"] + a["lh"] / 2, "w": max(a["lw"], a["w"]), "h": a["h"] + a["lh"]}
         bb = {"x": b.get("bx", b["x"]), "y": b["y"] + b["lh"] / 2, "w": max(b["lw"], b["w"]), "h": b["h"] + b["lh"]}
+        if abs(ba["y"] - bb["y"]) < 3 and "iw" in a and "iw" in b:
+            # along the row: from what stands at the arrow's height (a name higher up may reach over the arrow)
+            ba, bb = dict(ba, x=a["ix"], w=a["iw"]), dict(bb, x=b["ix"], w=b["iw"])
         p0 = clip_to_box(ba["x"], ba["y"], ba["w"], ba["h"], bb["x"], bb["y"], pad=3)
         p1 = clip_to_box(bb["x"], bb["y"], bb["w"], bb["h"], ba["x"], ba["y"], pad=4)
         L = math.dist(p0, p1)
-        want = min(L, 20 * k + (max(8.0, fs * 1.55) + 2 if r.get("step") else 0) + (12 if r.get("hypothesis") else 0))
+        hyp = bool(r.get("hypothesis")) and badge
+        want = min(L, ag * k + (max(8.0, fs * 1.55) + 2 if r.get("step") else 0) + (12 if hyp else 0))
         # (a short arrow in the middle of the way, as such cartoons draw it)
         if L > want + .5:
             m_ = ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)
@@ -3521,7 +3758,7 @@ def _cartoon(ctx, W):
         if math.dist(p0, p1) < 3:
             continue
         ahead = 2 * max(4.0, fs * .62) * ctx.step_k + 2 if r.get("step") else 0
-        if ahead and math.dist(p0, p1) - ahead >= (15 if r.get("hypothesis") else 7):
+        if ahead and math.dist(p0, p1) - ahead >= (15 if hyp else 7):
             # the ringed number first, the arrow after it (so a "?" on the arrow is not under the number)
             ux, uy = (p1[0] - p0[0]) / math.dist(p0, p1), (p1[1] - p0[1]) / math.dist(p0, p1)
             _emit(ctx, r, a, b, geoms, route=("poly", [(p0[0] + ux * ahead, p0[1] + uy * ahead), p1]))
@@ -3529,7 +3766,7 @@ def _cartoon(ctx, W):
                 geoms[r["id"]]["start"] = p0
             continue
         _emit(ctx, r, a, b, geoms, route=("poly", [p0, p1]))
-        if ahead and r.get("hypothesis") and r["id"] in geoms:     # too short for both: the number beside the arrow
+        if ahead and hyp and r["id"] in geoms:     # too short for both: the number beside the arrow
             L = math.dist(p0, p1)
             ux, uy = (p1[0] - p0[0]) / L, (p1[1] - p0[1]) / L
             rad = ahead / 2 - 1
@@ -3539,16 +3776,18 @@ def _cartoon(ctx, W):
     for g in gids:
         q, e = groups[g], by[g]
         n = nodes[g]
-        if e.get("step") and not ctx.hidden(f"step-{g}"):     # the outcome's number, left of it
-            rad = max(4.0, fs * .62) * ctx.step_k
-            sx = (n["x"] - n["w"] / 2 if q.get("text") else q["ox"] + min(q["lx0"] + 2 * rad + 4, q["x0"])) - 3
-            _step(ctx, {"id": g, "step": e["step"]}, {"start": (sx, n["y"]), "u0": (-1.0, 0.0)})
+        if e.get("step") and not ctx.hidden(f"step-{g}"):     # the outcome's number: before its name, or it
+            if q.get("step_at"):
+                sx, sy = q["ox"] + q["step_at"][0] + srad + 1, q["oy"] + q["step_at"][1]
+            else:
+                sx, sy = n["x"] - n["w"] / 2 - 3, n["y"]
+            _step(ctx, {"id": g, "step": e["step"]}, {"start": (sx, sy), "u0": (-1.0, 0.0)})
         if q.get("text"):
             doc.add("entities", _draw_entity(ctx, e, dict(n, x=n["x"], y=n["y"]), None))
             doc.box(g, n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["w"], n["h"], kind="entity", label=e["label"],
                     glyph=e["glyph"])
             continue
-        body, later = [], []
+        body, later, nsc = [], [], 0
         for p_ in q["parts"]:          # a soft halo behind what is active
             if p_["e"].get("glow") and (p_["id"] == p_["e"]["id"] or p_ is q["parts"][0]) or (
                     (p_.get("pose") or {}).get("glow") and p_["glyph"] != "protein_lobed"):
@@ -3568,7 +3807,23 @@ def _cartoon(ctx, W):
             if p_.get("locus"):
                 colr = ctx.color(p_["id"], p_["color"], "neutral") if p_["color"] or ctx.o(p_["id"]).get("color") \
                     else S.mix(st.ink, st.bg, .55)
-                body.append(_locus_art(ctx, p_["e"], px, py, p_["w"], p_["h"], colr))
+                body.append(_locus_art(ctx, p_["e"], px, py, p_["w"], p_["h"], colr, long=bool(p_.get("long"))))
+                continue
+            if p_.get("scatter"):              # loose scraps round the group, each turned its own way
+                mx, my = q["ox"] + (q["x0"] + q["x1"]) / 2, q["oy"] + (n["h"] / 2 + q["y0"])
+                rx, ry = (q["x1"] - q["x0"]) / 2 + p_["w"] * .62 + 1, n["h"] / 2 + p_["w"] * .3
+                ox_, oy_ = px - (q["ox"] + p_["x"]), py - (q["oy"] + p_["y"])
+                art = ""
+                for j in range(p_["scatter"]):
+                    a_ = math.radians(_M8_SCATTER[(j + 3 * nsc) % len(_M8_SCATTER)])
+                    art += G.draw(doc, p_["glyph"], mx + ox_ + rx * math.cos(a_), my + oy_ + ry * math.sin(a_),
+                                  p_["w"], p_["h"], color=colr,
+                                  params=dict(p_.get("pose") or {}, rotate=(-28, 22, 64, -52, 12, 96, -14, 40)[j % 8]))
+                nsc += 1
+                later.append(f'<g id="{esc(p_["id"])}" class="sc-el sc-entity sc-part sc-scraps" data-kind="entity" '
+                             f'data-glyph="{p_["glyph"]}" data-label="{esc(p_["label"])}">{art}</g>')
+                doc.box(p_["id"], mx + ox_ - rx, my + oy_ - ry, 2 * rx, 2 * ry, kind="scraps", label=p_["label"],
+                        glyph=p_["glyph"])
                 continue
             if p_.get("count", 1) > 1:         # several of a thing: loose copies, each turned a little
                 art = "".join(G.draw(
@@ -3591,8 +3846,12 @@ def _cartoon(ctx, W):
                              f'data-glyph="{p_["glyph"]}" data-label="{esc(p_["label"])}">{art}{name}</g>')
                 doc.box(p_["id"], px - p_["w"] / 2, py - p_["h"] / 2, p_["w"], p_["h"], kind="part",
                         label=p_["label"], glyph=p_["glyph"])
-        if q["cap"]:
-            cx_, cy_ = ctx.at(f"cap-{g}", q["ox"] + (q["x0"] + q["x1"]) / 2, q["oy"] + q["y1"] + 3)
+        if q["cap"] and q.get("side_cap") is not None:
+            cx_, cy_ = ctx.at(f"cap-{g}", q["ox"] + q["side_cap"], n["y"])
+            body.append(doc.text(cx_, cy_, q["cap"], anchor="start", eid=f"cap-{g}", weight=st.label_weight,
+                                 cls="sc-label sc-caption sc-movable"))
+        elif q["cap"]:
+            cx_, cy_ = ctx.at(f"cap-{g}", q["ox"] + (q["x0"] + q["x1"]) / 2 + q["cap_dx"], q["oy"] + q["y1"] + 3)
             body.append(doc.text(cx_, cy_, q["cap"], baseline="top", eid=f"cap-{g}", weight=st.label_weight,
                                  cls="sc-label sc-caption sc-movable"))
         doc.add("entities", f'<g id="{esc(g)}" class="sc-el sc-entity sc-group" data-kind="entity" '
@@ -3655,13 +3914,18 @@ def _states(doc, spec, W):
 
     inset = [0.0]             # how far the row of states is set in from the page's edges
 
+    def cloud_lift(sd, q):
+        """A faint cloud's lowest strands thin out: the line under the state may stand a little way into it."""
+        return (q[3] - q[2]) * .12
+
     def rects(sd):
         """What a state draws, as (x0, x1, y0, y1): its entities, its type and what reaches past them (a loop
         swung out, the ends of a piece of bilayer, a name set beside)."""
         out = [(b["x"], b["x"] + b["w"], b["y"], b["y"] + b["h"]) for b in sd.boxes.values()
                if b.get("kind") == "entity"]
         out += [(t_[1], t_[1] + t_[3], t_[2], t_[2] + t_[4]) for t_ in sd.texts if t_[3] > 0]
-        out += [(q[0], q[1], q[2], q[3]) if len(q) > 3 else (q[0], q[1], -1e9, 1e9) for q in getattr(sd, "reach", [])]
+        out += [(q[0], q[1], q[2], q[3]) if len(q) > 3 else (q[0], q[1], -1e9, 1e9) for q in getattr(sd, "reach", [])
+                if len(q) < 5]
         return out
 
     def arrow_y(sd):
@@ -3678,15 +3942,19 @@ def _states(doc, spec, W):
         worst = 0.0
         room = (cw + gap) / 2 - 1
         at_arrow = (cw + gap - ((14 + 26 * max(0.0, tlen - 1)) * k + 6 if shown else 4)) / 2
+        edge = cw / 2 + inset[0] + MARGIN - 1.5
         for si, (_s, _p, sd) in enumerate(subs):
             ty = arrow_y(sd)
             ty = sd.h / 2 if ty is None else ty
             for x0_, x1_, y0_, y1_ in rects(sd):
                 hit = y0_ - 5 < ty < y1_ + 5
-                left = cw / 2 + inset[0] + MARGIN - 1.5 if si == 0 else (min(room, at_arrow) if hit else room)
-                right = cw / 2 + inset[0] + MARGIN - 1.5 if si == len(subs) - 1 else \
-                    (min(room, at_arrow) if hit else room)
+                left = edge if si == 0 else (min(room, at_arrow) if hit else room)
+                right = edge if si == len(subs) - 1 else (min(room, at_arrow) if hit else room)
                 worst = max(worst, (cw / 2 - x0_) / left, (x1_ - cw / 2) / right)
+            for q in getattr(sd, "reach", []):       # a faint cloud may lie over its neighbour's, not past the page
+                if len(q) > 4:
+                    worst = max(worst, (cw / 2 - q[0]) / edge if si == 0 else 0,
+                                (q[1] - cw / 2) / edge if si == len(subs) - 1 else 0)
         return worst
 
     def draw_all(cw):
@@ -3701,6 +3969,19 @@ def _states(doc, spec, W):
             if over <= 1.003 or shrink < .25:
                 break
             shrink = shrink / over * (.985 if _try < 5 else .9)
+        if over <= 1.003 and shrink < 1 and over < .97:
+            # (type does not shrink with the drawing, so the step can take too much: as large as still fits)
+            lo, hi = shrink, min(1.0, shrink / max(over, .5))
+            for _try in range(4):
+                mid_ = (lo + hi) / 2
+                subs2, rels2 = [], []
+                for si, s in enumerate(states):
+                    subs2.append(draw_one(si, s, cw, rels2, mid_))
+                o2 = need(subs2, cw)
+                if o2 <= 1.003:
+                    lo, subs, all_rels, shrink, over = mid_, subs2, rels2, mid_, o2
+                else:
+                    hi = mid_
         return subs, all_rels, shrink, over
 
     def judge(shrink, over):
@@ -3732,7 +4013,7 @@ def _states(doc, spec, W):
         few = 1.5 if len(ents) <= 3 else (1.25 if len(ents) <= 5 else 1.0)     # few things per state: drawn larger
         ks = min(_k(W), max(_k(cw), _k(cw) * 5 / max(len(ents), 1))) * few * shrink
         sub = dict(spec, entities=ents, relations=rels, legend=False, show_title=False, _ghost=ghost, _k=ks,
-                   _dock=docks, _heads=heads_,
+                   _dock=docks, _heads=heads_, _ends=(si == 0, si == len(states) - 1),
                    _ground=st.card != "plain",          # in the plain manner a state stands on white
                    _comp_labels=mode == "all" or (mode == "first" and si == 0 and not banded),
                    overrides={i[len(pre):]: o for i, o in ov.items() if i.startswith(pre)})
@@ -3762,11 +4043,21 @@ def _states(doc, spec, W):
     top = MARGIN + (st.title_size * 2 if spec.get("show_title") and spec.get("title") else 0)
     y0 = top + (head_h + 4 if head_h else 0)
     Hs = max([sd.h for _s, _p, sd in subs] + [20])
-    if banded and st.card == "plain":         # on white the state ends where its drawing ends: the result line
-        Hs = min(Hs, max([b["y"] + b["h"] for _s, _p, sd in subs for b in sd.boxes.values()      # sits close under
+    up = 0.0
+    loose = spec.get("membrane") == "short" and not names and st.card == "plain"
+    if (banded or loose) and st.card == "plain":       # on white the state ends where its drawing ends: the
+        Hs = min(Hs, max([b["y"] + b["h"] for _s, _p, sd in subs for b in sd.boxes.values()      # result line
                           if b.get("kind") == "entity"] + [t_[2] + t_[4] for _s, _p, sd in subs for t_ in sd.texts]
-                         + [q[3] for _s, _p, sd in subs for q in getattr(sd, "reach", []) if len(q) > 3]
+                         + [q[3] - (cloud_lift(sd, q) if len(q) > 4 else 0)      # sits close under it
+                            for _s, _p, sd in subs for q in getattr(sd, "reach", []) if len(q) > 3]
                          + [20]) + 3)
+    if loose:                                 # and begins where it begins: the heading close over it
+        lift = min([b["y"] for _s, _p, sd in subs for b in sd.boxes.values() if b.get("kind") == "entity"]
+                   + [t_[2] for _s, _p, sd in subs for t_ in sd.texts if t_[3] > 0]
+                   + [q[2] for _s, _p, sd in subs for q in getattr(sd, "reach", []) if len(q) > 3] + [Hs]) - 2
+        if lift > 1:
+            y0 -= lift            # (the states are set that much higher; their headings stay)
+            up = lift
     res_h = 0
     xs = []
     for si, (s, pre, sd) in enumerate(subs):
@@ -3785,7 +4076,7 @@ def _states(doc, spec, W):
             doc.box(pre + eid, x + b["x"], y + b["y"], b["w"], bh,
                     **{kk: v for kk, v in b.items() if kk not in ("x", "y", "w", "h")})
         if heads[si]:
-            parts.append(doc.text(x + cw / 2, y - 4 - head_h, "\n".join(heads[si]), weight=bold, baseline="top",
+            parts.append(doc.text(x + cw / 2, y + up - 4 - head_h, "\n".join(heads[si]), weight=bold, baseline="top",
                                   eid=f"title-{s['id']}", cls="sc-label sc-state-title"))
         res = s.get("result")
         if res and res["text"]:
@@ -3797,7 +4088,7 @@ def _states(doc, spec, W):
             res_h = max(res_h, len(lines) * st.font_size * 1.2 + 4)
         doc.add("states", f'<g id="{esc(s["id"])}" class="sc-el sc-state" data-kind="state" '
                           f'data-label="{esc(s["title"])}">{"".join(parts)}</g>')
-        doc.box(s["id"], x, y - head_h - 4, cw, Hs + head_h + 4, kind="state", label=s["title"])
+        doc.box(s["id"], x, y + up - head_h - 4, cw, Hs - up + head_h + 4, kind="state", label=s["title"])
     if names:
         parts = []
         for nm, ty, by, bh in names:
