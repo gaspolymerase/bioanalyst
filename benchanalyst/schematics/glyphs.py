@@ -9321,7 +9321,7 @@ def draw(doc, name, x, y, w=None, h=None, color=None, eid=None, params=None, lab
 def catalog():
     return [{"name": g.name, "category": g.category, "label": g.label, "w": g.w, "h": g.h, "role": g.role,
              "membrane": g.membrane, "baseline": g.baseline, "aliases": list(g.aliases), "source": g.source,
-             "license": g.license}
+             "license": g.license, "tier": g.extra.get("tier", "core"), "parent": g.extra.get("parent")}
             for g in GLYPHS.values()]
 
 
@@ -10122,3 +10122,4 @@ _INDEX = None
 from . import fauna  # noqa: E402,F401  (redraws the mouse in its views)
 from . import cellart  # noqa: E402,F401  (cells with processes, as one silhouette)
 from . import molart  # noqa: E402,F401  (proteins redrawn flat)
+from . import tiers  # noqa: E402,F401  (which elements are offered first)

@@ -217,7 +217,9 @@ export async function renderSchematicEditor(slug) {
 function renderLibrary() {
   const q = E.libQuery.toLowerCase(), cat = E.libCat;
   const st = styleKey(E.spec.style);
-  const list = E.sys.glyphs.filter((g) => (!cat || g.category === cat) && (!q || g.name.includes(q) || g.label.toLowerCase().includes(q) || (g.aliases || []).some((a) => a.includes(q))));
+  // clip-art (tier "extra") is shown only when searched for by name; variants come after their parent
+  const list = E.sys.glyphs.filter((g) => (!cat || g.category === cat) && (q || g.tier !== 'extra') && (!q || g.name.includes(q) || g.label.toLowerCase().includes(q) || (g.aliases || []).some((a) => a.includes(q))))
+    .sort((a, b) => ((a.parent || a.name).localeCompare(b.parent || b.name)) || ((a.parent ? 1 : 0) - (b.parent ? 1 : 0)));
   const by = {};
   for (const g of list) (by[g.category] = by[g.category] || []).push(g);
   $('#sch-lib-list').innerHTML = Object.entries(by).map(([c, gs]) => `<div class="sch-lib-cat">${esc(E.sys.categories[c] || c)}</div>

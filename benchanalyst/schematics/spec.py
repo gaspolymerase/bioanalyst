@@ -4597,8 +4597,8 @@ def validate(spec):
 def _glyph_list(cats=None):
     by = {}
     for g in G.GLYPHS.values():
-        if cats and g.category not in cats:
-            continue
+        if (cats and g.category not in cats) or g.extra.get("tier") == "extra":
+            continue                               # clip-art stays drawable but is not offered (tiers.py)
         by.setdefault(g.category, []).append(g.name)
     return "\n".join(f"  {G.CATEGORIES.get(c, c)}: {', '.join(v)}" for c, v in by.items())
 
