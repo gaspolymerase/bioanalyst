@@ -20,6 +20,8 @@ re-tests can be seen.
   technical replicates or several samples of one subject as independent.
 - stats.assumption_sensitive (warn): the parametric and rank / permutation results disagree about p < 0.05, a
   normality test fails with n < 15, or one outlier (> 3 MAD) decides the result.
+- stats.assumption_untestable (info): the only disagreement is a rank or permutation test that cannot reach
+  p < 0.05 at this n (3 vs 3): the p-value rests on normality.
 - stats.small_n (info): 3-5 per group.
 - stats.bounded_scale (info; warn for qPCR fold changes): percentages near 0 or 100, ratios or fold changes tested
   on the raw scale.
@@ -40,7 +42,8 @@ from .artifacts import clean_id_part
 from .findings import Finding
 
 CODES = {"stats.multiple_comparisons", "stats.test_switching", "stats.exclusion_after_test",
-         "stats.pseudoreplication", "stats.assumption_sensitive", "stats.small_n", "stats.bounded_scale"}
+         "stats.pseudoreplication", "stats.assumption_sensitive", "stats.assumption_untestable", "stats.small_n",
+         "stats.bounded_scale"}
 ALPHA = 0.05
 P_NAMES = {"p", "pvalue", "p_value", "pval"}
 P_SUFFIXES = tuple("/" + n for n in P_NAMES)     # a quick filter: stores can hold many thousands of results
@@ -247,9 +250,9 @@ def _multiple(ws, entries):
             "stats.multiple_comparisons", "warn",
             f"The report presents several of the {len(fam)} hypothesis tests run in this analysis with no correction "
             "for testing several hypotheses: " + "; ".join(parts) + f". p < {ALPHA} after Holm (family-wise): "
-            f"{', '.join(keep_h) or 'none'}; after BH (false discovery rate): {', '.join(keep_b) or 'none'}. Report the "
-            "adjusted p-values (stats/session/<name>/p_holm or p_bh), or say in the report why these are separate "
-            "questions fixed in advance.", sorted(names), {"tests": names})]
+            f"{', '.join(keep_h) or 'none'}; after BH (false discovery rate): {', '.join(keep_b) or 'none'}. "
+            "Report the adjusted p-values (stats/session/<name>/p_holm or p_bh), or say in the report why these are "
+            "separate questions fixed in advance.", sorted(names), {"tests": names})]
     return [Finding(
         "stats.multiple_comparisons", "info",
         f"{len(fam)} hypothesis tests were run ({', '.join(names)}) and none is corrected for the others. Holm and BH "
@@ -409,15 +412,20 @@ def _assumptions(ws, e):
     if e["design"] not in PARAMETRIC:
         return None
     p, sens, reasons = e["p"], e.get("sensitivity") or {}, []
+    floored = []     # disagreements only because the alternative test is at the smallest p its n allows
     for k, label in (("rank_p", sens.get("rank_test")), ("permutation_p", "the exact permutation test"),
                      ("subject_means_p", sens.get("subject_means_test"))):
         q = _f(sens.get(k))
         if q is None or (p < ALPHA) == (q < ALPHA):
             continue
         r = f"{label or k} gives p = {_fmt_p(q)} where {e['test']} gives p = {_fmt_p(p)}"
-        mp = _f(sens.get("rank_min_p"))
-        if k == "rank_p" and mp is not None and mp >= ALPHA:
-            r += (f" (at these sample sizes a rank test cannot give p below {_fmt_p(mp)}, so the result rests on "
+        mp = _f(sens.get("rank_min_p")) if k == "rank_p" else _perm_min_p(e) if k == "permutation_p" else None
+        if mp is not None and mp >= ALPHA and p < ALPHA and q <= mp * (1 + 1e-9):
+            floored.append(f"{label or k} cannot give p below {_fmt_p(mp)} at these sample sizes (it gives "
+                           f"{_fmt_p(q)}, its smallest possible value)")
+            continue
+        if mp is not None and mp >= ALPHA:
+            r += (f" (at these sample sizes it cannot give p below {_fmt_p(mp)}, so the result rests on "
                   "the normality assumption, which a few samples cannot check)")
         reasons.append(r)
     small = {g: k for g, k in (e.get("n") or {}).items() if k < 15}
@@ -440,11 +448,28 @@ def _assumptions(ws, e):
                 reasons.append(f"{', '.join(out_s)} {'is' if len(out_s) == 1 else 'are'} more than 3 MADs from "
                                f"the group median, and without {'it' if len(out_s) == 1 else 'them'} p = {_fmt_p(q)}")
     if not reasons:
+        if floored:
+            return Finding("stats.assumption_untestable", "info",
+                           f"{_label(e)}: {e['test']} gives p = {_fmt_p(p)}, but " + "; ".join(floored)
+                           + ". With this few samples the p-value rests on the normality assumption, which they "
+                           "cannot check: report the per-sample values and the effect size with its CI next to it.",
+                           [_label(e)], {"p": p})
         return None
     return Finding("stats.assumption_sensitive", "warn",
                    f"{_label(e)}: the conclusion depends on the test's assumptions: " + "; ".join(reasons)
                    + ". Report both results and do not rest a claim on the one that is significant.",
                    [_label(e)], {"p": p})
+
+
+def _perm_min_p(e):
+    """The smallest two-sided p an exact permutation test can give at the entry's group sizes (None if unknown)."""
+    n = [k for k in (e.get("n") or {}).values() if k]
+    if e["design"] == "two_group" and len(n) == 2:
+        return min(1.0, 2 / math.comb(n[0] + n[1], n[0]))
+    if e["design"] == "paired" and n:
+        k = e.get("n_pairs") or min(n)
+        return min(1.0, 2 / 2 ** k)
+    return None
 
 
 def _outliers(e):
@@ -467,7 +492,8 @@ def _small_n(ws, e):
     if not n or not (stats_mod.MIN_REPLICATES <= min(n) <= 5):
         return None
     return Finding("stats.small_n", "info",
-                   f"{_label(e)}: {min(n) if min(n) == max(n) else f'{min(n)} to {max(n)}'} samples per group. Such a test can detect only large effects: "
+                   f"{_label(e)}: {min(n) if min(n) == max(n) else f'{min(n)} to {max(n)}'} samples per group. "
+                   "Such a test can detect only large effects: "
                    "report the effect size with its 95% CI and show the individual values; a non-significant result "
                    "is not evidence of no difference.", [_label(e)], {"n": e.get("n")})
 
@@ -512,8 +538,8 @@ def _bounded(ws, e):
 SIG_RE = re.compile(r"\b(?<!biologically )(?<!clinically )(?<!physiologically )significant(?:ly)?\b|"
                     r"\bstatistically\s+(?:different|distinct|higher|lower|greater|smaller|increased|decreased|"
                     r"reduced|elevated)", re.I)
-DEFINITIONAL_RE = re.compile(r"(considered|deemed|defined as|regarded as|taken as|declared|called)\s+(statistically\s+)?"
-                             r"significant|significant\s+(at|if|when)\s+(p|α|alpha|q|fdr)\b", re.I)
+DEFINITIONAL_RE = re.compile(r"(considered|deemed|defined as|regarded as|taken as|declared|called)\s+"
+                             r"(statistically\s+)?significant|significant\s+(at|if|when)\s+(p|α|alpha|q|fdr)\b", re.I)
 EXEMPT_RE = re.compile(r"\bno (statistical )?test\b|\bnot (formally )?tested\b|\buntested\b|\bdescriptive(ly)?\b|"
                        r"\bwithout a (statistical )?test\b|\bnot tested\b|\bno p-?value\b", re.I)
 CLAIM_RE = re.compile(r"\b(differ(?:s|ed|ent|ence)?|increase[sd]?|decrease[sd]?|reduced|elevated|higher|lower|greater|"

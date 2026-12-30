@@ -192,13 +192,16 @@ def test_independent_samples_are_not_pseudoreplicates(tmp_path):
     assert not _codes(ws, "stats.pseudoreplication")
 
 
-def test_assumption_sensitive_at_three_per_group_and_small_n(tmp_path):
+def test_three_per_group_is_untestable_info_not_a_warning(tmp_path):
+    # 3 vs 3: no rank or permutation test can reach p < 0.05, so their "disagreement" is not evidence against the
+    # t-test; it is an info note that the p-value rests on normality
     ws = _ws(tmp_path)
     _two_groups(ws, [1.0, 1.1, 1.2], [2.0, 2.1, 2.2])
     _run(ws, "compare_groups", name="t", value_id="m/x/{sample}", group_field="group", design="two_group")
     assert ws.store.get("stats/t/p").value < 0.05
-    (f,) = _codes(ws, "stats.assumption_sensitive")
-    assert "cannot give p below 0.1" in f.message
+    assert not _codes(ws, "stats.assumption_sensitive")
+    (f,) = _codes(ws, "stats.assumption_untestable")
+    assert f.severity == "info" and "cannot give p below 0.1" in f.message
     (s,) = _codes(ws, "stats.small_n")
     assert s.severity == "info"
 

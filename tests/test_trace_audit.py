@@ -301,3 +301,14 @@ def test_pool_matches_at_written_precision():
     assert hit.tolist() == [True, True, True, True, False]
     assert src[0] == "x" and src[4] is None
     assert np.isclose(tol[2], 0.5e-6)
+
+
+def test_stored_number_as_transform_constant_traces(tmp_path):
+    st = ArtifactStore(tmp_path)
+    st.number("res/total", 250.0)
+    pools = trace.build_pools(tmp_path, store=st)
+    pools["numbers"].add([0.4], "res/frac")
+    pools["numbers"].build()
+    df = pd.DataFrame({"amount": ["100", "33"]})
+    res = trace.trace_table(df, pools, {"amount": ("frac", [("mul", "[[res/total]]")])}, set(), "write_values_csv")
+    assert res["columns"]["amount"]["traced"] == 1 and res["columns"]["amount"]["untraced"] == 1
