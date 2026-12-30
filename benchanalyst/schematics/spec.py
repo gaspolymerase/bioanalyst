@@ -4994,8 +4994,8 @@ an item may instead be a small scene: {"scene": vessel|tissue|dish|circle|cell|r
 "named": each|once|none; "label_side"? top|bottom|left|right|inside or a corner, "label_at"? [x, y], bold?,
 italic?, label_size?), colors? [one per member], callouts? ["BCR"] or [{label, side}] (a part named on a short
 leader; "(1)" stands bare beside it), names? ["A", "B"] (a letter beside each), at? [[x, y], ...] (each
-member's place in the frame, 0 to 1; the rest scatter), "on"? lining|wall (seated on the lining | crossing the
-vessel's wall),
+member's place in the frame, 0 to 1; the rest scatter in the ground left free), "on"? lining|wall (seated on
+the lining | crossing the vessel's wall),
 emits? {color, count, label, side?, spread?, to? [members: short dashed arrows]} (a cloud of dots: what it
 secretes), size?, sizes? [1, 0.6] (one each) | vary? 0.3 (mixed sizes), angle?, length? 2 (longer for its
 height), flat? true (its plain flat body), pose?,
@@ -5005,7 +5005,8 @@ name", label? true}] (also on any cell item)}],
 halves take the zones' colours, names and results), "name"? (written inside the frame), "icon"? (a room's
 sign: house|train|building|hospital), "badge"? glyph (lower left), "links"?
 [{from, to (labels of contents), label? "(1)", dashed?, type? "inhibits" | "divides" (small paired arrows
-between two members), touching? true (drawn in contact, no arrow; the label beside the contact; "receptors"?
+between two members: one mark a pair, 6 members 3 marks), touching? true (drawn in contact, no arrow; the label
+beside the contact; "receptors"?
 ["Notch", "Delta"]: each one's receptor, meeting the other's)}], "lining"?
 {glyph, count, color} (cells along the bottom), "zones"? [two names] with "zone" on each content (two
 halves; "split": "vertical" with scene "cell" is one cell in two states: zones take {label, color, result};

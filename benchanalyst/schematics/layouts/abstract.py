@@ -683,7 +683,7 @@ class _Abstract:
             if src not in self.items:        # left out: the middle item of the context
                 src = ctxp["items"][len(ctxp["items"]) // 2]["id"] if ctxp["items"] else None
             if src:
-                self._callout(_f7_frame_on(self, ctxp, src, z, spots), self.rects[target["id"]], target)
+                self._callout(_c9_frame_on(self, ctxp, src, z, spots), self.rects[target["id"]], target)
         self._links()
 
     def _zoom_top(self, ctxp, w, free):
@@ -1641,8 +1641,8 @@ class _Abstract:
             rooms.append((x_, y_, w_, max(h_, 1)))
         rng = random.Random(zlib.crc32(str(it["id"]).encode()))
 
-        def inside(px, py, m):
-            if any(a_ - m < px < b_ + m and c_ - m < py < d_ + m for a_, c_, b_, d_ in holes):
+        def inside(px, py, m, hs=None):
+            if any(a_ - m < px < b_ + m and c_ - m < py < d_ + m for a_, c_, b_, d_ in (holes if hs is None else hs)):
                 return False             # a zone's name sits here
             if not ell:
                 return True
@@ -1661,6 +1661,7 @@ class _Abstract:
             drawn.append((my, mx_, ci, s_))
             holes.append((mx_ - gg.w * u / 2, my - gg.h * u / 2, mx_ + gg.w * u / 2, my + gg.h * u / 2))
         fixed = []                           # members given a place: [x, y] in the frame, 0 to 1
+        words_ = list(holes)                 # (the names and the middle members: no member may ever lie on them)
         for k_, (x_, y_, w_, h_) in enumerate(rooms):
             kinds = [c for c in sc["contents"] if _zone(c) == k_]
             n_all = sum(c["count"] for c in kinds)
@@ -1746,6 +1747,10 @@ class _Abstract:
                 if len(pts) >= n:
                     break
                 s *= .9
+            if len(pts) < n:             # the placed members hold the ground: the free places left between them
+                pts, s = _c9_scatter(n, (x_, y_, w_, h_), lambda qx, qy, m_: inside(qx, qy, m_, words_),
+                                     [(q[0], q[1], q[3] * sc["contents"][q[2]]["size"] * .4) for q in fixed],
+                                     s_fix, rng)
             rng.shuffle(pts)
             if airy and len(pts) > n:    # the n places farthest from one another
                 far = [min(pts, key=lambda q: abs(q[0] - (x_ + w_ / 2)) + abs(q[1] - (y_ + h_ / 2)))]
@@ -1800,7 +1805,8 @@ class _Abstract:
                 # (one given its place keeps it: only its middle must lie in the frame, so it may lap the edge)
                 ex_, ey_, in_ = (w * .47, h * .47, .25) if pinned else (rx_, ry_, .9)
                 if pinned and (c.get("receptors") or (c.get("pose") or {}).get("receptors")):
-                    ex_, ey_, in_ = rx_, ry_, 1.0     # (one that carries receptors: their tips inside the outline)
+                    # (one that carries receptors: their tips inside the outline, with air between)
+                    ex_, ey_, in_ = rx_ - _c9_rim(K, lw), ry_ - _c9_rim(K, lw), 1.0
                 for _ in range(14):      # a large one near the rim of a round frame: back inside
                     qx_, qy_ = max(1e-6, ex_ - r_m * in_), max(1e-6, ey_ - r_m * in_)
                     if ((px - cx) / qx_) ** 2 + ((py - cy) / qy_) ** 2 <= 1:
@@ -2001,11 +2007,9 @@ class _Abstract:
             if ln.get("divides"):        # two short arrows from one point, one to each daughter
                 seen_, body = [], ""
                 marks_ = self._c8_marks = getattr(self, "_c8_marks", None) or []
-                for dist, a_, b_ in sorted(pairs, key=lambda q: q[0]):
+                for dist, a_, b_ in _c9_pairs(pairs, ln["a"] == ln["b"]):
                     if any(a_ is q or b_ is q for q in seen_) or (seen_ and ln["a"] != ln["b"]):
                         continue
-                    if seen_ and dist > (a_[2] + b_[2]) * 2.4:
-                        continue          # (two far apart are not a pair of daughters)
                     ux, uy = (b_[0] - a_[0]) / (dist or 1), (b_[1] - a_[1]) / (dist or 1)
                     mx = (a_[0] + ux * a_[2] + b_[0] - ux * b_[2]) / 2
                     my = (a_[1] + uy * a_[2] + b_[1] - uy * b_[2]) / 2
@@ -2016,10 +2020,8 @@ class _Abstract:
                         off_ = math.sqrt(max(0.0, (min(a_[2], b_[2]) + sz * 1.2) ** 2 - (dist / 2) ** 2)) + sz * .4
                         mx, my = mx + nx_ * off_, my + ny_ * off_
                     # (clear of the members and of the other marks: the other side of the gap, or further out)
-                    spot = _c8_mark_spot(mx, my, nx_, ny_, sz, [q for qs in places.values() for q in qs], marks_)
-                    if not spot:
-                        continue          # (no free gap: these two are not shown dividing)
-                    mx, my, nx_, ny_ = spot
+                    mx, my, nx_, ny_ = _c9_mark_spot(mx, my, nx_, ny_, sz, [q for qs in places.values() for q in qs],
+                                                     marks_)
                     marks_.append((mx, my))
                     seen_ += [a_, b_]
                     vx, vy = mx + nx_ * sz * .55, my + ny_ * sz * .55
@@ -5631,3 +5633,144 @@ def _c8_caption_room(A, p, its, wd):
     like = [q["items"][0] for q in A.panels if q.get("id") != p.get("id") and len(q["items"]) == 1
             and q["items"][0].get("scene") and q["items"][0]["scene"]["frame"] == its[0]["scene"]["frame"]]
     return max([A._label_h(q, wd[0]) for q in like] + [0.0])
+
+
+# ---- round 9: scenes (helpers; one block)
+def _c9_note(doc, text):
+    """Say something about the drawing in the result's notes."""
+    doc.notes = getattr(doc, "notes", None) or []
+    if text not in doc.notes:
+        doc.notes.append(text)
+
+
+def _c9_rim(K, lw):
+    """The air between a round frame's outline and the receptor tips of a member set near it."""
+    return lw * 1.5 + 2.2 * K.k
+
+
+def _c9_scatter(n, room, ok, placed, s, rng):
+    """Places for n members of a scene when the members given their own places leave no room on the even grid:
+    the free ground between those, each new one as far as can be from the placed ones (x, y, radius) and from
+    one another. ok(x, y, margin) says whether a point lies in the frame and off its words. Returns exactly n
+    places and the size the members are drawn at (smaller where the ground is tight)."""
+    x_, y_, w_, h_ = room
+    step = max(min(w_, h_) / 26, 1e-3)
+    grid = [(x_ + i * step, y_ + j * step) for j in range(1, int(h_ / step) + 1)
+            for i in range(1, int(w_ / step) + 1)]
+    cand = []
+    for _ in range(10):
+        cand = [q for q in grid if ok(q[0], q[1], s * .56)]
+        if len(cand) >= n * 4:
+            break
+        s *= .86
+    if len(cand) < n:                        # (no frame to speak of: the middle of the room, whatever lies there)
+        cand = [q for q in grid if abs(q[0] - x_ - w_ / 2) < w_ * .3 and abs(q[1] - y_ - h_ / 2) < h_ * .3] or [
+            (x_ + w_ / 2, y_ + h_ / 2)]
+        cand = (cand * n)[:max(n, len(cand))]
+    cand = [(qx + rng.uniform(-.25, .25) * step, qy + rng.uniform(-.25, .25) * step) for qx, qy in cand]
+    got = []
+    for _ in range(n):
+        def air(q):
+            return min([math.hypot(q[0] - o[0], q[1] - o[1]) - o[2] - s * .5 for o in placed]
+                       + [math.hypot(q[0] - o[0], q[1] - o[1]) - s for o in got] + [1e9])
+        k_ = max(range(len(cand)), key=lambda i: air(cand[i]))
+        got.append(cand.pop(k_))
+    near = min([math.hypot(a[0] - b[0], a[1] - b[1]) for i, a in enumerate(got) for b in got[i + 1:]] + [1e9])
+    return got, max(min(s, near / 1.15), s * .3)
+
+
+def _c9_pairs(pairs, same):
+    """The pairs of dividing members to mark, nearest first. Members of one kind are paired so that every one
+    has its partner and the pairs are as short as can be taken together (not the nearest two first, which
+    leaves the last two far apart); up to ten members, beyond that the nearest first."""
+    pairs = sorted(pairs, key=lambda q: q[0])
+    mem = []
+    for _d, a_, b_ in pairs:
+        for q in (a_, b_):
+            if not any(q is o for o in mem):
+                mem.append(q)
+    if not same or len(mem) < 4 or len(mem) > 10:
+        return pairs
+    d = {}
+    for dist, a_, b_ in pairs:
+        i, j = (next(k for k, o in enumerate(mem) if o is q) for q in (a_, b_))
+        d[(min(i, j), max(i, j))] = dist
+
+    def best(left):
+        if len(left) < 2:
+            return 0.0, []
+        i, rest = left[0], left[1:]
+        opts = []
+        for j in rest:
+            c_, m_ = best([k for k in rest if k != j])
+            opts.append((c_ + d.get((i, j), 1e6), [(i, j)] + m_))
+        if len(left) % 2:                    # (an odd one out: the one whose leaving shortens the rest most)
+            opts.append(best(rest))
+        return min(opts, key=lambda q: q[0])
+    return sorted(((d[k], mem[k[0]], mem[k[1]]) for k in best(list(range(len(mem))))[1] if k in d),
+                  key=lambda q: q[0])
+
+
+def _c9_mark_spot(mx, my, nx, ny, sz, members, marks):
+    """Where the mark of one dividing pair stands (see _c8_mark_spot); every pair gets its mark: when no place
+    by the gap is free, the place near it that lies least on the members and farthest from the other marks."""
+    spot = _c8_mark_spot(mx, my, nx, ny, sz, members, marks)
+    if spot:
+        return spot
+
+    def cost(q):
+        on_ = sum(max(0.0, o[2] + sz * .8 - math.hypot(q[0] - o[0], q[1] - o[1])) for o in members)
+        by_ = sum(max(0.0, sz * 3.2 - math.hypot(q[0] - a, q[1] - b)) for a, b in marks)
+        return on_ * 3 + by_ * 2 + math.hypot(q[0] - mx, q[1] - my) * .12
+    ring = [(mx, my)] + [(mx + math.cos(a * math.pi / 6) * sz * r_, my + math.sin(a * math.pi / 6) * sz * r_)
+                         for r_ in (1.2, 2.4, 3.6) for a in range(12)]
+    qx, qy = min(ring, key=cost)
+    return qx, qy, nx, ny
+
+
+def _c9_frame_on(A, ctxp, src, z, spots):
+    """What the zoom's frame is set on (see _f7_frame_on), never an empty place: when "on" names a member that
+    is not drawn (no such member in the scene, or no such number), the notes say so and the frame is set on a
+    member that is drawn: the one nearest the middle of the scene."""
+    box = _f7_frame_on(A, ctxp, src, z, spots)
+    on = str(z.get("on") or "").strip()
+    it = next((q for q in ctxp["items"] if q["id"] == src), None)
+    if not on or not it:
+        return box
+    if not it.get("scene"):
+        _c9_note(A.doc, f"zoom.on: '{on}' names a member of a scene, and '{src}' is not a scene: "
+                        "the frame is set on the whole drawing")
+        return box
+    drawn = {e: q for e, q in spots.items() if e.startswith(f"{src}-") and re.fullmatch(r"\d+-\d+", e[len(src) + 1:])}
+    mid = (A.items[src]["cx"], A.items[src]["cy"])
+
+    def frame(eid):
+        if box.get("over") and drawn[eid] == (box["cx"], box["cy"]):
+            return box
+        side = min(A.items[src]["w"], A.items[src]["h"]) * (z.get("size") or .16)
+        k_ = .3 if A.st.card != "tint" else .84
+        return {"cx": drawn[eid][0], "cy": drawn[eid][1], "w": side / k_, "h": side / k_, "over": True}
+
+    def nearest(eids):
+        return min(eids, key=lambda e: math.dist(drawn[e], mid))
+    name, _, num = on.lower().partition(":")
+    num, cs = num.strip(), it["scene"]["contents"]
+    # (members that share the name, or the element, are counted on from one to the next: "disc:3" of 2 + 2)
+    cis = [i for i, c in enumerate(cs) if str(c.get("label") or "").lower() == name] or [
+        i for i, c in enumerate(cs) if c["glyph"] == name or (G.find(name) or 0) is G.find(c["glyph"])]
+    mine = [e for i in cis for e in sorted((e for e in drawn if e.startswith(f"{src}-{i + 1}-")),
+                                           key=lambda e: int(e.rsplit("-", 1)[1]))]
+    if mine and not num:
+        return box if box.get("over") else frame(nearest(mine))
+    if mine and num.isdigit() and 1 <= int(num) <= len(mine):
+        return frame(mine[int(num) - 1])
+    if mine:
+        _c9_note(A.doc, f"zoom.on: '{on}' is not drawn ('{src}' draws {len(mine)} of them): the frame is set on the "
+                        "one nearest the middle")
+        return box if box.get("over") else frame(nearest(mine))
+    if not drawn:
+        _c9_note(A.doc, f"zoom.on: '{on}' is not drawn ('{src}' has no members): the frame is set on the whole "
+                        "drawing")
+        return box
+    _c9_note(A.doc, f"zoom.on: '{on}' is not drawn in '{src}': the frame is set on the member nearest the middle")
+    return frame(nearest(drawn))
