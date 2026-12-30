@@ -935,7 +935,12 @@ class _Norm:
             if n_:
                 out["numbering"] = n_
             else:
-                notes.append(f"numbering: no form '{v}' (circle, badge, plain or none), using the style's")
+                notes.append(f"numbering: no form '{v}' (circle, badge, tint, plain or none), using the style's")
+        v = raw.get("number_color", raw.get("number_colour", raw.get("numbers_color")))
+        if isinstance(v, str) and v.strip():       # the disc of a "tint" number: a pale tint of this colour
+            out["number_color"] = v.strip()[:24]
+        elif v not in (None, ""):
+            notes.append("number_color: a colour is '#hex' or a name, left out")
         v = raw.get("headings", raw.get("step_headings", raw.get("heading")))
         if v is not None:
             h_ = _Norm.EXP_HEADINGS.get(v if isinstance(v, bool) else str(v).lower().strip())
@@ -1235,6 +1240,7 @@ class _Norm:
         as_ = str(tl.get("events_as") or tl.get("style") or tl.get("draw") or "").lower()
         if tl.get("boxes") or as_ in ("box", "boxes"):
             res["boxes"] = True
+        _Norm._experiment_timeline_r8(tl, res, as_, notes, where)
         if tl.get("lanes") or str(tl.get("rows") or "").lower() in ("lane", "lanes"):
             res["lanes"] = True
         if res.get("boxes") and any(e["kind"] == "period" and e["glyph"] for e in events):
@@ -1271,12 +1277,13 @@ class _Norm:
         v = tl.get("lane_style", tl.get("lanes") if isinstance(tl.get("lanes"), str) else None)
         if v not in (None, ""):                    # how a lane is drawn: a box, a thin box in a tighter row, a rule
             ls_ = {"box": "box", "boxes": "box", "outline": "box", "thin": "thin", "tight": "thin", "hairline": "thin",
-                   "rule": "rule", "rules": "rule", "line": "rule", "lines": "rule"}.get(str(v).lower().strip())
-            if ls_ in ("thin", "rule"):
+                   "rule": "rule", "rules": "rule", "line": "rule", "lines": "rule", "bold": "bold", "heavy": "bold",
+                   "thick": "bold"}.get(str(v).lower().strip())
+            if ls_ in ("thin", "rule", "bold"):
                 res["lane_style"] = ls_
                 res["lanes"] = True
             elif not ls_ and str(v).lower().strip() not in ("lane", "lanes", "true"):
-                notes.append(f"{where}.lane_style: '{v}' is not box, thin or rule, drawn as boxes")
+                notes.append(f"{where}.lane_style: '{v}' is not box, thin, bold or rule, drawn as boxes")
         v = tl.get("label_size", tl.get("text_size", tl.get("type_size")))
         if v not in (None, ""):                    # the words of the timeline (times, boxes, bars): one size larger
             z = 1.17 if str(v).lower() in ("large", "label", "big", "larger") else \
@@ -1310,6 +1317,51 @@ class _Norm:
             res["breaks"] = sorted({x for x in got if x is not None})
         return res
 
+    @staticmethod
+    def _experiment_timeline_r8(tl, res, as_, notes, where):
+        """Names on hooked arrows, the times over the axis, and small ticks through a span of it."""
+        v = str(tl.get("event_style") or tl.get("events_style") or as_ or "").lower().strip()
+        if v in ("hook", "hooks", "hooked", "flag", "flags"):      # names in bold at the axis, each after a hook
+            if res.get("boxes"):
+                notes.append(f"{where}.event_style: hooks are not drawn when events are boxes, left out")
+            else:
+                res["event_style"] = "hook"
+        elif tl.get("event_style") not in (None, "") and v not in ("arrow", "arrows", "default", "plain"):
+            notes.append(f"{where}.event_style: '{tl.get('event_style')}' is not hook or arrow, drawn as arrows")
+        v = tl.get("times", tl.get("times_side", tl.get("tick_side", tl.get("ticks_side"))))
+        if v not in (None, ""):                    # the times over the axis: what is under it stands close
+            if _Norm.EXP_SIDE.get(str(v).lower().strip()) == "above":
+                res["times"] = "above"
+            elif _Norm.EXP_SIDE.get(str(v).lower().strip()) != "below":
+                notes.append(f"{where}.times: '{v}' is not above or below, written below the axis")
+        v = tl.get("mark_size", tl.get("marks_size", tl.get("dose_size")))
+        z = _num(v) if v not in (None, "") else None
+        if v not in (None, "") and (z is None or z <= 0):
+            notes.append(f"{where}.mark_size: '{v}' is not a factor from 0.5 to 1.6, left out")
+        elif z and abs(z - 1) > .01:               # the marks in the groups' rows larger or smaller than usual
+            if not .5 <= z <= 1.6:
+                notes.append(f"{where}.mark_size: {z:g} is outside 0.5-1.6, using {max(.5, min(1.6, z)):g}")
+            res["mark_size"] = round(max(.5, min(1.6, z)), 2)
+        spans = []
+        mt = tl.get("minor_ticks", tl.get("minor", tl.get("subticks")))
+        for i, x in enumerate(_list(mt) if not isinstance(mt, dict) else [mt]):
+            if not isinstance(x, dict):
+                notes.append(f"{where}.minor_ticks[{i}]: a span is {{t, t_end, step}}, left out")
+                continue
+            a_ = _num(x.get("t", x.get("from", x.get("start"))))
+            b_ = _num(x.get("t_end", x.get("to", x.get("end", x.get("until")))))
+            per = _num(x.get("per", x.get("per_unit")))
+            step = _num(x.get("step", x.get("every"))) or (1 / per if per and per > 0 else 1.0)
+            if a_ is None or b_ is None or b_ <= a_ or step <= 0:
+                notes.append(f"{where}.minor_ticks[{i}]: a span needs t, a later t_end and a step over 0, left out")
+                continue
+            if (b_ - a_) / step > 300:
+                notes.append(f"{where}.minor_ticks[{i}]: more than 300 ticks, the step is made larger")
+                step = (b_ - a_) / 300
+            spans.append({"t": a_, "t_end": b_, "step": round(step, 5)})
+        if spans:
+            res["minor_ticks"] = spans[:6]
+
     EXP_PART_SHAPES = {"box": "box", "rect": "box", "pair": "pair", "scfv": "pair", "scfv_pair": "pair",
                        "double": "pair", "lobes": "pair", "two": "pair", "oval": "oval", "round": "oval",
                        "ellipse": "oval", "circle": "oval"}
@@ -1320,6 +1372,7 @@ class _Norm:
     EXP_NUMBERING = {True: "on", False: "none", "true": "on", "yes": "on", "on": "on", "false": "none", "no": "none",
                      "off": "none", "none": "none", "circle": "circle", "circled": "circle", "circles": "circle",
                      "badge": "badge", "badges": "badge", "disc": "badge", "filled": "badge", "plain": "plain",
+                     "tint": "tint", "pale": "tint", "soft": "tint", "tinted": "tint",
                      "number": "plain", "numbers": "plain", "text": "plain"}
     EXP_HEADINGS = {True: "bar", False: "caption", "bar": "bar", "bars": "bar", "grey": "bar", "gray": "bar",
                     "band": "bar", "true": "bar", "plain": "plain", "above": "plain", "top": "plain", "text": "plain",
@@ -1351,6 +1404,13 @@ class _Norm:
                 notes.append(f"{where}.weight: '{v}' is not bold or regular, left out")
         if s_.get("italic") is True or str(s_.get("italic")).lower() in ("true", "yes"):
             st_["italic"] = True
+        v = s_.get("emphasis", s_.get("strong", s_.get("bold_part")))
+        if v not in (None, "", False):             # a part of its label in bold (the rest as the label is set)
+            ph, words = str(v).split(), str(st_.get("label") or "").split()
+            if ph and any(words[i:i + len(ph)] == ph for i in range(len(words) - len(ph) + 1)):
+                st_["emphasis"] = " ".join(ph)
+            else:
+                notes.append(f"{where}.emphasis: '{v}' is not a run of whole words of the label, left out")
         v = s_.get("shape", s_.get("outline"))
         if v not in (None, "", False):
             sh = {"circle": "circle", "round": "circle", "ring": "circle", "disc": "circle", "oval": "circle",
@@ -1399,8 +1459,11 @@ class _Norm:
                 st_["pose"] = _pose(s_)            # how its icon is drawn this time
             z = _num(s_.get("size", s_.get("icon_size")))
             if z and (glyph or s_.get("shape")) and abs(z - 1) > .01:   # its drawing larger or smaller than the others'
-                st_["size"] = round(max(.5, min(2.5, z)), 2)
+                st_["size"] = round(max(.5, min(4.0, z)), 2)
             _Norm._experiment_step_extras(s_, st_, where, notes)
+            if s_.get("repeat_heads") is True or s_.get("repeat_branches") is True or \
+                    str(s_.get("branch_heads") or "").lower().strip() in ("repeat", "repeated", "copy"):
+                st_["repeat_heads"] = True        # a stage's arms start again with a copy of their first small step
             if s_.get("arrow") is False or s_.get("linked") is False or s_.get("link") is False:
                 st_["linked"] = False             # no arrow into this step: a stage that stands on its own
             if "number" in s_ and (s_["number"] is False or str(s_["number"]).strip()):
@@ -4546,9 +4609,10 @@ arms that each go on with their own steps (the next step joins them again); or g
 arrow ("bus": right angles; left out: arrows that fan in). "brackets"? [{steps: [ids], label, side?
 below|above|left|right}] gather steps under one label (two over the same steps are nested; "line": false: the
 words alone; "detail": a second line inside the bracket; "span": "arrows": over the arrows into its steps and
-their words, not the steps). "arrows"? "block"|"line" and "numbering"? "circle"|"badge"|"plain"|"none" override
-the style; block arrows take "arrow_tone": "dark" (solid dark grey, slim) and "arrow_label_side": "above" (the
-time over the arrow, not inside). "readouts" [{label, glyph}].
+their words, not the steps). "arrows"? "block"|"line" and "numbering"? "circle"|"badge"|"tint"|"plain"|"none"
+override the style ("tint": a pale disc; "number_color": "#7C83C8" tints it); block arrows take "arrow_tone":
+"dark" (solid dark grey, slim) and "arrow_label_side": "above" (the time over the arrow, not inside).
+"readouts" [{label, glyph}].
 More for a workflow: "headings": "bar"|"plain" writes each step's label ABOVE its icon (bar: on a pale grey bar,
 as stage headings) and keeps "detail" under it ("caption", the default: both under). "heading_row": "top" sets
 the headings in ONE row along the top, level with the first source (bars beside sources do so; "step": each over
@@ -4579,7 +4643,8 @@ Two channels out of one chamber are parallel arms; a trap in an arm is a small c
 "to" or only "from" (a list: a fork) is an open end with words and "arrow": "in"|"out"|"none" ("side": "above").
 "spans" [{from, to, label}] are dimension arrows under the plan.
 A step, source, readout, event or the subjects takes "pose" and "color" (handed to its element); a step or
-readout takes "size"? 0.5-2.5 (an image tile at 1.8). "(n = 38)" in a detail gets an italic n.
+readout takes "size"? 0.5-4 (an image tile at 1.8-3.5; in a row too long for the page the sizes over 1 give
+way first). "(n = 38)" in a detail gets an italic n. A one-row workflow starts at the panel letter's line.
 Dose series: an event in "groups" takes "inside": "25" (the dose inside its mark); marks at consecutive times
 stand close together; "marks": "tall" on the timeline: upright marks, and a second kind at the same times (up,
 then down) stands in the gap after its tick. A timeline takes "grow": true (its icons grow from first to last) and
@@ -4591,15 +4656,26 @@ drawings side by side in ONE step. "arrow_labels": "label"|"small" sizes the wor
 A stage: a step with "chain": [{glyph or words, label?, detail?, arrow?}] is a short row of small steps joined
 by thin arrows under ONE number, the step's label its heading ("heading_style": "bold italic"); arms in
 "branches" may be stages (short rows stacked); a small step's drawing takes "size" (to 4: a scatter at 2) and
-"pose". "arrow": false: no arrow into a step; "number": "2a"|false.
+"pose". "arrow": false: no arrow into a step; "number": "2a"|false. "emphasis": "two words" sets those words
+of a step's label in bold (a heading with "weight": "regular"). "repeat_heads": true on a stage whose
+"branches" are stages that begin with words: a compact block (the stage, short arrows, a copy of each arm's
+first small step), the arms starting again beside it with no long arrow; a heading stands on the small steps
+under it, so a tall drawing at the end of a row rises beside it (end a heading's line with "\n" to keep it short).
 "compact": true draws a workflow's arms tight.
 "show_title" takes "title_weight": "regular"|"bold" and "title_align": "center"|"right".
 A subject's part takes "shape": "pair" (two lobes, a looped linker)|"oval", or "glyph" and "pose"
 (an element in its place), and "fill": false (outline only, in its colour).
 A timeline takes "label_size": "large" (its words one size larger); "pack": true (a dose series edge to edge);
-"lane_style": "thin"|"rule" (tighter rows); "axis": {"style": "chevrons"} (each time's name inside a chevron)
+"lane_style": "thin"|"bold"|"rule" (tighter rows; bold: a heavy outline and bold words; a lane's words are set
+smaller or on two lines, never cut); "axis": {"style": "chevrons"} (each time's name inside a chevron)
 with "phase_style": "rule" (phases as names over a thin ticked rule); beside a workflow "share": 0.7 (its share
-of the width). With "boxes" an event's "icon_side": "left"|"right" sets its drawing beside its box ("size": 2).
+of the width). With "boxes" an event's "icon_side": "left"|"right" sets its drawing beside its box ("size": 2);
+a box's words break where the lines come out alike, never before a one- or two-letter word ("\n" is kept).
+A shallow header: "event_style": "hook" (each event's name in bold at the axis after a small hooked arrow; the
+timeline's title on that line) with "times": "above" (the times over the axis, the lanes close under it);
+"minor_ticks": [{"t": 4, "t_end": 9.7, "per": 7}] (small ticks through a span; "step": 0.5 instead of per);
+"mark_size": 0.8 (dose marks smaller or larger, 0.5-1.6; under 1 their words go under 5 pt in print).
+A device over a short period may be wider than its bracket where its neighbours leave room.
 A chamber's "contains" takes "size" (2-3: larger) and "at": "left"|"right"|"top"|"bottom", or a list:
 [{glyph: "fly", count: 20}, {glyph: "hand", "at": "right"}].""")
     if "sequence" in kinds:
