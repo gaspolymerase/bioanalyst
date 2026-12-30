@@ -126,6 +126,12 @@ claim-and-evidence figures, drawn from their logic and from how the journals dra
     clear of names; docked assembly parts, a ruled panel, names never broken inside a word;
   - elements: a filament network that fills its cell, upright and turned embryos, a flat rod, a hunched
     rodent, a flat figure with arms out, short pills, a hairpin in a virion, key marks, a dose mark.
+- **Round nine, defects the comparisons showed**: an arrow in a cartoon row keeps a least length; scene
+  members without a place are drawn beside placed ones; a small chart takes tick values; timeline lanes barely
+  taller than their marks; a chain step left blank; in a columnar epithelium the rods end above a senescent
+  cell and its name stands below-right of it.
+- **Text is measured the same everywhere**: Helvetica's widths are kept in the code, so a figure is laid out
+  the same where matplotlib is not installed (before, a flat average was used there).
 - **Sub- and superscripts** in any label (`T_{FH}`, `Ca^{2+}`), and wrapping that never cuts a name.
 - **New elements**, among them plant stages, a plain round cell, a culture tube, a building, a hospital
   and a train.

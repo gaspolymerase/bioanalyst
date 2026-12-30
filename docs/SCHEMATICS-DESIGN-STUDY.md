@@ -302,11 +302,11 @@ differences were written down as a gap list tagged LAYOUT, ELEMENT, STYLE, TYPE,
 changed and the same ten were drawn again. Each round drew with a frozen copy of the engine. The originals are not
 kept in this repository; the figures are cited by PMCID.
 
-| Journal | Figures (PMCID) | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 | Round 6 | Round 7 | Round 8 |
-|---|---|---|---|---|---|---|---|---|---|
-| Cell | 8598942, 9097017, 9596383, 9240327, 8525514, 7103762, 9042943, 9135795, 9439721, 10069481 | 3.2 | 3.4 | 3.9 | 4.1 | 4.2 | 4.4 | 4.7 | 4.9 |
-| Nature | 8636270, 9477739, 12058521, 10033409, 9402440, 8967714, 11922769, 9581776, 8791832, 8612924 | 2.3 | 2.9 | 3.3 | 3.7 | 4.0 | 4.2 | 4.5 | 4.9 |
-| Science | 8607935, 8809056, 9005165, 7164555, 11022498, 10026561, 10028731, 7164392, 9799368, 9007107 | 3.1 | 3.6 | 3.7 | 3.9 | 4.0 | 4.1 | 4.1 | 4.5 |
+| Journal | Figures (PMCID) | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 | Round 6 | Round 7 | Round 8 | Round 9 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Cell | 8598942, 9097017, 9596383, 9240327, 8525514, 7103762, 9042943, 9135795, 9439721, 10069481 | 3.2 | 3.4 | 3.9 | 4.1 | 4.2 | 4.4 | 4.7 | 4.9 | 4.9 |
+| Nature | 8636270, 9477739, 12058521, 10033409, 9402440, 8967714, 11922769, 9581776, 8791832, 8612924 | 2.3 | 2.9 | 3.3 | 3.7 | 4.0 | 4.2 | 4.5 | 4.9 | 5.0 |
+| Science | 8607935, 8809056, 9005165, 7164555, 11022498, 10026561, 10028731, 7164392, 9799368, 9007107 | 3.1 | 3.6 | 3.7 | 3.9 | 4.0 | 4.1 | 4.1 | 4.5 | 4.8 |
 
 The numbers are means of ten on one strict scale. Round 1 was re-scored on that scale after round 2. The round-2
 scorers gave Cell and Science 3.9; read again against the round-3 standard they are about 3.4 and 3.6, which is
@@ -330,6 +330,15 @@ Twenty-three figures stand at 5 (nine in Cell, nine in Nature, five in Science).
 PMC8636270 and PMC12058521 at 4 (their arrows and cells are visibly another drawing) and counts PMC8607935 and
 two Cell figures as close calls. Three Nature figures at 5 are still placed by coordinates read off the
 original, so those three scores are of pictures placed by eye, not of what the layout does by itself.
+Round 9, a short round: the scorers' 4.9, 5.0 and 4.8 read about 4.7, 4.6 and 4.6 to 4.7 on the second reading.
+Twenty-seven figures stand at 5 by the scorers; the three at 4 are PMC9439721, PMC7164555 and PMC10028731. The
+second reading keeps PMC8636270 and PMC12058521 at 4, gives PMC8791832 a 4 for a page almost half as deep again
+as the original's, and counts PMC10033409, PMC11022498 and PMC10026561 as close calls. The Cell figures at 5 were
+drawn byte for byte as in round 8. PMC8607935 fell to 4 in this round on an unchanged spec (a change that moved
+the rods above the senescent cell left the arriving rod cut by its cell and pushed a name to the cell's top) and
+was scored again four times as the element was corrected; its 5 is the score of the last drawing. Two of those
+drawings were made where matplotlib was missing, which showed that text was then measured by a flat average;
+the widths are now kept in the code and all thirty round-9 drawings were reproduced byte for byte.
 
 What each round changed, from its gap list:
 
@@ -372,6 +381,13 @@ What each round changed, from its gap list:
   its cell on a graded wash; docked assembly parts and a ruled panel; shaded protein parts, a long locus loop
   and loose ensemble strands; a filament network that fills its cell, two late embryo stages, a flat figure
   with arms out.
+- **After round 8**, a short round on what the scorers reported as defects and on depth: an arrow in a
+  cartoon row keeps a least length (one had been dropped without a note); scene members without a place are
+  drawn beside placed ones and a zoom frame is never empty; every dividing pair is marked; a scene's foot stands
+  clear above a long statistic arrow; a small chart takes tick values and a ticked key; lanes of a timeline
+  barely taller than their marks, with doses at 5 pt; a chain step left blank so that an arrow runs through;
+  a ligand's name above a helix bundle, left of its lid. In a columnar epithelium the rods end above a
+  senescent cell and what the cell gives off lies beside and above it, so that its name stands below-right.
 
 What decides the remaining gap is the same in all three journals: a figure whose subject is one **drawn object**
 (a cut-away animal, a molecular complex with shaped subunits, an apparatus) is redrawn here from stock elements
@@ -414,6 +430,13 @@ on a receptor (PMC10033409); a small heat chart without tick values (PMC7164555)
 only at a size that makes the page a quarter deeper (PMC11022498); a block of stages a third deeper than the
 original (PMC10026561); a cartoon row whose arrows have no room (PMC10028731); a long arrow that runs under a
 small scene (PMC9799368). Placement without coordinates for a pinned cell and for scene members is not solved.
+
+Left open after round 9. A room in a free diagram does not grow to hold what is put in it (PMC7164555); a long
+locus loop gives way when a cartoon row is full, and a proposed step has no least length (PMC10028731); a
+staged workflow's device is no wider than its day (PMC9439721). Pages are still deeper than some originals
+(PMC8791832 by almost half, PMC8967714 and PMC10033409 by a fifth). Six figures are placed wholly or partly by
+coordinates read off the original (Nature PMC8636270, PMC9477739, PMC12058521; Science PMC9005165, PMC7164555,
+PMC10028731); what the layouts do for those figures unaided is not measured by these scores.
 
 ## Claude Conjectures: how 270 figures make one argument each
 

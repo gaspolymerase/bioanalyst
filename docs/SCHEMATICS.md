@@ -472,7 +472,7 @@ The image goes only to a model on this machine or local network, unless `allow_r
 `benchanalyst/schematics/`:
 
 - `styles.py`: tokens, roles, colour helpers.
-- `svg.py`: the SVG writer, text metrics from Helvetica AFM, metadata.
+- `svg.py`: the SVG writer, text metrics (Helvetica's widths, kept in the module), metadata.
 - `glyphs.py`: the parametric elements.
 - `spec.py`: schema, normalize, validate, guide.
 - `layouts/`: one engine per kind.
