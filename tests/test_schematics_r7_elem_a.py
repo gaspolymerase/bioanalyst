@@ -174,7 +174,7 @@ def test_the_flat_rodent_is_two_tones_with_no_eye_and_no_pink():
     left = G.part_at("rat", "lung", {"style": "flat", "facing": "left"})
     right = G.part_at("rat", "lung", {"style": "flat"})
     assert abs(left[0] + right[0] - 1) < 1e-6 and left[1] == right[1]
-    assert G.part_at("mouse", "back", {"style": "flat"}) and G.part_at("mouse", "back") is None
+    assert G.part_at("mouse", "back", {"style": "flat"})            # the flat silhouette names its dark back
     line = _drawn("mouse", {"style": "flat", "organ": "lung", "cutaway": True}, style="line")
     st = Doc("line", 10, 10).style
     assert set(re.findall(r'fill="(#[0-9A-Fa-f]{6})"', line)) <= {st.bg, st.ink}

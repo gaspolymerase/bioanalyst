@@ -25,6 +25,7 @@ outline, Inter throughout, and nothing bold but a panel letter. Its sizes are th
 outline round a pale fill (Doc.paint with doc.proposed set).
 """
 
+import math
 from dataclasses import dataclass, field
 
 ROLES = ("protein", "receptor", "ligand", "kinase", "enzyme", "tf", "antibody", "gene", "dna", "rna",
@@ -59,7 +60,7 @@ class Style:
     radius: float = 3.0                  # pt: box corners
     fill: str = "tint"                   # flat | tint | gradient | none (outline only)
     tint: float = 0.0                    # 0-1: mix the role colour with the background (tint mode)
-    outline: str = "darker"              # darker (the fill, darker) | ink | none
+    outline: str = "darker"              # darker (the fill, darker) | tone (its own hue, darker) | ink | none
     edge: str = ""                       # with outline "ink": the outline colour, when it is not the ink
     shadow: bool = False
     highlight: bool = False              # a soft specular highlight on round glyphs (3-D looks)
@@ -139,6 +140,17 @@ _SCIENCE = {   # Science: pale fills, grey for context, one saturated colour for
     "inhibit": "#C5181D", "neutral": "#BABABA", "highlight": "#F2D43D",
     "subject": "#EA7E2A", "reference": "#424E96", "control": "#CFCFCF", "third": "#E2AB26"}
 
+_FLAT = {   # hue ramps in OKLCH at the lightness tiers good figures use: pale L .93, light .865, mid .775, deep .60
+    # (docs/SCHEMATICS-DESIGN-STUDY.md, "Colour"). Cells and compartments light, organelles mid, molecules deep.
+    "protein": "#4683C5", "receptor": "#7974C5", "ligand": "#B36D2A", "kinase": "#916CB9", "enzyme": "#009690",
+    "tf": "#BD6251", "antibody": "#7A8189", "gene": "#494E53", "dna": "#DCAA82", "rna": "#439458",
+    "small_molecule": "#CDB27A", "drug": "#B26191", "lipid": "#F3E8D3", "cell": "#B9D6F6", "cell_2": "#F5C6BC",
+    "cell_3": "#BADDC0", "nucleus": "#C2A9DF", "organelle": "#E3D1AA", "mitochondrion": "#DCAA82",
+    "membrane": "#B1B6BC", "pathogen": "#BD605F", "organism": "#B1B6BC", "tissue": "#F3C4CE",
+    "equipment": "#CFD3D7", "liquid": "#AEDAF0", "accent": "#BD605F", "accent_2": "#4683C5", "activate": "#33363A",
+    "inhibit": "#BD605F", "neutral": "#B1B6BC", "highlight": "#CDB27A",
+    "subject": "#BD605F", "reference": "#4683C5", "control": "#CFD3D7", "third": "#CDB27A"}
+
 _LINE = {k: "#1A1A1A" for k in ROLES}
 _LINE.update({"accent": "#D55E00", "inhibit": "#D55E00", "highlight": "#D55E00", "neutral": "#8A8A8A",
               "subject": "#D55E00", "reference": "#1A1A1A", "control": "#C4C4C4", "third": "#8A8A8A"})
@@ -183,6 +195,12 @@ STYLES = {
         line=0.55, radius=2, fill="flat", outline="darker", arrow_head="filled", arrow_size=3.2, curve=0.2,
         flow_arrow="line", step_number="none", panel_case="upper", compartment_fill=0.06, card="outline",
         palette=_SCIENCE),
+    "flat": Style(
+        "flat", "Flat", "Flat colour in clean hue ramps, each outline its fill's own hue made darker, no gloss: "
+        "models and graphical abstracts in the manner of the best-drawn journal figures",
+        ink="#23262A", muted="#62676D", rule="#D3D7DC", font_size=7.5, title_size=9.5, small_size=6.5, stroke=0.6,
+        line=0.75, radius=4, fill="flat", outline="tone", highlight=False, arrow_head="filled", arrow_size=4.0,
+        curve=0.35, step_number="badge", panel_case="upper", compartment_fill=0.1, palette=_FLAT),
     "line": Style(
         "line", "Line art", "Black outlines without fills and one accent colour: print, methods figures, patents",
         stroke=0.6, line=0.6, radius=2, fill="none", outline="ink", arrow_head="filled", arrow_size=3.4, curve=0.25,
@@ -242,6 +260,56 @@ def mix(a, b, t):
     """a mixed toward b by t (0: a, 1: b)."""
     ra, rb = rgb(a), rgb(b)
     return hexc(*(x + (y - x) * t for x, y in zip(ra, rb)))
+
+
+# OKLCH: lightness, chroma and hue as the eye sees them, so a darker or paler tone keeps its hue
+def _lin(v):
+    v /= 255
+    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+
+def _gam(v):
+    v = 12.92 * v if v <= 0.0031308 else 1.055 * max(v, 0) ** (1 / 2.4) - 0.055
+    return max(0.0, min(1.0, v)) * 255
+
+
+def to_oklch(c):
+    r, g, b = (_lin(v) for v in rgb(c))
+    l_ = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3)
+    m_ = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3)
+    s_ = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3)
+    L = 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_
+    a = 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_
+    bb = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_
+    return L, math.hypot(a, bb), math.degrees(math.atan2(bb, a)) % 360
+
+
+def from_oklch(L, C, h):
+    """The nearest displayable colour: chroma is reduced until it fits, so the hue and lightness hold."""
+    for _ in range(24):
+        a, b = C * math.cos(math.radians(h)), C * math.sin(math.radians(h))
+        l_ = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+        m_ = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+        s_ = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3
+        r = 4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_
+        g = -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_
+        bl = -0.0041960863 * l_ - 0.7034186147 * m_ + 1.7076147010 * s_
+        if all(-0.001 <= v <= 1.001 for v in (r, g, bl)):
+            break
+        C *= 0.9
+    return hexc(_gam(r), _gam(g), _gam(bl))
+
+
+def tone(c, dL=0.0, chroma=1.0, L=None):
+    """The same hue at another lightness (dL, or an absolute L) and chroma (a factor)."""
+    l0, c0, h = to_oklch(c)
+    return from_oklch(max(0.0, min(1.0, l0 + dL if L is None else L)), c0 * chroma, h)
+
+
+def edge_tone(c):
+    """The outline of a flat shape: the fill's own hue, darker and a little richer (never mixed with black)."""
+    l0, c0, h = to_oklch(c)
+    return from_oklch(max(0.18, l0 - 0.24), min(0.2, c0 * 1.15 + 0.012), h)
 
 
 def darker(c, t=0.35):

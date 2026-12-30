@@ -132,6 +132,13 @@ class Pen:
             return self.color
         return S.mix(color, self.color, keep) if keep else color
 
+    def part(self, name, default):
+        """A named part's colour: pose {"colors": {"nucleus": "#C2A9DF", ...}} recolours any part of any element
+        that declares it; otherwise the default (usually a role colour of the style)."""
+        cols = self.p.get("colors")
+        v = cols.get(name) if isinstance(cols, dict) else None
+        return S.resolve_color(str(v), self.st, "neutral") if v else default
+
     def solid(self, color=None, kind="radial"):
         """Like paint, but opaque in outline-only styles too: for a part that hides what is behind it."""
         return self.doc.paint(color or self.color, kind, fill_alpha=1)
@@ -155,8 +162,10 @@ class Pen:
         if self.doc.proposed and dash is None and w >= max(self.st.stroke, .5) * .95:
             # a proposed glyph made of strokes (a strand, a wave) is dashed like a proposed outline
             return self.doc.line_paint(color or self.doc.proposed_edge(self.color), w, self.st.dash)
-        return self.doc.line_paint(color or (S.darker(self.color, .38) if self.st.fill != "none" else self.st.ink),
-                                   w, dash)
+        if not color:
+            color = (self.st.ink if self.st.fill == "none" else S.edge_tone(self.color) if self.st.outline == "tone"
+                     else S.darker(self.color, .38))
+        return self.doc.line_paint(color, w, dash)
 
     # shapes
     def path(self, path, paint=None):
@@ -10102,3 +10111,5 @@ _ILLUS_PARTS = {
 }
 PARTS.update(_ILLUS_PARTS)
 _INDEX = None
+
+from . import fauna  # noqa: E402,F401  (redraws the mouse in its views)

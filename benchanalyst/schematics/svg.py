@@ -306,6 +306,8 @@ class Doc:
             stroke, sw = "none", 0
         elif st.outline == "ink" or mode == "none":
             stroke, sw = (color if mode == "none" and st.key != "line" else (st.edge or st.ink)), st.stroke
+        elif st.outline == "tone":
+            stroke, sw = S.edge_tone(color), st.stroke
         else:
             stroke, sw = S.darker(color, 0.38), st.stroke
         a = f'fill="{fill}"'

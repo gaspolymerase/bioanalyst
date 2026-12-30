@@ -4724,7 +4724,9 @@ syringe: {"style": "flat"}; micrograph, micrograph_pair: {"style": "confluent", 
 egg_cylinder, gastrula, headfold_embryo: {"palette": "soft"}; scfv: {"pair": true, "fill": false}; gpcr: {"heads":
 "pale", "binder": {"color", "label"}}; b_cell, t_cell, round_cell, disc: {"receptors": [{"name", "color", "angle"
 (clockwise from the right), "shape": "y"|"rod"|"coil"|"pair"}], "receptor_labels": true} (a call-out can name
-one); fdc: {"uneven": true}; mouse, rat: {"facing": "left", "back": "dark"}; protein_lobed: {"shape":
+one); fdc: {"uneven": true}; mouse, rat: {"facing": "left", "back": "dark"}; mouse: {"view": "top"|"supine"|"rear"|"curl"}; "colors":
+{part: colour} recolours parts (fur, skin, ear, tail); mouse_head_fixed: {"under": "wheel", "objective": true};
+stereotaxic_frame: {"tool": "fiber"}; mouse_injection: {"route": "sc"|"iv"|"oral"}; protein_lobed: {"shape":
 "crescent"|"bean"|"wedge"|"blob"|"trefoil", "glow": colour}; epithelium_section: {"invaders": 3}; vignette (people
 in a place, an editorial picture): {"scene": "park"|"home"|"play"|"street", "color", "ground", "accent"}; adult,
 child: {"pose": "stand"|"wave"|"walk"|"reach"|"sit"}; family: {"count": 4}; virus_mix: {"count": 5}; hand:
