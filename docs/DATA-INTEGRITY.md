@@ -45,7 +45,9 @@ At `finish`, every numeric cell of every output table is classified:
 - the ledger chain against `artifacts.json`;
 - the ledger head, the write log and `inputs.json` against the record signed at finish (below);
 - the output files against `writes.jsonl`;
-- every output cell, and every number in `report.md`.
+- every output cell, and every number in `report.md`;
+- the input data again with the screens of section 2 (copied numbers or image regions, impossible means, substituted
+  values): each sign is a REVIEW item, with the run's handling if it acknowledged one.
 
 With `--replay`, it also re-runs the recorded steps **without the model** (`reproduce.py`) and compares every stored
 result. Each output value then ends up in one of these classes:

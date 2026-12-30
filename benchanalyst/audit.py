@@ -455,6 +455,34 @@ def chosen_numbers(run, sheet_text=""):
     return out
 
 
+def check_input_data(run, data, sheet_text, R):
+    """The screens on the uploaded data (forensics.py), run again on the data folder: signs of copied numbers, copied
+    image regions, impossible means or substituted values. Each warn-level sign is a REVIEW item (a sign to check,
+    not proof); weaker ones are notes. Findings the run already raised and acknowledged say how they were handled."""
+    if not data or not Path(data).is_dir():
+        return []
+    from . import forensics
+    info = {}
+    try:
+        found = forensics.scan(data, None, sheet_text or "", report=info)
+    except Exception as e:  # noqa: BLE001 - a screen that fails is a note, not a verdict
+        R.note("input data", f"the screens on the input data could not run: {type(e).__name__}: {e}")
+        return []
+    acks = {}
+    for f in _json(run / "findings.json", []) or []:
+        if isinstance(f, dict) and f.get("acknowledged"):
+            acks[f.get("key")] = f["acknowledged"]
+    out = []
+    for f in found:
+        key = f.code + ":" + ",".join(sorted(map(str, f.samples)))
+        how = acks.get(key)
+        text = f.message + (f" (the run's handling: {how})" if how else " (not acknowledged in the run)")
+        (R.review if f.severity in ("warn", "block") else R.note)("input data", text)
+        out.append({"code": f.code, "severity": f.severity, "samples": list(f.samples), "message": f.message,
+                    "evidence": f.evidence, "acknowledged": how})
+    return out
+
+
 def audit(run_dir, data_dir=None, replay=False, timeout=1800, write=True, home=None, anchor_record=None):
     """Audit a finished run folder. Returns the audit dict (verdict, reasons, and each check's details).
     home: the BioAnalyst folder holding the anchors log and key (default: anchor.home_dir()); anchor_record: a signed
@@ -497,6 +525,7 @@ def audit(run_dir, data_dir=None, replay=False, timeout=1800, write=True, home=N
         R.review("trace", f"the output columns' transforms were read from {tr['write_log']}, not from the write log.")
     sheet_path = run / "sheet.md"
     res["chosen_numbers"] = chosen_numbers(run, sheet_path.read_text() if sheet_path.exists() else "")
+    res["forensics"] = check_input_data(run, data, sheet_path.read_text() if sheet_path.exists() else "", R)
     res["trace"] = {"write_log": tr["write_log"], "totals": tot,
                     "files": {n: {k: v for k, v in f.items() if k not in ("_cells", "columns")}
                               for n, f in tr["files"].items()}}

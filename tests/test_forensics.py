@@ -255,3 +255,24 @@ def test_omics_duplicate_sample_supersedes_duplicate_column(tmp_path):
     verifier.verify(ws)
     assert not [f for f in ws.findings.items if f.code == "forensics.duplicate_columns"]
     assert ws.findings.acknowledged.get("bulkrna.duplicate_samples:cont1,cont1b") == "dropped the copy"
+
+
+def test_audit_screens_the_input_data(clean, tmp_path):
+    """bioanalyst audit runs the same screens on the data folder: a copied block of wells is a REVIEW item, clean data
+    adds nothing."""
+    from benchanalyst import audit
+    d = _copy(clean, "elisa", tmp_path)
+    run = tmp_path / "run"
+    run.mkdir()
+    R = audit._Reasons()
+    assert audit.check_input_data(run, d, "", R) == [] and not R.items
+    rows = _rows(d / "plate.csv")
+    top = next(i for i, r in enumerate(rows) if r and r[0] == "A")
+    for k in range(2):
+        for c in (4, 5, 6):
+            rows[top + 4 + k][c] = rows[top + 2 + k][c]
+    _write(d / "plate.csv", rows)
+    R = audit._Reasons()
+    found = audit.check_input_data(run, d, "", R)
+    assert [f["code"] for f in found] == ["forensics.plate_block_copied"]
+    assert R.items[0]["level"] == "REVIEW" and "not acknowledged in the run" in R.items[0]["text"]
