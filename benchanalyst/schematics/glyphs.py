@@ -1112,6 +1112,17 @@ def _m8_gpcr_strands(p, A, B, n, cols, faint, lw):
         p.stroke(_m7_smooth(pts), S.mix(cols[rank_ % len(cols)], p.st.bg, max(.35, fade)), w=lw * 1.5)
 
 
+def _m9_gpcr_crown(pose):
+    """What a receptor drawn as a bundle carries over its helices, for a name to keep clear of: (the x a name set
+    to the left must end before, [rects (x0, y0, x1, y1) in the glyph's 100 x 100 box])."""
+    busy = [(20, 11, 92, 32)]                # the helices' tops and the loops in front of them
+    lid = bool(pose.get("lid")) and str(pose.get("lid")).lower() not in ("false", "no", "0", "none")
+    if lid:
+        top = -1 - 4.5 * _m7_num(pose.get("helix_width") if pose.get("helix_width") != "fat" else 1.4, .7, 1.9, 1.0)
+        busy += [(47, top - 2, 81, 13), (8, 2, 23, 21)]      # the helix lying across, the tail at the far left
+    return (47 if lid else 50), busy
+
+
 @glyph("g_protein", "membrane", "G protein (heterotrimer)", 26, 18, "kinase",
        aliases=("heterotrimeric g protein", "gαβγ", "gnaq", "gαs", "gαi", "galpha"))
 def _gprotein(p):

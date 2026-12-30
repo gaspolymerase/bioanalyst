@@ -478,7 +478,8 @@ def _m8_cartoon_fields(e, loc, notes, at):
     """What an entity of a cartoon may say more: "locus": "long" (the loop of DNA drawn long, a plasmid),
     "array": true or its name (a second, plain box on the loop: a repeat array), "branch": "up" | "down" (its
     place in its column: above or below the row's line) and "label_side": "right" (its name beside it on one
-    line, after its step number, instead of under it)."""
+    line, after its step number, instead of under it), "above" (over it: the default of a branch "up", so that
+    the arrow from the row meets the drawing) or "below"."""
     out = {}
     if str(loc or "").lower().strip() in _M8_LONG:
         out["locus"] = "long"
@@ -498,10 +499,11 @@ def _m8_cartoon_fields(e, loc, notes, at):
     ls = e.get("label_side") if e.get("label_side") is not None else e.get("name_side")
     if ls is not None:
         v = _M7_SIDES.get(str(ls).lower().strip())
-        if v == "right":
-            out["label_side"] = "right"
+        if v in ("right", "above") or (v == "below" and out.get("branch") == "up"):
+            out["label_side"] = v     # (below is said only where it is not the default: on a branch "up")
         elif v != "below":
-            notes.append(f"{at}.label_side: \"right\" (beside the drawing, on one line) or \"below\", left out")
+            notes.append(f"{at}.label_side: \"right\" (beside the drawing, on one line), \"above\" or "
+                         "\"below\", left out")
     return out
 
 
@@ -4878,7 +4880,8 @@ short arrow through the membrane, the ion outside). Entity "marks": [{"at": "sta
 "pose" on a gpcr: {"loop": "wide"|"close"|"left" (its long inner loop swung out, folded close, swung left),
 "loop_color", "probes": true (a labelled site on the core and one at the loop's tip), "ghosts": true (the other
 poses faint behind), "ligand": true, a colour or {"color", "label"} (in the pocket,
-named on a short leader)}; a state may change "pose".
+named on a short leader; over a "view": "bundle" the name stands above the helices, left of the lid)}; a state may
+change "pose".
 "cycles"? [{members: [entity ids in order], label? (the name in the middle, e.g. "Clock"), clockwise? false}]: the
 members sit on a ring joined by curved arrows (any layout).
 layout "closed": compartments [{type: "cell", label?, envelope? "double" (two lines, a bacterium) | "none" (with
@@ -4921,8 +4924,11 @@ number before its name: a numbered outcome) and, with glyph "gene", "locus": tru
 and its name on it; entities "with" it sit bound on the DNA) or "locus": "long" (a wide plasmid loop; a text entity
 it leads to is written in the loop's open corner), "array": true or a name (a second plain box on the loop).
 "branch": "up"|"down" sets an entity above or below the row's line (two outcomes of one step fork); "label_side":
-"right" writes its name beside it on one line (drawing, number, name). A complex part takes "stretch": 1.3 (taller
-at the same width) and "scatter": 3 (that many loose copies round the complex: scraps, taking no room in the row).
+"right" writes its name beside it on one line (drawing, number, name), "above" over it (the default of a branch
+"up": the arrow from the row meets the drawing). No arrow between groups is shorter than about 10 pt: the long
+loop, then the drawings, give way first, and an arrow there is no room for is named in a note. A complex part
+takes "stretch": 1.3 (taller at the same width) and "scatter": 3 (that many loose copies round the complex: scraps,
+taking no room in the row).
 Top-level "shaded": true draws every protein_part with a soft highlight and core shadow in any style (the default
 in cell, soft3d and dark). Names beside parts and branches reach into the arrows' room and do not widen the row.
 layout "states": write the scene once (compartments, entities, relations), then "states" [{title, changes?
