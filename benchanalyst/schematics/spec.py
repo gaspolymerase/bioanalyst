@@ -4380,7 +4380,12 @@ shake_flask, tube_round: {"shading": "soft"}; coronavirus: {"shaded": true, "det
 micrograph(_pair): {"style": "speckled"}; epithelium_section: {"style": "columnar"}; neural_net: {"trained":
 true, "layers": [3, 3, 1]}; scatter_pair: {"points": 7}; blastocysts: {"zona": "faint", "layer": "patchy",
 "tall": 1.1}; fdc: {"dots": "plain"}; vignette: {"detail": "rich"}; gpcr: {"ensemble": 6, "lid": true,
-"lipids": 2}; protein_part: {"shape": "body"|"oval"|"saddle"|"cap"|"shield"|"cloud"|"tricorn"}."""]
+"lipids": 2}; protein_part: {"shape": "body"|"oval"|"saddle"|"cap"|"shield"|"cloud"|"tricorn"}; actin_network:
+{"fill": true, "filaments": 8}; aster: {"arms": 5}; apoptotic_cell: {"style": "plain"}; bacterium: {"style": "flat",
+"length": 4.5}; mouse, rat: {"posture": "hunched"}; flagellum: {"body": "white"}; person_flat: {"arms": "out"};
+drug_bundle: {"pills": "short"}; coronavirus: {"cargo": "hairpin"}; virion_part: {"part": "S"|"M"|"E"|"N"|"gRNA"|
+"hairpin"} (a key mark); dose_mark: {"n": 25, "dir": "down"}; epithelium_section: {"bleed": 0.13, "graded": true};
+scatter_pair: {"frame": "heavy"}; part_cup, part_wedge, part_lobe (docking parts): {"side": "left"}."""]
     if "experiment" in kinds:
         parts.append("""
 kind "experiment": "subjects" {glyph, label, n}; "groups" [{id, label, detail?}]; either "timeline"
