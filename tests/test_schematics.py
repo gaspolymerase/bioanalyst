@@ -1104,3 +1104,13 @@ def test_lab_elements_in_figures_and_a_saved_spec_with_poses():
     assert strip(again["svg"]) == strip(r["svg"])
     for scale in (.8, 1.3, 1.6):
         assert not render(dict(ga, size={"preset": "single", "scale": scale}))["problems"], scale
+
+
+def test_text_is_measured_the_same_where_matplotlib_is_not_installed(monkeypatch):
+    from benchanalyst.schematics import svg
+    with_file = {b: dict(svg.char_widths(b)) for b in (False, True)}
+    assert with_file[False]["W"] == .944 and with_file[True]["a"] == .556
+    monkeypatch.setattr(svg, "_WIDTHS", {})
+    monkeypatch.setattr(svg.importlib.util, "find_spec", lambda name: None)
+    assert {b: svg.char_widths(b) for b in (False, True)} == with_file
+    assert abs(svg.measure("Inflammation / Rheostat", 8) - 84.48) < .01
