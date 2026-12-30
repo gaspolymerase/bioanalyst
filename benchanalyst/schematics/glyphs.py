@@ -3270,8 +3270,8 @@ def _nucleus(p):
 
 @glyph("mitochondrion", "organelles", "Mitochondrion", 36, 18, "mitochondrion", aliases=("mitochondria", "mito"))
 def _mito(p):
-    if p.p and _a7_mito_posed(p):                   # pose: cristae, damaged, angle (see _a7_mito_posed)
-        return
+    if _a7_mito_posed(p):                           # the cristae by default; pose "cristae": false for a plain
+        return                                      # capsule with a wavy line (see _a7_mito_posed)
     p.rect(2, 6, 96, 88, 45)
     p.stroke("M12,50 C16,20 22,20 24,50 C26,80 32,80 36,50 C38,20 44,20 48,50 C50,80 56,80 60,50 C62,20 68,20 72,50 "
              "C74,80 80,80 84,50 C86,30 88,30 90,40", S.darker(p.color, .35), w=max(.4, p.st.stroke))
@@ -7799,11 +7799,11 @@ def _a7_mito_frame(pose, w, h):
 def _a7_mito_posed(p):
     """pose of mitochondrion: {"cristae": true} the two membranes, the inner one folded into deep cristae;
     {"damaged": true} white, a dotted outline, the folds faint, a halo of small dots ("dots": a colour or false);
-    "angle" degrees (clockwise) turns it inside its box; "bend"; "folds" and "matrix" are colours. Returns False
-    when the pose asks for none of these."""
+    "angle" degrees (clockwise) turns it inside its box; "bend"; "folds" and "matrix" are colours. The cristae
+    are drawn unless the pose says "cristae": false and asks for nothing else: then it returns False."""
     q_ = p.p
     damaged = _truthy(q_.get("damaged"))
-    if not (damaged or _truthy(q_.get("cristae")) or q_.get("angle") not in (None, "", 0, False)):
+    if not (damaged or _on(q_.get("cristae", True)) or q_.get("angle") not in (None, "", 0, False)):
         return False
     place, uw, uh = _a7_mito_frame(q_, p.w, p.h)
     p.space(uw, uh)
@@ -7841,8 +7841,13 @@ def _a7_mito_posed(p):
         _a7_raw(p, inner, p.st.ink if line else S.mix(p.st.ink, white, .3), max(.35, lw * .7), fill=white)
         return True
     blue = "#2B3990" if S.luminance(p.color) > .3 else S.darker(p.color, .5)     # the folds' dark blue line
+    tone = p.st.outline == "tone"                   # a flat look: every line a darker tone of the organelle's colour
+    if tone:
+        ink = S.edge_tone(p.color)
+        blue = S.tone(p.color, -.2)
     fold = _pose_col(p, "folds", p.st.ink if line else (blue if light else S.lighter(p.color, .7)))
-    matrix = _pose_col(p, "matrix", S.mix(p.color, "#FFFFFF" if light else p.st.ink, .62))
+    matrix = _pose_col(p, "matrix", S.tone(p.color, .12, chroma=.6) if tone and light else
+                       S.mix(p.color, "#FFFFFF" if light else p.st.ink, .62))
     p.out.append(f'<path d="{outer}" {p.solid()}/>')
     if not (line or p.st.outline == "ink") and p.st.stroke:      # the journals' dark keyline round the organelle
         _a7_raw(p, outer, ink, lw)
@@ -7851,7 +7856,7 @@ def _a7_mito_posed(p):
 
 
 def _a7_mito_parts(pose):
-    if not (_truthy(pose.get("damaged")) or _truthy(pose.get("cristae")) or pose.get("angle")):
+    if not (_truthy(pose.get("damaged")) or _on(pose.get("cristae", True)) or pose.get("angle")):
         return {}
     g = GLYPHS["mitochondrion"]
     place, uw, uh = _a7_mito_frame(pose, g.w, g.h)

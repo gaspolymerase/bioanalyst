@@ -80,6 +80,8 @@ def test_every_pose_is_valid_in_every_manner_and_a_drawing_of_its_own():
     for name, poses in POSES.items():
         seen = {_drawn(name)}
         for pose in poses:
+            if name == "mitochondrion" and pose == {"cristae": True}:
+                continue                                # the cristae are the default drawing now
             for style in STYLES:
                 for k in (.6, 2.0):
                     svg = _drawn(name, pose, style=style, k=k)
@@ -109,7 +111,8 @@ def test_the_names_a_model_would_try_find_them():
 
 
 def test_a_pose_that_is_absent_or_switched_off_leaves_the_old_drawing():
-    for name, poses in (("mitochondrion", [{"cristae": False}, {"damaged": False}, {"angle": 0}]),
+    # the mitochondrion's default became its cristae: a pose saying so leaves it as it is
+    for name, poses in (("mitochondrion", [{"cristae": True}, {"damaged": False}, {"angle": 0}]),
                         ("mouse", [{"style": "shaded"}]), ("virus_mix", [{"faces": False}]),
                         ("proteasome", [{"caps": False}, {"bound": False, "debris": False}]),
                         ("shaker", [{"view": "side"}]), ("roller_culture", [{"view": "front"}]),
@@ -121,8 +124,8 @@ def test_a_pose_that_is_absent_or_switched_off_leaves_the_old_drawing():
 
 
 def test_cristae_are_an_inner_membrane_folded_from_both_sides_and_damage_is_dotted():
-    plain, folded = _drawn("mitochondrion"), _drawn("mitochondrion", {"cristae": True})
-    assert "<rect" in plain and "<rect" not in folded
+    plain, folded = _drawn("mitochondrion", {"cristae": False}), _drawn("mitochondrion", {"cristae": True})
+    assert "<rect" in plain and "<rect" not in folded and folded == _drawn("mitochondrion")
     inner = re.findall(r' d="([^"]*)"', folded)[-1]
     assert inner.count("C") >= 13 and inner.count("Q") == 18         # nine folds, each with two rounded shoulders
     assert "#2B3990" in folded and "#2B3990" in _drawn("mitochondrion", {"cristae": True}, color="#CFC38F")
