@@ -1064,7 +1064,8 @@ def test_elements_that_took_poses_are_drawn_as_before_without_one():
         g = G.find(name)
         geo = re.findall(r' (?:d|cx|cy|r|rx|ry|x|y|width|height)="[^"]*"', G.draw(d, name, 100, 100, g.w * 2, g.h * 2))
         return hashlib.sha1("".join(geo).encode()).hexdigest()[:12]
-    was = {"flask": "a4a21facbb5c", "plasmid": "96c8bc063447", "rna_fold": "ed48952bdd39", "column": "fc05a0312524"}
+    # plasmid: redrawn on purpose (organart.py, a thick ring with its parts as arcs); the same in every style still
+    was = {"flask": "a4a21facbb5c", "plasmid": "0db40e858ba7", "rna_fold": "ed48952bdd39", "column": "fc05a0312524"}
     for name, h in was.items():
         for style in ("nature", "cell", "line"):
             assert geometry(name, style) == h, (name, style)

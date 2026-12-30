@@ -6,6 +6,9 @@ tone of its own hue for the lit side instead of a gloss, tubes with round ends, 
     er           rough ER: stacked cisternae folded into one ribbon, ribosomes on its outer edges
                  (pose {"smooth": true} leaves them off; "colors": {"ribosome"})
     heart        the great vessels as round tubes (the arch, its three branches, the vena cava)
+    human        a person with tapering arms and legs, the arms clear of the body (and the female figure)
+    rbc          a red blood cell with its paler dished centre
+    plasmid      a thick ring with its parts as coloured arcs (pose "parts": [colours] adds more)
 """
 
 import math
@@ -13,7 +16,7 @@ import math
 from . import glyphs as G
 from . import styles as S
 from .cellart import Silhouette, _replace
-from .fauna import _edge
+from .fauna import _edge, _ep
 
 
 def _lit(p, d, col, dl=.07):
@@ -172,3 +175,101 @@ G.PARTS["liver"] = {"right lobe": (.25, .45), "left lobe": (.78, .3), "gallbladd
 G.PARTS["intestine"] = {"colon": (.21, .5), "small": (.5, .5), "cecum": (.21, .86)}
 G.PARTS["er"] = {"ribosome": (.5, .06), "lumen": (.5, .4)}
 G.PARTS["heart"] = {"aorta": (.62, .12), "vena cava": (.26, .2), "atrium": (.26, .45), "ventricle": (.6, .72)}
+
+
+# ---------------------------------------------------------------- person
+def _person(p, female=False):
+    """A person from the front: a round head clear of the shoulders, sloping shoulders, arms tapering to the
+    hands with a gap at the side, legs tapering to the feet. pose "colors": {"hair"} (the female figure's)."""
+    p.space(90, 200)
+    cx = 45
+    hip = 20.5 if female else 19
+    waist = 14 if female else 16.5
+    sh = .93 if female else 1.0                        # shoulders a little narrower in the female figure
+    segs = [("L", (cx + 5, 40)),
+            ("C", ((cx + 5, 44), (cx + 9 * sh, 46.5), (cx + 15 * sh, 47.5))),          # the neck into the shoulder
+            ("C", ((cx + 25 * sh, 49), (cx + 30.5 * sh, 54), (cx + 31.5 * sh, 62))),
+            ("C", ((cx + 33 * sh, 78), (cx + 35.5 * sh, 96), (cx + 36.5 * sh, 110))),   # the outer arm
+            ("C", ((cx + 37.5 * sh, 118), (cx + 35.5 * sh, 124), (cx + 32 * sh, 124))),  # the hand
+            ("C", ((cx + 28.5 * sh, 124), (cx + 27 * sh, 120), (cx + 27 * sh, 115))),
+            ("C", ((cx + 26 * sh, 100), (cx + 24 * sh, 86), (cx + 22.5 * sh, 76))),     # the inner arm
+            ("C", ((cx + 22 * sh, 72), (cx + 18.5, 71), (cx + 18.5, 76))),             # the armpit
+            ("C", ((cx + 18, 86), (cx + waist, 92), (cx + waist, 100))),               # the waist
+            ("C", ((cx + waist, 108), (cx + hip, 113), (cx + hip, 123))),              # the hip
+            ("C", ((cx + hip, 150), (cx + 15.5, 172), (cx + 14, 186))),                # the outer leg
+            ("C", ((cx + 14, 193), (cx + 12.5, 197), (cx + 8.5, 197))),                # the foot
+            ("C", ((cx + 5, 197), (cx + 3.5, 194), (cx + 3.8, 188))),
+            ("C", ((cx + 4, 170), (cx + 3.2, 145), (cx + 2.4, 128))),                  # the inner leg
+            ("C", ((cx + 2, 124.5), (cx + 1, 123.5), (cx, 123.5)))]
+    if female:                                         # hair to the shoulders, behind the head
+        hair = p.part("hair", S.tone(p.color, -.16) if p.st.fill != "none" else p.st.bg)
+        p.path(f"M{cx - 15},22 C{cx - 18},-1 {cx + 18},-1 {cx + 15},22 L{cx + 16},34 C{cx + 16},39 {cx + 10},40 "
+               f"{cx + 8},37 L{cx - 8},37 C{cx - 10},40 {cx - 16},39 {cx - 16},34 Z", p.solid(hair))
+    p.path(G._mirror((cx, 40), segs, cx), p.solid(kind="linear"))
+    p.ell(cx, 19, 12.5, 15, p.solid())
+
+
+# ---------------------------------------------------------------- red blood cell
+def _rbc(p):
+    """A red blood cell: a disc with its paler, dished centre."""
+    col = p.color
+    p.ell(50, 50, 48, 44, p.solid(col))
+    if p.st.fill == "none":
+        p.ell(50, 52, 24, 19, p.solid(p.st.bg))
+        return
+    p.out.append(f'<path d="{p.d(_ep(50, 51, 27, 21))}" fill="{S.tone(col, .09, chroma=.85)}"/>')
+    p.stroke("M30,60 C38,72 62,72 72,60", _edge(p, col), w=G._thin(p, .6))
+
+
+# ---------------------------------------------------------------- plasmid
+def _plasmid(p):
+    """A plasmid: a thick ring carrying its parts as coloured arcs, the gene with an arrowhead along the ring.
+    pose "arc": a colour for the gene arc; "arc_span": its degrees; "arrow": false: no head; "parts": [colours]
+    for further arcs (a promoter, an origin, a resistance gene)."""
+    k = min(p.w, p.h) / 100
+    cx, cy, r = p.X(50), p.Y(50), 36 * k
+    band = 9 * k
+    line = p.st.fill == "none"
+    ring = p.st.bg if line else (p.st.color("neutral") if p.st.outline == "ink" else S.tone(p.color, .1, chroma=.6))
+    edge = _edge(p, ring if not line else p.st.ink)
+    sw = max(p.st.stroke, .35)
+    p.out.append(f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r:.2f}" fill="none" stroke="{edge}" '
+                 f'stroke-width="{band + 2 * sw:.2f}"/>')
+    p.out.append(f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r:.2f}" fill="none" stroke="{ring}" '
+                 f'stroke-width="{band:.2f}"/>')
+    own = p.color if not p.natural else p.st.color("accent")   # an element given a colour draws its gene in it
+    gene = G._pose_col(p, "arc", own) if p.p.get("arc") else own
+    if line:
+        gene = p.st.ink
+    span = p.p.get("arc_span")
+    span = max(20, min(300, span)) if isinstance(span, (int, float)) and not isinstance(span, bool) else 110
+
+    def arc(a0, a1, col, head=False):
+        a0r, a1r = math.radians(a0), math.radians(a1)
+        x0, y0 = cx + r * math.cos(a0r), cy + r * math.sin(a0r)
+        end = a1 - (13 if head else 0)
+        er = math.radians(end)
+        x1, y1 = cx + r * math.cos(er), cy + r * math.sin(er)
+        big = 1 if end - a0 > 180 else 0
+        p.out.append(f'<path d="M{x0:.2f},{y0:.2f} A{r:.2f},{r:.2f} 0 {big} 1 {x1:.2f},{y1:.2f}" fill="none" '
+                     f'stroke="{col}" stroke-width="{band:.2f}"/>')
+        if head:                                       # an arrowhead the band's own width, along the ring
+            ro, ri = r + band * .95, r - band * .95
+            tip = (cx + r * math.cos(a1r), cy + r * math.sin(a1r))
+            p.out.append(f'<path d="M{cx + ro * math.cos(er):.2f},{cy + ro * math.sin(er):.2f} L{tip[0]:.2f},'
+                         f'{tip[1]:.2f} L{cx + ri * math.cos(er):.2f},{cy + ri * math.sin(er):.2f} Z" fill="{col}"/>')
+
+    a0 = -110
+    arc(a0, a0 + span, gene, head=G._on(p.p.get("arrow", True)))
+    parts = p.p.get("parts")
+    cols = G._pose_colors(p, "parts", [p.st.color("highlight"), p.st.color("accent_2")]) if parts else []
+    at = a0 + span + 22
+    for c in cols[:4]:
+        arc(at, at + 34, c)
+        at += 52
+
+
+_replace("human", _person)
+_replace("human_female", lambda p: _person(p, True))
+_replace("rbc", _rbc)
+_replace("plasmid", _plasmid)
