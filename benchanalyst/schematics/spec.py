@@ -2430,7 +2430,8 @@ class _Norm:
                     it.get("parts"), list) and all(isinstance(q, str) for q in it["parts"]) else None)
                 if isinstance(asm, list) and len(asm) >= 2:
                     # a complex as its named parts, docked: ["ZnF", "vWA", "UIM"] or [{label, color}]
-                    parts_ = [{"label": str(q.get("label") or q.get("name") or ""), "color": q.get("color")}
+                    parts_ = [{"label": str(q.get("label") or q.get("name") or ""), "color": q.get("color"),
+                               **_c8_part(q, notes, f"panels[{i}].items[{j}]")}
                               if isinstance(q, dict) else {"label": str(q), "color": None} for q in asm][:7]
                     items[-1].update({"glyph": "", "assembly": [q for q in parts_ if q["label"]]})
                 if it.get("_words"):
@@ -2555,6 +2556,7 @@ class _Norm:
                           else None,
                           "hypothesis": bool(l_.get("hypothesis") or l_.get("proposed") or l_.get("dashed"))})
             links[-1].update(_sc_item_link(l_))
+            links[-1].update(_c8_link(l_))
             if free:                 # from an entity of one panel's diagram to one of another's: a drawn line
                 links[-1].update(_free_line(l_, str(l_.get("type") or "").lower() == "block" or bool(
                     l_.get("block"))), free=True, dashed=bool(l_.get("dashed")), hypothesis=False)
@@ -2567,6 +2569,7 @@ class _Norm:
         if grid_rows is not None:
             out["grid_rows"] = grid_rows
         out.update(_sc_page(raw))
+        out.update(_c8_page(raw, notes))
         pr_ = raw.get("per_row") if raw.get("per_row") is not None else raw.get("columns")
         if isinstance(pr_, (int, float)) and not isinstance(pr_, bool) and pr_ >= 1:
             out["per_row"] = int(pr_)
@@ -2652,6 +2655,8 @@ class _Norm:
         hs_ = str(raw.get("headline_style") or "").lower()
         if hs_ in ("banner", "bar", "box"):
             out["headline_style"] = "banner"
+        elif hs_ in ("underline", "underlined", "rule", "ruled"):
+            out["headline_style"] = "underline"
         for k_ in ("headline", "takeaway"):
             v = raw.get(k_) or (raw.get("banner") if k_ == "headline" else raw.get("conclusion") or raw.get("message"))
             if v:
@@ -2663,7 +2668,7 @@ class _Norm:
         if chain is None and (isinstance(hl, (list, tuple)) or (hs_ == "chain" and isinstance(hl, str))):
             chain = hl if isinstance(hl, (list, tuple)) else re.split(r"\s*(?:\u2192|->|=>)\s*", hl)
         if chain:
-            terms = [_chain_term(t) for t in _list(chain)]
+            terms = [dict(_chain_term(t), **_c8_term(t, notes)) for t in _list(chain)]
             terms = [t for t in terms if t["text"]][:6]
             if len(terms) >= 2:
                 out["headline_chain"] = terms
@@ -3000,7 +3005,7 @@ def _scene(it, notes, where):
             em = dict({"color": em.get("color"), "label": str(em.get("label") or em.get("name") or ""),
                        "count": max(3, min(60, int(_num(em.get("count") or em.get("n"), 9) or 9)))},
                       **_c7_emits(em))
-        extra = _sc_member(c, notes, where)
+        extra = dict(_sc_member(c, notes, where), **_c8_member(c))
         contents.append({"glyph": _glyph(g_raw, notes, where, "round_cell") if g_raw else "round_cell",
                          "emits": em or None, "pose": _pose(c),
                          "count": max(1, min(40, int(_num(c.get("count") or c.get("n"),
@@ -3198,6 +3203,7 @@ def _sc_item(it, notes, where):
     if _sc_receptors(it):
         out["receptors"] = _sc_receptors(it)
     out.update(_c7_item(it))
+    out.update(_c8_item(it, notes, where))
     ov = it.get("over") if it.get("over") is not None else it.get("above")
     ov = {"glyph": ov} if isinstance(ov, str) else ov if isinstance(ov, dict) else None
     if ov and (ov.get("glyph") or ov.get("icon")):
@@ -3215,6 +3221,8 @@ def _sc_panel(p):
     if isinstance(oc, (str, int, float)) and str(oc).strip():
         out["outcome"] = str(oc).strip()[:40]
     out.update(_c7_panel(p))
+    if str(p.get("frame") or p.get("border") or "").lower().strip() in ("rule", "top rule", "ruled", "top"):
+        out["frame"] = "rule"            # square, no card, under a heavy black rule along its top
     return out
 
 
@@ -3223,7 +3231,8 @@ def _sc_page(raw):
     | none, "side_arrow" (a word on an arrow down the left of a grid), "band_style" wash | card."""
     out = {}
     hs = {"bar": "bar", "bars": "bar", "grey": "bar", "gray": "bar", "plain": "plain", "words": "plain",
-          "bold": "plain", "arrow": "arrow", "arrows": "arrow"}.get(str(raw.get("head_style") or "").lower().strip())
+          "bold": "plain", "arrow": "arrow", "arrows": "arrow", "graded": "graded", "gradient": "graded",
+          "fade": "graded", "shaded": "graded"}.get(str(raw.get("head_style") or "").lower().strip())
     if hs:
         out["head_style"] = hs
     rl = {"turned": "turned", "rotated": "turned", "vertical": "turned", "sideways": "turned", "none": "none",
@@ -3310,6 +3319,137 @@ def _c7_panel(p):
         out["subtitle"] = str(st_).strip()[:60]
         if isinstance(p.get("subtitle_color"), str) and p["subtitle_color"].strip():
             out["subtitle_color"] = p["subtitle_color"].strip()[:24]
+    return out
+
+
+def _c8_page(raw, notes):
+    """Round-8 page choices of a grid: "wash" right | left (each row's colour graded inside every cell, gathering
+    at that side), "head_size" and "row_size" (the column heads' and row names' type, as a factor)."""
+    out = {}
+    v = raw.get("wash") if raw.get("wash") is not None else raw.get("row_wash", raw.get("grid_wash"))
+    if v not in (None, False, ""):
+        side = {"right": "right", "to right": "right", "left to right": "right", "graded": "right", "true": "right",
+                "left": "left", "to left": "left", "right to left": "left"}.get(str(v).lower().strip())
+        if side:
+            out["wash"] = side
+        else:
+            notes.append(f"wash: '{v}' is not right or left, left flat")
+    hm = str(raw.get("headline_marks") or raw.get("headline_arrows") or "").lower().strip()
+    if hm in ("thin", "plain", "line", "lines", "arrow", "arrows"):
+        out["headline_marks"] = "thin"   # plain thin up / down arrows in a headline chain
+    for k_, alias in (("head_size", "head_scale"), ("row_size", "row_label_size")):
+        v = _num(raw.get(k_) if raw.get(k_) is not None else raw.get(alias))
+        if v and abs(v - 1) > .01:
+            if not .6 <= v <= 2:
+                notes.append(f"{k_}: {v:g} is outside 0.6-2, the nearest taken")
+            out[k_] = round(max(.6, min(2.0, float(v))), 2)
+    return out
+
+
+def _c8_part(q, notes, where):
+    """A part of a complex with an outline of its own: "shape" (one the element protein_part draws: body, oval,
+    saddle, cap, shield, cloud, tricorn, ...) or "glyph" (any element, with its "pose"); "angle" (degrees, turned
+    in place) and "dock" (how far it sits into the part before it, 0-0.6 of its size)."""
+    out = {}
+    known = getattr(G, "_M7_PART_NAMES", {})
+    sh = str(q.get("shape") or q.get("outline") or "").lower().strip()
+    g = q.get("glyph") or q.get("icon")
+    if g and G.find(str(g)):
+        out["glyph"] = G.find(str(g)).name
+        if _pose(q):
+            out["pose"] = _pose(q)
+    elif g:
+        notes.append(f"{where}: a part's glyph '{g}' is not an element this engine draws; "
+                     + ("its shape is drawn" if sh in known else "drawn as a plain body"))
+    if sh and sh in known:
+        out["shape"] = sh
+    elif sh and "glyph" not in out:
+        notes.append(f"{where}: a part's shape '{sh}' is not one of {', '.join(sorted(set(known.values())))}; "
+                     f"drawn as a plain body")
+    if out:
+        ang = _num(q.get("angle") if q.get("angle") is not None else q.get("rotate"))
+        if ang:
+            out["angle"] = round(max(-180.0, min(180.0, float(ang))), 1)
+        dk = _num(q.get("dock"))
+        if dk is not None and abs(dk - .2) > .005:
+            out["dock"] = round(max(0.0, min(.6, float(dk))), 2)
+    return out
+
+
+def _c8_member(c):
+    """A scene member (or a headline term's drawing) longer for its height ("length": 2) and as its plain flat
+    body ("flat": true: one flat fill, no highlight, none of its small parts)."""
+    out = {}
+    ln = _num(c.get("length") if c.get("length") is not None else c.get("elongate"))
+    if ln and abs(ln - 1) > .01:
+        out["length"] = round(max(.4, min(4.0, float(ln))), 2)
+    if c.get("flat") is True or str(c.get("flat") or "").lower() in ("true", "yes"):
+        out["flat"] = True
+    sz = [max(.3, min(3.0, float(v))) for v in _list(c.get("sizes")) if isinstance(v, (int, float))
+          and not isinstance(v, bool)][:40]
+    if sz and any(abs(v - 1) > .01 for v in sz):     # each individual's own size, against the member's
+        out["sizes"] = [round(v, 2) for v in sz]
+    va = _num(c.get("vary") if c.get("vary") is not True else .3)
+    if va and not sz:
+        out["vary"] = round(max(.05, min(.7, float(va))), 2)
+    return out
+
+
+def _c8_term(t, notes):
+    """What a term of a headline chain may carry besides its words: "italic": true, and a small drawing under it
+    ("glyph", with "color", "length", "flat", "angle", "pose")."""
+    if not isinstance(t, dict):
+        return {}
+    out = {}
+    if t.get("italic") or str(t.get("style") or "").lower() == "italic":
+        out["italic"] = True
+    g = t.get("glyph") or t.get("icon") or t.get("drawing")
+    if g:
+        out["glyph"] = _glyph(g, notes, "headline", "protein")
+        if isinstance(t.get("color"), str) and t["color"].strip():
+            out["color"] = t["color"].strip()[:24]
+        if _num(t.get("angle")):
+            out["angle"] = round(max(-180.0, min(180.0, float(_num(t.get("angle"))))), 1)
+        if _pose(t):
+            out["pose"] = _pose(t)
+        out.update(_c8_member(t))
+    return out
+
+
+def _c8_link(l_):
+    """A link's caption in bold ink ("bold": true), as a statement on the arrow."""
+    if l_.get("bold") or l_.get("label_bold") or str(l_.get("weight") or "").lower() == "bold":
+        return {"bold": True}
+    return {}
+
+
+def _c8_item(it, notes, where):
+    """Round-8 item choices: "bleed": true (or "fit": "fill"): in a grid, the drawing fills its cell from edge to
+    edge and is clipped by it; with it "crop": {"left": 0.15} (or "right"): that share of the drawing's width is
+    left outside the cell at that side. "label_colors" {"a piece of the name": colour}: those pieces of the name
+    in their own colours."""
+    out = {}
+    lc = it.get("label_colors") if it.get("label_colors") is not None else it.get("name_colors")
+    if isinstance(lc, dict):
+        name = str(it.get("label") or it.get("name") or "")
+        keep = {}
+        for k_, v_ in list(lc.items())[:8]:
+            if isinstance(v_, str) and v_.strip() and str(k_).strip() and str(k_) in name:
+                keep[str(k_)] = v_.strip()[:24]
+            else:
+                notes.append(f"{where}: label_colors '{k_}' is not a piece of the name (or has no colour), left out")
+        if keep:
+            out["label_colors"] = keep
+    if it.get("bleed") is True or str(it.get("bleed") or it.get("fit") or "").lower().strip() in (
+            "true", "yes", "fill", "bleed", "cover"):
+        out["bleed"] = True
+        cr = it.get("crop")
+        cr = {"left": cr} if isinstance(cr, (int, float)) and not isinstance(cr, bool) else cr
+        if isinstance(cr, dict):
+            cut = {k_: round(max(0.0, min(.45, _num(cr.get(k_)) or 0)), 3) for k_ in ("left", "right")}
+            cut = {k_: v_ for k_, v_ in cut.items() if v_ > 0}
+            if cut:
+                out["crop"] = cut
     return out
 
 
@@ -4489,7 +4629,11 @@ words), items: [{id, glyph, label (1-3 words), sub?, mark? up|down|x|check|block
 e.g. 10 people), highlight? (how many of them in colour), step? (a red numbered circle), callouts? {"spike":
 "S protein", "rna": "Genome"} (leader lines to named parts; or [{"at": [x, y], label}])}; {"box": "words"} is
 a keyline box of words, {"glyph": "text", label} plain words, {"assembly": ["ZnF", "vWA", "UIM"], label} a
-complex as its named parts docked together (or [{label, color}])], arrows? "chain"|"none",
+complex as its named parts docked together (or [{label, color, shape? body|oval|saddle|cap|shield|cloud|
+tricorn | glyph? + pose? (its own outline, sat into the part before it), angle?, dock? 0-0.6}]); an item's
+"label_colors"?
+{"Wnt": "blue"} (those pieces of its name in their own colours); a name breaks at spaces and "\\n", never
+inside a word], arrows? "chain"|"none",
 note?, model? (a whole "model" spec drawn inside the panel), sequence? (a whole "sequence" spec under the
 panel's items), diagram? {"aspect"? 0.4 | "h_mm"? 30 (its height), "entities": [{id, glyph ("text": words
 alone; "step": a numbered circle), label, at? [x, y] (0-1 in the panel; left out: placed), size? (1; a subject
@@ -4516,7 +4660,9 @@ leader; "(1)" stands bare beside it), names? ["A", "B"] (a letter beside each), 
 member's place in the frame, 0 to 1; the rest scatter), "on"? lining|wall (seated on the lining | crossing the
 vessel's wall),
 emits? {color, count, label, side?, spread?, to? [members: short dashed arrows]} (a cloud of dots: what it
-secretes), size?, angle?, pose?, receptors? [{name, color, angle, shape: y|rod|coil|pair, drug? true|"its
+secretes), size?, sizes? [1, 0.6] (one each) | vary? 0.3 (mixed sizes), angle?, length? 2 (longer for its
+height), flat? true (its plain flat body), pose?,
+receptors? [{name, color, angle, shape: y|rod|coil|pair, drug? true|"its
 name", label? true}] (also on any cell item)}],
 "frame"? {glyph, pose} (any element as the frame, the contents inside its body; with two zones the panel's
 halves take the zones' colours, names and results), "name"? (written inside the frame), "icon"? (a room's
@@ -4538,16 +4684,22 @@ hub (one subject, what was measured around it) | grid (a table: the panels are i
 item i of a column sits in row i; an item may be null (empty), {"text": "+++"} / {"mark": "up"} (a score with
 no drawing) or {"meter": low|medium|high|0-1, "scale"? ["Low", "High"]} (a slider; with "glyph" the
 two share the cell; "meter_style": "vertical" (upright) | "inset" (a white boxed scale ON the drawing;
-"meter_from"? 0-1: an arrow beside the marker; callouts [{at, label}]: words on the drawing)); a row may be
-{label, color} for a soft wash behind it; "head_style"? bar | plain |
-arrow (bold words, block arrows down into the grid); "row_labels"? turned | none; "side_arrow"? "time" (down the
+"meter_from"? 0-1: an arrow beside the marker; callouts {"nucleus": "Nucleus"}: words set in clear ground
+beside the named parts, or [{at, label}] at a place; "bleed"? true: the drawing fills its cell edge to edge,
+clipped by it, "size" enlarging it there, "crop"? {"left": 0.15} leaving that share outside)); a row may be
+{label, color} for a soft wash behind it ("wash"? "right"|"left": graded in each cell, the colour gathering at
+that side and fading to white at the other, each cell an outlined panel); "head_style"? bar | graded | plain |
+arrow (bold words, block arrows down into the grid); "head_size"?, "row_size"? (a factor on their type);
+"row_labels"? turned | none; "side_arrow"? "time" (down the
 left); a column's "outcome"? (a word under a block arrow)); left out, it is chosen from the content.
 "band_style"? "wash" (bands: each one flat colour across the page, no card). "panel_style"?
 tint|outline|cards|rules|none; "panel_color"? "grey" (every panel that
 plain colour, titles in ink); a panel's "subtitle"? + "subtitle_color" (a
-line under its title); "compact"? true (a close-set page: half the gaps); "strip_style"? ellipse|none; "measure_style"?
+line under its title), "frame"? "rule" (square, no card, under a heavy black top rule); "compact"? true (a
+close-set page: half the gaps); "strip_style"? ellipse|none; "measure_style"?
 "word" (compare: measures as bold coloured words).
-"links"? [{from, to, label?, blocked?, hypothesis?, step? (a numbered badge on the arrow)}] between two items
+"links"? [{from, to, label?, bold? (the label in bold ink), blocked?, hypothesis?, step? (a numbered badge on
+the arrow)}] between two items
 (thin arrows) or two panels (block arrows);
 an item link may carry "pointers"? [{text, type: arrow|bar}] (words over the line pointing onto it; the
 label then under it) or "misses"? true (it arcs over the item, past it);
@@ -4564,7 +4716,10 @@ under the panels);
 splits off there; "rise_to"? a later panel), note?}] with arrangement timeline: long coloured arrows in lanes
 under the panels;
 "headline"? (a bold line across the top; a list ["Microbe", "up clock output", "down weight"]
-draws a causal chain with up / down marks and arrows); "takeaway"? (the message, in a band at the bottom).
+draws a causal chain with up / down marks and arrows; a term may be {text, mark?, italic?, glyph? (a small
+drawing under it; color?, length?, flat?)}; "headline_marks"? "thin" (plain thin up / down arrows);
+"headline_style"? banner | underline (a regular line over a thin rule)); "takeaway"? (the message, in a band at
+the bottom).
 2-4 panels and 2-4 items a panel read best at abstract size.""")
     if "argument" in kinds:
         parts.append("""
