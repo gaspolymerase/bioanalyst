@@ -1,4 +1,4 @@
-# BioAnalyst on recent papers: every assay type, module and agent (exploratory, 2026-12-27; fix round and round 3 2026-12-28)
+# BioAnalyst on recent papers: every assay type, module and agent (exploratory, 2026-12-27; fix round and round 3 2026-12-28; round 4 2026-12-29/30)
 
 ## What was done
 
@@ -18,6 +18,158 @@ Three arms, all scored by the same per-task scorer:
 
 Each task has one 0-1 accuracy, as in `eval/QWEN4-MATRIX.md`; each script's docstring gives its formula. A run
 without the scored output gets 0.
+
+## Round 4 (2026-12-29/30): the round-3 "Next plan" items, then rerun with three Sonnet and three Opus runs
+
+Round 4 worked on the round-3 "Next plan" (items 1-14; commit 79c29d2, new tests in `tests/test_round4_*.py`). Every
+task was then run again on that code:
+
+| arm | what | runs |
+|---|---|---|
+| **module v4** | every task's `module` on the round-4 code (`results/*_module_v4.json`) | 1 per task |
+| **Sonnet round 4** | `bioanalyst analyze --provider claude --model claude-sonnet-5-5`, plain, round-4 code (`*_claude-sonnet-5-5-round4-r<k>.json`) | 3 per task |
+| **Opus round 4** | the same with `--model claude-opus-5-5` (`*_claude-opus-5-5-round4-r<k>.json`) | 3 per task |
+
+| task | module v3 | **module v4** | round-3 Sonnet mean (3) | round-3 Opus mean (2) | Sonnet r1 | Sonnet r2 | Sonnet r3 | **Sonnet mean (3)** | Opus r1 | Opus r2 | Opus r3 | **Opus mean (3)** |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `flow_schorling2026` | 1.00 | 1.00 | 0.90 | 0.53 | 0.53 | 0.82 | 0.71 | 0.69 | 0.53 | 0.65 | 0.82 | 0.67 |
+| `scrna_binvignat2024` | 0.32 | 0.32 | 0.33 | 0.33 | 0.35 | 0.32 | 0.35 | 0.34 | 0.32 | 0.31 | 0.36 | 0.33 |
+| `bulk_cosi2025` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| `prot_morenojusticia2025` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| `elisa_softmaxpro` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| `multiplex_milliplex2025` | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 |
+| `platereader_zhou2025` | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 |
+| `qpcr_nugent2025` | 1.00 | 1.00 | 0.95 | 0.96 | 0.92 | 0.95 | 0.95 | 0.94 | 0.98 | 0.95 | 0.95 | 0.96 |
+| `westernblot_arora2026` | 0.22 | 0.22 | 0.15 | 0.22 | 0.00 | 0.22 | 0.00 | 0.07 | 0.22 | 0.22 | 0.22 | 0.22 |
+| `gel_hua2024` | 0.00 | 0.00 | 0.11 | 0.17 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| `if_jump_cpjump1_2024` | 0.94 | 0.94 | 0.90 | 0.84 | 0.94 | 0.84 | 0.93 | 0.90 | 0.94 | 0.84 | 0.85 | 0.88 |
+| `ihc_seaad_6e10_2024` | 0.48 | 0.48 | 0.48 | 0.48 | 0.48 | 0.48 | 0.48 | 0.48 | 0.48 | 0.48 | 0.48 | 0.48 |
+| `zstack_allen_hipsc2023` | 0.90 | 0.90 | 0.90 | 0.90 | 0.90 | 0.90 | 0.90 | 0.90 | 0.90 | 0.90 | 0.90 | 0.90 |
+| `calcium_zaki2024` | 0.54 | 0.59 | 0.54 | 0.54 | 0.59 | 0.59 | 0.59 | 0.59 | 0.59 | 0.59 | 0.59 | 0.59 |
+| `survival_keynote689` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| `tumour_romerobecerra2025` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| **mean of 16** | 0.76 | 0.77 | 0.75 | 0.74 | 0.72 | 0.75 | 0.73 | 0.73 | 0.74 | 0.73 | 0.75 | 0.74 |
+| tasks ≥ 0.8 | 11 | 11 | 11 | 10 | 10 | 11 | 10 | 10 | 10 | 10 | 11 | 10 |
+
+Run health: **all 108 runs finished** (54 Sonnet and 54 Opus, counting each qPCR panel run). No trajectory shows the
+CLI's "No such tool available" refusal (round 3: 3 Sonnet trajectories). Runs with a `custom_step`: 0 of 54 Sonnet,
+3 of 54 Opus (round 3: 2 and 2).
+
+**What the numbers say.**
+- **The means did not move.** Module v4 0.77 (v3 0.76; only calcium changed, 0.54 → 0.59). Sonnet 0.73 (round 3
+  0.75), Opus 0.74 (0.74). Calcium gained 0.05 in every run. Two things took it back: gel is 0.00 in every run, by
+  design (round 3: Sonnet 0.11, Opus 0.17, from wrong sizes that happened to keep the band order), and Sonnet's flow
+  mean fell from 0.90 to 0.69.
+- **Flow stays the least stable task** (Sonnet 0.53/0.82/0.71, Opus 0.53/0.65/0.82). Every run now uses one DAPI cut
+  for all tubes. What varies is the cells (debris) gate on FSC-A/SSC-A. Both 0.53 runs drew it from FSC ≈ 20,000 and
+  put % live 6-30 points low. The 0.65-0.82 runs started it at 45,000-50,000 and miss by 3-6 points, high on the
+  cVM tubes (KL10, KL11, NKN134) and low on some dFB tubes. See the correction below.
+- **Western blot 0.00 in two Sonnet runs.** Both declined every ratio: `wb.saturated_band` marks most bands
+  saturated (CAD, β-actin and pCAD in several lanes), and the report explains why. Opus quantified the unsaturated
+  pairs in all three runs (0.22, as the module). The reference ratios themselves were later withdrawn by the authors as
+  not reproducible from the deposited images, so declining is defensible. Sonnet r1 also loaded each crop in its own
+  `wb_load` call (plan item 4 below).
+- **IF 0.84-0.94** again follows the cytoplasm definition. Runs with ring cytoplasm score 0.93-0.94. Runs with
+  `cytoplasm='cell'` and the AGP stain as the cell channel score 0.84-0.85 (Sonnet r2, Opus r2 and r3).
+- **Custom steps.** None in Sonnet. Three in Opus, all in r1:
+  - gel: a diagnostic column profile, to find lanes before the ladder;
+  - proteomics: limits `proteins_de.csv` to tested groups and takes gene names from the DIA-NN matrix;
+  - western blot: pairs pCAD lane k with CAD lane k+4 on a two-strip scan, which `wb_normalize` cannot do.
+
+  None of the three re-implements statistics. Every survival run relabels values with `|map` instead of a custom
+  step.
+- **Opus vs Sonnet.** Means within 0.02 on 15 of 16 tasks. Only western blot differs: Opus 0.22 vs Sonnet 0.07,
+  because Opus quantifies the unsaturated pairs. The flow and IF spread is within each arm, not between them.
+
+### Plan items: done, and whether the target was met
+
+| item | what was done | target | result |
+|---|---|---|---|
+| 1 value maps | `tablecols` `|map:old=new;old2=new2` on every table writer (exact match, then whole-number float, then case-insensitive; unmapped values kept; `\;` `\=` `\|` escapes); `write_values_csv columns=`; writer descriptions and the agent prompt name it | no relabelling custom step | **met**: every survival run relabels with `|map` (`dataset|map:all_data=all`, `group|map:pembrolizumab + standard care=pembrolizumab`); no relabelling custom step |
+| 2 flow viability cut | `flow.live_cut_includes_dim` now describes the cut (% live at the cut and at the negative peak's edge, mode + 3 SD of its upper side) and asks the analyst to choose; new `flow.live_cut_inside_peak` (warn, a live gate dropping > 5% of the negative peak) and `flow.per_sample_thresholds` (warn on viability channels); the prompt says to take the cut from the sheet, a control cut-off or the valley before the dead population, say which, and use one cut for all stained tubes. Checked on synthetic data (no FlowCAP data in the sandbox) | no prescribed cut; one cut per experiment | **met for the cut**: every round-4 flow run uses one DAPI cut for all stained tubes (asinh 2.5-3.5), none per tube. **The score did not recover**, and the reason is not the cut: see the correction below |
+| 3 gel ladder | `gel_ladder ladder_source`; `gel.ladder_unsourced` (block) when a named ladder is not in the folder's text; an unnamed ladder raises `gel.ladder_assumed` as a block and sizes are withheld (candidates only) unless the sheet names the ladder or the analyst passes `ladder="best_fit"` | no silent wrong size | **met**: no round-4 gel run reported a size (round 3: two runs reported wrong sizes). Every run scores 0.00 on gel, because the paper names no ladder and the scorer counts a withheld size as wrong |
+| 4 western transform | `wb.transform_inconsistent` when images of one `wb_load` call get different transforms; a `lane_count_mismatch` hint names the transform | warn on a skipped transform | **partly**: the check compares images within one `wb_load` call only, and each `wb_load` starts a new session. Sonnet r1 loaded each crop in its own call, so the check could not fire; that run then declined every ratio (0.00) |
+| 5 IF comparability | `ihc_segment` / `ihc_translocation` results say which options match CellProfiler's defaults (`exclude_border`, ring cytoplasm); `ihc.whole_cell_ratio` flags `cytoplasm='cell'` without a cell-stain fit and reports `ratio_median_ring` next to it | no 0.84 from an unnoticed option | **not met**: the three 0.84-0.85 runs chose `cytoplasm='cell'` with the AGP stain as the cell channel. That stain fits, so `ihc.whole_cell_ratio` does not fire, and the comparability note did not change the choice. Whole-cell cytoplasm is a defensible definition; the reference (ring-like) is one of two |
+| 6 provider refusal | the CLI system prompt says every listed tool exists; a salvaged native call's result is preceded by a note that the tool exists and ran; refusal sentences are dropped from the reply; a refused native call runs even when the reply also has tool calls | no "tool unavailable" conclusions | **untested on real runs**: no round-4 trajectory shows the CLI refusal or the salvage note (round 3: 3 of 54 Sonnet trajectories). Unit tests only |
+| 7 plate standards | `plate_load standards=` (file or dict); `plate_protein_quant` standards relabel wells; "Std 1", "STD-1" and "calibrator" are recognised; a note when sample labels look like standards | ELISA without a custom step | **met**: no ELISA run used a custom step; 1.00 in every run |
+| 8 DAB plaques | opt-in `classify='shape'` on `ihc_objects` (plaque vs cell-like by solidity, eccentricity and a nucleus-sized hole); `ihc.objects_cell_like_excluded` | module ≥ 0.6 | **not met** (0.48). On 8 SEA-AD donors that are not the task's, accuracy with the classifier fell (0.429 → 0.408), so it is off by default. The undercount comes from objects below the 177 µm² size floor and from per-slide background, not from APP+ neurons |
+| 9 scRNA CD8 | checked CD8 detection on the three PBMC development sets | find the cause on development data | **negative result** (`PROTOCOL.md` amendment 2026-12-29): the development sets do not reproduce the failure (CD8 recall 0.94 / 0.93 / 0.89), so nothing could be fixed on them without looking at the evaluation task. No code change |
+| 10 calcium 1p | one-photon ROI detection: band-pass filter, seeds from peak-to-noise × local correlation with null thresholds from negative excursions, merge, out-of-focus removal; `method='auto'` picks it for one-photon movies | F1 up | **met, with a caveat**: synthetic F1 0.37 → 0.72; on DANDI:000718 sub-Ca-EEG3-4 0.05 → 0.72. That mouse is from the same study as the task (EEG2-1), so it is not independent development data. Module 0.54 → 0.59 and every agent run 0.59 |
+| 11 IHC prompt | IHC rerun with the generic `ihc_summarize` example regex | — | **done**: every IHC run still pools per donor and layer with its own `sample_pattern`; scores unchanged (0.48, the module's) |
+| 12 ladders | — | verified sizes | **not done**: both vendor sites answer automated requests with a Cloudflare challenge; the ladders stay `verified: false` |
+| 13 runs | a third Opus run | 3 Opus runs, Qwen | **partly**: 3 Opus runs per task; no Qwen arm (no local model server) |
+| 14 held-out papers | — | new papers | **not done** |
+
+**Behaviour changes a user will notice.**
+- Gel: without a ladder named in the folder (or `ladder="best_fit"`), bands are not sized; candidate sizes are stored
+  and `gel.ladder_assumed` is a block. A ladder named in the call but in no text file raises `gel.ladder_unsourced`.
+- Flow: the viability findings describe the cut instead of recommending one; per-sample viability cuts and cuts inside
+  the negative peak are warnings.
+- Tables: `|map:old=new;...` relabels values in any writer's `columns`; `write_values_csv` takes `columns`.
+- Plate reader: `plate_load standards=` names standard wells; "Std 1", "STD-1" and "calibrator" count as standards.
+- Calcium: one-photon movies get the new detector under `method='auto'`.
+- Claude CLI provider: a natively made tool call that the CLI refuses is run, with a note to the model that it ran.
+
+**Tests.** Full suite on the round-4 tree: 1,215 passed, 15 skipped, 3 failed. Two are the `test_custom_step`
+sandbox tests that fail as root in this container (as in rounds 2 and 3). The third
+(`test_beyond_pipeline::test_auto_run_explores_and_writes_also_found_with_citations`) failed on an empty response while
+module v4 ran alongside; its file passes alone (16 passed, 1 skipped). 52 new tests.
+
+**Interruptions.** The Claude CLI's 5-hour usage limit stopped the Sonnet rep-3 stage at 22:18 UTC; the driver then
+died while waiting (a container restart) and was restarted at 03:55 UTC. Runs that failed on the limit were deleted
+unscored and run again.
+
+**Correction to rounds 2 and 3: what moves the flow agents' % live.** Round 3 said the Opus flow drop came from the
+`flow.live_cut_includes_dim` message (a tighter DAPI cut), and corrected the fix round's "scatter polygons" diagnosis
+to "the viability cut". Replaying the recorded recipes with one gate changed at a time shows the opposite: the cells
+(debris) gate on FSC-A/SSC-A sets % live, and the viability cut moves it by about 2 points.
+
+| % live of singlets, stained tubes | KL10 | KL11 | NKN134 | BH35 | BH36 | BH37 | TT6 | louise |
+|---|---|---|---|---|---|---|---|---|
+| authors | 92.0 | 93.1 | 91.3 | 96.4 | 94.6 | 93.2 | 96.7 | 94.0 |
+| Sonnet round-4 r1 as recorded (cells polygon from FSC 20,000; DAPI < asinh 3) | 74.7 | 87.6 | 87.0 | 69.2 | 69.0 | 65.4 | 68.7 | 71.4 |
+| the same, cells rectangle FSC 50,000-200,000 / SSC 8,000-120,000 | 94.9 | 97.4 | 97.4 | 96.1 | 93.7 | 91.4 | 95.8 | 93.2 |
+| Opus round-4 r1 as recorded (cells polygon from FSC 20,000; DAPI < asinh 2.5) | 74.7 | 86.5 | 86.1 | 70.3 | 68.4 | 64.7 | 68.1 | 70.6 |
+| the same, cells rectangle as above | 94.6 | 96.8 | 96.6 | 96.0 | 93.6 | 91.4 | 95.7 | 92.7 |
+| Opus round-3 r1 as recorded (cells gate from FSC ≈ 22,000; per-tube DAPI cuts after the round-3 message) | 72.9 | 83.6 | 83.6 | 69.2 | 67.3 | 63.0 | 67.6 | 69.5 |
+| the same, cells rectangle as above | 92.3 | 93.5 | 93.5 | 93.9 | 91.3 | 88.0 | 93.0 | 90.0 |
+
+Keeping Opus round 3's first, looser DAPI cut (before the round-3 message) instead of the tighter one raises its % live
+by only 1.5-3 points.
+
+A cells gate whose lower FSC edge sits at about 20,000 keeps low-FSC debris, which is DAPI-positive, and % live falls
+8-30 points. In round 4 the two 0.53 runs again drew the cells gate from FSC 20,000. The four runs that started it at 45,000-50,000 (Sonnet r2 and r3, Opus r2 and r3) give 88-98% live, 3-6 points off in either direction, and score 0.65-0.82. Even the fixed rectangle above leaves the cVM tubes 3-6 points high, so the last points depend on matching the authors' hand-drawn gate, which the sheet does not describe. So the fix round's "scatter polygons" diagnosis was right, round 3's
+correction of it was wrong, and so was round 3's P1.9 explanation. `flow.scatter_gate_differs` compares only singlet
+gates with a density gate; it needs to cover the cells gate too (next plan item 1).
+
+## Next plan (from the round-4 runs)
+
+**P0: the agent's open choices**
+1. Flow cells gate: extend `flow.scatter_gate_differs` from singlet gates to the cells/debris gate. Compare a drawn
+   FSC-A/SSC-A gate with a density gate, and report how many events the drawn gate adds at low FSC and their DAPI-positive
+   share. The prompt should prefer a density gate (or say how far a drawn gate's lower FSC edge sits from the cell
+   population's valley). Develop it on flow data other than this task.
+2. Western blot: run the transform check across `wb_load` calls in one session (each call now opens a new session, so
+   crops loaded one by one are never compared). When saturation blocks every ratio, report the ratios from unsaturated
+   pairs with the saturated ones marked, instead of leaving the whole table empty. Also support pairing lanes across
+   strips of one scan (lane k with lane k+n), the last western-blot custom step.
+3. Proteomics writer: `prot_write_table tested_only=` and a gene-name fallback from the matrix's `Genes` column (the
+   Opus proteomics custom step).
+4. Gel: lane finding that separates a cassette border from lanes, so the diagnostic custom step is not needed. Sizes stay
+   withheld without a named ladder; the score cost is by design.
+
+**P1: methods**
+5. DAB plaques: lower the 177 µm² size floor or make it per-slide, and use a per-slide background, checked on SEA-AD
+   donors other than the task's.
+6. scRNA CD8: find or build a development set that reproduces the CD8-in-NK/CD4-cluster failure (for example a
+   lower-depth PBMC set), or compare with CellTypist on the development sets. Nothing may be tuned on the task.
+7. Calcium: motion correction that holds on low-structure one-photon frames, and development data from a study other
+   than the task's (DANDI:000718 shares the task's study).
+
+**Evaluation**
+8. New, held-out papers (all scores here are development numbers).
+9. A Qwen arm when a local model server is available.
+10. Ladder sizes checked by hand against the vendor datasheets (the sites block automated requests).
 
 ## Round 3 (2026-12-28): the "Next plan" items, then rerun with three Sonnet runs and an Opus arm
 
@@ -83,7 +235,7 @@ reset.
   Sonnet's 0.90 mean; see P1.9) and IF (0.84 vs 0.90: both Opus runs chose `cytoplasm='cell'`, which puts the
   nucleus/cytoplasm RNA ratio at 1.04 vs the reference 1.73), and one run higher on western blot and gel, where single
   Sonnet runs scored 0. With two Opus runs per
-  task the only clear difference is flow, and it comes from a round-3 message the model followed (P1.9).
+  task the only clear difference is flow (*round 4: from the Opus runs' cells gate, not from the round-3 message*).
 
 ### Plan items: done, and whether the target was met
 
@@ -97,7 +249,7 @@ reset.
 | P0.6 IHC pooling | `ihc_summarize sample_map` / `sample_pattern` pooling per donor and layer: pooled counts, area, density, size; `ihc.sample_pattern_unmatched` | no custom step | **met**: every IHC run pools with `sample_pattern`; none uses a custom step (fixed arm: 9 in one run). See the prompt caveat below |
 | P1.7 scRNA PBMC | three PBMC development sets (`pbmc_chip`, `pbmc_hao`, `pbmc_covid`; `PROTOCOL.md` 2026-12-28); per-cell T/NK and CD4/CD8 marker gates; other-lineage parts kept apart at 5%; "mixed cluster" / "unresolved cluster" names | ARI ≥ 0.6 | **not met**: development ARIs unchanged or up (kidney 0.620 → 0.631) except endometrium (0.770 → 0.762). The evaluation task, run once after development, gave 0.321 (was 0.330): the 1,234 mixed B/T cells are now "unresolved" instead of a muscle/platelet name, but the CD8 share is unchanged (1.7% vs the authors' 6.6%). The CD8 gates did not transfer |
 | P1.8 DAB plaques | investigated; the preset already splits with a watershed | module ≥ 0.6 | **not met** (0.48). Merging is not the cause. In dense donors Otsu (0.39 OD) sits above the background threshold (0.17), and pale plaques cannot be told from APP+ neurons by intensity. One threshold change fixed before scoring gave 0.00 and was reverted; the preset is unchanged |
-| P1.9 flow agent | cause found: not the scatter polygons but the viability cut. The fix-round agents cut DAPI at asinh 4 (≈ 4,100 raw, the valley before the dead peak); the authors cut at 400 raw. New findings `flow.scatter_gate_differs`, `flow.live_cut_includes_dim` (info), `flow.threshold_scale_suspect`; the prompt says a viability cut belongs at the negative peak's edge; the control cut-off is computed on stored values (76.65; ref 74.99; was 77.63) | agent ≥ 0.9 | **not met, and a regression for Opus**: Sonnet 1.00, 0.71, 1.00; Opus 0.53 in both runs (fixed arm 0.82). Both Opus runs first cut each tube where its DAPI-negative peak falls below 2% of its height. The new `flow.live_cut_includes_dim` message then told them to move the cut to the peak's edge (10% of its height, `LIVE_EDGE_FRAC`), which on these data is tighter than the authors' cut (200-490 raw vs 400), and % live dropped 8-30 points. The message prescribes a cut; it should only describe the choice (next plan item 2) |
+| P1.9 flow agent | cause found: not the scatter polygons but the viability cut. The fix-round agents cut DAPI at asinh 4 (≈ 4,100 raw, the valley before the dead peak); the authors cut at 400 raw. New findings `flow.scatter_gate_differs`, `flow.live_cut_includes_dim` (info), `flow.threshold_scale_suspect`; the prompt says a viability cut belongs at the negative peak's edge; the control cut-off is computed on stored values (76.65; ref 74.99; was 77.63) | agent ≥ 0.9 | **not met, and a regression for Opus**: Sonnet 1.00, 0.71, 1.00; Opus 0.53 in both runs (fixed arm 0.82). *Round 4 found the explanation below wrong: replays show the Opus runs' cells gate (from FSC ≈ 22,000) costs 8-25 points and the tighter cut 1.5-3; see the Round 4 correction.* Both Opus runs first cut each tube where its DAPI-negative peak falls below 2% of its height. The new `flow.live_cut_includes_dim` message then told them to move the cut to the peak's edge (10% of its height, `LIVE_EDGE_FRAC`), which on these data is tighter than the authors' cut (200-490 raw vs 400), and % live dropped 8-30 points. The message prescribes a cut; it should only describe the choice (next plan item 2) |
 | P1.10 gel ambiguity | an ambiguous ladder leaves `size_bp` empty, stores each reading as `size_bp_candidate_<id>`, makes `gel.ladder_ambiguous` a block; calls are withheld unless all readings agree; interactive runs ask | no silent wrong size | **partly**: when the check fires, sizes are withheld (Sonnet r2: 0.00, the scorer counts no size as wrong). But two runs still sized: Sonnet r1 named a ladder the paper never names ("Takara DL5000", top band 3,000 bp) and Opus r1's own lane boundaries gave a ladder profile that fits GeneRuler 100 bp Plus clearly enough to pass the check (`gel.ladder_assumed` warn only); both reported wrong sizes (769/1,094 and 924/1,272 vs 482/696 bp) |
 | eval 11 | three runs per arm, an Opus arm | 3 runs, Opus and Qwen | **partly**: Sonnet 3, Opus 2; no Qwen arm (no local model server in this sandbox). The first attempt hit the Claude CLI's 5-hour usage limit at 06:51 UTC; 74 failed runs were deleted, not scored, and the arms resumed at 12:31 UTC |
 | eval 12 | ladder sizes against vendor datasheets | verified sizes | **not done**: once www.neb.com and www.takarabio.com were allowed in the environment, both answered automated requests with a Cloudflare bot challenge (HTTP 403, `cf-mitigated: challenge`); the ladders stay `verified: false` and need checking by hand |
@@ -125,11 +277,11 @@ sandbox tests as in the fix round; root user in this container). 41 new tests pa
   not been rerun with it (next plan item 11).
 - Round 3 was again developed with these tasks in view; scores remain development numbers.
 
-**Correction to the fix round.** "What still limits the scores" said the flow agents' % live was 4-7 points high
+**Correction to the fix round** (itself corrected in round 4: the polygons are the cause). "What still limits the scores" said the flow agents' % live was 4-7 points high
 because they drew their own scatter polygons. Rechecking (`flow.scatter_gate_differs` and a re-gating script) showed
 the polygons are not the cause: the viability cut was (asinh 4 ≈ 4,100 raw vs the authors' 400 raw).
 
-## Next plan (from the round-3 runs)
+## Next plan (from the round-3 runs; worked on in round 4, above)
 
 **P0: the agent's open choices** (the four tasks with the largest run-to-run spread) **and the last custom steps**
 1. Value maps in writers: `tablecols` `|map:a=b;c=d` (or a `values` argument) so labels can match a sheet without a
@@ -271,8 +423,8 @@ had drifted from `uv.lock`, and they pass after `uv sync`.
   (H21.33.029: 123-246 vs 369-497/mm²). Sparse donors' few small deposits are missed (H21.33.012 Layer 1-3).
 - **Flow agent (0.82).** Both runs drew their own scatter polygons instead of the density gate. % live is then
   4-7 points high on the three KL samples. The FMO cut-off itself is right in both runs (77.6 vs 75.0).
-  *Corrected in round 3:* the polygons are not the cause; the viability cut at asinh 4 (≈ 4,100 raw vs the authors'
-  400) is.
+  *Round 3 said the polygons were not the cause and blamed the viability cut. Round 4 replays show the polygons (the
+  cells/debris gate) are the cause after all; see "Correction to rounds 2 and 3" in the Round 4 section.*
 - **Gel (0.00 module).** The ladder is unnamed in the paper; the module flags the ambiguity but cannot settle it.
 - **Calcium (0.54).** ROI detection on the miniscope movie, not removal, now limits F1.
 - **qPCR r1 (0.86).** The S4a panel's "offset − ΔCq" scale was computed in a custom step with the sign reversed.
@@ -570,10 +722,12 @@ Run health: **shipped, 29 of 36 runs finished; 14 of 36 trajectories contain "No
     .venv/bin/python eval/recent_papers/run_agent.py run --tag fixed --reps 2 --jobs 2   # fix-round arm (changed code)
     .venv/bin/python eval/recent_papers/run_agent.py run --tag round3 --reps 3 --jobs 2   # round-3 Sonnet arm
     .venv/bin/python eval/recent_papers/run_agent.py run --model claude-opus-5-5 --tag round3 --reps 2 --jobs 2   # Opus arm
+    .venv/bin/python eval/recent_papers/run_agent.py run --tag round4 --reps 3 --jobs 2   # round-4 Sonnet arm
+    .venv/bin/python eval/recent_papers/run_agent.py run --model claude-opus-5-5 --tag round4 --reps 3 --jobs 2   # round-4 Opus arm
     .venv/bin/python eval/recent_papers/summarize.py                                 # the tables above; results/summary.csv
 
-Module v2 and v3: each task's `module` was rerun on the changed code and its JSONs were saved as `*_module_v2.json` /
-`*_module_v3.json` (the `module` subcommands write `*_module.json`; rename after running). edgeR check: `eval/recent_papers/edger_ql_check/`.
+Module v2, v3 and v4: each task's `module` was rerun on the changed code and its JSONs were saved as `*_module_v2.json`,
+`*_module_v3.json` and `*_module_v4.json` (the `module` subcommands write `*_module.json`; rename after running). edgeR check: `eval/recent_papers/edger_ql_check/`.
 
 qPCR has three sub-panels (`$RP_SCRATCH/tasks/qpcr_nugent2025/{s4a,s5c,s5d}`). Each is run with `bioanalyst analyze`.
 The three `qpcr_groups.csv` files are stacked into one folder (with a `panel` column), and that folder is scored with
