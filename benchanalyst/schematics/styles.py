@@ -221,7 +221,7 @@ DEFAULT = "conjecture"
 
 
 def get(style=None):
-    """A Style: a key of STYLES, a Style, or a user style dict {"base": key, "name", ..tokens, "palette": {...}}."""
+    """A Style: a key of STYLES, a Style, or a user style dict {"base": key, "name", "theme", ..tokens, "palette"}."""
     if isinstance(style, Style):
         return style
     if not style:
@@ -230,9 +230,12 @@ def get(style=None):
         return STYLES.get(style) or STYLES[DEFAULT]
     base = STYLES.get(style.get("base") or DEFAULT) or STYLES[DEFAULT]
     tok = base.tokens()
+    if style.get("theme"):               # a colour theme (themes.py) over the base's palette, then the user's own
+        from . import themes
+        tok["palette"] = {**base.palette, **themes.palette(style["theme"], dark=base.dark)}
     for k, v in style.items():
         if k == "palette" and isinstance(v, dict):
-            tok["palette"] = {**base.palette, **{r: c for r, c in v.items() if _is_hex(c)}}
+            tok["palette"] = {**tok["palette"], **{r: c for r, c in v.items() if _is_hex(c)}}
         elif k in tok and v is not None and type(v) in (str, int, float, bool):
             tok[k] = type(tok[k])(v) if isinstance(tok[k], (int, float)) and not isinstance(tok[k], bool) else v
     return Style(style.get("key") or "custom", style.get("name") or "Custom", style.get("use") or "", **tok)

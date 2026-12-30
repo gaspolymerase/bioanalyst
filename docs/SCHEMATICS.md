@@ -367,6 +367,27 @@ Three things those figures do are now done by every style:
 
 Lab styles are saved under `<home>/schematic_styles/` and appear next to the built-in ones.
 
+### Colour themes
+
+A style says how a figure is drawn; a theme says only which colours it uses, so any theme goes with any style:
+`"theme": "sage"` in a spec, `{"base": "nature", "theme": "violet"}` as a style, or the "Colour theme" row in the
+editor's Style tab. A `palette` given beside a theme still wins for the roles it names.
+
+A theme is four hues named by their job (subject, reference, third, fourth) and a neutral of its own temperature.
+Every role's colour comes from a rule taken from the palettes of the figures kept after screening: each hue is used
+at a few fixed lightness tiers (pale grounds L .93, light cells .865, mid organelles .775, deep molecules .60, ink
+.30; yellow hues sit higher), never a new hue for a new thing. On a dark ground the tiers turn over.
+
+| key | family it was read from |
+|---|---|
+| `coral` | the commonest: a coral subject against a blue reference, sand and lilac for the rest |
+| `sage` | greens and straw with a terracotta subject |
+| `violet` | a purple subject with mint and orange |
+| `teal` | teal grounds, a rose subject, gold |
+| `sun` | pale yellow and green grounds, a deep blue subject: bright, for talks |
+| `mist` | blue-grey almost everywhere and one warm accent: for dense figures |
+| `earth` | clay and slate at low chroma |
+
 ## Do we need a BioRender-style asset library?
 
 No hand-drawn library. Elements are **parametric**: about 330 glyphs drawn in code. They cover:
@@ -472,6 +493,7 @@ The image goes only to a model on this machine or local network, unless `allow_r
 `benchanalyst/schematics/`:
 
 - `styles.py`: tokens, roles, colour helpers.
+- `themes.py`: colour themes (four hues and the lightness tiers), usable with any style.
 - `svg.py`: the SVG writer, text metrics (Helvetica's widths, kept in the module), metadata.
 - `glyphs.py`: the parametric elements.
 - `spec.py`: schema, normalize, validate, guide.

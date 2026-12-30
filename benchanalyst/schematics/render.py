@@ -29,9 +29,21 @@ def _scale(spec):
         return 1.0
 
 
+def _themed(style, theme):
+    """The style with the spec's colour theme over it (a theme recolours; it never changes how things are drawn)."""
+    if not theme:
+        return style
+    if isinstance(style, dict):
+        return style if style.get("theme") else {**style, "theme": theme}
+    if isinstance(style, S.Style):
+        return style
+    key = style if style in S.STYLES else S.DEFAULT
+    return {"base": key, "key": key, "name": S.STYLES[key].name, "theme": theme}
+
+
 def render(spec, style=None, *, check=True, _asked=None):
     clean, notes = normalize(spec)
-    st = S.get(style or clean.get("style"))
+    st = S.get(_themed(style or clean.get("style"), clean.get("theme")))
     w_mm, h_mm = _width_mm(clean)
     k = _scale(clean)
     U = PT_PER_MM / k                    # layout units per printed mm

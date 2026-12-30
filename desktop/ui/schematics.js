@@ -477,6 +477,7 @@ async function onEditorClick(e) {
   if (act === 'export-png') return exportPng(+t.dataset.dpi);
   if (act === 'copy-svg') { try { await navigator.clipboard.writeText(E.res.svg); toast('SVG copied: paste it into Illustrator, Figma or PowerPoint'); } catch { toast('The clipboard is not available here', true); } return; }
   if (act === 'remove') return removeElement(E.sel);
+  if (act === 'pick-theme') { if (t.dataset.theme) E.spec.theme = t.dataset.theme; else delete E.spec.theme; changed({ now: true }); renderTab(); return; }
   if (act === 'pick-style') { E.spec.style = t.dataset.style; changed({ now: true }); renderLibrary(); renderTab(); return; }
   if (act === 'add-rel') {
     const to = $('#sch-rel-to').value, type = $('#sch-rel-type').value;
@@ -643,11 +644,14 @@ function tabStyle() {
   const cur = styleKey(E.spec.style);
   const tok = typeof E.spec.style === 'object' ? E.spec.style : {};
   const base = E.sys.styles.find((s) => s.key === (tok.base || cur)) || E.sys.styles[0];
-  const t = { ...base.tokens, ...tok };
+  const th = (E.sys.themes || []).find((x) => x.key === E.spec.theme);
+  const t = { ...base.tokens, ...tok, palette: { ...base.tokens.palette, ...(th ? th.palette : {}), ...(tok.palette || {}) } };
   const card = (s, lab) => `<button class="sch-style ${cur === s.key ? 'on' : ''}" data-act="pick-style" data-style="${esc(s.key)}" title="${esc(s.use || '')}">
     <span class="sch-style-thumb" data-style-thumb="${esc(s.key)}"></span><b>${esc(s.name)}</b>${lab ? `<span class="sch-x" data-act="del-style" data-style="${esc(s.key)}" title="Delete this lab style">${icon('x', 11)}</span>` : ''}</button>`;
   const roles = ['accent', 'accent_2', 'protein', 'receptor', 'ligand', 'kinase', 'tf', 'cell', 'nucleus'];
   return `<div class="sch-styles">${E.sys.styles.map((s) => card(s)).join('')}${(E.sys.lab_styles || []).map((s) => card(s, true)).join('')}</div>
+    <div class="sch-sub">Colour theme</div>
+    <div class="sch-themes"><button class="sch-theme ${th ? '' : 'on'}" data-act="pick-theme" data-theme="" title="The style's own colours"><b>Style's own</b></button>${(E.sys.themes || []).map((x) => `<button class="sch-theme ${th && th.key === x.key ? 'on' : ''}" data-act="pick-theme" data-theme="${esc(x.key)}" title="${esc(x.use)}">${x.swatch.map((c) => `<span class="sch-dot" style="background:${esc(c)}"></span>`).join('')}<b>${esc(x.name)}</b></button>`).join('')}</div>
     <div class="sch-sub">Adjust</div>
     <label class="sch-field"><span>Text size (pt)</span><input type="number" step="0.5" min="5" max="12" data-token="font_size" value="${t.font_size}"></label>
     <label class="sch-field"><span>Outline (pt)</span><input type="number" step="0.1" min="0" max="3" data-token="stroke" value="${t.stroke}"></label>

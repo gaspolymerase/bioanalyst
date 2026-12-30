@@ -34,6 +34,7 @@ from .schematics import spec as P
 from .schematics import store
 from .schematics import styles as S
 from .schematics import templates as T
+from .schematics import themes as TH
 from .schematics.render import render
 from .schematics.svg import spec_from_svg
 
@@ -120,7 +121,8 @@ def register(app, *, home, cfg=None, client=lambda: None):
                 "sizes": P.SIZES, "default_size": P.DEFAULT_SIZE, "relations": {k: v[2] for k, v in P.RELATIONS.items()},
                 "compartments": {k: v[2] for k, v in P.COMPARTMENTS.items()}, "categories": G.CATEGORIES,
                 "glyphs": G.catalog(), "templates": T.public(), "licenses": A.LICENSES, "vision": vision_on(),
-                "roles": list(S.ROLES)}
+                "roles": list(S.ROLES),
+                "themes": TH.public()}
 
     @app.get("/api/schematics/glyph/{name}.svg")
     def glyph_svg(name: str, style: str = S.DEFAULT, color: str | None = None, w: float = 40):

@@ -21,9 +21,9 @@ Six kinds:
                  cases set side by side with what is seen solid and what is proposed dashed; panels b, c ... each
                  give one piece of evidence as a small bar chart with its control
 
-Common fields: kind, title, style (a style key or tokens), size ({"preset"} or {"w_mm", "h_mm"}), extras (free
-glyphs: [{id, glyph, label, x, y, w}] in mm from the top left), notes ([{id, text, x, y, size}]), overrides
-({element id: {dx, dy, label, color, hidden, scale}}, dx/dy in pt).
+Common fields: kind, title, style (a style key or tokens), theme (a colour theme, themes.py), size ({"preset"} or
+{"w_mm", "h_mm"}), extras (free glyphs: [{id, glyph, label, x, y, w}] in mm from the top left), notes ([{id, text, x,
+y, size}]), overrides ({element id: {dx, dy, label, color, hidden, scale}}, dx/dy in pt).
 
     normalize(raw) -> (spec, notes)     parse a model's reply (JSON in prose, fences, trailing commas, synonyms),
                                         fill ids and defaults, map unknown glyphs to the nearest; notes say what changed
@@ -853,6 +853,14 @@ def normalize(raw):
         notes.append(f"style: no style '{st}', using '{st2}'")
         st = st2
     out["style"] = st or S.DEFAULT
+    th = raw.get("theme", raw.get("colors") if isinstance(raw.get("colors"), str) else None)
+    if th not in (None, "", "default", "style"):
+        from . import themes
+        k = str(th).lower().strip()
+        if k in themes.THEMES:
+            out["theme"] = k
+        else:
+            notes.append(f"theme: no theme '{th}' ({', '.join(themes.THEMES)}), the style's colours are used")
     size = raw.get("size") or {}
     if isinstance(size, str):
         size = {"preset": size}
@@ -4688,6 +4696,11 @@ EXAMPLES = {
 }
 
 
+def _theme_keys():
+    from . import themes
+    return list(themes.THEMES)
+
+
 def guide(kind=None):
     """The spec for a model's system prompt. With a kind, only that kind's part and example."""
     kinds = [kind] if kind in KINDS else list(KINDS)
@@ -4696,7 +4709,8 @@ figure; never give coordinates: the layout engine places everything. Use only th
 labels short (1-4 words); gene names italic is handled by the renderer. Mark anything proposed but not shown
 by data as "hypothesis": true (drawn dashed with a question mark).
 
-Common fields: "kind", "title", "style" (one of: """ + ", ".join(S.STYLES) + """), "size": {"preset": one of """
+Common fields: "kind", "title", "style" (one of: """ + ", ".join(S.STYLES) + """), "theme"? (colours only: """
+                 + ", ".join(_theme_keys()) + """), "size": {"preset": one of """
                  + ", ".join(SIZES) + """, "scale"? 1.2-1.6 (type and elements that much larger on the same page: for a
 figure with few elements, which the journals draw large)}; "letter"? "a" (the panel letter, bold at the top left).
 A model entity or an abstract item takes "size"? 1.5-2.5 (the figure's subject, drawn that much larger). An
