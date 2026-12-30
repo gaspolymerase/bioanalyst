@@ -339,3 +339,10 @@ def test_audit_lists_numbers_the_model_chose(tmp_path):
     assert not any(c["value"] == 7.5 for c in got)                    # a failed call
     assert not any(c["arg"] == "dilution" for c in got)               # the sheet names 50
     assert not any(c["arg"] == "lane" for c in got)                   # an identifier
+
+
+def test_small_numbers_count_as_named_only_as_ratios_or_with_units():
+    from benchanalyst.audit import _small_named
+    t = "Every unknown was run at a 1:10 dilution, treated for 3 days with 5 uM drug."
+    assert _small_named(t, 10) and _small_named(t, 3) and _small_named(t, 5)
+    assert not _small_named("cluster with k=3", 3)

@@ -362,6 +362,19 @@ CHOSEN_SKIP_KEYS = re.compile(r"(?:^|_)(?:lane|lanes|index|idx|replicate|rep|row
                               r"k|n_jobs|seed|limit|max_rows|page|turn|order|grid|dpi|width|height)(?:$|_)", re.I)
 
 
+UNIT_AFTER = (r"\s?(?:%|x\b|×|[µu]?[mnpf]?[MgLl]\b|mg|ng|[µu]g|pg|kg|mM|[µu]M|nM|pM|min|mins|minutes|h\b|hr|hrs|hours|"
+              r"s\b|sec|days?|weeks?|months?|years?|°C|C\b|rpm|g\b|kDa|bp|kb|cycles?|passages?|doses?|mg/kg)")
+
+
+def _small_named(sheet_text, k):
+    """A small whole number the sheet names as a setting: a ratio or dilution (1:10, 1/10) or a number with a unit
+    (10 uM, 3 days). A bare 3 or 10 elsewhere in a text is too common to count."""
+    t = sheet_text or ""
+    if re.search(r"(?<![\d.])1\s?[:/]\s?" + str(k) + r"(?![\d.])", t):
+        return True
+    return bool(re.search(r"(?<![\w.])" + str(k) + r"(?![\d.])" + UNIT_AFTER, t))
+
+
 def _leaves(o):
     if isinstance(o, list):
         for x in o:
@@ -414,7 +427,8 @@ def chosen_numbers(run, sheet_text=""):
                 return
             last = re.split(r"[.\[]", path)[-1] if path else ""
             # a number the sheet names is the sheet's; small whole numbers are too common in any text to tell
-            in_sheet = round(float(v), 9) in sheet and not (float(v).is_integer() and abs(v) <= 10)
+            small = float(v).is_integer() and abs(v) <= 10
+            in_sheet = (round(float(v), 9) in sheet and not small) or (small and _small_named(sheet_text, int(v)))
             if CHOSEN_SKIP_KEYS.search(re.sub(r"\]$", "", last)) or in_sheet:
                 return
             out.append({"tool": name, "arg": path, "value": v, "turn": turn})

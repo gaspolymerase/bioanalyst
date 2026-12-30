@@ -1,0 +1,128 @@
+# Data integrity: how BioAnalyst keeps the AI from inventing numbers or doing wrong statistics
+
+The AI in BioAnalyst plans the analysis and writes the report. It does not compute numbers itself, and nothing it
+types can become a result without being caught. This page says how, what each protection guarantees, and what it
+does not.
+
+The design rule: **trust the code that computed a number, never the model's account of it.** Every protection below
+is deterministic code that runs whatever the model does. The LLM reviewer (`critic.py`) is an extra reading on top,
+not a guarantee.
+
+## 1. Numbers can only come from computations
+
+| where a number could be invented | what stops it | file |
+|---|---|---|
+| in the report text | Every number is a citation `[[artifact_id]]` to a stored result. A number typed by hand is accepted only if it equals a stored value at the precision written, is in the experiment sheet, is a small count, or is a stated method constant (95% CI, p < 0.05). Anything else refuses `finish`. | `report.py` |
+| in an output table written from values | `write_values_csv` takes stored IDs only. A typed number is refused, except identifiers (lane 3) and doses or times the sheet names. | `tools.py`, `colkinds.py` |
+| in an output table through a column transform | `const:X` never puts a typed number in a result column. `|map` cannot turn one number into another. `|mul`/`|div` accept unit conversions (100, 1000, 60, ...), a number the sheet names, or a stored result `[[id]]`. `|add` accepts only a number the sheet names or a stored result. | `tablecols.py` |
+| in AI-written code (custom steps) | It runs in a sandbox on read-only copies of the inputs, and every value is tagged `custom/` and marked "not validated" in the report. The scientist must acknowledge it. A static check flags typed numbers that flow into results (`custom.hardcoded_values`). The step also runs a second time on perturbed inputs: outputs that do not change are flagged (`custom.output_independent_of_inputs`). | `custom_step.py`, `custom_lint.py` |
+| by editing files after the run | See section 2: input checksums, a hash-chained ledger of results, checksums of written files, and an audit that re-computes everything. | `trace.py`, `audit.py` |
+| by reporting excluded or failed samples | Data-quality findings must be acknowledged and named in the report. Excluded samples get empty values and a note. | `verifier.py`, `findings.py` |
+
+## 2. Every data point is traced, and an audit can tell computed values from invented ones
+
+Each run keeps three records:
+- **`inputs.json`**: the sha256 of every data file when the analysis started. Re-checked at finish: a changed or
+  removed file is a block (`trace.input_modified`).
+- **`ledger.jsonl`**: one line per stored result (value, or the sha256 of a table or figure file), with the tool that
+  made it. Each line holds the hash of the previous one, so a value edited later breaks the chain or disagrees with it.
+  The report prints the ledger head.
+- **`writes.jsonl`**: every output file a tool wrote, with the tool call's arguments and the file's sha256.
+
+At `finish`, every numeric cell of every output table is classified:
+
+| class | meaning |
+|---|---|
+| traced | equals a stored result (after the column's recorded `|mul`/`|round`/... transform) |
+| custom | equals only a value from a custom step (AI-written code) |
+| input | equals a number in the input files |
+| label | an identifier or a design value the sheet names |
+| computed | written by an assay's write tool from its own computation; protected by the file checksum |
+| **untraced** | equals nothing stored: possibly typed or edited. Refuses `finish` once, then is listed in the report |
+
+**`bioanalyst audit RUN [--replay]`** re-checks a finished run without trusting anything in it. It checks:
+- the input files against `inputs.json`;
+- the ledger chain against `artifacts.json`;
+- the output files against `writes.jsonl`;
+- every output cell, and every number in `report.md`.
+
+With `--replay`, it also re-runs the recorded steps **without the model** (`reproduce.py`) and compares every stored
+result. Each output value then ends up in one of these classes:
+- **verified**: traced to a stored result that the model-free replay reproduced;
+- **traced**: equal to a stored result that was not recomputed;
+- **custom**: from AI-written code;
+- **untraced**: matches nothing stored;
+- **mismatch**: the replay gives another value, so it was changed.
+
+The verdict is PASS, REVIEW or FAIL (exit codes 0, 1, 2), written to `AUDIT.md` and `audit.json`.
+
+The audit also lists the **numbers the AI chose**: settings typed into tool calls that the sheet does not name, such
+as gate polygons, cut-offs, dilutions and standard concentrations. They are not results, so tracing cannot check
+them. But each one changes the results, and a scientist can check them against the protocol.
+
+Example, on a copy of a real ELISA run:
+- Untouched, the replay reproduced all 66 stored results and every output value was "verified".
+- With one output value and one stored concentration edited, the audit returned FAIL. It named the edited result
+  with its recorded and replayed values, and flagged the report as changed after the run.
+
+## 3. Statistics: the test is chosen by the design, and fragile results are flagged
+
+- **The design fixes the test** (`stats.py`), not the p-value:
+  - two groups: Welch t;
+  - several groups: ANOVA + Tukey;
+  - paired data: paired t;
+  - repeated measures: mixed model;
+  - rank-based counterparts: Mann-Whitney with the Hodges-Lehmann shift, Wilcoxon signed-rank, Kruskal-Wallis +
+    Dunn/Holm.
+
+  Every result stores n, means, medians, the effect size and its 95% CI. Fewer than 3 independent samples per group:
+  no p-value (block).
+- **Every parametric result carries a sensitivity result**: the rank-based test and, at small n, an exact
+  permutation p.
+- **Every test run is logged** (`stats_tests.json`), with the samples excluded at that moment, so the audit sees all
+  the tests, not only the one reported.
+- **Findings** the agent must handle (`stats_audit.py`):
+
+  | finding | when |
+  |---|---|
+  | `stats.multiple_comparisons` | several uncorrected tests cited; Holm and BH adjusted p are stored |
+  | `stats.test_switching` | the same value tested several ways; all results listed |
+  | `stats.exclusion_after_test` | samples excluded after a test on them was run |
+  | `stats.pseudoreplication` | cells, wells, technical replicates or several samples of one animal counted as independent |
+  | `stats.assumption_sensitive` | parametric and rank/permutation results disagree, normality fails at small n, or one outlier decides the result |
+  | `stats.assumption_untestable` (info) | 3 vs 3: no rank or permutation test can reach p < 0.05, so the p-value rests on normality |
+  | `stats.small_n` (info) | 3-5 per group: report effect sizes and CIs, avoid "no difference" claims |
+  | `stats.bounded_scale` | percentages near 0/100, ratios or fold changes tested on the raw scale; qPCR tests on 2^-ΔΔCt instead of ΔCq |
+
+- **The report's statistics language is checked.** "Significant" with no cited test, or "p = 0", refuses finish
+  once. "Trend toward significance", an unnamed test, and "no difference" from a small study go to a "Statistics
+  notes" section.
+- **Choosing the right test.** `docs/STATISTICS-GUIDE.md` covers general principles, a decision table and one section
+  per experiment type, with checked references. `stats_advice` gives the same guidance to the agent before it picks a
+  test (`stats_guide.py`).
+
+## 4. What is not guaranteed
+
+- **Judgement is not fabrication.** A gate drawn in the wrong place or a wrong dilution gives real but wrong numbers.
+  The audit lists every such setting; it cannot know the right one. The flow results in
+  `eval/RECENT-PAPERS-EVAL.md` (round 4) are this kind of error.
+- **Custom steps are contained and marked, not validated.** Code written to defeat the checks can still compute
+  something misleading from real inputs.
+- **Matching is by value at the precision written.** A low-precision cell can match a stored value by chance, so
+  "traced" is a lower bound on safety; "verified" (replay) is stronger.
+- **Someone with write access to the run folder** who rewrites the whole ledger consistently is caught only through
+  the ledger head printed in the report. Anchoring the ledger head outside the folder (a signed record, the lab
+  database or a git commit) would close this.
+- **Data fabricated before upload** is out of scope. The guide's section 4 lists signs to look for (GRIM, image
+  duplication, substituted non-detects); these are not automated yet.
+- **Statistics checks.** The checks on assumptions, outliers, pseudoreplication and scale use per-sample values, so
+  they cover `compare_groups`. Tests an assay tool runs itself are covered by the multiple-comparison, re-testing and
+  exclusion checks only. Model-free replay does not yet re-run `compare_groups`, so those results are "traced", not
+  "verified".
+- **Gaps the guide lists:**
+  - no log or logit option in `compare_groups`;
+  - samples below the detection limit are left out of group tests;
+  - `multiplex_compare_groups` does not correct across analytes;
+  - mixed models report z p-values with no small-sample correction;
+  - no restricted mean survival time;
+  - `wb_summarize` counts blots as replicates.

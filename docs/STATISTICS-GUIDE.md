@@ -657,7 +657,7 @@ journal, volume, pages and DOI.
 - Kammers 2015. Kammers K, Cole RN, Tiengwe C, Ruczinski I. Detecting significant changes in protein abundance.
   EuPA Open Proteom 7:11-19. doi:10.1016/j.euprot.2015.02.002
 - Kaplan 1958. Kaplan EL, Meier P. Nonparametric estimation from incomplete observations. J Am Stat Assoc
-  53:457-481. doi:10.2307/2281868
+  53:457-481. doi:10.1080/01621459.1958.10501452
 - Keene 1995. Keene ON. The log transformation is special. Stat Med 14:811-819. doi:10.1002/sim.4780140810
 - Kenward 1997. Kenward MG, Roger JH. Small sample inference for fixed effects from restricted maximum likelihood.
   Biometrics 53:983-997. doi:10.2307/2533558

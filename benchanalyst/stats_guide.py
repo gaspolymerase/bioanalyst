@@ -729,7 +729,7 @@ REFS = {
         '10.1016/j.euprot.2015.02.002'),
     'Kaplan 1958': (
         'Kaplan EL, Meier P. Nonparametric estimation from incomplete observations. J Am Stat Assoc 53:457-481',
-        '10.2307/2281868'),
+        '10.1080/01621459.1958.10501452'),
     'Keene 1995': (
         'Keene ON. The log transformation is special. Stat Med 14:811-819',
         '10.1002/sim.4780140810'),
