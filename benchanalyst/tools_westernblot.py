@@ -236,11 +236,50 @@ def wb_normalize(ws, target_blot, target, loading_blot, loading, control_lanes=N
                 control_lanes=control_lanes or [1], lanes=lanes)
 
 
-@tool("Summarize normalized values per sample (lane label) across blots: a blot is one replicate; lanes of one "
-      "sample on the same blot are averaged first. Stored as wb/sample/<label>/<target>/normalized and n_blots.",
-      {"target": {"type": "string"}})
-def wb_summarize(ws, target=None):
-    return _run(ws, _sess(ws).summarize, target=target, excluded=ws.excluded)
+@tool("Summarize normalized values per sample (lane label) across blots. The unit of replication is the biological "
+      "sample (an independent lysate); lanes and blots that re-run one lysate are technical. Without replicate: a "
+      "blot is one replicate; lanes of one sample on the same blot are averaged first. With replicate (a condition "
+      "field naming each label's biological replicate, e.g. 'subject', or {\"<blot>/lane<k>\" | label | "
+      "\"lane<k>\": replicate}): each replicate's lanes, then its blots, are averaged first and the label's mean, SD "
+      "and n are over biological replicates. Stored as wb/sample/<label>/<target>/normalized, n_blots, sd (n_bio "
+      "with replicate) and per replicate wb/bio/<replicate>/<target>/normalized. Finding wb.blots_as_replicates: "
+      "blots or lanes of one biological sample counted as replicates.",
+      {"target": {"type": "string"},
+       "replicate": {"description": "a condition field (e.g. 'subject') or {lane or label: biological replicate}"}})
+def wb_summarize(ws, target=None, replicate=None):
+    s = _sess(ws)
+    reps = _replicate_map(ws, s, replicate)
+    res = _run(ws, s.summarize, target=target, excluded=ws.excluded, replicates=reps)
+    before = {(f.code, tuple(f.samples), f.message) for f in s.findings}
+    s.check_replicate_unit(ws.conditions, ws.__dict__.get("stats_tests"))
+    new = [f for f in s.findings if (f.code, tuple(f.samples), f.message) not in before]
+    ws.findings.items = [f for f in ws.findings.items if f.code != "wb.blots_as_replicates"
+                         or any(g.code == f.code and g.samples == f.samples for g in s.findings)]
+    ws.findings.extend(new)
+    res.setdefault("findings", []).extend(f.to_dict() | {"key": ws.findings.key(f)} for f in new)
+    return res
+
+
+def _replicate_map(ws, s, replicate):
+    """The replicate argument as {lane key or label: biological replicate}: a dict as given, or a condition field
+    looked up for each lane label (conditions keyed by label or <blot>/lane<k>)."""
+    if replicate in (None, "", {}):
+        return None
+    if isinstance(replicate, str) and replicate.strip().startswith("{"):
+        replicate = json.loads(replicate)
+    if isinstance(replicate, dict):
+        return {str(k): str(v) for k, v in replicate.items()}
+    field = str(replicate).strip()
+    out = {}
+    for key, c in (ws.conditions or {}).items():
+        v = next((v for k, v in c.items() if k.lower() == field.lower()), None)
+        if v not in (None, ""):
+            out[str(key)] = str(v)
+    labels = {lab for b in s.blots.values() for lab in b.labels.values() if lab}
+    if not out or not (set(out) & (labels | {f"{b}/lane{k}" for b, bl in s.blots.items() for k in bl.labels})):
+        raise ToolError(f"no recorded condition gives {field!r} for the lane labels ({sorted(labels)[:10]}); record "
+                        "it with record_conditions (keyed by lane label) or give {lane or label: replicate}")
+    return out
 
 
 COLUMNS_SCHEMA = {"anyOf": [{"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}},
@@ -268,13 +307,14 @@ def column_spec(columns):
 
 @tool("Write a results table to a CSV: what='lanes' (one row per normalized lane: blot, lane, label, target, "
       "loading, target_density, loading_density, ratio_raw, target_over_loading (relative to control), status; "
-      "tp_factor with total-protein normalization), 'bands' (every band found, normalized or not) or 'samples' "
-      "(after wb_summarize). columns: the output columns in order, each a table column (case-insensitive), "
+      "tp_factor with total-protein normalization), 'bands' (every band found, normalized or not), 'samples' "
+      "(after wb_summarize) or 'replicates' (one row per biological replicate, after wb_summarize replicate=). "
+      "columns: the output columns in order, each a table column (case-insensitive), "
       '{"output name": "column"} to rename (e.g. {"relative_pakt": "target_over_loading"}), or a reshape: '
       '"col|first" / |last / |count, "col|round:N", |mul:X, |map:a=b;c=d (relabel), {"col": "const:X"}. '
       'Excluded lanes (exclude_samples with '
       "'lane3' or '<blot>/lane3') keep their row with empty values.",
-      {"filename": {"type": "string"}, "what": {"type": "string", "enum": ["lanes", "bands", "samples"]},
+      {"filename": {"type": "string"}, "what": {"type": "string", "enum": ["lanes", "bands", "samples", "replicates"]},
        "target": {"type": "string"}, "columns": COLUMNS_SCHEMA}, ["filename"])
 def wb_write_table(ws, filename, what="lanes", target=None, columns=None):
     s = _sess(ws)
@@ -286,8 +326,12 @@ def wb_write_table(ws, filename, what="lanes", target=None, columns=None):
         if s.summary is None:
             raise ToolError("call wb_summarize first")
         df = s.summary
+    elif what == "replicates":
+        if getattr(s, "replicates", None) is None:
+            raise ToolError("call wb_summarize with replicate= first")
+        df = s.replicates
     else:
-        raise ToolError("what is 'lanes', 'bands' or 'samples'")
+        raise ToolError("what is 'lanes', 'bands', 'samples' or 'replicates'")
     try:
         df = select_columns(df, list(df.columns), column_spec(columns), what=f"the {what} table")
     except ColumnError as e:

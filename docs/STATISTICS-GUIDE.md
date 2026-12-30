@@ -158,7 +158,9 @@ randomisation, blinding, outcome measures, statistical methods, animals, procedu
 Values below a limit of detection or quantification are censored, not missing at random. Replacing them by LLOQ/2 or
 another constant invents data and can create or hide differences [Helsel 2006; Lubin 2004]. Dropping them biases the
 group mean upward. Report how many values in each group are below the limit; compare groups with a rank test (which
-treats them as tied at the bottom) or a censored-data model (Tobit), and say so.
+treats them as tied at the bottom) or a censored-data model (Tobit), and say so. In BioAnalyst, `compare_groups`
+does this with `censored`: `rank` (the default when any value is censored), `half_lloq` (only with the sensitivity
+results at 0 and at the LLOQ it stores next to the main one) or `exclude` (flagged as `stats.censored_excluded`).
 
 ---
 
@@ -219,8 +221,10 @@ populations tested without correction; compensation or gating differences betwee
 BioAnalyst today: gates and transforms are recorded and replayed; `flow_metric` stores one value per sample;
 `compare_groups` tests per-sample values (Welch, ANOVA + Tukey, paired, mixed model, and rank-based designs).
 
-Gaps: no logit or log option inside `compare_groups`; correction across many populations relies on the session
-statistics audit; MIFlowCyt items are not checked.
+`compare_groups` takes `transform` = `logit` for frequencies (fractions or percentages, detected from the values) and
+`log` for MFI; effects come back as odds ratios or ratios with CIs.
+
+Gaps: correction across many populations relies on the session statistics audit; MIFlowCyt items are not checked.
 
 ### 3.2 Single-cell RNA-seq
 
@@ -303,10 +307,10 @@ Common mistakes: extrapolating beyond the standards; linear fits on sigmoid curv
 <LLOQ samples silently.
 
 BioAnalyst today: `elisa_analyze` fits a 4PL, reports <LLOQ / >ULOQ as text, never as a number; `compare_groups`
-tests per-sample concentrations on the scale stored.
+tests per-sample concentrations (`transform` log10 for the log scale, ratios with CIs back) and handles <LLOQ / >ULOQ
+samples with `censored` (1.13); how many were censored per group is stored under stats/<name>/censored/.
 
-Gaps: `compare_groups` has no log option, and samples stored as "<LLOQ" are left out of the test (listed under
-no_value_for). When several samples of a group are below the limit, the test is biased; the report must say how many.
+Gaps: no censored-data regression (Tobit-type) model; `half_lloq` is a substitution checked only by sensitivity.
 
 ### 3.6 Multiplex bead assays (Luminex, MSD, LEGENDplex)
 
@@ -323,9 +327,11 @@ Common mistakes: 20-40 analytes tested at 0.05 without correction; extrapolated 
 ignored.
 
 BioAnalyst today: `multiplex_analyze` (4PL / 5PL by an F-test, quantifiable range, bead-count, hook and blank checks);
-`multiplex_compare_groups` runs `compare_groups` per analyte, leaving out-of-range values out by default.
+`multiplex_compare_groups` runs `compare_groups` per analyte (any design, `transform`, out-of-range values ranked by
+default) and adjusts the p-values across the analytes tested (BH by default, Holm option), stored as p_adj; the
+statistics audit treats them as a corrected family.
 
-Gaps: no correction across analytes inside `multiplex_compare_groups`; concentrations are tested on the raw scale.
+Gaps: no plate block or random effect when samples span plates.
 
 ### 3.7 Plate reader (absorbance, fluorescence, luminescence)
 
@@ -411,10 +417,12 @@ control fixed at 1 with a two-sample t-test.
 
 BioAnalyst today: `wb_quantify` (background, saturation block), `wb_linear_range`, `wb_total_protein`,
 `wb_normalize` (relative to control lanes), `wb_summarize` (lanes of one sample on one blot averaged, then per sample
-across blots).
+across blots). With `replicate=` (a condition field such as `subject`, or a lane/label-to-replicate map) the lanes and
+blots of one biological replicate are averaged first and n counts biological replicates (`wb/bio/<replicate>/...`);
+`wb.blots_as_replicates` warns when blots of one sample (by the conditions) or lanes with the same sample label in a
+group test are counted as replicates.
 
-Gaps: `wb_summarize` counts blots as replicates; the sheet must say whether blots are independent lysates; no log-ratio
-one-sample or mixed-model test is built in.
+Gaps: no log-ratio one-sample or mixed-model test is built in.
 
 ### 3.11 DNA gel
 
@@ -422,17 +430,21 @@ Unit: the animal or sample for genotypes; for band intensities, the independent 
 
 Tests:
 - Band sizes from the ladder fit (log size against migration); report the ladder used.
-- Genotype counts against Mendelian expectations: chi-square goodness of fit, or an exact multinomial / binomial test
-  for small litters.
+- Genotype counts against Mendelian expectations: chi-square goodness of fit when every expected count is at least
+  5 [Cochran 1954], otherwise an exact multinomial / binomial test (small litters). Report each genotype's proportion
+  with a CI (Wilson for one proportion [Wilson 1927]; Goodman's simultaneous intervals for all at once
+  [Goodman 1965]). A non-significant test with few pups does not show the ratio is Mendelian.
 - Band intensities from 8-bit or JPEG images are semi-quantitative; quantitative comparisons need 16-bit images
   within the linear range.
 
 Common mistakes: calling genotypes from an assumed ladder; spliced or duplicated lanes [Rossner 2004; Bik 2016].
 
 BioAnalyst today: `gel_detect_lanes`, `gel_detect_bands`, `gel_ladder` (sourced ladders; unnamed ladders flagged),
-`gel_genotype`, `gel_digest`; 8-bit images flagged as non-quantitative.
+`gel_genotype`, `gel_digest`; 8-bit images flagged as non-quantitative. `ratio_test` compares counts with expected
+ratios (chi-square or exact multinomial, Wilson and Goodman CIs, adjusted residuals); counts come from stored
+results, a table column or the stored genotype calls, never typed.
 
-Gaps: no Mendelian-ratio test is built in.
+Gaps: none major for genotype ratios; band intensities from gels are not tested.
 
 ### 3.12 IF / IHC image quantification
 
@@ -497,7 +509,9 @@ Tests:
   (stratified when there are strata; Holm across pairwise tests).
 - Cox model for hazard ratios with CIs [Cox 1972]; check proportional hazards on Schoenfeld residuals
   [Grambsch 1994]. When hazards are not proportional, report restricted mean survival time or the curves rather than
-  one HR [Uno 2014].
+  one HR [Uno 2014]. RMST up to a horizon tau is the area under the KM curve; groups are compared by the difference
+  or ratio of RMST with CIs [Royston 2013]. Fix tau in advance (often the shortest of the groups' longest
+  follow-up).
 - Few events: about 10 events per covariate is the usual guide, with 5-9 often acceptable [Vittinghoff 2007].
 - Median follow-up by the reverse Kaplan-Meier method [Schemper 1996].
 
@@ -505,9 +519,11 @@ Common mistakes: censoring coded backwards; censored animals dropped; t-tests on
 one chosen time point.
 
 BioAnalyst today: `survival_km` (KM, Greenwood log CIs, medians, numbers at risk, log-rank, stratified, Holm pairwise),
-`survival_cox` (Efron ties, HR with Wald CI, cox.zph-equivalent PH test), event-coding checks, reverse-KM follow-up.
+`survival_cox` (Efron ties, HR with Wald CI, cox.zph-equivalent PH test), event-coding checks, reverse-KM follow-up,
+`survival_rmst` (RMST per group with Greenwood-type SE, difference and ratio against the reference with CIs and
+z-tests, Holm across contrasts, as R's survRM2).
 
-Gaps: no restricted mean survival time.
+Gaps: no flexible parametric (Royston-Parmar) models; RMST has no small-sample correction.
 
 ### 3.16 Tumour growth
 
@@ -528,8 +544,12 @@ BioAnalyst today: `tumour_growth` (curves in "available" and "locf" views, growt
 `tumour_tgi` (bootstrap CI, Welch on log volume with Holm), `tumour_mixed_model` (log volume, group x day),
 `tumour_time_to_threshold`.
 
-Gaps: the mixed model reports Wald (z) p-values without small-sample degrees of freedom [Kenward 1997], which are
-optimistic with few animals per group.
+The mixed models (`tumour_mixed_model`, the synergy contrasts and `compare_groups` design `repeated`) take p-values
+and CIs from a t distribution with between-within degrees of freedom (between-subject terms and terms with a random
+slope: animals minus between-animal fixed effects), a conservative stand-in for Kenward-Roger [Kenward 1997]; the
+large-sample Wald z p-values are kept as p_z.
+
+Gaps: no Kenward-Roger or Satterthwaite degrees of freedom (statsmodels has neither).
 
 ---
 
@@ -597,6 +617,8 @@ journal, volume, pages and DOI.
   doi:10.12688/f1000research.8987.2
 - Clark 2003. Clark TG, Bradburn MJ, Love SB, Altman DG. Survival analysis part I: basic concepts and first
   analyses. Br J Cancer 89:232-238. doi:10.1038/sj.bjc.6601118
+- Cochran 1954. Cochran WG. Some methods for strengthening the common chi-square tests. Biometrics 10:417-451.
+  doi:10.2307/3001616
 - Cossarizza 2019. Cossarizza A, Chang HD, Radbruch A, et al. Guidelines for the use of flow cytometry and cell
   sorting in immunological studies (second edition). Eur J Immunol 49:1457-1973. doi:10.1002/eji.201970107
 - Cox 1972. Cox DR. Regression models and life-tables. J R Stat Soc B 34:187-220.
@@ -634,6 +656,8 @@ journal, volume, pages and DOI.
 - Gelman 2014. Gelman A, Loken E. The statistical crisis in science. Am Sci 102:460. doi:10.1511/2014.111.460
 - Gottschalk 2005. Gottschalk PG, Dunn JR. The five-parameter logistic: a characterization and comparison with the
   four-parameter logistic. Anal Biochem 343:54-65. doi:10.1016/j.ab.2005.04.035
+- Goodman 1965. Goodman LA. On simultaneous confidence intervals for multinomial proportions. Technometrics
+  7:247-254. doi:10.2307/1266673
 - Grambsch 1994. Grambsch PM, Therneau TM. Proportional hazards tests and diagnostics based on weighted residuals.
   Biometrika 81:515-526. doi:10.1093/biomet/81.3.515
 - Gundersen 1977. Gundersen HJG. Notes on the estimation of the numerical density of arbitrary profiles: the edge
@@ -732,6 +756,9 @@ journal, volume, pages and DOI.
   doi:10.1002/cyto.a.20549
 - Rossner 2004. Rossner M, Yamada KM. What's in a picture? The temptation of image manipulation. J Cell Biol
   166:11-15. doi:10.1083/jcb.200406019
+- Royston 2013. Royston P, Parmar MKB. Restricted mean survival time: an alternative to the hazard ratio for the
+  design and analysis of randomized trials with a time-to-event outcome. BMC Med Res Methodol 13:152.
+  doi:10.1186/1471-2288-13-152
 - Ruxton 2006. Ruxton GD. The unequal variance t-test is an underused alternative to Student's t-test and the
   Mann-Whitney U test. Behav Ecol 17:688-690. doi:10.1093/beheco/ark016
 - Schemper 1996. Schemper M, Smith TL. A note on quantifying follow-up in studies of failure time. Control Clin
@@ -773,6 +800,8 @@ journal, volume, pages and DOI.
   Am Stat 70:129-133. doi:10.1080/00031305.2016.1154108
 - Weissgerber 2015. Weissgerber TL, Milic NM, Winham SJ, Garovic VD. Beyond bar and line graphs: time for a new data
   presentation paradigm. PLoS Biol 13:e1002128. doi:10.1371/journal.pbio.1002128
+- Wilson 1927. Wilson EB. Probable inference, the law of succession, and statistical inference. J Am Stat Assoc
+  22:209-212. doi:10.1080/01621459.1927.10502953
 - Workman 2010. Workman P, Aboagye EO, Balkwill F, et al. Guidelines for the welfare and use of animals in cancer
   research. Br J Cancer 102:1555-1577. doi:10.1038/sj.bjc.6605642
 - Yu 2022. Yu Z, Guindani M, Grieco SF, Chen L, Holmes TC, Xu X. Beyond t test and ANOVA: applications of

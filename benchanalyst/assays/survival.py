@@ -1368,6 +1368,106 @@ class SurvivalSession:
                 out["pairwise"].append({"contrast": f"{b} vs {a}", "chisq": _r(chi), "p": _r(p, 6), "p_holm": _r(pa, 6)})
         return out
 
+    # ------------------------------------------------------------ restricted mean survival time
+    @_op
+    def rmst(self, endpoint="survival", tau=None, group_by="group", reference=None, conf=0.95):
+        """Restricted mean survival time up to tau per group (area under the KM curve, Greenwood-type SE) and each
+        group against the reference: difference and ratio with CIs and z-test p (Holm across contrasts when there
+        are several). tau defaults to the smallest of the groups' largest follow-up times (as survRM2)."""
+        ep = self._endpoint(endpoint)
+        lab, gname = self._group_labels(ep, group_by)
+        ok = lab.notna() & ~lab.isin(["nan", "None"]) & ep["time"].notna()
+        df = ep[ok].copy()
+        df["label"] = lab[ok]
+        if df.empty:
+            raise SurvivalError(f"no {self._subj()} with a time and a group")
+        levels = self.groups(df.rename(columns={"group": "_g", "label": "group"}))
+        if reference not in (None, ""):
+            ref = next((g for g in levels if str(g) == str(reference) or clean_id_part(g) == clean_id_part(reference)),
+                       None)
+            if ref is None:
+                raise SurvivalError(f"no group {reference!r}; groups are {levels}")
+            levels = [ref] + [g for g in levels if g != ref]
+        tu, subj = self._tu(), self._subj()
+        last = {g: float(df.loc[df["label"] == g, "time"].max()) for g in levels}
+        default_tau = min(last.values())
+        if tau in (None, "", "auto"):
+            tau_v, rule = default_tau, "the shortest of the groups' longest follow-up times"
+        else:
+            tau_v, rule = float(tau), "given"
+            if not tau_v > 0:
+                raise SurvivalError("tau must be a time above 0")
+            beyond = []
+            for g in levels:
+                if tau_v > last[g]:
+                    c = ss.km(df.loc[df["label"] == g, "time"], df.loc[df["label"] == g, "event"])
+                    if not (len(c["surv"]) and c["surv"][-1] <= 0):      # the curve is not known past the last time
+                        beyond.append(f"{g} (last time {last[g]:g})")
+            if beyond:
+                raise SurvivalError(f"tau = {tau_v:g} {tu} is past the follow-up of {', '.join(beyond)}: the curve is "
+                                    f"not estimated there. Use tau <= {default_tau:g} (the default)")
+        epid = clean_id_part(endpoint)
+        base = f"survival/{epid}/rmst"
+        prov = {"tool": "survival_rmst", "endpoint": endpoint, "group_by": gname, "time_unit": tu, "tau": tau_v,
+                "reference": levels[0]}
+        self._num(f"{base}/tau", tau_v, tu, f"RMST horizon tau ({endpoint}; {rule})", prov)
+        res = {}
+        for g in levels:
+            sub = df[df["label"] == g]
+            r = ss.rmst(sub["time"], sub["event"], tau_v, conf)
+            res[g] = r
+            b = f"{base}/{clean_id_part(g)}"
+            self._num(f"{b}/rmst", r["rmst"], tu, f"restricted mean {endpoint} up to {tau_v:g} {tu} in {g}", prov)
+            self._num(f"{b}/se", r["se"], tu, f"RMST standard error in {g}", prov)
+            self._num(f"{b}/ci_low", r["ci_low"], tu, f"RMST 95% CI low in {g}", prov)
+            self._num(f"{b}/ci_high", r["ci_high"], tu, f"RMST 95% CI high in {g}", prov)
+            self._num(f"{b}/n_risk_tau", r["n_risk_tau"], subj, f"{subj} still at risk at tau in {g}", prov)
+        ref = levels[0]
+        contrasts = {g: ss.rmst_contrast(res[ref], res[g], conf) for g in levels[1:]}
+        adj = dict(zip(contrasts, _holm([c["p"] for c in contrasts.values()]))) if len(contrasts) > 1 else {}
+        rows = []
+        for g in levels:
+            r = res[g]
+            row = {"endpoint": endpoint, "group": g, "reference": ref, "tau": tau_v, "n": r["n"],
+                   "events": r["events_by_tau"], "n_risk_tau": r["n_risk_tau"], "rmst": r["rmst"], "se": r["se"],
+                   "ci_low": r["ci_low"], "ci_high": r["ci_high"]}
+            c = contrasts.get(g)
+            if c is not None:
+                cid = f"{base}/{clean_id_part(g)}_vs_{clean_id_part(ref)}"
+                lab_c = f"{g} vs {ref}"
+                self._num(f"{cid}/diff", c["diff"], tu, f"RMST difference ({lab_c}, up to {tau_v:g} {tu})", prov)
+                self._num(f"{cid}/diff_ci_low", c["diff_ci_low"], tu, f"RMST difference 95% CI low ({lab_c})", prov)
+                self._num(f"{cid}/diff_ci_high", c["diff_ci_high"], tu, f"RMST difference 95% CI high ({lab_c})", prov)
+                self._num(f"{cid}/p", c["p"], "", f"RMST difference z-test p ({lab_c})", prov)
+                self._num(f"{cid}/ratio", c["ratio"], "", f"RMST ratio ({lab_c})", prov)
+                self._num(f"{cid}/ratio_ci_low", c["ratio_ci_low"], "", f"RMST ratio 95% CI low ({lab_c})", prov)
+                self._num(f"{cid}/ratio_ci_high", c["ratio_ci_high"], "", f"RMST ratio 95% CI high ({lab_c})", prov)
+                self._num(f"{cid}/ratio_p", c["ratio_p"], "", f"RMST ratio z-test p ({lab_c})", prov)
+                if g in adj:
+                    self._num(f"{cid}/p_holm", adj[g], "", f"Holm-adjusted RMST difference p ({lab_c})", prov)
+                row.update({k: c[k] for k in ("diff", "diff_ci_low", "diff_ci_high", "p", "ratio", "ratio_ci_low",
+                                              "ratio_ci_high", "ratio_p")})
+                if g in adj:
+                    row["p_holm"] = adj[g]
+            rows.append(row)
+        self.store.table(f"{base}/table", pd.DataFrame(rows), f"restricted mean survival time ({endpoint})", prov)
+        self.store.text(f"{base}/test", "restricted mean survival time (area under the Kaplan-Meier curve, "
+                                         "Greenwood-type variance; z-tests)", "test", prov)
+        self.results.setdefault("rmst", {})[endpoint] = {"tau": tau_v, "levels": levels, "reference": ref}
+        out = {"endpoint": endpoint, "tau": _r(tau_v), "tau_rule": rule, "time_unit": tu, "reference": ref,
+               "groups": [{"group": g, "rmst": _r(res[g]["rmst"]), "se": _r(res[g]["se"]),
+                           "ci": [_r(res[g]["ci_low"]), _r(res[g]["ci_high"])], "n_risk_tau": res[g]["n_risk_tau"]}
+                          for g in levels],
+               "contrasts": [{"contrast": f"{g} vs {ref}", "diff": _r(c["diff"]),
+                              "diff_ci": [_r(c["diff_ci_low"]), _r(c["diff_ci_high"])], "p": _r(c["p"], 6),
+                              "ratio": _r(c["ratio"]), "ratio_ci": [_r(c["ratio_ci_low"]), _r(c["ratio_ci_high"])]}
+                             | ({"p_holm": _r(adj[g], 6)} if g in adj else {}) for g, c in contrasts.items()],
+               "artifact_prefix": f"{base}/",
+               "note": (f"RMST is the mean time free of the event over the first {tau_v:g} {tu}; it does not need "
+                        "proportional hazards. Choose tau before looking at the results; few "
+                        f"{subj} at risk near tau make the estimate unstable.")}
+        return out
+
     # ------------------------------------------------------------ Cox
     @_op
     def cox(self, endpoint="survival", covariates=None, reference=None, strata=None, categorical=None,
@@ -1951,17 +2051,27 @@ class SurvivalSession:
                                   ("rate_diff_ci_low", v["ci_low"], "95% CI low"),
                                   ("rate_diff_ci_high", v["ci_high"], "95% CI high"), ("p", v["p"], "p (group × day)")):
                 self._num(f"tumour/mixed/{gid}/{nm_}", val, "per day" if "rate" in nm_ else "",
-                          f"{lab} ({g} vs {control})", prov)
+                          f"{lab} ({g} vs {control})" + (f", t reference, {v['df']} df" if nm_ != "rate_diff"
+                                                          and v.get("df") is not None else ""), prov)
+            if v.get("p_z") is not None:   # the large-sample Wald z result, kept next to the t-reference one
+                self._num(f"tumour/mixed/{gid}/p_z", v["p_z"], "", f"Wald z p (group × day, large-sample) ({g} vs "
+                          f"{control})", prov)
             self._num(f"tumour/mixed/{gid}/log_growth_rate", (slope.get("coef") or 0) + v["coef"], "per day",
                       f"log volume slope per day ({g})", prov)
             row = {"group": g, "rate_diff": _r(v["coef"], 5), "ci": [_r(v["ci_low"], 5), _r(v["ci_high"], 5)],
                    "p": _r(v["p"], 6), "fold_per_week_vs_control": _r(math.exp(7 * v["coef"]), 3)}
+            if v.get("p_z") is not None:
+                row.update(df=v.get("df"), p_z=_r(v["p_z"], 6))
             if k0:
                 row["day0_log_volume_diff"] = _r(terms[k0]["coef"], 4)
             out["groups"].append(row)
         if not fit["converged"]:
             out["warning"] = "; ".join(x for x in (out.get("warning"), "the model did not converge cleanly: "
                                                    + "; ".join(fit["warnings"])) if x)
+        if fit.get("inference"):
+            out["inference"] = fit["inference"]
+            self.store.text("tumour/mixed/inference", fit["inference"], "how the mixed model's p-values and CIs are "
+                            "computed", prov)
         self.store.text("tumour/mixed/random_structure", fit["random"], "random effects per animal used by the mixed "
                         "model" + (" (fallback from a random slope)" if out.get("random_fallback") else ""), prov)
         out["artifact_prefix"] = "tumour/mixed/"
@@ -2072,16 +2182,22 @@ class SurvivalSession:
                     delta = float(c @ beta)
                     se = float(np.sqrt(max(c @ cov @ c, 0.0))) if cov is not None else float("nan")
                     z = delta / se if se > 0 else float("nan")
-                    p = float(2 * sps_.norm.sf(abs(z))) if np.isfinite(z) else float("nan")
+                    # t reference with the combination's group x day degrees of freedom (stats.t_reference); z kept
+                    tdf = (fit["terms"].get(f"group[T.{combo}]:day") or {}).get("df") or fit.get("df_between")
+                    p_z = float(2 * sps_.norm.sf(abs(z))) if np.isfinite(z) else float("nan")
+                    p = float(2 * sps_.t.sf(abs(z), tdf)) if np.isfinite(z) and tdf else p_z
+                    q = float(sps_.t.ppf(0.975, tdf)) if tdf else 1.959964
                     ci = math.exp(delta * dt)
-                    lo, hi = (math.exp((delta - 1.959964 * se) * dt), math.exp((delta + 1.959964 * se) * dt)) \
+                    lo, hi = (math.exp((delta - q * se) * dt), math.exp((delta + q * se) * dt)) \
                         if np.isfinite(se) else (float("nan"), float("nan"))
                     call = ("synergy" if ci < 1 else "antagonism") if p < 0.05 else "no evidence against " + \
                         ("Bliss independence" if m == "bliss" else "the highest single agent")
                     base = f"tumour/synergy/{clean_id_part(combo)}/{m}/day{_fmt_level(d)}"
                     for k, v, unit, lab in (("combination_index", ci, "", "combination index (observed / expected "
                                              "relative volume)"), ("ci_low", lo, "", "95% CI low"),
-                                            ("ci_high", hi, "", "95% CI high"), ("p", p, "", "z-test p"),
+                                            ("ci_high", hi, "", "95% CI high"),
+                                            ("p", p, "", f"t-test p ({tdf} df)" if tdf else "z-test p"),
+                                            ("p_z", p_z, "", "z-test p (large-sample)"),
                                             ("rate_diff", delta, "per day", "observed - expected log growth rate"),
                                             ("expected_rate", expected, "per day", "expected log growth rate")):
                         self._num(f"{base}/{k}", v, unit, f"{lab}, {m.upper()} {combo} = {a} + {b}, day {d:g}", prov)
@@ -2283,6 +2399,12 @@ class SurvivalSession:
             return pd.concat(frames, ignore_index=True)
         if what == "tests":
             return self._tests_table()
+        if what == "rmst":
+            frames = [_read_art(self.store, f"survival/{clean_id_part(ep)}/rmst/table")
+                      for ep in self.results.get("rmst", {})]
+            if not frames:
+                raise SurvivalError("call survival_rmst first")
+            return pd.concat(frames, ignore_index=True)
         if what in ("growth", "growth_available", "growth_locf"):
             t = _read_art(self.store, "tumour/growth/summary")
             return t if what == "growth" else t[t["view"] == what.split("_")[1]].reset_index(drop=True)
@@ -2309,7 +2431,7 @@ class SurvivalSession:
             return _read_art(self.store, "tumour/synergy/table")
         if what == "body_weight":
             return _read_art(self.store, "tumour/weight/summary")
-        raise SurvivalError("what is animals, medians, km, risk, hazard_ratios, tests, growth, growth_available, "
+        raise SurvivalError("what is animals, medians, km, risk, hazard_ratios, tests, rmst, growth, growth_available, "
                             "growth_locf, growth_rates, tgi, waterfall, body_weight or synergy")
 
     def _tests_table(self):
@@ -2477,6 +2599,8 @@ REFERENCES = {
                    "Python in Science Conf. 2010.",
     "arrive": "Percie du Sert N, Hurst V, Ahluwalia A, et al. The ARRIVE guidelines 2.0: updated guidelines for "
               "reporting animal research. PLoS Biol. 2020;18:e3000410.",
+    "rmst": "Royston P, Parmar MKB. Restricted mean survival time: an alternative to the hazard ratio for the design "
+            "and analysis of randomized trials with a time-to-event outcome. BMC Med Res Methodol. 2013;13:152.",
     "schemper": "Schemper M, Smith TL. A note on quantifying follow-up in studies of failure time. Control Clin "
                 "Trials. 1996;17:343-346.",
     "synergylmm": "Romero-Becerra R, Zhao Z, Nebdal D, et al. Improved analysis of in vivo drug combination "
@@ -2546,6 +2670,14 @@ def methods_text(recipe):
         s.append("Groups were compared with the log-rank test" + (f", stratified by {', '.join(st)}" if st else "")
                  + "; with more than two groups, pairwise log-rank p-values were adjusted by Holm's method.")
         refs.append("logrank")
+    for o in [o for o in ops if o["op"] == "rmst"]:
+        tau = o.get("tau")
+        s.append(f"Restricted mean survival time ({o.get('endpoint', 'survival')}) up to "
+                 + (f"{float(tau):g}" if tau not in (None, "", "auto") else "the shortest of the groups' longest "
+                    "follow-up times") + " was estimated as the area under each group's Kaplan-Meier curve with a "
+                 "Greenwood-type standard error; groups were compared with the reference by the difference and the "
+                 "ratio of RMST with 95% CIs and z-tests (Holm-adjusted across contrasts), as R's survRM2.")
+        refs += ["kaplan_meier", "rmst"]
     coxes = [o for o in ops if o["op"] == "cox"]
     if coxes:
         refs += ["cox", "efron", "zph"]
@@ -2601,6 +2733,6 @@ def methods_text(recipe):
         if any("weight" in (t.get("columns") or {}) for t in load["_resolved"]["tables"].values()):
             s.append(f"Body weight was expressed as % change from each animal's first weight; losses of more than "
                      f"{float(lim):g}% were flagged.")
-    if kms or coxes or gr:
+    if kms or coxes or gr or any(o["op"] == "rmst" for o in ops):
         refs += ["statsmodels", "arrive"]
     return " ".join(dict.fromkeys(s)), list(dict.fromkeys(refs))

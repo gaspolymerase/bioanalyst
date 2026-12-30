@@ -61,6 +61,10 @@ def main(argv=None):
                     help="also re-run the recorded steps without the model and compare every stored result")
     au.add_argument("--timeout", type=int, default=1800, help="seconds the replay may take")
     au.add_argument("--json", action="store_true", help="print JSON")
+    au.add_argument("--home", help="the BioAnalyst folder with the anchors log and signing key (default ~/.bioanalyst)")
+    au.add_argument("--anchor", metavar="FILE", help="also check the run against an anchor record kept elsewhere")
+    au.add_argument("--export-anchor", action="store_true",
+                    help="print the run's signed anchor record (to keep outside this computer) and exit")
 
     e = sub.add_parser("env", help="this environment's fingerprint (uv.lock, installed set, backends), or the check "
                                    "against a run's")
@@ -123,6 +127,8 @@ def main(argv=None):
             cfg.provider = args.provider
         cfg.web_search = bool(args.web_search)
         cfg.allow_remote = args.allow_remote
+        from . import anchor as anchor_mod      # the run is anchored in HOME/anchors.jsonl at finish
+        anchor_mod.set_home(args.home)
         meta = agent.analyze(args.data, args.out, cfg)
         from . import environment as env_mod
         env_mod.attach_home(args.out, Path(args.home).expanduser())
@@ -138,7 +144,8 @@ def main(argv=None):
                                 *(["--allow-env-change"] if args.allow_env_change else [])])
     if args.cmd == "audit":
         from . import audit as audit_mod
-        return audit_mod.main(args.run, args.data, replay=args.replay, timeout=args.timeout, as_json=args.json)
+        return audit_mod.main(args.run, args.data, replay=args.replay, timeout=args.timeout, as_json=args.json,
+                              home=args.home, anchor_file=args.anchor, export_anchor=args.export_anchor)
     if args.cmd == "env":
         from . import environment as env_mod
         if args.check:

@@ -63,7 +63,11 @@ listed in the report's "Data provenance" section. `bioanalyst audit RUN [--repla
 trusting it: inputs unchanged, stored values unchanged since computed, output files unchanged since written, every
 output value and report number traced, and with `--replay` every stored result recomputed without the model and each
 output value labelled verified / traced / custom / untraced / mismatch (verdict PASS / REVIEW / FAIL, exit 0 / 1 / 2;
-`AUDIT.md`). Runs made before the trace existed audit as REVIEW.
+`AUDIT.md`). Runs made before the trace existed audit as REVIEW. At finish the ledger head is signed and recorded
+outside the run folder (`anchor.py`: `~/.bioanalyst/anchors.jsonl`, HMAC key `anchor.key`), so a ledger rewritten
+consistently later fails the audit; `bioanalyst audit --export-anchor RUN` prints the signed record to keep elsewhere.
+`record_conditions` and `compare_groups` calls are replayed by `reproduce.py` (`study_replay.py`), so group statistics
+audit as verified.
 
 **Writers write what the sheet asks without custom code** (`tablecols.py`): every `*_write_table` / `write_elisa_csv`
 takes `columns` in order, renames (`{"sheet name": "field"}`), reshapes (`|first`, `|last`, `|count`, `|round:N`,
@@ -173,6 +177,9 @@ and the agent gets a survival note in its prompt only for such folders.
   two groups; Cox (statsmodels `PHReg`, Efron ties) with Wald CIs, LR/Wald/score tests and concordance, any
   covariates, strata; a group with no events is reported as not estimable (left out of the model, never an HR of 0);
   R's `cox.zph` score tests per term and global (KM, identity, log or rank time) with scaled Schoenfeld residuals.
+  Restricted mean survival time (`survival_rmst`) up to tau (default the shortest of the groups' longest follow-up;
+  a tau past a group's follow-up is refused): per group with a Greenwood-type SE, and difference and ratio against
+  the reference with CIs and z-tests, Holm across contrasts (as R's survRM2; `survival_write_table what='rmst'`).
 - **Tumour growth.** Group mean ± SEM per day in two views stored side by side, `available` (the animals measured,
   with n) and `locf` (each removed animal's last volume carried forward), never one silently; relative volume;
   per-animal log-linear growth rates and doubling times (compare groups with `compare_groups` on
@@ -205,7 +212,7 @@ and the agent gets a survival note in its prompt only for such folders.
   Tumour growth and the checks: synthetic studies with known truth and planted problems (`synth_survival.py`,
   `tests/test_survival.py`).
 - **Not done.** Competing risks (cumulative incidence, Fine-Gray), left truncation and time-varying covariates,
-  restricted mean survival time, interval-censored data; tumour-growth curves other than exponential (Gompertz),
+  interval-censored data; tumour-growth curves other than exponential (Gompertz),
   regrowth delay and cure fraction, mRECIST response categories; growth models with informative dropout (joint
   models); reading REDCap or colony-database exports directly; the TGI and growth parts on a public data set with
   published values.
@@ -314,7 +321,11 @@ gets a multiplex note in its prompt only for such folders.
   Samples are interpolated and multiplied by their dilution only inside the range; otherwise `<LLOQ` / `>ULOQ` text
   (e.g. `<4.9`), never extrapolated (the verifier blocks a stored number for an out-of-range sample). Tables: long,
   wide (one row per sample), analytes, standards. `multiplex_compare_groups` runs `compare_groups` per analyte and
-  skips refused analytes and analytes with most samples out of range (a test on the in-range values only is biased).
+  skips refused analytes and analytes with most samples out of range (a test on the in-range values only is biased);
+  it adjusts the p-values across analytes (BH by default, Holm option; `stats/mplex_<analyte>/p_adj`). In
+  `compare_groups`, `transform` (log, log2, log10, logit) sets the test's scale and returns ratios with CIs, and
+  `censored` decides how <LLOQ / >ULOQ samples enter a test (rank by default, half_lloq with a sensitivity check, or
+  exclude with a warning). Mixed models report t-reference p-values (between-within df) with the z values as p_z.
 - **Checks (findings).** `low_bead_count` (wells under `multiplex.min_beads`, default 50 beads per region; Luminex
   practice is often 35-50; "most wells" when the region itself failed), `standards_not_monotonic` (refuses that
   analyte, not the plate), `hook_effect` (the top standards fall more than 10% from the peak: left out, the range ends
@@ -397,6 +408,11 @@ blot module's.
 - **Review.** The annotated gel with every lane's call; the scientist accepts or corrects calls and excludes lanes;
   corrections are recorded (status "corrected in review", the automated call kept) and replayed in new versions
   (Adjust, regate). Figures: the annotated gel, the ladder fit with its residuals, a genotype table.
+- **Genotype ratios** (`ratio_test`, any assay): counts against expected ratios (1:2:1, 3:1, {category: weight}):
+  chi-square when every expected count is at least 5, else the exact multinomial (binomial) test; each category's
+  proportion with Wilson and Goodman simultaneous CIs and the adjusted residual (`stats/ratio/<name>/...`). Counts
+  come from stored results (e.g. `gel/<gel>/count/<call>`), a table column or stored calls; typed counts are refused
+  unless the sheet writes them.
 - **Checked against.** Synthetic gels with known truth (`synth_gel.py`, `tests/test_gel.py`: every planted problem
   found, sizes within 3%, calls exact) and 15 public GelGenie gels (`eval/PUBLIC-VALIDATION.md`, section 9). No public
   genotyping gel with stated genotypes and an identified ladder was found, so genotype calls are validated on

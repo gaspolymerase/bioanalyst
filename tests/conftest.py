@@ -23,6 +23,8 @@ def pytest_configure(config):
     if os.environ.get("CELLPOSE_LOCAL_MODELS_PATH") and "BA_TEST_CELLPOSE_MODELS" not in os.environ:
         os.environ["BA_TEST_CELLPOSE_MODELS"] = os.environ["CELLPOSE_LOCAL_MODELS_PATH"]
     os.environ["CELLPOSE_LOCAL_MODELS_PATH"] = tempfile.mkdtemp(prefix="ba-test-cellpose-")
+    # runs finished in tests are anchored (anchor.py) in a temporary home, never in the developer's ~/.bioanalyst
+    os.environ["BIOANALYST_HOME"] = tempfile.mkdtemp(prefix="ba-test-home-")
 
 CHANNELS = ["FL1-H", "FL2-H", "FL3-H"]
 STAINS = ["CD3 FITC", "CD19 PE", "PI"]

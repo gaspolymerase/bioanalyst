@@ -16,12 +16,19 @@ Every parametric design also gets a `sensitivity` result next to the main one: t
 repeated a test on the per-subject means when subjects are nested in groups. stats_audit.py flags results that
 depend on which of these is used.
 
+compare(transform=...) tests on a log, log2, log10 or logit scale and reports differences back-transformed as ratios
+(odds ratios) with CIs; compare_censored() handles values outside the quantifiable range (<LLOQ / >ULOQ) by ranking
+them at the extremes, substituting LLOQ/2 with a sensitivity check, or excluding them with a warning. Mixed models
+(repeated, mixed_model) take p-values and CIs from a t reference with between-within degrees of freedom
+(t_reference); the Wald z results are kept as p_z.
+
 The unit of replication is the sample the caller passes (an animal, a donor,
 a well), never an event or a cell. Fewer than 3 replicates in a group is a
 `block` finding: no p-value is computed.
 """
 
 import math
+import re
 
 import numpy as np
 from scipy import stats as sps
@@ -269,11 +276,8 @@ def _sensitivity(design, data, levels, diff=None, subj_df=None):
     return out
 
 
-def compare(values: dict, groups: dict, design="two_group", subjects: dict | None = None, order=None):
-    """values: {sample: number}; groups: {sample: group}; subjects: {sample: subject}.
-
-    Returns (result dict, findings). order: group names, the first is the reference.
-    """
+def _compare_core(values: dict, groups: dict, design="two_group", subjects: dict | None = None, order=None):
+    """compare() on values already on the scale tested (see compare)."""
     if design not in DESIGNS:
         raise StatsError(f"design must be one of {DESIGNS}")
     findings = []
@@ -404,11 +408,12 @@ def compare(values: dict, groups: dict, design="two_group", subjects: dict | Non
             warnings.simplefilter("ignore")
             fit = smf.mixedlm("y ~ group", df, groups=df["subject"]).fit()
         terms = [t for t in fit.params.index if t.startswith("group")]
-        ci = fit.conf_int()
-        res.update(test="linear mixed model (random intercept per subject)",
-                   effect={t: {"coef": float(fit.params[t]), "ci_low": float(ci.loc[t, 0]),
-                               "ci_high": float(ci.loc[t, 1]), "p": float(fit.pvalues[t])} for t in terms},
-                   p=float(min(fit.pvalues[t] for t in terms)) if terms else float("nan"))
+        tref = t_reference(fit)
+        eff = {t: tref["terms"][t] for t in terms}
+        res.update(test="linear mixed model (random intercept per subject)", effect=eff,
+                   p=float(min(eff[t]["p"] for t in terms)) if terms else float("nan"),
+                   p_z=float(min(eff[t]["p_z"] for t in terms)) if terms else float("nan"),
+                   inference=tref["inference"], df_between=tref["df_between"])
     try:                     # the rank-based / permutation counterpart of a parametric result (never fatal)
         if design not in RANK_DESIGNS:
             sens = _sensitivity(design, data, levels, diff if design == "paired" else None,
@@ -427,6 +432,281 @@ def compare(values: dict, groups: dict, design="two_group", subjects: dict | Non
     res["normality"] = {k: v for k, v in norm.items() if v is not None}
     res["tested"] = True
     return res, findings
+
+
+# ------------------------------------------------------------------ mixed models: small-sample t reference
+T_INFERENCE = ("t reference with between-within degrees of freedom (between-subject terms, and terms with a random "
+               "slope: subjects minus between-subject fixed effects; other within-subject terms: observations minus "
+               "subjects minus within-subject fixed effects); the Wald z results are kept as p_z")
+
+
+def t_reference(fit, re_formula=None, alpha=0.05):
+    """p-values and CIs of a statsmodels MixedLM fit's fixed effects against a t distribution with between-within
+    degrees of freedom, a conservative stand-in for Kenward-Roger or Satterthwaite (which statsmodels lacks); the
+    large-sample Wald z results are kept as p_z, ci_low_z, ci_high_z. A term is between-subject when its column is
+    constant within every subject. Between-subject terms, and within-subject terms that involve a variable with a
+    random slope (re_formula), get df = subjects - between-subject parameters (intercept included); the other
+    within-subject terms get the residual within-subject df = observations - subjects - within-subject parameters.
+    Returns {terms: {name: {coef, se, ci_low, ci_high, p, df, z, p_z, ci_low_z, ci_high_z}}, df_between, df_within,
+    inference}."""
+    m = fit.model
+    names = [str(x) for x in m.exog_names]
+    exog = np.asarray(m.exog, float)
+    rows = [np.asarray(r) for r in getattr(m, "row_indices", {}).values() if len(r)]
+    n_subj, n_obs = len(rows), exog.shape[0]
+    between = [all(np.ptp(exog[r, j]) == 0 for r in rows) for j in range(len(names))]
+    revars = set(re.findall(r"[A-Za-z_]\w*", re_formula or ""))
+
+    def slope(nm):
+        return any(f.split("[")[0] in revars for f in nm.split(":"))
+    p_b = int(sum(between))
+    df_b = max(1, n_subj - p_b)
+    df_w = max(1, n_obs - n_subj - (len(names) - p_b))
+    q = 1 - alpha / 2
+    zq = sps.norm.ppf(q)
+    out = {}
+    fe, bse = fit.fe_params, fit.bse_fe
+    for j, nm in enumerate(names):
+        coef, se = float(fe.iloc[j]), float(bse.iloc[j])
+        df = df_b if between[j] or slope(nm) else df_w
+        z = coef / se if se > 0 else float("nan")
+        if math.isfinite(z):
+            p_t, p_z = float(2 * sps.t.sf(abs(z), df)), float(2 * sps.norm.sf(abs(z)))
+        elif se == 0 and math.isfinite(coef):     # an exact fit: no sampling error
+            p_t = p_z = 0.0 if coef != 0 else 1.0
+        else:
+            p_t = p_z = float("nan")
+        tq = sps.t.ppf(q, df)
+        out[nm] = {"coef": coef, "se": se, "ci_low": coef - tq * se, "ci_high": coef + tq * se, "p": p_t,
+                   "df": int(df), "z": z, "p_z": p_z, "ci_low_z": coef - zq * se, "ci_high_z": coef + zq * se}
+    return {"terms": out, "df_between": int(df_b), "df_within": int(df_w), "inference": T_INFERENCE}
+
+
+# ------------------------------------------------------------------ transforms decided on scale grounds
+TRANSFORMS = ("none", "log", "log2", "log10", "logit")
+_BASE = {"log": math.e, "log2": 2.0, "log10": 10.0, "logit": math.e}
+
+
+def transform_values(values, transform):
+    """(transformed {sample: value}, info) for a transform decided on scale grounds: log, log2, log10 for
+    concentrations, ratios and fold changes (values must be > 0); logit for fractions or percentages (detected from
+    the values: all within 0-1 are fractions, otherwise within 0-100 are percentages; 0 and 100% are refused).
+    Raises StatsError with a sentence saying why when the values cannot be transformed."""
+    if transform not in TRANSFORMS:
+        raise StatsError(f"transform must be one of {TRANSFORMS}")
+    vals = {k: float(v) for k, v in values.items()}
+    if transform == "none":
+        return vals, None
+    if transform.startswith("log") and transform != "logit":
+        bad = {k: v for k, v in vals.items() if not v > 0}
+        if bad:
+            raise StatsError(f"a {transform} transform needs values above 0, and {len(bad)} are not "
+                             f"({dict(list(bad.items())[:5])}). Test on the raw scale with a rank-based design, or "
+                             "fix the values first (a zero may be a value below the detection limit: see censored).")
+        f = {"log": np.log, "log2": np.log2, "log10": np.log10}[transform]
+        info = {"transform": transform, "base": _BASE[transform], "scale": None, "effect": "ratio",
+                "sentence": f"tested on the {transform} scale; differences are reported back-transformed as ratios "
+                            "(of geometric means for the means)"}
+        return {k: float(f(v)) for k, v in vals.items()}, info
+    # logit
+    v = np.array(list(vals.values()), float)
+    if len(v) and v.min() >= 0 and v.max() <= 1:
+        scale, div = "fraction", 1.0
+    elif len(v) and v.min() >= 0 and v.max() <= 100:
+        scale, div = "percent", 100.0
+    else:
+        raise StatsError("a logit transform needs fractions (0-1) or percentages (0-100); these values range from "
+                         f"{v.min():g} to {v.max():g}.")
+    edge = {k: x for k, x in vals.items() if x <= 0 or x >= div}
+    if edge:
+        raise StatsError(f"a logit transform is undefined at 0 and {'1' if div == 1 else '100%'}, and {len(edge)} "
+                         f"values are there ({dict(list(edge.items())[:5])}). Use a rank-based design, or a binomial "
+                         "model on the counts.")
+    info = {"transform": "logit", "base": math.e, "scale": scale, "effect": "odds ratio",
+            "sentence": f"values read as {'fractions (all between 0 and 1)' if scale == 'fraction' else 'percentages'}"
+                        "; tested on the logit scale; differences are reported back-transformed as odds ratios"}
+    out = {}
+    for k, x in vals.items():
+        f_ = x / div
+        out[k] = float(math.log(f_ / (1 - f_)))
+    return out, info
+
+
+def back_transform_mean(m, info):
+    """A mean on the transformed scale back on the original one (a geometric mean for logs)."""
+    if m is None or info is None:
+        return m
+    if info["transform"] == "logit":
+        e = 1 / (1 + math.exp(-m))
+        return e * (100.0 if info["scale"] == "percent" else 1.0)
+    return float(info["base"] ** m)
+
+
+def _back_effects(res, info):
+    """Ratios (odds ratios for logit) with CIs next to every difference on the transformed scale."""
+    b = info["base"]
+
+    def r(x):
+        return None if x is None or not math.isfinite(x) else float(b ** x)
+    eff = res.get("effect") or {}
+    if "difference" in eff:
+        eff.update(ratio=r(eff["difference"]), ratio_ci_low=r(eff.get("ci_low")), ratio_ci_high=r(eff.get("ci_high")))
+    elif eff and all(isinstance(v, dict) for v in eff.values()):        # mixed-model terms
+        for v in eff.values():
+            v.update(ratio=r(v.get("coef")), ratio_ci_low=r(v.get("ci_low")), ratio_ci_high=r(v.get("ci_high")))
+    for pr in res.get("pairwise") or []:
+        pr.update(ratio=r(pr.get("difference")), ratio_ci_low=r(pr.get("ci_low")), ratio_ci_high=r(pr.get("ci_high")))
+
+
+def compare(values: dict, groups: dict, design="two_group", subjects: dict | None = None, order=None,
+            transform="none"):
+    """values: {sample: number}; groups: {sample: group}; subjects: {sample: subject}.
+
+    Returns (result dict, findings). order: group names, the first is the reference. transform: none, log, log2,
+    log10 or logit (see transform_values): the test runs on the transformed values; means, medians and differences
+    in the result are on that scale, raw_means and back_means (geometric means for logs) are on the original one,
+    and every difference also gets a back-transformed ratio (odds ratio for logit) with its CI.
+    """
+    if not transform or transform == "none":
+        return _compare_core(values, groups, design, subjects, order)
+    use = {k: v for k, v in values.items() if k in groups and v is not None and np.isfinite(v)}
+    tv, info = transform_values(use, transform)
+    res, found = _compare_core({**values, **tv}, groups, design, subjects, order)
+    res["transform"] = info
+    res["raw_means"] = {g: (float(np.mean([use[k] for k in use if groups[k] == g]))
+                            if any(groups[k] == g for k in use) else None) for g in res["groups"]}
+    res["back_means"] = {g: back_transform_mean(m, info) for g, m in res["means"].items()}
+    if res.get("tested"):
+        _back_effects(res, info)
+    return res, found
+
+
+# ------------------------------------------------------------------ values outside the quantifiable range
+CENSOR_METHODS = ("exclude", "rank", "half_lloq")
+RANK_OF = {"two_group": "two_group_rank", "multi_group": "multi_group_rank", "paired": "paired_rank",
+           "two_group_rank": "two_group_rank", "multi_group_rank": "multi_group_rank", "paired_rank": "paired_rank"}
+
+
+def default_censor_method(design):
+    """rank for every design with a rank-based counterpart; the mixed model (repeated) has none, so exclude."""
+    return "rank" if design in RANK_OF else "exclude"
+
+
+def compare_censored(values, censored, groups, design="two_group", subjects=None, order=None, transform="none",
+                     method=None):
+    """compare() when some samples are outside the quantifiable range.
+
+    values: {sample: number} of the quantified samples; censored: {sample: {"side": "below" | "above",
+    "limit": the sample's LLOQ or ULOQ (dilution applied) or None}}. method:
+      exclude   - leave them out (biases means away from the limit); a warn finding says how many per group.
+      rank      - the rank-based design, censored values tied below (or above) every measured value.
+      half_lloq - LLOQ/2 for values below the range and the ULOQ for values above it, with a sensitivity result at
+                  0 (skipped for log and logit) and at the LLOQ.
+    Returns (result, findings) with result["censored"] describing what was done.
+    """
+    method = method or default_censor_method(design)
+    if method not in CENSOR_METHODS:
+        raise StatsError(f"censored must be one of {CENSOR_METHODS}")
+    cens = {k: c for k, c in (censored or {}).items() if k in groups}
+    if not cens:
+        return compare(values, groups, design, subjects, order, transform)
+    findings = []
+    per = {}
+    for k, c in cens.items():
+        d = per.setdefault(str(groups[k]), {"below": 0, "above": 0})
+        d[c["side"]] += 1
+    summary = {"method": method, "per_group": per, "samples": {k: c["side"] for k, c in cens.items()}}
+    if method == "exclude":
+        res, found = compare(values, groups, design, subjects, order, transform)
+        txt = "; ".join(f"{g}: {d['below']} below and {d['above']} above" if d["above"] else f"{g}: {d['below']} below"
+                        for g, d in per.items())
+        findings.append(Finding(
+            "stats.censored_excluded", "warn",
+            f"{len(cens)} samples outside the quantifiable range were left out of the test ({txt} the range). "
+            "Leaving out values below the LLOQ biases group means up (and values above the ULOQ, down). Use "
+            "censored='rank' (rank-based test with them tied at the bottom or top) or 'half_lloq' (LLOQ/2 with a "
+            "sensitivity check), or say why leaving them out is right.",
+            sorted(cens), {"per_group": per}))
+        res["censored"] = summary
+        res["values_used"] = {k: v for k, v in values.items() if k in groups}
+        return res, found + findings
+    obs = np.array([v for k, v in values.items() if k in groups and v is not None and np.isfinite(v)], float)
+    if method == "rank":
+        if design not in RANK_OF:
+            raise StatsError("censored='rank' needs a design with a rank-based counterpart; the mixed model (repeated) "
+                             "has none: use censored='half_lloq' or 'exclude'")
+        rdesign = RANK_OF[design]
+        lo_l = [c["limit"] for c in cens.values() if c["side"] == "below" and c.get("limit") is not None]
+        hi_l = [c["limit"] for c in cens.values() if c["side"] == "above" and c.get("limit") is not None]
+        lo_ref = min(list(obs) + lo_l) if len(obs) or lo_l else 1.0
+        hi_ref = max(list(obs) + hi_l) if len(obs) or hi_l else 1.0
+        spread = float(np.ptp(obs)) if len(obs) > 1 else abs(lo_ref) or 1.0
+        lo = lo_ref / 2 if lo_ref > 0 else lo_ref - spread
+        hi = hi_ref * 2 if hi_ref > 0 else hi_ref + spread
+        if transform == "logit":        # keep the substitutes inside (0, 1) or (0, 100)
+            top = 100.0 if (len(obs) and obs.max() > 1) else 1.0
+            hi = (hi_ref + top) / 2 if hi >= top else hi
+        sub = {k: (lo if c["side"] == "below" else hi) for k, c in cens.items()}
+        crossed = [k for k, c in cens.items() if c.get("limit") is not None and len(obs) and
+                   (c["side"] == "below" and c["limit"] > obs.min() or c["side"] == "above" and c["limit"] < obs.max())]
+        res, found = compare({**values, **sub}, groups, rdesign, subjects, order, transform)
+        res["design_requested"] = design
+        # means of groups with substituted values are not estimates; medians only while fewer than half are censored
+        for g in res["groups"]:
+            d = per.get(str(g))
+            if d and (d["below"] or d["above"]):
+                res["means"][g] = None
+                if res.get("back_means"):
+                    res["back_means"][g] = None
+                if res.get("raw_means"):
+                    res["raw_means"][g] = None
+                n = res["n"].get(g, 0)
+                if d["below"] * 2 >= n or d["above"] * 2 >= n:
+                    res["medians"][g] = None
+        summary.update(design=rdesign, note="censored values tied below (above) every measured value; the "
+                       "Hodges-Lehmann estimate and median differences that involve them are approximate")
+        if crossed:
+            summary["limits_overlap"] = sorted(crossed)
+            summary["note"] += ("; the limits of " + ", ".join(sorted(crossed)[:5]) + " overlap measured values "
+                                "(different dilutions), so ranking them at the extreme is an assumption")
+        res["censored"] = summary
+        res["values_used"] = {k: v for k, v in {**values, **sub}.items() if k in groups}
+        return res, found + [_censored_note(cens, per, f"tested with {DESIGN_TESTS[rdesign]}, these samples tied "
+                                            "below (or above) every measured value")]
+    # half_lloq
+    nolim = sorted(k for k, c in cens.items() if c.get("limit") is None)
+    if nolim:
+        raise StatsError(f"censored='half_lloq' needs each censored sample's LLOQ or ULOQ, and none is stored for "
+                         f"{nolim[:5]}; use censored='rank'")
+
+    def sub_at(lowval):
+        return {k: (lowval(c["limit"]) if c["side"] == "below" else c["limit"]) for k, c in cens.items()}
+    half = {**values, **sub_at(lambda x: x / 2)}
+    res, found = compare(half, groups, design, subjects, order, transform)
+    res["values_used"] = {k: v for k, v in half.items() if k in groups}
+    sens = {}
+    for label, f in (("at_zero", lambda x: 0.0), ("at_lloq", lambda x: x)):
+        if label == "at_zero" and transform not in (None, "none"):
+            sens[label] = "skipped: 0 is undefined on the " + transform + " scale"
+            continue
+        try:
+            r2, _ = compare({**values, **sub_at(f)}, groups, design, subjects, order, transform)
+        except StatsError as e:
+            sens[label] = f"not computed: {e}"
+            continue
+        sens[label] = r2.get("p") if r2.get("tested") else None
+    summary.update(design=design, substituted="LLOQ/2 below the range, the ULOQ above it",
+                   sensitivity={f"p_{k}": v for k, v in sens.items()})
+    res["censored"] = summary
+    return res, found + [_censored_note(cens, per, "LLOQ/2 substituted below the range and the ULOQ above it, with "
+                                        "the test repeated at 0 and at the LLOQ (stats/<name>/censored/...)")]
+
+
+def _censored_note(cens, per, how):
+    txt = "; ".join(f"{g}: {d['below'] + d['above']}" for g, d in per.items())
+    return Finding("stats.censored_values", "info",
+                   f"{len(cens)} samples were outside the quantifiable range ({txt}): {how}.", sorted(cens),
+                   {"per_group": per})
 
 
 # ------------------------------------------------------------------ the test chosen from the labeled design (§3.3)
@@ -504,11 +784,8 @@ def mixed_model(df, formula, group_col, re_formula=None):
         except (ValueError, np.linalg.LinAlgError) as e:
             raise StatsError(f"the mixed model could not be fitted: {e}") from None
         caught = [str(x.message) for x in w]
-    ci = fit.conf_int()
-    terms = {}
-    for t in fit.fe_params.index:
-        terms[str(t)] = {"coef": float(fit.fe_params[t]), "se": float(fit.bse_fe[t]), "ci_low": float(ci.loc[t, 0]),
-                         "ci_high": float(ci.loc[t, 1]), "p": float(fit.pvalues[t])}
+    tref = t_reference(fit, re_formula)
+    terms = {str(t): tref["terms"][str(t)] for t in fit.fe_params.index}
     converged, bad, notes = _mixed_fit_health(fit, caught)
     fe = [str(t) for t in fit.fe_params.index]
     try:
@@ -518,7 +795,8 @@ def mixed_model(df, formula, group_col, re_formula=None):
     return {"terms": terms, "cov_fe": {"names": fe, "matrix": cov_fe}, "converged": converged, "n_obs": int(fit.nobs),
             "n_groups": int(len(fit.random_effects)),
             "random": "intercept" if not re_formula else f"intercept + {re_formula.lstrip('~').strip()}",
-            "re_formula": re_formula, "warnings": bad[:3], "notes": notes[:4]}
+            "re_formula": re_formula, "warnings": bad[:3], "notes": notes[:4], "inference": tref["inference"],
+            "df_between": tref["df_between"], "df_within": tref["df_within"]}
 
 
 def _mixed_fit_health(fit, caught):

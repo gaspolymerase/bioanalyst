@@ -2094,7 +2094,10 @@ class PlateSession:
             if status == "ok":
                 self.store.number(sid + "/conc", conc, units, f"concentration of {name} (dilution x{dil:g} applied)",
                                   {**prov, "dilution": dil})
-            self.store.text(sid + "/status", status, f"quantification status of {name}", prov)
+            sprov = {**prov, "dilution": dil}                   # the sample's limits, for censored-value tests
+            if status in ("<LLOQ", ">ULOQ"):
+                sprov.update(lloq=lloq * dil, uloq=uloq * dil)
+            self.store.text(sid + "/status", status, f"quantification status of {name}", sprov)
             rows.append({"sample": name, "conc": conc if status == "ok" else None, "status": status, "dilution": dil,
                          "signal_mean": m, "cv_pct": cv, "n_wells": len(used), "wells": ";".join(ws),
                          "id": sid + ("/conc" if status == "ok" else "/status")})

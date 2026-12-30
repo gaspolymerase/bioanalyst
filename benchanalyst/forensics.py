@@ -1,0 +1,1308 @@
+"""Checks on the uploaded data itself: signs that numbers or images were copied, altered or made up before upload.
+
+Everything else in BenchAnalyst traces results back to the input files. These screens look at the input files
+themselves. They are deterministic and cheap, and they raise findings worth a look, never accusations: a message
+says what was seen and asks the scientist to check it ("check whether ..."). Severity is warn at most, info when the
+evidence is weak.
+
+Tables (CSV/TSV/TXT/XLSX):
+- forensics.duplicate_rows: two records with different labels carry the same numbers.
+- forensics.duplicate_columns: two columns of measured values are identical (in one file or across files).
+- forensics.copied_block: a run of identical values appears twice (copy-paste inside a column, or between files).
+- forensics.plate_block_copied: wells of a plate grid repeat elsewhere on the plate or on another plate.
+- forensics.terminal_digits: the last digits of measured values are far from uniform (only with many values of
+  three or more significant digits; integers, counts and instruments that round to a step are skipped).
+- forensics.replicates_too_similar: a replicate set agrees more closely than the spread of the other sets makes
+  plausible (identical to all printed digits, for example).
+- forensics.constant_substitution: many cells hold one small value, the column minimum (non-detects replaced by a
+  constant such as LLOQ/2).
+- forensics.grim_inconsistent: a mean of whole-number data cannot come from the n given (GRIM test).
+
+Images (TIFF/PNG/JPG):
+- forensics.duplicate_image: pixel-identical images under different names (byte copies are intake.duplicate_file).
+- forensics.near_duplicate_image: the same image after re-saving, rescaling of intensities, flips or rotation.
+- forensics.copy_move: a region of an image repeats elsewhere in the same image.
+- forensics.region_shared: a region of one image repeats in another image.
+
+    scan(data_dir, files=None, sheet_text="") -> [Finding]
+    scan_ws(ws) -> [Finding]      cached on the workspace while the files are unchanged (preflight and verify)
+
+The thresholds were set on the outputs of the synthetic data generators (benchanalyst/synth_*) and the repo's test
+data, which raise nothing, and checked against planted copies (tests/test_forensics.py).
+"""
+
+import hashlib
+import math
+import re
+import time
+from collections import Counter, defaultdict
+from pathlib import Path
+
+import numpy as np
+
+from .findings import DATA_QUALITY, Finding
+
+TABLE_SUFFIXES = {".csv", ".tsv", ".txt", ".xlsx", ".xlsm", ".xls"}
+IMAGE_SUFFIXES = {".tif", ".tiff", ".png", ".jpg", ".jpeg"}
+MAX_TABLE_BYTES = 200_000_000
+MAX_CELLS = 2_000_000             # per file; longer tables are checked on their first rows
+MAX_IMAGE_BYTES = 400_000_000
+MAX_IMAGES_HASH = 300             # near-duplicate check
+MAX_IMAGES_REGIONS = 40           # copy-move / shared-region check
+IMAGE_SIDE = 384                  # images are reduced to at most this many pixels a side for the region check
+TIME_BUDGET_S = 90.0              # image checks stop after this (tables are fast)
+
+# tables
+MIN_INFO_RUN = 15.0               # significant digits (of uncommon values) a copied run must carry
+MIN_INFO_ROW = 12.0               # ... a duplicated record
+MIN_INFO_PLATE = 12.0             # ... a copied block of wells
+MIN_RUN = 3                       # cells
+TERMINAL_MIN_N = 300
+TERMINAL_P_INFO = 1e-5
+TERMINAL_P_WARN = 1e-9
+TERMINAL_W_WARN = 0.2
+REPLICATE_P_INFO = 5e-3           # chance (after multiplying by the number of sets) of a set this tight
+REPLICATE_P_WARN = 1e-5
+CONSTANT_MIN = 6
+CONSTANT_FRAC = 0.10
+CONSTANT_GAP = 1.5                # the next measured value at least this many times the constant (LLOQ/2 leaves a gap)
+CONSTANT_BIG = 0.20               # ... or the constant fills this share of the column
+
+# images
+PHASH_MAX_BITS = 10
+NEAR_DUP_RESID_R = 0.5
+BLOCK = 16
+REGION_MIN_PAIRS = 24
+REGION_RESID_R = 0.6
+REGION_NOISE_FRAC = 0.5           # matched windows must agree to within this fraction of the image's noise
+
+CODES = ("forensics.duplicate_rows", "forensics.duplicate_columns", "forensics.copied_block",
+         "forensics.plate_block_copied", "forensics.terminal_digits", "forensics.replicates_too_similar",
+         "forensics.constant_substitution", "forensics.grim_inconsistent", "forensics.duplicate_image",
+         "forensics.near_duplicate_image", "forensics.copy_move", "forensics.region_shared")
+
+# warn-level findings about the data files are data-quality findings: acknowledged and named in the report
+DATA_QUALITY.update({
+    "forensics.duplicate_rows": ("duplicate", "identical", "same numbers", "same values", "copied", "copy"),
+    "forensics.duplicate_columns": ("duplicate", "identical", "same values", "copied", "copy"),
+    "forensics.copied_block": ("duplicate", "identical", "repeated", "copied", "copy", "same values"),
+    "forensics.plate_block_copied": ("duplicate", "identical", "repeated", "copied", "copy", "same values"),
+    "forensics.terminal_digits": ("digit", "terminal", "rounding", "uniform"),
+    "forensics.replicates_too_similar": ("replicate", "identical", "too similar", "variance", "spread"),
+    "forensics.constant_substitution": ("constant", "detection limit", "lloq", "non-detect", "substitut",
+                                        "below the"),
+    "forensics.grim_inconsistent": ("grim", "mean", "inconsistent", "not possible", "impossible"),
+    "forensics.duplicate_image": ("duplicate", "identical", "same image", "copy"),
+    "forensics.near_duplicate_image": ("duplicate", "same image", "copy", "flipped", "rotated", "re-saved"),
+    "forensics.copy_move": ("copied", "copy", "repeated", "duplicated region", "same region", "cloned"),
+    "forensics.region_shared": ("copied", "copy", "shared", "same region", "duplicated region", "overlap"),
+})
+
+NUM_RE = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+WELL_RE = re.compile(r"^([A-Pa-p])0?(\d{1,2})$")
+# columns whose values are identifiers, design values or annotation: equal across files and records by design
+SKIP_HEADER = re.compile(
+    r"(?:^|[_\W])(?:index|idx|well|wells|row|col|column|id|ids|no|num|number|position|pos|location|order|plate|lane|"
+    r"replicate|rep|sample|batch|run|animal|mouse|subject|donor|patient|day|days|week|weeks|time|times|hour|hours|"
+    r"h|hr|min|minute|minutes|sec|seconds|s|cycle|cycles|temperature|temp|wavelength|nm|frame|slice|z|dose|doses|"
+    r"conc|concentration|dilution|exp|expected|nominal|start|end|length|strand|chr|chrom|chromosome|bp|kda|mw|"
+    r"mass|ladder|standard|std|x|y|measurement|read|kinetic|peptides|razor|unique|tissue|channel|bin|label)"
+    r"(?:$|[_\W\d])", re.I)
+REPLICATE_KEY = re.compile(r"sample|specimen|description|content|target|animal|subject|donor|patient|mouse|"
+                           r"condition|treatment|group|type", re.I)
+COUNT_WORDS = re.compile(r"count|score|number|colon|pups|litter|foci|plaque|events|errors|correct|items|likert|"
+                         r"rating|cells|nuclei|offspring|eggs|larvae|embryos", re.I)
+
+
+# ------------------------------------------------------------------ cells
+def _num(text):
+    t = text.strip()
+    if not t or len(t) > 40 or not NUM_RE.fullmatch(t):
+        return None
+    try:
+        v = float(t)
+    except ValueError:
+        return None
+    return v if math.isfinite(v) else None
+
+
+def sig_digits(text):
+    """Significant digits as printed: 0.061 -> 2, 2.010 -> 4, 60639 -> 5, 500 -> 1 (trailing zeros of a whole number
+    are not counted), 1.5e-3 -> 2."""
+    t = text.strip().lstrip("+-").split("e")[0].split("E")[0]
+    if "." in t:
+        digits = t.replace(".", "").lstrip("0")
+        return max(1, len(digits))
+    digits = t.lstrip("0").rstrip("0")
+    return max(1, len(digits))
+
+
+def decimals(text):
+    t = text.strip().split("e")[0].split("E")[0]
+    return len(t.split(".", 1)[1]) if "." in t else 0
+
+
+def _is_integer_text(text):
+    t = text.strip()
+    return "." not in t and "e" not in t.lower()
+
+
+def _progression(vals):
+    """Arithmetic or geometric (within 1 %, allowing for printed rounding): a design series, not measurements."""
+    if len(vals) < 3:
+        return False
+    d = np.diff(vals)
+    md = float(np.median(d))
+    if md != 0 and np.all(np.abs(d - md) <= 0.01 * abs(md) + 1e-12):
+        return True
+    v = np.asarray(vals, dtype=float)
+    if np.all(v > 0) or np.all(v < 0):
+        r = v[1:] / v[:-1]
+        mr = float(np.median(r))
+        if mr != 1 and np.all(np.abs(r - mr) <= 0.01 * abs(mr)):
+            return True
+    return False
+
+
+def _well(r, c):
+    return f"{chr(65 + r)}{c + 1}"
+
+
+# ------------------------------------------------------------------ table structure
+class Column:
+    """One column of a table block: header, row numbers (0-based in the file) and cell texts."""
+
+    def __init__(self, file, header, col):
+        self.file, self.header, self.col = file, header, col
+        self.rows, self.texts, self.vals = [], [], []
+
+    def numeric(self):
+        return [(r, t, v) for r, t, v in zip(self.rows, self.texts, self.vals) if v is not None]
+
+
+class Block:
+    """A header row and the rows under it."""
+
+    def __init__(self, file, header_row, headers):
+        self.file, self.header_row, self.headers = file, header_row, headers
+        self.rows = []          # (file row, [cells])
+
+
+class Plate:
+    """A plate grid: rows lettered A, B, ... and numbered columns."""
+
+    def __init__(self, file, top, left, cells, numeric):
+        self.file, self.top, self.left = file, top, left
+        self.cells = cells          # [[text]] nrows x ncols
+        self.numeric = numeric      # True: values; False: a layout of labels
+        self.idx = 0
+
+    @property
+    def shape(self):
+        return len(self.cells), max((len(r) for r in self.cells), default=0)
+
+    def name(self, n_in_file):
+        return self.file if n_in_file == 1 else f"{self.file} (plate {self.idx + 1})"
+
+
+class Table:
+    def __init__(self, name, grid, truncated=False):
+        self.name, self.grid, self.truncated = name, grid, truncated
+        self.blocks: list[Block] = []
+        self.plates: list[Plate] = []
+        self.columns: list[Column] = []
+
+
+def _read_grid(path):
+    from . import tabular
+    rs = tabular.rows(path)
+    out, cells, truncated = [], 0, False
+    for r in rs:
+        cells += len(r)
+        if cells > MAX_CELLS:
+            truncated = True
+            break
+        out.append(r)
+    return out, truncated
+
+
+def _plate_rows(grid):
+    """(start row, n rows, left col) of runs of rows lettered A, B, C, ... in one column."""
+    out = []
+    i = 0
+    while i < len(grid):
+        row = grid[i]
+        left = next((j for j, c in enumerate(row) if c.strip()), None)
+        if left is not None and row[left].strip() == "A" and len(row) > left + 3:
+            n = 1
+            while i + n < len(grid):
+                nxt = grid[i + n]
+                if len(nxt) > left and nxt[left].strip() == chr(65 + n) and \
+                        not any(c.strip() for c in nxt[:left]):
+                    n += 1
+                else:
+                    break
+            if n >= 3:
+                out.append((i, n, left))
+                i += n
+                continue
+        i += 1
+    return out
+
+
+def _parse_table(name, grid, truncated):
+    t = Table(name, grid, truncated)
+    used = set()
+    for top, n, left in _plate_rows(grid):
+        width = max(len(grid[top + k]) for k in range(n)) - left - 1
+        cells = [[(grid[top + k][left + 1 + j].strip() if left + 1 + j < len(grid[top + k]) else "")
+                  for j in range(width)] for k in range(n)]
+        while cells and width and not any(r[width - 1] for r in cells):
+            width -= 1
+            cells = [r[:width] for r in cells]
+        filled = [c for r in cells for c in r if c]
+        if width < 3 or len(filled) < 6:
+            continue
+        nums = sum(_num(c) is not None for c in filled)
+        p = Plate(name, top, left, cells, numeric=nums >= 0.6 * len(filled))
+        p.idx = len(t.plates)
+        t.plates.append(p)
+        used.update(range(top, top + n))
+        if top > 0:
+            used.add(top - 1)           # the 1..12 header
+    # header tables
+    i = 0
+    while i < len(grid):
+        if i in used:
+            i += 1
+            continue
+        row = grid[i]
+        filled = [c for c in row if c.strip()]
+        nxt = grid[i + 1] if i + 1 < len(grid) else []
+        if len(filled) >= 2 and sum(_num(c) is None for c in filled) >= 0.6 * len(filled) and \
+                any(_num(c) is not None for c in nxt) and (i + 1) not in used:
+            b = Block(name, i, [c.strip() for c in row])
+            j = i + 1
+            while j < len(grid) and j not in used:
+                r = grid[j]
+                nf = sum(1 for c in r if c.strip())
+                if nf == 0 or nf < max(1, len(filled) // 2):
+                    break
+                b.rows.append((j, r))
+                j += 1
+            if len(b.rows) >= 2:
+                t.blocks.append(b)
+                i = j
+                continue
+        i += 1
+    if not t.blocks and not t.plates:      # a bare matrix of numbers, no header
+        rows = [(k, r) for k, r in enumerate(grid) if sum(_num(c) is not None for c in r) >= 2]
+        if len(rows) >= 3:
+            width = max(len(r) for _, r in rows)
+            b = Block(name, -1, [f"column {j + 1}" for j in range(width)])
+            b.rows = rows
+            t.blocks.append(b)
+    for b in t.blocks:
+        width = max(len(b.headers), max((len(r) for _, r in b.rows), default=0))
+        for j in range(width):
+            h = b.headers[j] if j < len(b.headers) and b.headers[j] else f"column {j + 1}"
+            col = Column(name, h, j)
+            for k, r in b.rows:
+                text = r[j].strip() if j < len(r) else ""
+                col.rows.append(k)
+                col.texts.append(text)
+                col.vals.append(_num(text))
+            b.__dict__.setdefault("cols", []).append(col)
+            t.columns.append(col)
+    return t
+
+
+def _measured(col):
+    """A column of measured values: mostly numbers, not an identifier/design/annotation column, mostly distinct."""
+    nums = col.numeric()
+    if len(nums) < 3 or len(nums) < 0.6 * sum(1 for x in col.texts if x):
+        return False
+    if SKIP_HEADER.search(col.header) or WELL_RE.match(col.header):
+        return False
+    vals = [v for _, _, v in nums]
+    distinct = len(set(vals))
+    if distinct < 3 or (len(vals) >= 20 and distinct < 0.3 * len(vals)):
+        return False
+    if len(vals) >= 5 and _progression(vals) and distinct == len(vals):
+        return False
+    return True
+
+
+def _info(texts, vals):
+    """Information per cell, in significant digits, discounted for values common in their column."""
+    cnt = Counter(vals)
+    n = len(vals)
+    out = []
+    for t, v in zip(texts, vals):
+        if v is None:
+            out.append(0.0)
+            continue
+        c = cnt[v]
+        if c <= 2 or c <= 0.05 * n:
+            out.append(float(sig_digits(t)))
+        else:
+            out.append(max(0.0, math.log10(n / c)))
+    return out
+
+
+def _integer_small(vals_texts):
+    """All whole numbers with a median under 100 (peptide counts, small integer annotations)."""
+    if not all(_is_integer_text(t) for t, _ in vals_texts):
+        return False
+    vals = [abs(v) for _, v in vals_texts]
+    return bool(vals) and float(np.median(vals)) < 100
+
+
+# ------------------------------------------------------------------ table checks
+def _cell_runs(seqs, min_info, min_len=MIN_RUN):
+    """Runs of identical values shared by two sequences at a fixed offset (or by one sequence at two places).
+    seqs: list of (key, texts, vals, info). Returns [(ka, start_a, kb, start_b, length, info)]."""
+    index = defaultdict(list)
+    for si, (_, texts, vals, info) in enumerate(seqs):
+        for i, v in enumerate(vals):
+            if v is not None and info[i] >= 1.0:
+                index[v].append((si, i))
+    pairs = defaultdict(set)      # (sa, sb, offset) -> positions i in a
+    for v, pos in index.items():
+        if len(pos) < 2 or len(pos) > 40:
+            continue
+        for x in range(len(pos)):
+            for y in range(x + 1, len(pos)):
+                (sa, ia), (sb, ib) = pos[x], pos[y]
+                if (sa, ia) > (sb, ib):
+                    (sa, ia), (sb, ib) = (sb, ib), (sa, ia)
+                if sa == sb and ia == ib:
+                    continue
+                pairs[(sa, sb, ib - ia)].add(ia)
+    out = []
+    for (sa, sb, off), starts in pairs.items():
+        if len(starts) < 2:
+            continue
+        va, vb = seqs[sa][2], seqs[sb][2]
+
+        def same(k):
+            j = k + off
+            return 0 <= j < len(vb) and va[k] == vb[j]
+
+        s = sorted(starts)
+        a0 = end = s[0]
+        for i in s[1:] + [None]:
+            # a run continues across cells that are equal on both sides but carry little information (zeros, blanks)
+            if i is not None and i - end <= 50 and all(same(k) for k in range(end + 1, i)):
+                end = i
+                continue
+            n = end - a0 + 1
+            if sa == sb and off < n:      # overlapping with itself: a repeated pattern, not a copy
+                n = off
+            if n >= min_len:
+                inf = sum(seqs[sa][3][a0:a0 + n])
+                vals = [v for v in va[a0:a0 + n] if v is not None]
+                if inf >= min_info and len(set(vals)) >= 3 and not _progression(vals):
+                    out.append((sa, a0, sb, a0 + off, n, inf))
+            if i is not None:
+                a0 = end = i
+    return out
+
+
+def _column_checks(tables):
+    seqs, meta = [], []
+    for t in tables:
+        for b in t.blocks:
+            cols = b.__dict__.get("cols", [])
+            for col in cols:
+                if not _measured(col) or _id_determined(col, cols):
+                    continue
+                nums = col.numeric()
+                if _integer_small([(x, v) for _, x, v in nums]):
+                    continue
+                info = _info(col.texts, col.vals)
+                seqs.append((col.file, col.texts, col.vals, info))
+                meta.append(col)
+    found = []
+    for sa, a0, sb, b0, n, inf in _cell_runs(seqs, MIN_INFO_RUN):
+        ca, cb = meta[sa], meta[sb]
+        whole = n >= 0.9 * len(ca.numeric()) and n >= 0.9 * len(cb.numeric())
+        where_a = f"{ca.file} column '{ca.header}' rows {ca.rows[a0] + 1}-{ca.rows[a0 + n - 1] + 1}"
+        where_b = f"{cb.file} column '{cb.header}' rows {cb.rows[b0] + 1}-{cb.rows[b0 + n - 1] + 1}"
+        found.append({"kind": "columns" if whole else "block", "files": sorted({ca.file, cb.file}),
+                      "a": where_a, "b": where_b, "cells": n, "digits": round(inf, 1),
+                      "values": ca.texts[a0:a0 + min(n, 6)]})
+    return found
+
+
+def _row_checks(tables):
+    """Records (rows of a header table) with different labels that share most of their measured values: at least 3
+    identical uncommon values in the same columns, half or more of the row's measured cells."""
+    found = []
+    for t in tables:
+        for b in t.blocks:
+            cols = b.__dict__.get("cols", [])
+            measured = [c for c in cols if _measured(c)]
+            if len(measured) < 3:
+                continue
+            labels_cols = [c for c in cols if c not in measured and not c.numeric() and any(c.texts)]
+            per_row_unique = {c.col for c in labels_cols if len(set(c.texts)) >= 0.9 * len(c.texts)}
+            infos = {c.col: _info(c.texts, c.vals) for c in measured}
+            n_meas = [sum(c.vals[k] is not None for c in measured) for k in range(len(b.rows))]
+            shared = defaultdict(lambda: [0, 0.0])
+            for c in measured:
+                index = defaultdict(list)
+                for k, v in enumerate(c.vals):
+                    if v is not None and infos[c.col][k] >= 1.0:
+                        index[v].append(k)
+                for ks in index.values():
+                    if 2 <= len(ks) <= 20:
+                        for x in range(len(ks)):
+                            for y in range(x + 1, len(ks)):
+                                e = shared[(ks[x], ks[y])]
+                                e[0] += 1
+                                e[1] += infos[c.col][ks[x]]
+            items = []
+            for (ka, kb), (n, inf) in shared.items():
+                if n < 3 or inf < MIN_INFO_ROW or n < 0.5 * max(n_meas[ka], n_meas[kb]):
+                    continue
+                la = tuple(c.texts[ka] for c in labels_cols if c.col not in per_row_unique)
+                lb = tuple(c.texts[kb] for c in labels_cols if c.col not in per_row_unique)
+                if la == lb and la:
+                    continue        # replicate rows of one sample: the replicate check
+                shown = [" / ".join(x for x in (c.texts[k] for c in labels_cols) if x)[:60] for k in (ka, kb)]
+                items.append({"files": [t.name], "records": [f"{t.name} row {b.rows[k][0] + 1}" + (f" ({lab})" if lab
+                                                                                                   else "")
+                                                             for k, lab in zip((ka, kb), shown)],
+                              "n_values": n, "digits": round(inf, 1)})
+            found += items
+    return found
+
+
+def _plate_checks(tables):
+    plates = [(t, p) for t in tables for p in t.plates if p.numeric]
+    found = []
+    if not plates:
+        return found
+    index = defaultdict(list)
+    grids = []
+    for pi, (t, p) in enumerate(plates):
+        flat = [(r, c, x) for r, row in enumerate(p.cells) for c, x in enumerate(row) if _num(x) is not None]
+        vals = [_num(x) for _, _, x in flat]
+        if len(flat) < 6 or len(set(vals)) < 0.5 * len(vals):
+            grids.append(None)       # a layout of design values (doses), not measurements
+            continue
+        if all(_is_integer_text(x) for _, _, x in flat) and float(np.median(np.abs(vals))) < 100:
+            grids.append(None)
+            continue
+        info = dict(zip([(r, c) for r, c, _ in flat], _info([x for _, _, x in flat], vals)))
+        grids.append(info)
+        for (r, c, x), v in zip(flat, vals):
+            if info[(r, c)] >= 2.0:
+                index[v].append((pi, r, c))
+    offsets = defaultdict(set)
+    for v, pos in index.items():
+        if len(pos) < 2 or len(pos) > 30:
+            continue
+        for x in range(len(pos)):
+            for y in range(x + 1, len(pos)):
+                (pa, ra, ca), (pb, rb, cb) = pos[x], pos[y]
+                if (pa, ra, ca) > (pb, rb, cb):
+                    (pa, ra, ca), (pb, rb, cb) = (pb, rb, cb), (pa, ra, ca)
+                offsets[(pa, pb, rb - ra, cb - ca)].add((ra, ca))
+    n_in_file = Counter(t.name for t, _ in plates)
+    for (pa, pb, dr, dc), cells in offsets.items():
+        if len(cells) < 4 or (pa == pb and dr == 0 and dc == 0):
+            continue
+        for comp in _components(cells):
+            if len(comp) < 4:
+                continue
+            if pa == pb and any((r + dr, c + dc) in comp for r, c in comp):
+                comp = {rc for rc in comp if (rc[0] + dr, rc[1] + dc) not in comp}   # overlapping self-shift
+                if len(comp) < 4:
+                    continue
+            inf = sum(grids[pa][rc] for rc in comp)
+            vals = [_num(plates[pa][1].cells[r][c]) for r, c in comp]
+            if inf < MIN_INFO_PLATE or len(set(vals)) < 3:
+                continue
+            ta, a = plates[pa]
+            tb, b = plates[pb]
+            rs = [r for r, _ in comp]
+            cs = [c for _, c in comp]
+            box_a = f"{_well(min(rs), min(cs))}:{_well(max(rs), max(cs))}"
+            box_b = f"{_well(min(rs) + dr, min(cs) + dc)}:{_well(max(rs) + dr, max(cs) + dc)}"
+            found.append({"files": sorted({ta.name, tb.name}), "a": f"{a.name(n_in_file[ta.name])} wells {box_a}",
+                          "b": f"{b.name(n_in_file[tb.name])} wells {box_b}", "cells": len(comp),
+                          "digits": round(inf, 1)})
+    return found
+
+
+def _components(cells):
+    cells = set(cells)
+    out = []
+    while cells:
+        stack = [cells.pop()]
+        comp = set(stack)
+        while stack:
+            r, c = stack.pop()
+            for dr in (-1, 0, 1):
+                for dc in (-1, 0, 1):
+                    nb = (r + dr, c + dc)
+                    if nb in cells:
+                        cells.remove(nb)
+                        comp.add(nb)
+                        stack.append(nb)
+        out.append(comp)
+    return out
+
+
+def _terminal_digits(tables):
+    from scipy.stats import chisquare
+    found = []
+    for t in tables:
+        cols = [c for c in t.columns if _measured(c)]
+        cols += [_plate_column(t, p) for p in t.plates if p.numeric]
+        for col in cols:
+            nums = [(x, v) for _, x, v in col.numeric()]
+            if not nums or all(_is_integer_text(x) for x, _ in nums):
+                continue
+            nums = [(x, v) for x, v in nums if 3 <= sig_digits(x) <= 7 and "e" not in x.lower()]
+            if len(nums) < TERMINAL_MIN_N:
+                continue
+            dec = Counter(decimals(x) for x, _ in nums)
+            top = max(dec)
+            use = [x for x, _ in nums if decimals(x) == top]
+            stripped = len(dec) > 1          # trailing zeros dropped (10.4 for 10.40): 0 can never be the last digit
+            last = Counter(int(x.strip()[-1]) for x in use)
+            digits = list(range(1, 10)) if stripped else list(range(10))
+            obs = np.array([last.get(d, 0) for d in digits], dtype=float)
+            n = obs.sum()
+            if n < TERMINAL_MIN_N or sum(o > 0 for o in obs) <= 5:      # an instrument that rounds to a step
+                continue
+            p = float(chisquare(obs).pvalue)
+            w = float(math.sqrt(((obs - n / len(digits)) ** 2 / (n / len(digits))).sum() / n))
+            if p >= TERMINAL_P_INFO:
+                continue
+            sev = "warn" if p < TERMINAL_P_WARN and w >= TERMINAL_W_WARN else "info"
+            found.append({"files": [t.name], "column": col.header, "n": int(n), "p": p, "w": round(w, 3),
+                          "counts": {str(d): int(c) for d, c in zip(digits, obs)}, "severity": sev})
+    return found
+
+
+def _plate_column(t, p):
+    col = Column(t.name, f"plate {p.idx + 1}", -1)
+    for r, row in enumerate(p.cells):
+        for c, x in enumerate(row):
+            col.rows.append(p.top + r)
+            col.texts.append(x)
+            col.vals.append(_num(x))
+    return col
+
+
+def _computed(col):
+    """Values printed at full floating-point precision (more than 8 significant digits): computed, not read off an
+    instrument, so identical values can come from identical computations."""
+    nums = col.numeric()
+    return bool(nums) and float(np.median([sig_digits(x) for _, x, _ in nums])) > 8
+
+
+def _id_determined(col, cols):
+    """A per-sample covariate: the column's value is fixed by a label column that repeats (a sample's dilution or
+    total protein written on each of its rows), so its values repeat by design."""
+    n = len(col.vals)
+    for lab in cols:
+        if lab is col or lab.numeric() or not any(lab.texts):
+            continue
+        distinct = set(lab.texts)
+        if len(distinct) >= n or len(distinct) < 2:
+            continue
+        seen = {}
+        ok = True
+        for t, v in zip(lab.texts, col.vals):
+            if v is None:
+                continue
+            if seen.setdefault(t, v) != v:
+                ok = False
+                break
+        if ok and len(set(seen.values())) >= 2:
+            return True
+    return False
+
+
+def _replicate_sets(tables):
+    """Replicate sets: rows of a header table with the same labels (wells and other per-row identifiers left out),
+    and wells of a plate grid that a layout (grid or well list) gives the same label."""
+    sets = []      # (file, column, [(text, value, where)])
+    for t in tables:
+        for b in t.blocks:
+            cols = b.__dict__.get("cols", [])
+            n = len(b.rows)
+            label_cols = [c for c in cols if not c.numeric() and any(c.texts) and len(set(c.texts)) < 0.9 * n]
+            if not any(REPLICATE_KEY.search(c.header) for c in label_cols):
+                continue
+            groups = defaultdict(list)
+            for k in range(n):
+                key = tuple(c.texts[k] for c in label_cols)
+                if any(key):
+                    groups[key].append(k)
+            groups = {k: v for k, v in groups.items() if 2 <= len(v) <= 6}
+            if len(groups) < 6:
+                continue
+            for c in cols:
+                if not _measured(c) or _computed(c):
+                    continue
+                sets.append((t.name, c.header, [[(c.texts[k], c.vals[k], f"row {b.rows[k][0] + 1}")
+                                                 for k in ks if c.vals[k] is not None] for ks in groups.values()]))
+    layouts = _layouts(tables)
+    for t in tables:
+        for p in t.plates:
+            if not p.numeric:
+                continue
+            lay = _layout_for(t.name, p, layouts)
+            if not lay:
+                continue
+            groups = defaultdict(list)
+            for r, row in enumerate(p.cells):
+                for c, x in enumerate(row):
+                    lab = lay.get((r, c))
+                    if lab and _num(x) is not None:
+                        groups[lab].append((x, _num(x), _well(r, c)))
+            groups = [g for g in groups.values() if 2 <= len(g) <= 6]
+            if len(groups) >= 6:
+                sets.append((t.name, f"plate {p.idx + 1}", groups))
+    return sets
+
+
+def _layouts(tables):
+    """{file: [ {(row, col): label} ]} from label grids and from well lists (a column of A1/A01 ... and labels)."""
+    out = defaultdict(list)
+    for t in tables:
+        for p in t.plates:
+            if not p.numeric:
+                out[t.name].append({(r, c): x for r, row in enumerate(p.cells) for c, x in enumerate(row) if x})
+        for b in t.blocks:
+            cols = b.__dict__.get("cols", [])
+            wc = next((c for c in cols if sum(bool(WELL_RE.match(x)) for x in c.texts) >= 0.8 * len(c.texts)), None)
+            if wc is None:
+                continue
+            labs = [c for c in cols if c is not wc and not c.numeric() and any(c.texts)]
+            if not labs:
+                continue
+            lay = {}
+            for k, x in enumerate(wc.texts):
+                m = WELL_RE.match(x)
+                if m:
+                    lay[(ord(m.group(1).upper()) - 65, int(m.group(2)) - 1)] = " / ".join(c.texts[k] for c in labs)
+            if lay:
+                out[t.name].append(lay)
+    return out
+
+
+def _layout_for(name, plate, layouts):
+    stem = Path(name).stem.lower()
+    own = [lay for lay in layouts.get(name, [])]
+    if own:
+        return own[0]
+    best, score = None, 0
+    for other, lays in layouts.items():
+        o = Path(other).stem.lower()
+        common = len(next((stem[:i] for i in range(min(len(stem), len(o)), 0, -1) if stem[:i] == o[:i]), ""))
+        if common > score and lays:
+            best, score = lays[0], common
+    if best is None and len([1 for lays in layouts.values() for _ in lays]) == 1:
+        best = next(lay for lays in layouts.values() for lay in lays)
+    return best
+
+
+def _replicate_checks(tables):
+    from scipy.stats import chi2
+    found = []
+    for name, column, groups in _replicate_sets(tables):
+        cvs = []
+        groups = [g for g in groups if all(abs(v) < 1e100 for _, v, _ in g)]
+        for g in groups:
+            vals = np.array([v for _, v, _ in g], dtype=float)
+            if len(vals) >= 2 and np.mean(vals) != 0 and np.std(vals) > 0:
+                cvs.append(float(np.std(vals, ddof=1) / abs(np.mean(vals))))
+        if len(cvs) < 5:
+            continue
+        cv = float(np.median(cvs))
+        allv = [v for g in groups for _, v, _ in g]
+        lo, hi = min(allv), max(allv)
+        hits = []
+        for g in groups:
+            if len(g) < 2:
+                continue
+            texts = [x for x, _, _ in g]
+            if min(sig_digits(x) for x in texts) < 3:
+                continue
+            vals = np.array([v for _, v, _ in g], dtype=float)
+            if hi > lo and (np.all(vals >= hi - 0.01 * (hi - lo)) or np.all(vals <= lo + 0.01 * (hi - lo))):
+                continue      # at a bound of the scale (a fit limit, r2 near 1): spread is squeezed
+            unit = 10.0 ** -max(decimals(x) for x in texts)
+            sd_pred = cv * abs(float(np.mean(vals)))
+            if sd_pred <= 0:
+                continue
+            s = float(np.std(vals, ddof=1))
+            s_eff2 = s * s + unit * unit / 12.0
+            k = len(vals)
+            if not (math.isfinite(s_eff2) and math.isfinite(sd_pred)) or max(abs(vals)) > 1e100:
+                continue
+            p = float(chi2.cdf((k - 1) * (s_eff2 / sd_pred) / sd_pred, k - 1))
+            p_same = float(chi2.cdf((k - 1) * (unit * unit / 12.0 / sd_pred) / sd_pred, k - 1))
+            hits.append((p, g, s, p_same))
+        if not hits:
+            continue
+        m = len(hits)
+        # several sets identical to all printed digits, each one plausible alone: more than chance allows?
+        same = [h for h in hits if h[2] == 0]
+        expected = sum(h[3] for h in hits)
+        if len(same) >= 2:
+            from scipy.stats import poisson
+            p_many = float(poisson.sf(len(same) - 1, expected))
+            if p_many < REPLICATE_P_INFO and all(min(1.0, h[0] * m) >= REPLICATE_P_INFO for h in same):
+                found.append({"files": [name], "column": column,
+                              "where": ["+".join(w for _, _, w in h[1]) for h in same[:6]],
+                              "values": [h[1][0][0] for h in same[:6]], "p": p_many, "typical_cv": round(cv, 4),
+                              "identical": True, "n_identical": len(same), "expected": round(expected, 2),
+                              "severity": "warn" if p_many < REPLICATE_P_WARN else "info",
+                              "sets": [[w for _, _, w in h[1]] for h in same[:20]]})
+        for p, g, s, _ in hits:
+            padj = min(1.0, p * m)
+            if padj < REPLICATE_P_INFO:
+                found.append({"files": [name], "column": column, "where": [w for _, _, w in g],
+                              "values": [x for x, _, _ in g], "p": padj, "typical_cv": round(cv, 4),
+                              "identical": s == 0, "severity": "warn" if padj < REPLICATE_P_WARN else "info"})
+    return found
+
+
+def _constant_checks(tables, sheet_text):
+    found = []
+    sheet_nums = _sheet_numbers(sheet_text)
+    for t in tables:
+        cols = [c for c in t.columns if not SKIP_HEADER.search(c.header)]
+        cols += [_plate_column(t, p) for p in t.plates if p.numeric]
+        for col in cols:
+            nums = [(x, v) for _, x, v in col.numeric()]
+            if len(nums) < 20 or all(_is_integer_text(x) for x, _ in nums):
+                continue
+            vals = [v for _, v in nums]
+            cnt = Counter(v for v in vals if v > 0)
+            if not cnt:
+                continue
+            v, c = cnt.most_common(1)[0]
+            if c < max(CONSTANT_MIN, CONSTANT_FRAC * len(vals)) or v != min(x for x in vals if x > 0):
+                continue
+            rest = [x for x in vals if x != v]
+            if len(rest) < 10 or len(set(rest)) < 0.5 * len(rest):
+                continue
+            if min(rest) < CONSTANT_GAP * v and c < max(2 * CONSTANT_MIN, CONSTANT_BIG * len(vals)):
+                continue
+            text = next(x for x, y in nums if y == v)
+            named = any(abs(v - s) <= 1e-9 * max(1, abs(s)) or abs(2 * v - s) <= 1e-9 * max(1, abs(s))
+                        for s in sheet_nums)
+            found.append({"files": [t.name], "column": col.header, "value": text, "count": c, "n": len(vals),
+                          "named_in_sheet": named, "severity": "info" if named else "warn"})
+    return found
+
+
+def _sheet_numbers(text):
+    from .colkinds import sheet_numbers
+    return {v for v in sheet_numbers(text or "") if v > 0}
+
+
+def _grim_checks(tables):
+    found = []
+    for t in tables:
+        for b in t.blocks:
+            cols = b.__dict__.get("cols", [])
+            means = [c for c in cols if re.search(r"(?:^|[_\W])(mean|average|avg)(?:$|[_\W])", c.header, re.I)]
+            ns = [c for c in cols if re.fullmatch(r"\s*(n|N|n[_ ]\w+|count|n of \w+)\s*", c.header)]
+            if not means or not ns:
+                continue
+            ncol = ns[0]
+            for mc in means:
+                context = mc.header + " " + " ".join(c.header for c in cols)
+                for k in range(len(b.rows)):
+                    row_text = " ".join(x for x in (c.texts[k] for c in cols) if _num(x) is None)
+                    if not COUNT_WORDS.search(context + " " + row_text):
+                        continue
+                    mt, nt = mc.texts[k], ncol.texts[k]
+                    m, n = _num(mt), _num(nt)
+                    if m is None or n is None or not _is_integer_text(nt) or n < 1:
+                        continue
+                    d = decimals(mt)
+                    n = int(n)
+                    if d == 0 or n >= 10 ** d:
+                        continue
+                    if not _grim_ok(m, n, d):
+                        found.append({"files": [t.name], "where": f"{t.name} row {b.rows[k][0] + 1}",
+                                      "mean": mt, "n": n, "column": mc.header})
+    return found
+
+
+def _grim_ok(mean, n, d):
+    half = 0.5 * 10 ** -d + 1e-9
+    lo, hi = math.floor((abs(mean) - half) * n), math.ceil((abs(mean) + half) * n)
+    return any(abs(total / n - abs(mean)) <= half for total in range(lo, hi + 1))
+
+
+# ------------------------------------------------------------------ images
+def _gray(path):
+    """The image as a 2-D float array: channels averaged after scaling each to its own range, stacks and movies as
+    the mean of up to 64 planes."""
+    p = Path(path)
+    if p.suffix.lower() in (".tif", ".tiff"):
+        import tifffile
+        try:
+            arr = tifffile.imread(p)
+        except Exception:  # noqa: BLE001 - compressed TIFFs without imagecodecs: the assay reader's fallback
+            from .assays.ihc import read_image
+            arr = read_image(p)[0]
+    else:
+        from PIL import Image
+        with Image.open(p) as im:
+            arr = np.asarray(im)
+    arr = np.asarray(arr)
+    arr = np.squeeze(arr)
+    if arr.ndim == 2:
+        return arr.astype(np.float32)
+    if arr.ndim == 3 and arr.shape[-1] in (3, 4) and arr.shape[0] > 8:
+        return arr[..., :3].astype(np.float32).mean(axis=-1)
+    while arr.ndim > 2:
+        ax = arr.ndim - 1 if arr.shape[-1] <= 4 and arr.shape[-1] < arr.shape[0] else 0
+        n = arr.shape[ax]
+        idx = np.linspace(0, n - 1, min(n, 64)).round().astype(int)
+        sub = np.take(arr, idx, axis=ax).astype(np.float32)
+        if n <= 8:      # channels: each scaled to its range
+            mn = sub.min(axis=tuple(i for i in range(sub.ndim) if i != ax), keepdims=True)
+            mx = sub.max(axis=tuple(i for i in range(sub.ndim) if i != ax), keepdims=True)
+            sub = (sub - mn) / np.maximum(mx - mn, 1e-9)
+        arr = sub.mean(axis=ax)
+    return arr.astype(np.float32)
+
+
+def _reduce(g, side):
+    """Block-mean downsampling by an integer factor so the longer side is at most `side`; returns (image, factor)."""
+    f = max(1, int(math.ceil(max(g.shape) / side)))
+    if f == 1:
+        return g, 1
+    h, w = (g.shape[0] // f) * f, (g.shape[1] // f) * f
+    return g[:h, :w].reshape(h // f, f, w // f, f).mean(axis=(1, 3)), f
+
+
+def _thumb(g, n):
+    from skimage.transform import resize
+    return resize(g, (n, n), anti_aliasing=True, preserve_range=True).astype(np.float32)
+
+
+def _phash_bits(t32):
+    from scipy.fft import dctn
+    d = dctn(t32, norm="ortho")[:8, :8].flatten()[1:]
+    return d > np.median(d)
+
+
+DIHEDRAL = [("as is", lambda a: a), ("rotated 90", lambda a: np.rot90(a, 1)), ("rotated 180", lambda a: np.rot90(a, 2)),
+            ("rotated 270", lambda a: np.rot90(a, 3)), ("flipped left-right", np.fliplr),
+            ("flipped up-down", np.flipud), ("transposed", lambda a: a.T),
+            ("flipped and rotated", lambda a: np.rot90(np.fliplr(a), 1))]
+
+
+def _resid(a):
+    from scipy.ndimage import gaussian_filter
+    return a - gaussian_filter(a, 1.5)
+
+
+def _corr(a, b):
+    a = a.ravel() - a.mean()
+    b = b.ravel() - b.mean()
+    den = float(np.sqrt((a * a).sum() * (b * b).sum()))
+    return float((a * b).sum() / den) if den > 0 else 0.0
+
+
+def _affine_resid(a, b):
+    """SD of b - (alpha * a + beta), least squares: what is left after a brightness/contrast change."""
+    a = a.ravel().astype(np.float64)
+    b = b.ravel().astype(np.float64)
+    A = np.stack([a, np.ones_like(a)], axis=1)
+    coef, *_ = np.linalg.lstsq(A, b, rcond=None)
+    return float(np.std(b - A @ coef))
+
+
+def _noise_sigma(g):
+    d = np.diff(g, axis=1).ravel()
+    return float(np.median(np.abs(d - np.median(d))) * 1.4826 / math.sqrt(2)) if d.size else 0.0
+
+
+def _near_duplicates(imgs):
+    """Pairs of images that are the same picture: pixel-identical, or the same after flips/rotation, intensity
+    rescaling or re-saving (low-resolution hash close, and the fine-grain noise matches)."""
+    found = []
+    items = []
+    for name, g, sha in imgs:
+        t32 = _thumb(g, 32)
+        items.append((name, g, sha, t32, _phash_bits(t32)))
+    for i in range(len(items)):
+        for j in range(i + 1, len(items)):
+            na, ga, sha_a, ta, ha = items[i]
+            nb, gb, sha_b, tb, _ = items[j]
+            if sha_a == sha_b:
+                continue      # byte copies: intake.duplicate_file
+            best = None
+            for how, fn in DIHEDRAL:
+                hb = _phash_bits(np.ascontiguousarray(fn(tb)))
+                dist = int((ha != hb).sum())
+                if dist <= PHASH_MAX_BITS and (best is None or dist < best[1]):
+                    best = (how, dist, fn)
+            if best is None:
+                continue
+            how, dist, fn = best
+            gb2 = np.ascontiguousarray(fn(gb))
+            if ga.shape == gb2.shape and np.array_equal(ga, gb2):
+                found.append({"kind": "identical", "files": [na, nb], "how": how, "hash_bits": dist})
+                continue
+            n = 256
+            ra, rb = _resid(_thumb(ga, n)), _resid(_thumb(gb2, n))
+            r = _corr(ra, rb)
+            if r >= NEAR_DUP_RESID_R:
+                found.append({"kind": "near", "files": [na, nb], "how": how, "hash_bits": dist,
+                              "fine_grain_r": round(r, 3)})
+    return found
+
+
+def _window_keys(g):
+    """Robust keys of every 16x16 window (stride 1), indexed by the window's top-left corner: low-frequency DCT
+    coefficients of the window scaled to unit contrast, quantised; windows without texture (flat or saturated
+    background) get key 0."""
+    from scipy.ndimage import correlate1d, uniform_filter
+    B = BLOCK
+    h, w = g.shape
+    if h < 2 * B or w < 2 * B:
+        return None
+    x = np.arange(B)
+    basis = [np.cos(np.pi * (2 * x + 1) * u / (2 * B)).astype(np.float32) for u in range(4)]
+    off, hh, ww = B // 2, h - B + 1, w - B + 1      # an even-length filter at i covers [i - B/2, i + B/2)
+    valid = (slice(off, off + hh), slice(off, off + ww))
+    mean = uniform_filter(g, B, mode="nearest")
+    sq = uniform_filter(g * g, B, mode="nearest")
+    std = np.sqrt(np.maximum(sq - mean * mean, 0))[valid]
+    rows = [correlate1d(g, b, axis=1, mode="nearest") for b in basis]
+    feats = [correlate1d(rows[u], basis[v], axis=0, mode="nearest")[valid]
+             for u in range(4) for v in range(4) if (u, v) != (0, 0)]
+    F = np.stack(feats, axis=-1)
+    sigma = _noise_sigma(g)
+    rng = float(np.percentile(g, 99.5) - np.percentile(g, 0.5)) or 1.0
+    flat = std < max(2.0 * sigma, 0.01 * rng)
+    q = np.round(F / (std[..., None] * B + 1e-9) / 0.12).astype(np.int64)
+    weights = np.random.default_rng(7).integers(1, 2 ** 61, size=q.shape[-1], dtype=np.int64)
+    keys = (q * weights).sum(axis=-1)
+    keys[flat] = 0
+    return keys
+
+
+def _region_matches(imgs, deadline):
+    """Repeated regions inside an image (copy-move) and shared regions between images: windows with the same key
+    at a consistent offset, confirmed by the fine-grain noise of the matched windows."""
+    data = []
+    for name, g, _ in imgs:
+        if time.monotonic() > deadline:
+            break
+        small, f = _reduce(g, IMAGE_SIDE)
+        small = small.astype(np.float32)
+        keys = _window_keys(small)
+        if keys is None:
+            continue
+        rng = float(np.percentile(small, 99.5) - np.percentile(small, 0.5)) or 1.0
+        data.append((name, small, f, keys, _resid(small), max(_noise_sigma(small), 1e-3 * rng)))
+    if not data:
+        return []
+    all_k, all_i, all_y, all_x = [], [], [], []
+    for ii, d in enumerate(data):
+        keys = d[3]
+        ys, xs = np.nonzero(keys)
+        all_k.append(keys[ys, xs])
+        all_i.append(np.full(ys.size, ii, dtype=np.int32))
+        all_y.append(ys.astype(np.int32))
+        all_x.append(xs.astype(np.int32))
+    K = np.concatenate(all_k)
+    Ii, Y, X = np.concatenate(all_i), np.concatenate(all_y), np.concatenate(all_x)
+    order = np.argsort(K, kind="stable")
+    K, Ii, Y, X = K[order], Ii[order], Y[order], X[order]
+    bounds = np.flatnonzero(np.diff(K)) + 1
+    starts = np.concatenate([[0], bounds])
+    ends = np.concatenate([bounds, [K.size]])
+    sizes = ends - starts
+    sel = (sizes >= 2) & (sizes <= 12)
+    votes = defaultdict(list)
+    for s, e in zip(starts[sel], ends[sel]):
+        for a in range(s, e):
+            for b in range(a + 1, e):
+                ia, ib = int(Ii[a]), int(Ii[b])
+                ya, xa, yb, xb = int(Y[a]), int(X[a]), int(Y[b]), int(X[b])
+                if (ia, ya, xa) > (ib, yb, xb):
+                    ia, ya, xa, ib, yb, xb = ib, yb, xb, ia, ya, xa
+                dy, dx = yb - ya, xb - xa
+                if ia == ib and max(abs(dy), abs(dx)) < BLOCK:
+                    continue
+                votes[(ia, ib, dy, dx)].append((ya, xa))
+        if len(votes) > 2_000_000:
+            break
+    found = []
+    B = BLOCK
+    for (ia, ib, dy, dx), pts in votes.items():
+        if len(pts) < REGION_MIN_PAIRS:
+            continue
+        na, ga, fa, _, ra, _ = data[ia]
+        nb, gb, fb, _, rb, _ = data[ib]
+        pts = np.array(pts)
+        # a copy carries its noise: the matched windows agree to well within the image's noise (after allowing for a
+        # change of brightness/contrast); similar shapes with their own noise (bands, cells) do not
+        rs, resid = [], []
+        for ya, xa in pts[np.linspace(0, len(pts) - 1, min(len(pts), 30)).astype(int)]:
+            wa = ga[ya:ya + B, xa:xa + B]
+            wb = gb[ya + dy:ya + dy + B, xa + dx:xa + dx + B]
+            if wa.shape == wb.shape == (B, B):
+                rs.append(_corr(ra[ya:ya + B, xa:xa + B], rb[ya + dy:ya + dy + B, xa + dx:xa + dx + B]))
+                resid.append(_affine_resid(wa, wb))
+        noise = max(min(data[ia][5], data[ib][5]), 1e-12)
+        if not rs or float(np.median(rs)) < REGION_RESID_R or float(np.median(resid)) > REGION_NOISE_FRAC * noise:
+            continue
+        y0, x0 = pts.min(axis=0)
+        y1, x1 = pts.max(axis=0) + B
+        box_a = [int(x0 * fa), int(y0 * fa), int(x1 * fa), int(y1 * fa)]
+        box_b = [int((x0 + dx) * fb), int((y0 + dy) * fb), int((x1 + dx) * fb), int((y1 + dy) * fb)]
+        found.append({"kind": "copy_move" if ia == ib else "shared", "files": sorted({na, nb}), "a": na, "b": nb,
+                      "box_a": box_a, "box_b": box_b, "windows": int(len(pts)),
+                      "fine_grain_r": round(float(np.median(rs)), 3)})
+    # one finding per image pair: the largest region (others listed)
+    best = {}
+    for f in sorted(found, key=lambda d: -d["windows"]):
+        best.setdefault((f["a"], f["b"]), []).append(f)
+    out = []
+    for regions in best.values():
+        f = dict(regions[0])
+        f["more_regions"] = [{"box_a": r["box_a"], "box_b": r["box_b"], "windows": r["windows"]}
+                             for r in regions[1:6]]
+        out.append(f)
+    return out
+
+
+# ------------------------------------------------------------------ findings
+def _box(b):
+    return f"x {b[0]}-{b[2]}, y {b[1]}-{b[3]}"
+
+
+def _findings(cols, rows, plates, digits, reps, consts, grims, near, regions, skipped):
+    out = []
+
+    def group(items, key=lambda d: tuple(d["files"])):
+        g = defaultdict(list)
+        for d in items:
+            g[key(d)].append(d)
+        return g.items()
+
+    for files, items in group([d for d in cols if d["kind"] == "columns"]):
+        shown = "; ".join(f"{d['a']} = {d['b']}" for d in items[:4])
+        out.append(Finding("forensics.duplicate_columns", "warn",
+                           f"Identical columns of measured values: {shown}" + (" ..." if len(items) > 4 else "")
+                           + ". Check whether one was copied from the other; if they are the same measurement under "
+                           "two names, use one.", list(files),
+                           {"files": list(files), "pairs": items[:20], "n": len(items)}))
+    for files, items in group([d for d in cols if d["kind"] == "block"]):
+        shown = "; ".join(f"{d['a']} = {d['b']} ({d['cells']} values)" for d in items[:4])
+        out.append(Finding("forensics.copied_block", "warn",
+                           f"A run of identical values appears twice: {shown}" + (" ..." if len(items) > 4 else "")
+                           + ". Measured values rarely repeat in sequence; check whether these cells were pasted "
+                           "from elsewhere.", list(files), {"files": list(files), "blocks": items[:20],
+                                                            "n": len(items)}))
+    for files, items in group(rows):
+        shown = "; ".join(" and ".join(d["records"]) + f" ({d['n_values']} values)" for d in items[:4])
+        out.append(Finding("forensics.duplicate_rows", "warn",
+                           f"Records with different labels carry the same numbers: {shown}"
+                           + (" ..." if len(items) > 4 else "") + ". Check whether a row was copied to another sample.",
+                           list(files), {"files": list(files), "records": items[:20], "n": len(items)}))
+    for files, items in group(plates):
+        shown = "; ".join(f"{d['a']} = {d['b']} ({d['cells']} wells)" for d in items[:4])
+        out.append(Finding("forensics.plate_block_copied", "warn",
+                           f"Wells repeat with identical values: {shown}" + (" ..." if len(items) > 4 else "")
+                           + ". Check whether these wells were copied from another part of the plate or another "
+                           "plate.", list(files), {"files": list(files), "blocks": items[:20], "n": len(items)}))
+    for files, items in group(digits):
+        sev = "warn" if any(d["severity"] == "warn" for d in items) else "info"
+        shown = "; ".join(f"{d['column']} (n={d['n']}, p={d['p']:.1e})" for d in items[:4])
+        out.append(Finding("forensics.terminal_digits", sev,
+                           f"{files[0]}: the last digits of measured values are far from uniform: {shown}. "
+                           "Check whether these values were typed or edited by hand, or rounded by the software "
+                           "in a way the file does not show.", list(files), {"files": list(files), "columns": items}))
+    for files, items in group(reps):
+        sev = "warn" if any(d["severity"] == "warn" for d in items) else "info"
+        shown = "; ".join(f"{d['column']} {', '.join(d['where'][:3])}: {', '.join(d['values'][:3])}"
+                          for d in items[:4])
+        out.append(Finding("forensics.replicates_too_similar", sev,
+                           f"{files[0]}: replicate sets agree more closely than the spread of the other sets "
+                           f"makes plausible: {shown}" + (" ..." if len(items) > 4 else "")
+                           + ". Check whether these values were measured separately or copied.", list(files),
+                           {"files": list(files), "sets": items[:20], "n": len(items)}))
+    for files, items in group(consts):
+        sev = "warn" if any(d["severity"] == "warn" for d in items) else "info"
+        shown = "; ".join(f"{d['column']}: {d['count']} of {d['n']} cells = {d['value']}" for d in items[:4])
+        out.append(Finding("forensics.constant_substitution", sev,
+                           f"{files[0]}: many cells hold one small value, the column minimum ({shown}). Check "
+                           "whether these are values below the detection limit replaced by a constant (such as "
+                           "LLOQ/2); if so, treat them as censored, not as measurements.", list(files),
+                           {"files": list(files), "columns": items}))
+    for files, items in group(grims):
+        shown = "; ".join(f"{d['where']}: mean {d['mean']} with n = {d['n']}" for d in items[:4])
+        out.append(Finding("forensics.grim_inconsistent", "warn",
+                           f"Means of whole-number data that no set of {items[0]['n']}-ish whole numbers can give "
+                           f"(GRIM test): {shown}" + (" ..." if len(items) > 4 else "")
+                           + ". Check whether the mean, the n or the rounding is wrong, or the data are not whole "
+                           "numbers.", list(files), {"files": list(files), "rows": items[:20], "n": len(items)}))
+    for d in near:
+        files = d["files"]
+        if d["kind"] == "identical":
+            out.append(Finding("forensics.duplicate_image", "warn",
+                               f"{files[0]} and {files[1]} have identical pixels ({d['how']}), saved as different "
+                               "files. Check whether they are one image counted twice.", files,
+                               {"files": files, **d}))
+        else:
+            out.append(Finding("forensics.near_duplicate_image", "warn",
+                               f"{files[0]} and {files[1]} look like the same image ({d['how']}; the fine-grain "
+                               f"noise matches, r = {d['fine_grain_r']}). Check whether one is a re-saved, "
+                               "re-scaled or flipped copy of the other.", files, {"files": files, **d}))
+    for d in regions:
+        files = d["files"]
+        if d["kind"] == "copy_move":
+            out.append(Finding("forensics.copy_move", "warn",
+                               f"{d['a']}: the region at {_box(d['box_a'])} repeats at {_box(d['box_b'])} "
+                               f"(pixels, fine-grain noise r = {d['fine_grain_r']}). Check whether part of the image "
+                               "was copied over another part.", files, {"files": files, **d}))
+        else:
+            out.append(Finding("forensics.region_shared", "warn",
+                               f"The region of {d['a']} at {_box(d['box_a'])} repeats in {d['b']} at "
+                               f"{_box(d['box_b'])} (pixels, fine-grain noise r = {d['fine_grain_r']}). Check "
+                               "whether the two images overlap (the same field imaged twice) or one was copied into "
+                               "the other.", files, {"files": files, **d}))
+    return out
+
+
+# ------------------------------------------------------------------ entry points
+def scan(data_dir, files=None, sheet_text="", time_budget=TIME_BUDGET_S, report=None):
+    """All checks over the data files (relative names under data_dir; default: the folder's own data files).
+    report: optional dict filled with what was checked and skipped."""
+    data_dir = Path(data_dir)
+    if files is None:
+        from .datafiles import data_files
+        files = [str(p.relative_to(data_dir)) for p in data_files(data_dir)]
+    t0 = time.monotonic()
+    tables, imgs, skipped = [], [], []
+    for name in sorted(files):
+        p = data_dir / name
+        suf = p.suffix.lower()
+        try:
+            size = p.stat().st_size
+        except OSError:
+            continue
+        if suf in TABLE_SUFFIXES:
+            if size > MAX_TABLE_BYTES or size == 0:
+                skipped.append(name)
+                continue
+            try:
+                grid, trunc = _read_grid(p)
+            except Exception:  # noqa: BLE001 - an unreadable or non-table file is the loaders' business
+                continue
+            if suf == ".txt" and sum(1 for r in grid[:50] if len(r) >= 3) < 5:
+                continue      # prose, not a table
+            tables.append(_parse_table(name, grid, trunc))
+    for name in sorted(files):
+        p = data_dir / name
+        if p.suffix.lower() not in IMAGE_SUFFIXES:
+            continue
+        if len(imgs) >= MAX_IMAGES_HASH or time.monotonic() - t0 > time_budget:
+            skipped.append(name)
+            continue
+        try:
+            if p.stat().st_size > MAX_IMAGE_BYTES:
+                skipped.append(name)
+                continue
+            g = _gray(p)
+            if g.ndim != 2 or min(g.shape) < 16:
+                continue
+            imgs.append((name, g, _sha(p)))
+        except Exception:  # noqa: BLE001 - unreadable images are reported by the image loaders
+            continue
+    cols = _column_checks(tables)
+    rows = _row_checks(tables)
+    plates = _plate_checks(tables)
+    digits = _terminal_digits(tables)
+    reps = _replicate_checks(tables)
+    consts = _constant_checks(tables, sheet_text)
+    grims = _grim_checks(tables)
+    near = _near_duplicates(imgs) if len(imgs) >= 2 else []
+    deadline = t0 + time_budget
+    region_imgs = imgs[:MAX_IMAGES_REGIONS]
+    regions = _region_matches(region_imgs, deadline) if region_imgs else []
+    same = {tuple(sorted(d["files"])) for d in near}
+    regions = [d for d in regions if not (d["kind"] == "shared" and tuple(d["files"]) in same)]
+    if report is not None:
+        report.update({"tables": len(tables), "images": len(imgs), "skipped": skipped,
+                       "seconds": round(time.monotonic() - t0, 2)})
+    return _findings(cols, rows, plates, digits, reps, consts, grims, near, regions, skipped)
+
+
+def _sha(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _signature(ws):
+    sig = []
+    for name in ws.file_names():
+        p = ws.data_dir / name
+        if p.suffix.lower() in TABLE_SUFFIXES | IMAGE_SUFFIXES:
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            sig.append((name, st.st_size, st.st_mtime_ns))
+    return tuple(sig)
+
+
+def scan_ws(ws):
+    """scan() on the workspace's data files, once while they are unchanged. An assay's own duplicate-image finding on
+    the same files supersedes forensics.duplicate_image."""
+    sig = _signature(ws)
+    cache = ws.__dict__.get("_forensics")
+    if cache is None or cache[0] != sig:
+        info = {}
+        try:
+            found = scan(ws.data_dir, [s[0] for s in sig], getattr(ws, "sheet_text", "") or "", report=info)
+        except Exception as e:  # noqa: BLE001 - a screen that fails must not stop the analysis
+            found, info = [], {"error": f"{type(e).__name__}: {e}"}
+        ws.__dict__["_forensics"] = (sig, found, info)
+        cache = ws.__dict__["_forensics"]
+    found = cache[1]
+    covered = [set(map(str, f.samples)) for f in ws.findings.items
+               if not f.code.startswith(("forensics.", "intake.")) and f.code.endswith(("duplicate_image",
+                                                                                        "duplicate_stack"))]
+    stems = [{Path(s).stem for s in c} | c for c in covered]
+    return [f for f in found if not (f.code == "forensics.duplicate_image" and
+                                     any({Path(s).stem for s in f.samples} <= c for c in stems))]
+
+
+def verify_hook(ws):
+    if not getattr(ws, "data_dir", None):
+        return []
+    return scan_ws(ws)
+
+
+def _register():
+    from . import verifier
+    if verify_hook not in verifier.VERIFY_HOOKS:
+        verifier.VERIFY_HOOKS.append(verify_hook)
+
+
+_register()

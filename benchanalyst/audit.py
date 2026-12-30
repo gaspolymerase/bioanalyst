@@ -6,7 +6,9 @@ It re-checks, from the files alone (trace.py writes them while the analysis runs
 
   (a) inputs     the data files now against inputs.json (sha256 of every file);
   (b) ledger     the ledger's hash chain, and artifacts.json (and every stored table/figure file) against the last
-                 ledger entry of each artifact: a value edited after it was computed shows here;
+                 ledger entry of each artifact: a value edited after it was computed shows here; and the ledger head,
+                 write log head and inputs.json against the record signed at finish and kept outside the run folder
+                 (anchor.py), so a consistent rewrite of the whole ledger shows too;
   (c) outputs    each output file against the sha256 recorded when its tool wrote it (writes.jsonl, hash-chained);
   (d) trace      every numeric cell of every output table traced to a stored value (trace.trace_outputs);
   (e) report     every number in the report: citations resolved, hand-written numbers matched to stored values, and
@@ -109,6 +111,18 @@ def check_ledger(run, store, R):
         R.note("ledger", f"{len(led['removed'])} results logged during the analysis were later replaced or dropped by "
                          "their tools (normal for re-runs).")
     return led
+
+
+# ---------------------------------------------------------- (b2) the anchor
+def check_anchor(run, R, home=None, exported=None):
+    """The ledger head, write log and inputs.json against the record signed at finish and kept outside the run folder
+    (anchor.py): a consistent rewrite of the whole ledger shows here."""
+    from . import anchor as A
+    res = A.check(run, home=home, exported=exported)
+    for level, items in (("fail", res["fail"]), ("review", res["review"]), ("note", res["note"])):
+        for text in items:
+            getattr(R, level)("anchor", text)
+    return {k: v for k, v in res.items() if k not in ("fail", "review", "note")}
 
 
 # --------------------------------------------------------------- (c) outputs
@@ -441,8 +455,10 @@ def chosen_numbers(run, sheet_text=""):
     return out
 
 
-def audit(run_dir, data_dir=None, replay=False, timeout=1800, write=True):
-    """Audit a finished run folder. Returns the audit dict (verdict, reasons, and each check's details)."""
+def audit(run_dir, data_dir=None, replay=False, timeout=1800, write=True, home=None, anchor_record=None):
+    """Audit a finished run folder. Returns the audit dict (verdict, reasons, and each check's details).
+    home: the BioAnalyst folder holding the anchors log and key (default: anchor.home_dir()); anchor_record: a signed
+    record kept elsewhere (bioanalyst audit --export-anchor), checked against the run's."""
     from .artifacts import ArtifactStore
     run = Path(run_dir).resolve()
     R = _Reasons()
@@ -457,6 +473,7 @@ def audit(run_dir, data_dir=None, replay=False, timeout=1800, write=True):
     res = {"run": str(run), "data_dir": str(data)}
     res["inputs"] = check_inputs(run, data, R)
     res["ledger"] = {k: v for k, v in check_ledger(run, store, R).items()}
+    res["anchor"] = check_anchor(run, R, home, anchor_record)
     res["outputs"] = check_outputs(run, R)
     tr = T.trace_outputs(run, str(data) if data.is_dir() else None, keep_cells=True, write=write, store=store)
     tot = tr["totals"]
@@ -504,7 +521,7 @@ def audit(run_dir, data_dir=None, replay=False, timeout=1800, write=True):
                            "without the model: " + _short(f"{k} ({v})" for k, v in details.items()) + ".")
                 if n["not_replayed"]:
                     R.note("replay", f"{n['not_replayed']} stored results are not recomputed by reproduce.py "
-                                     "(statistics and other steps it does not replay); they stay `traced`.")
+                                     "(steps it does not replay); they stay `traced`.")
                 if info.get("environment_differs"):
                     R.review("replay", "the replay ran in an environment that differs from the analysis's "
                                        "(see replay.stdout_tail).")
@@ -571,8 +588,21 @@ def summary_text(res) -> str:
     return "\n".join(lines) + "\n"
 
 
-def main(run_dir, data_dir=None, replay=False, timeout=1800, as_json=False):
-    res = audit(run_dir, data_dir, replay=replay, timeout=timeout)
+def main(run_dir, data_dir=None, replay=False, timeout=1800, as_json=False, home=None, anchor_file=None,
+         export_anchor=False):
+    if export_anchor:                     # the signed record, to keep somewhere else (the lab database, a commit)
+        from . import anchor as A
+        rec = A.export(run_dir)
+        if rec is None:
+            print(f"{run_dir} has no anchor.json (not finished, or made before anchoring).")
+            return EXIT["REVIEW"]
+        print(json.dumps({k: rec.get(k) for k in (*A.RECORD_FIELDS, "signature", "key_id")}, indent=1))
+        return EXIT["PASS"]
+    exported = _json(anchor_file) if anchor_file else None
+    if anchor_file and not isinstance(exported, dict):
+        print(f"cannot read the anchor record {anchor_file} (give the JSON that --export-anchor printed).")
+        return EXIT["REVIEW"]
+    res = audit(run_dir, data_dir, replay=replay, timeout=timeout, home=home, anchor_record=exported)
     print(json.dumps(T.jsonable({k: v for k, v in res.items() if k != "cells"}), indent=1) if as_json
           else summary_text(res))
     return EXIT[res["verdict"]]

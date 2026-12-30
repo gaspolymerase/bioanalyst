@@ -10,6 +10,7 @@ import json
 
 import pandas as pd
 
+from . import stats as stats_mod
 from .artifacts import clean_id_part
 from .assays.multiplex import (FORMATS, MODELS, MultiplexError, MultiplexSession, analyte_id, detect_format,
                                norm_analyte, sheet_says_legendplex)
@@ -230,16 +231,22 @@ def _columns(df, fields, columns, aliases=ALIASES):
 @tool("Compare each analyte's concentration between groups with compare_groups (after record_conditions): one test per "
       "analyte on mplex/<analyte>/{sample}/conc, stored as stats/mplex_<analyte>/... Analytes that were refused or "
       "excluded are skipped, and so are analytes with most samples outside the range (a test on the in-range samples "
-      "only would be biased), unless include_out_of_range=true. Samples below the LLOQ have no number and are left out "
-      "of a test; the result lists them.",
-      {"group_field": {"type": "string"}, "design": {"type": "string", "enum": ["two_group", "multi_group", "paired",
-                                                                               "repeated"]},
+      "only would be biased), unless include_out_of_range=true. Samples stored as <LLOQ/>ULOQ are handled by censored "
+      "(default rank: a rank-based test with them tied at the bottom/top). The p-values are adjusted across the "
+      "analytes tested (correction: bh, the default, or holm), stored as stats/mplex_<analyte>/p_adj. transform "
+      "log10 (or log) is usual for concentrations.",
+      {"group_field": {"type": "string"}, "design": {"type": "string", "enum": list(stats_mod.DESIGNS)},
        "analytes": {"type": "array", "items": {"type": "string"}, "description": "default: every quantified analyte"},
        "order": {"type": "array", "items": {"type": "string"}, "description": "reference group first"},
-       "subject_field": {"type": "string"}, "include_out_of_range": {"type": "boolean"}},
+       "subject_field": {"type": "string"}, "include_out_of_range": {"type": "boolean"},
+       "transform": {"type": "string", "enum": list(stats_mod.TRANSFORMS)},
+       "censored": {"type": "string", "enum": list(stats_mod.CENSOR_METHODS)},
+       "correction": {"type": "string", "enum": ["bh", "holm", "none"],
+                      "description": "adjustment across analytes: bh (false discovery rate, default), holm "
+                                     "(family-wise), none (each analyte is a separate question fixed in advance)"}},
       ["group_field", "design"])
 def multiplex_compare_groups(ws, group_field, design, analytes=None, order=None, subject_field=None,
-                             include_out_of_range=False):
+                             include_out_of_range=False, transform=None, censored=None, correction="bh"):
     from .assays.multiplex import OUT_OF_RANGE_FRAC
     from .tools_study import compare_groups
     s = _sess(ws)
@@ -270,7 +277,8 @@ def multiplex_compare_groups(ws, group_field, design, analytes=None, order=None,
             name = f"mplex_{analyte_id(a)}"
             try:
                 r = compare_groups(ws, name=name, value_id=f"mplex/{analyte_id(a)}/{{sample}}/conc",
-                                   group_field=group_field, design=design, subject_field=subject_field, order=order)
+                                   group_field=group_field, design=design, subject_field=subject_field, order=order,
+                                   transform=transform, censored=censored)
             except ToolError as e:
                 skipped.append({"analyte": a, "why": str(e)})
                 continue
@@ -279,7 +287,25 @@ def multiplex_compare_groups(ws, group_field, design, analytes=None, order=None,
                          "no_value_for": r.get("no_value_for"), "findings": r.get("findings")})
     if want is not None and not done and not skipped:
         raise ToolError(f"no analyte named {analytes}; analytes: {s.analytes()}")
-    return {"tested": done, "skipped": skipped}
+    out = {"tested": done, "skipped": skipped}
+    fam = [d for d in done if d.get("p") is not None and ws.store.get(d["ids"]["p"]) is not None]
+    if correction not in ("bh", "holm", "none"):
+        raise ToolError("correction must be bh, holm or none")
+    if correction != "none" and fam:
+        from . import stats_audit
+        method = {"bh": "Benjamini-Hochberg (false discovery rate)", "holm": "Holm (family-wise error)"}[correction]
+        adj = stats_mod.p_adjust([d["p"] for d in fam], correction)
+        for d, pa in zip(fam, adj):
+            pid = d["ids"]["p"].rsplit("/", 1)[0] + "/p_adj"
+            ws.store.number(pid, pa, "", f"{method}-adjusted p across the {len(fam)} analytes tested ({d['analyte']})",
+                            {"tool": "multiplex_compare_groups", "method": correction,
+                             "family": [x["ids"]["p"] for x in fam]})
+            d["p_adj"], d["ids"]["p_adj"] = pa, pid
+        stats_audit.mark_corrected(ws, [d["ids"]["p"] for d in fam], correction)
+        out["correction"] = f"{method} across {len(fam)} analytes; cite p_adj"
+    elif fam:
+        out["correction"] = "none: each analyte's p is unadjusted; say why in the report"
+    return out
 
 
 # ------------------------------------------------------------- the scientist's review

@@ -299,7 +299,10 @@ class ElisaPlate:
             if status == "ok":
                 self.store.number(sid + "/conc", conc, self.units, f"concentration of {lab} "
                                   f"(dilution x{dil:g} applied)", {"tool": "elisa_fit", "dilution": dil})
-            self.store.text(sid + "/status", status, f"quantification status of {lab}")
+            sprov = {"tool": "elisa_fit", "dilution": dil}      # the sample's limits, for censored-value tests
+            if status in ("<LLOQ", ">ULOQ"):
+                sprov.update(lloq=lloq * dil, uloq=uloq * dil)
+            self.store.text(sid + "/status", status, f"quantification status of {lab}", sprov)
             rows.append({"sample": lab, "wells": ";".join(ws), "od_mean": round(od_mean, 4),
                          "cv_pct": None if cv is None else round(cv, 1), "dilution": dil,
                          "conc": None if not np.isfinite(conc) else round(conc, 4),

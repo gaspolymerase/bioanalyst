@@ -1289,12 +1289,15 @@ class MultiplexSession:
                         row["status"] = "outside curve"
             sid = clean_id_part(smp)
             prov = {"tool": "multiplex_analyze", "wells": g["well"].tolist(), "dilution": dil}
+            sprov = dict(prov)          # the sample's limits (dilution applied) for tests that use censored values
+            if row["status"] in ("<LLOQ", ">ULOQ") and out.get("lloq") is not None:
+                sprov.update(lloq=out["lloq"] * dil, uloq=out["uloq"] * dil)
             self.store.number(f"{P}/{sid}/net_mfi", net, "MFI", f"mean background-subtracted MFI of {smp} "
                               f"({out['analyte']}, {p.name})", prov)
             if cv is not None:
                 self.store.number(f"{P}/{sid}/cv_pct", cv, "%", f"replicate MFI CV of {smp} ({out['analyte']})", prov)
             self.store.text(f"{P}/{sid}/status", row["status"], f"quantification status of {smp} ({out['analyte']}, "
-                            f"{p.name})", prov)
+                            f"{p.name})", sprov)
             if row["status"] == "ok":
                 self.store.number(f"{P}/{sid}/conc", row["conc"], units, f"{out['analyte']} in {smp} (dilution "
                                   f"x{dil:g} applied; {p.name})", prov)
@@ -1352,6 +1355,8 @@ class MultiplexSession:
         plates_of = {}
         for r in rows:
             plates_of.setdefault((r["sample"], r["analyte"]), set()).add(r["plate"])
+        lims = {(o.get("plate"), o.get("analyte")): (o.get("lloq"), o.get("uloq"))
+                for res in self.results.values() for o in res.values()}
         for r in rows:
             if r["kind"] != "sample":
                 continue
@@ -1359,7 +1364,11 @@ class MultiplexSession:
             if len(plates_of[(r["sample"], r["analyte"])]) > 1:
                 self.store.text(f"{base}/status", "on several plates: see mplex/<plate>/...")
                 continue
-            self.store.text(f"{base}/status", r["status"], f"{r['analyte']} status of {r['sample']}")
+            sprov = {"tool": "multiplex_analyze", "plate": r["plate"], "dilution": r["dilution"]}
+            lim = lims.get((r["plate"], r["analyte"]))
+            if r["status"] in ("<LLOQ", ">ULOQ") and lim and lim[0] is not None:
+                sprov.update(lloq=lim[0] * r["dilution"], uloq=lim[1] * r["dilution"])
+            self.store.text(f"{base}/status", r["status"], f"{r['analyte']} status of {r['sample']}", sprov)
             if r["status"] == "ok":
                 self.store.number(f"{base}/conc", r["conc"], r["units"], f"{r['analyte']} in {r['sample']} "
                                   f"(dilution x{r['dilution']:g} applied)", {"tool": "multiplex_analyze",

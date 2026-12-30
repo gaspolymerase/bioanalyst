@@ -77,7 +77,9 @@ Normalization. ratio = target density / loading-control density in the same lane
 ratio / mean ratio of the control lane(s), so the control is 1. Target and loading control may be in one
 image (two row windows) or in two images of the same membrane (lanes matched by number).
 Replicates are separate blots (biological samples run on another membrane), never lanes re-measured:
-`summarize` averages a sample's lanes within a blot first and counts blots as n.
+`summarize` averages a sample's lanes within a blot first and counts blots as n. With a biological-replicate map
+(replicates=) it averages each replicate's lanes and blots first and counts biological replicates as n;
+`check_replicate_unit` raises wb.blots_as_replicates when blots or lanes of one sample are counted as replicates.
 
 Findings: saturated band (block), uneven loading (loading control varies more than 2x across lanes),
 smiling/skewed bands (band row differs across lanes), missing band, empty lane, low signal-to-background,
@@ -737,6 +739,7 @@ class WesternBlotSession:
         self.tp: "OrderedDict[str, dict]" = OrderedDict()        # total-protein blot -> {lanes, rows, ...}
         self.linear: "OrderedDict[tuple, dict]" = OrderedDict()  # (blot, target) -> linear-range fit
         self.summary = None
+        self.replicates = None                                   # per biological replicate (summarize replicates=)
         self.findings: list[Finding] = []
         self.ops: list[dict] = []
         self.figures = True
@@ -1999,21 +2002,34 @@ class WesternBlotSession:
                           for r in rows.values()]}
 
     # --------------------------------------------------------- summarize
-    def summarize(self, target=None, excluded=None):
-        """Per sample label and target, across blots: a blot is one replicate (lanes of one sample on a
-        blot are averaged first, as technical repeats)."""
+    def summarize(self, target=None, excluded=None, replicates=None):
+        """Per sample label and target, across blots. Without replicates: a blot is one replicate (lanes of one
+        sample on a blot are averaged first, as technical repeats). With replicates ({"<blot>/lane<k>" | label |
+        "lane<k>": biological replicate}): lanes, then blots, of one biological replicate are averaged first (they
+        are technical), and the label's mean, SD and n are over biological replicates."""
         excluded = excluded or {}
-        recs = []
+        rep_map = {str(k): str(v) for k, v in (replicates or {}).items() if v not in (None, "")}
+        recs, unmapped = [], set()
         for (bl, t), nm in self.norm.items():
             if target and t != clean_id_part(str(target).lower()):
                 continue
             for k, r in nm["lanes"].items():
                 if r["normalized"] is None or self._lane_excluded(bl, k, excluded):
                     continue
-                recs.append({"blot": bl, "target": t, "label": r["label"] or f"lane{k}", "normalized": r["normalized"]})
+                lab = r["label"] or f"lane{k}"
+                rec = {"blot": bl, "lane": k, "target": t, "label": lab, "normalized": r["normalized"]}
+                if rep_map:
+                    rep = next((rep_map[x] for x in (f"{bl}/lane{k}", lab, f"lane{k}") if x in rep_map), None)
+                    if rep is None:
+                        unmapped.add(f"{bl}/lane{k} ({lab})")
+                        rep = lab
+                    rec["replicate"] = rep
+                recs.append(rec)
         if not recs:
             raise WbError("nothing normalized yet; call wb_normalize first")
         df = pd.DataFrame(recs)
+        if rep_map:
+            return self._summarize_replicates(df, target, rep_map, sorted(unmapped))
         per_blot = df.groupby(["target", "label", "blot"], as_index=False)["normalized"].mean()
         rows = []
         for (t, lab), g in per_blot.groupby(["target", "label"], sort=False):
@@ -2027,13 +2043,129 @@ class WesternBlotSession:
                 self.store.number(f"{sid}/sd", sd, "x control", f"{lab} {t}: SD over blots", {"tool": "wb_summarize"})
             rows.append({"target": t, "label": lab, "normalized_mean": float(v.mean()), "sd": sd, "n_blots": len(v)})
         self.summary = pd.DataFrame(rows)
+        self.replicates = None
         self.findings = [f for f in self.findings if f.code != "wb.single_blot"]
         if all(r["n_blots"] == 1 for r in rows):
             self._add(Finding("wb.single_blot", "info",
                               "every value rests on one blot: there is no blot-to-blot replicate, and lanes "
                               "re-measured on the same membrane are not replicates.", [], {}))
         self._record("summarize", target=target)
-        return {"samples": json.loads(self.summary.to_json(orient="records"))}
+        out = {"samples": json.loads(self.summary.to_json(orient="records")),
+               "unit": "blot: each blot is counted as an independent biological replicate"}
+        if any(r["n_blots"] > 1 for r in rows):
+            out["unit_note"] = ("n and SD are over blots. If the blots re-run the same lysates, they are technical: "
+                                "give replicate= (a condition field such as 'subject', or {lane or label: biological "
+                                "replicate}) so lanes and blots of one biological sample are averaged first")
+        return out
+
+    def _summarize_replicates(self, df, target, rep_map, unmapped):
+        """summarize with a biological-replicate map: lanes of one replicate on one blot, then its blots, are averaged
+        (technical); each label's mean, SD and n are over biological replicates. Per replicate values are stored as
+        wb/bio/<replicate>/<target>/normalized (wb/bio/<replicate>_<label>/... when a replicate carries several
+        labels), the per-label results under the old IDs wb/sample/<label>/<target>/..."""
+        per_blot = df.groupby(["target", "label", "replicate", "blot"], as_index=False).agg(
+            normalized=("normalized", "mean"), n_lanes=("lane", "count"))
+        per_rep = per_blot.groupby(["target", "label", "replicate"], as_index=False, sort=False).agg(
+            normalized=("normalized", "mean"), n_blots=("blot", "nunique"), n_lanes=("n_lanes", "sum"))
+        labels_of = per_rep.groupby(["target", "replicate"])["label"].nunique()
+        rep_rows = []
+        for _, r in per_rep.iterrows():
+            key = r["replicate"] if labels_of[(r["target"], r["replicate"])] == 1 else f"{r['replicate']}_{r['label']}"
+            bid = f"wb/bio/{clean_id_part(key)}/{r['target']}"
+            prov = {"tool": "wb_summarize", "replicate": r["replicate"], "label": r["label"]}
+            self.store.number(f"{bid}/normalized", float(r["normalized"]), "x control",
+                              f"{r['replicate']} ({r['label']}) {r['target']}: mean of its lanes and blots", prov)
+            self.store.number(f"{bid}/n_lanes", int(r["n_lanes"]), "", f"{r['replicate']} {r['target']}: lanes "
+                              "(technical)", prov)
+            self.store.number(f"{bid}/n_blots", int(r["n_blots"]), "", f"{r['replicate']} {r['target']}: blots "
+                              "(technical)", prov)
+            rep_rows.append({"target": r["target"], "label": r["label"], "replicate": r["replicate"], "sample": key,
+                             "normalized": float(r["normalized"]), "n_lanes": int(r["n_lanes"]),
+                             "n_blots": int(r["n_blots"])})
+        self.replicates = pd.DataFrame(rep_rows)
+        rows = []
+        for (t, lab), g in per_rep.groupby(["target", "label"], sort=False):
+            v = g["normalized"].to_numpy()
+            sd = float(np.std(v, ddof=1)) if len(v) > 1 else float("nan")
+            nb = int(df[(df["target"] == t) & (df["label"] == lab)]["blot"].nunique())
+            sid = f"wb/sample/{clean_id_part(lab)}/{t}"
+            prov = {"tool": "wb_summarize", "replicates": list(g["replicate"]), "unit": "biological replicate"}
+            self.store.number(f"{sid}/normalized", float(v.mean()), "x control",
+                              f"{lab} {t}: mean normalized over biological replicates", prov)
+            self.store.number(f"{sid}/n_blots", nb, "", f"{lab} {t}: blots", prov)
+            self.store.number(f"{sid}/n_bio", len(v), "", f"{lab} {t}: biological replicates", prov)
+            if len(v) > 1:
+                self.store.number(f"{sid}/sd", sd, "x control", f"{lab} {t}: SD over biological replicates", prov)
+            rows.append({"target": t, "label": lab, "normalized_mean": float(v.mean()), "sd": sd, "n_blots": nb,
+                         "n_bio": len(v), "unit": "biological replicate"})
+        self.summary = pd.DataFrame(rows)
+        self.findings = [f for f in self.findings if f.code not in ("wb.single_blot", "wb.blots_as_replicates")]
+        if all(r["n_bio"] == 1 for r in rows):
+            self._add(Finding("wb.single_blot", "info",
+                              "every value rests on one biological replicate: lanes and blots of one sample are "
+                              "technical repeats, not replicates.", [], {}))
+        self.store.table("wb/replicates", self.replicates, "normalized value per biological replicate",
+                         {"tool": "wb_summarize"})
+        self._record("summarize", target=target, replicates=rep_map)
+        out = {"samples": json.loads(self.summary.to_json(orient="records")),
+               "replicates": json.loads(self.replicates.to_json(orient="records")),
+               "unit": "biological replicate: lanes and blots of one replicate were averaged first",
+               "value_id": "wb/bio/{sample}/<target>/normalized (conditions keyed by the replicate), or "
+                           "wb/sample/{sample}/<target>/normalized when each label is one replicate"}
+        if unmapped:
+            out["unmapped_lanes"] = unmapped[:20]
+            out["unmapped_note"] = "these lanes have no replicate in the map: each label was taken as its own replicate"
+        return out
+
+    def check_replicate_unit(self, conditions=None, tests=None):
+        """wb.blots_as_replicates (warn): the summary counts blots of one biological sample as replicates (the
+        conditions give each label one subject, yet it has several blots), or a group test on lane-level values
+        counts lanes of one sample (same label or same biological replicate) as separate samples."""
+        self.findings = [f for f in self.findings if f.code != "wb.blots_as_replicates"]
+        msgs, samples, ev = [], [], {}
+        conditions = conditions or {}
+        if self.summary is not None and "n_bio" not in self.summary.columns:
+            fields = ("subject", "animal", "mouse", "rat", "donor", "patient", "individual", "lysate", "replicate",
+                      "biological_replicate", "bio_rep", "culture", "experiment")
+            hit = []
+            for _, r in self.summary.iterrows():
+                c = conditions.get(str(r["label"])) or {}
+                f = next((f for f in fields if f in {k.lower() for k in c}), None)
+                if f and int(r["n_blots"]) > 1:
+                    hit.append((str(r["label"]), int(r["n_blots"]), f))
+            if hit:
+                msgs.append("the summary counts blots as replicates, but the conditions give "
+                            + ", ".join(f"{lab} one {f} ({n} blots)" for lab, n, f in hit[:6])
+                            + ": those blots re-run one biological sample, so their SD and n are technical")
+                samples += [lab for lab, _, _ in hit]
+                ev["labels"] = {lab: n for lab, n, _ in hit}
+        lane_re = re.compile(r"^wb/([^/]+)/(?:lane)?\{sample\}/")
+        for e in tests or []:
+            m = lane_re.match(str(e.get("value_id") or ""))
+            if not m or m.group(1) == "sample" or m.group(1) == "bio":
+                continue
+            bl = m.group(1)
+            b = self.blots.get(bl)
+            if b is None:
+                continue
+            rep_of = {}
+            for s in e.get("samples") or []:
+                k = re.sub(r"^lane", "", str(s))
+                if k.isdigit() and b.labels.get(int(k)):
+                    rep_of[s] = b.labels[int(k)]
+            dup = {lab for lab in rep_of.values() if list(rep_of.values()).count(lab) > 1}
+            if dup:
+                msgs.append(f"the test {e.get('name')} counts lanes of {bl} as samples, and lanes "
+                            + ", ".join(sorted(s for s, lab in rep_of.items() if lab in dup)[:8])
+                            + f" carry the same sample ({', '.join(sorted(dup)[:4])})")
+                samples += sorted(dup)
+                ev.setdefault("tests", []).append(e.get("name"))
+        if msgs:
+            self._add(Finding("wb.blots_as_replicates", "warn",
+                              "Technical repeats counted as replicates: " + "; ".join(msgs) + ". Run wb_summarize "
+                              "with replicate= (a condition field such as 'subject', or {lane or label: biological "
+                              "replicate}) and test one value per biological replicate.", sorted(set(samples)), ev))
+        return [f for f in self.findings if f.code == "wb.blots_as_replicates"]
 
     @staticmethod
     def _lane_excluded(blot, lane, excluded):
@@ -2205,6 +2337,8 @@ class WesternBlotSession:
 
     # ------------------------------------------------------------- verify
     def verify(self, ws=None) -> list[Finding]:
+        if ws is not None:
+            self.check_replicate_unit(getattr(ws, "conditions", None), ws.__dict__.get("stats_tests"))
         out = list(self.findings)
         quantified = {k for k, bs in self.bands.items() if bs["quant"]}
         loadings = {nm["loading"] for nm in self.norm.values()}
@@ -2520,7 +2654,11 @@ def methods_text(recipe) -> str:
             s.append(f"{o['target']} densities ({o['target_blot']}) were divided by the {o['loading']} loading-control "
                      f"density of the same lane ({o['loading_blot']}) and expressed relative to the mean of control "
                      f"lane(s) {', '.join(map(str, o.get('control_lanes') or [1]))}.")
-    if any(o["op"] == "summarize" for o in ops):
+    summ = [o for o in ops if o["op"] == "summarize"]
+    if summ and summ[-1].get("replicates"):
+        s.append("Lanes and blots of one biological replicate were averaged first (technical repeats); means, SDs "
+                 "and n are over biological replicates.")
+    elif summ:
         s.append("Values were averaged per sample within a blot and then across blots, with blots as replicates.")
     return " ".join(s)
 

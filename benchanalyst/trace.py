@@ -44,7 +44,7 @@ LEDGER = "ledger.jsonl"
 WRITES = "writes.jsonl"
 TRACE = "trace.json"
 REPORT_SOURCE = "report_source.md"     # the report as the model wrote it, with [[artifact_id]] citations
-FILES = (INPUTS, LEDGER, WRITES, TRACE, REPORT_SOURCE, "audit.json", "AUDIT.md")
+FILES = (INPUTS, LEDGER, WRITES, TRACE, REPORT_SOURCE, "audit.json", "AUDIT.md", "anchor.json")
 CUSTOM_PREFIX = "custom/"
 TABLE_SUFFIXES = (".csv", ".tsv")
 INPUT_TABLE_SUFFIXES = (".csv", ".tsv", ".txt")
@@ -832,7 +832,8 @@ def changed_outputs(trace) -> list[str]:
 
 # ------------------------------------------------------------- the report
 def provenance_section(ws, trace) -> str:
-    """The report's short 'Data provenance' section."""
+    """The report's short 'Data provenance' section. Also anchors the run outside its folder (anchor.anchor_run):
+    this is called once the report is accepted, so the anchored ledger head is the finished run's."""
     t = trace.get("totals", {})
     n_files = sum(1 for f in trace.get("files", {}).values() if "cells" in f)
     lines = ["## Data provenance", ""]
@@ -864,6 +865,15 @@ def provenance_section(ws, trace) -> str:
     if head:
         lines.append(f"- Every stored result is logged in `{LEDGER}` ({seq} entries, hash chain head `{head[:16]}`); "
                      f"the files each step wrote are in `{WRITES}`, the cell-by-cell trace in `{TRACE}`.")
+    # anchored outside the run folder (anchor.py): a consistent rewrite of the whole ledger would show in the audit
+    try:
+        from .anchor import ANCHORS, RUN_ANCHOR, anchor_run
+        a = anchor_run(out)
+        lines.append(f"- The ledger head, the write log and the input checksums were signed and recorded outside this "
+                     f"folder at finish (`{ANCHORS}` in this installation's BioAnalyst folder, entry {a['anchor_seq']}; "
+                     f"a copy in `{RUN_ANCHOR}`).")
+    except Exception as e:  # noqa: BLE001 - anchoring must not lose the report; the audit says the anchor is missing
+        lines.append(f"- The run could not be anchored outside its folder ({type(e).__name__}: {e}).")
     lines.append(f"- Check this run independently with `bioanalyst audit {out}` (add `--replay` to recompute every "
                  "result without the model).")
     return "\n".join(lines) + "\n"

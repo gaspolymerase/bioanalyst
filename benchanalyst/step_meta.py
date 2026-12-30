@@ -134,7 +134,13 @@ _reg("compare_groups", "Compare the groups ({name})",
              P("subject_field", "Subjects from", type="text", adjustable=False,
                does="The condition field that says which samples come from one subject (paired and repeated designs)."),
              P("value_id", "Value compared", type="text", adjustable=False, does="The per-sample value that is compared."),
-             P("order", "Reference group first", type="list", adjustable=False, does="The order of the groups.")],
+             P("order", "Reference group first", type="list", adjustable=False, does="The order of the groups."),
+             P("transform", "Scale of the test", type="choice", choices=("none", "log", "log2", "log10", "logit"),
+               does="Log for concentrations, ratios and fold changes (results come back as ratios); logit for "
+                    "fractions or percentages (odds ratios)."),
+             P("censored", "Values outside the range", type="choice", choices=("rank", "half_lloq", "exclude"),
+               does="How samples stored as <LLOQ or >ULOQ enter the test: ranked at the bottom or top, set to half "
+                    "the LLOQ (with a check at 0 and the LLOQ), or left out (biased).")],
      key=[K("stats/{name}/p", "p-value", "each"), K("stats/{name}/mean/*", "group mean", "each")])
 # the statistics guide (tools_statsguide.py): a lookup that changes no result
 _reg("stats_advice", "Stats advice", kind="hidden", assay="study",
@@ -146,6 +152,18 @@ _reg("stats_advice", "Stats advice", kind="hidden", assay="study",
              P("paired", "Paired", type="boolean", adjustable=False, does="Whether each subject is measured under "
                                                                           "every condition."),
              P("groups", "Groups", type="integer", adjustable=False, does="How many groups are compared.")])
+# counts against expected ratios (tools_ratio.py)
+_reg("ratio_test", "Ratio test: {name}", "{val:stats/ratio/{name}/test}[, p = {val:stats/ratio/{name}/p}]",
+     assay="study", kind="stats",
+     params=[P("name", "Name", type="text", adjustable=False, does="The test's name in the stored results."),
+             P("counts", "Counts", type="object", adjustable=False,
+               does="Where the counts per category come from (stored results, a table column, stored calls)."),
+             P("expected", "Expected ratio", type="text", adjustable=False,
+               does="The ratio the counts are tested against, e.g. 1:2:1."),
+             P("method", "Test", type="choice", choices=("auto", "chisq", "exact"), adjustable=False,
+               does="Chi-square when every expected count is at least 5, else the exact test (auto).")],
+     key=[K("stats/ratio/{name}/p", "p-value", "each"),
+          K("stats/ratio/{name}/cat/*/observed_prop", "observed proportion", "each")])
 _reg("custom_step", "Custom step: {name}", "{count:custom/{name}/**} stored results", assay="custom", merge="each",
      params=[P("purpose", "What it computes", type="text", adjustable=False, does="The step's purpose in words."),
              P("code", "Code", type="text", adjustable=False, does="The step's Python code (shown in the Steps detail)."),
@@ -325,7 +343,11 @@ _reg("wb_normalize", "Normalise {target} to {loading}", "{res:lanes.*.normalized
      params=[P("control_lanes", "Control lanes", type="list", adjustable=False, does="Lanes set to 1.")],
      key=[K("wb/{target_blot}/*/{target|lower}/normalized", "relative to control", "each")])
 _reg("wb_linear_range", "Check the linear range", "", assay="westernblot")
-_reg("wb_summarize", "Summarise per sample", "", assay="westernblot")
+_reg("wb_summarize", "Summarise per sample", "", assay="westernblot",
+     params=[P("target", "Target", type="text", adjustable=False, does="The protein summarised (all when empty)."),
+             P("replicate", "Biological replicate", type="object", adjustable=False,
+               does="Which lanes come from one biological sample (a condition field or a map); their lanes and "
+                    "blots are averaged first, and n counts biological replicates.")])
 
 # ---------------------------------------------------------------- DNA gels
 _reg("gel_load", "Load the gel", "{count:gel/*/image} images", kind="load", figures=["gel/*/image"],
@@ -694,6 +716,15 @@ _reg("survival_cox", "Hazard ratios (Cox)", "", assay="survival", kind="stats",
      params=[P("ph_transform", "PH test time scale", type="choice", choices=("km", "identity", "log", "rank")),
              P("covariates", "Covariates", type="list", adjustable=False), SURV_DATASET],
      key=[K("survival/survival/cox/*/*/hr", "hazard ratio", "each")], panels=["survival_forest*"])
+_reg("survival_rmst", "Restricted mean survival", "", assay="survival", kind="stats",
+     params=[P("tau", "Time horizon", "days", min=0.001, max=100000, step=1, adjustable=False,
+               does="RMST is the mean time free of the event up to this time; default the shortest of the groups' "
+                    "longest follow-up."),
+             P("group_by", "Group by", type="text", adjustable=False),
+             P("reference", "Reference group", type="text", adjustable=False,
+               does="The group the others are compared with (default the control)."), SURV_DATASET],
+     key=[K("survival/survival/rmst/*/rmst", "RMST", "each", "days"),
+          K("survival/survival/rmst/*/p", "RMST difference p", "each")])
 _reg("tumour_growth", "Tumour growth", "", assay="survival",
      params=[P("baseline_day", "Baseline day", "day", min=-30, max=365, step=1, does="Volumes are relative to this day."),
              P("until_day", "Until day", "day", min=1, max=365, step=1, does="Measurements after this day are left out."),
@@ -734,8 +765,16 @@ _reg("multiplex_analyze", "Fit the standard curves", "{count:mplex/*/*/n_in_rang
      key=[K("mplex/*/*/n_in_range", "samples in range", "each"), K("mplex/*/*/lloq", "lower limit", "each")],
      figures=["mplex/*/fig/curves"], panels=["mplex*", "multiplex*"])
 _reg("multiplex_compare_groups", "Compare the groups per analyte", "", kind="stats",
-     params=[P("design", "Test design", type="choice", choices=("two_group", "multi_group", "paired", "repeated"),
+     params=[P("design", "Test design", type="choice", choices=("two_group", "multi_group", "paired", "repeated",
+                                                                "two_group_rank", "paired_rank", "multi_group_rank"),
                does="Which test compares the groups for each analyte."),
+             P("transform", "Scale of the test", type="choice", choices=("none", "log", "log2", "log10", "logit"),
+               does="Log is usual for concentrations; results come back as ratios."),
+             P("censored", "Values outside the range", type="choice", choices=("rank", "half_lloq", "exclude"),
+               does="How samples stored as <LLOQ or >ULOQ enter the tests."),
+             P("correction", "Correction across analytes", type="choice", choices=("bh", "holm", "none"),
+               does="Adjusts the p-values for testing many analytes: false discovery rate (BH) or family-wise "
+                    "(Holm)."),
              P("include_out_of_range", "Test analytes mostly out of range", type="boolean",
                does="Also test analytes whose samples are mostly outside the quantifiable range."),
              P("group_field", "Groups from", type="text", adjustable=False)],

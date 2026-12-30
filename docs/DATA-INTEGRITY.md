@@ -43,6 +43,7 @@ At `finish`, every numeric cell of every output table is classified:
 **`bioanalyst audit RUN [--replay]`** re-checks a finished run without trusting anything in it. It checks:
 - the input files against `inputs.json`;
 - the ledger chain against `artifacts.json`;
+- the ledger head, the write log and `inputs.json` against the record signed at finish (below);
 - the output files against `writes.jsonl`;
 - every output cell, and every number in `report.md`.
 
@@ -55,6 +56,18 @@ result. Each output value then ends up in one of these classes:
 - **mismatch**: the replay gives another value, so it was changed.
 
 The verdict is PASS, REVIEW or FAIL (exit codes 0, 1, 2), written to `AUDIT.md` and `audit.json`.
+
+**Anchored outside the run folder.** At finish, the ledger head, the write-log head and the checksum of `inputs.json`
+are signed (HMAC-SHA256, with a key kept in the BioAnalyst folder, `~/.bioanalyst/anchor.key`, never in a run folder)
+and appended to a hash-chained log in the same folder (`anchors.jsonl`); the run keeps a copy in `anchor.json`. A
+ledger rewritten consistently after finish then fails the audit ("ledger head not the one anchored at finish"), and a
+forged `anchor.json` fails its signature. On another computer the key is absent: the audit says so and checks the
+record only. `bioanalyst audit --export-anchor RUN` prints the signed record, to keep elsewhere (the lab database);
+`--anchor FILE` checks a run against such a record.
+
+**Group statistics are replayed too.** Each `record_conditions` and `compare_groups` call is kept in `recipe.json`
+with all its arguments and the conditions at that moment; `reproduce.py` re-runs them on the replayed values, so their
+results end up "verified" (or "mismatch").
 
 The audit also lists the **numbers the AI chose**: settings typed into tool calls that the sheet does not name, such
 as gate polygons, cut-offs, dilutions and standard concentrations. They are not results, so tracing cannot check
@@ -110,19 +123,17 @@ Example, on a copy of a real ELISA run:
   something misleading from real inputs.
 - **Matching is by value at the precision written.** A low-precision cell can match a stored value by chance, so
   "traced" is a lower bound on safety; "verified" (replay) is stronger.
-- **Someone with write access to the run folder** who rewrites the whole ledger consistently is caught only through
-  the ledger head printed in the report. Anchoring the ledger head outside the folder (a signed record, the lab
-  database or a git commit) would close this.
+- **Someone with write access to both the run folder and the BioAnalyst folder** (where the signing key lives) can
+  rewrite a run and re-sign it. Exporting the signed record (`bioanalyst audit --export-anchor`) to the lab database
+  or a commit at finish closes this; it is not done automatically.
 - **Data fabricated before upload** is out of scope. The guide's section 4 lists signs to look for (GRIM, image
   duplication, substituted non-detects); these are not automated yet.
 - **Statistics checks.** The checks on assumptions, outliers, pseudoreplication and scale use per-sample values, so
-  they cover `compare_groups`. Tests an assay tool runs itself are covered by the multiple-comparison, re-testing and
-  exclusion checks only. Model-free replay does not yet re-run `compare_groups`, so those results are "traced", not
-  "verified".
+  they cover `compare_groups` (and `multiplex_compare_groups`, which uses it) and the qPCR group tests, which hand
+  their per-sample dCt values to the test log. Other tests an assay tool runs itself (survival, tumour growth, omics)
+  are covered by the multiple-comparison, re-testing and exclusion checks only. Model-free replay re-runs `compare_groups` only when every value it tested is recomputed by
+  the replay; a test on values the replay does not recompute stays "traced".
 - **Gaps the guide lists:**
-  - no log or logit option in `compare_groups`;
-  - samples below the detection limit are left out of group tests;
-  - `multiplex_compare_groups` does not correct across analytes;
-  - mixed models report z p-values with no small-sample correction;
-  - no restricted mean survival time;
-  - `wb_summarize` counts blots as replicates.
+  - values outside the quantifiable range are ranked or substituted (with a sensitivity check), not modelled with a
+    censored-data regression;
+  - mixed models use a conservative between-within t reference, not Kenward-Roger or Satterthwaite.

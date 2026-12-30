@@ -1452,6 +1452,12 @@ class QpcrSession:
             for f in found:
                 self._add(Finding(f.code, f.severity, f"{t}: {f.message}", [t] + list(f.samples), f.evidence))
             T = clean_id_part(t)
+            if res.get("tested"):     # the per-sample values go with the test log (assumption and outlier checks)
+                from ..stats_audit import register_assay_test
+                for g in order[1:]:
+                    register_assay_test(self.store, f"qpcr/{T}/group/{clean_id_part(g)}/p", vals,
+                                        {s: groups[s] for s in vals}, design, res,
+                                        sample_value_id=f"qpcr/{T}/{{sample}}/dct", check_key=f"qpcr/{T}/dct")
             gp = {**prov, "test": res.get("test", "not tested"), "design": design, "value": "dCt"}
             cm = res["means"].get(order[0])
             # ci_level_pct puts the 95 in the tool output, so "95% CI" in a report is a seen number

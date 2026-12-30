@@ -5,7 +5,9 @@ The test log (`ws.stats_tests`, saved as `<run>/stats_tests.json`) records each 
 logs itself with the values, groups and design; any other tool that stores a p-value (qPCR, survival, tumour growth,
 custom steps, ...) is picked up after the call by `note_tests`, from the artifact store and the artifact's
 provenance. Each entry keeps the samples tested and the samples excluded at that moment, so later exclusions and
-re-tests can be seen.
+re-tests can be seen. An assay that runs stats.compare itself (qPCR) hands its per-sample values over with
+`register_assay_test`, so the per-sample checks below apply to it too; a tool that adjusts its own family of tests
+(multiplex_compare_groups across analytes) marks them with `mark_corrected`, and they leave the session's family.
 
 `audit(ws)` is a verifier hook. Its findings (all must be acknowledged at warn or block, like any other):
 
@@ -24,7 +26,7 @@ re-tests can be seen.
   p < 0.05 at this n (3 vs 3): the p-value rests on normality.
 - stats.small_n (info): 3-5 per group.
 - stats.bounded_scale (info; warn for qPCR fold changes): percentages near 0 or 100, ratios or fold changes tested
-  on the raw scale.
+  on the raw scale (a test run with a log or logit transform is not flagged).
 
 `lint_report(report, ws)` / `finish_check(ws, report)`: deterministic checks of the report's statistics language,
 called from finish. Significance claimed with no test result cited, and p = 0, refuse finish once; the rest go to a
@@ -107,10 +109,37 @@ def log_test(ws, name, p_id, tool, value_id, group_field, design, test, groups, 
         "tested": bool(result.get("tested")), "p": p, "n": dict(result.get("n") or {}),
         "sensitivity": {k: v for k, v in (result.get("sensitivity") or {}).items()},
         "normality": dict(result.get("normality") or {}), "min_attainable_p": result.get("min_attainable_p"),
+        "transform": (result.get("transform") or {}).get("transform"),
+        "censored": {k: v for k, v in (result.get("censored") or {}).items() if k in ("method", "samples")} or None,
         "family": True, "corrected": False})
     if p_id:
         _seen(ws)[p_id] = p
     _save(ws)
+
+
+def mark_corrected(ws, p_ids, method):
+    """The tests whose p-values a tool has adjusted together (e.g. multiplex_compare_groups across analytes) are a
+    corrected family: they leave the session's multiple-comparison family."""
+    ids = set(p_ids)
+    for e in tests(ws):
+        if e.get("p_id") in ids:
+            e["corrected"], e["correction"] = True, method
+    _save(ws)
+
+
+def register_assay_test(store, p_id, values, groups, design, result, sample_value_id=None, check_key=None):
+    """An assay tool that runs stats.compare itself (qPCR) hands the per-sample values here, so the test log entry
+    note_tests makes for p_id carries them and the per-sample checks (assumptions, outliers, pseudoreplication,
+    scale) apply to it as to compare_groups. Kept on the store (the assay sessions have no workspace)."""
+    reg = store.__dict__.setdefault("_assay_tests", {})
+    reg[p_id] = {"values": {str(k): float(v) for k, v in values.items() if k in groups},
+                 "groups": {str(k): str(g) for k, g in groups.items() if k in values}, "design": design,
+                 "test": result.get("test"), "n": dict(result.get("n") or {}),
+                 "sensitivity": dict(result.get("sensitivity") or {}),
+                 "normality": dict(result.get("normality") or {}),
+                 "min_attainable_p": result.get("min_attainable_p"),
+                 "transform": (result.get("transform") or {}).get("transform"),
+                 "sample_value_id": sample_value_id, "check_key": check_key}
 
 
 def _is_p_id(aid):
@@ -156,6 +185,11 @@ def _note_tests(ws, tool):
             "values": {}, "excluded_at_test": sorted(ws.excluded), "tested": True, "p": p, "n": {},
             "sensitivity": {}, "normality": {}, "min_attainable_p": None,
             "family": not any(s.lower() in NOT_A_HYPOTHESIS for s in segs[1:-1]), "corrected": False})
+        reg = (store.__dict__.get("_assay_tests") or {}).get(aid)
+        if reg:                            # an assay test that handed over its per-sample values
+            e = log[-1]
+            e.update({k: v for k, v in reg.items() if v is not None})
+            e["samples"] = sorted(reg["values"])
         added = True
     if added:
         _save(ws)
@@ -167,6 +201,22 @@ def _latest(entries):
     for e in entries:
         out[(e["value_id"], e.get("group_field"))] = e
     return list(out.values())
+
+
+def _latest_checks(entries):
+    """The entries the per-sample checks look at: the latest compare_groups result per value, and the latest assay
+    test that carries per-sample values per check_key (one per qPCR target, however many contrasts it has)."""
+    out = {}
+    for e in entries:
+        if e["tool"] == "compare_groups":
+            out[("cg", e["value_id"], e.get("group_field"))] = e
+        elif e.get("values") and e.get("groups"):
+            out[("assay", e.get("check_key") or e["value_id"])] = e
+    return list(out.values())
+
+
+def _vid(e):
+    return e.get("sample_value_id") or e["value_id"]
 
 
 def _fmt_p(p):
@@ -187,7 +237,7 @@ def audit(ws):
             found += check(ws, entries)
         except Exception:  # noqa: BLE001 - one broken check must not hide the others
             pass
-    for e in _latest([e for e in entries if e["tool"] == "compare_groups"]):
+    for e in _latest_checks(entries):
         for check in (_pseudoreplication, _assumptions, _small_n, _bounded):
             try:
                 f = check(ws, e)
@@ -393,11 +443,11 @@ def _pseudoreplication(ws, e):
                        "not the biological variation. Average them within each biological sample before testing")
         if min(bio.values()) < stats_mod.MIN_REPLICATES:
             sev = "block"
-    segs = {x.lower() for x in e["value_id"].split("/") if x}
+    segs = {x.lower() for x in _vid(e).split("/") if x}
     named = [s for s in samples if UNIT_NAME_RE.search(str(s))]
-    if segs & set(UNIT_WORDS) or "per_cell" in e["value_id"].lower() or len(named) * 2 >= len(samples) > 0:
+    if segs & set(UNIT_WORDS) or "per_cell" in _vid(e).lower() or len(named) * 2 >= len(samples) > 0:
         what = sorted(segs & set(UNIT_WORDS)) or ["cell / well / technical replicate"]
-        reasons.append(f"the values look like per-{what[0]} measurements (value {e['value_id']}"
+        reasons.append(f"the values look like per-{what[0]} measurements (value {_vid(e)}"
                        + (f", samples such as {named[0]}" if named else "") + "). If several come from one animal or "
                        "donor they are not independent: summarise them per animal or donor and test those. If each "
                        "is an independent culture or animal, acknowledge this finding saying so")
@@ -440,7 +490,8 @@ def _assumptions(ws, e):
         if out_s:
             vals = {s: v for s, v in e["values"].items() if s not in out_s}
             try:
-                r2, _ = stats_mod.compare(vals, e["groups"], e["design"], None, e.get("order") or None)
+                r2, _ = stats_mod.compare(vals, e["groups"], e["design"], None, e.get("order") or None,
+                                          e.get("transform") or "none")
             except (stats_mod.StatsError, ValueError):
                 r2 = {}
             q = _f(r2.get("p")) if r2.get("tested") else None
@@ -474,9 +525,16 @@ def _perm_min_p(e):
 
 def _outliers(e):
     out = []
+    vals = e["values"]
+    if e.get("transform"):          # outliers on the scale the test used
+        try:
+            vals, _ = stats_mod.transform_values(vals, e["transform"])
+        except stats_mod.StatsError:
+            return []
+    cz = set(((e.get("censored") or {}).get("samples") or {}))    # substituted values are not outliers
     for g in sorted(set(e["groups"].get(s) for s in e["samples"])):
-        ss = [s for s in e["samples"] if e["groups"].get(s) == g and s in e["values"]]
-        v = np.array([e["values"][s] for s in ss], float)
+        ss = [s for s in e["samples"] if e["groups"].get(s) == g and s in vals and s not in cz]
+        v = np.array([vals[s] for s in ss], float)
         if len(v) < 4:
             continue
         med = np.median(v)
@@ -499,10 +557,10 @@ def _small_n(ws, e):
 
 
 def _bounded(ws, e):
-    vid = e["value_id"]
+    vid = _vid(e)
     low = vid.lower()
     vals = list((e.get("values") or {}).values())
-    if not vals:
+    if not vals or e.get("transform"):     # a test on a log or logit scale chose its scale
         return None
     a = None
     for s in e["samples"]:

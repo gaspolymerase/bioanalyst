@@ -181,6 +181,26 @@ def survival_cox(ws, endpoint="survival", covariates=None, reference=None, strat
                 categorical=categorical, ph_transform=ph_transform, name=name, dataset=dataset)
 
 
+@tool("Restricted mean survival time (RMST) up to a horizon tau: per group the area under the Kaplan-Meier curve "
+      "(mean time free of the event over 0..tau) with a Greenwood-type SE and 95% CI, and each group against the "
+      "reference (control by default): RMST difference and ratio with 95% CIs and z-test p (Holm-adjusted across "
+      "contrasts when there are more than two groups), as R's survRM2. It does not need proportional hazards: use it "
+      "when survival_cox finds them violated or the curves cross. tau defaults to the smallest of the groups' largest "
+      "follow-up times; a tau past a group's follow-up is refused. Choose tau before seeing the results. Stored as "
+      "survival/<endpoint>/rmst/<group>/rmst (se, ci_low, ci_high), survival/<endpoint>/rmst/<group>_vs_<reference>/"
+      "diff (diff_ci_low, diff_ci_high, p, ratio, ratio_ci_low, ratio_ci_high, p_holm), survival/<endpoint>/rmst/tau "
+      "(a named dataset: survival/<dataset>/<endpoint>/...).",
+      {"endpoint": {"type": "string"},
+       "tau": {"type": "number", "description": "time horizon, in the time unit of the data (default: the smallest of "
+                                                 "the groups' largest follow-up times)"},
+       "group_by": {"description": "'group' (default) or another column"},
+       "reference": {"type": "string", "description": "the reference group (default: the control group)"},
+       "dataset": DATASET_PARAM})
+def survival_rmst(ws, endpoint="survival", tau=None, group_by="group", reference=None, dataset=None):
+    s = _sess(ws)
+    return _run(ws, s.rmst, endpoint=endpoint, tau=tau, group_by=group_by, reference=reference, dataset=dataset)
+
+
 @tool("Tumour growth from the measurements: volume per animal and day (formula from survival_load), volume relative to "
       "each animal's baseline (first measurement or baseline_day), group mean +- SEM per day in two views: 'available' "
       "(animals still measured, with n) and 'locf' (each removed animal's last volume carried forward); the randomisation "
@@ -262,7 +282,8 @@ def tumour_time_to_threshold(ws, threshold_mm3, group_by="group", dataset=None):
 @tool("Write a survival / tumour table to a CSV: what = animals (one row per animal: group, time, event, reason), "
       "medians (per endpoint and group, with CI and n, and surv_t<T> with its CI for the times given to survival_km), "
       "km (curve points), risk (numbers at risk), hazard_ratios, tests (per endpoint and Cox term: logrank_p, hr, "
-      "hr_ci_low, hr_ci_high, hr_p, ph_p, ph_global_p), growth (both views), growth_available, growth_locf, "
+      "hr_ci_low, hr_ci_high, hr_p, ph_p, ph_global_p), rmst (per endpoint and group: tau, rmst, se, ci_low, ci_high, "
+      "and against the reference diff, diff_ci_low, diff_ci_high, p, ratio, ratio_ci_low, ratio_ci_high), growth (both views), growth_available, growth_locf, "
       "growth_rates (per animal), tgi, waterfall, body_weight, synergy. With several datasets, dataset='all' writes "
       "every dataset's rows with a dataset column first. "
       "columns picks, renames and reshapes (case-insensitive): a list of fields, {\"out\": \"field\"}, "
@@ -270,7 +291,7 @@ def tumour_time_to_threshold(ws, threshold_mm3, group_by="group", dataset=None):
       "fraction as percent: {\"pct_36\": \"surv_t36|mul:100\"}) and relabel values with |map:a=b;c=d (e.g. "
       "{\"arm\": \"group|map:veh=Vehicle;tx=Treated\"}; unmapped values are kept), no custom step needed.",
       {"filename": {"type": "string"},
-       "what": {"type": "string", "enum": ["animals", "medians", "km", "risk", "hazard_ratios", "tests", "growth",
+       "what": {"type": "string", "enum": ["animals", "medians", "km", "risk", "hazard_ratios", "tests", "rmst", "growth",
                                            "growth_available", "growth_locf", "growth_rates", "tgi", "waterfall",
                                            "body_weight", "synergy"]},
        "columns": {"description": "list of fields or {out: field} entries (or one {out: field} object)"},

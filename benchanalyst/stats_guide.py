@@ -106,8 +106,9 @@ TOPICS = {
                           "were run, report all of them, not the one with the smallest p.",
                 "refs": ["Simmons 2011", "Gelman 2014"]},
     "censored": {"keywords": r"lloq|uloq|detection limit|below (the )?(limit|range)|nondetect|out of range|lod\b",
-                 "advice": "Values below a detection limit are censored: never substitute LLOQ/2 and never drop them "
-                           "silently. Count them per group; use a rank test or a censored model.",
+                 "advice": "Values below a detection limit are censored: never drop them silently, and substitute "
+                           "LLOQ/2 only with a sensitivity check. Count them per group; use a rank test or a censored "
+                           "model (compare_groups censored='rank', the default when any are censored).",
                  "refs": ["Helsel 2006", "Lubin 2004"]},
     "plots": {"keywords": r"plot|graph|figure|bar chart|superplot|show",
               "advice": "Show individual points; for nested data, SuperPlots (cells light, one point per animal).",
@@ -135,7 +136,7 @@ GUIDE = {
          "'no difference' claimed from a small non-significant test",
          "samples excluded after seeing the result"],
         "compare_groups fixes the test by the design; fewer than 3 replicates per group blocks the test.",
-        ["no log / logit option inside compare_groups", "no two-factor (interaction) model built in"],
+        ["no two-factor (interaction) model built in"],
         ["Lazic 2018", "Aarts 2014", "Delacre 2017", "Holm 1979", "Benjamini 1995", "Nakagawa 2007", "Cumming 2007",
          "Lord 2020", "Percie du Sert 2020"]),
     "flow": _assay(
@@ -148,7 +149,7 @@ GUIDE = {
          "frequencies from a handful of events reported without the event count"],
         "Gates and transforms are recorded and replayed; flow_metric stores one value per sample; compare_groups "
         "tests per-sample values.",
-        ["no logit / log option in compare_groups", "MIFlowCyt items are not checked"],
+        ["MIFlowCyt items are not checked"],
         ["Cossarizza 2019", "Roederer 2008", "Lee 2008", "Warton 2011"]),
     "scrna": _assay(
         "Single-cell RNA-seq", "3.2",
@@ -220,11 +221,10 @@ GUIDE = {
             "bioanalyst": "elisa_analyze"}},
         ["extrapolating beyond the standards", "linear fits on sigmoid curves", "wells as replicates",
          "<LLOQ samples replaced by LLOQ/2 or dropped silently", "concentrations tested on the raw scale"],
-        "elisa_analyze fits a 4PL and stores <LLOQ / >ULOQ as text; compare_groups tests concentrations on the stored "
-        "scale. " + _LOG,
-        ["no log option in compare_groups",
-         "samples stored as <LLOQ are left out of compare_groups (no_value_for), which biases the group mean upward; "
-         "report how many per group, and prefer a rank test when several are below the limit"],
+        "elisa_analyze fits a 4PL and stores <LLOQ / >ULOQ as text; compare_groups tests concentrations (transform "
+        "log10 for the log scale) and handles <LLOQ / >ULOQ samples with censored (rank by default, half_lloq with a "
+        "sensitivity check, or exclude with a warning). " + _LOG,
+        ["no censored-data regression (Tobit-type) model; half_lloq is a substitution checked by sensitivity only"],
         ["Findlay 2007", "Gottschalk 2005", "ICH M10", "Helsel 2006", "Lubin 2004"]),
     "multiplex": _assay(
         "Multiplex bead assays (Luminex, MSD, LEGENDplex)", "3.6",
@@ -237,8 +237,9 @@ GUIDE = {
         ["20-40 analytes tested at 0.05 without correction", "extrapolated concentrations", "low bead counts ignored",
          "plate confounded with group"],
         "multiplex_analyze (4PL / 5PL by F-test, quantifiable range, bead-count / hook / blank checks); "
-        "multiplex_compare_groups runs compare_groups per analyte, out-of-range values left out.",
-        ["no correction across analytes inside multiplex_compare_groups", "concentrations tested on the raw scale"],
+        "multiplex_compare_groups runs compare_groups per analyte (any design, transform, censored values ranked by "
+        "default) and adjusts p across analytes (BH by default, Holm option), stored as p_adj.",
+        ["no plate block or random effect when samples span plates"],
         ["Breen 2015", "Findlay 2007", "Benjamini 1995", "Helsel 2006"]),
     "platereader": _assay(
         "Plate reader (absorbance, fluorescence, luminescence)", "3.7-3.8",
@@ -290,9 +291,10 @@ GUIDE = {
         ["saturated bands", "housekeeping proteins that change with treatment", "n = lanes",
          "ratios to a control fixed at 1 tested with a two-sample t-test"],
         "wb_quantify (saturation blocks), wb_linear_range, wb_total_protein, wb_normalize (relative to control "
-        "lanes), wb_summarize (per sample across blots).",
-        ["wb_summarize counts blots as replicates: the sheet must say whether blots are independent lysates",
-         "no log-ratio one-sample or mixed-model test is built in"],
+        "lanes), wb_summarize (per sample across blots; replicate= averages each biological replicate's lanes and "
+        "blots first and counts biological replicates; wb.blots_as_replicates warns when technical repeats are "
+        "counted as replicates).",
+        ["no log-ratio one-sample or mixed-model test is built in"],
         ["Taylor 2013", "Pillai-Kastoori 2020", "Aldridge 2008", "Degasperi 2014"]),
     "gel": _assay(
         "DNA gel", "3.11",
@@ -302,13 +304,14 @@ GUIDE = {
                     "numbers",
             "when": "genotype counts from a cross",
             "alternatives": "",
-            "bioanalyst": "gel_genotype (counts); the test itself is not built in"}},
+            "bioanalyst": "gel_genotype (counts), then ratio_test (chi-square or exact multinomial, Wilson and "
+                          "Goodman CIs)"}},
         ["genotypes called from an assumed ladder", "8-bit / JPEG intensities used quantitatively",
          "spliced or duplicated lanes"],
         "gel_detect_lanes, gel_detect_bands, gel_ladder (sourced ladders), gel_genotype, gel_digest; 8-bit images "
         "flagged as non-quantitative.",
-        ["no Mendelian-ratio test is built in"],
-        ["Rossner 2004", "Bik 2016"]),
+        ["band intensities from gels are not tested"],
+        ["Rossner 2004", "Bik 2016", "Cochran 1954", "Wilson 1927", "Goodman 1965"]),
     "ihc": _assay(
         "IF / IHC image quantification", "3.12",
         "the animal or donor; cells are nested in fields, fields in sections, sections in animals", "two_group",
@@ -351,6 +354,12 @@ GUIDE = {
             "when": "comparing survival curves",
             "alternatives": "restricted mean survival time when hazards are not proportional",
             "bioanalyst": "survival_km"},
+         "rmst": {
+             "test": "restricted mean survival time up to tau (area under the KM curve), difference and ratio with CIs",
+             "when": "hazards not proportional, curves cross, or an absolute effect in time units is wanted; fix tau "
+                     "in advance",
+             "alternatives": "the curves and survival at fixed times",
+             "bioanalyst": "survival_rmst"},
          "cox": {
              "test": "Cox proportional hazards (HR with CI) and a proportional-hazards test on Schoenfeld residuals",
              "when": "hazard ratios, covariates; about 10 events per covariate (5-9 often acceptable)",
@@ -359,10 +368,10 @@ GUIDE = {
         ["censoring coded backwards", "censored animals dropped", "t-tests on survival times",
          "survival compared at one chosen time point", "one HR reported when hazards cross"],
         "survival_km (KM, log CIs, medians, numbers at risk, log-rank, stratified, Holm pairwise), survival_cox (Efron "
-        "ties, HR, PH test), event-coding checks, reverse-KM follow-up.",
-        ["no restricted mean survival time"],
-        ["Kaplan 1958", "Bland 2004", "Cox 1972", "Grambsch 1994", "Uno 2014", "Vittinghoff 2007", "Clark 2003",
-         "Schemper 1996"]),
+        "ties, HR, PH test), event-coding checks, reverse-KM follow-up, survival_rmst (RMST difference and ratio).",
+        ["no flexible parametric (Royston-Parmar) models", "RMST has no small-sample correction"],
+        ["Kaplan 1958", "Bland 2004", "Cox 1972", "Grambsch 1994", "Uno 2014", "Royston 2013", "Vittinghoff 2007",
+         "Clark 2003", "Schemper 1996"]),
     "tumour": _assay(
         "Tumour growth", "3.16",
         "the animal; volumes over time are repeated measures", "mixed_model",
@@ -385,8 +394,8 @@ GUIDE = {
          "no randomisation by starting volume"],
         "tumour_growth (available and locf views, growth rates, dropouts), tumour_tgi (bootstrap CI, Welch on log "
         "volume with Holm), tumour_mixed_model, tumour_time_to_threshold.",
-        ["the mixed model reports Wald (z) p-values without small-sample degrees of freedom (optimistic with few "
-         "animals)"],
+        ["the mixed model uses a conservative between-within t reference (z results kept as p_z), not Kenward-Roger "
+         "or Satterthwaite"],
         ["Laajala 2012", "Hather 2014", "Workman 2010", "Bates 2015", "Kenward 1997"]),
 }
 
@@ -640,6 +649,9 @@ REFS = {
     'Cumming 2007': (
         'Cumming G, Fidler F, Vaux DL. Error bars in experimental biology. J Cell Biol 177:7-11',
         '10.1083/jcb.200611141'),
+    'Cochran 1954': (
+        'Cochran WG. Some methods for strengthening the common chi-square tests. Biometrics 10:417-451',
+        '10.2307/3001616'),
     'Degasperi 2014': (
         'Degasperi A, Birtwistle MR, Volinsky N, Rauch J, Kolch W, Kholodenko BN. Evaluating strategies to '
         'normalise biological replicates of Western blot data. PLoS One 9:e87293',
@@ -684,6 +696,9 @@ REFS = {
     'Gelman 2014': (
         'Gelman A, Loken E. The statistical crisis in science. Am Sci 102:460',
         '10.1511/2014.111.460'),
+    'Goodman 1965': (
+        'Goodman LA. On simultaneous confidence intervals for multinomial proportions. Technometrics 7:247-254',
+        '10.2307/1266673'),
     'Gottschalk 2005': (
         'Gottschalk PG, Dunn JR. The five-parameter logistic: a characterization and comparison with the '
         'four-parameter logistic. Anal Biochem 343:54-65',
@@ -868,6 +883,10 @@ REFS = {
     'Rossner 2004': (
         "Rossner M, Yamada KM. What's in a picture? The temptation of image manipulation. J Cell Biol 166:11-15",
         '10.1083/jcb.200406019'),
+    'Royston 2013': (
+        'Royston P, Parmar MKB. Restricted mean survival time: an alternative to the hazard ratio for the design and '
+        'analysis of randomized trials with a time-to-event outcome. BMC Med Res Methodol 13:152',
+        '10.1186/1471-2288-13-152'),
     'Ruxton 2006': (
         "Ruxton GD. The unequal variance t-test is an underused alternative to Student's t-test and the "
         'Mann-Whitney U test. Behav Ecol 17:688-690',
@@ -943,6 +962,10 @@ REFS = {
         'Weissgerber TL, Milic NM, Winham SJ, Garovic VD. Beyond bar and line graphs: time for a new data '
         'presentation paradigm. PLoS Biol 13:e1002128',
         '10.1371/journal.pbio.1002128'),
+    'Wilson 1927': (
+        'Wilson EB. Probable inference, the law of succession, and statistical inference. J Am Stat Assoc '
+        '22:209-212',
+        '10.1080/01621459.1927.10502953'),
     'Workman 2010': (
         'Workman P, Aboagye EO, Balkwill F, et al. Guidelines for the welfare and use of animals in cancer '
         'research. Br J Cancer 102:1555-1577',

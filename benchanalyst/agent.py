@@ -132,7 +132,8 @@ Rules:
   columns={...} to write exactly the columns the sheet names.
 - Western blots: wb_load, then wb_detect_lanes with the lane count from the sheet on the loading-control image
   (lanes_from= for other images of the same membrane), wb_detect_bands, wb_quantify, wb_normalize to the loading
-  control and the control lane. Saturated bands are not quantified; blots, not lanes, are replicates. A sideways,
+  control and the control lane. Saturated bands are not quantified; biological samples, not lanes, are replicates:
+  when blots re-run the same lysates, wb_summarize replicate=<condition field or {lane: replicate}>. A sideways,
   tilted or multi-strip scan: wb_load transform={blot: {rotate, deskew: 'auto', crop: [x0, y0, x1, y1]}} first.
 - Western blots, total protein: when the sheet or the files include a total-protein image (REVERT, stain-free, Ponceau S,
   Coomassie; often a separate scan of the same membrane), normalize to total protein: quantify the target, then
@@ -304,6 +305,7 @@ The data folder holds DNA gel images (agarose or PAGE: PCR genotyping, colony PC
   the control lanes (controls={"<lane>": "WT", "<lane>": "NTC"}) and the sheet's tolerance if it gives one (default
   10%). Digests: gel_digest with the expected fragments per lane. gel_write_table for genotypes/bands/digest tables.
   Cite gel/... IDs; calls are text: [[gel/<gel>/lane<k>/genotype]], counts [[gel/<gel>/count/<call>]].
+  Genotype counts against Mendelian ratios: ratio_test (counts from the stored counts or a table, never typed).
 - A band in the no-template control (gel.ntc_band) or a positive control with the wrong call
   (gel.positive_control_wrong) makes every call on that gel unreliable: do not report those genotypes as established;
   say so and recommend repeating the PCR. Empty or faint sample lanes are failed PCRs (no genotype). With someone
@@ -424,7 +426,8 @@ The data folder holds in vivo tables (survival times and/or tumour measurements 
   survival_km / survival_cox / survival_write_table instead of re-implementing them in a custom step.
 - Survival: survival_km (Kaplan-Meier, medians with CIs, numbers at risk, log-rank; strata= for a stratified test),
   survival_cox (hazard ratios vs the control group, then the proportional-hazards test on Schoenfeld residuals: when
-  survival.ph_violated is raised, say the HR averages an effect that changes over time and show the curves).
+  survival.ph_violated is raised, say the HR averages an effect that changes over time and show the curves;
+  survival_rmst gives the restricted mean survival time, which needs no proportional hazards).
 - Tumour growth: tumour_growth (curves, dropouts, starting volumes, per-animal growth rates, best response, body weight),
   tumour_tgi(day=..., control=...) on the day the sheet names, tumour_mixed_model (group x day on log volume),
   tumour_time_to_threshold(threshold_mm3=...) for time to a volume.

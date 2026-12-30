@@ -96,7 +96,7 @@ for _kind, _ops in {
     "naming": ("scrna_annotate",),
     "statistics": ("compare_groups", "scrna_pseudobulk_de", "scrna_composition", "bulk_de", "prot_de",
                    "multiplex_compare_groups", "survival_km", "survival_cox", "tumour_tgi", "tumour_mixed_model",
-                   "tumour_time_to_threshold"),
+                   "tumour_time_to_threshold", "survival_rmst", "ratio_test"),
 }.items():
     for _op in _ops:
         OP_KIND[_op] = _kind

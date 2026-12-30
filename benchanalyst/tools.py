@@ -104,6 +104,8 @@ class Workspace:
                "conditions": self.conditions}
         if self.custom_steps:              # custom steps with their code (custom_step.recipe_entry); replayed last
             rec["custom_steps"] = self.custom_steps
+        if self.__dict__.get("study_calls"):   # record_conditions / compare_groups calls, replayed (study_replay.py)
+            rec["study"] = self.study_calls
         if getattr(self, "actors", None):  # who decided each step (whodecides.py); absent for batch and AI runs
             from .whodecides import recipe_actors
             rec["actors"] = recipe_actors(self.actors)
@@ -1186,6 +1188,12 @@ if assays.get("calcium"):
     from benchanalyst.assays import calcium
     calcium.replay(assays["calcium"], data, store)
 # --- end calcium imaging ---
+if recipe.get("study"):
+    # group statistics (record_conditions, compare_groups) re-run on the replayed values, same arguments
+    from benchanalyst.study_replay import replay as replay_study
+    for r in replay_study(recipe["study"], data, store):
+        if not r["ok"]:
+            print("study step", r["tool"], r["name"] or "", "NOT replayed:", r["error"])
 env.write_run_record(out, replay=env.replay_block(here, check["recorded"], check), recipe_from=here)
 print("artifacts written to", out)
 '''
@@ -1214,6 +1222,7 @@ def copy_inputs(src, dst):
 # Tool modules that register themselves with @tool when imported.
 from . import tools_study  # noqa: E402,F401
 from . import tools_statsguide  # noqa: E402,F401  (stats_advice: the statistics guide)
+from . import tools_ratio  # noqa: E402,F401  (ratio_test: counts against expected ratios)
 from . import tools_ihc  # noqa: E402,F401
 from . import tools_scrna  # noqa: E402,F401
 from . import tools_review  # noqa: E402,F401

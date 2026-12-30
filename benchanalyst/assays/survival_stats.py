@@ -156,6 +156,57 @@ def nice_ticks(tmax, n=6):
     return [float(round(k * step, 10)) for k in range(int(math.floor(tmax / step + 1e-9)) + 1)]
 
 
+# ------------------------------------------------------------------ restricted mean survival time
+def rmst(time, event, tau, conf=0.95):
+    """Restricted mean survival time up to tau: the area under the Kaplan-Meier curve from 0 to tau, with the
+    Greenwood-type variance sum_j A_j^2 d_j / (n_j (n_j - d_j)), A_j the area from event time t_j to tau (as R's
+    survRM2::rmst2; Royston & Parmar 2013). Returns {rmst, se, var, ci_low, ci_high, n, events, n_risk_tau}."""
+    t, e = _clean(time, event)
+    tau = float(tau)
+    z = float(sps.norm.ppf(0.5 + conf / 2))
+    c = km(t, e, conf)
+    x = np.asarray(c["times"], float)
+    keep = x <= tau
+    x, s = x[keep], np.asarray(c["surv"], float)[keep]
+    nr, d = np.asarray(c["n_risk"], float)[keep], np.asarray(c["n_event"], float)[keep]
+    areas = np.diff(np.r_[0.0, x, tau]) * np.r_[1.0, s]
+    est = float(areas.sum())
+    with np.errstate(divide="ignore", invalid="ignore"):
+        w = np.where(nr > d, d / (nr * (nr - d)), 0.0)
+    after = np.cumsum(areas[::-1])[::-1][1:]          # A_j: area from t_j to tau
+    var = float(np.sum(after ** 2 * w))
+    se = math.sqrt(var)
+    return {"rmst": est, "se": se, "var": var, "ci_low": est - z * se, "ci_high": est + z * se, "n": int(len(t)),
+            "events": int(e.sum()), "events_by_tau": int(e[t <= tau].sum()), "n_risk_tau": int((t >= tau).sum()),
+            "tau": tau}
+
+
+def rmst_contrast(a, b, conf=0.95):
+    """Group b against reference a: difference (b - a) and ratio (b / a) of RMST with normal-theory CIs (the ratio on
+    the log scale) and two-sided z-test p-values, as survRM2. NaN when a standard error is 0 (no events)."""
+    z = float(sps.norm.ppf(0.5 + conf / 2))
+    diff = b["rmst"] - a["rmst"]
+    se_d = math.sqrt(a["var"] + b["var"])
+    out = {"diff": diff, "diff_se": se_d}
+    if se_d > 0:
+        out.update(diff_ci_low=diff - z * se_d, diff_ci_high=diff + z * se_d,
+                   p=float(2 * sps.norm.sf(abs(diff / se_d))))
+    else:
+        out.update(diff_ci_low=float("nan"), diff_ci_high=float("nan"), p=float("nan"))
+    if a["rmst"] > 0 and b["rmst"] > 0:
+        lr = math.log(b["rmst"] / a["rmst"])
+        se_r = math.sqrt(a["var"] / a["rmst"] ** 2 + b["var"] / b["rmst"] ** 2)
+        out["ratio"] = math.exp(lr)
+        if se_r > 0:
+            out.update(ratio_ci_low=math.exp(lr - z * se_r), ratio_ci_high=math.exp(lr + z * se_r),
+                       ratio_p=float(2 * sps.norm.sf(abs(lr / se_r))))
+        else:
+            out.update(ratio_ci_low=float("nan"), ratio_ci_high=float("nan"), ratio_p=float("nan"))
+    else:
+        out.update(ratio=float("nan"), ratio_ci_low=float("nan"), ratio_ci_high=float("nan"), ratio_p=float("nan"))
+    return out
+
+
 # ------------------------------------------------------------------ log-rank
 def logrank(time, event, group, strata=None, order=None):
     """The log-rank test (R survdiff, rho = 0), stratified when strata is given.
