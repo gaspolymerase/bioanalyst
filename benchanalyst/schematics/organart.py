@@ -1,0 +1,174 @@
+"""Organs and organelles redrawn flat, in the manner of the kept figures: one smooth silhouette per organ, a lighter
+tone of its own hue for the lit side instead of a gloss, tubes with round ends, and the parts named in PARTS.
+
+    liver        two lobes, the falciform line, the gallbladder under the right lobe
+    intestine    the colon as a frame with its pouches (haustra), the small intestine folded inside
+    er           rough ER: stacked cisternae folded into one ribbon, ribosomes on its outer edges
+                 (pose {"smooth": true} leaves them off; "colors": {"ribosome"})
+    heart        the great vessels as round tubes (the arch, its three branches, the vena cava)
+"""
+
+import math
+
+from . import glyphs as G
+from . import styles as S
+from .cellart import Silhouette, _replace
+from .fauna import _edge
+
+
+def _lit(p, d, col, dl=.07):
+    """The lit side of a flat shape: the same hue a step lighter, no outline (nothing in an outline-only look)."""
+    if p.st.fill == "none":
+        return
+    p.out.append(f'<path d="{p.d(d)}" fill="{S.tone(col, dl, chroma=.9)}"/>')
+
+
+def _line(p, d, col, k=.7):
+    p.stroke(d, _edge(p, col), w=G._thin(p, k))
+
+
+def _tube(p, d, w, col):
+    """A round-ended tube along a path, outlined at its edge."""
+    sw = max(p.st.stroke, .35) if p.st.stroke else .5
+    k = min(p.w / p.uw, p.h / p.uh)
+    body = p.st.bg if p.st.fill == "none" else col
+    p.out.append(f'<path d="{p.d(d)}" fill="none" stroke="{_edge(p, col)}" stroke-width="{w * k + 2 * sw:.2f}" '
+                 f'stroke-linecap="round" stroke-linejoin="round"/>')
+    p.out.append(f'<path d="{p.d(d)}" fill="none" stroke="{body}" stroke-width="{w * k:.2f}" '
+                 f'stroke-linecap="round" stroke-linejoin="round"/>')
+
+
+# ---------------------------------------------------------------- liver
+_LIVER = ("M10,46 C8,24 30,10 66,8 C100,6 140,10 164,20 C176,25 178,34 168,40 C150,50 124,58 106,72 "
+          "C98,79 94,88 86,96 C76,106 56,112 38,108 C20,104 12,76 10,46 Z")
+
+
+def _liver(p):
+    """A liver seen from the front: the large right lobe, the left lobe tapering across, the falciform line, the
+    gallbladder under the right lobe. pose "colors": {"gallbladder"}."""
+    p.space(180, 120)
+    col = p.nat("#C8735F")
+    gb = p.part("gallbladder", p.nat("#9DBE6A") if p.natural else S.tone(col, .14, chroma=.7))
+    p.path("M80,84 C75,98 78,112 88,114 C97,115 101,102 97,86 Z", p.solid(gb))
+    p.path(_LIVER, p.solid(col))
+    _lit(p, "M18,44 C18,26 38,16 66,14 C100,12 136,16 158,24 C130,22 96,24 66,30 C44,34 28,46 22,60 "
+            "C19,56 18,50 18,44 Z", col)
+    _line(p, "M98,9 C95,30 101,52 104,72", col, .8)
+
+
+# ---------------------------------------------------------------- intestine
+def _serpent(x0, x1, ys, end):
+    """A folded tube: runs between x0 and x1 at each y, turned round at the ends, then a last leg to end."""
+    pts = [(x0, ys[0])]
+    right = True
+    for i, y in enumerate(ys):
+        a, b = (x0, x1) if right else (x1, x0)
+        pts += [(a + (b - a) / 3, y), (a + 2 * (b - a) / 3, y), (b, y)]
+        if i + 1 < len(ys):
+            y2 = ys[i + 1]
+            bulge = 9 if right else -9
+            pts += [(b + bulge, y), (b + bulge, y2), (b, y2)]
+        right = not right
+    lx, ly = pts[-1]
+    pts += [(lx + (end[0] - lx) * .3, ly + 8), (end[0], end[1] - 8), end]
+    return pts
+
+
+def _gut(p):
+    """The gut seen from the front: the colon as a frame round the folded small intestine, with its pouches.
+    pose "colors": {"colon", "small"}."""
+    p.space(170, 150)
+    pink = p.nat("#E39A8C")
+    colon = p.part("colon", pink)
+    small = p.part("small", S.tone(colon, .08, chroma=.85) if p.st.fill != "none" else colon)
+    si = Silhouette(p, small)
+    si.branch(_serpent(60, 112, (44, 60, 76, 92, 108), (40, 130)), 9, 9, n=8)
+    si.draw()
+    frame = Silhouette(p, colon)
+    path = [(36, 146), (36, 120), (36, 80), (36, 50), (36, 32), (46, 22), (64, 22), (84, 22), (104, 22),
+            (120, 22), (134, 22), (138, 36), (138, 52), (138, 80), (138, 108), (138, 120), (138, 134),
+            (128, 140), (114, 140)]
+    frame.branch(path, 17, 17, n=6)
+    for (x0, y0), (x1, y1) in zip(path, path[1:]):          # the pouches: bumps along both sides of the frame
+        seg = math.hypot(x1 - x0, y1 - y0)
+        n = max(1, int(seg // 11))
+        for i in range(n):
+            t = (i + .5) / n
+            frame.disc(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 10.2)
+    frame.draw()
+    for x, y, d in ((36, 64, "h"), (36, 96, "h"), (36, 124, "h"), (74, 22, "v"), (102, 22, "v"),
+                    (138, 62, "h"), (138, 94, "h"), (138, 122, "h")):
+        q = "M{a},{b} L{c},{e}".format(a=x - 8, b=y, c=x + 8, e=y) if d == "h" else \
+            "M{a},{b} L{c},{e}".format(a=x, b=y - 8, c=x, e=y + 8)
+        _line(p, q, colon, .55)
+
+
+# ---------------------------------------------------------------- endoplasmic reticulum
+def _er(p):
+    """Rough ER: stacked cisternae folded into one ribbon, a paler lumen down its middle and ribosomes along its
+    outer edges. pose {"smooth": true}: no ribosomes; "colors": {"ribosome"}."""
+    p.space(100, 60)
+    q = p.p or {}
+    col = p.color
+    ys = (10, 24, 38, 52)
+    pts = [(10, ys[0])]
+    for i, y in enumerate(ys):
+        right = i % 2 == 0
+        a, b = (10, 88) if right else (88, 10)
+        m = (a + b) / 2
+        s_ = 1 if right else -1                     # every fold waves in step, so the gaps between them stay even
+        pts += [(a + (m - a) * .5, y - 3 * s_), (m - (m - a) * .3, y + 3 * s_), (m, y),
+                (m + (b - m) * .3, y - 3 * s_), (b - (b - m) * .5, y + 3 * s_), (b, y)]
+        if i + 1 < len(ys):
+            bulge = 7 if right else -7
+            pts += [(b + bulge, y), (b + bulge, ys[i + 1]), (b, ys[i + 1])]
+    sil = Silhouette(p, col)
+    sil.branch(pts, 8.5, 8.5, n=8)
+    sil.draw()
+    if p.st.fill != "none":
+        lumen = Silhouette(p, S.tone(col, .07, chroma=.8))
+        lumen.branch(pts, 3, 3, n=8)
+        for d, w in lumen.segs:
+            p.out.append(f'<path d="{p.d(d)}" fill="none" stroke="{lumen.color}" stroke-width="{w * lumen.k:.2f}" '
+                         f'stroke-linecap="round"/>')
+    if G._on(q.get("smooth", False)):
+        return
+    rib = p.part("ribosome", S.tone(G._c(p, "rna"), -.05) if p.st.fill != "none" else p.st.ink)
+    wave = G._bez(pts[:7], 24)                      # the first fold's wave: every fold follows it
+    for off in (-7.0, 7.0, 21.0, 35.0, 49.0):        # above the top fold, in each gap, below the bottom one
+        for x in range(15, 86, 6):
+            y = min(wave, key=lambda c: abs(c[0] - x))[1]
+            p.circ(x + (3 if off in (7.0, 35.0) else 0), y + off, 1.45, p.fill_only(rib))
+
+
+# ---------------------------------------------------------------- heart: round vessels
+def _heart(p):
+    """A heart from the front: the body, its two atria, the aortic arch with its three branches, the pulmonary
+    trunk and the vena cava, all as round tubes. pose "colors": {"artery", "vein"}."""
+    p.space(140, 150)
+    red = p.nat("#D8675C")
+    art = p.part("artery", G._vessel_col(p, G._ART))
+    vein = p.part("vein", G._vessel_col(p, G._VEIN))
+    _tube(p, "M37,62 L37,10", 13, vein)                                   # superior vena cava
+    for x0, x1 in ((70, 68), (83, 84), (96, 100)):                         # the arch's three branches
+        _tube(p, f"M{x0},26 C{x0},18 {x1},12 {x1},5", 7, art)
+    _tube(p, "M63,68 C62,46 62,22 86,20 C108,18 112,40 112,64", 16, art)   # the aortic arch
+    _tube(p, "M86,72 C84,56 72,44 52,42", 14, vein)                        # the pulmonary trunk
+    body = ("M40,54 C28,60 20,78 26,98 C32,120 54,138 76,146 C83,148 88,146 92,140 C112,118 126,94 122,72 "
+            "C119,56 104,48 88,52 C74,46 54,46 40,54 Z")
+    p.path(body, p.solid(red))
+    _lit(p, "M34,70 C30,88 34,106 46,120 C40,100 42,82 54,66 C48,60 38,62 34,70 Z", red)
+    p.ell(36, 68, 13, 15, p.solid(S.tone(red, -.05)))                      # right atrium
+    p.ell(112, 66, 10, 11, p.solid(S.tone(red, -.05)))                     # left atrial appendage
+    _line(p, "M72,54 C76,84 80,116 84,143", red, .8)
+    _line(p, "M77,88 C88,92 96,100 100,112 M75,74 C66,82 58,92 54,104", red, .55)
+
+
+_replace("liver", _liver)
+_replace("intestine", _gut)
+_replace("er", _er)
+_replace("heart", _heart)
+G.PARTS["liver"] = {"right lobe": (.25, .45), "left lobe": (.78, .3), "gallbladder": (.49, .86)}
+G.PARTS["intestine"] = {"colon": (.21, .5), "small": (.5, .5), "cecum": (.21, .86)}
+G.PARTS["er"] = {"ribosome": (.5, .06), "lumen": (.5, .4)}
+G.PARTS["heart"] = {"aorta": (.62, .12), "vena cava": (.26, .2), "atrium": (.26, .45), "ventricle": (.6, .72)}

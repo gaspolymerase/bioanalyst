@@ -10122,4 +10122,5 @@ _INDEX = None
 from . import fauna  # noqa: E402,F401  (redraws the mouse in its views)
 from . import cellart  # noqa: E402,F401  (cells with processes, as one silhouette)
 from . import molart  # noqa: E402,F401  (proteins redrawn flat)
+from . import organart  # noqa: E402,F401  (organs and organelles redrawn flat)
 from . import tiers  # noqa: E402,F401  (which elements are offered first)

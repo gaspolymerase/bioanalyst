@@ -142,7 +142,7 @@ _SCIENCE = {   # Science: pale fills, grey for context, one saturated colour for
 
 _FLAT = {   # hue ramps in OKLCH at the lightness tiers good figures use: pale L .93, light .865, mid .775, deep .60
     # (docs/SCHEMATICS-DESIGN-STUDY.md, "Colour"). Cells and compartments light, organelles mid, molecules deep.
-    "protein": "#4683C5", "receptor": "#7974C5", "ligand": "#B36D2A", "kinase": "#916CB9", "enzyme": "#009690",
+    "protein": "#4683C5", "receptor": "#7974C5", "ligand": "#D98941", "kinase": "#916CB9", "enzyme": "#009690",
     "tf": "#BD6251", "antibody": "#7A8189", "gene": "#494E53", "dna": "#DCAA82", "rna": "#439458",
     "small_molecule": "#CDB27A", "drug": "#B26191", "lipid": "#F3E8D3", "cell": "#B9D6F6", "cell_2": "#F5C6BC",
     "cell_3": "#BADDC0", "nucleus": "#C2A9DF", "organelle": "#E3D1AA", "mitochondrion": "#DCAA82",

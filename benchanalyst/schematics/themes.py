@@ -43,6 +43,9 @@ THEMES = {
     "sun": {"name": "Sunlit", "use": "Pale yellow and green grounds with a deep blue subject: bright, for talks",
             "subject": 262, "reference": 145, "third": 85, "fourth": 335, "neutral": (85, 0.01), "vivid": 1.05,
             "cells": ("third", "reference", "subject")},
+    "bloom": {"name": "Bloom", "use": "Leaf green against a pink subject, violet beside them: plants, development",
+              "subject": 350, "reference": 140, "third": 85, "fourth": 300, "neutral": (130, 0.01), "vivid": 0.95,
+              "cells": ("reference", "subject", "third")},
     "mist": {"name": "Mist", "use": "Blue-grey almost everywhere and one warm accent: the quietest, for dense "
              "figures", "subject": 32, "reference": 262, "third": 75, "fourth": 290, "neutral": (262, 0.025),
              "vivid": 0.55, "subject_vivid": 1.0, "cells": ("reference", "fourth", "third"),
@@ -52,7 +55,7 @@ THEMES = {
 }
 
 # lightness and chroma of each tier, on a light page and on a dark one (where grounds are dark and marks light)
-_TIERS = {"pale": (0.93, 0.035), "light": (0.865, 0.062), "mid": (0.775, 0.095), "deep": (0.60, 0.14),
+_TIERS = {"pale": (0.93, 0.035), "light": (0.865, 0.062), "mid": (0.775, 0.095), "deep": (0.60, 0.13),
           "ink": (0.30, 0.03)}
 _DARK = {"pale": (0.30, 0.035), "light": (0.36, 0.06), "mid": (0.58, 0.09), "deep": (0.78, 0.13),
          "ink": (0.92, 0.01)}

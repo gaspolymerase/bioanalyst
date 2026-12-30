@@ -373,6 +373,9 @@ A style says how a figure is drawn; a theme says only which colours it uses, so 
 `"theme": "sage"` in a spec, `{"base": "nature", "theme": "violet"}` as a style, or the "Colour theme" row in the
 editor's Style tab. A `palette` given beside a theme still wins for the roles it names.
 
+Over the 160 kept sister-journal figures, 2-3 hue families per figure is the rule (blue with red the commonest
+pair, then blue with yellow, green with red, blue with orange, green with pink).
+
 A theme is four hues named by their job (subject, reference, third, fourth) and a neutral of its own temperature.
 Every role's colour comes from a rule taken from the palettes of the figures kept after screening: each hue is used
 at a few fixed lightness tiers (pale grounds L .93, light cells .865, mid organelles .775, deep molecules .60, ink
@@ -385,6 +388,7 @@ at a few fixed lightness tiers (pale grounds L .93, light cells .865, mid organe
 | `violet` | a purple subject with mint and orange |
 | `teal` | teal grounds, a rose subject, gold |
 | `sun` | pale yellow and green grounds, a deep blue subject: bright, for talks |
+| `bloom` | leaf green against a pink subject, violet beside them |
 | `mist` | blue-grey almost everywhere and one warm accent: for dense figures |
 | `earth` | clay and slate at low chroma |
 
