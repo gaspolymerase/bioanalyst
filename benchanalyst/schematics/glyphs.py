@@ -879,13 +879,13 @@ def _gpcr_bundle(p):
         p.stroke(f"M{a},{ya} C{a},92 {b},92 {b},{yb}", loop_col, w=lw)
     for i in range(3):
         x0, y0, x1, y1 = hs[i]
-        _rod(p, x0, y0, x1, y1, 11.5, p.solid(p.tone(-.1 if i % 2 else -.04), "linear"))
+        _rod(p, x0, y0, x1, y1, 11.5 * _m8_helix_width(p), p.solid(p.tone(-.1 if i % 2 else -.04), "linear"))
     if p.p.get("ligand"):                    # in the pocket: between the back row and the front row
         lc, name, side = _gpcr_ligand(p)
         p.rect(44, 13, 17, 13, 40, p.solid(lc))
     for i in range(3, 7):
         x0, y0, x1, y1 = hs[i]
-        _rod(p, x0, y0, x1, y1, 11.5, p.solid(p.tone(.14 if i % 2 else .04), "linear"))
+        _rod(p, x0, y0, x1, y1, 11.5 * _m8_helix_width(p), p.solid(p.tone(.14 if i % 2 else .04), "linear"))
     if lid:
         _m7_gpcr_lid(p, loop_col, lw)
     if p.p.get("ligand"):
@@ -931,6 +931,8 @@ def _m7_gpcr_ensemble(p, A, B, acc, lw):
         cols = [t for t in re.split(r"[,;/ ]+", cols) if t]
     cols = [S.resolve_color(str(c), p.st, "accent") for c in (cols or [])][:4] or [acc, _c(p, "highlight")]
     faint = _m7_num(p.p.get("ensemble_faint", p.p.get("faint")), .4, .92, .7)
+    if str(p.p.get("ensemble_style") or "").lower().strip() not in ("ovals", "oval", "loops", "regular"):
+        return _m8_gpcr_strands(p, A, B, n, cols, faint, lw)
     mx, my = (A[0] + B[0]) / 2, (A[1] + B[1]) / 2
     x_lo, x_hi, y_hi = -64.0, 164.0, 125.0       # the room the cloud has, in the glyph's units
     for j in range(n):
@@ -959,10 +961,14 @@ def _m7_gpcr_ensemble(p, A, B, acc, lw):
 def _m7_gpcr_lid(p, loop_col, lw):
     """Bundle view, pose "lid": true: the outer loops in front of the helices' tops, and over them a short helix
     lying across the pocket's mouth."""
-    for d in ("M22,21 C19,10 34,4 40,14", "M41,17 C44,9 52,7 55,9", "M63,18 C66,11 76,9 80,16",
-              "M22,21 C13,17 9,10 14,3", "M55,9 C50,3 46,0 54,-2", "M74,5 C84,8 86,13 80,16"):
-        p.stroke(d, loop_col, w=lw)
-    _rod(p, 53, -1, 75, 5, 9, p.solid(p.tone(.1), "linear"), r=.3)
+    ink = p.st.ink if p.st.outline == "ink" else loop_col
+    # (each loop leaves a helix's top, dips in front of the helices between and ends on another's top)
+    for d in ("M22,21 C24,33 37,31 40,15", "M41,17 C45,28 55,26 59,13", "M63,19 C67,30 77,27 80,17",
+              "M22,21 C13,17 9,10 14,3", "M59,12 C54,5 48,2 54,-2", "M74,5 C84,8 88,15 89,23"):
+        if p.st.fill != "none":
+            p.stroke(d, p.st.bg, w=lw * 2.6)
+        p.stroke(d, ink, w=lw * .9)
+    _rod(p, 53, -1, 75, 5, 9 * _m8_helix_width(p), p.solid(p.tone(.1), "linear"), r=.3)
 
 
 # One subunit of a drawn complex, each outline its own: (path in a 100 x 100 box, where its highlight lies)
@@ -1000,7 +1006,10 @@ def _m7_protein_part(p):
     shape = _M7_PART_NAMES.get(str(p.p.get("shape") or "").lower().strip(), "oval")
     path, (hx, hy, hrx, hry) = _M7_PARTS[shape]
     p.path(path, p.solid(p.color))
-    p.shine(hx, hy, hrx, hry)
+    if _m8_shaded(p):
+        _m8_part_shading(p, path)
+    else:
+        p.shine(hx, hy, hrx, hry)
     edge = S.darker(p.color, .5) if p.st.fill != "none" else p.st.ink
     if _truthy(p.p.get("hook")):
         # (on an oval it reaches out over its left edge, onto its host)
@@ -1013,6 +1022,94 @@ def _m7_protein_part(p):
         for dx, col, w in ((0, p.st.bg, max(1.6, p.st.line * 3.2)), (-3.2, edge, _thin(p, .8)),
                            (3.2, edge, _thin(p, .8))):
             p.stroke("M" + " L".join(f"{(46, 56, 44, 56, 46)[i] + dx:.1f},{ys[i]:.1f}" for i in range(5)), col, w=w)
+
+
+# ---- (round 8, model) soft shading for the parts of a drawn complex; the receptor's ensemble as loose strands
+def _m8_shift(path, dx, dy):
+    """A unit path of absolute commands with "x,y" pairs, moved by (dx, dy)."""
+    return re.sub(r"(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)",
+                  lambda m: f"{float(m.group(1)) + dx:.2f},{float(m.group(2)) + dy:.2f}", path)
+
+
+def _m8_shaded(p):
+    """Whether a part is drawn with soft shading: pose "shaded": true / false, else as the style shades (the
+    styles with a highlight do). Never where shapes are outlines only."""
+    v = p.p.get("shaded", p.p.get("shading"))
+    if p.st.fill == "none" or p.doc.proposed:
+        return False
+    return bool(p.st.highlight and not p.doc.flat) if v is None else _truthy(v)
+
+
+def _m8_part_shading(p, path, light=(6.5, 7.5), dark=(-8.5, -9.5)):
+    """Soft shading inside a closed unit path, lit from the upper left: a pale band along the lit edge (the
+    highlight) and a darker band along the far edge (the core shadow), both with soft inner edges and kept
+    inside the outline. The outline's own stroke is drawn again over them."""
+    doc = p.doc
+    cid = doc.uid("m8sh")
+    doc.defs[cid] = f'<clipPath id="{cid}"><path d="{p.d(path)}"/></clipPath>'
+    dev = max(.3, round(min(p.w, p.h) * .035, 1))
+    fid = f"m8-soft-{str(dev).replace('.', '_')}"
+    if fid not in doc.defs:
+        doc.defs[fid] = (f'<filter id="{fid}" x="-30%" y="-30%" width="160%" height="160%">'
+                         f'<feGaussianBlur stdDeviation="{f(dev)}"/></filter>')
+    bands = ""
+    for (dx, dy), col, a in ((dark, S.darker(p.color, .3), .62), (light, "#FFFFFF", .5)):
+        both = p.d(path) + " " + p.d(_m8_shift(path, dx, dy))
+        bands += (f'<path class="sc-part-shade" d="{both}" fill="{col}" fill-opacity="{f(a)}" fill-rule="evenodd" '
+                  f'filter="url(#{fid})"/>')
+    p.out.append(f'<g clip-path="url(#{cid})">{bands}</g>')
+    edge = re.sub(r'fill="[^"]*"( fill-opacity="[^"]*")?', 'fill="none"', p.solid(p.color))
+    if "stroke=" in edge:
+        p.out.append(f'<path d="{p.d(path)}" {edge}/>')
+
+
+def _m8_helix_width(p):
+    """Bundle view, pose "helix_width": 1.4 (or "fat"): the cylinders that much fatter (0.7-1.9)."""
+    v = p.p.get("helix_width", p.p.get("helices"))
+    if isinstance(v, str) and v.lower().strip() in ("fat", "wide", "thick", "bold"):
+        return 1.4
+    return _m7_num(v, .7, 1.9, 1.0)
+
+
+def _m8_gpcr_strands(p, A, B, n, cols, faint, lw):
+    """The ensemble of a flexible loop as n loose strands hanging from the helix ends A and B: each leaves one
+    end, wanders out its own way (far to the left, down, far to the right), turns and wanders back to the other
+    end; no two of a length or a course, the same at every drawing (the wobble is seeded by the strand's
+    number). Colours in turn from cols, each faded into the ground by faint."""
+    import random
+    mx, my = (A[0] + B[0]) / 2, (A[1] + B[1]) / 2
+    x_lo, x_hi, y_lo, y_hi = -64.0, 164.0, my - 7.0, 125.0
+    room = p.p.get("ensemble_room")                # (left, right) in widths of the glyph, from the layout
+    if isinstance(room, (list, tuple)) and len(room) == 2:
+        x_lo, x_hi = 50 - 100 * _m7_num(room[0], .5, 1.2, 1.14) + 2, 50 + 100 * _m7_num(room[1], .5, 1.2, 1.14) - 2
+    order = sorted(range(n), key=lambda j: (j * 5 + 2) % n)          # (near and far strands mixed along the fan)
+    for rank_, j in enumerate(order):
+        rnd = random.Random(7919 * (j + 1) + 31 * n)
+        t = (rank_ + .5) / n
+        ang = math.radians(172 - 164 * t + rnd.uniform(-6, 6))       # from the far left, down, to the far right
+        ux, uy = math.cos(ang), math.sin(ang)
+        far = (.56, 1.0, .7, .88, .62, .95, .78, .66, .9)[j % 9] * rnd.uniform(.94, 1.05)
+        reach = far * (34 + 62 * abs(ux))                            # (longer out to the sides than down)
+        half = min(reach * rnd.uniform(.3, .46), 21.0)                # how wide the strand opens at its far end
+        px, py = -uy, ux
+        sg = 1 if (A[0] - mx) * px + (A[1] - my) * py >= 0 else -1    # the leg that leaves A, on A's side
+        pts = []
+        legs = ((.28, .55), (.56, .9), (.84, 1.0))
+        for u, wd in legs:                                            # out along one side, wobbling
+            o = sg * half * wd + rnd.uniform(-.26, .26) * half
+            pts.append((ux * reach * u + px * o, uy * reach * u + py * o + 5 * (1 - u)))
+        pts.append((ux * reach * (1.03 + rnd.uniform(0, .07)) + px * rnd.uniform(-.25, .25) * half,
+                    uy * reach * (1.03 + rnd.uniform(0, .07)) + py * rnd.uniform(-.25, .25) * half))
+        for u, wd in reversed(legs):                                  # and back along the other
+            o = -sg * half * wd * rnd.uniform(.7, 1.15) + rnd.uniform(-.26, .26) * half
+            pts.append((ux * reach * u + px * o, uy * reach * u + py * o + 5 * (1 - u)))
+        # the whole strand drawn in, about the foot, when it would leave its room (so it keeps its course)
+        fit = min([1.0] + [(x_hi - mx) / x for x, _ in pts if x > x_hi - mx]
+                  + [(x_lo - mx) / x for x, _ in pts if x < x_lo - mx]
+                  + [(y_hi - my) / y for _, y in pts if y > y_hi - my])
+        pts = [A] + [(mx + x * fit, max(y_lo, my + y * fit)) for x, y in pts] + [B]
+        fade = min(.94, faint + .14 * (far - .78) + (.03 if rank_ % 2 else -.03))
+        p.stroke(_m7_smooth(pts), S.mix(cols[rank_ % len(cols)], p.st.bg, max(.35, fade)), w=lw * 1.5)
 
 
 @glyph("g_protein", "membrane", "G protein (heterotrimer)", 26, 18, "kinase",
