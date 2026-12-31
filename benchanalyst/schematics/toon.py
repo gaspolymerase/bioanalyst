@@ -877,6 +877,57 @@ def render_body(parts: list[Part], *, yaw=0.0, pitch=0.0, size=520, pad=10, ligh
     return Buffers(depth / step, part, np.where(part >= 0, lit, -1), 1.0 / step, names, curv, (cam, x0, y0, step))
 
 
+def ground_shadow(parts, *, y0=0.0, light=(-0.3, 0.9, 0.3), cell=1.0, skip=(), lift=0.05):
+    """The shadow a body casts on the ground (the plane y = y0) under a light high overhead (a short contact
+    shadow that sets the body on the floor), as flat faces to lay under it: every part's surface is sampled, each point slid down the light onto the ground, and the outline of what
+    is covered traced. A part named in skip (a cord, a fibre) casts none."""
+    from scipy import ndimage as ndi
+    from skimage import measure
+    L = np.array(light, float)
+    L /= np.linalg.norm(L)
+    if L[1] < 0.15:                                   # a light near the horizon: the shadow would run away
+        L = np.array([L[0], 0.15, L[2]])
+        L /= np.linalg.norm(L)
+    u, v = np.meshgrid(np.linspace(0, np.pi, 9), np.linspace(0, 2 * np.pi, 16, endpoint=False))
+    sphere = np.stack([np.sin(u) * np.cos(v), np.cos(u), np.sin(u) * np.sin(v)], -1).reshape(-1, 3)
+    blobs = []
+    for p in parts:
+        if p.part in skip:
+            continue
+        if p.kind == ELL:
+            pts = np.asarray(p.a, float) + (sphere * np.asarray(p.b, float)) @ _rot_xyz(*p.rot).T
+        else:
+            a, b = np.asarray(p.a, float), np.asarray(p.b, float)
+            pts = np.concatenate([a + sphere * p.r1, b + sphere * p.r2, (a + b) / 2 + sphere * (p.r1 + p.r2) / 2])
+        g = pts - np.outer((pts[:, 1] - y0) / L[1], L)        # slid down the light onto the ground
+        blobs.append(g[:, [0, 2]])
+    if not blobs:
+        return []
+    allp = np.concatenate(blobs)
+    lo = allp.min(0) - 3 * cell
+    hi = allp.max(0) + 3 * cell
+    nx, nz = (np.ceil((hi - lo) / cell).astype(int) + 1)
+    grid = np.zeros((nz, nx), bool)
+    from scipy.spatial import ConvexHull
+    from skimage.draw import polygon as fill_poly
+    for b in blobs:                                    # each part's footprint, filled as its convex outline
+        q = (b - lo) / cell
+        try:
+            hull = q[ConvexHull(q).vertices]
+        except Exception:                              # noqa: BLE001  (a flat or tiny part: its points alone)
+            hull = q
+        rr, cc = fill_poly(hull[:, 1], hull[:, 0], grid.shape)
+        grid[rr, cc] = True
+    soft = ndi.gaussian_filter(np.pad(grid, 4).astype(float), 1.5)     # a smooth outline, not the grid's steps
+    out = []
+    for c in measure.find_contours(soft, 0.5):
+        if len(c) < 8:
+            continue
+        c = c[:: max(1, len(c) // 160)] - 4
+        out.append({"pts": [np.array([lo[0] + x * cell, y0 + lift, lo[1] + z * cell]) for z, x in c]})
+    return out
+
+
 def _strokes(buf, strokes, colors, width, tol=1.5):
     """Thin lines in 3D (whiskers): each a list of model points, drawn where they are not behind the body."""
     cam, x0, y0, step = buf.view

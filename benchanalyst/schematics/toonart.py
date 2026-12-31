@@ -405,6 +405,11 @@ def _mouse_body(pose, yaw, pitch, size, cols, line_w, place="none", head="none",
     if head in ("fiber", "electrode"):
         implant(parts, strokes, head)
     under, over = scene(place, yaw, pitch, {k: v for k, v in cols if k in SCENE_COLORS})
+    if place != "none":                  # on a floor the mouse casts its shadow (straight under it, softly)
+        floor = dict(cols).get("bedding" if place == "cage" else "floor", "#EEEBE6")
+        L, C, h = S.to_oklch(floor)
+        tone = S.from_oklch(max(L - 0.12, 0.3), C + 0.01, h)
+        under += [dict(f, fill=tone, opacity=0.85, bias=-5e3) for f in T.ground_shadow(parts, skip=("tail",))]
     body, W, H = T.draw_body(parts, dict(cols), yaw=yaw, pitch=pitch, size=size, line_w=line_w,
                              no_folds=("tail", "implant", "ferrule"), strokes=strokes, under=under, over=over,
                              shade=shade, group=True)

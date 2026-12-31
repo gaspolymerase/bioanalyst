@@ -371,6 +371,11 @@ def layout(doc, spec, W):
         grp_w = min(grp_w, W * .26)
     axl_w = max([measure(tl.get("axis_label", ""), st.small_size, gbold) for tl in tls] + [0])
     ib = 16 * k                                   # one icon size for every icon in the figure
+    n_ic = sum(1 for tl in tls for e in tl.get("events", []) if e.get("glyph"))
+    if tls and 0 < n_ic <= 6 and not spec.get("compact"):
+        # a few icons on a wide axis: drawn at 4-5 % of the width (the size the journals' timelines use), not lost
+        # as specks in a strip of air
+        ib = max(ib, min(.045 * W, 3.6 * fs))
     if not tls:                                   # what a workflow measures, nearer the scale of its steps
         ib = max(ib, min(.055 * W, 4 * fs))
     c_read = 10 * k if tls else max(10 * k, .075 * W)       # the run from the last step to what is measured

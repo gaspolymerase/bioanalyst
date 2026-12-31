@@ -493,6 +493,9 @@ def _set_labels(ctx, W, top=MARGIN):
                 _m8_question(ctx, r_, g)
     lsz = _lab_size(ctx)
     lk = _lab_kw(ctx)
+    # where each line runs, kept for the checks (a line through a name)
+    doc.rel_paths = getattr(doc, "rel_paths", []) + [(r_["id"], _dense(g["path"])) for r_, g, _s in pend
+                                                      if g.get("path")]
     hard = [(b["x"], b["y"], b["x"] + b["w"], b["y"] + b["h"]) for b in doc.boxes.values()
             if b.get("kind") in ("entity", "step", "exchange", "pump")]
     hard += [(t[1], t[2], t[1] + t[3], t[2] + t[4]) for t in doc.texts if t[3] > 0]
@@ -787,6 +790,28 @@ def _label_rect(ctx, n, pos):
     if pos == "right":
         return lx, ly - th / 2, lx + tw, ly + th / 2
     return lx - tw / 2, ly, lx + tw / 2, ly + th
+
+
+def _comp_label_x(ctx, nodes, text, size, y_mid, x_lo, x_hi, pad=2.0):
+    """Where a compartment's name can sit along its band without lying on an element or an element's name: the
+    usual place at the left, else the right end, else the first clear gap between; the left when none is clear."""
+    tw = measure(text, size)
+    h = size * 1.2
+    taken = []
+    for n in nodes.values():
+        taken.append((n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["x"] + n["w"] / 2, n["y"] + n["h"] / 2))
+        lr = _label_rect(ctx, n, "below")
+        if lr:
+            taken.append(lr)
+
+    def free(x0):
+        return all(x0 + tw + pad <= a or x0 - pad >= c or y_mid + h / 2 <= b or y_mid - h / 2 >= d
+                   for a, b, c, d in taken)
+    right = x_hi - tw
+    for x0 in [x_lo, right] + [x_lo + k * 6.0 for k in range(1, int(max(0, right - x_lo) / 6))]:
+        if x0 <= right + 0.01 and free(x0):
+            return x0
+    return x_lo
 
 
 def _label_h(ctx, e, w, pos="below", lab_w=None):
@@ -1096,11 +1121,13 @@ def _cell(ctx, W):
                 parts.append(G.draw(doc, "membrane", W / 2, (t + b) / 2, W - 2 * MARGIN, T,
                                     color=colr if c.get("color") else None))
             if cl:
-                parts.append(doc.text(lab_x, t - 3, cl, size=lab_size, anchor="start", color=st.muted,
+                lx = _comp_label_x(ctx, nodes, cl, lab_size, t - 3, lab_x, W - MARGIN - 3)
+                parts.append(doc.text(lx, t - 3, cl, size=lab_size, anchor="start", color=st.muted,
                                       eid=f"lbl-{c['id']}", cls="sc-label sc-comp-label"))
         elif c["type"] == "extracellular":
             if cl:
-                parts.append(doc.text(lab_x, t + lab_size + 1, cl, size=lab_size, anchor="start", color=st.muted,
+                lx = _comp_label_x(ctx, nodes, cl, lab_size, t + lab_size + 1, lab_x, W - MARGIN - 3)
+                parts.append(doc.text(lx, t + lab_size + 1, cl, size=lab_size, anchor="start", color=st.muted,
                                       eid=f"lbl-{c['id']}", cls="sc-label sc-comp-label"))
         elif c in cyto:
             bottom = H - MARGIN
@@ -1109,7 +1136,8 @@ def _cell(ctx, W):
                 parts.append(f'<rect x="{f(MARGIN)}" y="{f(t)}" width="{f(W - 2 * MARGIN)}" height="{f(bottom - t)}" '
                              f'fill="{S.mix(st.bg, colr, a)}"/>')
             if cl and not (has_mem and c["type"] == "cytoplasm" and cell_top is None):
-                parts.append(doc.text(lab_x, t + (mem_over + 6 if has_mem else 0) + lab_size + 1, cl,
+                cy_ = t + (mem_over + 6 if has_mem else 0) + lab_size + 1
+                parts.append(doc.text(_comp_label_x(ctx, nodes, cl, lab_size, cy_, lab_x, W - MARGIN - 3), cy_, cl,
                                       size=lab_size, anchor="start", color=st.muted, eid=f"lbl-{c['id']}",
                                       cls="sc-label sc-comp-label"))
         else:   # organelles and the nucleus: rounded containers with an envelope

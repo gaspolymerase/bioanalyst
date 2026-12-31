@@ -1115,3 +1115,22 @@ def test_text_is_measured_the_same_where_matplotlib_is_not_installed(monkeypatch
     monkeypatch.setattr(svg.importlib.util, "find_spec", lambda name: None)
     assert {b: svg.char_widths(b) for b in (False, True)} == with_file
     assert abs(svg.measure("Inflammation / Rheostat", 8) - 84.48) < .01
+
+
+def test_draft_sends_back_what_the_drawing_shows_once(monkeypatch):
+    seen = []
+
+    def looks(spec):
+        seen.append(spec)
+        return [{"path": "drawing", "message": "1 label lies on an element", "fix": "shorten it"}] if len(seen) == 1 else []
+    monkeypatch.setattr(D, "looks", looks)
+    m = FakeModel([GOOD, GOOD])
+    out = D.draft(m, "any", "A activates B")
+    assert out["problems"] == [] and out["attempts"] == 2 and len(seen) == 2
+    assert "lies on an element" in m.sent[1][-1]["content"]
+    # a drawing that stays imperfect is reported once, then kept with a note, not retried for ever
+    monkeypatch.setattr(D, "looks", lambda spec: [{"path": "drawing", "message": "overlap", "fix": "shorten"}])
+    m = FakeModel([GOOD, GOOD, GOOD])
+    out = D.draft(m, "any", "A activates B")
+    assert out["attempts"] == 1 and out["problems"] == [] and any("overlap" in n for n in out["notes"])
+    assert len(m.sent) == 2

@@ -1,0 +1,56 @@
+"""What drawing a model-written spec showed to go wrong: a compartment's name on a membrane protein, a line through
+a name, two states squeezed into one column. The checks find them, and the layouts avoid them."""
+
+from benchanalyst.schematics import lint as L
+from benchanalyst.schematics import spec as P
+from benchanalyst.schematics.render import render
+from benchanalyst.schematics.svg import Doc
+
+SIGNAL = {"kind": "model", "title": "A receptor signals to the nucleus", "style": "nature", "size": {"preset": "single"},
+          "compartments": [{"type": "extracellular"}, {"type": "membrane"}, {"type": "cytoplasm"}, {"type": "nucleus"}],
+          "entities": [{"id": "gf", "label": "Growth factor", "glyph": "ligand", "in": "extracellular"},
+                       {"id": "rtk", "label": "RTK", "glyph": "receptor_dimer", "in": "membrane"},
+                       {"id": "ad", "label": "Adaptor", "glyph": "protein", "in": "cytoplasm"},
+                       {"id": "ka", "label": "Kinase A", "glyph": "kinase", "in": "cytoplasm"},
+                       {"id": "tf", "label": "TF", "glyph": "tf", "in": "nucleus"}],
+          "relations": [{"from": "gf", "to": "rtk", "type": "binds"}, {"from": "rtk", "to": "ad", "type": "activates"},
+                        {"from": "ad", "to": "ka", "type": "activates"},
+                        {"from": "ka", "to": "tf", "type": "translocates"}]}
+
+
+def _box(b):
+    return b["x"], b["y"], b["x"] + b["w"], b["y"] + b["h"]
+
+
+def test_a_compartments_name_keeps_off_the_proteins_in_it():
+    r = render(SIGNAL)
+    assert not [c for c in r["checks"] if c["id"] == "name_clear" and c["level"] != "ok"]
+    rtk = _box(r["boxes"]["rtk"])
+    assert "Plasma membrane" in r["svg"]
+    # the membrane's name is not drawn across the receptor's box
+    import re
+    m = re.search(r'id="lbl-membrane"[^>]*x="([\d.]+)" y="([\d.]+)"|<text x="([\d.]+)" y="([\d.]+)"[^>]*id="lbl-membrane"',
+                  r["svg"])
+    assert m
+    x = float(m.group(1) or m.group(3))
+    assert x > rtk[2] or x + 40 < rtk[0]
+
+
+def test_the_checks_find_a_name_on_an_element_and_a_line_through_a_name():
+    doc = Doc("nature", 200, 100)
+    doc.box("a", 50, 40, 20, 20, kind="entity", label="A")
+    doc.texts += [("lbl-zone", 45, 45, 40, 8, 6), ("lbl-b", 120, 40, 30, 8, 7)]
+    doc.rel_paths = [("rel-a-c", [(100.0 + i, 44.0) for i in range(0, 80, 2)])]
+    got = {c["id"]: c for c in L.check(doc, {"kind": "model", "entities": []}, 70, 35)}
+    assert got["name_clear"]["level"] == "warn" and "zone on A" in got["name_clear"]["text"]
+    assert got["line_clear"]["level"] == "warn" and "through b" in got["line_clear"]["text"]
+
+
+def test_states_side_by_side_take_the_width_they_need():
+    spec = dict(SIGNAL, layout="states", states=[{"title": "Off"}, {"title": "On", "remove": ["gf"]}])
+    out, notes = P.normalize(spec)
+    assert out["size"]["preset"] == "onehalf" and any("2 states" in n for n in notes)
+    out, _ = P.normalize(dict(spec, size={"preset": "double"}))
+    assert out["size"]["preset"] == "double"
+    out, _ = P.normalize(dict(spec, size={"w_mm": 80}))
+    assert out["size"].get("w_mm") == 80

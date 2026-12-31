@@ -63,6 +63,42 @@ def _overlaps(texts):
     return hits
 
 
+NEON_C = 0.17          # OKLCH chroma: above it a fill reads as neon on a white page
+GLOSS_N = 3            # gradient fills: more than a couple and the figure reads as glossy
+
+
+def _looks(doc):
+    """What figures set aside on looks share (ten of 160 picked from the journals, by eye): gradient shading that
+    reads as gloss, neon fills, and many hue families at once. The figures kept are flat, with 2-3 hue families
+    at moderate chroma (the most saturated colour in a kept figure: median chroma 0.118)."""
+    import re
+    fills = set()
+    for _k, _l, items in doc.layers:
+        for frag in items:
+            fills.update(m.lower() for m in re.findall(r'fill="(#[0-9A-Fa-f]{6})"', frag))
+    sat, fam = [], set()
+    reporters = {S.NAMED[k].lower() for k in ("gfp", "mcherry", "tdtomato", "yfp", "cfp", "bfp")}
+    for c in fills:
+        L, C, h = S.to_oklch(c)
+        if C > NEON_C and .5 < L < .95 and c not in reporters:      # bright and loud (a reporter's colour is meant)
+            sat.append(c)
+        if C > .06:
+            fam.add(int(((h + 15) % 360) // 30))       # twelve families of 30 degrees
+    grads = [k for k in doc.defs if str(k).startswith("g-")]
+    if doc.style.fill == "gradient":                   # shading the style asks for is its manner, not a fault
+        grads = []
+    out = [{"id": "gloss", "level": "warn" if len(grads) > GLOSS_N else "ok",
+            "text": (f"{len(grads)} gradient fills: shading in gradients reads as gloss; a flat style draws the "
+                     f"same in flat tones") if len(grads) > GLOSS_N else "Flat fills, no gloss"},
+           {"id": "neon", "level": "warn" if len(sat) >= 2 else "ok",
+            "text": (f"{len(sat)} fills above chroma {NEON_C} ({', '.join(sorted(sat)[:3])}): softer tones of the "
+                     f"same hues read better") if len(sat) >= 2 else "No neon fills"},
+           {"id": "hues", "level": "warn" if len(fam) > 6 else "ok",
+            "text": (f"{len(fam)} hue families: the journals' figures use 2-3 (a theme keeps to four)")
+            if len(fam) > 6 else f"{len(fam)} hue families"}]
+    return out
+
+
 def check(doc, spec, w_mm, h_mm):
     st = doc.style
     out = []
@@ -125,6 +161,36 @@ def check(doc, spec, w_mm, h_mm):
                     "text": (f"{len(on)} relation label{'s' if len(on) > 1 else ''} lie on an entity or on another "
                              f"label ({', '.join(sorted(on)[:3])}): shorten it, or drag it clear") if on
                     else "Relation labels lie clear of entities and of each other"})
+    ents_ = {i: b for i, b in doc.boxes.items() if b.get("kind") == "entity"}
+    if ents_:         # a name (a compartment's, another element's, a key's) lying on an element's drawing
+        lie = set()
+        for t in doc.texts:
+            tid = str(t[0])
+            for i, b in ents_.items():
+                if tid.startswith(f"lbl-{i}"):
+                    continue
+                if min(t[1] + t[3], b["x"] + b["w"]) - max(t[1], b["x"]) > 2.0 \
+                        and min(t[2] + t[4], b["y"] + b["h"]) - max(t[2], b["y"]) > 2.0:
+                    lie.add(f"{tid[4:] if tid.startswith('lbl-') else 'a label'} on {b.get('label') or i}")
+        out.append({"id": "name_clear", "level": "warn" if lie else "ok",
+                    "text": (f"{len(lie)} label{'s' if len(lie) > 1 else ''} lie on an element "
+                             f"({'; '.join(sorted(lie)[:3])}): move the label or the element") if lie
+                    else "No label lies on an element"})
+    out += _looks(doc)
+    paths = getattr(doc, "rel_paths", None)
+    if paths:         # a line run through a name (its own end's name included: the head then sits on the words)
+        cross = set()
+        names = [t for t in doc.texts if str(t[0]).startswith("lbl-") and not str(t[0]).startswith("lbl-rel")
+                 and t[3] > 0]
+        for rid, pts in paths:
+            inner = pts[2:-2] if len(pts) > 6 else pts[1:-1]
+            for t in names:
+                x0, y0, x1, y1 = t[1] + 1.5, t[2] + 1.5, t[1] + t[3] - 1.5, t[2] + t[4] - 1.5
+                if x1 > x0 and y1 > y0 and any(x0 < x < x1 and y0 < y < y1 for x, y in inner):
+                    cross.add(f"{rid.removeprefix('rel-')} through {str(t[0])[4:]}")
+        out.append({"id": "line_clear", "level": "warn" if cross else "ok",
+                    "text": (f"{len(cross)} line{'s' if len(cross) > 1 else ''} run through a name "
+                             f"({'; '.join(sorted(cross)[:3])})") if cross else "No line runs through a name"})
     if spec["kind"] == "model":
         n = len(spec.get("entities", []))
         if n > 18:

@@ -579,6 +579,28 @@ def _m7_relation_fields(r, rel, notes, at):
             notes.append(f"{at}: label_side is left, right, above or below; left out")
 
 
+WIDER = {"single": "onehalf", "onehalf": "double", "cell_single": "cell_double", "science_single": "science_double"}
+
+
+def _room_for_states(out, notes, per_state=48, side=22):
+    """A model drawn as states side by side needs about 48 mm a state (and the compartment names at the left):
+    two states in one 89 mm column leave each 37 mm, too little for an element, its name and a labelled arrow,
+    so the figure takes the next width of the same journal."""
+    if out.get("kind") != "model" or out.get("layout") != "states" or out["size"].get("w_mm") \
+            or out["size"].get("scale"):           # (sized by hand: the row is drawn smaller to fit instead)
+        return
+    n = len(out.get("states") or [])
+    pre = out["size"].get("preset")
+    need = side + per_state * n
+    was = pre
+    while pre in WIDER and SIZES[pre]["w_mm"] < need:
+        pre = WIDER[pre]
+    if pre != was:
+        out["size"]["preset"] = pre
+        notes.append(f"size: {n} states need about {need} mm; drawn at '{pre}' ({SIZES[pre]['w_mm']} mm) instead "
+                     f"of '{was}'")
+
+
 def _pose(e):
     """How an element is drawn this time (a receptor's loop swung out, a ligand in its pocket): plain values
     handed to the element's drawing, which uses the ones it knows."""
@@ -881,6 +903,7 @@ def normalize(raw):
     if isinstance(letter, str) and 0 < len(letter.strip()) <= 3:
         out["letter"] = letter.strip()
     getattr(_Norm, kind)(raw, out, ids, notes)
+    _room_for_states(out, notes)
     out["extras"] = []
     for i, e in enumerate(_list(raw.get("extras"))):
         if isinstance(e, str):
@@ -4759,9 +4782,8 @@ drug_bundle: {"pills": "short"}; coronavirus: {"cargo": "hairpin"}; virion_part:
 "hairpin"} (a key mark); dose_mark: {"n": 25, "dir": "down"}; epithelium_section: {"bleed": 0.13, "graded": true};
 scatter_pair: {"frame": "heavy"}; part_cup, part_wedge, part_lobe (docking parts): {"side": "left"};
 protein_part: {"shaded": true}; gpcr: {"helix_width": 1.35, "ensemble_style": "ovals"}.
-structure (3D): {"pdb": "4HHB" or a file, "detail": "residues"|"blob", "by": "chain", "yaw": 90};
-mouse_3d: {"pose": "walk"|"rear"|"groom"|"curl", "view": "side"|"3/4"|"top"|"front", "scene":
-"open_field"|"cage"|"plus_maze", "implant": "fiber"}."""]
+structure (3D, from PDB): {"pdb": "4HHB", "by": "chain"}; mouse_3d: {"pose": "walk"|"rear"|"groom"|"curl",
+"view": "side"|"3/4"|"top", "scene": "open_field"|"cage"|"plus_maze", "implant": "fiber"}."""]
     if "experiment" in kinds:
         parts.append("""
 kind "experiment": "subjects" {glyph, label, n}; "groups" [{id, label, detail?}]; either "timeline"

@@ -373,8 +373,14 @@ A style says how a figure is drawn; a theme says only which colours it uses, so 
 `"theme": "sage"` in a spec, `{"base": "nature", "theme": "violet"}` as a style, or the "Colour theme" row in the
 editor's Style tab. A `palette` given beside a theme still wins for the roles it names.
 
-Over the 160 kept sister-journal figures, 2-3 hue families per figure is the rule (blue with red the commonest
-pair, then blue with yellow, green with red, blue with orange, green with pink).
+Over the 150 kept sister-journal figures, 2-3 hue families per figure is the rule (blue with red the commonest
+pair, then blue with yellow, green with red, blue with orange, green with pink). Ten more were set aside on looks
+when the set was reviewed by eye: against the kept ones they were more saturated (the most saturated colour in a
+figure, median OKLCH chroma 0.147 against 0.118), a little darker, and used more hue families. Taken one by one, they
+were glossy or gradient-shaded, neon and many-hued, ribbon drawings or tiny type, or dull grey. So a theme's colours
+are capped at chroma 0.125 (`themes.C_MAX`), and lint warns on the same looks in a drawing: `gloss` (more than three
+gradients, unless the style is drawn in gradients), `neon` (two or more bright fills above chroma 0.17; a reporter's
+own colour is exempt) and `hues` (more than six hue families). Type under 5 pt was already a lint check.
 
 A theme is four hues named by their job (subject, reference, third, fourth) and a neutral of its own temperature.
 Every role's colour comes from a rule taken from the palettes of the figures kept after screening: each hue is used
@@ -443,8 +449,28 @@ The model never draws; it writes the spec, which keeps the job small enough for 
   It says what it changed. Its own output is read as itself (`normalize(normalize(x)) == normalize(x)`), so the
   spec the editor stores is drawn the same when it is opened again; a test holds every template to this.
 - `spec.validate(spec)` returns what is still wrong as `{path, message, fix}`.
-- `draft.draft(client, model, description)` sends the guide, and if problems remain, sends them back once. It keeps
-  the best attempt.
+- `draft.draft(client, model, description)` sends the guide, and if problems remain, sends them back once. A spec
+  that validates is then drawn, and what the drawing shows to be wrong (labels on each other, a name on an
+  element, an arrow through a name) goes back to the model once more with what to change. It keeps the best
+  attempt; drawing faults that remain become notes, not problems.
+
+**Smaller models.** Two smaller models (one fast, one mid-sized) and the model used to build this wrote specs from
+the guide alone for eight briefs (a dosing timeline, a viral construct, a signalling cascade, a feedback loop, a
+graphical abstract, a pooled screen, a two-state channel, a three-panel abstract). All 24 parsed, normalized and
+drew with no problems. A separate reader scored the drawings blind (1-5):
+
+| writer | faithful | clear | craft | overall |
+|---|---|---|---|---|
+| the model used to build this | 4.1 | 3.6 | 3.3 | 3.4 |
+| smaller, mid-sized | 3.6 | 3.3 | 3.1 | 3.0 |
+| smaller, fast | 3.3 | 3.4 | 3.3 | 3.1 |
+
+So the drawing is not tied to one model: the gap is mostly in what the spec says (a step left out, a state not
+shown), not in how it is drawn. What all three shared were engine faults, since fixed: a compartment's name drawn
+across a membrane protein (names now take the first clear place along their band), labels and lines through names
+that no check saw (`name_clear` and `line_clear` now do, and the drafting loop sends them back), two states squeezed
+into one 89 mm column (a state series now takes the next width of the same journal), and a few icons left as specks
+on a wide timeline (up to six icons are drawn at 4-5 % of the width).
 
 The **Describe** tab edits the current figure the same way: the model gets the current spec and returns it changed,
 with the same ids, so hand moves are kept.

@@ -118,3 +118,13 @@ def test_a_part_between_the_light_and_another_casts_a_shadow_on_it():
     st = T.read_pdb(_pdb())
     svg, _ = T.draw_structure(st, ["#3A84CA", "#C25D56"], by="chain", detail="atoms", size=300, shade="lit")
     assert 'data-tone="shadow"' in svg and 'data-tone="line"' not in svg
+
+
+def test_a_body_casts_its_shadow_on_the_ground_beneath_it():
+    ball = [T.Part(T.ELL, "body", (0, 12, 0), (10, 8, 6), k=1)]
+    faces = T.ground_shadow(ball)
+    assert len(faces) == 1
+    pts = np.array(faces[0]["pts"])
+    assert np.allclose(pts[:, 1], pts[0, 1]) and abs(pts[0, 1]) < 0.2          # flat, on the floor
+    assert pts[:, 0].max() - pts[:, 0].min() > 18                               # about the body's size
+    assert T.ground_shadow(ball, skip=("body",)) == []
