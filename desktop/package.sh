@@ -50,10 +50,18 @@ It installs Python $python and the packages pinned in project/uv.lock on BioAnal
 TXT
 echo "kit: BioAnalyst $version, uv.lock ${lock_sha%"${lock_sha#????????????}"}, Python $python, uv $uv_version"
 
+# the fast file tool (native/, Rust: scan, hash, verified copy and undo), shipped beside the app's executable where
+# the shell tells the analysis server to find it (backend.rs native_tool); Tauri wants the target triple in its name
+triple=$(rustc -vV | sed -n 's/^host: //p')
+(cd "$root/native" && cargo build --release --quiet)
+mkdir -p "$tauri/binaries"
+cp "$root/native/target/release/ba-native" "$tauri/binaries/ba-native-$triple"
+
 cd "$tauri"
 cargo tauri build --config tauri.installer.conf.json
 app="$tauri/target/release/bundle/macos/BioAnalyst.app"
 test -f "$app/Contents/Resources/env/project/uv.lock"
+test -x "$app/Contents/MacOS/ba-native"
 codesign --verify --deep --strict "$app"
 
 # the disk image: the app and a link to Applications (made here: Tauri's DMG step drives Finder with AppleScript,

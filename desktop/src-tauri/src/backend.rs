@@ -431,6 +431,12 @@ impl Supervisor {
         if let Some(m) = &s.model {
             cmd.args(["--model", m]);
         }
+        // the fast file tool (scan, hash, verified copy): shipped beside this app, or built in the checkout
+        if std::env::var_os("BIOANALYST_NATIVE").is_none() {
+            if let Some(n) = native_tool() {
+                cmd.env("BIOANALYST_NATIVE", n);
+            }
+        }
         cmd.env("BENCHANALYST_WEB_TOKEN", &self.token)
             .env("PYTHONUNBUFFERED", "1")
             .stdin(Stdio::null())
@@ -513,6 +519,33 @@ impl Supervisor {
 
 /// The scientist's or developer's own environment; in an installer build without one, None until the setup has made
 /// ~/.bioanalyst/venv (`run_once` fills it in); in a developer build, also ~/.bioanalyst/venv as before.
+/// ba-native: beside the executable (a Tauri sidecar lands there), else the checkout's release build.
+pub fn native_tool() -> Option<PathBuf> {
+    let name = if cfg!(windows) {
+        "ba-native.exe"
+    } else {
+        "ba-native"
+    };
+    let mut cands = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            cands.push(dir.join(name));
+        }
+    }
+    // project/desktop/src-tauri -> project/native/target/release
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    if let Some(project) = manifest.parent().and_then(Path::parent) {
+        cands.push(
+            project
+                .join("native")
+                .join("target")
+                .join("release")
+                .join(name),
+        );
+    }
+    cands.into_iter().find(|p| p.is_file())
+}
+
 fn resolve_venv(s: &Settings, kit: Option<&Kit>) -> Option<PathBuf> {
     match kit {
         Some(_) => settings::find_own_venv(s, false),

@@ -12,10 +12,11 @@ import { aboutGroups } from './environment.js';  // About › Environment: Pytho
 import { decideGroups } from './whodecides.js';  // Analysis › Who decides: per kind of decision, and per assay
 import { notifyGroups } from './attention.js';   // Notifications: alerts when an analysis needs you, bring to front
 import { groupTabsHtml, stripGridHtml } from './palettestrip.js';   // Figures › Palette as strips
+import { connectionGroups, loadConnections } from './connections.js';   // Storage and servers: NAS shares, SSH compute servers
 
 const BA = () => window.BA;
 const CATS = [['model', 'Model', 'monitor'], ['analysis', 'Analysis', 'sliders-horizontal'], ['figures', 'Figures', 'image'],
-  ['lab', 'Lab', 'folder'], ['biomanager', 'BioManager', 'biomanager'], ['privacy', 'Privacy', 'lock'], ['appearance', 'Appearance', 'paintbrush'], ['notifications', 'Notifications', 'bell'],
+  ['lab', 'Lab', 'folder'], ['storage', 'Storage and servers', 'hard-drive'], ['biomanager', 'BioManager', 'biomanager'], ['privacy', 'Privacy', 'lock'], ['appearance', 'Appearance', 'paintbrush'], ['notifications', 'Notifications', 'bell'],
   ['about', 'About', 'info']];
 const OLD_TABS = { advanced: 'lab' };          // the old page's tab names that moved
 const S = { layout: null, settings: null, lab: null, q: '', open: {}, env: null, envError: null, envLoading: false };
@@ -225,6 +226,7 @@ function groupsOf(cat) {
   if (cat === 'analysis') return [...decideGroups(row, S.who), ...labGroups('analysis')];
   if (cat === 'figures') return figuresGroups();
   if (cat === 'lab') return labCatGroups();
+  if (cat === 'storage') return connectionGroups(row);
   if (cat === 'biomanager') return biomanagerGroups();
   if (cat === 'privacy') return privacyGroups();
   if (cat === 'about') return aboutGroups(row, S.env, S.envError);
@@ -314,6 +316,7 @@ async function render() {
     if (cfg) state.config = cfg;
     S.layout = lay; S.settings = st.settings; S.lab = st.lab; S.kept = kept.entries; S.styles = styles.styles; S.gallery = gal; S.who = who;
     if (DESKTOP) { try { S.desktop = await invoke('get_settings'); } catch { S.desktop = {}; } }
+    if (DESKTOP && currentCat() === 'storage') loadConnections(true);     // mounts and tunnels change outside the page
   } catch (e) { toast(String(e.message || e), true); }
   if (state.route.view !== 'settings') return;
   drawPane();
@@ -404,4 +407,4 @@ document.addEventListener('keydown', (e) => {
 });
 window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/settings')) S.q = ''; });
 
-window.BASettings = { render, layoutState: S };
+window.BASettings = { render, layoutState: S, redraw: drawPaneKeepFocus };

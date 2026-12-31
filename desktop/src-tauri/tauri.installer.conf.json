@@ -10,6 +10,9 @@
     "macOS": {
       "signingIdentity": "-",
       "minimumSystemVersion": "11.0"
-    }
+    },
+    "externalBin": [
+      "binaries/ba-native"
+    ]
   }
 }

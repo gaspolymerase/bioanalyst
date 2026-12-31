@@ -97,3 +97,17 @@
 .st-row.st-palrow .st-value { flex: 1 1 100%; justify-content: flex-start; }
 .st-pal { width: 100%; }
 .st-pal .ps-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+
+/* Storage and servers (connections.js): network drives and SSH compute servers */
+.st-row .dot.stopped { background: var(--rule); }
+.st-check { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-2, inherit); white-space: nowrap; }
+.cx-form { flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+.cx-form input { min-width: 0; }
+.cx-more { display: inline-flex; gap: 6px; align-items: center; }
+.cx-more > summary { cursor: pointer; font-size: 12px; color: var(--ink-2, inherit); list-style: none; }
+.cx-more > summary::-webkit-details-marker { display: none; }
+.cx-more[open] { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.st-row .btn.ghost { background: none; border-color: transparent; }
+.st-server .st-help, .st-share .st-help, .st-row[data-row="server.add"] .st-help { -webkit-line-clamp: unset; display: block; }
+.cx-form .cx-port { width: 6em; }
+.cx-form .cx-port.wide { width: 8em; }

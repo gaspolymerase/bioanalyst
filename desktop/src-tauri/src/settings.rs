@@ -17,6 +17,12 @@ pub struct Settings {
     /// Runs, uploads and the lab knowledge base (`benchanalyst web --home`).
     #[serde(default)]
     pub home: Option<String>,
+    /// Network drives the lab's project folders live on (storage.rs): mounted again when needed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shares: Vec<crate::storage::Share>,
+    /// Compute servers reached over SSH (tunnel.rs): a model server's port forwarded to this machine.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub servers: Vec<crate::tunnel::Server>,
 }
 
 impl Settings {
@@ -147,6 +153,7 @@ mod tests {
             model: Some(" qwen ".into()),
             venv: None,
             home: Some(String::new()),
+            ..Default::default()
         }
         .normalized();
         assert_eq!(s.base_url, None);

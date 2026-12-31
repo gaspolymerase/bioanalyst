@@ -3,14 +3,19 @@
 //! Rust does what a shell is for: it owns the Python server's process (start on a free local
 //! port, health check, log to a file, restart on a crash, stop on exit), watches the runs folder
 //! so the interface updates when a run's files change, and provides native file dialogs, opening
-//! run folders and exporting runs. The numbers are all computed by the Python package.
+//! run folders and exporting runs. It also mounts the lab's network drives (storage.rs), keeps SSH tunnels to compute
+//! servers up (tunnel.rs), and hands the server the ba-native file tool shipped beside it. The numbers are all computed
+//! by the Python package.
 
 mod attention;
 mod backend;
 mod commands;
+mod connections;
 mod links;
 mod settings;
 mod setup;
+mod storage;
+mod tunnel;
 mod watch;
 
 use commands::AppState;
@@ -39,6 +44,19 @@ pub fn run() {
             attention::set_attention_badge,
             links::take_links,
             links::open_external,
+            connections::storage_info,
+            connections::save_share,
+            connections::remove_share,
+            connections::mount_share,
+            connections::mount_for,
+            connections::open_volume,
+            connections::list_servers,
+            connections::save_server,
+            connections::remove_server,
+            connections::connect_server,
+            connections::disconnect_server,
+            connections::keep_server_port,
+            connections::probe_server,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -46,6 +64,16 @@ pub fn run() {
             let log_dir = app.path().app_log_dir()?;
             let settings_path = config_dir.join("settings.json");
             let settings = settings::Settings::load(&settings_path);
+            // network drives and compute servers marked "at start" (storage.rs, tunnel.rs)
+            let tunnels = Arc::new(tunnel::Tunnels::default());
+            storage::mount_saved(settings.shares.clone(), log_dir.join("backend.log"));
+            connections::connect_saved(
+                &handle,
+                &tunnels,
+                &settings.servers,
+                &log_dir.join("backend.log"),
+            );
+            app.manage(Arc::clone(&tunnels));
             let watcher = Arc::new(watch::RunsWatcher::new());
             let w = Arc::clone(&watcher);
             let h = handle.clone();
@@ -77,6 +105,7 @@ pub fn run() {
         RunEvent::Exit => {
             // no orphaned analysis server: stop it before the process ends
             handle.state::<AppState>().backend.shutdown();
+            handle.state::<Arc<tunnel::Tunnels>>().shutdown();
         }
         // a bioanalyst:// link (links.rs), also when macOS started the app for it
         #[cfg(any(target_os = "macos", target_os = "ios"))]

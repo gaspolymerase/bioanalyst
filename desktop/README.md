@@ -230,6 +230,31 @@ groups, Tables, Figures, Report and methods, Data and environment (`ui/outputs.j
 and the Figures stage), and the export zip, in the browser (`/api/runs/{id}/archive`, `benchanalyst/outputs.py`) and
 in the app (`commands.rs`), uses the same folders; the run folder stays as it is.
 
+## Network drives, compute servers and the file tool (`src/storage.rs`, `tunnel.rs`, `connections.rs`)
+
+Settings › Storage and servers (`ui/connections.js`) lists both; settings.json keeps them (`shares`, `servers`).
+
+- **Network drives.** A share is an address (`smb://nas/LabData`, `afp://…`, `nfs://…`, or `\\nas\LabData`). The
+  shell lists the network volumes mounted now (`/proc/mounts` and GNOME's gvfs on Linux, `mount` on macOS), says which
+  saved share is mounted where, and mounts one with the system's own tool (`osascript -e 'mount volume "…"'` on macOS,
+  `gio mount` on Linux); the system asks for the password and keeps it in its keychain, so an address with a password
+  in it is refused. Shares marked "At start" are mounted when the app starts. A share remembers where it was mounted, so
+  an offline project folder under it (Projects table, experiment page) gets a **Mount** button (`mount_for`).
+  Addresses are checked character by character before they reach AppleScript or `gio` (no quotes, no backslashes, no
+  `..`, no leading `-`).
+- **Compute servers.** A server is a name, an SSH host (`user@gpu01` or a `~/.ssh/config` alias) and the port its model
+  server listens on there. **Connect** runs `ssh -N -L 127.0.0.1:LOCAL:127.0.0.1:REMOTE -- host` with
+  `BatchMode=yes` (the user's own keys, agent and config; no password is asked for or kept); one thread per tunnel
+  reports `connected` once the local port answers, restarts ssh with backoff when the connection drops, and stops on
+  errors a retry cannot fix (refused key, unknown host). **Check** runs one fixed command there (`nvidia-smi`, `nproc`,
+  memory, `sbatch`, and `curl` of the model port's `/v1/models`). **Use for analyses** points the model endpoint at
+  `http://127.0.0.1:LOCAL/v1` (a local address, so the endpoint rules hold), keeps that local port and reconnects at
+  start. Checked against a real `sshd` with `cargo test -- --ignored live_` (see `tunnel.rs`).
+- **The file tool.** `native/` (`ba-native`, Rust) scans, hashes and copies with verification for the Python server.
+  The shell sets `BIOANALYST_NATIVE` to the copy beside its executable (an installer build ships it as a Tauri
+  sidecar: `package.sh` builds it and `tauri.installer.conf.json` lists it in `externalBin`), else to
+  `native/target/release/ba-native` in a checkout; without it the server uses its Python code.
+
 ## Not done
 
 - No screenshot of the native window here (the session had no screen-recording permission); the
@@ -239,5 +264,8 @@ in the app (`commands.rs`), uses the same folders; the run folder stays as it is
   the server exit by itself.
 - The app is unsigned (Gatekeeper asks on first open) and not notarized. Built and run on macOS
   only; the code has Linux/Windows branches that were not tried.
+- Network drives and compute servers were checked on Linux (unit tests, a real `sshd` for the tunnel) and in the
+  interface with a stand-in for the shell; the macOS `mount volume` path was not run here. Running whole analyses on a
+  compute server (a remote analysis server, Slurm jobs) is not built yet: the server only lends its model.
 - The installer holds no Python: its first start needs the internet (about 1 GB). Apple silicon only (no Intel or
   universal build yet). Cellpose is not part of the installed environment.

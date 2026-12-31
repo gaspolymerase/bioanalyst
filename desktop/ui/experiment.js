@@ -12,6 +12,7 @@
 import { icon } from './icons.js';
 import { assayMeta, closeAssayPicker, openAssayPicker } from './assaypicker.js';
 import { mountEnvCard } from './envcard.js';
+import { mountButton } from './connections.js';
 
 const TABS = [['overview', 'Overview'], ['runs', 'Analyses'], ['log', 'Log'], ['settings', 'Settings']];
 const MODES = {
@@ -115,7 +116,7 @@ function tabsHtml(x, tab) {
 }
 function bodyHtml(x, ov, ovErr, tab) {
   const { esc, statusMark, statusOf, fullWhen, expLog, settingsForm } = X.deps;
-  if (!x.online) return `<div class="error-box">The experiment folder is not reachable: <span class="mono">${esc(x.experiment.path)}</span>. Mount the share or connect the disk, then open it again.</div>`;
+  if (!x.online) return `<div class="error-box">The experiment folder is not reachable: <span class="mono">${esc(x.experiment.path)}</span>. Mount the share or connect the disk, then open it again. ${mountButton(x.experiment.path)}</div>`;
   if (tab === 'runs') {
     return x.runs.length ? `<table class="files xp-runs"><thead><tr><th>Analysis</th><th>Status</th><th>Model</th><th>Started</th></tr></thead><tbody>
       ${x.runs.map((r) => `<tr><td><a href="#/run/${encodeURIComponent(r.id)}">${esc(r.title)}</a></td><td>${statusMark(statusOf(r))}</td><td>${esc(r.model || (r.status === 'open' ? 'by hand' : ''))}</td><td>${esc(fullWhen(r.started))}</td></tr>`).join('')}</tbody></table>`

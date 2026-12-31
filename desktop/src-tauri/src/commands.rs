@@ -43,7 +43,7 @@ pub fn run_path(home: &Path, id: &str, rel: &str) -> Res<PathBuf> {
     Ok(p)
 }
 
-fn open_with_system(p: &Path) -> Res<()> {
+pub(crate) fn open_with_system(p: &Path) -> Res<()> {
     #[cfg(target_os = "macos")]
     let mut cmd = std::process::Command::new("open");
     #[cfg(target_os = "windows")]
