@@ -14,7 +14,7 @@ const BY_EXT = {
   ...Object.fromEntries(['png', 'svg', 'pdf', 'mp4', 'jpg', 'jpeg', 'gif', 'tif', 'tiff', 'webm'].map((x) => [x, 'figures'])),
   ...Object.fromEntries(['md', 'html', 'htm'].map((x) => [x, 'report'])),
 };
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 
 // a run file's path -> its group's key
 export function groupOf(rel) {

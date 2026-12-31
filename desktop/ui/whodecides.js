@@ -12,7 +12,7 @@ import { icon } from './icons.js';
 import { formHtml, readForm } from './manual.js';
 import { bench as B, reloadBench } from './bench.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const enc = encodeURIComponent;
 export const MODES = [['manual', 'I decide'], ['assisted', 'AI suggests, I confirm'], ['auto', 'AI decides']];
 const MODE = Object.fromEntries(MODES);

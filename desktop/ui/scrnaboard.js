@@ -18,7 +18,7 @@ const PAL = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '
   '#88CCEE', '#882255', '#44AA99', '#999933', '#AA4499', '#332288', '#DDCC77', '#117733', '#CC6677', '#4477AA', '#EE7733',
   '#BBBBBB', '#66CCEE', '#AA3377', '#228833'];
 const VIRIDIS = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]];
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const sig = (v, d = 3) => (v == null || Number.isNaN(v) ? '' : String(Number(Number(v).toPrecision(d))));
 const n0 = (v) => (v == null ? '–' : Number(v).toLocaleString());
 

@@ -17,7 +17,7 @@ import { icon } from './icons.js';
 import { dryRunHtml } from './customstep.js';
 import { bench as B, hooks, reloadBench, redrawBench, choiceWord, fmt } from './bench.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const enc = encodeURIComponent;
 const WHO = { scientist: 'You', ai: 'AI', ai_confirmed: 'AI', mixed: 'Mixed' };
 const DECIDED = { scientist: 'You decided it', ai: 'The AI decided it', ai_confirmed: 'The AI suggested it and you confirmed it', mixed: 'You and the AI decided it' };

@@ -17,7 +17,7 @@ import { groupBadge } from './status.js';
 import { icon } from './icons.js';
 
 const T = { ctx: null, dragKey: null, pop: null, anchor: null };
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const OPEN_KEY = 'ba.tree.folders.open';
 function openState() { try { return JSON.parse(localStorage.getItem(OPEN_KEY) || '{}') || {}; } catch { return {}; } }
 function setOpen(id, v) { const s = openState(); s[id] = v; try { localStorage.setItem(OPEN_KEY, JSON.stringify(s)); } catch { /* private mode */ } }

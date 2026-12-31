@@ -5,7 +5,7 @@
 import { icon } from './icons.js';
 
 const ctx = {};
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 export function bindPackageCard(o) { Object.assign(ctx, o); }
 
 export function packageCard(r) {

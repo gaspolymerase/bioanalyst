@@ -8,7 +8,7 @@ import { icon } from './icons.js';
 import { withEnvConfirm } from './environment.js';
 import { bench as B, stepActions } from './bench.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const num = (v, d = 3) => (v == null || v === '' || Number.isNaN(Number(v)) ? '' : Number(Number(v).toFixed(d)).toString());
 const sig = (v) => (v == null || Number.isNaN(Number(v)) ? '–' : Number(Number(v).toPrecision(3)).toString());
 const TASKS = ['unknown', 'ntc', 'standard', 'nrt'];

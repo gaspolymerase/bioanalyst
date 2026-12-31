@@ -423,9 +423,6 @@ pre.log { font: 11px/1.45 var(--mono); background: var(--paper); border: 1px sol
 .insp-body .kv { grid-template-columns: 90px minmax(0, 1fr); font-size: 12px; }
 .insp-body img { max-width: 100%; border: 1px solid var(--rule); border-radius: var(--radius-control); background: #fff; }
 
-.banner { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); background: var(--ink); color: var(--paper);
-  padding: 8px 14px; border-radius: var(--radius-control); box-shadow: var(--shadow); max-width: 80vw; z-index: 10; }
-.banner.bad { background: var(--sig-block); color: #fff; }
 
 @media (max-width: 900px) {
   .shell { grid-template-columns: 200px minmax(0, 1fr); }

@@ -6,7 +6,7 @@
 import { icon } from './icons.js';
 import { withEnvConfirm } from './environment.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const enc = encodeURIComponent;
 let HOST = null;          // the bench state and its redraw (set by bench.js)
 

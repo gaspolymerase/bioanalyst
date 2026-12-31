@@ -10,7 +10,7 @@
 import { icon } from './icons.js';
 
 const BA = () => window.BA;
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const CLOSE_MS = 20000;
 const STORE = 'ba.keep.pending';
 const K = { item: null, timer: null, t0: 0, left: CLOSE_MS, hold: false, more: null, busy: false, done: null };

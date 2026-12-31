@@ -35,7 +35,7 @@ const A = {
   timer: null, pending: false,
 };
 let seq = 0;
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const now = () => Date.now() / 1000;
 const secs = (s) => (s < 60 ? `${Math.max(1, Math.round(s))} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
 const short = (s, n = 60) => { s = String(s || '').trim(); return s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s; };
@@ -224,13 +224,6 @@ const REVIEW_WORDS = {
   multiplex_analytes: 'analytes', survival_review: 'survival review', linear: 'curve review', add_calls: 'calls',
 };
 function reviewWords(r) { return REVIEW_WORDS[r.kind] || (r.title ? String(r.title).replace(/^./, (c) => c.toLowerCase()) : 'review'); }
-function reviewPreview(r) {
-  if (r.kind === 'gates' && Array.isArray(r.gates)) return `${r.gates.length} gate${r.gates.length === 1 ? '' : 's'}: ${r.gates.map((g) => g.name).slice(0, 6).join(', ')}`;
-  if (r.kind === 'labels_sheet' && r.samples) { const n = Object.keys(r.samples).length; const g = [...new Set(Object.values(r.samples).map((x) => x.group).filter(Boolean))]; return `${n} sample${n === 1 ? '' : 's'}${g.length ? ` in ${g.length} groups: ${g.join(', ')}` : ''}`; }
-  if (r.kind === 'plan' && Array.isArray(r.steps)) return `${r.steps.length} step${r.steps.length === 1 ? '' : 's'}: ${r.steps.slice(0, 4).map((s) => s.title || s.tool).join(', ')}${r.steps.length > 4 ? '…' : ''}`;
-  if (r.kind === 'decide' && r.step) return String(r.step.name || r.step.title || r.step.op || '');
-  return '';
-}
 const DECIDED = { approve: 'approved', adjust: 'adjusted', reject: 'sent back', accept: 'accepted', revise: 'asked to revise' };
 
 function pushEvent(ev) {
@@ -259,10 +252,10 @@ function syncRun(d) {
   if (rk && !A.events.some((e) => e.key === rk)) {
     const what = reviewWords(r);
     const where = r.kind === 'labels_sheet' ? 'label' : r.kind === 'plan' ? 'analysis' : null;
+    // the card itself is on the page (#run-review): the thread says so in one line and does not open over it
     pushEvent({ key: rk, kind: 'review', reviewId: r.id, title: r.kind === 'decide' ? 'A decision for you' : `Waiting for you: the ${what}`,
-      text: r.note || '', preview: reviewPreview(r), pending: true,
+      text: '', pending: true,
       actions: [{ label: r.kind === 'decide' ? 'Open the decision' : `Open the ${what}`, review: true, stage: where }] });
-    setOpen(true, false);
   }
   for (const e of A.events) {
     if (e.kind !== 'review' || !e.pending || e.key === rk) continue;

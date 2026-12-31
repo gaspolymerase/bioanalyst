@@ -20,7 +20,7 @@ export const RAMP = ['#0072B2', '#56B4E9', '#009E73', '#F0E442', '#E69F00', '#D5
 const OVERLAY = '#E69F00', HILITE = '#D55E00';
 const VIEW_KEY = 'ba.flow.view';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const pct = (v) => (v == null || Number.isNaN(v) ? 'n/a' : `${Number(v).toFixed(1)}`);
 
 // the board shows instead of the step list for a finished flow analysis, unless the scientist chose the steps

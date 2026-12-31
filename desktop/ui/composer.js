@@ -31,6 +31,7 @@
 // Attachments are uploaded as soon as they are picked or dropped (POST /api/runs/{id}/attachments, stored under the
 // run's attachments/); the handler gets the uploaded records. The shell (app.js) calls bindComposer and renderComposer.
 import { icon } from './icons.js';
+import { mountFloat } from './floatwin.js';   // move, resize, fold while working on the page, ⌘J
 
 const S = {
   handlers: new Map(),          // stage -> handler
@@ -43,7 +44,7 @@ const S = {
   busy: false,
   drag: 0,
 };
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const KIND_WORD = { data: 'Data', paper: 'Paper', figure: 'Figure', table: 'Table', other: 'File' };
 const KIND_ICON = { data: 'microscope', paper: 'file-text', figure: 'image', table: 'file-spreadsheet', other: 'file' };
 const MAX_BYTES = 200 * 1024 * 1024;       // the server's limit (web_attachments.MAX_BYTES)
@@ -162,6 +163,7 @@ export function renderComposer(wrap, opts) {
   if (focused) ta.focus();
   if (S.deps && S.deps.afterRender) { try { S.deps.afterRender(wrap, opts); } catch (err) { console.warn(err); } }
   watchSize(wrap);
+  if (wrap.id === 'composer-wrap') mountFloat(wrap);   // the page's window; the start sheet's composer stays in its sheet
 }
 
 // the composer floats over the bottom of the content: its live height (the thinking strip, attachments, a taller

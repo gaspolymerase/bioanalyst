@@ -157,7 +157,8 @@ def test_token_host_cors_and_app_page(tmp_path):
     # checked again on every load (a 304 while unchanged), so an updated app never runs its old scripts
     assert page.headers["cache-control"] == "no-cache" and page.headers.get("etag")
     assert c.get("/app/", headers={"If-None-Match": page.headers["etag"]}).status_code == 304
-    assert "BioAnalyst" in c.get("/").text   # the browser UI is still served
+    root = c.get("/", follow_redirects=False)   # the old one-page interface is gone: / opens the app
+    assert root.status_code in (302, 307) and root.headers["location"] == "/app/"
 
 
 def test_check_endpoint_and_config(tmp_path):

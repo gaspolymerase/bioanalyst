@@ -4,7 +4,7 @@
 // the answer review_omics expects. Plain SVG with attributes, no inline styles (the app runs under a strict CSP).
 
 const PAL = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#7A5BA6', '#6C757D'];
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const fmtInt = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v).toLocaleString('en-US') : '');
 const fmt3 = (v) => (typeof v === 'number' && Number.isFinite(v) ? String(Number(v.toPrecision(3))) : '');
 const METHODS = { voom: 'limma-voom', trend: 'limma-trend', nb_glm: 'negative-binomial GLM' };

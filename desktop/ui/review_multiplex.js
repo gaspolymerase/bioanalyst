@@ -5,7 +5,7 @@
 // returns the answer the backend expects: {exclude_analytes, include_analytes, models}. Plain SVG, no inline styles
 // (the app runs under a strict CSP).
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const num = (v, d = 3) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? '' : String(Number(Number(v).toPrecision(d))));
 const lg = (v) => Math.log10(Math.max(v, 1e-9));
 

@@ -9,7 +9,7 @@
 //
 // Real links in an ordered list; the current one carries aria-current="step"; the focus ring is the global one.
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 
 // the enzyme: a soft blob of seven lobes, like the protein in the icon (centred on 12,12 in a 24 x 24 box)
 export const ENZYME_PATH = (() => {

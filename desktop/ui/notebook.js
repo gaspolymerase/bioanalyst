@@ -9,7 +9,7 @@ import { withEnvConfirm } from './environment.js';
 import { bench as B, stepActions } from './bench.js';
 import { editorOf } from './editor.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 let N = null;
 
 stepActions.push({

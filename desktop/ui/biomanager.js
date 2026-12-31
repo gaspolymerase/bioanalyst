@@ -11,7 +11,7 @@
 import { icon } from './icons.js';
 
 const BA = () => window.BA;
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const enc = encodeURIComponent;
 const STATUSES = [['active', 'Active'], ['planned', 'Planned'], ['done', 'Done'], ['all', 'All']];
 const SCOPE = { read: 'Read only', propose: 'Read and propose', write: 'Read and change' };

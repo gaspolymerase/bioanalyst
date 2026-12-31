@@ -1,0 +1,30 @@
+/* Components shared by every screen, after BioManager's (docs/DEVELOPMENT.md, "Interface design"): the dialog
+   (lib/dialog.js), the toast with an action (lib/toast.js) and the drop layer (lib/dropzone.js). Only tokens here. */
+
+/* ---- dialog: a head line, a field, one primary button */
+dialog.bdlg { border: 0; padding: 0; width: min(440px, calc(100vw - 32px)); border-radius: var(--radius-float);
+  background: var(--glass-solid); color: var(--ink); box-shadow: var(--shadow-float); }
+dialog.bdlg::backdrop { background: var(--scrim); }
+dialog.bdlg form { display: flex; flex-direction: column; gap: 12px; padding: 20px; margin: 0; }
+.bdlg-q { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.35; }
+.bdlg-detail { margin: 0; font-size: 13px; color: var(--ink-2); }
+.bdlg-field { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; padding: 8px 10px; resize: vertical;
+  border: 1px solid var(--field-border); border-radius: var(--radius-control); background: var(--field-bg); color: var(--ink); }
+.bdlg-field:focus { outline: none; box-shadow: var(--focus-ring); }
+.bdlg-foot { display: flex; justify-content: flex-end; gap: 8px; }
+dialog.bdlg .btn.danger { background: var(--sig-block); border-color: var(--sig-block); color: #fff; }
+
+/* ---- toast: one line at the bottom, with at most one action (Undo) */
+.toasts { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 90; display: flex;
+  flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px;
+  min-height: 36px; box-sizing: border-box; border-radius: var(--radius-pill); background: var(--glass-solid);
+  color: var(--ink); box-shadow: var(--shadow-float); font-size: 13px; backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur); animation: toast-in .18s ease-out; }
+.toast.bad { color: var(--sig-block); }
+.toast:not(:has(button)) { padding-right: 16px; }
+.toast button { font: inherit; font-weight: 600; color: var(--action); background: none; border: 0;
+  border-radius: var(--radius-pill); padding: 4px 10px; cursor: pointer; }
+.toast button:hover { background: var(--wash); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

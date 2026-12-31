@@ -2,7 +2,7 @@
 // command (the Files tab), and the confirmation a replay asks for when the environment changed since the analysis ran.
 // Plain ES module. No install button anywhere: the uv command is shown to copy, never run from here.
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+import { esc } from './lib/dom.js';
 const short = (s, n = 12) => (s ? String(s).slice(0, n) : '–');
 const yes = (b) => (b ? 'yes' : 'no');
 

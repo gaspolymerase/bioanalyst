@@ -18,7 +18,7 @@ import { registerStageHandler, setContext } from './composer.js';
 import { flowSetup, flowResult, flowAdjust, flowHints, flowStepDecor, flowTeardown, flowRun } from './bench_flow.js';
 import { addStepsHtml, bindAddSteps } from './bench_addsteps.js';   // steps the words ask for, added as a new version
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const enc = encodeURIComponent;
 const MEM = 'ba.bench.step.';
 

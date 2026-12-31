@@ -8,7 +8,7 @@ import { icon } from './icons.js';
 import { withEnvConfirm } from './environment.js';
 import { board as FB, popDesc, chan, sampleColor, loadEvents, mask, scaleOf, fwd, tokens, setupCanvas, drawPlot, usable } from './flowboard.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const f1 = (v) => (v == null || Number.isNaN(v) ? 'n/a' : Number(v).toFixed(1));
 const sig = (v) => Number(Number(v).toPrecision(5));
 const TOOLS = [['rectangle', 'Rectangle', 'square'], ['polygon', 'Polygon', 'spline'], ['ellipse', 'Ellipse', 'circle-dot'],

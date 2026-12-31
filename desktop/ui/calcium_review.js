@@ -5,7 +5,7 @@
 // Plain SVG with presentation attributes, no inline styles (the app runs under a strict CSP).
 
 const S = new Map();                              // card id -> {movies: {movie: {removed: Set, orig: Set}}, bg: {}}
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const num = (v, d = 3) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? '' : String(Number(Number(v).toPrecision(d))));
 const KEEP = '#00c8f0', FLAG = '#ff9f1a', GONE = '#ff3030';
 const PARAMS = [

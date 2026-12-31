@@ -4,7 +4,7 @@
 // Plain ES module, no inline styles (the app runs under a strict CSP).
 import { icon } from './icons.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const num = (v) => (v === null || v === undefined || Number.isNaN(Number(v)) ? 'n/a' : Number(Number(v).toPrecision(4)).toString());
 const ctx = { api: null, toast: () => {}, fileUrl: (id, p) => p, reload: () => {}, go: () => {}, loadRuns: async () => {}, withEnvConfirm: (f) => f(false) };
 const CODES = new Map();        // code by element id, for the copy buttons

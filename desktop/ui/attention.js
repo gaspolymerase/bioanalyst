@@ -20,7 +20,7 @@ ICONS.bell ||= '<path d="M10.268 21a2 2 0 0 0 3.464 0" /> <path d="M3.262 15.326
 
 const TAURI = typeof window !== 'undefined' ? window.__TAURI__ : null;
 const DESKTOP = !!(TAURI && TAURI.core);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const store = {
   get(k, d) { try { const v = localStorage.getItem(`ba.${k}`); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(`ba.${k}`, JSON.stringify(v)); } catch { /* private mode */ } },

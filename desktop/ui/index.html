@@ -53,6 +53,8 @@
 <link rel="modulepreload" href="ask.js">
 <link rel="stylesheet" href="experiment.css">
 <link rel="stylesheet" href="biomanager.css">
+<link rel="stylesheet" href="components.css">
+<link rel="stylesheet" href="home.css">
 <link rel="stylesheet" href="family.css">
 <link rel="modulepreload" href="experiment.js">
 <link rel="modulepreload" href="gallery.js">
@@ -75,16 +77,19 @@
       <button type="button" class="icon-btn" id="side-search-btn" aria-label="Search analyses"><span class="ic-slot" data-icon="search"></span></button>
     </div>
     <div class="side-search" id="side-search" hidden><input type="search" id="run-filter" placeholder="Search analyses" aria-label="Search analyses"></div>
+    <div class="side-group">
+      <a href="#/home" id="nav-home"><span class="ic-slot" data-icon="house"></span><span class="lbl">Home</span> <span class="count" id="home-count" hidden></span></a>
+    </div>
     <div class="side-label"><span class="lbl">Projects</span>
       <a class="icon-btn small" href="#/projects" id="nav-library" aria-label="Add a project folder" title="Add a project folder"><span class="ic-slot" data-icon="plus"></span></a></div>
     <div class="tree" id="tree" aria-live="polite"></div>
     <div class="side-foot">
+      <div class="side-sub"><span class="lbl">Sources</span></div>
       <a href="#/biomanager" id="nav-biomanager"><span class="ic-slot" data-icon="biomanager"></span><span class="lbl">BioManager</span><span class="dot" id="biomanager-dot" aria-hidden="true" hidden></span></a>
-      <a href="#/workflows" id="nav-workflows"><span class="ic-slot" data-icon="workflow"></span><span class="lbl">Workflows</span></a>
       <a href="#/public" id="nav-public"><span class="ic-slot" data-icon="folder-input"></span><span class="lbl">Public data</span></a>
-      <a href="#/chat" id="nav-chat"><span class="ic-slot" data-icon="message-square"></span><span class="lbl">Lab chat</span></a>
-      <a href="#/conflicts" id="nav-conflicts"><span class="ic-slot" data-icon="git-compare-arrows"></span><span class="lbl">Conflicts</span> <span class="count" id="conflict-count" hidden></span></a>
-      <a href="#/settings" id="nav-settings"><span class="ic-slot" data-icon="settings"></span><span class="lbl">Settings</span><span class="dot" id="backend-dot" aria-hidden="true"></span></a>
+      <div class="side-sub"><span class="lbl">Tools</span></div>
+      <a href="#/workflows" id="nav-workflows"><span class="ic-slot" data-icon="workflow"></span><span class="lbl">Workflows</span></a>
+      <a href="#/settings" id="nav-settings" class="side-settings"><span class="ic-slot" data-icon="settings"></span><span class="lbl">Settings</span><span class="dot" id="backend-dot" aria-hidden="true"></span></a>
     </div>
   </nav>
   <main class="main" id="main" tabindex="-1"></main>
@@ -96,7 +101,6 @@
     <div class="insp-body" id="insp-body"></div>
   </aside>
 </div>
-<div class="banner" id="backend-banner" hidden></div>
 <dialog id="lightbox"><img alt="" id="lightbox-img"><p id="lightbox-cap"></p><form method="dialog"><button class="btn">Close</button></form></dialog>
 </body>
 </html>

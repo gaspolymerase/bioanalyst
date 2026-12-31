@@ -8,7 +8,7 @@ import { collectMultiplex, renderMultiplex } from './review_multiplex.js';   // 
 
 const S = new Map();                        // card state by card id
 const PAL = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#7A5BA6', '#6C757D'];
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const num = (v, d = 3) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? '' : Number(Number(v).toPrecision(d)));
 const fmt = (v, d = 3) => (typeof v === 'number' ? String(num(v, d)) : esc(v ?? 'n/a'));
 

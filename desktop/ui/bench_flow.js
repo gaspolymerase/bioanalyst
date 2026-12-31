@@ -11,7 +11,7 @@ import { board as FB, popDesc, chan, stat, sampleColor, loadEvents, drawPlot, PL
   ensureEvents, flowHints as boardHints, addFigure, scaleOf } from './flowboard.js';
 import { openAdjust, closeAdjust, adjustOpen, adjustAttach, adjustSetType } from './adjust.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const pct = (v) => (v == null || Number.isNaN(v) ? '–' : Number(v).toFixed(1));
 const FLOW_OPS = new Set(['flow_load', 'flow_declare_panel', 'flow_compensate', 'flow_set_transform', 'flow_gate', 'flow_gate_2d',
   'flow_combine', 'flow_metric', 'flow_cluster', 'flow_remove']);

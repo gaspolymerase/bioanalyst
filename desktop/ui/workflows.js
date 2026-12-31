@@ -15,7 +15,7 @@ import { icon } from './icons.js';
 import { importedInfo, openExportDialog, renderCommunity } from './gallery.js';
 
 const BA = () => window.BA;
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const enc = encodeURIComponent;
 const ASSAY = { flow: ['Flow cytometry', 'chart-scatter'], elisa: ['ELISA', 'test-tube'], platereader: ['Plate reader', 'grid-3x3'],
   qpcr: ['qPCR', 'dna'], scrna: ['Single-cell RNA-seq', 'blend'], westernblot: ['Western blot', 'scan-line'], ihc: ['Images', 'microscope'],

@@ -15,6 +15,7 @@
 // turns them into cell changes, previewed on the board (chips highlighted, ghosts in their target columns) and in the
 // table (cells highlighted), with Accept and Discard in the board's header; nothing changes until accepted. Cells the
 // model wrote are "suggestions" (dashed) until the scientist accepts or edits them.
+import { ask as askText } from './lib/dialog.js';   // the app's own dialog, never the browser's prompt()
 import { icon } from './icons.js';
 import { registerStageHandler, setContext } from './composer.js';
 import { renderBoard, bindBoard } from './labelboard.js';
@@ -656,7 +657,7 @@ async function onClick(e) {
       C.toast('Labels confirmed. The agent plans the analysis next.'); setTimeout(() => C.loadRun(L.run), 300); return;
     }
     if (a === 'reject') {
-      const c = prompt('What is wrong with the labels? The agent reads this and proposes them again.');
+      const c = await askText('What is wrong with the labels? The agent reads this and proposes them again.', { okLabel: 'Send back' });
       if (!c) return;
       await C.api(`/api/runs/${encodeURIComponent(L.run)}/review`, { method: 'POST', json: { decision: 'reject', comment: c } });
       C.toast('Sent back to the agent.'); setTimeout(() => C.loadRun(L.run), 300); return;

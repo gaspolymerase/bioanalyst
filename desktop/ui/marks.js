@@ -13,7 +13,7 @@
 import { PANELS } from './viewer3d.js';
 
 const PLUS = '#009E73', MINUS = '#D55E00';            // Okabe-Ito bluish green and vermillion
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const enc = encodeURIComponent;
 const PLANE_OF = { xy: 'xy', xz: 'xz', yz: 'yz' };
 

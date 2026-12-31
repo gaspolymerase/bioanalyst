@@ -6,7 +6,7 @@
 // weight_loss_limit_pct}. Plain SVG and attributes, no inline styles (the app runs under a strict CSP).
 
 const PAL = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#7A5BA6', '#6C757D'];
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const fmt = (v) => (v === null || v === undefined || Number.isNaN(Number(v)) ? '—' : String(Number(Number(v).toPrecision(4))));
 
 function kmPreview(groups) {

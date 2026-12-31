@@ -10,7 +10,7 @@
 import { icon } from './icons.js';
 
 const BA = () => window.BA;
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const enc = encodeURIComponent;
 const mb = (n) => (n == null ? '?' : n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : n >= 1e3 ? `${Math.round(n / 1e3)} kB` : `${n} B`);
 const GROUPS = [['all', 'All'], ['papers', 'Papers'], ['scrna', 'Single-cell'], ['files', 'Files (flow, plates, blots, images)'], ['images', 'Image archives']];

@@ -32,7 +32,7 @@ from pathlib import Path
 
 import markdown
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
@@ -694,9 +694,10 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
         threading.Thread(target=work, daemon=True).start()
         return job
 
-    @app.get("/", response_class=HTMLResponse)
+    @app.get("/")
     def index():
-        return PAGE
+        # the interface is the app at /app/ (desktop/ui); the old one-page interface is gone
+        return RedirectResponse("/app/")
 
     @app.get("/api/health")
     def health():
@@ -2587,90 +2588,3 @@ def _phase2_routes(app, *, home, cfg, jobs, library, pindex, run_dir, job_or_404
 
 def _chat_out(res):
     return {**res, "answer_html": md_to_html(res.get("answer", ""))}
-
-
-PAGE = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BioAnalyst</title>
-<style>
-:root { --bg:#fafaf7; --fg:#1d1f21; --muted:#6b6f76; --line:#e3e2dc; --card:#fff; --accent:#2f5d8a; --warn:#9a5b00; --bad:#a32020; }
-@media (prefers-color-scheme: dark) { :root { --bg:#16181b; --fg:#e6e6e3; --muted:#9aa0a6; --line:#2c2f34; --card:#1e2125; --accent:#7fb0e0; --warn:#e0a84a; --bad:#ef7b7b; } }
-* { box-sizing:border-box } body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif }
-header { padding:14px 20px; border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:baseline }
-header b { font-size:18px } header span { color:var(--muted); font-size:13px }
-main { display:grid; grid-template-columns: 300px 1fr; gap:16px; padding:16px; max-width:1400px; margin:auto }
-@media (max-width: 860px) { main { grid-template-columns: 1fr } }
-.card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:14px }
-h2 { font-size:14px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 0 10px }
-textarea, input[type=text] { width:100%; font:inherit; padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg) }
-button { font:inherit; padding:7px 12px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer }
-.runs a { display:block; padding:6px 8px; border-radius:6px; color:var(--fg); text-decoration:none } .runs a:hover, .runs a.on { background:var(--bg) }
-.st { font-size:12px; color:var(--muted) } .err { color:var(--bad) } .warn { color:var(--warn) }
-#report table { border-collapse:collapse } #report td, #report th { border:1px solid var(--line); padding:4px 8px }
-#steps { font:12px/1.4 ui-monospace, monospace; max-height:260px; overflow:auto; white-space:pre-wrap }
-.figs img { max-width:100%; border:1px solid var(--line); border-radius:6px; margin:6px 0 }
-.q { border:1px solid var(--warn); }
-.msg { margin:8px 0 } .msg .who { font-size:12px; color:var(--muted) }
-</style></head><body>
-<header><b>BioAnalyst</b><span>local analysis &middot; nothing leaves this machine</span></header>
-<main>
-<div>
-  <div class="card"><h2>New analysis</h2>
-    <form id="new"><input type="text" name="title" placeholder="title"><br><br>
-    <input type="file" name="files" multiple required><br><br>
-    <textarea name="sheet" rows="6" placeholder="Experiment sheet: samples, conditions, panel or plate map, what you want reported"></textarea><br><br>
-    <button>Analyze</button></form></div>
-  <div class="card runs"><h2>Analyses</h2><div id="runs"></div></div>
-  <div class="card"><h2>Conflicts across experiments</h2><div id="conf" class="st">none found</div></div>
-</div>
-<div>
-  <div class="card" id="runcard" hidden>
-    <h2 id="runtitle"></h2><div id="runstatus" class="st"></div>
-    <div id="question" class="card q" hidden><b id="qtext"></b><br><br><input type="text" id="qans"><br><br><button id="qbtn">Answer</button></div>
-    <details><summary class="st">steps</summary><div id="steps"></div></details>
-    <div id="report"></div><div class="figs" id="figs"></div><div id="outs" class="st"></div>
-  </div>
-  <div class="card"><h2 id="chattitle">Ask about the lab's results</h2>
-    <div id="chatlog"></div>
-    <form id="chat"><textarea name="q" rows="2" placeholder="e.g. Have we measured Mac1+ cells in knockouts before?"></textarea><br><br><button>Ask</button></form></div>
-</div></main>
-<script>
-let cur = null, timer = null;
-const $ = s => document.querySelector(s);
-const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-async function j(u, o) { const r = await fetch(u, o); const d = await r.json(); if (!r.ok) throw new Error(d.detail || d.error || r.status); return d; }
-async function loadRuns() {
-  const d = await j('/api/runs'); const ids = new Set();
-  let h = d.jobs.map(x => { ids.add(x.id); return `<a href="#${x.id}" class="${x.id===cur?'on':''}">${esc(x.title)}<div class="st">${x.status}${x.waiting_for_answer?' &middot; <span class=warn>waiting for you</span>':''}</div></a>`; }).join('');
-  h += d.experiments.filter(e => !ids.has(e.run_dir.split('/').pop())).map(e => `<a href="#${esc(e.run_dir.split('/').pop())}">${esc(e.title)}<div class="st">${esc(e.assays)} &middot; ${e.n_results} results</div></a>`).join('');
-  $('#runs').innerHTML = h || '<div class="st">none yet</div>';
-  const c = await j('/api/conflicts');
-  $('#conf').innerHTML = c.length ? c.map(x => `<div class="warn">${esc(x.message)}</div>`).join('') : 'none found';
-}
-async function show(id) {
-  cur = id; const d = await j('/api/runs/' + id);
-  $('#runcard').hidden = false; $('#runtitle').textContent = d.title;
-  $('#chattitle').textContent = 'Ask about this analysis';
-  const m = d.meta || {};
-  $('#runstatus').innerHTML = esc(d.status) + (m.wall_s ? ` &middot; ${m.wall_s} s, ${m.turns} turns` : '') + (d.error ? ` <span class=err>${esc(d.error)}</span>` : '');
-  $('#question').hidden = !d.question; if (d.question) $('#qtext').textContent = d.question.question;
-  $('#steps').textContent = d.steps.map(s => `${s.turn} ${s.tool}${s.error?' (error)':''}: ${s.result}`).join('\\n');
-  $('#report').innerHTML = d.report_html || '<p class="st">The report appears here when the analysis finishes.</p>';
-  $('#figs').innerHTML = d.figures.map(f => `<img loading="lazy" src="/runs/${id}/files/${f}">`).join('');
-  $('#outs').innerHTML = d.outputs.map(o => `<a href="/runs/${id}/files/${o}">${esc(o)}</a>`).join(' &middot; ');
-  clearTimeout(timer); if (d.status === 'running' || d.status === 'queued') timer = setTimeout(() => show(id), 3000);
-  loadRuns();
-}
-$('#new').onsubmit = async e => { e.preventDefault(); const d = await j('/api/runs', {method:'POST', body:new FormData(e.target)}); location.hash = d.id; };
-$('#qbtn').onclick = async () => { await j(`/api/runs/${cur}/answer`, {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({answer:$('#qans').value})}); $('#qans').value=''; show(cur); };
-$('#chat').onsubmit = async e => {
-  e.preventDefault(); const q = e.target.q.value.trim(); if (!q) return; e.target.q.value = '';
-  $('#chatlog').insertAdjacentHTML('beforeend', `<div class="msg"><div class="who">you</div>${esc(q)}</div>`);
-  try { const d = await j('/api/chat', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({question:q, run: cur && location.hash ? cur : null})});
-    $('#chatlog').insertAdjacentHTML('beforeend', `<div class="msg"><div class="who">BioAnalyst</div>${d.answer_html}</div>`);
-  } catch (err) { $('#chatlog').insertAdjacentHTML('beforeend', `<div class="msg err">${esc(err.message)}</div>`); }
-};
-window.onhashchange = () => location.hash.length > 1 ? show(location.hash.slice(1)) : null;
-loadRuns(); if (location.hash.length > 1) show(location.hash.slice(1));
-</script></body></html>
-"""

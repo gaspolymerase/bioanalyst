@@ -12,7 +12,7 @@
 
 import { svgIcon } from './viewer3d.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const enc = encodeURIComponent;
 const SIZES = [['1920x1080', '1920 × 1080 (HD)'], ['1280x720', '1280 × 720'], ['1080x1080', '1080 × 1080 (square)'], ['3840x2160', '3840 × 2160 (4K)'], ['960x540', '960 × 540 (draft)']];
 const KIND_WORDS = { rotate: 'Rotation', zsweep: 'Z-sweep', timelapse: 'Time-lapse' };

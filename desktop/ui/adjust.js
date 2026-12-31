@@ -9,7 +9,7 @@ import { withEnvConfirm } from './environment.js';   // a replay in a changed en
 import { board as FB, popDesc, chan, stat, sampleColor, loadEvents, mask, scaleOf, fwd, ticks, axisName, range, tokens,
   setupCanvas, drawPlot } from './flowboard.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const f1 = (v) => (v == null || Number.isNaN(v) ? 'n/a' : Number(v).toFixed(1));
 const sig = (v) => (v == null || Number.isNaN(v) ? '' : Number(Number(v).toPrecision(4)));
 const ptxt = (p) => (p == null ? 'n/a' : p < 0.001 ? '< 0.001' : Number(p).toPrecision(2));

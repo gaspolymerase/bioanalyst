@@ -82,7 +82,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .error-box, .question { border-radius: var(--radius-control); }
 
 /* the backend banner and the lightbox: BioManager's toast and sheet */
-.banner { border-radius: var(--radius-pill); }
 dialog { border-radius: var(--radius-float); }
 
 /* ------------------------------------------------------------ dark: the hover wash and rims from BioManager's dark theme */

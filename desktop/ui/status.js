@@ -23,7 +23,7 @@ export const LIGHTS = {
   stopped: { word: 'Stopped before it finished', periodMs: 0 },
 };
 const LIVE = new Set(['running', 'queued', 'waiting']);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 
 // ------------------------------------------------------------------ the mapping (no DOM)
 // a run payload (GET /api/runs/{id}, a row of /api/runs, a project's latest run) -> its status word key; a run at a

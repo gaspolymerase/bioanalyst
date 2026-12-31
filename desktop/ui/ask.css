@@ -172,3 +172,22 @@
   .xpage, .xscroll { height: auto; overflow: visible; }
   .xscroll > .page { padding-bottom: 24px; }
 }
+
+/* ---- the window can move and change width (floatwin.js) */
+.composer-box { position: relative; max-width: var(--cmp-w, 780px);
+  transform: translate(var(--cmp-dx, 0px), var(--cmp-dy, 0px)); transition: transform .18s cubic-bezier(.2, .8, .2, 1); }
+.composer-wrap.dragging .composer-box { transition: none; user-select: none; }
+.cmp-grip { position: absolute; top: -9px; left: 50%; width: 44px; height: 14px; margin-left: -22px; z-index: 2;
+  cursor: grab; touch-action: none; border-radius: var(--radius-pill); }
+.cmp-grip::before { content: ""; position: absolute; left: 8px; right: 8px; top: 5px; height: 4px; border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ink) 22%, transparent); transition: background .15s; }
+.cmp-grip:hover::before, .cmp-grip:focus-visible::before { background: var(--strand); }
+.cmp-grip:focus-visible { outline: none; }
+.composer-wrap.dragging .cmp-grip { cursor: grabbing; }
+.cmp-edge { position: absolute; top: 12px; bottom: 12px; right: -6px; width: 12px; cursor: ew-resize; touch-action: none; z-index: 2; }
+.cmp-edge:hover::after { content: ""; position: absolute; top: 30%; bottom: 30%; left: 5px; width: 3px; border-radius: var(--radius-pill); background: var(--strand); }
+
+/* ---- quiet while the scientist works in the page: the thread folds to its head line */
+.composer-wrap.quiet .ask-strip .as-body, .composer-wrap.quiet .ask-strip .as-grip,
+.composer-wrap.quiet .composer-box > .history-sheet, .composer-wrap.quiet .cmp-atts:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { .composer-box { transition: none; } }

@@ -27,6 +27,7 @@ import { outputListHtml } from './outputs.js';                 // an analysis's 
 import { bindTreeFolders, folderAddButton, groupInner, rowMenuButton } from './treefolders.js';   // folders in the sidebar tree
 import { mountExperiment } from './experiment.js';   // the experiment page (header, at a glance, start, files)
 import { mountEnvCard } from './envcard.js';          // the analysis environment card (experiment page, Raw data)
+import { renderHome, needsCount } from './home.js';    // Home: what needs you, what runs, what finished
 
 // The app's name, in one place (REDESIGN.md §1): the UI shows it from here.
 export const APP_NAME = 'BioAnalyst';
@@ -65,7 +66,9 @@ const state = {
 
 // ------------------------------------------------------------------ utilities
 const $ = (s, el = document) => el.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
+import { ask as askText } from './lib/dialog.js';
+import { toast as showToast } from './lib/toast.js';
 const main = () => $('#main');
 // a write into an element that a re-render or navigation removed goes into a throwaway element instead of throwing
 const $h = (s) => $(s) || document.createElement('div');
@@ -112,11 +115,8 @@ const STATUS = { queued: 'Queued', running: 'Running', waiting: 'Needs your answ
 // a run at a review card, a decide card or a question needs the scientist (status.js); the word comes with its light
 function statusOf(r) { return statusKey(r); }
 function statusMark(s) { return statusChip(s, STATUS[s] || s); }
-function toast(msg, bad = false) {
-  const b = $('#backend-banner');
-  b.textContent = msg; b.className = 'banner' + (bad ? ' bad' : ''); b.hidden = false;
-  clearTimeout(toast.t); toast.t = setTimeout(() => { b.hidden = true; }, bad ? 6000 : 3000);
-}
+// one line at the bottom (lib/toast.js); opts.action adds one button, e.g. {label: 'Undo', run}
+function toast(msg, bad = false, opts = {}) { return showToast(msg, { bad, ...opts }); }
 function fmtValue(v, unit) {
   if (v == null || Number.isNaN(v)) return 'n/a';
   if (typeof v !== 'number') return String(v);
@@ -142,7 +142,7 @@ function parseRoute() {
   if (p[0] === 'reproduce' && p[1]) return { view: 'reproduce', id: p[1] };
   if (p[0] === 'history' && p[1]) return { view: 'history', id: p[1] };
   if (p[0] === 'settings') return { view: 'settings', tab: p[1] || '' };
-  if (['new', 'chat', 'conflicts', 'library', 'workflows'].includes(p[0])) return { view: p[0] };
+  if (['home', 'new', 'chat', 'conflicts', 'library', 'workflows'].includes(p[0])) return { view: p[0] };
   return { view: '' };
 }
 function go(hash) { if (location.hash !== hash) location.hash = hash; else route(); }
@@ -160,6 +160,7 @@ async function route() {
     if (prev.view !== 'run' || prev.id !== r.id) { state.run = null; state.runSig = ''; main().innerHTML = '<div class="page"><p class="empty">Loading…</p></div>'; }
     return loadRun(r.id, true);
   }
+  if (r.view === 'home') return showHome();
   if (r.view === 'new') return renderNew();
   if (r.view === 'chat') return renderLabChat();
   if (r.view === 'conflicts') return renderConflicts();
@@ -175,14 +176,18 @@ async function route() {
   if (r.view === 'workflow') return renderWorkflowEditor(r.id);
   if (r.view === 'import') return renderImportPreview(r.id);
   if (r.view === 'history') return renderHistoryPage(r.id);
-  // default: the newest analysis, or the new-analysis form
-  if (state.runs.length) return go(`#/run/${encodeURIComponent(state.runs[0].id)}`);
-  return go('#/new');
+  // default: Home (what needs the scientist), as BioManager opens on its Home
+  return showHome();
+}
+function showHome() {
+  return renderHome({ state, main, api, analysisHref, statusLight: (a) => stateMark(a), relTime,
+    assayIcon: (k) => ASSAY_ICON[k] || 'flask-conical', appName: APP_NAME, desktop: DESKTOP });
 }
 function markNav() {
   const r = state.route;
   $('#nav-new').classList.toggle('on', r.view === 'new');
-  for (const v of ['chat', 'conflicts', 'settings']) $(`#nav-${v}`).classList.toggle('on', r.view === v);
+  $('#nav-home')?.classList.toggle('on', r.view === 'home' || r.view === '');
+  for (const v of ['chat', 'conflicts', 'settings']) $(`#nav-${v}`)?.classList.toggle('on', r.view === v);
   $('#nav-library').classList.toggle('on', ['library', 'exp', 'projects', 'project'].includes(r.view));
   $('#nav-workflows').classList.toggle('on', r.view === 'workflows' || r.view === 'workflow' || r.view === 'import');
   $('#nav-public')?.classList.toggle('on', r.view === 'public' || r.view === 'reproduce');
@@ -215,6 +220,8 @@ async function loadRuns() {
     state.experiments = d.experiments || [];
     state.tree = t;
     renderTree();
+    paintHomeCount();
+    if (['home', ''].includes(state.route.view) && !document.querySelector('.home dialog[open]')) showHome();   // Home follows the tree
     observeTree(t);                       // what changed since the last read: alerts, the title count (attention.js)
   } catch (e) { /* the backend banner reports outages */ }
 }
@@ -375,7 +382,8 @@ function figPanelOpen(d, stage) {
     const ed = state.edit && state.edit.current, nm = state.newMarks[akey()];
     return !!((ed && ed.target && ed.target.stage === 'figures' && ['running', 'waiting'].includes(ed.status)) || (nm && !nm.seen && nm.stages.includes('figures')));
   }
-  return stage === 'analysis';
+  // an empty pane is not kept open: it appears once there is a figure to show (the run has stored results)
+  return stage === 'analysis' && (d.files || []).includes('artifacts.json') && !['running', 'queued', 'waiting'].includes(d.status);
 }
 
 function renderRun(fresh) {
@@ -600,7 +608,7 @@ async function labelsAct(act) {
     setTimeout(() => loadRun(d.id), 300); return;
   }
   if (act === 'labels-reject') {
-    const c = prompt('What is wrong with the labels? The agent reads this and proposes them again.');
+    const c = await askText('What is wrong with the labels? The agent reads this and proposes them again.', { okLabel: 'Send back' });
     if (!c) return;
     await api(`/api/runs/${encodeURIComponent(d.id)}/review`, { method: 'POST', json: { decision: 'reject', comment: c } });
     toast('Sent back to the agent.'); setTimeout(() => loadRun(d.id), 300); return;
@@ -817,7 +825,7 @@ async function planAct(t) {
     setTimeout(() => loadRun(d.id), 300); return;
   }
   if (t.dataset.act === 'plan-reject') {
-    const c = prompt('What should change in the plan? The agent reads this and proposes it again.');
+    const c = await askText('What should change in the plan? The agent reads this and proposes it again.', { okLabel: 'Send back' });
     if (!c) return;
     await api(`/api/runs/${encodeURIComponent(d.id)}/review`, { method: 'POST', json: { decision: 'reject', comment: c } });
     toast('Sent back to the agent.'); setTimeout(() => loadRun(d.id), 300);
@@ -826,68 +834,9 @@ async function planAct(t) {
 
 // ---- Results (§3.4)
 async function stageResults(body, d, fresh) {
-  if (window.BAResults) {                                                // finding cards (results.js)
-    await window.BAResults.stage(body, d, fresh);
-    if (d.status === 'finished') reproductionCard(body, d.id);   // a paper reproduction (public.js): its comparison on top
-    if (d.status === 'finished') biomanagerCard(body, d.id);     // made from a BioManager experiment: send the report back
-    return;
-  }
-  if (!d.report_html && !(d.status === 'finished')) { body.innerHTML = tabReport(d); return; }
-  const keepMethods = body.querySelector('#methods-root');
-  if (fresh || !body.querySelector('#results-root') || body.dataset.run !== d.id) {
-    body.dataset.run = d.id;
-    body.innerHTML = '<section id="results-root"><p class="empty">Reading the stored results…</p></section>';
-    try { [state.results, state.stepData] = await Promise.all([api(`/api/runs/${encodeURIComponent(d.id)}/results`), api(`/api/runs/${encodeURIComponent(d.id)}/step-cards`)]); }
-    catch (e) { $h('#results-root').innerHTML = `<div class="error-box">${esc(e.message)}</div>`; return; }
-  }
-  const R = state.results || {}, el = $('#results-root');
-  if (!el) return;
-  const kf = R.key_finding;
-  const ed = state.edit && state.edit.current;
-  const rerunning = ed && ['threshold', 'labels', 'revise', 'propose_step'].includes(ed.kind) && ed.status === 'running';
-  const cards = (R.cards || []).map((c) => `<div class="stat-card" data-key="${esc(c.key)}"><div class="sc-head"><span class="sdot" data-bg="${esc(c.color)}" aria-hidden="true"></span>${esc(c.sample)}${c.group ? `<span class="hint">, ${esc(c.group)}</span>` : ''}</div>
-      <div class="sc-num"><button type="button" class="cite-num" data-cite="${esc(c.key)}" title="Where this number comes from">${esc(c.number)}</button><span class="unit">${esc(c.unit === '%' ? '%' : c.unit ? ` ${c.unit}` : '')}</span></div></div>`).join('');
-  const S = R.statistics;
-  const ptxt = (p) => (p < 0.001 ? 'p < 0.001' : `p = ${Number(p).toPrecision(2)}`);
-  const pcite = (p, key) => (key ? `<button type="button" class="cite-num tnum" data-cite="${esc(key)}" title="Where this p-value comes from">${ptxt(p)}</button>` : `<span class="tnum">${ptxt(p)}</span>`);
-  const stats = S ? `<div class="slabel">Statistics</div><div class="stats-box"><div class="row"><b>${esc(S.test)}</b>${S.p == null ? '' : pcite(S.p, S.p_key)}</div>
-      <p class="hint">${esc(S.reason || '')}</p>${(S.pairs || []).length > 1 ? `<table class="labels-table"><tbody>${S.pairs.map((p) => `<tr><td>${esc(p.b)} vs ${esc(p.a)}</td><td class="num">${pcite(p.p, p.key)}</td></tr>`).join('')}</tbody></table>` : ''}</div>` : '';
-  const cited = citedNumbers(d);
-  const callouts = (R.callouts || []).map((c) => `<div class="callout"><span class="bang">!</span><span class="grow">${esc(c.text)}</span>
-      ${c.action ? `<a href="#/run/${encodeURIComponent(d.id)}/${c.action.stage}">${esc(c.action.label)}</a>` : ''}</div>`).join('');
-  const stale = (R.stale || []).includes('results') ? `<div class="callout"><span class="bang">!</span><span class="grow">The labels changed after these results: they need a re-run.</span><button type="button" data-act="labels-rerun">Re-run now</button></div>` : '';
-  const strip = (state.stepData && state.stepData.steps || []).map((s) => `<a class="strip-card ${s.thumb || s.summary ? '' : 'no-thumb'}" href="#/run/${encodeURIComponent(d.id)}/analysis">${stepThumb(d, s)}
-      <div class="sc-n">Step ${s.n}</div><div class="sc-title">${esc(s.edit && s.edit.kind === 'threshold' && s.edit.value != null ? s.param : s.title)}</div></a>`).join('');
-  const findings = d.findings.length || Object.keys(d.excluded || {}).length ? `<details class="methods-block"><summary>${icon('chevron-right', 15)}Data problems and how they were handled</summary>${tabFindings(d)}</details>` : '';
-  const reportOpen = state.route.tab === 'report' || state.route.tab === 'findings';
-  el.innerHTML = `${stale}<div class="${rerunning ? 'dimmed' : ''}">
-    ${kf ? `<h2 class="key-finding">${esc(kf.before)}<b>${esc(kf.strong)}</b>${esc(kf.after)}</h2>` : ''}
-    ${cards ? `<div class="stat-cards">${cards}</div>` : ''}
-    ${callouts}${stats}${cited}</div>
-    ${strip ? `<div class="strip-head"><h3>How it was analyzed</h3><a href="#/run/${encodeURIComponent(d.id)}/analysis">Edit steps</a></div><div class="step-strip">${strip}</div>` : ''}
-    <details class="methods-block" id="methods-details"><summary>${icon('chevron-right', 15)}Methods text</summary><div id="methods-slot"></div></details>
-    <details class="methods-block" id="report-details" ${reportOpen ? 'open' : ''}><summary>${icon('chevron-right', 15)}Full report</summary>${tabReport(d)}</details>
-    ${findings}`;
-  if (keepMethods && !fresh) { $('#methods-details').open = true; $('#methods-slot').replaceWith(keepMethods); }
-  else if (state.route.tab === 'methods' && $('#methods-details')) { $('#methods-details').open = true; tabMethods($('#methods-slot'), d); }
-}
-// the numbers the report cites, outside the collapsed "Full report": each opens where it came from
-function citedNumbers(d) {
-  if (!d.report_cited_html) return '';
-  const doc = new DOMParser().parseFromString(`<div>${d.report_cited_html}</div>`, 'text/html');
-  const seen = new Set(), out = [];
-  for (const b of doc.querySelectorAll('button.cite[data-cite]')) {
-    const key = b.dataset.cite;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const tr = b.closest('tr'), first = tr && tr.querySelector('td, th');
-    const label = first && !first.contains(b) ? first.textContent.trim() : key.split('/').filter((x) => !/^(p|value|test)$/.test(x)).slice(-1)[0];
-    out.push({ key, value: b.textContent.trim(), label });
-  }
-  if (!out.length) return '';
-  const shown = out.slice(0, 10);
-  return `<div class="cited"><div class="slabel">Numbers in the report</div><ul class="cited-list">${shown.map((c) => `<li><button type="button" class="cite-chip" data-cite="${esc(c.key)}" title="${esc(c.key)}"><b>${esc(c.value)}</b><span>${esc(c.label)}</span></button></li>`).join('')}
-    <li><button type="button" class="more" data-act="open-report">${out.length > shown.length ? `${out.length - shown.length} more in the full report` : 'Read them in the full report'}</button></li></ul></div>`;
+  await window.BAResults.stage(body, d, fresh);                        // finding cards (results.js)
+  if (d.status === 'finished') reproductionCard(body, d.id);   // a paper reproduction (public.js): its comparison on top
+  if (d.status === 'finished') biomanagerCard(body, d.id);     // made from a BioManager experiment: send the report back
 }
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-act="open-report"]');
@@ -1667,6 +1616,15 @@ async function renderConflicts() {
 function updateConflictCount() {
   const n = state.conflicts ? state.conflicts.length : 0;
   const el = $('#conflict-count');
+  if (el) { el.hidden = !n; el.textContent = n; }
+  paintHomeCount();
+  if (['home', ''].includes(state.route.view) && state.tree) showHome();
+}
+// the number beside Home: analyses that wait for the scientist, and conflicts to look at
+function paintHomeCount() {
+  const el = $('#home-count');
+  if (!el) return;
+  const n = needsCount(state.tree);
   el.hidden = !n; el.textContent = n;
 }
 
@@ -1683,9 +1641,10 @@ with columns \`subject,pct_t_of_live\`.
 
 async function renderNew() {
   if (!state.config) { try { state.config = await api('/api/config'); } catch { /* shown below */ } }
-  const dr = state.draft || (state.draft = { title: '', sheet: '', base_url: state.config?.base_url || '', model: state.config?.model || '' });
+  const dr = state.draft || (state.draft = { title: '', sheet: '' });
   main().innerHTML = `<div class="page"><div class="page-head"><h1>New analysis</h1></div>
-    <div class="page-meta">The data stays on this machine. The model runs at the endpoint below, which must be on this machine or the lab network.</div>
+    <div class="page-meta">Choose the files or the folder, or drop them anywhere in the window: ${esc(APP_NAME)} recognises the assay and asks only what the files leave out.
+      The model that runs it is chosen in <a href="#/settings/model">Settings › Model</a>.</div>
     <form class="form" id="new-form">
       <div class="field"><span class="label">Data</span>
         ${DESKTOP ? `<div class="row"><button type="button" class="btn" data-act="pick-files">Choose files…</button>
@@ -1698,11 +1657,6 @@ async function renderNew() {
       <div class="field"><div class="row"><label for="f-sheet" class="grow">Experiment sheet</label><button type="button" class="btn" data-act="sheet-template">Insert outline</button></div>
         <textarea id="f-sheet" name="sheet" class="sheet" placeholder="Samples and what they are, conditions per sample, the panel or plate map, and what to report (file and column names). Leave empty if the folder has experiment.md.">${esc(dr.sheet)}</textarea>
         <span class="hint">The agent asks you when the sheet leaves something out, and waits for your answer.</span></div>
-      <div class="field"><span class="label">Model endpoint</span>
-        <div class="row"><input type="text" class="grow" name="base_url" value="${esc(dr.base_url)}" aria-label="Endpoint URL" placeholder="http://127.0.0.1:31800/v1">
-          <input type="text" name="model" value="${esc(dr.model)}" aria-label="Model name" placeholder="model">
-          <button type="button" class="btn" data-act="check-new">Check</button></div>
-        <span class="endpoint-state" id="new-endpoint"></span></div>
       <div class="row"><button class="btn primary" id="start-btn">Start analysis</button><span class="hint" id="new-msg"></span></div>
     </form></div>`;
   drawPicked();
@@ -1719,7 +1673,7 @@ function drawPicked() {
 }
 function saveDraft() {
   const f = $('#new-form');
-  if (f) { const v = (n) => f.elements.namedItem(n).value; state.draft = { title: v('title'), sheet: v('sheet'), base_url: v('base_url'), model: v('model') }; }
+  if (f) { const v = (n) => f.elements.namedItem(n).value; state.draft = { title: v('title'), sheet: v('sheet') }; }
 }
 async function startAnalysis(form) {
   saveDraft();
@@ -1739,73 +1693,9 @@ async function checkEndpoint(base_url, model, el) {
 }
 
 // ------------------------------------------------------------------ settings (§6)
-const SETTINGS_TABS = [['model', 'Model'], ['figures', 'Figure defaults'], ['appearance', 'Appearance'], ['lab', 'Analysis defaults'], ['advanced', 'Advanced']];
+// The Settings page is settings.js (grouped lists, like BioManager's); this only applies the theme it saves.
 function applyTheme() { document.documentElement.dataset.theme = prefs.get('theme', 'system'); }
-async function renderSettings() {
-  if (window.BASettings) return window.BASettings.render();              // grouped lists (settings.js)
-  const tab = SETTINGS_TABS.some(([k]) => k === state.route.tab) ? state.route.tab : 'model';
-  try { state.config = await api('/api/config'); } catch (e) { /* shown below */ }
-  const c = state.config || {};
-  const b = state.backend;
-  let settings = {};
-  if (DESKTOP) { try { settings = await invoke('get_settings'); } catch { settings = {}; } }
-  const nav = `<nav class="settings-nav" aria-label="Settings sections">${SETTINGS_TABS.map(([k, l]) => `<a href="#/settings/${k}" class="${k === tab ? 'on' : ''}" ${k === tab ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
-  let body = '';
-  if (tab === 'model') {
-    body = `<section class="form"><div class="slabel">Who runs the analyses</div>
-      ${((await loadProviders(true)) || { providers: [] }).providers.map((p) => `<div class="provider ${p.id === state.providers.current ? 'on' : ''}">${icon(PROVIDER_ICON[p.id], 20)}<b>${esc(p.name)}</b>
-        <span class="pstate">${p.status === 'ready' ? '● ' : p.status === 'signed_out' ? '○ ' : '! '}${esc(p.status_word)}${p.id === state.providers.current ? ', chosen' : ''}</span>
-        <span class="pdesc">${p.id === 'local' ? `<span class="mono">${esc(p.base_url || '')}</span>, ${esc(p.detail || '')}. ` : `${esc(p.detail || '')}. Runs the <code>${p.id}</code> command on this computer, headless. `}${esc(p.note)}</span>
-        <span class="prow">${p.id !== state.providers.current && p.status === 'ready' ? `<button type="button" class="btn small" data-provider="${p.id}">Use ${esc(p.name)}</button>` : ''}
-          ${p.can_sign_in ? `<button type="button" class="btn small" data-signin="${p.id}">Sign in</button>` : ''}</span></div>`).join('')}
-      <p class="hint">${esc(APP_NAME)} never stores a model's API keys.</p>
-      <form class="fieldset" id="endpoint-form"><div class="slabel">Local endpoint</div>
-        <p class="hint">An OpenAI-compatible server (SGLang, vLLM, Ollama) on this machine or the lab network. Public addresses and port 30000 are refused.</p>
-        <div class="field"><label for="s-url">Endpoint URL</label><input type="text" id="s-url" name="base_url" value="${esc(c.base_url || '')}"></div>
-        <div class="field"><label for="s-model">Model</label><input type="text" id="s-model" name="model" value="${esc(c.model || '')}"></div>
-        <div class="row"><button class="btn primary">Save</button><button type="button" class="btn" data-act="check-settings">Check endpoint</button>
-          <span class="endpoint-state" id="settings-endpoint"></span></div>
-      </form></section>`;
-  } else if (tab === 'figures') {
-    const j = prefs.get('fig.journal', 'nature'), pal = prefs.get('fig.palette', 'okabe-ito');
-    body = `<section class="form"><div class="slabel">Journal style</div>
-      <div class="seg" role="group" aria-label="Default journal style">${[['nature', 'Nature'], ['cell', 'Cell'], ['science', 'Science'], ['lab', 'Lab']].map(([k, l]) => `<button type="button" data-pref="fig.journal" data-val="${k}" class="${k === j ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <p class="hint">Nature: 89 mm single column, 183 mm double; Arial/Helvetica 5–7 pt; panel labels 8 pt bold lowercase. Cell and Science are checked against their author guides before they are used.</p>
-      <div class="slabel">Colours</div>
-      <div class="seg" role="group" aria-label="Default palette">${[['okabe-ito', 'Okabe–Ito'], ['tol-bright', 'Tol bright'], ['viridis', 'Viridis'], ['grayscale', 'Grayscale']].map(([k, l]) => `<button type="button" data-pref="fig.palette" data-val="${k}" class="${k === pal ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <p class="hint">Each sample or group keeps one colour in every panel and in the Results cards. Viridis is for continuous data and heat maps only.</p></section>`;
-  } else if (tab === 'appearance') {
-    const th = prefs.get('theme', 'system');
-    body = `<section class="form"><div class="slabel">Theme</div>
-      <div class="seg" role="group" aria-label="Theme">${[['system', 'System', 'monitor'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']].map(([k, l, ic]) => `<button type="button" data-pref="theme" data-val="${k}" class="${k === th ? 'on' : ''}">${icon(ic, 15)} ${l}</button>`).join('')}</div>
-      <p class="hint">Figures keep their journal colours in both themes.</p></section>`;
-  } else if (tab === 'lab') {
-    body = '<section id="lab-settings"><p class="hint">Used by every analysis unless an experiment sets its own. Leave a setting empty to let the agent choose from the data.</p><p class="empty">Loading…</p></section>';
-  } else {
-    body = `<section class="fieldset"><div class="slabel">Analysis engine</div>
-      <dl class="kv">
-        <dt>Status</dt><dd>${DESKTOP ? `<span class="st"><span class="dot ${esc(b.status)}"></span>${esc(b.status)}</span>${b.error ? ` <span class="unhandled">${esc(b.error)}</span>` : ''}` : 'served by benchanalyst web'}</dd>
-        <dt>Address</dt><dd class="mono">${esc(state.api)}</dd>
-        ${DESKTOP ? `<dt>Process</dt><dd>${b.pid ? `pid ${b.pid}` : '–'}${b.restarts ? `, restarted ${b.restarts}×` : ''}</dd>` : ''}
-        <dt>Data folder</dt><dd class="mono">${esc(c.home || b.home || '')}</dd>
-        ${DESKTOP ? `<dt>Python</dt><dd class="mono">${esc(b.venv || 'not found')}</dd><dt>Log</dt><dd class="mono">${esc(b.log_path || '')}</dd>` : ''}
-      </dl>
-      ${DESKTOP ? `<div class="field"><label for="s-venv">Python environment (venv)</label><input type="text" id="s-venv" value="${esc(settings.venv || '')}" placeholder="${esc(b.venv || 'project/.venv')}">
-        <span class="hint">Leave empty to use the project's .venv. BENCHANALYST_VENV overrides this.</span></div>
-        <div class="field"><label for="s-home">Data folder</label><input type="text" id="s-home" value="${esc(settings.home || '')}" placeholder="~/.benchanalyst">
-        <span class="hint">Analyses, uploads and the lab knowledge base. Shared with <code>benchanalyst web</code>.</span></div>
-        <div class="row"><button type="button" class="btn" data-act="save-backend">Save and restart</button>
-          <button type="button" class="btn" data-act="restart">Restart</button><button type="button" class="btn" data-act="open-log">Open log</button></div>
-        <pre class="log" id="log-tail">Loading log…</pre>` : ''}
-    </section>`;
-  }
-  main().innerHTML = `<div class="page"><div class="page-head"><h1>Settings</h1></div>${nav}${body}</div>`;
-  if (tab === 'lab') {
-    try { const ls = await api('/api/settings'); $('#lab-settings').innerHTML = `<p class="hint">Used by every analysis unless an experiment sets its own. Leave a setting empty to let the agent choose from the data.</p>${settingsForm(ls.settings, 'lab-settings-form')}`; }
-    catch (e) { $('#lab-settings').innerHTML = `<div class="error-box">${esc(e.message)}</div>`; }
-  }
-  if (tab === 'advanced' && DESKTOP) { try { $('#log-tail').textContent = (await invoke('read_backend_log', { maxBytes: 6000 })) || '(empty)'; } catch (e) { $('#log-tail').textContent = String(e); } }
-}
+function renderSettings() { return window.BASettings.render(); }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-pref]');
   if (!b) return;
@@ -2734,7 +2624,6 @@ document.addEventListener('click', async (e) => {
       const t = $('#f-title'); if (p && t && !t.value) { t.value = p.split('/').pop(); saveDraft(); }
     }
     else if (act === 'sheet-template') { const ta = $('#f-sheet'); if (!ta.value.trim()) ta.value = SHEET_TEMPLATE; ta.focus(); }
-    else if (act === 'check-new') { const f = $('#new-form'); await checkEndpoint(f.base_url.value.trim(), f.model.value.trim(), $('#new-endpoint')); }
     else if (act === 'check-settings') { const f = $('#endpoint-form'); await checkEndpoint(f.base_url.value.trim(), f.model.value.trim(), $('#settings-endpoint')); }
     else if (act === 'restart') { await invoke('restart_backend'); toast('Restarting the analysis backend…'); }
     else if (act === 'open-log') await invoke('open_backend_log');

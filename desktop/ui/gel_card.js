@@ -4,7 +4,7 @@
 // classes (the app runs under a strict CSP).
 
 const G = new Map();                        // card state by card id
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './lib/dom.js';
 const CALL_CLASS = ['gc-c0', 'gc-c1', 'gc-c2', 'gc-c3', 'gc-c4', 'gc-c5'];
 const SHORT = { 'no amplification': 'none', unexpected: '?' };   // on the gel; the table has the full words
 
