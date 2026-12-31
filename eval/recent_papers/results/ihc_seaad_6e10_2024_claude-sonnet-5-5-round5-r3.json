@@ -4,182 +4,182 @@
  "doi": "10.1038/s41593-024-01774-5",
  "year": 2024,
  "assay": "brightfield IHC (DAB object density)",
- "label": "claude-opus-5-5-round5-r2",
- "accuracy": 0.0,
+ "label": "claude-sonnet-5-5-round5-r3",
+ "accuracy": 0.7556,
  "accuracy_formula": "1 - median |rel err| of the 20 donor x layer 6e10 object densities vs HALO, clipped",
  "quantities": [
   {
    "quantity": "median |rel err| of donor x layer density (20)",
    "reference": 0.0,
-   "got": 1.0,
-   "diff": 1.0,
-   "ok": false,
+   "got": 0.244,
+   "diff": 0.244,
+   "ok": true,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6"
   },
   {
    "quantity": "H21.33.038 Layer1 objects_per_mm2",
    "reference": 0.0,
-   "got": null,
+   "got": 0.0,
    "rel_err": null,
-   "ok": false,
+   "ok": true,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer1)"
   },
   {
    "quantity": "H21.33.038 Layer2 objects_per_mm2",
    "reference": 0.0,
-   "got": null,
+   "got": 0.0,
    "rel_err": null,
-   "ok": false,
+   "ok": true,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer2)"
   },
   {
    "quantity": "H21.33.038 Layer3 objects_per_mm2",
    "reference": 0.0,
-   "got": null,
+   "got": 0.0,
    "rel_err": null,
-   "ok": false,
+   "ok": true,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer3)"
   },
   {
    "quantity": "H21.33.038 Layer5-6 objects_per_mm2",
    "reference": 0.0,
-   "got": null,
+   "got": 0.0,
    "rel_err": null,
-   "ok": false,
+   "ok": true,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer5-6)"
   },
   {
    "quantity": "H21.33.012 Layer1 objects_per_mm2",
    "reference": 0.72,
-   "got": null,
-   "rel_err": null,
+   "got": 0.0,
+   "rel_err": -1.0,
    "ok": false,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer1)"
   },
   {
    "quantity": "H21.33.012 Layer2 objects_per_mm2",
    "reference": 1.0,
-   "got": null,
-   "rel_err": null,
-   "ok": false,
+   "got": 0.84,
+   "rel_err": -0.16,
+   "ok": true,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer2)"
   },
   {
    "quantity": "H21.33.012 Layer3 objects_per_mm2",
    "reference": 5.39,
-   "got": null,
-   "rel_err": null,
+   "got": 0.84,
+   "rel_err": -0.844,
    "ok": false,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer3)"
   },
   {
    "quantity": "H21.33.012 Layer5-6 objects_per_mm2",
    "reference": 3.72,
-   "got": null,
-   "rel_err": null,
+   "got": 5.9,
+   "rel_err": 0.583,
    "ok": false,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer5-6)"
   },
   {
    "quantity": "H20.33.030 Layer1 objects_per_mm2",
    "reference": 57.9,
-   "got": null,
-   "rel_err": null,
-   "ok": false,
+   "got": 60.28,
+   "rel_err": 0.041,
+   "ok": true,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer1)"
   },
   {
    "quantity": "H20.33.030 Layer2 objects_per_mm2",
    "reference": 71.18,
-   "got": null,
-   "rel_err": null,
+   "got": 105.28,
+   "rel_err": 0.479,
    "ok": false,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer2)"
   },
   {
    "quantity": "H20.33.030 Layer3 objects_per_mm2",
    "reference": 112.1,
-   "got": null,
-   "rel_err": null,
+   "got": 176.89,
+   "rel_err": 0.578,
    "ok": false,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer3)"
   },
   {
    "quantity": "H20.33.030 Layer5-6 objects_per_mm2",
    "reference": 55.01,
-   "got": null,
-   "rel_err": null,
+   "got": 74.12,
+   "rel_err": 0.347,
    "ok": false,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer5-6)"
   },
   {
    "quantity": "H20.33.043 Layer1 objects_per_mm2",
    "reference": 185.0,
-   "got": null,
-   "rel_err": null,
+   "got": 107.82,
+   "rel_err": -0.417,
    "ok": false,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer1)"
   },
   {
    "quantity": "H20.33.043 Layer2 objects_per_mm2",
    "reference": 108.48,
-   "got": null,
-   "rel_err": null,
-   "ok": false,
+   "got": 101.92,
+   "rel_err": -0.061,
+   "ok": true,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer2)"
   },
   {
    "quantity": "H20.33.043 Layer3 objects_per_mm2",
    "reference": 219.63,
-   "got": null,
-   "rel_err": null,
-   "ok": false,
+   "got": 160.04,
+   "rel_err": -0.271,
+   "ok": true,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer3)"
   },
   {
    "quantity": "H20.33.043 Layer5-6 objects_per_mm2",
    "reference": 39.74,
-   "got": null,
-   "rel_err": null,
-   "ok": false,
+   "got": 42.12,
+   "rel_err": 0.06,
+   "ok": true,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer5-6)"
   },
   {
    "quantity": "H21.33.029 Layer1 objects_per_mm2",
    "reference": 369.11,
-   "got": null,
-   "rel_err": null,
+   "got": 246.08,
+   "rel_err": -0.333,
    "ok": false,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer1)"
   },
   {
    "quantity": "H21.33.029 Layer2 objects_per_mm2",
    "reference": 384.36,
-   "got": null,
-   "rel_err": null,
-   "ok": false,
+   "got": 300.77,
+   "rel_err": -0.217,
+   "ok": true,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer2)"
   },
   {
    "quantity": "H21.33.029 Layer3 objects_per_mm2",
    "reference": 496.92,
-   "got": null,
-   "rel_err": null,
-   "ok": false,
+   "got": 409.85,
+   "rel_err": -0.175,
+   "ok": true,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer3)"
   },
   {
    "quantity": "H21.33.029 Layer5-6 objects_per_mm2",
    "reference": 154.69,
-   "got": null,
-   "rel_err": null,
+   "got": 44.06,
+   "rel_err": -0.715,
    "ok": false,
    "source": "SEA-AD MTG table 2025-09-22, 'number of 6e10 positive objects per area' x 1e6 (Layer5-6)"
   },
   {
    "quantity": "H21.33.038 pooled objects_per_mm2 vs Grey matter",
    "reference": 0.0,
-   "got": null,
+   "got": 0.0,
    "rel_err": null,
    "ok": false,
    "source": "SEA-AD MTG table, Grey matter row (all layers, whole slide)"
@@ -187,38 +187,53 @@
   {
    "quantity": "H21.33.012 pooled objects_per_mm2 vs Grey matter",
    "reference": 3.62,
-   "got": null,
-   "rel_err": null,
+   "got": 2.04,
+   "rel_err": -0.437,
    "ok": false,
    "source": "SEA-AD MTG table, Grey matter row (all layers, whole slide)"
   },
   {
    "quantity": "H20.33.030 pooled objects_per_mm2 vs Grey matter",
    "reference": 77.86,
-   "got": null,
-   "rel_err": null,
+   "got": 108.26,
+   "rel_err": 0.39,
    "ok": false,
    "source": "SEA-AD MTG table, Grey matter row (all layers, whole slide)"
   },
   {
    "quantity": "H20.33.043 pooled objects_per_mm2 vs Grey matter",
    "reference": 137.88,
-   "got": null,
-   "rel_err": null,
-   "ok": false,
+   "got": 102.97,
+   "rel_err": -0.253,
+   "ok": true,
    "source": "SEA-AD MTG table, Grey matter row (all layers, whole slide)"
   },
   {
    "quantity": "H21.33.029 pooled objects_per_mm2 vs Grey matter",
    "reference": 345.43,
-   "got": null,
-   "rel_err": null,
-   "ok": false,
+   "got": 251.68,
+   "rel_err": -0.271,
+   "ok": true,
    "source": "SEA-AD MTG table, Grey matter row (all layers, whole slide)"
+  },
+  {
+   "quantity": "spearman rho across donors (pooled vs Grey matter)",
+   "reference": 1.0,
+   "got": 0.9,
+   "diff": -0.1,
+   "ok": true,
+   "source": "as above"
+  },
+  {
+   "quantity": "object area ratio (analysis median / HALO average), median over layers",
+   "reference": 1.0,
+   "got": 0.868,
+   "rel_err": -0.132,
+   "ok": "True",
+   "source": "SEA-AD MTG table 'average 6e10 positive object area' (a mean; the analysis gives a median)"
   }
  ],
  "notes": [
-  "layers.csv missing: accuracy 0",
   "excluded donors: {'H20.33.014': 'HALO annotation polygons do not align with the I6 scan (tiles fall on glass)'}",
   "tiles cover ~2 x 1536^2 px per layer (~1.2 mm^2), HALO the whole layer: sampling error is part of the error."
  ]

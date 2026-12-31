@@ -955,6 +955,15 @@ def _first_sentence(text, n=160):
     return s if len(s) <= n else s[:n].rsplit(" ", 1)[0] + " ..."
 
 
+def _refresh_final_tables(ws):
+    """Tables that tools store only on request (flow_tree's population counts) are stored again from the final
+    state, as reproduce.py does at its end: a table stored before the last gate change would otherwise differ from
+    the replay and audit as a mismatch."""
+    fs = getattr(ws, "flow", None)
+    if fs is not None and fs.samples and fs.gates and "flow/populations" in ws.store.items:
+        fs.population_table()
+
+
 @tool("Finish with the written report (Markdown). Every number must be a citation [[artifact_id]] "
       "(it is replaced by the stored value); hand-written numbers that match no stored value are "
       "rejected. The report must name each data-quality problem found (duplicate files, dead channels, "
@@ -966,6 +975,7 @@ def _first_sentence(text, n=160):
                        "description": "optional: [{\"key\": finding key, \"handling\": how the report handles it}]"}},
       ["report"])
 def finish(ws, report, acknowledge=None):
+    _refresh_final_tables(ws)
     todo = missing_reviews(ws)
     if todo and not getattr(ws, "_review_reminded", False):
         ws._review_reminded = True             # asked once (not counted as a finish attempt): a second finish goes ahead

@@ -434,3 +434,19 @@ def test_integration_steps_settings_and_workflow_shapes():
     assert ops[1]["polygon"] == [[0, 0], [1, 0], [1, 1]]
     assert "spillover matrices" in sett.prompt_section({"flow.compensate": True})
     assert "already compensated" in sett.prompt_section({"flow.compensate": False})
+
+
+def test_population_table_stored_from_the_final_gates(comp_dir, tmp_path):
+    """flow_tree before any gate stored an empty table that later gates never refreshed, so the replay (which builds
+    the table from the final gates) differed and the audit reported a mismatch: finish stores it again."""
+    d, _ = comp_dir
+    ws = T.Workspace(d, tmp_path / "ws")
+    T.execute(ws, "flow_load", {})
+    T.execute(ws, "flow_tree", {})
+    assert ws.store.get("flow/populations") is not None
+    T.execute(ws, "flow_gate_2d", {"name": "lymph", "parent": "root", "x": "FSC-A", "y": "SSC-A",
+                                   "polygon": LYMPH_POLYGON})
+    T._refresh_final_tables(ws)
+    import pandas as pd
+    df = pd.read_csv(ws.store.run_dir / ws.store.get("flow/populations").path)
+    assert set(df["population"]) == {"lymph"} and len(df) == 3
