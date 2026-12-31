@@ -1965,6 +1965,8 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
     web_preview.register(app, job_or_404=job_or_404, library=library)
     from . import web_envcard, web_experiment   # the experiment page's overview and previews; the environment card
     web_experiment.register(app, library=library)
+    from . import web_organize                  # dropped files put where they belong (organize.py)
+    web_organize.register(app, home=home, library=library)
     web_envcard.register(app, home=home, job_or_404=job_or_404)
     from . import web_bench                     # the analysis bench: steps, dry runs, suggestions (bench.py)
     web_bench.register(app, cfg=cfg, client=client, job_or_404=job_or_404, start_job=start_job,

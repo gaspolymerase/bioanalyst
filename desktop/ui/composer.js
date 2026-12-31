@@ -242,6 +242,25 @@ async function addFiles(files) {
   paintAttachments(); emit();
 }
 
+// files dropped on the desktop window come as paths (lib/dropzone.js): the backend copies them, nothing is uploaded
+export async function addPaths(paths) {
+  const run = S.opts && S.opts.run;
+  if (!run || !paths.length || !canAttach()) return false;
+  for (const path of paths) {
+    const name = path.split(/[\\/]/).pop();
+    const local = { id: `up-${Math.random().toString(36).slice(2, 9)}`, name, size: 0, kind: '', status: 'uploading' };
+    S.atts.push(local);
+    paintAttachments(); emit();
+    try {
+      const rec = await S.deps.api(`/api/runs/${encodeURIComponent(run)}/attachments/from-path`, { method: 'POST', json: { path } });
+      Object.assign(local, rec, { status: 'ready' });
+    } catch (err) { Object.assign(local, { status: 'error', error: String(err.message || err) }); }
+    paintAttachments(); emit();
+  }
+  return true;
+}
+export function canAttachHere() { return canAttach(); }
+
 function removeAttachment(id) {
   S.atts = S.atts.filter((a) => a.id !== id);
   paintAttachments(); emit();

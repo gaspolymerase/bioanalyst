@@ -28,3 +28,54 @@ dialog.bdlg .btn.danger { background: var(--sig-block); border-color: var(--sig-
 .toast button:hover { background: var(--wash); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+
+/* ---- the drop layer (lib/dropzone.js): what a drop here will do, and the place outlined */
+.dropzone { position: fixed; inset: 0; z-index: 95; pointer-events: none; display: flex; align-items: flex-end; justify-content: center;
+  padding-bottom: 28px; opacity: 0; transition: opacity .12s; background: color-mix(in srgb, var(--strand) 6%, transparent); }
+.dropzone.on { opacity: 1; }
+.dz-card { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-radius: var(--radius-float); background: var(--glass-solid);
+  box-shadow: var(--shadow-float); color: var(--ink); font-size: 13px; backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
+.dz-card .ic { color: var(--brand-600); flex: none; }
+.dz-card b { display: block; font-size: 15px; font-weight: 600; }
+.dz-card span { color: var(--ink-2); }
+.dz-card.no .ic { color: var(--ink-2); }
+.dz-target { outline: 2px dashed var(--strand) !important; outline-offset: -2px; border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--strand) 8%, transparent) !important; }
+#main.dz-target { outline-offset: -8px; border-radius: var(--radius-pane); }
+.composer-box.dz-target { border-radius: var(--radius-float); }
+
+/* ---- the organise sheet (organize.js): where each dropped file goes, before anything is copied */
+dialog.org-dialog { border: 0; padding: 0; width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border-radius: var(--radius-float);
+  background: var(--glass-solid); color: var(--ink); box-shadow: var(--shadow-float); }
+dialog.org-dialog::backdrop { background: var(--scrim); }
+dialog.org-dialog[open] { display: flex; }
+.org-form { display: flex; flex-direction: column; min-height: 0; width: 100%; margin: 0; }
+.org-head { padding: 18px 20px 10px; }
+.org-head h2 { margin: 0 0 4px; font-size: 17px; font-weight: 600; }
+.org-head p { margin: 0; font-size: 13px; color: var(--ink-2); }
+.org-path { font-family: var(--font-mono); font-size: 12px; }
+.org-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 20px 8px; display: flex; flex-direction: column; gap: 10px; }
+.org-group { border-radius: var(--radius-pane); background: var(--surface); box-shadow: inset 0 0 0 1px var(--rule); padding: 10px 12px; }
+.org-ghead { display: flex; gap: 10px; align-items: flex-start; }
+.org-gic { width: 32px; height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-control);
+  background: var(--strand-soft); color: var(--brand-600); }
+.org-gtxt { display: flex; flex-direction: column; min-width: 0; }
+.org-gtxt b { font-size: 13px; font-weight: 600; word-break: break-all; }
+.org-gtxt span { font-size: 12px; color: var(--ink-2); }
+.org-why { font-style: normal; }
+.org-group details { margin-top: 6px; }
+.org-group summary { cursor: pointer; font-size: 12px; color: var(--action); list-style: none; display: inline-flex; align-items: center; gap: 4px; }
+.org-group summary::-webkit-details-marker { display: none; }
+.org-group details[open] summary .ic { transform: rotate(90deg); }
+.org-files { list-style: none; margin: 6px 0 0; padding: 0; max-height: 240px; overflow: auto; }
+.org-files label { display: grid; grid-template-columns: auto minmax(0, 1.2fr) auto minmax(0, 1fr) auto; gap: 8px; align-items: center;
+  min-height: 28px; font-size: 12px; }
+.org-fname, .org-fdst { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.org-fdst { color: var(--ink-2); font-family: var(--font-mono); font-size: 11px; }
+.org-fsize { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.org-tag { font-size: 11px; padding: 1px 6px; border-radius: var(--radius-pill); background: var(--wash); color: var(--ink-2); }
+.org-tag.warn { color: var(--sig-warn); }
+.org-note { margin: 0; font-size: 12px; color: var(--ink-2); }
+.org-foot { display: flex; align-items: center; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--rule); flex-wrap: wrap; }
+.org-foot .grow { flex: 1; }
+.org-total { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }

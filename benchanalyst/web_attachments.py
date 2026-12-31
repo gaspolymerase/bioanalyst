@@ -2,6 +2,8 @@
 
     POST   /api/runs/{id}/attachments        multipart, one file in "file": stored under the run's attachments/ with a
                                              safe name, returns {id, name, size, kind, path, text_chars, excerpt}
+    POST   /api/runs/{id}/attachments/from-path   {path}: the same for a file on this computer (dropped on the desktop
+                                             window, which knows the path), copied instead of uploaded
     GET    /api/runs/{id}/attachments        {"attachments": [...]} in the order they were added
     DELETE /api/runs/{id}/attachments/{aid}  removes one (the file, its extracted text, its record)
 
@@ -17,6 +19,7 @@ and nothing of it is kept.
 
 import json
 import re
+import shutil
 import threading
 import time
 import uuid
@@ -114,6 +117,21 @@ def listing(run_dir):
     return _read_index(Path(run_dir) / DIR)
 
 
+def _record(d, aid, name, dest, size):
+    """Index one stored attachment, with the text of a paper when it is cheap to read."""
+    kind = kind_of(name)
+    text = extract_text(dest) if kind == "paper" else None
+    rec = {"id": aid, "name": name, "size": size, "kind": kind, "path": f"{DIR}/{dest.name}", "added": time.time(),
+           "text_chars": len(text) if text else 0, "excerpt": " ".join(text.split())[:EXCERPT] if text else ""}
+    if text:
+        (d / f"{aid}.txt").write_text(text)
+    with _lock:
+        items = _read_index(d)
+        items.append(rec)
+        _write_index(d, items)
+    return rec
+
+
 def register(app, *, job_or_404):
     @app.post("/api/runs/{jid}/attachments")
     async def add_attachment(jid: str, file: UploadFile = File(...)):
@@ -138,17 +156,28 @@ def register(app, *, job_or_404):
         except BaseException:
             dest.unlink(missing_ok=True)
             raise
-        kind = kind_of(name)
-        text = extract_text(dest) if kind == "paper" else None
-        rec = {"id": aid, "name": name, "size": size, "kind": kind, "path": f"{DIR}/{dest.name}", "added": time.time(),
-               "text_chars": len(text) if text else 0, "excerpt": " ".join(text.split())[:EXCERPT] if text else ""}
-        if text:
-            (d / f"{aid}.txt").write_text(text)
-        with _lock:
-            items = _read_index(d)
-            items.append(rec)
-            _write_index(d, items)
-        return rec
+        return _record(d, aid, name, dest, size)
+
+    @app.post("/api/runs/{jid}/attachments/from-path")
+    def add_attachment_from_path(jid: str, body: dict):
+        """A file dropped on the desktop window: the app knows its path on this computer, so it is copied here
+        instead of being uploaded through the page."""
+        j = job_or_404(jid)
+        src = Path(str(body.get("path") or "")).expanduser()
+        if not src.is_absolute() or not src.is_file():
+            raise HTTPException(400, "not a file on this computer")
+        size = src.stat().st_size
+        if size > MAX_BYTES:
+            raise HTTPException(413, f"{src.name} is larger than {MAX_BYTES // (1024 * 1024)} MB; "
+                                     "attach a smaller file, or add it to the data folder instead")
+        d = Path(j.out_dir) / DIR
+        d.mkdir(parents=True, exist_ok=True)
+        name = safe_name(src.name)
+        aid = uuid.uuid4().hex[:10]
+        dest = d / f"{aid}-{name}"
+        with open(src, "rb") as inp, open(dest, "xb") as out:
+            shutil.copyfileobj(inp, out, 1024 * 1024)
+        return _record(d, aid, name, dest, size)
 
     @app.get("/api/runs/{jid}/attachments")
     def list_attachments(jid: str):

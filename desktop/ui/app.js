@@ -17,7 +17,7 @@ import { approveCustomCode, bindCustomStep, customBadge, customProvenanceHtml, c
 import { bindPackageCard, packageCard } from './package_card.js';   // an extra Python package to approve (tools_packages.py)
 import { mountImportedBanner, renderImportPreview } from './gallery.js';
 import { loadRunEnvironment, withEnvConfirm } from './environment.js';
-import { attachmentContext, bindComposer, hasStageHandler, renderComposer as mountComposer, setContext } from './composer.js';
+import { addPaths, attachmentContext, bindComposer, canAttachHere, hasStageHandler, renderComposer as mountComposer, setContext } from './composer.js';
 import { renderStrand } from './stagestrand.js';
 import { mountRawData } from './rawdata.js';
 import { bindAsk, followRun, routeMessage, syncStrip } from './ask.js';   // questions on every stage, the thinking strip
@@ -28,6 +28,9 @@ import { bindTreeFolders, folderAddButton, groupInner, rowMenuButton } from './t
 import { mountExperiment } from './experiment.js';   // the experiment page (header, at a glance, start, files)
 import { mountEnvCard } from './envcard.js';          // the analysis environment card (experiment page, Raw data)
 import { renderHome, needsCount } from './home.js';    // Home: what needs you, what runs, what finished
+import { initDropzone } from './lib/dropzone.js';     // files dropped anywhere on the window
+import { openOrganize } from './organize.js';           // and put where they belong, with Undo
+import { mountButton } from './connections.js';   // Mount on an offline project folder (desktop: storage.rs)
 
 // The app's name, in one place (REDESIGN.md §1): the UI shows it from here.
 export const APP_NAME = 'BioAnalyst';
@@ -1661,6 +1664,13 @@ async function renderNew() {
     </form></div>`;
   drawPicked();
   bindStartSheet(startCtx());
+  // files dropped on the window (lib/dropzone.js) go straight to the start sheet
+  if (state.dropFiles) {
+    const inp = $('#new-form input[type=file][name=files]'), dt = new DataTransfer();
+    state.dropFiles.forEach((f) => dt.items.add(f));
+    state.dropFiles = null;
+    if (inp) { inp.files = dt.files; startAnalysis($('#new-form')); }
+  } else if (state.autoStart) { state.autoStart = false; startAnalysis($('#new-form')); }
 }
 // the start sheet (start.js, redesign 4A): what was detected, a question or a saved workflow, then the run
 const startCtx = () => ({ api, esc, toast, go, loadRuns, desktop: DESKTOP, picked: () => state.picked,
@@ -1883,7 +1893,7 @@ function drawLibrary() {
   const roots = L.roots.map((r) => `<tr><td><b>${esc(r.label)}</b><div class="mono hint">${esc(r.path)}</div></td>
     <td><span class="tag">${esc(KIND[r.kind] || r.kind)}</span>${r.online ? '' : ' <span class="tag block" title="not mounted or not reachable">offline</span>'}</td>
     <td>${r.n_experiments}</td><td>${r.scanned ? esc(when(r.scanned)) : 'never'}</td>
-    <td class="row"><button class="btn" data-scan="${esc(r.id)}" ${r.online ? '' : 'disabled'}>Scan</button><button class="btn" data-unroot="${esc(r.id)}">Remove</button></td></tr>`).join('');
+    <td class="row">${r.online ? '' : mountButton(r.path)}<button class="btn" data-scan="${esc(r.id)}" ${r.online ? '' : 'disabled'}>Scan</button><button class="btn" data-unroot="${esc(r.id)}">Remove</button></td></tr>`).join('');
   const sugg = (L.suggestions || []).map((s) => `<li><span class="tag">${esc(KIND[s.kind] || s.kind)}</span> <span class="mono">${esc(s.path)}</span>
     <button class="btn" data-addroot="${esc(s.path)}">Add</button></li>`).join('');
   const assays = [...new Set(L.experiments.flatMap((e) => e.assays || []))];
@@ -2681,10 +2691,52 @@ new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes)
   .observe(document.documentElement, { childList: true, subtree: true });
 
 // helpers the page modules (results.js, settings.js) borrow; they call them only after the app has started
+// ------------------------------------------------------------------ files dropped on the window (lib/dropzone.js)
+// What dropping files where the pointer is will do: attach them to the message, put them into a project or an
+// experiment (organize.js shows where first), or start an analysis with them.
+function dropTarget(el) {
+  const box = el.closest('#composer-wrap .composer-box');
+  if (box) return canAttachHere() ? { kind: 'attach', label: 'Attach to the message', element: box } : { kind: 'none', label: 'Open an analysis to attach files to a message', element: box };
+  if (!DESKTOP) return null;          // a browser has the files' contents only: they start an analysis
+  const projOf = (id) => ((state.tree && state.tree.projects) || []).find((p) => p.id === id);
+  const row = el.closest('.tree-proj[data-drop], .hm-proj[href^="#/project/"]');
+  if (row) {
+    const id = row.dataset.drop || decodeURIComponent(row.getAttribute('href').split('/').pop());
+    const p = projOf(id);
+    if (p && p.root_id) return { kind: 'project', label: `Add to “${p.name}”`, detail: 'Put into its folder: you see where first', element: row, project: p.root_id };
+    return null;
+  }
+  const inMain = el.closest('#main');
+  if (inMain && state.route.view === 'exp') return { kind: 'experiment', label: 'Add to this experiment', detail: 'Put into its folder: you see where first', element: inMain, experiment: state.route.id };
+  if (inMain && state.route.view === 'project') {
+    const p = projOf(state.route.id);
+    if (p && p.root_id) return { kind: 'project', label: `Add to “${p.name}”`, detail: 'Put into its folder: you see where first', element: inMain, project: p.root_id };
+  }
+  return null;
+}
+async function onFilesDropped({ target, paths, files }) {
+  if (target.kind === 'attach') { if (paths) addPaths(paths); return; }
+  if (!paths) { state.dropFiles = files; state.draft = null; go('#/new'); return; }   // go() redraws #/new when it is open
+  const roots = ((state.tree && state.tree.projects) || []).filter((p) => p.root_id);
+  const project = target.project || (roots.length === 1 ? roots[0].root_id : null);
+  const r = (target.kind === 'new' && !project) ? { done: 'as-is' }
+    : await openOrganize({ api, toast, reload: () => { loadRuns(); route(); } }, { paths, project, experiment: target.experiment || null });
+  if (!r) return;
+  if (r.done === 'in-place') return go(`#/exp/${encodeURIComponent(r.experiment)}`);
+  if (r.done === 'organized') { await loadRuns(); return go(r.experiments.length === 1 ? `#/exp/${encodeURIComponent(r.experiments[0])}` : '#/home'); }
+  // analysed where they are: the start sheet with the dropped paths
+  state.picked = paths.map((path) => ({ path, dir: !/\.[A-Za-z0-9]{1,6}$/.test(path) }));
+  state.autoStart = true; state.draft = null;
+  go('#/new');
+}
+initDropzone({ desktop: DESKTOP, listen: DESKTOP && TAURI.event ? (ev, cb) => TAURI.event.listen(ev, cb) : null,
+  resolve: dropTarget, onDrop: (d) => onFilesDropped(d).catch((e) => toast(e.message, true)) });
+
 window.BA = { state, api, esc, icon, main, fileUrl, toast, prefs, go, openCite, tabReport, tabFindings, tabMethods, stepThumb,
   applyTheme, applyRail, loadProviders, statusMark, invoke, DESKTOP, APP_NAME, PROVIDER_ICON, sendTurn, loadRuns, tabFiles,
   reload: () => { if (state.route.view === 'run' && state.run) loadRun(state.run.id, true); },
-  refreshRun: () => { if (state.route.view === 'run' && state.run) renderRun(true); } };
+  refreshRun: () => { if (state.route.view === 'run' && state.run) renderRun(true); },
+  refreshLibrary: async () => { await loadRuns(); route(); } };     // a share was mounted (connections.js)
 // a "Use this next time?" offer answered or left (keep.js): the History's "Keep…" links follow
 document.addEventListener('toggle', (e) => { if (e.target.id === 'live-steps') prefs.set('live.steps.open', e.target.open); }, true);
 document.addEventListener('keep-changed', () => { if (state.historyOpen && state.run && state.route.view === 'run') renderComposer(state.run, stageOf(state.route, state.run)); });
