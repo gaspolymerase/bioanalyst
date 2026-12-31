@@ -8,8 +8,8 @@ Claude Code or Codex on this computer with their own sign-in. Whichever runs it,
 tested tool computed and stored, each with an ID that traces back to its inputs. Its page on the web is to be
 [biomanager.org/bioanalyst](https://biomanager.org/bioanalyst), beside BioManager's.
 
-- **From BioManager.** Connect to your lab's BioManager (Settings › BioManager: its address and a token made in
-  BioManager under Settings › AI assistant & tokens). The BioManager page lists the experiments you may see; **Analyse
+- **From BioManager.** Connect to your lab's BioManager (Settings › BioManager: its address, then **Sign in with
+  BioManager** and allow BioAnalyst there; or paste a token made in BioManager under Settings › AI assistant & tokens). The BioManager page lists the experiments you may see; **Analyse
   here** brings one in with its readings as measured, its animals and groups, and a sheet describing it. When the
   report is ready, **Send to BioManager** proposes it as a notebook page, which waits there until its owner approves it.
 - **Assays.** 15 assays, from the raw file to the figure: flow cytometry, ELISA, plate reader, qPCR, western blot,
@@ -27,12 +27,23 @@ tested tool computed and stored, each with an ID that traces back to its inputs.
 
   Each tool shows the effect from a dry run before anything is applied, and records the change as a step argument
   so a redo and `reproduce.py` carry it.
+- **Your files, where they are.** Drop files or folders anywhere on the window: in a project folder they are analysed
+  in place; loose ones (Desktop, Downloads, an instrument's export) can be put into the right experiment folder,
+  copied and checked by hash first, with Undo. Network drives (SMB, AFP, NFS) are mounted from Settings › Storage
+  and servers and come back at start; files a cloud drive keeps online only are named before an analysis would
+  stall on them. ⌘K finds any project, analysis, experiment or sample.
+- **A lab server or cluster.** Settings › Storage and servers keeps the lab's machines (your own SSH keys and
+  config): borrow one's model server through a tunnel, or run the analyses themselves there. Files on a share both
+  machines mount are read in place; others are sent over the same SSH connection. On a cluster's login node the
+  heaviest steps (large scRNA-seq processing, Cellpose and StarDist) go to compute nodes as Slurm jobs, and the
+  methods and `environment.json` say which job and node computed them.
 - **Checks.** A verifier flags data problems and can refuse a sample; the scientist must acknowledge each finding. A
   citation checker rejects any number in the report that was not computed and stored.
 - **Replay.** Every analysis is a version with its steps, its methods text and its package lock. `reproduce.py`
   replays it without the model.
-- **Not leaving the lab.** With the local model (the default), lab data stay on this computer or the lab network:
-  public model endpoints are refused. Choosing Claude Code or Codex sends the analysis to Anthropic or OpenAI, and the
+- **Not leaving the lab.** With the local model (the default), lab data stay on this computer or the lab's own
+  machines: public model endpoints are refused, and a lab server or cluster is one you reach with your own SSH
+  account (each analysis records the machine it ran on). Choosing Claude Code or Codex sends the analysis to Anthropic or OpenAI, and the
   app says so beside the choice. It talks only to your own BioManager, and sends it a report only when you press Send; the token stays on this computer, readable by you only. Free-form code runs only as
   a sandboxed custom step that the scientist reviews first, and its numbers are marked as not validated.
 - **One look.** The interface wears BioManager's design: its teal over Apple's system greys, Geist, a glass sidebar
