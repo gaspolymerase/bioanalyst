@@ -5,7 +5,7 @@
 //   new folder     the folder button on a group header, "New subfolder…" in a folder's ⋯ menu, "New folder…" in an
 //                  analysis's ⋯ menu (the analysis goes into it)
 //   rename/delete  a folder's ⋯ menu; deleting moves its analyses to its parent (never deletes them) and its
-//                  subfolders up a level, and the confirm says so
+//                  subfolders up a level; it goes at once, with Undo in the toast (sent when the toast leaves)
 //   move           drag an analysis onto a folder, or "Move to folder…" in its ⋯ menu (the keyboard way)
 //   counts         each folder shows how many analyses it holds and, amber, how many of them need an answer
 //                  (subfolders included); a closed folder shows the breathing light of work inside it
@@ -16,8 +16,9 @@
 import { groupBadge } from './status.js';
 import { icon } from './icons.js';
 
-const T = { ctx: null, dragKey: null, pop: null, anchor: null };
+const T = { ctx: null, dragKey: null, pop: null, anchor: null, gone: new Set() };
 import { esc } from './lib/dom.js';
+import { removeLater } from './lib/toast.js';
 const OPEN_KEY = 'ba.tree.folders.open';
 function openState() { try { return JSON.parse(localStorage.getItem(OPEN_KEY) || '{}') || {}; } catch { return {}; } }
 function setOpen(id, v) { const s = openState(); s[id] = v; try { localStorage.setItem(OPEN_KEY, JSON.stringify(s)); } catch { /* private mode */ } }
@@ -28,9 +29,15 @@ const on = (type, fn, capture = false) => { if (typeof document !== 'undefined')
 // ------------------------------------------------------------------ the nesting (no DOM)
 // a group's analyses and folders -> {folders: top-level folders with their children and analyses, root: analyses in
 // no folder}; each folder gets `all` (its analyses and its subfolders'), `count` and `needs` (how many wait for an answer)
-export function folderTree(list, folders) {
+export function folderTree(list, folders, gone = T.gone) {
+  // a folder being deleted (its Undo still showing) is drawn as it will be: gone, its analyses with its parent and
+  // its subfolders a level up, as the server does when the delete is sent
+  const parentOf = Object.fromEntries((folders || []).map((f) => [f.id, f.parent || null]));
+  const up = (id) => { let p = id; while (p && gone.has(p)) p = parentOf[p]; return p || null; };
+  folders = (folders || []).filter((f) => !gone.has(f.id)).map((f) => (f.parent && gone.has(f.parent) ? { ...f, parent: up(f.parent) } : f));
+  list = gone.size ? (list || []).map((a) => (a.folder && gone.has(a.folder) ? { ...a, folder: up(a.folder) } : a)) : list;
   const byId = {};
-  for (const f of folders || []) byId[f.id] = { ...f, children: [], analyses: [] };
+  for (const f of folders) byId[f.id] = { ...f, children: [], analyses: [] };
   const top = [];
   for (const f of Object.values(byId)) (f.parent && byId[f.parent] ? byId[f.parent].children : top).push(f);
   const root = [];
@@ -170,19 +177,25 @@ function nameForm(anchor, { title, value = '', submit, data }) {
   if (inp) inp.select();
 }
 
-function deleteConfirm(anchor, fid) {
+// Delete at once, with Undo (BioManager's way): the tree draws it gone and its analyses with its parent; the delete
+// is sent when the toast leaves. No analysis is deleted and no file moves either way.
+function deleteLater(fid) {
   const hit = findFolder(fid);
   if (!hit) return;
   const { f, g } = hit;
   const t = folderTree(g.analyses, g.folders);
   const node = [...t.folders, ...t.folders.flatMap((x) => x.children)].find((x) => x.id === fid);
-  const n = node ? node.analyses.length : 0, subs = node ? node.children.length : 0;
-  const parent = f.parent ? `the folder “${(g.folders.find((x) => x.id === f.parent) || {}).name || ''}”` : `${g.name} (in no folder)`;
-  const what = n ? `Its ${n} ${n === 1 ? 'analysis moves' : 'analyses move'} to ${parent}` : 'It holds no analysis';
-  const up = subs ? `, and its ${subs === 1 ? 'subfolder moves' : `${subs} subfolders move`} up a level` : '';
-  openPop(anchor, `<div class="tf-confirm"><p><b>Delete the folder “${esc(f.name)}”?</b> ${esc(what + up)}. No analysis is deleted and no file moves.</p>
-    <div class="tf-btns"><button type="button" class="btn small danger" data-tf-act="delete-yes" data-folder="${esc(fid)}">Delete folder</button><button type="button" class="btn small" data-tf-cancel>Cancel</button></div></div>`,
-  `Delete the folder ${f.name}?`, 'alertdialog');
+  const n = node ? node.analyses.length : 0;
+  const parent = f.parent ? `“${(g.folders.find((x) => x.id === f.parent) || {}).name || ''}”` : g.name;
+  closePop(false);
+  removeLater(`Folder “${f.name}” deleted${n ? `; ${n} ${n === 1 ? 'analysis' : 'analyses'} now in ${parent}` : ''}.`, {
+    hide: () => { T.gone.add(fid); T.ctx.renderTree(); },
+    show: () => { T.gone.delete(fid); T.ctx.renderTree(); },
+    send: async () => {
+      try { await api(`/api/tree/folders/${encodeURIComponent(fid)}`, 'DELETE'); await T.ctx.loadRuns(); } finally { T.gone.delete(fid); }
+      T.ctx.renderTree();
+    },
+  });
 }
 
 // ------------------------------------------------------------------ actions (the index only)
@@ -236,11 +249,7 @@ on('click', (e) => {
   } else if (k === 'new-sub') {
     const hit = findFolder(a.dataset.folder);
     if (hit) nameForm(anchor, { title: `New subfolder in “${hit.f.name}”`, submit: 'Make folder', data: { kind: 'sub', folder: hit.f.id } });
-  } else if (k === 'delete') deleteConfirm(anchor, a.dataset.folder);
-  else if (k === 'delete-yes') {
-    act(() => api(`/api/tree/folders/${encodeURIComponent(a.dataset.folder)}`, 'DELETE'),
-      (r) => (r && r.moved ? `Folder deleted; ${r.moved} ${r.moved === 1 ? 'analysis' : 'analyses'} moved up. No analysis was deleted.` : 'Folder deleted.'));
-  }
+  } else if (k === 'delete') deleteLater(a.dataset.folder);
 });
 
 on('submit', (e) => {

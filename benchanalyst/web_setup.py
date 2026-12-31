@@ -33,6 +33,7 @@ from pathlib import Path
 from fastapi import File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
+from . import cloud
 from . import labeling as lab
 from . import start_sheet as ss
 
@@ -420,6 +421,10 @@ def start_routes(app, *, home, cfg, start_job, job_cfg, workflows, shared_workfl
         for p in paths:
             if not p.is_absolute() or not p.exists():
                 raise HTTPException(400, f"not found: {p}")
+        try:                        # linking or copying a file a cloud drive keeps online would download it first
+            cloud.refuse_if_online_only(paths)
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from None
         if len(paths) == 1 and paths[0].is_dir() and not body.sheet.strip() and has_sheet(paths[0]):
             tok = uuid.uuid4().hex[:12]
             staged[tok] = {"dir": str(paths[0].resolve()), "own": False, "sheet": "", "t": time.time()}

@@ -582,6 +582,11 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
             env_mod.guard(regate[0], allow=allow_env_change)
         elif mode == "replay" and workflow is not None:
             env_mod.guard_workflow(workflow, allow=allow_env_change)
+        from . import cloud                     # files a cloud drive keeps online: download them first (cloud.py)
+        try:
+            cloud.refuse_if_online_only([Path(data_dir)])
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from None
         run_cfg = dataclasses.replace(run_cfg or cfg)
         jid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
         link = home / "runs" / jid
@@ -835,6 +840,11 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
         for p in paths:
             if not p.is_absolute() or not p.exists():
                 raise HTTPException(400, f"not found: {p}")
+        from . import cloud                     # before linking: a file kept online would be downloaded first
+        try:
+            cloud.refuse_if_online_only(paths)
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from None
         if len(paths) == 1 and paths[0].is_dir() and not body.sheet.strip():
             data = paths[0].resolve()
         else:
@@ -1973,6 +1983,8 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
     web_organize.register(app, home=home, library=library)
     from . import web_remote                    # uploads when the desktop app is on another computer (remote.rs)
     web_remote.register(app, home=home)
+    from . import web_search                    # ⌘K: projects, experiments, analyses, samples (omnibox.js)
+    web_search.register(app, home=home, tree=tree, library=library)
     web_envcard.register(app, home=home, job_or_404=job_or_404)
     from . import web_bench                     # the analysis bench: steps, dry runs, suggestions (bench.py)
     web_bench.register(app, cfg=cfg, client=client, job_or_404=job_or_404, start_job=start_job,

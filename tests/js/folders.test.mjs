@@ -64,3 +64,12 @@ test('files fall into four groups, in order, each file once', () => {
   assert.match(html, /<details class="og-group" data-og="report" >/);
   assert.match(html, /og-count">1</);
 });
+
+test('a folder being deleted (Undo still showing) is drawn as the server will leave it', () => {
+  const t = folderTree(list, folders, new Set(['f1']));
+  assert.deepEqual(t.folders.map((f) => f.id), ['f2', 'f3']);           // its subfolder a level up
+  assert.deepEqual(t.root.map((x) => x.key), ['x', 'w', 'v']);           // its analysis with its parent (the group)
+  assert.equal(t.folders[0].count, 2);
+  const u = folderTree(list, folders, new Set(['f2']));
+  assert.deepEqual(u.folders[0].analyses.map((x) => x.key), ['x', 'y', 'z']);   // into Lung
+});

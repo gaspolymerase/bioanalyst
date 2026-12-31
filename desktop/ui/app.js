@@ -31,6 +31,7 @@ import { renderHome, needsCount } from './home.js';    // Home: what needs you, 
 import { initDropzone } from './lib/dropzone.js';     // files dropped anywhere on the window
 import { openOrganize } from './organize.js';           // and put where they belong, with Undo
 import { mountButton, toServer } from './connections.js';   // Mount on an offline project folder (desktop: storage.rs)
+import './omnibox.js';                // ⌘K: search and go anywhere (web_search.py)
 
 // The app's name, in one place (REDESIGN.md §1): the UI shows it from here.
 export const APP_NAME = 'BioAnalyst';
@@ -73,7 +74,7 @@ const state = {
 const $ = (s, el = document) => el.querySelector(s);
 import { esc } from './lib/dom.js';
 import { ask as askText } from './lib/dialog.js';
-import { toast as showToast } from './lib/toast.js';
+import { toast as showToast, removeLater } from './lib/toast.js';
 const main = () => $('#main');
 // a write into an element that a re-render or navigation removed goes into a throwaway element instead of throwing
 const $h = (s) => $(s) || document.createElement('div');
@@ -1971,7 +1972,16 @@ document.addEventListener('click', async (e) => {
   try {
     if (t.dataset.review) return sendReview(t.dataset.review);
     if (t.dataset.scan) { await api('/api/library/scan', { method: 'POST', json: { root: t.dataset.scan } }); toast('Scanned.'); return renderLibrary(); }
-    if (t.dataset.unroot) { await api(`/api/library/roots/${encodeURIComponent(t.dataset.unroot)}`, { method: 'DELETE' }); toast('Removed from the library (nothing on disk was touched).'); return renderLibrary(); }
+    if (t.dataset.unroot) {       // at once, with Undo; sent when the toast leaves (lib/toast.js)
+      const tr = t.closest('tr');
+      const name = tr?.querySelector('td b')?.textContent.trim() || 'The folder';
+      removeLater(`${name} removed from the library. Nothing on disk was touched.`, {
+        hide: () => { if (tr) tr.hidden = true; },
+        show: () => { if (tr) tr.hidden = false; },
+        send: async () => { await api(`/api/library/roots/${encodeURIComponent(t.dataset.unroot)}`, { method: 'DELETE' }); if ($('#lib-body')) renderLibrary(); loadRuns(); },
+      });
+      return;
+    }
     if (t.dataset.addroot) { await api('/api/library/roots', { method: 'POST', json: { path: t.dataset.addroot } }); toast('Added and scanned.'); return renderLibrary(); }
     const act = t.dataset.act;
     if (act === 'save-workflow') return showSaveWorkflow();            // workflows.js
@@ -2651,11 +2661,6 @@ document.addEventListener('click', async (e) => {
     else if (act === 'check-settings') { const f = $('#endpoint-form'); await checkEndpoint(f.base_url.value.trim(), f.model.value.trim(), $('#settings-endpoint')); }
     else if (act === 'restart') { await invoke('restart_backend'); toast('Restarting the analysis backend…'); }
     else if (act === 'open-log') await invoke('open_backend_log');
-    else if (act === 'save-backend') {
-      const s = await invoke('get_settings');
-      await invoke('save_settings', { settings: { ...s, venv: $('#s-venv').value.trim() || null, home: $('#s-home').value.trim() || null } });
-      await invoke('restart_backend'); toast('Saved. Restarting the analysis backend…');
-    }
   } catch (err) { toast(String(err.message || err), true); }
 });
 
@@ -2755,7 +2760,7 @@ initDropzone({ desktop: DESKTOP, listen: DESKTOP && TAURI.event ? (ev, cb) => TA
   resolve: dropTarget, onDrop: (d) => onFilesDropped(d).catch((e) => toast(e.message, true)) });
 
 window.BA = { state, api, esc, icon, main, fileUrl, toast, prefs, go, openCite, tabReport, tabFindings, tabMethods, stepThumb,
-  applyTheme, applyRail, loadProviders, statusMark, invoke, DESKTOP, APP_NAME, PROVIDER_ICON, sendTurn, loadRuns, tabFiles,
+  applyTheme, applyRail, loadProviders, statusMark, invoke, DESKTOP, assayIcon: (a) => ASSAY_ICON[a] || 'flask-conical', APP_NAME, PROVIDER_ICON, sendTurn, loadRuns, tabFiles,
   reload: () => { if (state.route.view === 'run' && state.run) loadRun(state.run.id, true); },
   refreshRun: () => { if (state.route.view === 'run' && state.run) renderRun(true); },
   refreshLibrary: async () => { await loadRuns(); route(); } };     // a share was mounted (connections.js)

@@ -18,6 +18,7 @@ const BA = () => window.BA;
 const CATS = [['model', 'Model', 'monitor'], ['analysis', 'Analysis', 'sliders-horizontal'], ['figures', 'Figures', 'image'],
   ['lab', 'Lab', 'folder'], ['storage', 'Storage and servers', 'hard-drive'], ['biomanager', 'BioManager', 'biomanager'], ['privacy', 'Privacy', 'lock'], ['appearance', 'Appearance', 'paintbrush'], ['notifications', 'Notifications', 'bell'],
   ['about', 'About', 'info']];
+export const SETTINGS_PAGES = CATS;     // ⌘K offers each page (omnibox.js)
 const OLD_TABS = { advanced: 'lab' };          // the old page's tab names that moved
 const S = { layout: null, settings: null, lab: null, q: '', open: {}, env: null, envError: null, envLoading: false };
 
@@ -121,8 +122,8 @@ function modelGroups() {
       value: `<input type="text" class="st-wide" form="endpoint-form" id="s-url" name="base_url" value="${esc(c.base_url || '')}" aria-label="Endpoint URL">` }),
     row({ key: 'endpoint.model', label: 'Model name', help: 'As the server lists it.', search: 'local endpoint model name',
       value: `<input type="text" class="st-wide" form="endpoint-form" id="s-model" name="model" value="${esc(c.model || '')}" aria-label="Model name">` }),
-    row({ key: 'endpoint.save', label: 'Save and check', help: 'New analyses and chats use the saved endpoint. Public addresses and port 30000 are refused.', search: 'local endpoint check save',
-      value: `<form id="endpoint-form" class="st-inline-form"><button class="btn small primary">Save</button><button type="button" class="btn small" data-act="check-settings">Check</button></form><span class="endpoint-state" id="settings-endpoint"></span>` }),
+    row({ key: 'endpoint.save', label: 'Check', help: 'Saved as you change it, then checked; new analyses and chats use it. Public addresses and port 30000 are refused.', search: 'local endpoint check save',
+      value: `<form id="endpoint-form" class="st-inline-form"><button type="button" class="btn small" data-act="check-settings">Check again</button></form><span class="endpoint-state" id="settings-endpoint"></span>` }),
   ];
   const limits = [
     row({ key: 'model.context', label: 'Context window', help: 'Tokens of the conversation the agent keeps (server setting).', search: 'context tokens',
@@ -181,8 +182,8 @@ function labCatGroups() {
         value: `<input type="text" class="st-wide" id="s-venv" value="${esc(ds.venv || '')}" placeholder="${esc(b.venv || 'project/.venv')}" aria-label="Python environment">` }),
       row({ key: 'engine.home', label: 'Data folder (desktop)', help: 'Where the desktop app keeps analyses; restart to apply.', search: 'data folder home',
         value: `<input type="text" class="st-wide" id="s-home" value="${esc(ds.home || '')}" placeholder="~/.benchanalyst" aria-label="Data folder">` }),
-      row({ key: 'engine.actions', label: 'Engine', help: b.log_path || '', search: 'restart log',
-        value: '<button type="button" class="btn small" data-act="save-backend">Save and restart</button><button type="button" class="btn small" data-act="restart">Restart</button><button type="button" class="btn small" data-act="open-log">Open log</button>' }));
+      row({ key: 'engine.actions', label: 'Engine', help: `The two fields above are saved as you change them and used from the next restart. ${b.log_path || ''}`, search: 'restart log',
+        value: '<button type="button" class="btn small" data-act="restart">Restart</button><button type="button" class="btn small" data-act="open-log">Open log</button>' }));
   }
   const gallery = galleryGroup(row, S.gallery);
   return [{ group: 'Where your work lives', rows: main }, ...(gallery ? [gallery] : []), keptGroup(), { group: 'Analysis engine', advanced: true, rows: engine, extra: DESKTOP ? '<pre class="log" id="log-tail">Loading log…</pre>' : '' }];
@@ -350,6 +351,15 @@ function drawPaneKeepFocus() {
   if (pane) pane.scrollTop = keep;
 }
 
+async function saveEngine() {
+  const { invoke, toast } = BA();
+  try {
+    const s = await invoke('get_settings');
+    await invoke('save_settings', { settings: { ...s, venv: document.getElementById('s-venv').value.trim() || null,
+      home: document.getElementById('s-home').value.trim() || null } });
+    toast('Saved. Restart the engine to use it.', false, { action: { label: 'Restart', run: () => invoke('restart_backend') } });
+  } catch (err) { toast(String(err.message || err), true); }
+}
 document.addEventListener('change', (e) => {
   const t = e.target;
   if (!t.closest || !t.closest('#st-page')) return;
@@ -360,6 +370,10 @@ document.addEventListener('change', (e) => {
     } else saveSetting(t.dataset.skey, t.value.trim(), t);
     return;
   }
+  // no Save buttons (BioManager's settings): the endpoint is saved and checked as it changes (app.js endpoint-form);
+  // the engine's folders are saved for the next restart
+  if (t.id === 's-url' || t.id === 's-model') { document.getElementById('endpoint-form')?.requestSubmit(); return; }
+  if (t.id === 's-venv' || t.id === 's-home') { saveEngine(); return; }
   if (t.dataset.prefSelect) { BA().prefs.set(t.dataset.prefSelect, t.value); BA().toast('Saved: new figures start with this.'); return; }
   if (t.dataset.rail) { BA().prefs.set('rail', t.checked); BA().applyRail(); }
 });
