@@ -27,6 +27,7 @@ outline round a pale fill (Doc.paint with doc.proposed set).
 
 import math
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 ROLES = ("protein", "receptor", "ligand", "kinase", "enzyme", "tf", "antibody", "gene", "dna", "rna",
          "small_molecule", "drug", "lipid", "cell", "cell_2", "cell_3", "nucleus", "organelle", "mitochondrion",
@@ -81,6 +82,7 @@ class Style:
     compartment_fill: float = 0.08       # how strongly compartments are tinted
     bold_steps: bool = False             # workflow step names in bold (the graphical-abstract manner)
     palette: dict = field(default_factory=dict)
+    soft: bool = True                    # colour names and elements' own colours drawn soft (False: "classic")
 
     @property
     def dark(self):
@@ -232,6 +234,7 @@ def get(style=None):
     tok = base.tokens()
     if str(style.get("theme") or "").lower() in CLASSIC_NAMES:      # the style's own saturated colours, as measured
         tok["palette"] = dict(CLASSIC.get(base.key, base.palette))
+        tok["soft"] = False
     elif style.get("theme"):             # a colour theme (themes.py) over the base's palette, then the user's own
         from . import themes
         tok["palette"] = {**base.palette, **themes.palette(style["theme"], dark=base.dark)}
@@ -343,6 +346,7 @@ def text_on(fill, style):
     return style.ink if contrast(style.ink, fill) >= contrast(style.bg, fill) else style.bg
 
 
+REPORTERS = ("gfp", "egfp", "mcherry", "rfp", "tdtomato", "yfp", "cfp", "bfp")
 NAMED = {"red": "#D55E00", "orange": "#E69F00", "yellow": "#F0E442", "green": "#009E73", "teal": "#3E9C8C",
          "blue": "#0072B2", "sky": "#56B4E9", "purple": "#7B5EA7", "pink": "#CC79A7", "grey": "#8A8A8A",
          "gray": "#8A8A8A", "black": "#1A1A1A", "white": "#FFFFFF", "brown": "#8C6D46", "gfp": "#3DAA4A",
@@ -359,8 +363,8 @@ def resolve_color(c, style, role="neutral"):
     k = str(c).strip().lower()
     if k in style.palette:
         return style.palette[k]
-    if k in NAMED:
-        return NAMED[k]
+    if k in NAMED:                       # a name asks for a hue, so it is drawn soft; a reporter is its own colour
+        return soften(NAMED[k], style.dark) if style.soft and k not in REPORTERS else NAMED[k]
     if len(k) == 4 and k[0] == "#":
         return ("#" + "".join(ch * 2 for ch in k[1:])).upper()
     return style.color(role)
@@ -378,17 +382,51 @@ SOFT_TIERS = (0.60, 0.775, 0.865, 0.93)
 CLASSIC_NAMES = ("classic", "vivid", "original", "journal")
 
 
+SOFT_PURE = 0.88                         # above this share of the most chroma its hue can show, a colour is pure
+SOFT_SHARE = 0.78                        # and is brought back to this share
+
+
+def _shows(L, C, h):
+    a, b = C * math.cos(math.radians(h)), C * math.sin(math.radians(h))
+    l_ = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    m_ = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    s_ = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    return all(-0.001 <= v <= 1.001 for v in (4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
+                                              -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
+                                              -0.0041960863 * l_ - 0.7034186147 * m_ + 1.7076147010 * s_))
+
+
+def max_chroma(L, h):
+    """The most chroma a screen can show at this lightness and hue (a teal or a yellow runs out long before a red)."""
+    lo, hi = 0.0, 0.4
+    for _ in range(22):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if _shows(L, mid, h) else (lo, mid)
+    return lo
+
+
+def purity(color):
+    """How far toward the edge of what a screen can show a colour sits, 0 (grey) to 1 (as pure as its hue gets)."""
+    L, C, h = to_oklch(color)
+    return C / max(max_chroma(L, h), 1e-6)
+
+
+@lru_cache(maxsize=4096)
 def soften(color, dark=False, cmax=SOFT_C):
+    """A colour drawn soft: one above SOFT_KEEP, or one at the edge of its hue's gamut (a teal at chroma 0.116 is as
+    pure as a teal gets), keeps its hue and drops to SOFT_C or SOFT_SHARE of its gamut, whichever is less; a loud one
+    also takes the lightness tier nearest its own."""
     if not _is_hex(color):
         return color
     L, C, h = to_oklch(color)
-    if C <= max(cmax, SOFT_KEEP):
+    pure = C > 0.08 and C / max(max_chroma(L, h), 1e-6) > SOFT_PURE
+    if C <= max(cmax, SOFT_KEEP) and not pure:
         return color
     if not dark and L > 0.42 and C > 0.15:   # a loud colour moves to its tier; one just over keeps its lightness
         L = min(SOFT_TIERS, key=lambda t: abs(t - L))
         if 65 <= h <= 115 and L < 0.8:   # a yellow keeps its colour only when light
             L += 0.12 if L < 0.7 else 0.06
-    return from_oklch(L, cmax, h)
+    return from_oklch(L, min(cmax, SOFT_SHARE * max_chroma(L, h)), h)
 
 
 def soft_palette(pal, dark=False):

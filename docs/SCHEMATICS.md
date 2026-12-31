@@ -388,6 +388,13 @@ drawn #C05F5C and its magenta RNA a mauve. Palettes already soft (conjecture, fl
 colours a spec names itself (`"color": "#BE1E2D"`, a reporter like GFP) are never changed. `"theme": "classic"`
 draws a style in its measured, saturated colours (`styles.CLASSIC`).
 
+Chroma alone is unfair across hues: a teal or a yellow runs out of chroma long before a red, so Nature's teal
+#00A99D, at chroma 0.116, is as pure as a teal can be shown and reads as loud as the red. So a colour is also
+softened when it sits above 0.88 of the most chroma its hue can show at its lightness (`styles.purity`), and brought
+back to 0.78 of it (#00A99D is drawn #45A59B). The same rule covers a colour name in a spec ("green", "red": a name
+asks for a hue, not a value; reporters such as GFP and mCherry keep theirs) and an element's own natural colours (a
+fly's red eye, a flower's yellow); `"theme": "classic"` leaves all of these as they were.
+
 A theme is four hues named by their job (subject, reference, third, fourth) and a neutral of its own temperature.
 Every role's colour comes from a rule taken from the palettes of the figures kept after screening: each hue is used
 at a few fixed lightness tiers (pale grounds L .93, light cells .865, mid organelles .775, deep molecules .60, ink

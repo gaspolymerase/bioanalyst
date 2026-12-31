@@ -130,6 +130,8 @@ class Pen:
         instead, so one mouse can be drawn brown and another black."""
         if not self.natural:
             return self.color
+        if getattr(self.st, "soft", True):    # drawn soft like the style's own colours (styles.soften)
+            color = S.soften(color, self.st.dark)
         return S.mix(color, self.color, keep) if keep else color
 
     def part(self, name, default):

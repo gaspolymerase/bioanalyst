@@ -78,7 +78,7 @@ def test_site_markers_colours_and_a_shared_bracket():
     assert not r["problems"] and _overlap(r) == "ok"
     for m in ("tick", "lollipop", "triangle", "star"):
         assert f'data-marker="{m}"' in r["svg"]
-    assert 'fill="#D55E00"' in re.search(r'id="axin2-b".*?</g>', r["svg"], re.DOTALL).group(0)
+    assert f'fill="{S.soften("#D55E00")}"' in re.search(r'id="axin2-b".*?</g>', r["svg"], re.DOTALL).group(0)
     assert r["svg"].count('class="sc-el sc-site-group"') == 1 and ">hotspot<" in r["svg"]
     g, c, d = r["boxes"]["axin2-c-group"], r["boxes"]["axin2-c"], r["boxes"]["axin2-d"]
     assert g["x"] <= c["x"] + .1 and g["x"] + g["w"] >= d["x"] + d["w"] - .1

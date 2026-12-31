@@ -7,6 +7,7 @@ from xml.dom import minidom
 
 from benchanalyst.schematics import glyphs as G
 from benchanalyst.schematics import render
+from benchanalyst.schematics import styles as S
 from benchanalyst.schematics.svg import Doc
 
 STYLES = ("conjecture", "nature", "cell", "science", "line", "soft3d", "dark")
@@ -212,7 +213,7 @@ def test_plants_have_leaves_on_stalks_flowers_and_many_stems():
     assert "#9A5A4C" in ros and ros.count("<path") >= 9 * 3                      # red-tinged stalks, nine leaves
     assert _drawn("plant_rosette", {"leaves": 6}).count("<path") < ros.count("<path")
     flo = _drawn("plant_flowering")
-    assert flo.count('fill="#FFFFFF"') >= 8 * 4 and "#E9C535" in flo             # eight white flowers, yellow eyes
+    assert flo.count('fill="#FFFFFF"') >= 8 * 4 and S.soften("#E9C535") in flo             # eight white flowers, yellow eyes
     bush = _drawn("plant_bushy")
     assert 'fill="#FFFFFF"' not in bush and bush.count("<path") > flo.count("<path")
     for stage, name in (("juvenile", "plant_juvenile"), ("rosette", "plant_rosette"), ("flowering", "plant_flowering"),
@@ -241,12 +242,12 @@ def test_the_devices_are_boxes_seen_at_an_angle_with_what_they_hold():
     assert _drawn("shaker", {"view": "3d"}).count("<ellipse") == 18
     assert _drawn("shaker_3d", {"load": False}).count("<ellipse") == 0
     dev = _drawn("ex_utero_device")
-    assert dev.count("<circle") >= 6 + 3 and "#E2B93B" in dev            # six bottles on the wheel, the tubes
-    assert "#E2B93B" not in _drawn("ex_utero_device", {"tubes": False})
+    assert dev.count("<circle") >= 6 + 3 and S.soften("#E2B93B") in dev            # six bottles on the wheel, the tubes
+    assert S.soften("#E2B93B") not in _drawn("ex_utero_device", {"tubes": False})
     assert _drawn("roller_culture", {"view": "3d", "medium": "#88AAFF"}) != _drawn("roller_culture", {"view": "3d"})
     dish = _drawn("dish_cells")
     assert dish.count("<circle") == 12 * 2 and _drawn("dish_cells", {"count": 24}).count("<circle") == 48
-    assert {"#E0564F", "#4F8FD6", "#5DAA4A"} <= set(re.findall(r'fill="(#[0-9A-F]{6})"', dish))
+    assert {S.soften(c) for c in ("#E0564F", "#4F8FD6", "#5DAA4A")} <= set(re.findall(r'fill="(#[0-9A-F]{6})"', dish))
     well = _drawn("dish_cells", {"shape": "well"})
     assert well.count("<path") == _drawn("well_tapered").count("<path") and "<ellipse" not in well
     for name, part in (("shaker_3d", "plate"), ("ex_utero_device", "gas module"), ("dish_cells", "cells"),

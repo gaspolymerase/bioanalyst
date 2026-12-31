@@ -80,3 +80,16 @@ def test_every_style_is_drawn_soft_unless_classic_is_asked():
     assert top(loud) > top(soft) + 0.04               # the factor's red: soft unless classic is asked
     assert not [c for c in render(dict(spec, entities=spec["entities"][:1], relations=[]))["checks"]
                 if c["id"] == "neon" and c["level"] != "ok"]
+
+
+def test_a_pure_teal_a_colour_name_and_an_elements_own_colour_are_drawn_soft():
+    from benchanalyst.schematics import styles as S
+    assert S.purity("#00A99D") > S.SOFT_PURE                       # chroma 0.116, but as pure as a teal gets
+    assert S.STYLES["nature"].palette["enzyme"] != "#00A99D"
+    assert S.purity(S.STYLES["nature"].palette["enzyme"]) < S.SOFT_PURE
+    st, loud = S.STYLES["nature"], S.get({"base": "nature", "theme": "classic"})
+    assert S.resolve_color("green", st) != "#009E73" and S.resolve_color("green", loud) == "#009E73"
+    assert S.resolve_color("gfp", st) == S.NAMED["gfp"]           # a reporter keeps its colour
+    fly = render({"kind": "abstract", "title": "Fly", "style": "nature", "size": {"preset": "abstract"},
+                  "panels": [{"id": "a", "title": "A", "items": [{"id": "f", "glyph": "fly", "label": "Fly"}]}]})
+    assert "#C93A2E" not in fly["svg"].upper() and S.soften("#C93A2E") in fly["svg"].upper()
