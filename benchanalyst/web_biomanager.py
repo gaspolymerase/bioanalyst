@@ -21,15 +21,30 @@ fetching it again, or opening this page's list, moves only its place in the side
 """
 
 import hashlib
+import html
 import json
 from pathlib import Path
 
 from . import biomanager as B
+from . import biomanager_oauth as OA
 from .projects import ProjectIndex
 
 
+PAGE_HEADERS = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "Cache-Control": "no-store",
+                "Referrer-Policy": "no-referrer"}      # the address held the code: no referrer, nothing kept
+
+
+def _page(title, text):
+    """The tab the sign-in ends in: one sentence, no script."""
+    t, x = html.escape(title), html.escape(text)
+    return (f"<!DOCTYPE html><html lang=en><meta charset=utf-8><title>{t}</title><style>body{{font:15px/1.5 "
+            f"-apple-system,system-ui,sans-serif;max-width:32em;margin:18vh auto;padding:0 20px;color:#1d1d1f}}"
+            f"h1{{font-size:22px}}</style><h1>{t}</h1><p>{x}</p></html>")
+
+
 def register(app, *, home, library, job_or_404):
-    from fastapi import HTTPException
+    from fastapi import HTTPException, Request
+    from fastapi.responses import HTMLResponse
     from pydantic import BaseModel
 
     home = Path(home)
@@ -98,6 +113,30 @@ def register(app, *, home, library, job_or_404):
         except B.BioManagerError as e:
             fail(e)
         return B.Connection.public(B.Connection.save(home, c.url, c.token, me))
+
+    # signing in at BioManager instead of pasting a token (biomanager_oauth.py)
+    class SignInBody(BaseModel):
+        url: str
+
+    @app.post("/api/biomanager/oauth/start")
+    def biomanager_signin(body: SignInBody, request: Request):
+        # back to this server as the browser reaches it (127.0.0.1 and its port, or the desktop app's tunnel)
+        back = f"{request.url.scheme}://{request.url.netloc}/api/biomanager/oauth/callback"
+        try:
+            return OA.start(body.url, back)
+        except B.BioManagerError as e:
+            fail(e)
+
+    @app.get("/api/biomanager/oauth/callback", response_class=HTMLResponse)
+    def biomanager_signed_in(state: str = "", code: str = "", iss: str = "", error: str = "",
+                             error_description: str = ""):
+        try:
+            d = OA.finish(home, state, code or None, iss or None, error or None, error_description or None)
+        except B.BioManagerError as e:
+            return HTMLResponse(_page("BioAnalyst did not connect", str(e)), status_code=400, headers=PAGE_HEADERS)
+        who = (d.get("user") or {}).get("name") or (d.get("user") or {}).get("username") or "you"
+        return HTMLResponse(_page("BioAnalyst is connected", f"Connected to BioManager as {who}. You can close this tab "
+                                  "and go back to BioAnalyst."), headers=PAGE_HEADERS)
 
     @app.delete("/api/biomanager")
     def biomanager_forget():

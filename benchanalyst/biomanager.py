@@ -79,10 +79,14 @@ class Connection:
         return d if isinstance(d, dict) and d.get("url") and d.get("token") else None
 
     @classmethod
-    def save(cls, home, url, token, me=None):
+    def save(cls, home, url, token, me=None, oauth=None):
+        """oauth: {client_id, token_endpoint, refresh_token, expires_at} when the person signed in there
+        (biomanager_oauth.py); the token then lasts an hour and is renewed with the refresh token."""
         home = Path(home)
         home.mkdir(parents=True, exist_ok=True)
         d = {"url": normalise_url(url), "token": token.strip(), "checked": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        if oauth:
+            d["oauth"] = oauth
         if me:
             d["user"] = {k: me.get(k) for k in ("username", "name", "role")}
             d["scope"] = (me.get("token") or {}).get("scope")
@@ -110,16 +114,18 @@ class Connection:
             return {"connected": False}
         tok = d.get("token") or ""
         return {"connected": True, "url": d.get("url"), "user": d.get("user"), "scope": d.get("scope"),
-                "token_name": d.get("token_name"), "token_hint": tok[:10] + "…" if tok else "", "checked": d.get("checked")}
+                "token_name": d.get("token_name"), "token_hint": tok[:10] + "…" if tok else "", "checked": d.get("checked"),
+                "signed_in": bool(d.get("oauth"))}
 
 
 # ------------------------------------------------------------------ the API client
 
 class Client:
-    def __init__(self, url, token, timeout=TIMEOUT):
+    def __init__(self, url, token, timeout=TIMEOUT, renew=None):
         self.url = normalise_url(url)
         self.token = (token or "").strip()
         self.timeout = timeout
+        self.renew = renew          # a signed-in connection: () -> a new token, once, when BioManager says 401
         if not self.token.startswith(TOKEN_PREFIX):
             raise BioManagerError("A BioManager API token starts with bmt_. Make one in BioManager: Settings → "
                                   "AI assistant & tokens.")
@@ -129,7 +135,11 @@ class Client:
         d = Connection.load(home)
         if not d:
             raise BioManagerError("Not connected to a BioManager yet. Connect in Settings → BioManager.", 409)
-        return cls(d["url"], d["token"])
+        if not d.get("oauth"):
+            return cls(d["url"], d["token"])
+        from . import biomanager_oauth as oauth      # signed in there: an hour's token, renewed (refresh token)
+        d = oauth.fresh(home, d)
+        return cls(d["url"], d["token"], renew=lambda: oauth.refresh(home, Connection.load(home) or d)["token"])
 
     def page_url(self, path):
         """A BioManager page (for links a person opens), e.g. /experiments/2."""
@@ -146,6 +156,15 @@ class Client:
         return urllib.parse.urlunsplit((p.scheme, p.netloc, "", "", "")) + path
 
     def _call(self, method, path, params=None, body=None):
+        try:
+            return self._call_once(method, path, params, body)
+        except BioManagerError as e:
+            if e.status != 401 or self.renew is None:
+                raise
+            self.token, self.renew = self.renew(), None     # renewed once; a second 401 is BioManager's answer
+            return self._call_once(method, path, params, body)
+
+    def _call_once(self, method, path, params=None, body=None):
         url = f"{self.url}/api/v1{path}"
         if params:
             url += "?" + urllib.parse.urlencode({k: v for k, v in params.items() if v not in (None, "")})

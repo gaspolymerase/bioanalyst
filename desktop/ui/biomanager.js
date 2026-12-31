@@ -32,19 +32,25 @@ export function connectionHtml(conn) {
     return `<div class="bm-conn on">
       <span class="bm-conn-dot" aria-hidden="true"></span>
       <div class="bm-conn-text"><b>Connected to <a href="${esc(conn.url)}" target="_blank" rel="noopener">${esc(conn.url.replace(/^https?:\/\//, ''))}</a></b>
-        <span class="hint">${who ? `as ${esc(who)}, ` : ''}with the token “${esc(conn.token_name || conn.token_hint)}” (${esc(SCOPE[conn.scope] || conn.scope || '')})${conn.scope === 'read' ? '. It can bring experiments in, but not send results back: make one that can propose.' : ''}</span></div>
+        <span class="hint">${who ? `as ${esc(who)}, ` : ''}${conn.signed_in ? `signed in there (${esc(SCOPE[conn.scope] || conn.scope || '')}; it renews itself)` : `with the token “${esc(conn.token_name || conn.token_hint)}” (${esc(SCOPE[conn.scope] || conn.scope || '')})`}${conn.scope === 'read' ? '. It can bring experiments in, but not send results back: make one that can propose.' : ''}</span></div>
       <button type="button" class="btn small" data-bm="forget">Disconnect</button></div>`;
   }
+  const url = esc((conn && conn.url) || (S.pending && S.pending.server) || '');
   return `<form class="bm-form" id="bm-connect">
-    <ol class="bm-steps">
-      <li>In BioManager, open <b>Settings › AI assistant &amp; tokens</b> and make a token. Choose <b>Read and propose</b>: it reads what you may see and can send results back for you to approve. Copy it; BioManager shows it once.</li>
-      <li>Paste it here with the address you open BioManager at.</li></ol>
     <label class="bm-field"><span>BioManager address</span>
-      <input name="url" type="url" inputmode="url" placeholder="http://127.0.0.1:5000, or your lab's address" required value="${esc((conn && conn.url) || (S.pending && S.pending.server) || '')}"></label>
-    <label class="bm-field"><span>Token</span>
-      <input name="token" type="password" placeholder="bmt_…" autocomplete="off" spellcheck="false" required></label>
-    <div class="bm-form-foot"><button class="btn primary">Connect</button><span class="hint" id="bm-connect-status"></span></div>
-    <p class="hint">The token is kept on this computer, readable by you only. BioAnalyst asks BioManager only for the experiments you open, and sends it a report only when you press Send; your data files stay here.</p>
+      <input name="url" type="url" inputmode="url" placeholder="http://127.0.0.1:5000, or your lab's address" required value="${url}"></label>
+    <div class="bm-form-foot"><button class="btn primary" data-bm-way="signin">Sign in with BioManager</button><span class="hint" id="bm-connect-status"></span></div>
+    <p class="hint">BioManager opens in your browser and asks whether BioAnalyst may read what you may see and propose results
+      for you to approve. Its permission is kept on this computer, readable by you only, and renews itself; end it any time
+      in BioManager (Settings › AI assistant &amp; tokens) or with Disconnect here. Your data files stay here.</p>
+    <details class="bm-token-way"><summary>Paste a token instead</summary>
+      <ol class="bm-steps">
+        <li>In BioManager, open <b>Settings › AI assistant &amp; tokens</b> and make a token. Choose <b>Read and propose</b>. Copy it; BioManager shows it once.</li>
+        <li>Paste it here.</li></ol>
+      <label class="bm-field"><span>Token</span>
+        <input name="token" type="password" placeholder="bmt_…" autocomplete="off" spellcheck="false"></label>
+      <div class="bm-form-foot"><button class="btn" data-bm-way="token">Connect with the token</button></div>
+    </details>
   </form>`;
 }
 
@@ -291,19 +297,47 @@ export function markDot(conn) {
 }
 
 // ------------------------------------------------------------------ events
+async function connected(conn) {
+  S.conn = conn;
+  BA().toast(`Connected to BioManager as ${(conn.user && (conn.user.name || conn.user.username)) || 'you'}.`);
+  markDot(conn);
+  const waiting = S.pending;
+  S.pending = null;
+  if (waiting && (!waiting.server || sameServer(conn.url, waiting.server))) return BA().go(`#/biomanager/${enc(waiting.id)}`);
+  if (BA().state.route.view === 'settings') BA().go('#/settings/biomanager'); else renderBioManager({});
+}
+// Sign in: BioManager's page opens in the browser; when the person allows it there, the browser comes back to this
+// server (biomanager_oauth.py), and this page sees the connection (asked every 2 s, for up to ten minutes).
+async function signIn(f, st, btn) {
+  const { api, invoke, DESKTOP } = BA();
+  const r = await api('/api/biomanager/oauth/start', { method: 'POST', json: { url: f.url.value } });
+  let opened = true;
+  if (DESKTOP) await invoke('open_external', { url: r.authorize_url });
+  else {
+    const w = window.open(r.authorize_url, '_blank');       // this page stays, and sees the connection arrive
+    if (w) w.opener = null; else opened = false;
+  }
+  st.innerHTML = opened ? 'Allow BioAnalyst in the BioManager page that opened…'
+    : `<a href="${esc(r.authorize_url)}" target="_blank" rel="noopener">Open BioManager to allow BioAnalyst</a>`;
+  const until = Date.now() + 600000, mine = (S.signin = (S.signin || 0) + 1);
+  while (Date.now() < until && S.signin === mine && f.isConnected) {
+    await new Promise((res) => setTimeout(res, 2000));
+    const c = await api('/api/biomanager').catch(() => null);
+    if (c && c.connected && c.signed_in && c.checked !== (S.conn && S.conn.checked)) return connected(c);
+  }
+  if (f.isConnected) { st.textContent = 'No answer from BioManager yet. Sign in again when you are ready.'; btn.disabled = false; }
+}
 document.addEventListener('submit', async (e) => {
   if (e.target.id !== 'bm-connect') return;
   e.preventDefault();
-  const f = e.target, st = f.querySelector('#bm-connect-status'), btn = f.querySelector('button');
+  const f = e.target, st = f.querySelector('#bm-connect-status');
+  const btn = e.submitter && e.submitter.dataset.bmWay ? e.submitter : f.querySelector('[data-bm-way="signin"]');
+  const withToken = btn.dataset.bmWay === 'token';
+  if (withToken && !f.token.value.trim()) { f.token.focus(); st.textContent = 'Paste the token first.'; return; }
   btn.disabled = true; st.textContent = 'Asking BioManager…';
   try {
-    S.conn = await BA().api('/api/biomanager', { method: 'PUT', json: { url: f.url.value, token: f.token.value } });
-    BA().toast(`Connected to BioManager as ${(S.conn.user && (S.conn.user.name || S.conn.user.username)) || 'you'}.`);
-    markDot(S.conn);
-    const waiting = S.pending;
-    S.pending = null;
-    if (waiting && (!waiting.server || sameServer(S.conn.url, waiting.server))) return BA().go(`#/biomanager/${enc(waiting.id)}`);
-    if (BA().state.route.view === 'settings') BA().go('#/settings/biomanager'); else renderBioManager({});
+    if (!withToken) return await signIn(f, st, btn);
+    await connected(await BA().api('/api/biomanager', { method: 'PUT', json: { url: f.url.value, token: f.token.value } }));
   } catch (err) { st.textContent = err.message; btn.disabled = false; }
 });
 document.addEventListener('click', async (e) => {
@@ -320,8 +354,8 @@ document.addEventListener('click', async (e) => {
   if (t.dataset.bm === 'forget') {
     // two presses, no dialog (the desktop window has none): the first says what happens
     if (t.dataset.armed !== '1') {
-      t.dataset.armed = '1'; t.textContent = 'Press again to forget the token here';
-      t.title = 'It stays valid in BioManager until you revoke it there; folders already fetched stay.';
+      t.dataset.armed = '1'; t.textContent = 'Press again to disconnect';
+      t.title = (S.conn && S.conn.signed_in) ? 'It is forgotten here. In BioManager it ends after 90 days unused, or revoke “BioAnalyst” there now. Folders already fetched stay.' : 'It stays valid in BioManager until you revoke it there; folders already fetched stay.';
       setTimeout(() => { if (t.isConnected) { t.dataset.armed = ''; t.textContent = 'Disconnect'; } }, 4000);
       return;
     }
