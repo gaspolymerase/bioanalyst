@@ -89,7 +89,16 @@ at `GET /api/runs/<id>/audit` (`POST` to audit again, `{"replay": true}` for the
 
 **Group statistics are replayed too.** Each `record_conditions`, `compare_groups`, `multiplex_compare_groups` and
 `ratio_test` call is kept in `recipe.json` with all its arguments and the conditions at that moment; `reproduce.py` re-runs them on the replayed values, so their
-results end up "verified" (or "mismatch").
+results end up "verified" (or "mismatch"). The Holm and BH p-values across a session's tests
+(`stats/session/...`) are recomputed from the replayed p-values of their family.
+
+**The replay of every assay is tested** (`tests/test_replay_audit_all.py`): a scripted analysis on synthetic data for
+each of 16 assay types (flow with the gating tree looked at before gating, scRNA with accepted suggestions that name a
+mixed cluster part by part, bulk RNA-seq, proteomics, ELISA, multiplex, plate reader, qPCR, western blot, gel, IF,
+IHC, z-stack, calcium, survival, tumour growth) runs through the real harness, then `audit --replay` must PASS with
+no stored result or output value differing, every output value "verified", and every stored result recomputed (but
+two tables that describe the inputs or a writer's file). The two replay bugs the round-5 audits found would each fail
+it.
 
 The audit also lists the **numbers the AI chose**: settings typed into tool calls that the sheet does not name, such
 as gate polygons, cut-offs, dilutions and standard concentrations. They are not results, so tracing cannot check
@@ -115,8 +124,8 @@ warn findings are data-quality findings, so they must be acknowledged and named 
 | `forensics.terminal_digits` | last digits far from uniform (chi-square; 300+ values with 3-7 significant digits; integers, counts and instruments that round to a step are skipped) |
 | `forensics.constant_substitution` | many cells holding one small value, the column minimum (non-detects replaced by LLOQ/2 or similar) |
 | `forensics.grim_inconsistent` | a mean of whole-number data that the n given cannot produce (GRIM) |
-| `forensics.duplicate_image`, `forensics.near_duplicate_image` | the same image under two names, also after re-saving, intensity rescaling, flips or rotation (perceptual hash, then the fine-grain noise must match) |
-| `forensics.copy_move`, `forensics.region_shared` | a region repeated inside an image or between images (16x16 window keys, confirmed at full resolution: a copy carries its noise, similar bands or cells do not); coordinates in pixels |
+| `forensics.duplicate_image`, `forensics.near_duplicate_image` | the same image under two names, also after re-saving, intensity rescaling, flips or rotation, or saved at a lower bit depth (perceptual hash of the image or of its pixel ranks, then the fine-grain noise must match, as it is or after matching the two images' intensity distributions) |
+| `forensics.copy_move`, `forensics.region_shared` | a region repeated inside an image or between images (16x16 window keys, confirmed at full resolution: a copy carries its noise, similar bands or cells do not; and windows with the same exact pixel values at full resolution, which finds copies in low-texture images such as background noise or sparse nuclei); coordinates in pixels |
 | `forensics.tile_overlap` (info) | two tiles of one scan whose frames overlap at facing borders: the whole overlap strip has the same pixels, so it is a stitching overlap, not a copy. Frames shifted by less than a tenth of a side (90%+ overlap) stay a `region_shared` warn: the same area counted twice, or one image under two names |
 
 Images of one field, whose names differ only in a channel token (`ch1`, `_c0`, `_w1`, `C=1`, a dye name, Yokogawa
@@ -133,22 +142,30 @@ measurement, so the bead count in every section and Peak = Trimmed Peak are the 
 sections of one file are not reported, while a copy inside one section still is. On the real MILLIPLEX export of
 the evaluation set the screens are quiet.
 
-**Measured** (`eval/forensics_bench/`, public data outside the evaluation set):
-- False alarms: 3 of 61 real-data folders and 0 of 32 synthetic-generator folders raise a warn.
+**Measured** (`eval/forensics_bench/`, public data outside the evaluation set; round 6):
+- False alarms: 3 of 63 real-data folders and 0 of 32 synthetic-generator folders raise a warn (the same three as in
+  round 5, of 61 folders then).
   - one is real digit heaping (fuel economy recorded to whole and half units);
   - two are neighbouring MRI slices or time-series frames saved under names without a plane or frame token.
 
-  The real-data folders are 41 public tables, 8 image sets, 3 Cell Painting plates (5-8 channels) and 9 SEA-AD tile
-  sets. Before this round the same folders gave warns in 11 folders, mostly between channels of one field and between
+  The real-data folders are 41 public tables, 8 image sets, 5 Cell Painting sets (5-8 channels) and 9 SEA-AD tile
+  sets. Before round 5 the same folders gave warns in 11 folders, mostly between channels of one field and between
   overlapping tiles.
-- Detection: 71 of 108 fabrications planted into real data are caught at warn. Caught every time: copied plate
-  wells, digit preference, GRIM-impossible means, identical and re-saved image copies (8-bit, JPEG, flip, rotation,
-  rescale, half size), and the same field shifted under a new name. Missed:
+- Detection: 98 of the 108 fabrications planted into real data in round 5 are caught at warn (71 in round 5), and 54
+  of 54 on two fields added in round 6 (a Mito channel and a sparse nuclear stain from Cell Painting, chosen before
+  any result). Caught every time: copied plate wells, digit preference, GRIM-impossible means, identical and re-saved
+  image copies (8-bit, JPEG, flip, rotation, rescale, half size), copy-move and pasted regions of 24-96 px (now also
+  in a nearly empty DNA-channel field and below 16 px at the 384 px matching scale: the pastes keep their exact pixel
+  values, which the full-resolution check finds), and the same field shifted under a new name. Missed:
   - copies below a screen's floor: 30% of a row, a run of 3 values, 5% of a column set to LLOQ/2;
   - identical replicate duplicates with 2-3 significant digits, which happen by chance;
-  - a column whose header contains "length", which is read as a design column;
-  - copied or pasted nuclei in a sparse DNA-stain image (too little texture);
-  - pasted regions smaller than about 16 px at the 384 px matching scale.
+  - a column whose header contains "length", which is read as a design column.
+- Copies at a lower bit depth: on 58 Cell Painting channel images (8-bit and JPEG q90/q75 copies, 178 pairs), 9
+  copies had a plain fine-grain r below 0.5 (as low as 0.26: a percentile stretch clips the brightest specks, which
+  dominate the fine grain) and 3 failed the image hash; after matching the intensity distributions every copy gives
+  r >= 0.97 and passes the hash of pixel ranks, while 41 pairs of neighbouring planes and channels move by at most
+  0.007. These images were also used to develop the check, so this is not an independent measure; the bench's
+  planted copies of the two new fields already scored r >= 0.94 without it.
 
 ## 3. Statistics: the test is chosen by the design, and fragile results are flagged
 
@@ -156,11 +173,14 @@ the evaluation set the screens are quiet.
   - two groups: Welch t;
   - several groups: ANOVA + Tukey;
   - paired data: paired t;
-  - repeated measures: mixed model, with Satterthwaite degrees of freedom (checked against R's lmerTest);
+  - repeated measures: mixed model, with Satterthwaite degrees of freedom (checked against R's lmerTest), or
+    Kenward-Roger standard errors and degrees of freedom on request (checked against R's pbkrtest and emmeans);
   - rank-based counterparts: Mann-Whitney with the Hodges-Lehmann shift, Wilcoxon signed-rank, Kruskal-Wallis +
     Dunn/Holm;
   - values below the LLOQ or above the ULOQ: ranked at the extremes (default), or a Tobit model that treats them as
-    censored at their limits (checked against R's AER::tobit, and by simulation for its error rate and CI coverage).
+    censored at their limits (checked against R's AER::tobit, and by simulation for its error rate and CI coverage);
+    for paired and repeated designs, a Tobit model with a random intercept per subject (checked against R's censReg
+    and by simulation).
 
   Every result stores n, means, medians, the effect size and its 95% CI. Fewer than 3 independent samples per group:
   no p-value (block).
@@ -219,13 +239,14 @@ then flagged, or flagged by the audit with the problem named.
 - **Data fabricated before upload** is screened, not proven (`forensics.py`, section 2): copies, impossible means,
   substituted non-detects, digit preferences and copied image regions are flagged. Values invented with realistic
   noise, a whole experiment repeated under new names with fresh noise, or an image region copied and then rescaled
-  or blurred pass the screens. Image regions are matched at up to 1024 pixels a side (copy-move) and 384 (between
-  images), so copied regions smaller than about 16 pixels at that scale are missed. On the forensics bench, 71 of 108
-  planted fabrications were caught, and 3 of 61 clean real-data folders raised a warn. Missed: replicate duplicates
-  identical to 2-3 digits, copies below the screens' size floors, and copied nuclei in sparse nuclear-stain images. An
-  8-bit or JPEG copy of a dim 16-bit fluorescence image can also be missed. Planes or frames saved as files with
-  names that carry no plane or frame token look like re-saved copies (a false warn). Tiles of one scan overlapping
-  by 90% or more stay a warn.
+  or blurred pass the screens. Copies that keep their exact pixel values are found at full resolution (images up to 6
+  megapixels) whatever their texture; copies that were rescaled, resampled or re-compressed after pasting are
+  matched by texture at up to 1024 pixels a side (copy-move) and 384 (between images), so such copies smaller than
+  about 16 pixels at that scale, or in images with little texture, are missed. On the forensics bench, 98 of 108
+  planted fabrications were caught (every image plant; the plants keep their exact pixels), and 3 of 63 clean
+  real-data folders raised a warn. Missed: replicate duplicates identical to 2-3 digits and copies below the table
+  screens' size floors. Planes or frames saved as files with names that carry no plane or frame token look like
+  re-saved copies (a false warn). Tiles of one scan overlapping by 90% or more stay a warn.
 - **Statistics checks.** The checks on assumptions, outliers, pseudoreplication and scale use per-sample values, so
   they cover `compare_groups` (and `multiplex_compare_groups`, which uses it) and the qPCR group tests, which hand
   their per-sample dCt values to the test log. Other tests an assay tool runs itself (survival, tumour growth, omics)
@@ -234,11 +255,13 @@ then flagged, or flagged by the audit with the problem named.
   test on values from a step `reproduce.py` does not replay stays "traced"). A study tool added later is replayed
   only once it carries the `@recorded` marker (`study_replay.py`).
 - **Gaps the guide lists:**
-  - the Tobit model for values outside the quantifiable range covers independent groups only (paired or repeated
-    designs with censored values are ranked or substituted, with a sensitivity check), and it assumes a normal shape
-    (log-normal with a log transform) below the LLOQ that the data cannot check;
-  - mixed models use Satterthwaite degrees of freedom, not Kenward-Roger; where Satterthwaite cannot be computed (a
-    variance on its boundary) they fall back to the conservative between-within count and say so (`df_method`).
+  - the Tobit model for values outside the quantifiable range covers independent groups and paired or repeated
+    designs with a random intercept per subject (no random slopes); it assumes a normal shape (log-normal with a log
+    transform) below the LLOQ that the data cannot check, and with 4-6 subjects its p-value is approximate (a true
+    null was rejected in up to 6.4% of simulated data sets);
+  - mixed models use Satterthwaite degrees of freedom by default; Kenward-Roger is an option of `compare_groups`
+    (`df_method`) but not yet of the tumour mixed model. Where neither can be computed (a variance on its boundary)
+    they fall back to the conservative between-within count and say so.
 - **Custom steps run as root.** When the app runs as root (a Linux container), the step's process drops every
   capability before it starts, so the read-only input copy holds as it does for an ordinary user. It still runs as
   the same user as the app: only the audit hook stops it from writing that user's other files.

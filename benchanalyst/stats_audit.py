@@ -111,7 +111,7 @@ def log_test(ws, name, p_id, tool, value_id, group_field, design, test, groups, 
         "normality": dict(result.get("normality") or {}), "min_attainable_p": result.get("min_attainable_p"),
         "transform": (result.get("transform") or {}).get("transform"),
         "censored": {k: v for k, v in (result.get("censored") or {}).items() if k in ("method", "samples")} or None,
-        "family": True, "corrected": False})
+        "df_option": result.get("df_option"), "family": True, "corrected": False})
     if p_id:
         _seen(ws)[p_id] = p
     _save(ws)
@@ -286,9 +286,9 @@ def _multiple(ws, entries):
     for e, nm, ph, pb in zip(fam, names, holm, bh):
         sid = f"stats/session/{clean_id_part(nm)}"
         _store_number(ws, f"{sid}/p_holm", ph, f"Holm-adjusted p across the session's {len(fam)} tests ({nm})",
-                      {**prov, "method": "Holm"})
+                      {**prov, "method": "Holm", "p_id": e["p_id"]})
         _store_number(ws, f"{sid}/p_bh", pb, f"BH-adjusted p across the session's {len(fam)} tests ({nm})",
-                      {**prov, "method": "Benjamini-Hochberg"})
+                      {**prov, "method": "Benjamini-Hochberg", "p_id": e["p_id"]})
         parts.append(f"{nm}: p = {_fmt_p(e['p'])} (Holm {_fmt_p(ph)}, BH {_fmt_p(pb)})")
         if ph < ALPHA:
             keep_h.append(nm)
@@ -351,7 +351,8 @@ def _switching(ws, entries):
             # another scale or another handling of censored values is another test
             key = (e["design"], frozenset(set(e["samples"]) - excl),
                    tuple(e.get("order") or ()) if e["design"] == "repeated" else (),
-                   e.get("transform") or "none", (e.get("censored") or {}).get("method"))
+                   e.get("transform") or "none", (e.get("censored") or {}).get("method"),
+                   e.get("df_option") or "satterthwaite")
             old = next((i for i, v in enumerate(variants) if v[0] == key), None)
             if old is None:
                 variants.append((key, e))
@@ -361,6 +362,7 @@ def _switching(ws, entries):
             continue
         lines = [f"{v[1]['test'] or v[1]['design']} on {len(v[1]['samples']) or 'the'} samples"
                  + (f" (order {', '.join(v[1]['order'])})" if v[1].get("order") else "")
+                 + (f" ({v[1]['df_option'].replace('_', '-')} df)" if v[1].get("df_option") else "")
                  + f": p = {_fmt_p(v[1]['p'])}" for v in variants]
         out.append(Finding(
             "stats.test_switching", "warn",

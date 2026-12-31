@@ -39,12 +39,16 @@ def _run(ws, fn, *a, **kw):
       "log-transformed. sample_sheet: CSV with sample and condition/batch columns (found when there is one). "
       "genes_from: another protein table of the same search (e.g. the DIA-NN pg_matrix) whose gene names fill the "
       "groups this table gives none for; used automatically when the table has no gene names at all and the folder "
-      "holds such a table.",
+      "holds such a table. replicate_of: the sheet column naming each run's biological sample (or {run: sample}) "
+      "when runs are technical repeats (injections): they are averaged per biological sample (mean of the observed "
+      "log2 intensities), which is then the sample; never group runs into cultures by their order.",
       {"file": {"type": "string"}, "quantity": {"type": "string"},
        "sample_sheet": {"type": "string"},
        "sample_map": {"type": "object", "additionalProperties": {"type": "string"}},
-       "genes_from": {"type": "string", "description": "a protein table in the data folder with a Genes column"}})
-def prot_load(ws, file=None, quantity=None, sample_sheet=None, sample_map=None, genes_from=None):
+       "genes_from": {"type": "string", "description": "a protein table in the data folder with a Genes column"},
+       "replicate_of": {"description": "sample-sheet column naming each run's biological sample, or {run: sample}: "
+                                       "technical runs are averaged per biological sample"}})
+def prot_load(ws, file=None, quantity=None, sample_sheet=None, sample_map=None, genes_from=None, replicate_of=None):
     if file:
         ws.data_path(file)
     else:
@@ -60,7 +64,8 @@ def prot_load(ws, file=None, quantity=None, sample_sheet=None, sample_map=None, 
             sample_sheet = sh[0]
     s = ProtSession(ws.store)
     ws.assays["proteomics"] = s
-    res = _run(ws, s.load, file, ws.data_path, quantity=quantity, sample_map=sample_map, sample_sheet=sample_sheet)
+    res = _run(ws, s.load, file, ws.data_path, quantity=quantity, sample_map=sample_map, sample_sheet=sample_sheet,
+               replicate_of=replicate_of if isinstance(replicate_of, (str, dict)) and replicate_of else None)
     res["file"] = file
     if genes_from:
         ws.data_path(genes_from)
@@ -141,8 +146,10 @@ def prot_impute(ws, method, shift=1.8, width=0.3, k=5):
 
 @tool("Differential abundance with the shared moderated linear models (limma-trend on log2 intensities): group_field "
       "is the main factor; contrasts 'B - A' / 'B vs A' / a list / 'all_pairs' (default: each group against the "
-      "reference, control-like or named by reference); covariates (e.g. batch) and block (pairs, e.g. donor) as fixed "
-      "effects. Groups with fewer than 3 samples are not tested; a confounded design is refused. Without imputation a "
+      "reference, control-like or named by reference); block and covariates are additive fixed effects (not limma "
+      "duplicateCorrelation): block (the pairing unit: donor, mouse, passage, culture) is always a factor, samples "
+      "compared within each level; a covariate with more than two numbers is one straight-line slope, so a pairing "
+      "or batch written as numbers goes in block. Groups with fewer than 3 samples are not tested; a confounded design is refused. Without imputation a "
       "protein needs >= min_obs observed values in each compared group; the table has n_obs_<group> per protein and "
       "each top protein its n_obs [b, a]. Stores prot/de/<b>_vs_<a>/n_sig|n_up|n_down|"
       "n_tested (n_imputation_dependent), top proteins' log2fc, ci_low, ci_high, p, fdr, and the table.",
@@ -226,3 +233,23 @@ def prot_write_table(ws, filename, what, de=None, columns=None, tested_only=Fals
             raise ToolError("tested_only applies to what='de'")
         df = df[df["p"].notna()].reset_index(drop=True)
     return write_df(ws, df, filename, what, columns, aliases=PROT_ALIASES)
+
+
+@tool("The stored DE result of named proteins, by gene name, UniProt accession (isoforms match their entry), entry "
+      "name or alias (HGNC), for every tested contrast (or de): log2fc, ci_low, ci_high, p, fdr, ave_expr, observed "
+      "values per group, and status tested / not tested (too few observed values per group) / filtered (removed by "
+      "prot_filter: contaminant, decoy, only by site, too few valid values, single peptide) / not found, with the "
+      "reason. Use it instead of a custom step to read one protein. filename writes the rows to a CSV. Stores "
+      "prot/de/<result>/<protein>/log2fc|ci_low|ci_high|p|fdr|ave_expr|status and the table prot/lookup/<name>.",
+      {"proteins": {"type": "array", "items": {"type": "string"},
+                    "description": "gene names, UniProt accessions or aliases"},
+       "de": {"type": "string", "description": "one DE result (default: every tested contrast)"},
+       "filename": {"type": "string"}, "columns": COLUMNS_SCHEMA,
+       "name": {"type": "string", "description": "name of the stored lookup table"}}, ["proteins"])
+def prot_lookup(ws, proteins, de=None, filename=None, columns=None, name=None):
+    s = _sess(ws)
+    res = _run(ws, s.lookup, proteins, de=de, name=name)
+    tab = res.pop("_table", None)
+    if filename and tab is not None:
+        res["written"] = write_df(ws, tab, filename, "lookup", columns, aliases=PROT_ALIASES)
+    return res

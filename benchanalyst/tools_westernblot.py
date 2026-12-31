@@ -235,7 +235,9 @@ def wb_linear_range(ws, blot, target, loads, unit="ug", apply_to=None):
       "control may be on one image or two images of the same membrane (lanes matched by number). Lanes with a "
       "saturated or missing band are not normalized; when no control lane is usable, the unsaturated lanes' ratios "
       "are still stored (wb/<blot>/lane<k>/<target>/ratio, not relative to a control) with the saturated lanes "
-      "marked (wb.no_usable_control). Stored as wb/<target_blot>/lane<k>/<target>/normalized. "
+      "marked (wb.no_usable_control). When every lane has a saturated band, every lane gets status 'saturated', no "
+      "ratio is stored and one finding (wb.all_bands_saturated) states why: report that sentence, no ratios. "
+      "Stored as wb/<target_blot>/lane<k>/<target>/normalized. "
       "Finding: uneven loading (loading control varies more than 2x).",
       {"target_blot": {"type": "string"}, "target": {"type": "string"},
        "loading_blot": {"type": "string"}, "loading": {"type": "string", "description": "loading-control name, or "

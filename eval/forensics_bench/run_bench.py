@@ -63,6 +63,14 @@ CP_SETS = {   # name: (prefix, [file names])
         "cpg0016-jump/source_2/images/20210607_Batch_2/images/1053601756/",
         [f"1053601756_{w}_T0001{f}L01A0{k}Z01C0{k}.tif" for w in ("A01", "B05") for f in ("F001", "F002")
          for k in range(1, 6)]),
+    # added in round 6, chosen by name before any result (fields the round-6 screens were not developed on): plant
+    # bases for a dim Mito channel (8-bit/JPEG copies) and a sparse nuclear stain (copied nuclei)
+    "cp_cpjump1_r10c10": (
+        "cpg0000-jump-pilot/source_4/images/2020_11_04_CPJUMP1/images/BR00116995__2020-11-06T02_41_05-Measurement1/"
+        "Images/", [f"r10c10{f}p01-ch{c}sk1fk1fl1.tiff" for f in ("f01", "f02") for c in range(1, 6)]),
+    "cp_cpg0016_src2_C07": (
+        "cpg0016-jump/source_2/images/20210607_Batch_2/images/1053601756/",
+        [f"1053601756_C07_T0001{f}L01A0{k}Z01C0{k}.tif" for f in ("F001", "F002") for k in range(1, 6)]),
 }
 
 
@@ -424,6 +432,13 @@ def image_bases(work):
     sea = work / "clean" / "seaad_H20.33.001_I6_disjoint"
     if sea.exists():
         out["seaad_brightfield"] = (sea, "H20.33.001_I6_t1.tif", "H20.33.001_I6_t5.tif")
+    cp = dl / "cp_cpjump1_r10c10"
+    if cp.exists():
+        out["cellpainting_mito_r10c10"] = (cp, "r10c10f01p01-ch1sk1fk1fl1.tiff", "r10c10f02p01-ch1sk1fk1fl1.tiff")
+    cp = dl / "cp_cpg0016_src2_C07"
+    if cp.exists():
+        out["yokogawa_dna_C07"] = (cp, "1053601756_C07_T0001F001L01A01Z01C01.tif",
+                                   "1053601756_C07_T0001F002L01A01Z01C01.tif")
     sk = work / "clean" / "skimage_bio_2d"
     if sk.exists():
         out["skimage_mitosis"] = (sk, "human_mitosis.tif", "cell.tif")

@@ -1220,6 +1220,9 @@ if recipe.get("study"):
     for r in replay_study(recipe["study"], data, store, assays, sheet):
         if not r["ok"]:
             print("study step", r["tool"], r["name"] or "", "NOT replayed:", r["error"])
+# multiplicity-adjusted p-values across the session's tests, from the replayed p-values
+from benchanalyst.study_replay import replay_session_adjustments
+replay_session_adjustments(here, store)
 env.write_run_record(out, replay=env.replay_block(here, check["recorded"], check), recipe_from=here)
 print("artifacts written to", out)
 '''

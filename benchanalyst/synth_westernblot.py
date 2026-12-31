@@ -23,6 +23,7 @@ Planted problems (`plant`):
   smile           bands curve: edge lanes run ~8 px lower than the middle lanes
   missing_lane    one lane (not the control) was never loaded: no target, no loading control
   saturated_control  the control lane's target band is clipped too (no usable control lane)
+  saturated_target   every target band is clipped (overexposed blot: no ratio can be computed)
 
 Writes the images and task.md into DIR and the truth to DIR_truth.csv next to it (outside DIR).
 
@@ -138,6 +139,8 @@ def make_blot(out_dir, seed=0, n_lanes=8, plant=(), layout="separate", inverted=
         a_t[sat] = 1.5                       # clipped at the ceiling: a flat-topped band
     if "saturated_control" in plant:
         a_t[ctrl] = 1.5
+    if "saturated_target" in plant:
+        a_t = {k: (1.5 + 0.3 * expr[k] if k != missing else 0.0) for k in sample_lanes}
     if missing is not None:
         a_t[missing] = a_l[missing] = 0.0
     mid = (w - 1) / 2
@@ -199,14 +202,15 @@ def make_blot(out_dir, seed=0, n_lanes=8, plant=(), layout="separate", inverted=
         ratio = (a_t[k] / a_l[k]) / ref if a_l[k] > 0 else float("nan")
         if "saturated_control" in plant:
             ratio = float("nan")     # no usable control lane: nothing is relative to it
-        if k == sat:
+        if k == sat or "saturated_target" in plant:
             ratio = float("nan")     # clipped: the image no longer holds the band's intensity
         rows.append({"lane": k, "label": labels[k], "target_amplitude": a_t[k], "loading_amplitude": a_l[k],
                      "loading": load[k], "expression": expr[k], "target_over_loading": ratio, "planted": planted,
                      "target_row": t_row + shift(centers[k - 1]), "loading_row": l_row + shift(centers[k - 1]),
                      "center_x": centers[k - 1], "target_over_loading_raw": (a_t[k] / a_l[k] if a_l[k] > 0
                                                                               else float("nan")),
-                     "target_over_tp": (expr[k] if k not in (missing, sat) else float("nan")),
+                     "target_over_tp": (expr[k] if k not in (missing, sat) and "saturated_target" not in plant
+                                        else float("nan")),
                      "tp_factor": (load[k] / np.mean([load[j] for j in sample_lanes if j != missing])
                                    if k != missing else float("nan"))})
     truth = pd.DataFrame(rows)

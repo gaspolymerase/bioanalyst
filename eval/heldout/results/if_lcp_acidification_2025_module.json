@@ -1,0 +1,86 @@
+{
+ "task": "if_lcp_acidification_2025",
+ "paper": "Garcia-Fossa F et al. Live-cell painting: Image-based profiling in live cells using acridine orange. Mol Biol Cell 2025;36(7):mr7",
+ "doi": "10.1091/mbc.E24-07-0308",
+ "year": 2025,
+ "assay": "fluorescence imaging (live acridine orange, puncta per cell)",
+ "label": "module",
+ "accuracy": 0.625,
+ "fold_change_fraction_ok": 0.5,
+ "claims_fraction_ok": 0.75,
+ "quantities": [
+  {
+   "quantity": "bafilomycin A1 vs non-treated, 0.5 h",
+   "reference": "lower than non-treated, p < 0.05",
+   "got": {
+    "fold_change": 0.42218334809565994,
+    "p": 0.026963247013340748
+   },
+   "ok": true,
+   "source": "Mol Biol Cell 2025;36(7):mr7, Results (bafilomycin A1 vs chloroquine vesicle pattern, Figure 2)",
+   "authors_data_welch_p": 0.01959
+  },
+  {
+   "quantity": "chloroquine vs non-treated, 0.5 h",
+   "reference": "not different from non-treated (p >= 0.05)",
+   "got": {
+    "fold_change": 0.8758658104517273,
+    "p": 0.4733203641478314
+   },
+   "ok": true,
+   "source": "Mol Biol Cell 2025;36(7):mr7, Results (bafilomycin A1 vs chloroquine vesicle pattern, Figure 2)",
+   "authors_data_welch_p": 0.63568
+  },
+  {
+   "quantity": "bafilomycin A1 vs non-treated, 4.0 h",
+   "reference": "lower than non-treated, p < 0.05",
+   "got": {
+    "fold_change": 0.7721681333704986,
+    "p": 0.43937138266981696
+   },
+   "ok": false,
+   "source": "Mol Biol Cell 2025;36(7):mr7, Results (bafilomycin A1 vs chloroquine vesicle pattern, Figure 2)",
+   "authors_data_welch_p": 0.00372
+  },
+  {
+   "quantity": "chloroquine vs non-treated, 4.0 h",
+   "reference": "not different from non-treated (p >= 0.05)",
+   "got": {
+    "fold_change": 1.4295600552170855,
+    "p": 0.1356015592031546
+   },
+   "ok": true,
+   "source": "Mol Biol Cell 2025;36(7):mr7, Results (bafilomycin A1 vs chloroquine vesicle pattern, Figure 2)",
+   "authors_data_welch_p": 0.33615
+  },
+  {
+   "quantity": "bafilomycin A1 0.5 h: acidic vesicles per cell / non-treated",
+   "reference": 0.0358,
+   "got": 0.4222,
+   "ok": false,
+   "source": "authors' CellProfiler output (cpg0039 workspace/backend/220408_131035_Plate_1.sqlite, Cells_Children_Vesicles_Count, cells of sites 1-4)"
+  },
+  {
+   "quantity": "chloroquine 0.5 h: acidic vesicles per cell / non-treated",
+   "reference": 0.9169,
+   "got": 0.8759,
+   "ok": true,
+   "source": "authors' CellProfiler output (cpg0039 workspace/backend/220408_131035_Plate_1.sqlite, Cells_Children_Vesicles_Count, cells of sites 1-4)"
+  },
+  {
+   "quantity": "bafilomycin A1 4.0 h: acidic vesicles per cell / non-treated",
+   "reference": 0.2412,
+   "got": 0.7722,
+   "ok": false,
+   "source": "authors' CellProfiler output (cpg0039 workspace/backend/220408_131035_Plate_1.sqlite, Cells_Children_Vesicles_Count, cells of sites 1-4)"
+  },
+  {
+   "quantity": "chloroquine 4.0 h: acidic vesicles per cell / non-treated",
+   "reference": 1.2091,
+   "got": 1.4296,
+   "ok": true,
+   "source": "authors' CellProfiler output (cpg0039 workspace/backend/220408_131035_Plate_1.sqlite, Cells_Children_Vesicles_Count, cells of sites 1-4)"
+  }
+ ],
+ "notes": "Fold-change references from the authors' CellProfiler Cells table (same plate, sites 1-4); statements from the Results text."
+}

@@ -39,7 +39,11 @@ from sklearn.metrics import adjusted_rand_score
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 DEV = ["dental_pulp", "ts_skin", "ts_pancreas", "kidney_immune", "endometrium_immune", "hippocampus",
-       "pbmc_chip", "pbmc_hao", "pbmc_covid", "pbmc_wilk", "pbmc_autoimm"]
+       "pbmc_chip", "pbmc_hao", "pbmc_covid", "pbmc_wilk", "pbmc_autoimm",
+       "pbmc_chip_d405", "pbmc_hao_d405", "pbmc_covid_d405"]
+# *_d405 (PROTOCOL.md amendment 2026-12-31): the same cells as pbmc_chip / pbmc_hao / pbmc_covid with their UMI counts
+# binomially thinned by one fraction per set to a median of 405 UMI per cell (no public 10x 3' v3 PBMC set in the
+# Census is that shallow); built by thinning the 20,000-cell draws, seed 20261231
 # PBMC development sets (PROTOCOL.md amendment 2026-12-28), built with eval/make_cellxgene_task.py --max-cells 20000
 # from the public Census h5ads (2025-11-10): pbmc_chip = Heimlich 2024 clonal haematopoiesis PBMCs (dataset
 # 19e46756-9100-4e01-8b0e-23b557558a4c), pbmc_hao = Hao 2021 healthy PBMCs (ed5d841d-6346-47d4-ab2f-7119ad7e3a35),

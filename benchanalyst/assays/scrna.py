@@ -1686,7 +1686,9 @@ class ScrnaSession:
         then, among T cells, CD8 when CD8A and CD8B are both detected and CD4/CD40LG not, CD4 when CD4 or CD40LG is
         detected and neither CD8A nor CD8B. An undecided cell
         takes the majority of its decided neighbours in the cluster (kNN graph) when at least GATE_NEIGHBOUR_DECIDED
-        of its neighbour weight is decided (a T cell only from CD4/CD8 neighbours). None when the cluster is not T or
+        of its neighbour weight is decided (a T cell only from CD4/CD8 neighbours). A T cell that stays undecided
+        between CD4 and CD8 is 'T': in shallow data (about 400 UMI per cell) CD8A and CD8B are rarely both detected,
+        and CD8 T cells inside an NK cluster were kept NK (PROTOCOL.md 2026-12-31). None when the cluster is not T or
         NK, or a gate's genes are missing."""
         a = self.proc
         if subtypes.lineage_of(own) not in ("T cell", "NK cell"):
@@ -1730,7 +1732,10 @@ class ScrnaSession:
             best = Vt.argmax(1)
             ok = und & (Vt[np.arange(len(idx)), best] > 0)
             lab = np.where(ok, best, lab)
-        out = np.where(lab >= 0, keys[np.clip(lab, 0, 2)], None)
+        if "no_gate_t" not in _ablate():
+            lab = np.where((lab < 0) & is_t, 3, lab)
+        keys = np.array(["NK", "CD4", "CD8", "T"])
+        out = np.where(lab >= 0, keys[np.clip(lab, 0, 3)], None)
         return pd.Series(out, index=a.obs_names[idx], dtype=object)
 
     def _level1(self, label, tags):
@@ -1758,7 +1763,9 @@ class ScrnaSession:
             b = self._level1(label, tags)
             k = next((x for x, t in GATE_TYPES.items() if t == b), None)
             # a T type outside CD4 / CD8 (gamma-delta T cells, mostly CD4- CD8-, some CD8+) is split from NK cells only
-            return {k} | ({"CD4", "CD8"} if k is None and subtypes.lineage_of(b) == "T cell" else set())
+            # a T cell the gates leave undecided between CD4 and CD8 ('T') stays in any T-cell group
+            return {k} | ({"CD4", "CD8"} if k is None and subtypes.lineage_of(b) == "T cell" else set()) | \
+                ({"T"} if subtypes.lineage_of(b) == "T cell" else set())
         ks = {lab: keep(lab) for lab in base.unique()}
         over = pd.Series([x if x is not None and x not in ks[b] else None for x, b in zip(gs.values, base.values)],
                          index=gs.index, dtype=object)
@@ -1777,7 +1784,9 @@ class ScrnaSession:
             want = GATE_TYPES[x]
             s2 = r2["suggested"].get(f"{c}/{x}")
             lab = s2["label"] if s2 is not None else want
-            names[x] = lab if self._level1(lab, tags) == self._level1(want, tags) else want
+            same = self._level1(lab, tags) == self._level1(want, tags) or \
+                (x == "T" and subtypes.lineage_of(lab) == "T cell")    # T cells of an NK cluster: the part's T type
+            names[x] = lab if same else want
         cells = base.copy()
         cells[moved] = over[moved].map(names)
         if cells.nunique() < 2:
@@ -3414,7 +3423,8 @@ def _ablate():
     """Evaluation switches (environment BA_SCRNA_ABLATE, comma-separated): no_refine, no_split, split_all (also name
     the parts of clusters mixing lineages on accept_suggested), no_veto, no_tissue_qc; v1.8 (eval/SCRNA-DIAGNOSIS-4.md):
     no_cnv, no_ambient, no_panel_support, no_complement, no_ambiguous, no_new_types; 2026-12-28: no_gate (marker
-    gates of T/NK clusters). Used only to measure each change on its own; empty in normal use."""
+    gates of T/NK clusters); 2026-12-31: no_gate_t (no 'T' gate for T cells undecided between CD4 and CD8). Used only
+    to measure each change on its own; empty in normal use."""
     import os
     return set(x.strip() for x in os.environ.get("BA_SCRNA_ABLATE", "").split(",") if x.strip())
 

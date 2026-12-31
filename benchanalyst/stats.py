@@ -276,7 +276,8 @@ def _sensitivity(design, data, levels, diff=None, subj_df=None):
     return out
 
 
-def _compare_core(values: dict, groups: dict, design="two_group", subjects: dict | None = None, order=None):
+def _compare_core(values: dict, groups: dict, design="two_group", subjects: dict | None = None, order=None,
+                  df_method=None):
     """compare() on values already on the scale tested (see compare)."""
     if design not in DESIGNS:
         raise StatsError(f"design must be one of {DESIGNS}")
@@ -408,12 +409,14 @@ def _compare_core(values: dict, groups: dict, design="two_group", subjects: dict
             warnings.simplefilter("ignore")
             fit = smf.mixedlm("y ~ group", df, groups=df["subject"]).fit()
         terms = [t for t in fit.params.index if t.startswith("group")]
-        tref = t_reference(fit)
+        tref = t_reference(fit, df_method=df_method or "satterthwaite")
         eff = {t: tref["terms"][t] for t in terms}
         res.update(test="linear mixed model (random intercept per subject)", effect=eff,
                    p=float(min(eff[t]["p"] for t in terms)) if terms else float("nan"),
                    p_z=float(min(eff[t]["p_z"] for t in terms)) if terms else float("nan"),
                    inference=tref["inference"], df_between=tref["df_between"], df_method=tref["df_method"])
+        if df_method:
+            res["df_option"] = df_method
     try:                     # the rank-based / permutation counterpart of a parametric result (never fatal)
         if design not in RANK_DESIGNS:
             sens = _sensitivity(design, data, levels, diff if design == "paired" else None,
@@ -589,7 +592,12 @@ def _contrast_df(C, J, A, L):
 
 def contrast_df(fit_result, contrast):
     """The Satterthwaite df of a contrast of the fixed effects (vector in the order of fit_result["cov_fe"]["names"])
-    from a mixed_model() result, or None when they could not be computed (the caller falls back)."""
+    from a mixed_model() result, or None when they could not be computed (the caller falls back). A result fitted
+    with df_method="kenward_roger" gives the Kenward-Roger df instead."""
+    krp = (fit_result or {}).get("kr_parts")
+    if krp:
+        from . import stats_kr
+        return stats_kr.kr_df(stats_kr.from_plain(krp), contrast)
     parts = (fit_result or {}).get("df_parts")
     if not parts:
         return None
@@ -600,8 +608,15 @@ def contrast_df(fit_result, contrast):
         return None
 
 
-def t_reference(fit, re_formula=None, alpha=0.05):
-    """p-values and CIs of a statsmodels MixedLM fit's fixed effects against a t distribution with Satterthwaite
+DF_METHODS = ("satterthwaite", "kenward_roger", "between_within")
+
+
+def t_reference(fit, re_formula=None, alpha=0.05, df_method="satterthwaite"):
+    """df_method: satterthwaite (default, below), kenward_roger (stats_kr: the Kenward-Roger adjusted standard errors
+    and degrees of freedom as pbkrtest, falling back to Satterthwaite where they cannot be computed), or
+    between_within (the conservative count only).
+
+    p-values and CIs of a statsmodels MixedLM fit's fixed effects against a t distribution with Satterthwaite
     degrees of freedom (satterthwaite(), as lmerTest; checked against lmerTest's published values), falling back per
     term to between-within degrees of freedom, a conservative stand-in, when Satterthwaite cannot be computed (a
     variance on its boundary, an unsupported model); the large-sample Wald z results are kept as p_z, ci_low_z,
@@ -624,46 +639,79 @@ def t_reference(fit, re_formula=None, alpha=0.05):
     p_b = int(sum(between))
     df_b = max(1, n_subj - p_b)
     df_w = max(1, n_obs - n_subj - (len(names) - p_b))
-    parts, why = None, None
-    try:
-        C, J, A, _ = _satterthwaite_parts(fit)
-        sat = [_contrast_df(C, J, A, lv) for lv in np.eye(len(names))]
-        parts = {"C": C.tolist(), "J": [j.tolist() for j in J], "A": A.tolist()}
-    except StatsError as e:
-        sat, why = [None] * len(names), str(e)
+    if df_method not in DF_METHODS:
+        raise StatsError(f"df_method must be one of {DF_METHODS}")
+    parts, why, kr, why_kr = None, None, None, None
+    if df_method == "kenward_roger":
+        from . import stats_kr
+        try:
+            kr = stats_kr.kr_parts(fit)
+            kr_df = [stats_kr.kr_df(kr, lv) for lv in np.eye(len(names))]
+        except (StatsError, ValueError, np.linalg.LinAlgError) as e:
+            kr, why_kr = None, str(e)
+    if df_method == "between_within":
+        sat, why = [None] * len(names), "between-within degrees of freedom were asked for"
+    else:
+        try:
+            C, J, A, _ = _satterthwaite_parts(fit)
+            sat = [_contrast_df(C, J, A, lv) for lv in np.eye(len(names))]
+            parts = {"C": C.tolist(), "J": [j.tolist() for j in J], "A": A.tolist()}
+        except StatsError as e:
+            sat, why = [None] * len(names), str(e)
     q = 1 - alpha / 2
     zq = sps.norm.ppf(q)
     out = {}
     fe, bse = fit.fe_params, fit.bse_fe
     for j, nm in enumerate(names):
         coef, se = float(fe.iloc[j]), float(bse.iloc[j])
-        if sat[j] is not None:
+        se_z = se
+        if kr is not None and kr_df[j] is not None:
+            coef, se = float(kr["beta"][j]), float(math.sqrt(max(kr["PhiA"][j, j], 0.0)))
+            se_z = float(math.sqrt(max(kr["Phi"][j, j], 0.0)))
+            df, how = float(kr_df[j]), "Kenward-Roger"
+        elif sat[j] is not None:
             df, how = float(sat[j]), "Satterthwaite"
         else:
             df, how = float(df_b if between[j] or slope(nm) else df_w), "between-within"
-        z = coef / se if se > 0 else float("nan")
-        if math.isfinite(z):
-            p_t, p_z = float(2 * sps.t.sf(abs(z), df)), float(2 * sps.norm.sf(abs(z)))
+        z = coef / se_z if se_z > 0 else float("nan")
+        t = coef / se if se > 0 else float("nan")
+        if math.isfinite(z) and math.isfinite(t):
+            p_t, p_z = float(2 * sps.t.sf(abs(t), df)), float(2 * sps.norm.sf(abs(z)))
         elif se == 0 and math.isfinite(coef):     # an exact fit: no sampling error
             p_t = p_z = 0.0 if coef != 0 else 1.0
         else:
             p_t = p_z = float("nan")
         tq = sps.t.ppf(q, df)
         out[nm] = {"coef": coef, "se": se, "ci_low": coef - tq * se, "ci_high": coef + tq * se, "p": p_t,
-                   "df": df, "df_method": how, "z": z, "p_z": p_z, "ci_low_z": coef - zq * se,
-                   "ci_high_z": coef + zq * se}
+                   "df": df, "df_method": how, "z": z, "p_z": p_z, "ci_low_z": coef - zq * se_z,
+                   "ci_high_z": coef + zq * se_z}
+        if how == "Kenward-Roger":
+            out[nm]["se_unadjusted"] = se_z
     methods = {v["df_method"] for v in out.values()}
-    if methods == {"Satterthwaite"}:
+    if methods == {"Kenward-Roger"}:
+        from .stats_kr import T_INFERENCE_KR
+        method, inference = "Kenward-Roger", T_INFERENCE_KR
+    elif methods == {"Satterthwaite"}:
         method, inference = "Satterthwaite", T_INFERENCE_SATT
     elif methods == {"between-within"}:
         method = "between-within"
-        inference = T_INFERENCE_BW + (f" (Satterthwaite degrees of freedom could not be computed: {why})" if why else "")
+        if df_method == "between_within":
+            inference = T_INFERENCE_BW + " (asked for)"
+        else:
+            inference = T_INFERENCE_BW + (f" (Satterthwaite degrees of freedom could not be computed: {why})"
+                                          if why else "")
     else:
         method = "mixed"
         inference = (T_INFERENCE_SATT + "; terms where Satterthwaite could not be computed use between-within "
                      "degrees of freedom (df_method per term)")
-    return {"terms": out, "df_between": int(df_b), "df_within": int(df_w), "df_method": method,
-            "inference": inference, "df_parts": parts}
+    if why_kr:
+        inference += f" (Kenward-Roger was asked for but could not be computed: {why_kr})"
+    out_d = {"terms": out, "df_between": int(df_b), "df_within": int(df_w), "df_method": method,
+             "inference": inference, "df_parts": parts}
+    if kr is not None:
+        from .stats_kr import to_plain
+        out_d["kr_parts"] = to_plain(kr)
+    return out_d
 
 
 # ------------------------------------------------------------------ transforms decided on scale grounds
@@ -743,19 +791,22 @@ def _back_effects(res, info):
 
 
 def compare(values: dict, groups: dict, design="two_group", subjects: dict | None = None, order=None,
-            transform="none"):
+            transform="none", df_method=None):
     """values: {sample: number}; groups: {sample: group}; subjects: {sample: subject}.
 
     Returns (result dict, findings). order: group names, the first is the reference. transform: none, log, log2,
     log10 or logit (see transform_values): the test runs on the transformed values; means, medians and differences
     in the result are on that scale, raw_means and back_means (geometric means for logs) are on the original one,
-    and every difference also gets a back-transformed ratio (odds ratio for logit) with its CI.
+    and every difference also gets a back-transformed ratio (odds ratio for logit) with its CI. df_method (design
+    repeated only): the mixed model's degrees of freedom, satterthwaite (default), kenward_roger or between_within.
     """
+    if df_method and design != "repeated":
+        raise StatsError("df_method applies to design='repeated' (the mixed model) only")
     if not transform or transform == "none":
-        return _compare_core(values, groups, design, subjects, order)
+        return _compare_core(values, groups, design, subjects, order, df_method)
     use = {k: v for k, v in values.items() if k in groups and v is not None and np.isfinite(v)}
     tv, info = transform_values(use, transform)
-    res, found = _compare_core({**values, **tv}, groups, design, subjects, order)
+    res, found = _compare_core({**values, **tv}, groups, design, subjects, order, df_method)
     res["transform"] = info
     res["raw_means"] = {g: (float(np.mean([use[k] for k in use if groups[k] == g]))
                             if any(groups[k] == g for k in use) else None) for g in res["groups"]}
@@ -777,7 +828,7 @@ def default_censor_method(design):
 
 
 def compare_censored(values, censored, groups, design="two_group", subjects=None, order=None, transform="none",
-                     method=None):
+                     method=None, df_method=None):
     """compare() when some samples are outside the quantifiable range.
 
     values: {sample: number} of the quantified samples; censored: {sample: {"side": "below" | "above",
@@ -795,7 +846,10 @@ def compare_censored(values, censored, groups, design="two_group", subjects=None
         raise StatsError(f"censored must be one of {CENSOR_METHODS}")
     cens = {k: c for k, c in (censored or {}).items() if k in groups}
     if not cens:
-        return compare(values, groups, design, subjects, order, transform)
+        return compare(values, groups, design, subjects, order, transform, df_method)
+    if df_method and method not in ("exclude", "half_lloq"):
+        raise StatsError("df_method applies to the mixed model (design='repeated' with censored='exclude' or "
+                         "'half_lloq'), not to censored='" + method + "'")
     findings = []
     per = {}
     for k, c in cens.items():
@@ -803,7 +857,7 @@ def compare_censored(values, censored, groups, design="two_group", subjects=None
         d[c["side"]] += 1
     summary = {"method": method, "per_group": per, "samples": {k: c["side"] for k, c in cens.items()}}
     if method == "exclude":
-        res, found = compare(values, groups, design, subjects, order, transform)
+        res, found = compare(values, groups, design, subjects, order, transform, df_method)
         txt = "; ".join(f"{g}: {d['below']} below and {d['above']} above" if d["above"] else f"{g}: {d['below']} below"
                         for g, d in per.items())
         findings.append(Finding(
@@ -817,7 +871,11 @@ def compare_censored(values, censored, groups, design="two_group", subjects=None
         res["values_used"] = {k: v for k, v in values.items() if k in groups}
         return res, found + findings
     if method == "tobit":
-        res, found = compare_tobit(values, cens, groups, design, order, transform)
+        if design in ("paired", "repeated"):        # a random intercept per subject (stats_tobit_re)
+            from .stats_tobit_re import compare_tobit_re
+            res, found = compare_tobit_re(values, cens, groups, subjects, design, order, transform)
+        else:
+            res, found = compare_tobit(values, cens, groups, design, order, transform)
         cm = res.pop("censored_model", {})
         summary.update(design=design, **cm, note="Tobit model: censored samples enter the likelihood as 'at or below "
                        "the LLOQ' ('at or above the ULOQ'); means are the model's estimates of the group means")
@@ -825,7 +883,8 @@ def compare_censored(values, censored, groups, design="two_group", subjects=None
         values_used.update({k: c["limit"] for k, c in cens.items()})
         if res.get("tested"):
             try:                     # the rank-based result, the check that needs no normal model
-                r2, _ = compare_censored(values, cens, groups, design, None, order, transform, "rank")
+                r2, _ = compare_censored(values, cens, groups, design,
+                                         subjects if design in PAIRED_DESIGNS else None, order, transform, "rank")
                 if r2.get("tested"):
                     res["sensitivity"] = {"rank_test": r2["test"] + " (censored values tied at the extremes)",
                                           "rank_p": r2["p"], "rank_min_p": r2.get("min_attainable_p")}
@@ -887,7 +946,7 @@ def compare_censored(values, censored, groups, design="two_group", subjects=None
     def sub_at(lowval):
         return {k: (lowval(c["limit"]) if c["side"] == "below" else c["limit"]) for k, c in cens.items()}
     half = {**values, **sub_at(lambda x: x / 2)}
-    res, found = compare(half, groups, design, subjects, order, transform)
+    res, found = compare(half, groups, design, subjects, order, transform, df_method)
     res["values_used"] = {k: v for k, v in half.items() if k in groups}
     sens = {}
     for label, f in (("at_zero", lambda x: 0.0), ("at_lloq", lambda x: x)):
@@ -895,7 +954,7 @@ def compare_censored(values, censored, groups, design="two_group", subjects=None
             sens[label] = "skipped: 0 is undefined on the " + transform + " scale"
             continue
         try:
-            r2, _ = compare({**values, **sub_at(f)}, groups, design, subjects, order, transform)
+            r2, _ = compare({**values, **sub_at(f)}, groups, design, subjects, order, transform, df_method)
         except StatsError as e:
             sens[label] = f"not computed: {e}"
             continue
@@ -1013,8 +1072,9 @@ def compare_tobit(values, censored, groups, design="two_group", order=None, tran
     covered 94-98%. Returns (result, findings) in compare()'s layout, with result["censored_model"] holding the
     model details."""
     if design not in TOBIT_DESIGNS:
-        raise StatsError(f"censored='tobit' models independent groups (design two_group or multi_group), not "
-                         f"{design}; for paired, repeated or rank-based designs use censored='rank' or 'half_lloq'")
+        raise StatsError(f"censored='tobit' models independent groups (design two_group or multi_group) and paired or "
+                         f"repeated designs (a random intercept per subject), not {design}; for rank-based designs use "
+                         "censored='rank'")
     nolim = sorted(k for k, c in censored.items() if c.get("limit") is None)
     if nolim:
         raise StatsError(f"censored='tobit' needs each censored sample's LLOQ or ULOQ, and none is stored for "
@@ -1208,7 +1268,7 @@ def choose_design(labels, override=None):
 
 
 # ------------------------------------------------------------------ survival / tumour growth: mixed models (begin)
-def mixed_model(df, formula, group_col, re_formula=None):
+def mixed_model(df, formula, group_col, re_formula=None, df_method="satterthwaite"):
     """A linear mixed model with the repeated design's machinery (statsmodels MixedLM, REML), for any fixed-effects
     formula: e.g. tumour log volume ~ group * day with a random intercept (re_formula None) or a random intercept and
     slope per animal (re_formula "~day"). Returns {terms: {term: {coef, se, ci_low, ci_high, p}}, cov_fe {names,
@@ -1226,7 +1286,7 @@ def mixed_model(df, formula, group_col, re_formula=None):
         except (ValueError, np.linalg.LinAlgError) as e:
             raise StatsError(f"the mixed model could not be fitted: {e}") from None
         caught = [str(x.message) for x in w]
-    tref = t_reference(fit, re_formula)
+    tref = t_reference(fit, re_formula, df_method=df_method)
     terms = {str(t): tref["terms"][str(t)] for t in fit.fe_params.index}
     converged, bad, notes = _mixed_fit_health(fit, caught)
     fe = [str(t) for t in fit.fe_params.index]
@@ -1234,12 +1294,14 @@ def mixed_model(df, formula, group_col, re_formula=None):
         cov_fe = np.asarray(fit.cov_params().loc[fit.fe_params.index, fit.fe_params.index], float).tolist()
     except (ValueError, KeyError, np.linalg.LinAlgError):
         cov_fe = None
+    if tref.get("kr_parts"):            # Kenward-Roger: contrasts use the adjusted covariance
+        cov_fe = tref["kr_parts"]["PhiA"]
     return {"terms": terms, "cov_fe": {"names": fe, "matrix": cov_fe}, "converged": converged, "n_obs": int(fit.nobs),
             "n_groups": int(len(fit.random_effects)),
             "random": "intercept" if not re_formula else f"intercept + {re_formula.lstrip('~').strip()}",
             "re_formula": re_formula, "warnings": bad[:3], "notes": notes[:4], "inference": tref["inference"],
             "df_between": tref["df_between"], "df_within": tref["df_within"], "df_method": tref["df_method"],
-            "df_parts": tref["df_parts"]}
+            "df_parts": tref["df_parts"], **({"kr_parts": tref["kr_parts"]} if tref.get("kr_parts") else {})}
 
 
 def _mixed_fit_health(fit, caught):

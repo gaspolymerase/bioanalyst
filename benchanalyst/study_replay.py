@@ -191,3 +191,30 @@ def replay(recipe_calls, data_dir, store, recipe_assays=None, sheet_text=""):
             r["error"] = f"{type(e).__name__}: {e}"
         out.append(r)
     return out
+
+
+def replay_session_adjustments(run_dir, store):
+    """The Holm and BH p-values across a session's tests (stats_audit stores them as stats/session/<name>/p_holm and
+    p_bh), recomputed from the replayed p-values of the same family, so they audit as `verified` too. A family whose
+    p-values the replay did not all recompute is left out, and so are runs recorded before the provenance named each
+    value's own test (p_id). Returns the IDs stored."""
+    from . import stats as stats_mod
+    from .artifacts import ArtifactStore
+    try:
+        rec = ArtifactStore.load(run_dir)
+    except Exception:  # noqa: BLE001 - nothing recorded: nothing to recompute
+        return []
+    done = []
+    for aid, a in rec.items.items():
+        prov = a.provenance or {}
+        fam, pid = prov.get("family"), prov.get("p_id")
+        method = {"Holm": "holm", "Benjamini-Hochberg": "bh"}.get(prov.get("method"))
+        if not aid.startswith("stats/session/") or a.kind != "number" or not method or not fam or pid not in fam:
+            continue
+        ps = [store.get(x) for x in fam]
+        if any(p is None or p.kind != "number" for p in ps):
+            continue
+        adj = stats_mod.p_adjust([p.value for p in ps], method)
+        store.number(aid, adj[fam.index(pid)], a.unit, a.label, prov)
+        done.append(aid)
+    return done

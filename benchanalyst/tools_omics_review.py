@@ -41,6 +41,15 @@ The data folder holds bulk RNA-seq count tables:
   so and ask for counts. Never drop an outlier yourself: report it and whether it drives the result (bulk_de checks);
   exclude only a sample the scientist decides on or a QC failure the findings show (a duplicate, a sex swap). With
   someone present, call review_omics after bulk_de and before writing tables.
+- Pairing and batch factors (passage, donor, mouse, plate): give them as block, not covariates. Both are additive
+  fixed effects, but block is always a factor (samples compared within each level), while a covariate written as
+  numbers (passage 3, 4, 5) becomes one straight-line slope and leaves the pairing in the error. Use covariates for
+  quantities whose linear effect is meant (age, RIN) and say in the report which you chose and why.
+- Technical repeats (lanes, re-sequenced libraries, runs of one sample) are not replicates: give bulk_load
+  replicate_of=<sheet column naming the biological sample> so they are summed; when the findings say runs look like
+  repeats and the sheet does not say which belong together, never group them by order: report the limitation.
+- One gene's result (log2FC, FDR, or why it was not tested, e.g. removed by the expression filter): bulk_lookup, not a
+  custom step.
 """
 
 PROT_NOTE = """
@@ -55,6 +64,14 @@ The data folder holds proteomics search-engine output:
   sheet's contrasts and covariates (batch), prot_write_table(what='de'). Cite prot/... IDs. A sample with far fewer
   identifications or heavy keratin contamination is reported; exclude it only for a QC failure or on the scientist's
   decision. With someone present, call review_omics after prot_de and before writing tables.
+- Pairing factors (donor, mouse, culture, passage) go in prot_de's block, not covariates: a covariate written as
+  numbers is one straight-line slope, not a pairing. Say which you chose and why.
+- Technical runs (repeated injections of one sample) are not replicates: give prot_load replicate_of=<sheet column
+  naming the biological sample> so they are averaged (log2). If the sheet does not say which runs belong to which
+  culture, never infer it from run order or names: treat each run as a sample and state that n may count technical
+  runs.
+- One protein's result (log2FC, FDR, or why it was not tested: filtered, too few observed values): prot_lookup, not a
+  custom step.
 """
 
 

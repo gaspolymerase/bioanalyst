@@ -142,7 +142,12 @@ _reg("compare_groups", "Compare the groups ({name})",
                choices=("rank", "half_lloq", "tobit", "exclude"),
                does="How samples stored as <LLOQ or >ULOQ enter the test: ranked at the bottom or top, set to half "
                     "the LLOQ (with a check at 0 and the LLOQ), modelled as censored at their limit (Tobit), or left "
-                    "out (biased).")],
+                    "out (biased)."),
+             P("df_method", "Degrees of freedom (mixed model)", type="choice",
+               choices=("satterthwaite", "kenward_roger", "between_within"),
+               does="For repeated measures: Satterthwaite (default), Kenward-Roger (also adjusts the standard "
+                    "errors; better with few subjects and unbalanced data), or the conservative between-within "
+                    "count.")],
      key=[K("stats/{name}/p", "p-value", "each"), K("stats/{name}/mean/*", "group mean", "each")])
 # the statistics guide (tools_statsguide.py): a lookup that changes no result
 _reg("stats_advice", "Stats advice", kind="hidden", assay="study",
@@ -798,7 +803,17 @@ _reg("bulk_load", "Load the counts", "{res:samples|len} samples, {res:genes} gen
              P("sample_sheet", "Sample sheet", type="text", adjustable=False),
              P("batch_names", "Batch names", type="object", adjustable=False,
                does="Names for count files of different genomes (file or automatic name: strain), used in every "
-                    "table.")])
+                    "table."),
+             P("replicate_of", "Biological sample of each run", type="text", adjustable=False,
+               does="The sheet column (or run: sample map) naming each run's biological sample; technical runs are "
+                    "summed per sample.")])
+_reg("bulk_lookup", "Look up genes", "{res:rows|len} rows", merge="each",
+     params=[P("genes", "Genes", type="list", adjustable=False, does="Symbols, Ensembl IDs or aliases to look up."),
+             P("de", "DE result", type="text", adjustable=False, does="One DE result; every tested one when empty."),
+             P("filename", "File", type="text", adjustable=False, does="Writes the rows to this CSV."),
+             P("columns", "Columns", type="list", adjustable=False, does="The CSV's columns, as in the writer."),
+             P("name", "Name", type="text", adjustable=False, does="Name of the stored lookup table.")],
+     tables=["bulk/lookup/*"])
 _reg("bulk_qc", "Check the samples", "{res:samples|len} samples[, {res:samples.*.outlier|sum} outliers]", key=[K("bulk/*/median_correlation", "median correlation", "each")],
      panels=["bulk*pca*", "bulk*corr*"])
 _reg("bulk_filter", "Filter low-count genes", "{val:bulk/filter/n_kept} genes kept",
@@ -819,7 +834,9 @@ _reg("bulk_de", "Differential expression", "{sum:bulk/de/*/n_sig} genes at FDR {
              P("method", "Method", type="choice", choices=("voom", "trend", "edger_ql", "nb_glm")),
              P("lfc_shrink", "Shrink fold changes", type="boolean"),
              P("group_field", "Groups from", type="text", adjustable=False),
-             P("contrasts", "Contrasts", type="text", adjustable=False), P("covariates", "Covariates", type="list", adjustable=False)],
+             P("contrasts", "Contrasts", type="text", adjustable=False), P("covariates", "Covariates", type="list", adjustable=False),
+             P("block", "Pairing / block", type="text", adjustable=False,
+               does="The pairing unit (donor, mouse, passage): a factor, samples compared within each level.")],
      key=[K("bulk/de/*/n_sig", "significant genes", "each"), K("bulk/de/*/n_up", "up", "each"), K("bulk/de/*/n_down", "down", "each")],
      panels=["bulk*volcano*", "bulk*ma*", "bulk*heat*", "bulk*genes*"])
 _reg("bulk_genesets", "Gene-set analysis", "{sum:bulk/**/n_sets_sig} sets at FDR 0.05",
@@ -834,7 +851,18 @@ _reg("bulk_genesets", "Gene-set analysis", "{sum:bulk/**/n_sets_sig} sets at FDR
 _reg("prot_load", "Load the protein table", "{res:protein_groups} protein groups in {res:samples|len} samples", kind="load", assay="proteomics",
      params=[P("quantity", "Quantity", type="text", adjustable=False), P("file", "File", type="text", adjustable=False),
              P("genes_from", "Gene names from", type="text", adjustable=False,
-               does="Another protein table of the same search whose gene names fill the groups this one lacks.")])
+               does="Another protein table of the same search whose gene names fill the groups this one lacks."),
+             P("replicate_of", "Biological sample of each run", type="text", adjustable=False,
+               does="The sheet column (or run: sample map) naming each run's biological sample; technical runs are "
+                    "averaged on the log2 scale.")])
+_reg("prot_lookup", "Look up proteins", "{res:rows|len} rows", merge="each", assay="proteomics",
+     params=[P("proteins", "Proteins", type="list", adjustable=False,
+               does="Gene names, UniProt accessions or aliases to look up."),
+             P("de", "DE result", type="text", adjustable=False, does="One DE result; every tested one when empty."),
+             P("filename", "File", type="text", adjustable=False, does="Writes the rows to this CSV."),
+             P("columns", "Columns", type="list", adjustable=False, does="The CSV's columns, as in the writer."),
+             P("name", "Name", type="text", adjustable=False, does="Name of the stored lookup table.")],
+     tables=["prot/lookup/*"])
 _reg("prot_filter", "Filter protein groups", "{res:kept} of {res:of} kept", assay="proteomics",
      params=[P("min_valid", "Fewest valid values", type="integer", min=1, max=50, step=1,
                does="Keep proteins with at least this many values in a group."),

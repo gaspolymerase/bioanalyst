@@ -76,6 +76,7 @@ DATA_QUALITY.update({
     "proteomics.missing_by_group": ("missing", "missingness", "confounded"),
     "proteomics.already_log": ("log", "transformed", "log-transformed", "log2"),
     "proteomics.normalized_twice": ("normaliz", "normalis", "twice", "maxlfq"),
+    "proteomics.technical_replicates_possible": ("technical", "replicate", "repeat", "run", "injection"),
 })
 
 
@@ -358,8 +359,12 @@ class ProtSession:
         return sample_table(self.sheet, conditions)
 
     # -------------------------------------------------------------- load
-    def load(self, file, resolve, quantity=None, sample_map=None, sample_sheet=None):
-        self._record("load", file=file, quantity=quantity, sample_map=sample_map, sample_sheet=sample_sheet)
+    def load(self, file, resolve, quantity=None, sample_map=None, sample_sheet=None, replicate_of=None,
+             technical=None):
+        """replicate_of: a sheet column (or {run: sample}) naming each run's biological sample: technical runs are
+        averaged on the log2 scale per biological sample (omics_reps.py); technical is what the recipe recorded."""
+        self._record("load", file=file, quantity=quantity, sample_map=sample_map, sample_sheet=sample_sheet,
+                     replicate_of=replicate_of or None)
         r = read_protein_table(resolve(file), quantity=quantity)
         X, ann = r["intensities"], r["annot"]
         if sample_map:
@@ -377,7 +382,16 @@ class ProtSession:
                                                                   "channel")), sh.columns[0])
             self.sheet = sh.set_index(key)
             self.sheet.index = self.sheet.index.astype(str)
-        F = []
+        F, tech = [], None
+        if replicate_of:                         # technical runs averaged per biological sample (log2 scale)
+            X, tech = self._collapse_technical(X, r, replicate_of)
+            self.raw = X
+        else:
+            from .omics_reps import hint_message, technical_hint
+            hint = technical_hint(list(X.columns), self.sheet)
+            if hint:
+                F.append(Finding("proteomics.technical_replicates_possible", "warn", hint_message(hint, "prot_load"),
+                                 sorted({x for g in hint["groups"].values() for x in g})[:40], hint))
         samples = list(X.columns)
         real = ~(ann["contaminant"] | ann["decoy"])
         ids = X[real.to_numpy()].notna().sum(axis=0)
@@ -449,7 +463,13 @@ class ProtSession:
                 self.store.number(f"prot/{c}/contaminant_pct", float(np.nan_to_num(cont_pct[s])), "%",
                                   f"contaminant share of {s}'s intensity", prov)
             self.store.text("prot/load/format", r["format"], "protein table format", prov)
-        return {"format": r["format"], "quantity": r["quantity"], "engine_normalized": r["engine_normalized"],
+            if tech:
+                self.store.number("prot/load/n_runs", tech["runs"], "", "runs before technical replicates were "
+                                  "averaged", prov)
+                for b, runs in tech["groups"].items():
+                    self.store.number(f"prot/{clean_id_part(b)}/n_runs", len(runs), "",
+                                      f"technical runs averaged into {b}", prov)
+        return {**({"technical_replicates": tech} if tech else {}), "format": r["format"], "quantity": r["quantity"], "engine_normalized": r["engine_normalized"],
                 "protein_groups": len(X), "samples": samples, "contaminants": int(ann["contaminant"].sum()),
                 "decoys": int(ann["decoy"].sum()), "only_by_site": int(ann["only_by_site"].sum()),
                 "single_peptide_groups": int((ann["peptides"] == 1).sum()) if ann["peptides"].notna().any() else None,
@@ -461,6 +481,44 @@ class ProtSession:
                 "species": ann["species"].value_counts().to_dict() if (ann["species"] != "").any() else None,
                 "ids": {"n_ids": "prot/<sample>/n_ids", "contaminant_pct": "prot/<sample>/contaminant_pct"},
                 "findings": [f.to_dict() for f in F]}
+
+    def _collapse_technical(self, X, r, replicate_of):
+        """Mean of the observed log2 intensities of each biological sample's runs (kept on the raw scale as 2^mean so
+        prot_process's log2 gives that mean; values already on a log scale are averaged as they are)."""
+        from .omics_reps import ReplicateError, collapse_sheet, groups_of, replicate_map
+        try:
+            m = replicate_map(list(X.columns), self.sheet, replicate_of)
+        except ReplicateError as e:
+            raise ProtError(str(e)) from None
+        grp = groups_of(m)
+        if self.plex:
+            for b, runs in grp.items():
+                if len({self.plex.get(x) for x in runs}) > 1:
+                    raise ProtError(f"the runs of {b} ({', '.join(runs)}) are in different TMT plexes; average "
+                                    "them only within a plex")
+        vals = X.to_numpy(float)
+        finite = vals[np.isfinite(vals)]
+        already_log = finite.size > 0 and float(np.nanmax(finite)) < 50
+        with np.errstate(divide="ignore", invalid="ignore"):
+            L = X if already_log else np.log2(X.where(X > 0))
+            means = pd.DataFrame({b: L[runs].mean(axis=1, skipna=True) for b, runs in grp.items()}, index=X.index)
+        out = means if already_log else np.exp2(means)
+        self.plex = {b: self.plex.get(runs[0]) for b, runs in grp.items()} if self.plex else self.plex
+        self.channels = {b: self.channels.get(runs[0]) for b, runs in grp.items()} if self.channels else self.channels
+        col = replicate_of if isinstance(replicate_of, str) else None
+        left_out = []
+        if self.sheet is not None:
+            hit = next((c for c in self.sheet.columns if str(c).strip().lower() == str(col or "").strip().lower()),
+                       None)
+            self.sheet, left_out = collapse_sheet(self.sheet, m, hit)
+        ids_run = X.notna().sum(axis=0)
+        tech = {"runs": len(m), "samples": len(grp), "combined": "mean of the observed log2 intensities per "
+                "biological sample", "from": f"sample sheet column {col}" if col else "replicate_of mapping",
+                "groups": {b: list(rs) for b, rs in grp.items()},
+                "ids_per_run": {x: int(ids_run[x]) for x in m}, "run_level_columns_left_out": left_out}
+        self.ops[-1]["technical"] = {"runs": len(m), "samples": len(grp), "from": tech["from"],
+                                     "max_runs": max(len(v) for v in grp.values())}
+        return out, tech
 
     def fill_genes(self, file, resolve):
         """Gene names for the groups the loaded table gives none for, from another protein table of the same search
@@ -804,6 +862,13 @@ class ProtSession:
         design = ode.build_design(info.loc[avail], group_field, levels=levels, covariates=covariates or (), block=block)
         prov0 = {"tool": "prot_de", "design": design.describe(), "imputation": self.impute_info["method"]}
         store_design(self.store, "prot", design, info)
+        from .omics_design import design_risks, design_terms
+        F_design = []
+        if design.estimable:
+            for rk in design_risks(design, info.loc[avail]):
+                f = Finding(f"proteomics.{rk['kind']}", rk["severity"], rk["message"], [rk["field"]], rk["evidence"])
+                self._add_test_finding(f)
+                F_design.append(f)
         if not design.estimable:
             msg = "; ".join(p["message"] for p in design.problems if p["kind"] in ("not_estimable", "no_residual_df"))
             f = Finding("proteomics.design_not_estimable", "block",
@@ -939,7 +1004,8 @@ class ProtSession:
                 + (f", imputation {self.impute_info['how']} (sensitivity rerun without it)" if Yimp is not None else
                    f", no imputation (a protein needs >= {min_obs} observed values per compared group)") + ", BH FDR",
                 "design": design.describe(), "samples_per_group": n_per, "prior_df": _r(eb.df_prior, 3),
-                "contrasts": out, "findings": [f.to_dict() for f in F],
+                "contrasts": out, "findings": [f.to_dict() for f in F + F_design],
+                **({"design_terms": design_terms(design)} if design.block or design.covariates else {}),
                 **({"design_notes": [p["message"] for p in design.problems]} if design.problems else {})}
 
     # -------------------------------------------------------------- gene sets (by gene name)
@@ -955,6 +1021,18 @@ class ProtSession:
         return run_genesets(self.store, "prot", run["key"], res.assign(_name=res["label"].astype(str)), sets, gmt,
                             method, fdr, direction, min_size, max_size, n_perm, seed, rate, self.gs_runs,
                             self._add_test_finding)
+
+    def lookup(self, proteins, de=None, name=None):
+        """Named proteins in the DE results (omics_lookup.py): the stored row, or why there is none (removed by
+        prot_filter, too few observed values, not found). Stores prot/de/<result>/<protein>/... and prot/lookup/<name>."""
+        from .omics_lookup import prot_rows, store_lookup
+        try:
+            df = prot_rows(self, proteins, de=de)
+        except ValueError as e:
+            raise ProtError(str(e)) from None
+        self._record("lookup", proteins=list(proteins) if isinstance(proteins, (list, tuple)) else proteins, de=de,
+                     name=name)
+        return store_lookup(self.store, "prot", df, name, "prot_lookup", _batched)
 
     def _de_run(self, de):
         tested = {k: r for k, r in self.de_runs.items() if r.get("tested")}
@@ -1059,6 +1137,11 @@ def methods_text(recipe):
     if ld:
         s.append(f"Protein-group quantities were read from {ld.get('file')}" + (f" ({ld['quantity']})" if
                                                                               ld.get("quantity") else "") + ".")
+        tq = ld.get("technical")
+        if tq:
+            s.append(f"Technical replicates ({tq['runs']} runs of {tq['samples']} biological samples, from the "
+                     f"{tq['from']}) were averaged per biological sample (mean of the observed log2 intensities) "
+                     "before analysis; the biological sample is the unit of replication.")
     fl = next((o for o in reversed(ops) if o["op"] == "filter"), None)
     if fl:
         rm = [w for w, k in (("contaminants", "contaminants"), ("decoys", "decoys"),
@@ -1102,7 +1185,13 @@ def methods_text(recipe):
                      f"(Ritchie et al. 2015; moderated t, Smyth 2004) with design ~ 0 + {o.get('group_field')}"
                      + (f" + {' + '.join(cov)}" if cov else "")
                      + f"; p-values were BH-adjusted and proteins at FDR < {o.get('fdr', 0.05)} called significant; "
-                     "log2 fold changes are given with 95% confidence intervals.")
+                     "log2 fold changes are given with 95% confidence intervals."
+                     + (f" {o['block']} was a blocking factor (an additive fixed effect, samples compared within "
+                        f"each {o['block']})." if o.get("block") else ""))
+    if any(o["op"] == "lookup" for o in ops):
+        s.append("Named proteins were read from the stored DE tables (matched by UniProt accession, gene name or "
+                 "HGNC alias); proteins without a test result are reported with the reason (filter, too few "
+                 "observed values).")
     for o in ops:
         if o["op"] == "genesets":
             s.append(f"Gene-set analysis ({'pre-ranked GSEA' if o.get('method', 'gsea') == 'gsea' else 'ORA'}) used "

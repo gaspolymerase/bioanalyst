@@ -51,10 +51,12 @@ COMPARE_DESIGNS = {
         "alternatives": "multi_group on log values",
         "bioanalyst": "compare_groups(design='multi_group_rank')"},
     "repeated": {
-        "test": "linear mixed model with a random intercept per subject (t reference with Satterthwaite df)",
+        "test": "linear mixed model with a random intercept per subject (t reference with Satterthwaite df; "
+                "Kenward-Roger with df_method='kenward_roger')",
         "when": "several measurements per subject (time points, conditions, or cells/fields nested in animals)",
         "alternatives": "one summary per subject (mean, slope, area under the curve) and a two-group or multi-group "
-                        "test",
+                        "test; with few subjects and unbalanced or missing data, df_method='kenward_roger' (also "
+                        "usually widens the standard errors)",
         "bioanalyst": "compare_groups(design='repeated', subject_field=...)"},
 }
 
@@ -109,7 +111,8 @@ TOPICS = {
                  "advice": "Values below a detection limit are censored: never drop them silently, and substitute "
                            "LLOQ/2 only with a sensitivity check. Count them per group; use a rank test or a censored "
                            "model (compare_groups censored='rank', the default when any are censored, or "
-                           "censored='tobit' for a censored normal model of two or more independent groups, on the log "
+                           "censored='tobit' for a censored normal model of two or more independent groups, or of "
+                           "paired / repeated designs with a random intercept per subject, on the log "
                            "scale with transform='log').",
                  "refs": ["Helsel 2006", "Lubin 2004", "Tobin 1958"]},
     "plots": {"keywords": r"plot|graph|figure|bar chart|superplot|show",
@@ -189,12 +192,26 @@ GUIDE = {
                     "BH FDR",
             "when": "differential expression between conditions; pairs, donors and batches go into the design",
             "alternatives": "permutation checks of FDR for population-scale data",
-            "bioanalyst": "bulk_de"}},
+            "bioanalyst": "bulk_de"},
+         "blocked": {
+            "test": "the same models with the pairing unit (donor, mouse, passage, plate) as a blocking factor: "
+                    "~ block + condition, an additive fixed effect, so each block's samples are compared within it",
+            "when": "every block (or most) holds samples of the compared groups: paired or batched designs; a "
+                    "pairing written as numbers (passage 3, 4, 5) is still a factor, never a numeric covariate "
+                    "(that is one straight-line slope and leaves the pairing in the error)",
+            "alternatives": "a random block effect (limma duplicateCorrelation) when many blocks hold one group "
+                            "only; numeric covariates for quantities whose linear effect is meant (age, RIN)",
+            "bioanalyst": "bulk_de(block=...); covariates=[...] for numeric quantities"}},
         ["TPM / FPKM tested as counts", "t-tests per gene", "batch confounded with condition",
-         "raw p-values or fold-change cut-offs without an FDR", "3 replicates per group (finds mainly large changes)"],
+         "raw p-values or fold-change cut-offs without an FDR", "3 replicates per group (finds mainly large changes)",
+         "a pairing or batch factor (passage, donor) entered as a numeric covariate, or left out of the design",
+         "technical repeats (lanes, re-sequenced libraries) counted as replicates: sum them per sample"],
         "bulk_de: edgeR QL with <= 4 per group, otherwise limma-voom; TMM; filterByExpr; BH; log2 FC with CI; "
-        "confounded designs refused.",
-        ["FDR checks by permutation are not automated"],
+        "confounded designs refused; block = an additive factor (findings flag a pairing given as a numeric "
+        "covariate, a pairing field left out, blocks seen in one group only); bulk_load replicate_of sums "
+        "technical libraries; bulk_lookup reads named genes (or why they were not tested).",
+        ["FDR checks by permutation are not automated",
+         "no random block effect (limma duplicateCorrelation): blocks seen in one group only add nothing"],
         ["Robinson 2010", "Lund 2012", "Chen 2016", "Law 2014", "Ritchie 2015", "Love 2014", "Schurch 2016",
          "Leek 2010", "Li 2022"]),
     "proteomics": _assay(
@@ -204,13 +221,25 @@ GUIDE = {
             "test": "moderated t (limma) on log2 intensities, BH FDR",
             "when": "differential abundance; test observed values, impute only with a sensitivity check",
             "alternatives": "within-plex reference ratios for TMT",
-            "bioanalyst": "prot_de"}},
+            "bioanalyst": "prot_de"},
+         "blocked": {
+            "test": "moderated t with the pairing unit (donor, mouse, culture) as a blocking factor (additive fixed "
+                    "effect)",
+            "when": "each donor/culture measured in the compared groups; a pairing written as numbers is still a "
+                    "factor, not a numeric covariate",
+            "alternatives": "a random block effect (limma duplicateCorrelation) when many blocks hold one group only",
+            "bioanalyst": "prot_de(block=...)"}},
         ["normalising engine-normalised values again (MaxLFQ, DIA-NN)",
          "imputed values treated as measured", "plain t-tests at n = 3",
-         "missing-not-at-random values ignored"],
+         "missing-not-at-random values ignored",
+         "repeated injections of one sample counted as replicates, or grouped into cultures by run order",
+         "a pairing factor entered as a numeric covariate"],
         "prot_de (limma-trend, BH); prot_missingness; imputation only on request, with DE re-run without it and "
-        "imputation-dependent hits flagged.",
-        ["no model that uses the missing-value pattern itself"],
+        "imputation-dependent hits flagged; prot_load replicate_of averages technical runs (log2) per biological "
+        "sample; block = an additive factor (a pairing given as a numeric covariate is flagged); prot_lookup reads "
+        "named proteins (or why they were not tested).",
+        ["no model that uses the missing-value pattern itself",
+         "no random block effect (limma duplicateCorrelation)"],
         ["Kammers 2015", "Smyth 2004", "Lazar 2016", "Cox 2014", "Demichev 2020", "Valikangas 2018",
          "Tyanova 2016"]),
     "elisa": _assay(
@@ -227,8 +256,9 @@ GUIDE = {
         "log10 for the log scale) and handles <LLOQ / >ULOQ samples with censored (rank by default, tobit for a "
         "censored normal model with a likelihood-ratio p and Wald CIs, half_lloq with a sensitivity check, or exclude "
         "with a warning). " + _LOG,
-        ["the Tobit model covers independent groups only (no paired or repeated designs with censored values) and "
-         "assumes normal values (on the log scale with a log transform) below the LLOQ, which the data cannot check"],
+        ["the Tobit model (independent groups, or paired / repeated designs with a random intercept per subject) "
+         "assumes normal values (on the log scale with a log transform) below the LLOQ, which the data cannot check; "
+         "no random slopes or crossed random effects with censored values"],
         ["Findlay 2007", "Gottschalk 2005", "ICH M10", "Helsel 2006", "Lubin 2004", "Tobin 1958"]),
     "multiplex": _assay(
         "Multiplex bead assays (Luminex, MSD, LEGENDplex)", "3.6",
@@ -399,10 +429,12 @@ GUIDE = {
          "no randomisation by starting volume"],
         "tumour_growth (available and locf views, growth rates, dropouts), tumour_tgi (bootstrap CI, Welch on log "
         "volume with Holm), tumour_mixed_model, tumour_time_to_threshold.",
-        ["the mixed model's t reference uses Satterthwaite degrees of freedom (between-within where they cannot be "
-         "computed, e.g. a variance on its boundary), not Kenward-Roger; the synergy contrasts reuse the "
+        ["tumour_mixed_model's t reference uses Satterthwaite degrees of freedom (between-within where they cannot "
+         "be computed, e.g. a variance on its boundary); Kenward-Roger is available for compare_groups "
+         "(df_method='kenward_roger') but not yet for tumour_mixed_model; the synergy contrasts reuse the "
          "combination term's df"],
-        ["Laajala 2012", "Hather 2014", "Workman 2010", "Bates 2015", "Satterthwaite 1946", "Kuznetsova 2017"]),
+        ["Laajala 2012", "Hather 2014", "Workman 2010", "Bates 2015", "Satterthwaite 1946", "Kuznetsova 2017",
+         "Kenward 1997"]),
 }
 
 ALIASES = {

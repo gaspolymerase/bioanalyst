@@ -145,6 +145,17 @@ DESKEW_MAX_DEG = 6.0         # wb transform deskew='auto' searches this many deg
 DISPLAY_MAX_PX = 1600       # the stored display image (review, figures) is at most this many px on its long side
 
 
+def all_saturated_sentence(what, n_lanes, pct, pair=False):
+    """The one standard sentence (finding wb.all_bands_saturated) for a protein whose every band is saturated, or a
+    target / loading pair where every lane has a saturated band: the same wording in every run that declines."""
+    which = (f"every one of the {n_lanes} lane pairs has a saturated band (target or loading control)" if pair
+             else f"every band is saturated ({n_lanes} of {n_lanes} lanes have more than {pct:g}% of the band's pixels "
+                  "at the image ceiling)")
+    return (f"{what}: {which}, so no band densities or ratios were computed for it: a saturated band's density is "
+            "only a lower bound, and a ratio of lower bounds does not measure the difference between lanes. Re-image "
+            "with a shorter exposure; no ratios are reported for this blot.")
+
+
 class WbError(ValueError):
     """A request the western blot module cannot carry out; the message says what to do instead."""
 
@@ -1514,6 +1525,17 @@ class WesternBlotSession:
                                   {"flat_top_ratio": _r(flat, 3)}))
             else:
                 self._drop("wb.flat_top", sid)
+        # every band of this protein saturated: one standard finding instead of one per lane (uniform decline)
+        nk = f"{b.name}/{tname}"
+        sat_lanes = [k for k, v in out.items() if v["status"] == "saturated"]
+        self._drop("wb.all_bands_saturated", nk)
+        if sat_lanes and not any(v["status"] == "ok" for v in out.values()):
+            for k in sat_lanes:
+                self._drop("wb.saturated_band", f"{b.name}/lane{k}/{tname}")
+            self._add(Finding("wb.all_bands_saturated", "block",
+                              all_saturated_sentence(f"{b.name} {tname}", len(sat_lanes), max_saturated_pct), [nk],
+                              {"lanes": sat_lanes, "saturated_pct": {int(k): _r(out[k]["saturated_pct"], 2)
+                                                                     for k in sat_lanes}}))
         bs["quant"] = {"background": background, "radius_px": rad if background == "rolling_ball" else None,
                        "border_px": border_px if background == "border_median" else None,
                        "border_segments": border_segments if background == "border_median" else None,
@@ -1987,7 +2009,26 @@ class WesternBlotSession:
         lname = "total protein" if tp_mode else lkey[1]
         nk = f"{tb.name}/{tname}"
         self._drop("wb.no_usable_control", nk)
-        if not ctrl:
+        # every lane refused because a band is saturated: a uniform decline (status 'saturated' in every lane, no
+        # ratios, one standard finding) instead of an error the caller has to work around
+        pair_key = f"{nk}/over_{clean_id_part(str(lkey[1]).lower())}"
+        self._drop("wb.all_bands_saturated", pair_key)
+        live = [r for r in rows.values() if not str(r["status"]).startswith("excluded")]
+        declined = bool(live) and all("saturated" in r["status"] for r in live)
+        sentence = None
+        if declined:
+            for r in live:
+                r["saturated_band"] = r["status"].replace("refused: saturated ", "")
+                r["status"] = "saturated"
+            cover = [f for f in self.findings if f.code == "wb.all_bands_saturated"
+                     and set(map(str, f.samples)) & {nk, f"{lkey[0]}/{lkey[1]}"}]
+            sentence = cover[0].message if cover else all_saturated_sentence(
+                f"{tb.name} {tname} / {lname}", len(live), SATURATED_PCT, pair=True)
+            if not cover:
+                self._add(Finding("wb.all_bands_saturated", "block", sentence, [pair_key],
+                                  {"lanes": [r["lane"] for r in live],
+                                   "saturated_band": {int(r["lane"]): r["saturated_band"] for r in live}}))
+        if not ctrl and not declined:
             # only saturation falls back to ratios: an excluded or missing control lane is a choice to make again
             if not any("saturated" in rows[c]["status"] for c in control if c in rows) \
                     or not any(r["ratio"] is not None for r in rows.values()):
@@ -2066,7 +2107,9 @@ class WesternBlotSession:
                          for r in rows.values()]}
         if off:
             out["lane_offset"] = off
-        if ref is None:
+        if declined:
+            out["note"] = sentence
+        elif ref is None:
             out["note"] = ("no usable control lane: ratios of the unsaturated pairs only (not relative to a control); "
                            "saturated lanes are marked in status")
         return out
@@ -2095,6 +2138,9 @@ class WesternBlotSession:
                         rep = lab
                     rec["replicate"] = rep
                 recs.append(rec)
+        if not recs and any(r["status"] == "saturated" for nm in self.norm.values() for r in nm["lanes"].values()):
+            raise WbError("no normalized values to summarize: every lane normalized so far has a saturated band "
+                          "(finding wb.all_bands_saturated); report that ratios were not computed and why")
         if not recs:
             raise WbError("nothing normalized yet; call wb_normalize first")
         df = pd.DataFrame(recs)

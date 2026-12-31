@@ -76,10 +76,12 @@ def check_inputs(run, data_dir, R):
         R.review("inputs", "no inputs.json: the run was made before input checksums were recorded, so the data files "
                            "cannot be checked against what the analysis read.")
         return {"present": False}
-    data = Path(data_dir) if data_dir else Path(man.get("data_dir") or "")
-    if not data.is_dir():
-        R.review("inputs", f"the data folder {data} is not here; give it with --data to check the input files.")
-        return {"present": True, "data_dir": str(data), "found": False}
+    src = data_dir or man.get("data_dir")
+    data = Path(src) if src else None           # no folder named: not the current directory
+    if data is None or not data.is_dir():
+        R.review("inputs", f"the data folder {data or '(not recorded)'} is not here; give it with --data to check the "
+                           "input files.")
+        return {"present": True, "data_dir": str(data or ""), "found": False}
     d = T.compare_inputs(man, data, out_dir=run, rehash=True)
     if d["changed"] or d["removed"]:
         R.fail("inputs", "data files differ from the ones the analysis read: "
@@ -502,13 +504,15 @@ def audit(run_dir, data_dir=None, replay=False, timeout=1800, write=True, home=N
     store = ArtifactStore.load(run)
     man = _json(run / T.INPUTS, {}) or {}
     meta = _json(run / "meta.json", {}) or {}
-    data = Path(data_dir) if data_dir else Path(man.get("data_dir") or meta.get("data_dir") or "")
-    res = {"run": str(run), "data_dir": str(data)}
+    src = data_dir or man.get("data_dir") or meta.get("data_dir")
+    data = Path(src) if src else None           # no folder named: not the current directory
+    res = {"run": str(run), "data_dir": str(data or "")}
     res["inputs"] = check_inputs(run, data, R)
     res["ledger"] = {k: v for k, v in check_ledger(run, store, R).items()}
     res["anchor"] = check_anchor(run, R, home, anchor_record, anchor_logs)
     res["outputs"] = check_outputs(run, R)
-    tr = T.trace_outputs(run, str(data) if data.is_dir() else None, keep_cells=True, write=write, store=store)
+    tr = T.trace_outputs(run, str(data) if data and data.is_dir() else None, keep_cells=True, write=write,
+                         store=store)
     tot = tr["totals"]
     bad = T.untraced_cells(tr)
     if bad:
@@ -538,7 +542,7 @@ def audit(run_dir, data_dir=None, replay=False, timeout=1800, write=True, home=N
     from .integrity_checks import audit_checks     # significance against its own p, sheet values, named findings
     res["integrity"] = audit_checks(run, store, sheet_path.read_text() if sheet_path.exists() else "", R)
     if replay:
-        if not data.is_dir():
+        if not data or not data.is_dir():
             R.review("replay", "the replay needs the data folder; give it with --data.")
             res["replay"] = {"ok": False, "error": "no data folder"}
         else:

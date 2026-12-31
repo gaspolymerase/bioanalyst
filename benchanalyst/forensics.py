@@ -20,9 +20,12 @@ Tables (CSV/TSV/TXT/XLSX):
 
 Images (TIFF/PNG/JPG):
 - forensics.duplicate_image: pixel-identical images under different names (byte copies are intake.duplicate_file).
-- forensics.near_duplicate_image: the same image after re-saving, rescaling of intensities, flips or rotation.
-- forensics.copy_move: a region of an image repeats elsewhere in the same image.
-- forensics.region_shared: a region of one image repeats in another image.
+- forensics.near_duplicate_image: the same image after re-saving, rescaling of intensities, flips or rotation, or
+  saved at a lower bit depth (compared after matching the two images' intensity distributions).
+- forensics.copy_move: a region of an image repeats elsewhere in the same image (16x16 window keys that tolerate a
+  brightness change; and, at full resolution, windows with the same exact pixel values, which finds copies in
+  low-texture images such as the background noise of a nearly empty field).
+- forensics.region_shared: a region of one image repeats in another image (the same two ways).
 - forensics.tile_overlap (info): two images share the strip where their frames overlap at facing borders, at one
   offset: neighbouring tiles of one scan (stitching overlap), not a copy.
 
@@ -90,6 +93,12 @@ REGION_RESID_R = 0.6
 REGION_NOISE_FRAC = 0.5           # matched windows must agree to within this fraction of the image's noise
 CROSS_PHASE_KEYSETS = 96          # between images: keysets at all reduction phases, up to this many in all
 TILE_MIN_SHIFT = 0.1              # ... and frames shifted by at least this share of a side (less: the same field)
+EXACT_MAX_PIXELS = 6_000_000      # exact copies (same pixel values) are looked for at full resolution up to this size
+EXACT_CHANGE = 0.5                # ... in windows whose pixels change between at least this share of neighbours
+EXACT_SAMPLE_SAME = 4             # ... inside one image: windows whose hash is 0 mod this are kept (the same choice for
+EXACT_MIN_WINDOWS = 3             #     the same content), and this many must agree on one offset (a 24 px copy: ~20)
+EXACT_SAMPLE = 16                 # ... between images: the same with 1 in 16 windows,
+EXACT_MIN_SHARED = 2              #     and this many on one offset (a 24 px copy: ~5)
 TILE_MATCH = 0.9                  # share of the textured patches of two frames' overlap strip that must match: tiles
 
 CODES = ("forensics.duplicate_rows", "forensics.duplicate_columns", "forensics.copied_block",
@@ -1066,21 +1075,59 @@ def _channel_pairs(names):
     return out
 
 
+def _rank_image(g):
+    """Each pixel's rank in its image, scaled to 0-1 (ties share their mean rank): the same for any monotone change of
+    intensities, clipping to a range included."""
+    from scipy.stats import rankdata
+    return (rankdata(g, method="average").reshape(g.shape) / g.size).astype(np.float32)
+
+
+def _match_distribution(src, ref):
+    """src's pixels given ref's intensity distribution, in src's order (histogram matching): a copy saved at a lower
+    bit depth, clipped or gamma-changed is turned back into what it was made from, quantisation included."""
+    s = src.ravel()
+    q = np.sort(ref.ravel()).astype(np.float32)
+    if q.size != s.size:
+        q = np.interp(np.linspace(0, q.size - 1, s.size), np.arange(q.size), q).astype(np.float32)
+    out = np.empty(s.size, dtype=np.float32)
+    out[np.argsort(s, kind="stable")] = q
+    return out.reshape(src.shape)
+
+
+def _levels(g):
+    return int(np.unique(g[::2, ::2]).size)
+
+
+def _matched_fine_grain_r(fa, fb, levels=None):
+    """Fine-grain r after giving the image with more intensity levels the other's distribution. An 8-bit or JPEG copy
+    of a dim 16-bit image, or one clipped at a percentile, loses or flattens the fine grain the plain comparison
+    relies on (r 0.26-0.6 on Cell Painting fields); matched, such copies give r >= 0.97, while neighbouring planes and
+    channels of one field keep their plain r (eval/forensics_bench)."""
+    la, lb = levels or (_levels(fa), _levels(fb))
+    if la >= lb:
+        fa = _match_distribution(fa, fb)
+    else:
+        fb = _match_distribution(fb, fa)
+    return _corr(_resid(_thumb(fa, 256)), _resid(_thumb(fb, 256)))
+
+
 def _near_duplicates(imgs, full, channels=frozenset()):
     """Pairs of images that are the same picture: pixel-identical, or the same after flips/rotation, intensity
     rescaling or re-saving (low-resolution hash close, and the fine-grain noise matches).
     imgs: [(name, sha256, reduced image, reduction factor)]. channels: pairs of names that are images of one field
     (channels, planes, frames), checked for identical pixels only (their cells, and so their fine grain, are the
-    same)."""
+    same). The hash is taken of the image and of its pixel ranks (a copy clipped or saved at another bit depth keeps
+    its ranks), and the fine grain is compared as it is and after matching the intensity distributions."""
     found = []
     items = []
     for name, sha, g, f in imgs:
         t32 = _thumb(g, 32)
-        items.append((name, sha, g, t32, _phash_bits(t32)))
+        r32 = _thumb(_rank_image(_reduce(g, 256)[0]), 32)
+        items.append((name, sha, g, t32, (_phash_bits(t32), r32, _phash_bits(r32))))
     for i in range(len(items)):
         for j in range(i + 1, len(items)):
-            na, sha_a, ga, ta, ha = items[i]
-            nb, sha_b, gb, tb, _ = items[j]
+            na, sha_a, ga, ta, (ha, ra, hra) = items[i]
+            nb, sha_b, gb, tb, (_, rb, _) = items[j]
             if sha_a == sha_b:
                 continue      # byte copies: intake.duplicate_file
             if tuple(sorted((na, nb))) in channels:
@@ -1091,7 +1138,8 @@ def _near_duplicates(imgs, full, channels=frozenset()):
             best = None
             for how, fn in DIHEDRAL:
                 hb = _phash_bits(np.ascontiguousarray(fn(tb)))
-                dist = int((ha != hb).sum())
+                hrb = _phash_bits(np.ascontiguousarray(fn(rb)))
+                dist = min(int((ha != hb).sum()), int((hra != hrb).sum()))
                 if dist <= PHASH_MAX_BITS and (best is None or dist < best[1]):
                     best = (how, dist, fn)
             if best is None:
@@ -1103,9 +1151,16 @@ def _near_duplicates(imgs, full, channels=frozenset()):
                 continue
             n = 256
             r = _corr(_resid(_thumb(fa, n)), _resid(_thumb(fb, n)))
+            matched = False
+            la, lb = _levels(fa), _levels(fb)
+            if r < NEAR_DUP_RESID_R and (min(la, lb) <= 256 or max(la, lb) >= 4 * min(la, lb)):
+                # one of them has far fewer intensity levels: possibly a copy saved at a lower bit depth
+                rm = _matched_fine_grain_r(fa, fb, (la, lb))
+                if rm >= NEAR_DUP_RESID_R:
+                    r, matched = rm, True
             if r >= NEAR_DUP_RESID_R:
                 found.append({"kind": "near", "files": [na, nb], "how": how, "hash_bits": dist,
-                              "fine_grain_r": round(r, 3)})
+                              "fine_grain_r": round(r, 3), **({"intensities_matched": True} if matched else {})})
     return found
 
 
@@ -1290,6 +1345,155 @@ def _copy_move(name, g, deadline, phases=True):
     return _confirmed_regions(votes, [name], lambda _: g, deadline)
 
 
+def _box_sums(m, bh, bw):
+    """Sums of m over every bh x bw window (by top-left corner)."""
+    c = np.zeros((m.shape[0] + 1, m.shape[1] + 1), dtype=np.int64)
+    c[1:, 1:] = m.astype(np.int64).cumsum(0).cumsum(1)
+    return c[bh:, bw:] - c[:-bh, bw:] - c[bh:, :-bw] + c[:-bh, :-bw]
+
+
+def _exact_window_hashes(g):
+    """(hashes, informative) for every BLOCK x BLOCK window (stride 1, by top-left corner): a 64-bit hash of its exact
+    pixel values, the same wherever the window sits, and whether its pixels change between neighbours often enough
+    that an identical window elsewhere cannot be chance (camera noise, texture: yes; flat, saturated or blank
+    background, a few specks on black: no). None for images too small or too large."""
+    B = BLOCK
+    h, w = g.shape
+    if h < 2 * B or w < 2 * B or h * w > EXACT_MAX_PIXELS:
+        return None
+    g = np.ascontiguousarray(g, dtype=np.float32)
+    u = g.view(np.uint32).astype(np.uint64)
+    M = 2 ** 64
+    a_, b_ = 0x100000001B3, 0xC2B2AE3D27D4EB4F                        # odd, so invertible modulo 2^64
+
+    def powers(base, n):
+        return np.array([pow(base, k, M) for k in range(n)], dtype=np.uint64) if n < 64 else \
+            np.concatenate([[np.uint64(1)], np.cumprod(np.full(n - 1, base, dtype=np.uint64))]).astype(np.uint64)
+    with np.errstate(over="ignore"):
+        u = (u ^ (u >> np.uint64(16))) * np.uint64(0x9E3779B97F4A7C15)
+        u ^= u >> np.uint64(29)
+        wgt = u * powers(a_, h)[:, None] * powers(b_, w)[None, :]
+        c = np.zeros((h + 1, w + 1), dtype=np.uint64)
+        c[1:, 1:] = wgt.cumsum(0).cumsum(1)
+        win = c[B:, B:] - c[:-B, B:] - c[B:, :-B] + c[:-B, :-B]
+        hashes = win * powers(pow(a_, -1, M), h - B + 1)[:, None] * powers(pow(b_, -1, M), w - B + 1)[None, :]
+    need = EXACT_CHANGE * B * (B - 1)
+    informative = (_box_sums(g[:, 1:] != g[:, :-1], B, B - 1) >= need) & \
+        (_box_sums(g[1:, :] != g[:-1, :], B - 1, B) >= need)
+    return hashes, informative
+
+
+def _equal_pairs(keys):
+    """Pairs of entries with the same key: (i, j) index arrays (runs of up to 8 equal keys; longer runs are a pattern
+    that repeats, not a copy)."""
+    order = np.argsort(keys)
+    k = keys[order]
+    bounds = np.flatnonzero(np.diff(k)) + 1
+    starts = np.concatenate([[0], bounds])
+    sizes = np.diff(np.concatenate([starts, [k.size]]))
+    ii, jj = [], []
+    for size in range(2, 9):
+        st = starts[sizes == size]
+        for a in range(size):
+            for b in range(a + 1, size):
+                ii.append(order[st + a])
+                jj.append(order[st + b])
+    if not ii:
+        return np.zeros(0, int), np.zeros(0, int)
+    return np.concatenate(ii), np.concatenate(jj)
+
+
+def _exact_votes(pairs, groups, ys, xs, same_image, skip=frozenset()):
+    i, j = pairs
+    gi, gj = groups[i], groups[j]
+    keep = (gi == gj) if same_image else (gi != gj)
+    i, j, gi, gj = i[keep], j[keep], gi[keep], gj[keep]
+    swap = (gi > gj) | ((gi == gj) & ((ys[i] > ys[j]) | ((ys[i] == ys[j]) & (xs[i] > xs[j]))))
+    i, j = np.where(swap, j, i), np.where(swap, i, j)
+    votes = defaultdict(list)
+    for a, b in zip(i.tolist(), j.tolist()):
+        ia, ib = int(groups[a]), int(groups[b])
+        if skip and (ia, ib) in skip:
+            continue
+        dy, dx = int(ys[b] - ys[a]), int(xs[b] - xs[a])
+        if ia == ib and max(abs(dy), abs(dx)) < BLOCK:
+            continue
+        votes[(ia, ib, dy, dx)].append((int(ys[a]), int(xs[a])))
+        if len(votes) > 200_000:
+            break
+    return votes
+
+
+def _exact_found(votes, names, full, min_windows, deadline):
+    """Candidates whose windows are pixel-for-pixel equal at the offset (hash collisions are dropped)."""
+    found = []
+    B = BLOCK
+    for (ia, ib, dy, dx), pts in sorted(votes.items(), key=lambda kv: -len(kv[1])):
+        if len(pts) < min_windows or time.monotonic() > deadline or len(found) >= 50:
+            break
+        ga, gb = full(names[ia]), full(names[ib])
+        pts = np.array(pts)
+        ok = [np.array_equal(ga[y:y + B, x:x + B], gb[y + dy:y + dy + B, x + dx:x + dx + B])
+              for y, x in pts[np.linspace(0, len(pts) - 1, min(len(pts), 20)).astype(int)]]
+        if not all(ok):
+            continue
+        y0, x0 = pts.min(axis=0)
+        y1, x1 = pts.max(axis=0) + B
+        box = [int(x0), int(y0), int(x1), int(y1)]
+        kind, extra = ("copy_move", {}) if ia == ib else ("shared", {})
+        if kind == "shared":
+            frames = _frames_overlap(ga, gb, dy, dx, B)
+            if frames:
+                kind = "tile_overlap" if frames["shift"] >= TILE_MIN_SHIFT else "same_field"
+                extra = {"offset_px": [int(dx), int(dy)], "overlap_share": frames["share"]}
+        found.append({"kind": kind, "files": sorted({names[ia], names[ib]}), "a": names[ia], "b": names[ib],
+                      "box_a": box, "box_b": [int(x0 + dx), int(y0 + dy), int(x1 + dx), int(y1 + dy)],
+                      "windows": int(len(pts)), "fine_grain_r": 1.0, "exact": True, **extra})
+    return found
+
+
+def _exact_copy_move(name, g, deadline, hh=None):
+    """Regions repeated with the same pixel values inside one image, at full resolution: a copy that was not resampled
+    or rescaled, found whatever the texture (background noise of a nearly empty field, sparse nuclei), as long as the
+    copied pixels change from neighbour to neighbour. hh: _exact_window_hashes(g) if computed already."""
+    hh = _exact_window_hashes(g) if hh is None else hh
+    if hh is None:
+        return []
+    hashes, inf = hh
+    ys, xs = np.nonzero(inf & (hashes % np.uint64(EXACT_SAMPLE_SAME) == 0))
+    if ys.size < 2:
+        return []
+    keys = hashes[ys, xs]
+    groups = np.zeros(ys.size, dtype=np.int32)
+    votes = _exact_votes(_equal_pairs(keys), groups, ys, xs, same_image=True)
+    return _exact_found(votes, [name], lambda _: g, EXACT_MIN_WINDOWS, deadline)
+
+
+def _exact_keys(ii, g, hh=None):
+    """The windows of image ii kept for the exact between-image check: informative windows whose hash is 0 modulo
+    EXACT_SAMPLE (the same content is kept in every image). Returns (image index, hashes, y, x) or None."""
+    hh = _exact_window_hashes(g) if hh is None else hh
+    if hh is None:
+        return None
+    hashes, inf = hh
+    sel = inf & (hashes % np.uint64(EXACT_SAMPLE) == 0)
+    ys, xs = np.nonzero(sel)
+    return ii, hashes[ys, xs], ys.astype(np.int32), xs.astype(np.int32)
+
+
+def _exact_shared(keys, names, full, deadline, skip=frozenset()):
+    """Regions with the same pixel values in two images (from _exact_keys of each)."""
+    keys = [k for k in keys if k is not None and k[1].size]
+    if len(keys) < 2:
+        return []
+    hs = np.concatenate([k[1] for k in keys])
+    groups = np.concatenate([np.full(k[1].size, k[0], dtype=np.int32) for k in keys])
+    ys = np.concatenate([k[2] for k in keys])
+    xs = np.concatenate([k[3] for k in keys])
+    votes = _exact_votes(_equal_pairs(hs), groups, ys, xs, same_image=False, skip=skip)
+    return _exact_found(votes, names, full, EXACT_MIN_SHARED, deadline)
+
+
 def _shared_regions(imgs, full, deadline, channels=frozenset(), keysets=None):
     """Regions shared between images (images reduced to IMAGE_SIDE). keysets: computed at full resolution while the
     images were read (_cross_keysets), with all reduction phases for the images the budget allowed, so copies not
@@ -1425,8 +1629,10 @@ def _findings(cols, rows, plates, digits, reps, consts, grims, near, regions, sk
         else:
             out.append(Finding("forensics.near_duplicate_image", "warn",
                                f"{files[0]} and {files[1]} look like the same image ({d['how']}; the fine-grain "
-                               f"noise matches, r = {d['fine_grain_r']}). Check whether one is a re-saved, "
-                               "re-scaled or flipped copy of the other.", files, {"files": files, **d}))
+                               "noise matches" + (" once their intensity distributions are matched"
+                                                  if d.get("intensities_matched") else "")
+                               + f", r = {d['fine_grain_r']}). Check whether one is a re-saved, re-scaled, "
+                               "lower-bit-depth or flipped copy of the other.", files, {"files": files, **d}))
     for d in regions:
         files = d["files"]
         if d["kind"] == "tile_overlap":
@@ -1466,7 +1672,7 @@ def scan(data_dir, files=None, sheet_text="", time_budget=TIME_BUDGET_S, report=
         from .datafiles import data_files
         files = [str(p.relative_to(data_dir)) for p in data_files(data_dir)]
     t0 = time.monotonic()
-    tables, imgs, skipped, paths, regions, not_checked, cross = [], [], [], {}, [], [], []
+    tables, imgs, skipped, paths, regions, not_checked, cross, exact = [], [], [], {}, [], [], [], []
     for name in sorted(files):
         p = data_dir / name
         suf = p.suffix.lower()
@@ -1502,12 +1708,15 @@ def scan(data_dir, files=None, sheet_text="", time_budget=TIME_BUDGET_S, report=
             small, f = _reduce(g, KEEP_SIDE)
             imgs.append((name, _sha(p), small.astype(np.float32), f))
             paths[name] = p
+            hh = _exact_window_hashes(g) if len(imgs) <= MAX_IMAGES_REGIONS else None
             if len(imgs) <= MAX_IMAGES_REGIONS:
                 cross += _cross_keysets(len(imgs) - 1, g, sum(1 for k in cross if k[3] != (0, 0)))
+                exact.append(_exact_keys(len(imgs) - 1, g, hh))
             spent = time.monotonic() - t0
             if len(imgs) <= MAX_IMAGES_REGIONS and spent < COPY_MOVE_BUDGET_S:
                 # all reduction phases while time allows (finds copies not aligned to the grid), then one phase
-                regions += _one_per_pair(_copy_move(name, g, t0 + time_budget, phases=spent < COPY_MOVE_BUDGET_S / 2))
+                regions += _one_per_pair(_copy_move(name, g, t0 + time_budget, phases=spent < COPY_MOVE_BUDGET_S / 2)
+                                         + _exact_copy_move(name, g, t0 + time_budget, hh))
             else:
                 not_checked.append(name)
         except Exception:  # noqa: BLE001 - unreadable images are reported by the image loaders
@@ -1525,7 +1734,11 @@ def scan(data_dir, files=None, sheet_text="", time_budget=TIME_BUDGET_S, report=
     deadline = t0 + time_budget
     region_imgs = imgs[:MAX_IMAGES_REGIONS]
     if len(region_imgs) >= 2:
-        regions += _one_per_pair(_shared_regions(region_imgs, full, deadline, channels, cross))
+        names = [n for n, _, _, _ in region_imgs]
+        skip = {(i, j) for i in range(len(names)) for j in range(i + 1, len(names))
+                if tuple(sorted((names[i], names[j]))) in channels}
+        regions += _one_per_pair(_shared_regions(region_imgs, full, deadline, channels, cross)
+                                 + _exact_shared(exact, names, full, deadline, skip))
     # the same image twice is a duplicate-image finding (byte copies: intake.duplicate_file), not a shared region
     same = {tuple(sorted(d["files"])) for d in near}
     by_sha = defaultdict(list)

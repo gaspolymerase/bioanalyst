@@ -25,6 +25,7 @@ def pytest_configure(config):
     os.environ["CELLPOSE_LOCAL_MODELS_PATH"] = tempfile.mkdtemp(prefix="ba-test-cellpose-")
     # runs finished in tests are anchored (anchor.py) in a temporary home, never in the developer's ~/.bioanalyst
     os.environ["BIOANALYST_HOME"] = tempfile.mkdtemp(prefix="ba-test-home-")
+    config.addinivalue_line("markers", "slow: a long test (still run by default; -m 'not slow' leaves it out)")
 
 CHANNELS = ["FL1-H", "FL2-H", "FL3-H"]
 STAINS = ["CD3 FITC", "CD19 PE", "PI"]

@@ -98,6 +98,7 @@ DATA_QUALITY.update({
     "bulkrna.low_library": ("library", "depth", "reads", "shallow", "low count"),
     "bulkrna.mixed_ids": ("identifier", "ensembl", "symbol", "version", "mixed"),
     "bulkrna.outlier_sample": ("outlier", "correlation", "pca", "differs"),
+    "bulkrna.technical_replicates_possible": ("technical", "replicate", "repeat", "run", "lane", "library"),
 })
 
 
@@ -621,12 +622,15 @@ class BulkSession:
 
     # -------------------------------------------------------------- load
     def load(self, files, resolve, tx2gene=None, sample_map=None, organism=None, sample_sheet=None, batch_names=None,
-             count_batches=None, batch_names_from=None):
+             count_batches=None, batch_names_from=None, replicate_of=None, technical=None):
         """Read count files (one table with all samples, or one file per sample) into one genes x samples table.
         batch_names: {file, file stem or automatic batch name: name} for count batches (files of different genomes);
-        count_batches / batch_names_from are what the recipe recorded (for the methods text; ignored on replay)."""
+        replicate_of: a sheet column (or {run: sample}) naming each run's biological sample: technical runs/libraries
+        are summed per biological sample (omics_reps.py); count_batches / batch_names_from / technical are what the
+        recipe recorded (for the methods text; ignored on replay)."""
         self._record("load", files=list(files), tx2gene=tx2gene, sample_map=sample_map, organism=organism,
-                     sample_sheet=sample_sheet, batch_names=dict(batch_names) if batch_names else None)
+                     sample_sheet=sample_sheet, batch_names=dict(batch_names) if batch_names else None,
+                     replicate_of=replicate_of or None)
         t2g = read_tx2gene(resolve(tx2gene)) if tx2gene else None
         parts, F, strand = [], [], {}
         for name in files:
@@ -682,6 +686,10 @@ class BulkSession:
             self.sheet = sh.set_index(key)
             self.sheet.index = self.sheet.index.astype(str)
             self.sheet = _match_sheet(self.sheet, list(C.columns))
+        tech = None
+        if replicate_of:                         # technical runs/libraries summed per biological sample
+            C, batch_of, tech = self._collapse_technical(C, batch_of, replicate_of)
+            self.counts = C
         self.batches = {}
         if len(groups) > 1:
             names, src = self._batch_names(groups, parts, batch_of, list(C.columns))
@@ -691,6 +699,12 @@ class BulkSession:
             self.ops[-1]["count_batches"] = {names[k]: [parts[i]["file"] for i in g] for k, g in enumerate(groups)}
             self.ops[-1]["batch_names_from"] = src
             F.append(self._disjoint_finding(groups, parts, names))
+        if not replicate_of:
+            from .omics_reps import hint_message, technical_hint
+            hint = technical_hint(list(C.columns), self.sheet)
+            if hint:
+                F.append(Finding("bulkrna.technical_replicates_possible", "warn", hint_message(hint, "bulk_load"),
+                                 sorted({x for g in hint["groups"].values() for x in g})[:40], hint))
         vf, ev = value_checks(C.fillna(0.0), fmts[0], self.quantity, list(C.columns))
         F += vf
         self.blocked = any(f.code == "bulkrna.not_counts" for f in vf)
@@ -747,6 +761,14 @@ class BulkSession:
         if strand:
             res["star_strand"] = {s: {"rule": st["rule"], "strand_fraction": st["strand_fraction"]}
                                   for s, st in strand.items()}
+        if tech:
+            res["technical_replicates"] = tech
+            with _batched(self.store):
+                self.store.number("bulk/load/n_runs", tech["runs"], "", "runs/libraries before technical replicates "
+                                  "were summed", prov)
+                for b, runs in tech["groups"].items():
+                    self.store.number(f"bulk/{clean_id_part(b)}/n_runs", len(runs), "",
+                                      f"technical runs/libraries summed into {b}", prov)
         if self.sheet is not None:
             res["sample_sheet"] = {"columns": list(self.sheet.columns), "samples": list(self.sheet.index)[:50],
                                    "not_in_counts": sorted(set(self.sheet.index) - set(C.columns))[:20]}
@@ -754,6 +776,33 @@ class BulkSession:
             res["instruction"] = ("These values are not counts: no differential expression will be run on them. "
                                   "Ask for the raw count table.")
         return res
+
+    def _collapse_technical(self, C, batch_of, replicate_of):
+        """Sum the counts of technical runs per biological sample (DESeq2 collapseReplicates / edgeR sumTechReps);
+        the sheet keeps the fields the runs of each sample agree on."""
+        from .omics_reps import ReplicateError, collapse_sheet, groups_of, replicate_map
+        try:
+            m = replicate_map(list(C.columns), self.sheet, replicate_of)
+        except ReplicateError as e:
+            raise BulkError(str(e)) from None
+        grp = groups_of(m)
+        for b, runs in grp.items():
+            if len({batch_of.get(r) for r in runs}) > 1:
+                raise BulkError(f"the runs of {b} ({', '.join(runs)}) are in different count batches (gene sets); "
+                                "technical runs of one sample come from one genome")
+        out = pd.DataFrame({b: C[runs].sum(axis=1, min_count=1) for b, runs in grp.items()}, index=C.index)
+        col = replicate_of if isinstance(replicate_of, str) else None
+        left_out = []
+        if self.sheet is not None:
+            hit = next((c for c in self.sheet.columns if str(c).strip().lower() == str(col or "").strip().lower()),
+                       None)
+            self.sheet, left_out = collapse_sheet(self.sheet, m, hit)
+        tech = {"runs": len(m), "samples": len(grp), "combined": "counts summed per biological sample",
+                "from": f"sample sheet column {col}" if col else "replicate_of mapping",
+                "groups": {b: r for b, r in grp.items()}, "run_level_columns_left_out": left_out}
+        self.ops[-1]["technical"] = {"runs": len(m), "samples": len(grp), "from": tech["from"],
+                                     "max_runs": max(len(r) for r in grp.values())}
+        return out, {b: batch_of.get(runs[0]) for b, runs in grp.items()}, tech
 
     # -------------------------------------------------------------- QC
     def _expressed(self, C):
@@ -1155,6 +1204,7 @@ class BulkSession:
             prov0["count_batch"] = batch
         store_design(self.store, "bulk", design, info)
         F, out_contrasts = [], []
+        F_design = []
         if not design.estimable:
             msg = "; ".join(p["message"] for p in design.problems if p["kind"] in ("not_estimable", "no_residual_df"))
             f = Finding("bulkrna.design_not_estimable", "block",
@@ -1164,6 +1214,12 @@ class BulkSession:
             self._add_test_finding(f)
             self.store.text("bulk/de/status", "not tested: design not estimable", "DE status", prov0)
             return {"tested": False, "design": design.to_dict(), "reason": f.message, "findings": [f.to_dict()]}
+        from .omics_design import design_risks, design_terms
+        F_design = []
+        for rk in design_risks(design, tab):
+            f = Finding(f"bulkrna.{rk['kind']}", rk["severity"], rk["message"], [rk["field"]], rk["evidence"])
+            self._add_test_finding(f)
+            F_design.append(f)
         # counts of the tested samples, filtered genes
         if batch is None:
             keep_genes = self.keep[self.keep].index if self.keep is not None else C.index[self._expressed(C)]
@@ -1261,9 +1317,12 @@ class BulkSession:
                           "independent filtering, BH FDR",
                 "edger_ql": "edgeR quasi-likelihood: NB GLM at the trended dispersion, QL dispersions squeezed by "
                             "robust empirical Bayes, QL F-test, BH FDR; log2FC with prior count 0.125"}[method]
+        F = F + F_design
         res = {"tested": bool(tested_pairs), "method": desc, "design": design.describe(),
                "normalization": "TMM" if nm != "median_ratio" else "median of ratios", "genes_in_model": len(genes),
                "samples_per_group": n_per, "contrasts": out_contrasts, "findings": [f.to_dict() for f in F]}
+        if design.block or design.covariates:
+            res["design_terms"] = design_terms(design)
         if tested_pairs:
             res.update({k: v for k, v in extra.items() if k in ("prior_df", "dispersion_trend", "median_dispersion",
                                                                 "common_dispersion")})
@@ -1363,6 +1422,17 @@ class BulkSession:
         key = clean_id_part(f"{run['key']}") if "key" in run else clean_id_part(de or "de")
         return run_genesets(self.store, "bulk", key, res.assign(_name=names), sets, gmt, method, fdr, direction,
                             min_size, max_size, n_perm, seed, rate, self.gs_runs, self._add_test_finding)
+
+    def lookup(self, genes, de=None, name=None):
+        """Named genes in the DE results (omics_lookup.py): the stored row, or why there is none (filtered by
+        expression, not measured, not found). Stores bulk/de/<result>/<gene>/... and the table bulk/lookup/<name>."""
+        from .omics_lookup import bulk_rows, store_lookup
+        try:
+            df = bulk_rows(self, genes, de=de)
+        except ValueError as e:
+            raise BulkError(str(e)) from None
+        self._record("lookup", genes=list(genes) if isinstance(genes, (list, tuple)) else genes, de=de, name=name)
+        return store_lookup(self.store, "bulk", df, name, "bulk_lookup", _batched)
 
     def _de_run(self, de):
         tested = {k: r for k, r in self.de_runs.items() if r.get("tested")}
@@ -1625,6 +1695,11 @@ def methods_text(recipe):
                  f"{' ...' if len(files) > 4 else ''})"
                  + (f"; transcript estimated counts were summed per gene with {ld['tx2gene']}" if ld.get("tx2gene") else "")
                  + ". TPM values were not used as counts.")
+        tq = ld.get("technical")
+        if tq:
+            s.append(f"Technical replicates ({tq['runs']} runs/libraries of {tq['samples']} biological samples, "
+                     f"from the {tq['from']}) were summed per biological sample before analysis (as DESeq2 "
+                     "collapseReplicates / edgeR sumTechReps); the biological sample is the unit of replication.")
     qc = next((o for o in ops if o["op"] == "qc"), None)
     if qc:
         s.append("Samples were checked for library size (flagged below 1 million reads or a fifth of the median), "
@@ -1678,7 +1753,12 @@ def methods_text(recipe):
                  + f"; p-values were adjusted by Benjamini-Hochberg and genes with FDR < {o.get('fdr', 0.05)} were "
                  "called differentially expressed. Log2 fold changes are given with 95% confidence intervals"
                  + ("; shrunken log2 fold changes (normal prior) are given alongside" if o.get("lfc_shrink") else "")
-                 + "." + (f" Samples excluded: {', '.join(o['excluded'])}." if o.get("excluded") else ""))
+                 + "." + (f" {o['block']} was a blocking factor (an additive fixed effect, samples compared "
+                          f"within each {o['block']})." if o.get("block") else "")
+                 + (f" Samples excluded: {', '.join(o['excluded'])}." if o.get("excluded") else ""))
+    if any(o["op"] == "lookup" for o in ops):
+        s.append("Named genes were read from the stored DE tables (matched by gene ID, symbol or HGNC alias); genes "
+                 "without a test result are reported with the reason (expression filter, not measured).")
     sm = next((o for o in ops if o["op"] == "summary"), None)
     if sm:
         s.append("Genes were counted as up or down at FDR <= " + (f"{sm['fdr']:g}" if sm.get("fdr") is not None else

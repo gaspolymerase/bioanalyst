@@ -1194,3 +1194,52 @@ on held-out flow data".
     - Minian: the median correlation of corrected frames with their mean image is 0.910 -> 0.913 and 0.930 -> 0.932
       (uncorrected 0.910 and 0.929). These stretches barely move, so this shows no harm, not a gain.
   - Two-photon tests are unchanged (shift error < 0.35 px). The new version takes about 2-3 times as long per frame.
+- 2026-12-31: **scRNA CD8 T cells on PBMC: a depth-matched development set reproduces the failure; T cells inside an
+  NK cluster are split off** (exploratory; `eval/RECENT-PAPERS-EVAL.md` round-5 "Next plan" item 5; `assays/scrna.py`
+  `_gate_split`, `_gate_parts`; tests `tests/test_round6_scrna_lowdepth.py`). The evaluation task was not run. Its h5ad
+  was read only for its metadata and depth: 10x 3' v3, 19,998 cells, 36 donors, median 405 UMI and 286 genes per
+  cell. The CHECK and confirmatory sets were not run. Data and scripts stay outside the repository.
+  - **No public set matches.** In the Census (2025-11-10) obs table, all primary-data blood datasets were listed with
+    their median UMI per cell (`raw_sum`). The only 10x 3' v3 blood dataset below 1,900 UMI per cell is the evaluation
+    dataset itself (404). The next shallowest are `pbmc_chip` (1,953), a myelodysplasia HSPC set (2,293, no T or NK
+    types) and microwell-seq cord blood (484, no CD8 type).
+  - **Development sets added** (`eval/scrna_scripted.py` DEV): `pbmc_chip_d405`, `pbmc_hao_d405` and
+    `pbmc_covid_d405`. These are the same 20,000-cell draws as `pbmc_chip`, `pbmc_hao` and `pbmc_covid`, with every
+    count binomially thinned by one fraction per set (0.207 / 0.059 / 0.069, seed 20261231) to a median of 405 UMI per
+    cell. Median genes per cell become 285 / 256 / 255. Only the evaluation set's median UMI was used to build them.
+    (The 2026-12-29 stress version thinned to 40%, about 940 UMI per cell on chip, which is not as shallow as this.)
+  - **The failure reproduces** (scripted runs on the code before this change):
+    - CD8 T recall: hao_d405 0.032, covid_d405 0.001, chip_d405 0.720.
+    - Predicted CD8 share vs the authors': 1.0% vs 16.1% (hao) and 0.3% vs 9.0% (covid).
+    - On covid_d405, a 3,961-cell NK cluster holds 1,092 of the 1,689 author CD8 T cells, and the CD4 cluster holds
+      524 more.
+    - Per cell at this depth, the T-vs-NK gate calls T in 59% of author CD8 T cells and 4% of NK cells. The CD8 gate
+      (CD8A and CD8B both) passes 2% of CD8 T cells. So the T cells of an NK cluster stayed undecided and kept the NK
+      name.
+  - **Change.** A cell the T-vs-NK gate calls T, but that neither the CD4/CD8 gates nor its neighbours decide, is
+    'T'. A T-cell group keeps such cells. In an NK cluster they form a T part, under the usual part floor (20 cells
+    and 15%). The part is named by its own reference suggestion when that is a T type, otherwise 'T cell'. Evaluation
+    switch: `BA_SCRNA_ABLATE=no_gate_t`.
+  - **Scripted ARI, before -> after.** Both arms come from the same clustering, run through markers -> subcluster ->
+    annotate. The "before" arm matches `eval/scrna_scripted.py` on the earlier code.
+    - Changed sets:
+      - hao_d405 0.5452 -> 0.5545 (CD8 T P/R 0.516/0.032 -> 0.544/0.197; NK P 0.617 -> 0.778; CD8 share 1.0% ->
+        5.8%);
+      - covid_d405 0.5093 -> 0.5340 (CD8 T P/R 0.033/0.001 -> 0.611/0.377; NK P 0.576 -> 0.740; CD8 share 0.3% ->
+        5.6%; the five lineage shares within 5 points of the authors' go from 3 to 5);
+      - pbmc_autoimm 0.5992 -> 0.5997 (20 cells);
+      - pbmc_hao 0.8449 -> 0.8436. 115 cells of a CD56-dim NK cluster became a gamma-delta T part: 43 author
+        gamma-delta T, 6 CD8 TEM and 65 author NK cells.
+    - Unchanged (0 cells): chip_d405 0.6494, chip 0.662, covid 0.7634, wilk 0.7304, kidney 0.6313, endometrium
+      0.7616, dental pulp 0.9689, ts_skin 0.7286, ts_pancreas 0.8269, hippocampus 0.9771.
+  - **Tried, not kept.** Lifting the T-lineage presence veto when presence was at least 0.10 and 5 times the
+    lineage's background. At 405 UMI the best two T genes reach only 16-20% of T cells, below the 20% floor, so 4 of
+    hao_d405's 5 T clusters were "unresolved". With this change CD4 T recall went 0.40 -> 0.87 and lineage ARI 0.646 ->
+    0.693, but ARI against the 30 author types fell 0.5545 -> 0.4976: generic CD4 T names merged clusters that had
+    stayed apart. A second neighbour pass that also counts 'T' raised CD8 recall on covid_d405 to 0.46, but lowered
+    ARI 0.534 -> 0.524.
+  - **Still open at this depth:**
+    - CD8 T cells inside the CD4 cluster (12% of it on covid_d405, under the 15% part floor);
+    - 458 author CD8 T cells in covid_d405's NK part that detect no T-panel gene;
+    - hao_d405's unresolved T clusters.
+    CD8 recall on the shallow sets (0.20-0.38) stays far below full depth (0.89-0.94).

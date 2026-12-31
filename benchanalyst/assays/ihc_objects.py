@@ -60,6 +60,14 @@ PLAQUE_CLASSIFY_DEFAULT = "none"
 # the donor rank correlation with the reference from 0.79 to 0.83 (batch: one reference for every slide)
 BACKGROUND_BY = ("batch", "image", "sample")
 PLAQUE_BACKGROUND_BY = "sample"
+# plaque preset 'auto' threshold: the batch Otsu threshold moved with each sample's tissue background, i.e. each
+# sample's background + PLAQUE_OTSU_HEIGHT x (batch Otsu - batch background), and never below the sample's background
+# reference (BG_REF_SD). Until round 6 it was the higher of the batch Otsu and the background reference, so a slide
+# with a darker background (diffuse DAB in stained neurons) kept the batch threshold and counted pale cell bodies:
+# on 8 development donors (SEA-AD MTG 6e10, none in an evaluation set) the plaque-free donor went from 27.8 to 6.1
+# objects/mm^2 (reference 0.03), accuracy 0.52 -> 0.53 and donor rank correlation 0.83 -> 0.95; 1.0 (the same height
+# above the background in every sample) gave 2.8/mm^2 at accuracy 0.50
+PLAQUE_OTSU_HEIGHT = 0.9
 BG_REF_SD = 5.0            # background-referenced threshold: tissue background median + this many robust SDs ...
 #                            (and, for brightfield stains, at least POS_FLOOR_OD above the background median)
 # second chromogen of a duplex stain, as RGB optical-density vectors (ImageJ Colour Deconvolution, Ruifrok & Johnston)
@@ -511,6 +519,8 @@ def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=
             members.setdefault(group_of[n], []).append(prep[n])
         refs = {g: _bg_reference(first, ps_, label=by_desc(g)) for g, ps_ in members.items()}
         bgref = {n: refs[group_of[n]] for n in names}
+        gbg = {g: float(np.median([p["bg_median"] for p in ps_])) for g, ps_ in members.items()}
+        batch_bg = float(np.median([p["bg_median"] for p in prep.values()]))
     rec = s.objects.setdefault(key, {"params": {}, "images": {}, "labels": {}, "tables": {}})
     rec["params"] = {"channel": channel, "method": method, "diameter_um": d_um, "diameter_px": d_px_arg,
                      "threshold": threshold, "min_size_um2": mn_um2, "max_size_um2": mx_um2, "within": within,
@@ -524,9 +534,13 @@ def count_objects(s, channel, method="threshold", diameter_um=None, diameter_px=
         spec = spec_of[n]
         mode = str(spec).lower() if isinstance(spec, str) else None
         if mode == "auto" and otype == "plaque":
-            t = max(pooled, bgref[n][0])
-            how = (f"plaque preset: the higher of Otsu on all images pooled ({pooled:.3g}) and the "
-                   f"{bgref[n][1]}; zero objects is a valid result")
+            g = group_of[n]
+            shifted = gbg[g] + PLAQUE_OTSU_HEIGHT * (pooled - batch_bg)
+            t = max(shifted, bgref[n][0])
+            how = (f"plaque preset: Otsu on all images pooled ({pooled:.3g}) moved with the tissue background of "
+                   f"{by_desc(g)} ({gbg[g]:.3g}; batch {batch_bg:.3g}): {gbg[g]:.3g} + {PLAQUE_OTSU_HEIGHT:g} x "
+                   f"({pooled:.3g} - {batch_bg:.3g}) = {shifted:.3g}, and at least the {bgref[n][1]}; zero objects "
+                   "is a valid result")
         elif mode in ("auto", "otsu"):
             if method == "log":
                 t, how = _log_auto(pr["vals"], pr["floor"]), (f"per image: Otsu on the LoG peak responses, not below "
@@ -1228,7 +1242,9 @@ def objects_methods_text(recipe_ops) -> str:
             if isinstance(th, str) and th.lower() == "background":
                 th_txt = bgtxt
             elif plaque and isinstance(th, str) and th.lower() == "auto":
-                th_txt = f"the higher of an Otsu threshold set once for all images and {bgtxt}"
+                th_txt = (f"an Otsu threshold set once for all images and moved with each sample's tissue background "
+                          f"(sample background + {PLAQUE_OTSU_HEIGHT:g} x the Otsu threshold's height above the batch "
+                          f"background), and at least {bgtxt.replace('of the batch', 'of the sample')}")
             else:
                 th_txt = (("an automatic (Otsu) threshold" + (", set once for all images" if batch else
                                                                ", set per image")) if auto else f"a threshold of {th}")

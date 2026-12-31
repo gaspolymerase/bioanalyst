@@ -70,6 +70,9 @@ def _support(ws, role):
       "is named from a sample-sheet column that differs between batches (strain), else from the part of the file "
       "names that differs (counttable_fnn23 -> fnn23); batch_names={file or automatic name: name} sets them (e.g. "
       "{\"counttable_fnn23.txt\": \"FNN23\"}); the names are the count_batch field of every table. "
+      "replicate_of: the sheet column naming each run's biological sample (or {run: sample}) when runs, lanes or "
+      "libraries are technical repeats: their counts are summed per biological sample (DESeq2 collapseReplicates), "
+      "which is then the sample; never group runs by their order. "
       "Stores bulk/<sample>/library_size and detected_genes, bulk/batch/<batch>/files.",
       {"files": {"type": "array", "items": {"type": "string"}},
        "tx2gene": {"type": "string", "description": "GTF/GFF3/two-column file for Salmon/kallisto"},
@@ -78,8 +81,11 @@ def _support(ws, role):
                       "description": "{column or file sample name: sample}"},
        "organism": {"type": "string", "enum": ["human", "mouse", "other"]},
        "batch_names": {"type": "object", "additionalProperties": {"type": "string"},
-                       "description": "{count file, its stem or the automatic batch name: batch name (strain)}"}})
-def bulk_load(ws, files=None, tx2gene=None, sample_sheet=None, sample_map=None, organism=None, batch_names=None):
+                       "description": "{count file, its stem or the automatic batch name: batch name (strain)}"},
+       "replicate_of": {"description": "sample-sheet column naming each run's biological sample, or {run: sample}: "
+                                       "technical runs are summed per biological sample"}})
+def bulk_load(ws, files=None, tx2gene=None, sample_sheet=None, sample_map=None, organism=None, batch_names=None,
+              replicate_of=None):
     if files:
         names = [str(f) for f in files]
         for n in names:
@@ -108,7 +114,8 @@ def bulk_load(ws, files=None, tx2gene=None, sample_sheet=None, sample_map=None, 
     ws.assays["bulkrna"] = s
     res = _run(ws, s.load, names, ws.data_path, tx2gene=tx2gene, sample_map=sample_map,
                organism=None if organism == "other" else organism, sample_sheet=sample_sheet,
-               batch_names=batch_names if isinstance(batch_names, dict) else None)
+               batch_names=batch_names if isinstance(batch_names, dict) else None,
+               replicate_of=replicate_of if isinstance(replicate_of, (str, dict)) and replicate_of else None)
     if tx2gene:
         res["tx2gene"] = tx2gene
     if sample_sheet:
@@ -152,7 +159,10 @@ def bulk_normalize(ws, method="tmm"):
 @tool("Differential expression with a design from the recorded conditions / sample sheet: group_field is the main "
       "factor (two or more groups); contrasts like 'treated - control' or ['KO vs WT', 'DKO vs WT'] (default: every "
       "group against the reference, a control-like group or the one named by reference; 'all_pairs' for every pair); "
-      "covariates (e.g. ['batch']) and block (pairs/subjects, e.g. 'donor') enter as fixed effects. method: leave it "
+      "block and covariates are additive fixed effects (not limma duplicateCorrelation): block (the pairing unit: "
+      "donor, mouse, passage, plate) is always a factor, samples compared within each level (paired design); a "
+      "covariate with more than two numbers is ONE straight-line slope (age, RIN), else a factor; so give a pairing "
+      "or batch written as numbers (passage 3, 4, 5) as block, not as a covariate (findings flag it). method: leave it "
       "out unless the lab or the sheet names one; then it is 'edger_ql' when a group has 4 or fewer samples, else "
       "'voom'. 'edger_ql' is edgeR's quasi-likelihood F-test (estimateDisp, glmQLFit/glmQLFTest robust; matches "
       "edgeR's tables; log2FC with prior count 0.125, so a group of zeros gives a finite value), 'nb_glm' the DESeq2-"
@@ -257,3 +267,22 @@ def write_df(ws, df, filename, what, columns=None, aliases=None):
     head = df.head(8)
     return {"wrote": p.name, "rows": len(df), "columns": list(df.columns),
             "rows_preview": head.where(head.notna(), None).to_dict("records")}
+
+
+@tool("The stored DE result of named genes, by symbol, Ensembl ID or alias (HGNC, human; other species by symbol in "
+      "any letter case), for every tested contrast (or de): log2fc, ci_low, ci_high, p, fdr, ave_expr, mean_cpm, and "
+      "status tested / filtered (removed by the expression filter: CPM above the cut-off in n of the needed samples, "
+      "total reads) / not tested / not measured / not found, with the reason. Use it instead of a custom step to "
+      "read one gene. filename writes the rows to a CSV (columns as in bulk_write_table). Stores "
+      "bulk/de/<result>/<gene>/log2fc|ci_low|ci_high|p|fdr|ave_expr|status and the table bulk/lookup/<name>.",
+      {"genes": {"type": "array", "items": {"type": "string"}, "description": "symbols, Ensembl IDs or aliases"},
+       "de": {"type": "string", "description": "one DE result (default: every tested contrast)"},
+       "filename": {"type": "string"}, "columns": COLUMNS_SCHEMA,
+       "name": {"type": "string", "description": "name of the stored lookup table"}}, ["genes"])
+def bulk_lookup(ws, genes, de=None, filename=None, columns=None, name=None):
+    s = _sess(ws)
+    res = _run(ws, s.lookup, genes, de=de, name=name)
+    tab = res.pop("_table", None)
+    if filename and tab is not None:
+        res["written"] = write_df(ws, tab, filename, "lookup", columns, aliases=BULK_ALIASES)
+    return res

@@ -122,13 +122,19 @@ def censored_side(ws, value_aid):
                                    "them tied at the bottom/top), half_lloq (LLOQ/2, with a sensitivity check at 0 "
                                    "and the LLOQ), tobit (two_group / multi_group: a censored normal model of the "
                                    "group differences, likelihood-ratio p with a small-sample F reference, Wald CIs; "
+                                   "paired / repeated: the same with a random intercept per subject; "
                                    "on the log scale with a log "
                                    "transform; needs each sample's limit), exclude (leave them out: biased, "
-                                   "flagged)"}},
+                                   "flagged)"},
+       "df_method": {"type": "string", "enum": list(stats_mod.DF_METHODS),
+                     "description": "design repeated only: the mixed model's degrees of freedom. satterthwaite "
+                                    "(default); kenward_roger (also adjusts the standard errors; preferred for few "
+                                    "subjects with unbalanced or missing data); between_within (conservative "
+                                    "count)"}},
       ["name", "value_id", "group_field", "design"])
 @recorded
 def compare_groups(ws, name, value_id, group_field, design, subject_field=None, order=None, transform=None,
-                   censored=None):
+                   censored=None, df_method=None):
     if "{sample}" not in value_id:
         raise ToolError("value_id must contain {sample}")
     if not ws.conditions:
@@ -156,9 +162,10 @@ def compare_groups(ws, name, value_id, group_field, design, subject_field=None, 
     try:
         if cens:
             res, found = stats_mod.compare_censored(values, cens, groups, design, subjects or None, order,
-                                                    transform or "none", censored)
+                                                    transform or "none", censored, df_method=df_method)
         else:
-            res, found = stats_mod.compare(values, groups, design, subjects or None, order, transform or "none")
+            res, found = stats_mod.compare(values, groups, design, subjects or None, order, transform or "none",
+                                           df_method=df_method)
     except stats_mod.StatsError as e:
         raise ToolError(str(e)) from e
     ws.findings.extend(found)
@@ -168,6 +175,8 @@ def compare_groups(ws, name, value_id, group_field, design, subject_field=None, 
             "samples": sorted(values)}
     if transform and transform != "none":
         prov["transform"] = transform
+    if df_method:
+        prov["df_method"] = df_method
     if res.get("censored"):
         prov.update(censored=res["censored"]["method"], censored_samples=sorted(cens))
     rank = used in stats_mod.RANK_DESIGNS
@@ -260,7 +269,8 @@ def compare_groups(ws, name, value_id, group_field, design, subject_field=None, 
                                 f"{'0' if k == 'p_at_zero' else 'the LLOQ'} (sensitivity)", prov)
         for k, lab in (("lr_statistic", "Tobit likelihood-ratio chi-square"), ("lr_df", "Tobit likelihood-ratio df"),
                        ("p_chisq", "Tobit likelihood-ratio p, chi-square reference (large-sample)"),
-                       ("f_df2", "denominator df of the Tobit F reference"), ("sigma", f"Tobit model SD{on}")):
+                       ("f_df2", "denominator df of the Tobit F reference"), ("sigma", f"Tobit model SD{on}"),
+                       ("sigma_subject", f"Tobit model between-subject SD{on}")):
             if isinstance(cz.get(k), (int, float)) and math.isfinite(cz[k]):
                 ws.store.number(f"{base}/censored/{k}", cz[k], "", lab, prov)
     ws.store.text(f"{base}/test", res.get("test", "not tested"), "statistical test", prov)

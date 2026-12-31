@@ -311,7 +311,7 @@
    "source": "GitHub (seaborn-data)",
    "kind": "table",
    "files": 1,
-   "seconds": 0.9,
+   "seconds": 1.0,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -427,7 +427,7 @@
    "source": "scikit-image data",
    "kind": "image",
    "files": 5,
-   "seconds": 4.0,
+   "seconds": 4.2,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -474,17 +474,17 @@
     {
      "code": "forensics.near_duplicate_image",
      "severity": "warn",
-     "message": "brain_0.tif and brain_1.tif look like the same image (as is; the fine-grain noise matches, r = 0.51). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+     "message": "brain_0.tif and brain_1.tif look like the same image (as is; the fine-grain noise matches, r = 0.51). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
     },
     {
      "code": "forensics.near_duplicate_image",
      "severity": "warn",
-     "message": "brain_1.tif and brain_2.tif look like the same image (as is; the fine-grain noise matches, r = 0.599). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+     "message": "brain_1.tif and brain_2.tif look like the same image (as is; the fine-grain noise matches, r = 0.599). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
     },
     {
      "code": "forensics.near_duplicate_image",
      "severity": "warn",
-     "message": "brain_2.tif and brain_3.tif look like the same image (as is; the fine-grain noise matches, r = 0.563). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+     "message": "brain_2.tif and brain_3.tif look like the same image (as is; the fine-grain noise matches, r = 0.563). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
     }
    ]
   },
@@ -493,7 +493,7 @@
    "source": "scikit-image data",
    "kind": "image",
    "files": 5,
-   "seconds": 16.0,
+   "seconds": 14.4,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -503,84 +503,84 @@
    "source": "scikit-image data",
    "kind": "image",
    "files": 6,
-   "seconds": 8.1,
+   "seconds": 5.7,
    "warn": 15,
    "info": 0,
    "findings": [
     {
      "code": "forensics.near_duplicate_image",
      "severity": "warn",
-     "message": "nickel0000.tif and nickel0001.tif look like the same image (as is; the fine-grain noise matches, r = 0.946). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+     "message": "nickel0000.tif and nickel0001.tif look like the same image (as is; the fine-grain noise matches, r = 0.946). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
     },
     {
      "code": "forensics.near_duplicate_image",
      "severity": "warn",
-     "message": "nickel0000.tif and nickel0002.tif look like the same image (as is; the fine-grain noise matches, r = 0.946). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+     "message": "nickel0000.tif and nickel0002.tif look like the same image (as is; the fine-grain noise matches, r = 0.946). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
     },
     {
      "code": "forensics.near_duplicate_image",
      "severity": "warn",
-     "message": "nickel0000.tif and nickel0003.tif look like the same image (as is; the fine-grain noise matches, r = 0.945). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+     "message": "nickel0000.tif and nickel0003.tif look like the same image (as is; the fine-grain noise matches, r = 0.945). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
     },
     {
      "code": "forensics.near_duplicate_image",
      "severity": "warn",
-     "message": "nickel0000.tif and nickel0004.tif look like the same image (as is; the fine-grain noise matches, r = 0.941). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+     "message": "nickel0000.tif and nickel0004.tif look like the same image (as is; the fine-grain noise matches, r = 0.941). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
     },
     {
      "code": "forensics.near_duplicate_image",
      "severity": "warn",
-     "message": "nickel0000.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.945). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+     "message": "nickel0000.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.945). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
     },
     {
      "code": "forensics.near_duplicate_image",
      "severity": "warn",
-     "message": "nickel0001.tif and nickel0002.tif look like the same image (as is; the fine-grain noise matches, r = 0.947). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+     "message": "nickel0001.tif and nickel0002.tif look like the same image (as is; the fine-grain noise matches, r = 0.947). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
     },
     {
      "code": "forensics.near_duplicate_image",
      "severity": "warn",
-     "message": "nickel0001.tif and nickel0003.tif look like the same image (as is; the fine-grain noise matches, r = 0.945). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+     "message": "nickel0001.tif and nickel0003.tif look like the same image (as is; the fine-grain noise matches, r = 0.945). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
     },
     {
      "code": "forensics.near_duplicate_image",
      "severity": "warn",
-     "message": "nickel0001.tif and nickel0004.tif look like the same image (as is; the fine-grain noise matches, r = 0.94). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+     "message": "nickel0001.tif and nickel0004.tif look like the same image (as is; the fine-grain noise matches, r = 0.94). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
     },
     {
      "code": "forensics.near_duplicate_image",
      "severity": "warn",
-     "message": "nickel0001.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.944). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+     "message": "nickel0001.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.944). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
     },
     {
      "code": "forensics.near_duplicate_image",
      "severity": "warn",
-     "message": "nickel0002.tif and nickel0003.tif look like the same image (as is; the fine-grain noise matches, r = 0.948). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+     "message": "nickel0002.tif and nickel0003.tif look like the same image (as is; the fine-grain noise matches, r = 0.948). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
     },
     {
      "code": "forensics.near_duplicate_image",
      "severity": "warn",
-     "message": "nickel0002.tif and nickel0004.tif look like the same image (as is; the fine-grain noise matches, r = 0.942). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+     "message": "nickel0002.tif and nickel0004.tif look like the same image (as is; the fine-grain noise matches, r = 0.942). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
     },
     {
      "code": "forensics.near_duplicate_image",
      "severity": "warn",
-     "message": "nickel0002.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.944). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+     "message": "nickel0002.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.944). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
     },
     {
      "code": "forensics.near_duplicate_image",
      "severity": "warn",
-     "message": "nickel0003.tif and nickel0004.tif look like the same image (as is; the fine-grain noise matches, r = 0.943). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+     "message": "nickel0003.tif and nickel0004.tif look like the same image (as is; the fine-grain noise matches, r = 0.943). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
     },
     {
      "code": "forensics.near_duplicate_image",
      "severity": "warn",
-     "message": "nickel0003.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.944). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+     "message": "nickel0003.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.944). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
     },
     {
      "code": "forensics.near_duplicate_image",
      "severity": "warn",
-     "message": "nickel0004.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.942). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+     "message": "nickel0004.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.942). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
     }
    ]
   },
@@ -589,7 +589,7 @@
    "source": "scikit-image data",
    "kind": "image",
    "files": 4,
-   "seconds": 4.8,
+   "seconds": 3.4,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -599,7 +599,7 @@
    "source": "cellpainting-gallery S3",
    "kind": "image",
    "files": 30,
-   "seconds": 22.0,
+   "seconds": 21.6,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -609,7 +609,7 @@
    "source": "cellpainting-gallery S3",
    "kind": "image",
    "files": 8,
-   "seconds": 7.1,
+   "seconds": 6.6,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -619,7 +619,27 @@
    "source": "cellpainting-gallery S3",
    "kind": "image",
    "files": 20,
-   "seconds": 14.6,
+   "seconds": 15.5,
+   "warn": 0,
+   "info": 0,
+   "findings": []
+  },
+  {
+   "folder": "cp_cpjump1_r10c10",
+   "source": "cellpainting-gallery S3",
+   "kind": "image",
+   "files": 10,
+   "seconds": 10.3,
+   "warn": 0,
+   "info": 0,
+   "findings": []
+  },
+  {
+   "folder": "cp_cpg0016_src2_C07",
+   "source": "cellpainting-gallery S3",
+   "kind": "image",
+   "files": 10,
+   "seconds": 9.7,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -629,7 +649,7 @@
    "source": "SEA-AD S3 (non-task donors)",
    "kind": "image",
    "files": 9,
-   "seconds": 7.9,
+   "seconds": 7.0,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -639,7 +659,7 @@
    "source": "SEA-AD S3 (non-task donors)",
    "kind": "image",
    "files": 8,
-   "seconds": 4.5,
+   "seconds": 5.5,
    "warn": 0,
    "info": 6,
    "findings": [
@@ -666,7 +686,7 @@
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
-     "message": "H20.33.001_I6_t6.tif and H20.33.001_I6_t7.tif overlap: the strip at x 58-742, y 676-768 of H20.33.001_I6_t6.tif is the strip at x 0-684, y 0-92 of H20.33.001_I6_t7.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+     "message": "H20.33.001_I6_t6.tif and H20.33.001_I6_t7.tif overlap: the strip at x 58-768, y 676-768 of H20.33.001_I6_t6.tif is the strip at x 0-710, y 0-92 of H20.33.001_I6_t7.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
     },
     {
      "code": "forensics.tile_overlap",
@@ -680,14 +700,14 @@
    "source": "SEA-AD S3 (non-task donors)",
    "kind": "image",
    "files": 5,
-   "seconds": 6.7,
+   "seconds": 7.5,
    "warn": 0,
    "info": 4,
    "findings": [
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
-     "message": "H20.33.001_I6_t3.tif and H20.33.001_I6_t5.tif overlap: the strip at x 1-577, y 187-1024 of H20.33.001_I6_t3.tif is the strip at x 447-1023, y 0-837 of H20.33.001_I6_t5.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+     "message": "H20.33.001_I6_t3.tif and H20.33.001_I6_t5.tif overlap: the strip at x 0-578, y 187-1024 of H20.33.001_I6_t3.tif is the strip at x 446-1024, y 0-837 of H20.33.001_I6_t5.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
     },
     {
      "code": "forensics.tile_overlap",
@@ -697,12 +717,12 @@
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
-     "message": "H20.33.001_I6_t1.tif and H20.33.001_I6_t5.tif overlap: the strip at x 791-1022, y 576-1023 of H20.33.001_I6_t1.tif is the strip at x 0-231, y 0-447 of H20.33.001_I6_t5.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+     "message": "H20.33.001_I6_t1.tif and H20.33.001_I6_t5.tif overlap: the strip at x 791-1024, y 576-1024 of H20.33.001_I6_t1.tif is the strip at x 0-233, y 0-448 of H20.33.001_I6_t5.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
     },
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
-     "message": "H20.33.001_I6_t4.tif and H20.33.001_I6_t5.tif overlap: the strip at x 533-1022, y 2-65 of H20.33.001_I6_t4.tif is the strip at x 123-612, y 960-1023 of H20.33.001_I6_t5.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+     "message": "H20.33.001_I6_t4.tif and H20.33.001_I6_t5.tif overlap: the strip at x 411-1024, y 0-66 of H20.33.001_I6_t4.tif is the strip at x 1-614, y 958-1024 of H20.33.001_I6_t5.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
     }
    ]
   },
@@ -711,7 +731,7 @@
    "source": "SEA-AD S3 (non-task donors)",
    "kind": "image",
    "files": 9,
-   "seconds": 6.6,
+   "seconds": 6.7,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -721,10 +741,15 @@
    "source": "SEA-AD S3 (non-task donors)",
    "kind": "image",
    "files": 8,
-   "seconds": 4.8,
+   "seconds": 5.2,
    "warn": 0,
    "info": 5,
    "findings": [
+    {
+     "code": "forensics.tile_overlap",
+     "severity": "info",
+     "message": "H19.33.004_GFAP_t1.tif and H19.33.004_GFAP_t2.tif overlap: the strip at x 0-592, y 0-571 of H19.33.004_GFAP_t1.tif is the strip at x 176-768, y 197-768 of H19.33.004_GFAP_t2.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+    },
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
@@ -733,22 +758,17 @@
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
-     "message": "H19.33.004_GFAP_t1.tif and H19.33.004_GFAP_t2.tif overlap: the strip at x 0-592, y 1-571 of H19.33.004_GFAP_t1.tif is the strip at x 176-768, y 198-768 of H19.33.004_GFAP_t2.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+     "message": "H19.33.004_GFAP_t3.tif and H19.33.004_GFAP_t6.tif overlap: the strip at x 0-382, y 0-465 of H19.33.004_GFAP_t3.tif is the strip at x 386-768, y 303-768 of H19.33.004_GFAP_t6.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
     },
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
-     "message": "H19.33.004_GFAP_t3.tif and H19.33.004_GFAP_t6.tif overlap: the strip at x 0-382, y 1-465 of H19.33.004_GFAP_t3.tif is the strip at x 386-768, y 304-768 of H19.33.004_GFAP_t6.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+     "message": "H19.33.004_GFAP_t6.tif and H19.33.004_GFAP_t8.tif overlap: the strip at x 0-489, y 675-768 of H19.33.004_GFAP_t6.tif is the strip at x 279-768, y 0-93 of H19.33.004_GFAP_t8.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
     },
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
-     "message": "H19.33.004_GFAP_t6.tif and H19.33.004_GFAP_t8.tif overlap: the strip at x 19-489, y 675-767 of H19.33.004_GFAP_t6.tif is the strip at x 298-768, y 0-92 of H19.33.004_GFAP_t8.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
-    },
-    {
-     "code": "forensics.tile_overlap",
-     "severity": "info",
-     "message": "H19.33.004_GFAP_t3.tif and H19.33.004_GFAP_t8.tif overlap: the strip at x 1-103, y 372-768 of H19.33.004_GFAP_t3.tif is the strip at x 666-768, y 0-396 of H19.33.004_GFAP_t8.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+     "message": "H19.33.004_GFAP_t3.tif and H19.33.004_GFAP_t8.tif overlap: the strip at x 0-103, y 372-768 of H19.33.004_GFAP_t3.tif is the strip at x 665-768, y 0-396 of H19.33.004_GFAP_t8.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
     }
    ]
   },
@@ -757,24 +777,24 @@
    "source": "SEA-AD S3 (non-task donors)",
    "kind": "image",
    "files": 5,
-   "seconds": 5.9,
+   "seconds": 6.6,
    "warn": 0,
    "info": 3,
    "findings": [
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
-     "message": "H19.33.004_GFAP_t2.tif and H19.33.004_GFAP_t5.tif overlap: the strip at x 85-1003, y 29-527 of H19.33.004_GFAP_t2.tif is the strip at x 105-1023, y 519-1017 of H19.33.004_GFAP_t5.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+     "message": "H19.33.004_GFAP_t2.tif and H19.33.004_GFAP_t4.tif overlap: the strip at x 0-613, y 25-1024 of H19.33.004_GFAP_t2.tif is the strip at x 411-1024, y 0-999 of H19.33.004_GFAP_t4.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
     },
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
-     "message": "H19.33.004_GFAP_t2.tif and H19.33.004_GFAP_t4.tif overlap: the strip at x 84-564, y 43-865 of H19.33.004_GFAP_t2.tif is the strip at x 495-975, y 18-840 of H19.33.004_GFAP_t4.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+     "message": "H19.33.004_GFAP_t2.tif and H19.33.004_GFAP_t5.tif overlap: the strip at x 0-1004, y 0-534 of H19.33.004_GFAP_t2.tif is the strip at x 20-1024, y 490-1024 of H19.33.004_GFAP_t5.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
     },
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
-     "message": "H19.33.004_GFAP_t4.tif and H19.33.004_GFAP_t5.tif overlap: the strip at x 496-973, y 19-502 of H19.33.004_GFAP_t4.tif is the strip at x 105-582, y 534-1017 of H19.33.004_GFAP_t5.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+     "message": "H19.33.004_GFAP_t4.tif and H19.33.004_GFAP_t5.tif overlap: the strip at x 391-1024, y 0-509 of H19.33.004_GFAP_t4.tif is the strip at x 0-633, y 515-1024 of H19.33.004_GFAP_t5.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
     }
    ]
   },
@@ -783,7 +803,7 @@
    "source": "SEA-AD S3 (non-task donors)",
    "kind": "image",
    "files": 9,
-   "seconds": 6.3,
+   "seconds": 6.9,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -793,29 +813,39 @@
    "source": "SEA-AD S3 (non-task donors)",
    "kind": "image",
    "files": 8,
-   "seconds": 4.3,
+   "seconds": 4.8,
    "warn": 0,
-   "info": 4,
+   "info": 6,
    "findings": [
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
-     "message": "H20.33.001_NEUN_t3.tif and H20.33.001_NEUN_t5.tif overlap: the strip at x 1-389, y 54-524 of H20.33.001_NEUN_t3.tif is the strip at x 380-768, y 298-768 of H20.33.001_NEUN_t5.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+     "message": "H20.33.001_NEUN_t1.tif and H20.33.001_NEUN_t8.tif overlap: the strip at x 483-768, y 0-755 of H20.33.001_NEUN_t1.tif is the strip at x 0-285, y 13-768 of H20.33.001_NEUN_t8.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
     },
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
-     "message": "H20.33.001_NEUN_t1.tif and H20.33.001_NEUN_t4.tif overlap: the strip at x 1-287, y 47-689 of H20.33.001_NEUN_t1.tif is the strip at x 482-768, y 126-768 of H20.33.001_NEUN_t4.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+     "message": "H20.33.001_NEUN_t3.tif and H20.33.001_NEUN_t5.tif overlap: the strip at x 0-389, y 0-524 of H20.33.001_NEUN_t3.tif is the strip at x 379-768, y 244-768 of H20.33.001_NEUN_t5.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
     },
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
-     "message": "H20.33.001_NEUN_t1.tif and H20.33.001_NEUN_t8.tif overlap: the strip at x 483-767, y 65-703 of H20.33.001_NEUN_t1.tif is the strip at x 0-284, y 78-716 of H20.33.001_NEUN_t8.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+     "message": "H20.33.001_NEUN_t1.tif and H20.33.001_NEUN_t4.tif overlap: the strip at x 0-287, y 0-689 of H20.33.001_NEUN_t1.tif is the strip at x 481-768, y 79-768 of H20.33.001_NEUN_t4.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
     },
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
-     "message": "H20.33.001_NEUN_t2.tif and H20.33.001_NEUN_t5.tif overlap: the strip at x 1-325, y 566-768 of H20.33.001_NEUN_t2.tif is the strip at x 434-758, y 28-230 of H20.33.001_NEUN_t5.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+     "message": "H20.33.001_NEUN_t2.tif and H20.33.001_NEUN_t5.tif overlap: the strip at x 0-335, y 538-768 of H20.33.001_NEUN_t2.tif is the strip at x 433-768, y 0-230 of H20.33.001_NEUN_t5.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+    },
+    {
+     "code": "forensics.tile_overlap",
+     "severity": "info",
+     "message": "H20.33.001_NEUN_t7.tif and H20.33.001_NEUN_t8.tif overlap: the strip at x 0-615, y 685-768 of H20.33.001_NEUN_t7.tif is the strip at x 153-768, y 0-83 of H20.33.001_NEUN_t8.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+    },
+    {
+     "code": "forensics.tile_overlap",
+     "severity": "info",
+     "message": "H20.33.001_NEUN_t1.tif and H20.33.001_NEUN_t7.tif overlap: the strip at x 636-768, y 0-70 of H20.33.001_NEUN_t1.tif is the strip at x 0-132, y 698-768 of H20.33.001_NEUN_t7.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
     }
    ]
   },
@@ -824,29 +854,39 @@
    "source": "SEA-AD S3 (non-task donors)",
    "kind": "image",
    "files": 5,
-   "seconds": 6.4,
+   "seconds": 7.1,
    "warn": 0,
-   "info": 4,
+   "info": 6,
    "findings": [
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
-     "message": "H20.33.001_NEUN_t4.tif and H20.33.001_NEUN_t5.tif overlap: the strip at x 2-680, y 2-953 of H20.33.001_NEUN_t4.tif is the strip at x 345-1023, y 72-1023 of H20.33.001_NEUN_t5.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+     "message": "H20.33.001_NEUN_t4.tif and H20.33.001_NEUN_t5.tif overlap: the strip at x 0-681, y 0-954 of H20.33.001_NEUN_t4.tif is the strip at x 343-1024, y 70-1024 of H20.33.001_NEUN_t5.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
     },
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
-     "message": "H20.33.001_NEUN_t2.tif and H20.33.001_NEUN_t4.tif overlap: the strip at x 25-1006, y 0-255 of H20.33.001_NEUN_t2.tif is the strip at x 42-1023, y 768-1023 of H20.33.001_NEUN_t4.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+     "message": "H20.33.001_NEUN_t2.tif and H20.33.001_NEUN_t4.tif overlap: the strip at x 0-1007, y 0-256 of H20.33.001_NEUN_t2.tif is the strip at x 17-1024, y 768-1024 of H20.33.001_NEUN_t4.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
     },
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
-     "message": "H20.33.001_NEUN_t1.tif and H20.33.001_NEUN_t2.tif overlap: the strip at x 252-1023, y 2-197 of H20.33.001_NEUN_t1.tif is the strip at x 3-774, y 828-1023 of H20.33.001_NEUN_t2.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+     "message": "H20.33.001_NEUN_t1.tif and H20.33.001_NEUN_t2.tif overlap: the strip at x 249-1024, y 0-198 of H20.33.001_NEUN_t1.tif is the strip at x 0-775, y 826-1024 of H20.33.001_NEUN_t2.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
     },
     {
      "code": "forensics.tile_overlap",
      "severity": "info",
-     "message": "H20.33.001_NEUN_t2.tif and H20.33.001_NEUN_t5.tif overlap: the strip at x 24-660, y 2-185 of H20.33.001_NEUN_t2.tif is the strip at x 384-1020, y 840-1023 of H20.33.001_NEUN_t5.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+     "message": "H20.33.001_NEUN_t2.tif and H20.33.001_NEUN_t5.tif overlap: the strip at x 0-664, y 0-186 of H20.33.001_NEUN_t2.tif is the strip at x 360-1024, y 838-1024 of H20.33.001_NEUN_t5.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+    },
+    {
+     "code": "forensics.tile_overlap",
+     "severity": "info",
+     "message": "H20.33.001_NEUN_t2.tif and H20.33.001_NEUN_t3.tif overlap: the strip at x 986-1024, y 0-547 of H20.33.001_NEUN_t2.tif is the strip at x 0-38, y 477-1024 of H20.33.001_NEUN_t3.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
+    },
+    {
+     "code": "forensics.tile_overlap",
+     "severity": "info",
+     "message": "H20.33.001_NEUN_t3.tif and H20.33.001_NEUN_t4.tif overlap: the strip at x 0-21, y 2-732 of H20.33.001_NEUN_t3.tif is the strip at x 1003-1024, y 293-1023 of H20.33.001_NEUN_t4.tif (pixels), at their facing borders. This looks like neighbouring tiles of one scan, not a copy; if objects are counted per area, count the overlap once."
     }
    ]
   },
@@ -955,7 +995,7 @@
    "source": "synthetic generator",
    "kind": "table",
    "files": 2,
-   "seconds": 0.4,
+   "seconds": 0.3,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -975,7 +1015,7 @@
    "source": "synthetic generator",
    "kind": "table",
    "files": 2,
-   "seconds": 0.5,
+   "seconds": 0.3,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -985,7 +1025,7 @@
    "source": "synthetic generator",
    "kind": "table",
    "files": 2,
-   "seconds": 0.4,
+   "seconds": 0.3,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -1075,7 +1115,7 @@
    "source": "synthetic generator",
    "kind": "image",
    "files": 4,
-   "seconds": 0.8,
+   "seconds": 0.9,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -1085,7 +1125,7 @@
    "source": "synthetic generator",
    "kind": "image",
    "files": 4,
-   "seconds": 0.8,
+   "seconds": 0.9,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -1095,7 +1135,7 @@
    "source": "synthetic generator",
    "kind": "image",
    "files": 6,
-   "seconds": 0.8,
+   "seconds": 0.9,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -1105,7 +1145,7 @@
    "source": "synthetic generator",
    "kind": "image",
    "files": 6,
-   "seconds": 0.7,
+   "seconds": 0.8,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -1115,7 +1155,7 @@
    "source": "synthetic generator",
    "kind": "image",
    "files": 20,
-   "seconds": 1.3,
+   "seconds": 1.5,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -1135,7 +1175,7 @@
    "source": "synthetic generator",
    "kind": "image",
    "files": 2,
-   "seconds": 0.4,
+   "seconds": 0.3,
    "warn": 0,
    "info": 0,
    "findings": []
@@ -1177,7 +1217,7 @@
    "strength": "100% of the row's columns",
    "expected": "forensics.duplicate_rows",
    "status": "caught",
-   "seconds": 0.3,
+   "seconds": 0.1,
    "found": [
     "forensics.duplicate_rows (warn)"
    ],
@@ -1199,7 +1239,7 @@
    "strength": "30% of the row's columns",
    "expected": "forensics.duplicate_rows",
    "status": "missed",
-   "seconds": 0.1,
+   "seconds": 0.2,
    "found": [],
    "other_findings": []
   },
@@ -1239,7 +1279,7 @@
    "strength": "run of 3 values",
    "expected": "forensics.copied_block",
    "status": "missed",
-   "seconds": 0.2,
+   "seconds": 0.1,
    "found": [],
    "other_findings": []
   },
@@ -1259,7 +1299,7 @@
    "strength": "run of 6 values",
    "expected": "forensics.copied_block",
    "status": "caught",
-   "seconds": 0.2,
+   "seconds": 0.1,
    "found": [
     "forensics.copied_block (warn)"
    ],
@@ -1381,7 +1421,7 @@
    "strength": "40% of values end in 0/5",
    "expected": "forensics.terminal_digits",
    "status": "caught",
-   "seconds": 0.2,
+   "seconds": 0.1,
    "found": [
     "forensics.terminal_digits (warn)"
    ],
@@ -1392,7 +1432,7 @@
    "strength": "70% of values end in 0/5",
    "expected": "forensics.terminal_digits",
    "status": "caught",
-   "seconds": 0.3,
+   "seconds": 0.1,
    "found": [
     "forensics.terminal_digits (warn)"
    ],
@@ -1403,7 +1443,7 @@
    "strength": "lowest 5% set to LLOQ/2",
    "expected": "forensics.constant_substitution",
    "status": "missed",
-   "seconds": 0.2,
+   "seconds": 0.1,
    "found": [],
    "other_findings": []
   },
@@ -1463,7 +1503,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 21.3,
+   "seconds": 22.4,
    "found": [
     "forensics.duplicate_image (warn)"
    ],
@@ -1477,7 +1517,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 21.2,
+   "seconds": 22.3,
    "found": [
     "forensics.near_duplicate_image (warn)"
    ],
@@ -1491,7 +1531,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 20.2,
+   "seconds": 22.4,
    "found": [
     "forensics.near_duplicate_image (warn)"
    ],
@@ -1505,7 +1545,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 19.4,
+   "seconds": 22.5,
    "found": [
     "forensics.near_duplicate_image (warn)"
    ],
@@ -1519,7 +1559,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 20.8,
+   "seconds": 22.3,
    "found": [
     "forensics.duplicate_image (warn)"
    ],
@@ -1533,7 +1573,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 21.3,
+   "seconds": 22.3,
    "found": [
     "forensics.duplicate_image (warn)"
    ],
@@ -1547,7 +1587,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 20.6,
+   "seconds": 22.8,
    "found": [
     "forensics.near_duplicate_image (warn)"
    ],
@@ -1561,7 +1601,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 18.8,
+   "seconds": 23.2,
    "found": [
     "forensics.near_duplicate_image (warn)"
    ],
@@ -1571,162 +1611,198 @@
    "kind": "copy_move",
    "strength": "cellpainting_dna: 24x24 px patch",
    "expected": "forensics.copy_move",
-   "status": "missed",
-   "seconds": 18.0,
-   "found": [],
+   "status": "caught",
+   "seconds": 22.3,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
    "other_findings": []
   },
   {
    "kind": "region_shared",
    "strength": "cellpainting_dna: 24x24 px patch from another image",
    "expected": "forensics.region_shared",
-   "status": "missed",
-   "seconds": 18.3,
-   "found": [],
+   "status": "caught",
+   "seconds": 22.8,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
    "other_findings": []
   },
   {
    "kind": "copy_move",
    "strength": "cellpainting_dna: 24x24 px patch",
    "expected": "forensics.copy_move",
-   "status": "missed",
-   "seconds": 17.8,
-   "found": [],
+   "status": "caught",
+   "seconds": 22.6,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
    "other_findings": []
   },
   {
    "kind": "region_shared",
    "strength": "cellpainting_dna: 24x24 px patch from another image",
    "expected": "forensics.region_shared",
-   "status": "missed",
-   "seconds": 17.5,
-   "found": [],
+   "status": "caught",
+   "seconds": 24.1,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
    "other_findings": []
   },
   {
    "kind": "copy_move",
    "strength": "cellpainting_dna: 24x24 px patch",
    "expected": "forensics.copy_move",
-   "status": "missed",
-   "seconds": 18.7,
-   "found": [],
+   "status": "caught",
+   "seconds": 22.8,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
    "other_findings": []
   },
   {
    "kind": "region_shared",
    "strength": "cellpainting_dna: 24x24 px patch from another image",
    "expected": "forensics.region_shared",
-   "status": "missed",
-   "seconds": 19.8,
-   "found": [],
+   "status": "caught",
+   "seconds": 22.6,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
    "other_findings": []
   },
   {
    "kind": "copy_move",
    "strength": "cellpainting_dna: 48x48 px patch",
    "expected": "forensics.copy_move",
-   "status": "missed",
-   "seconds": 20.7,
-   "found": [],
+   "status": "caught",
+   "seconds": 23.0,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
    "other_findings": []
   },
   {
    "kind": "region_shared",
    "strength": "cellpainting_dna: 48x48 px patch from another image",
    "expected": "forensics.region_shared",
-   "status": "missed",
-   "seconds": 19.4,
-   "found": [],
+   "status": "caught",
+   "seconds": 22.5,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
    "other_findings": []
   },
   {
    "kind": "copy_move",
    "strength": "cellpainting_dna: 48x48 px patch",
    "expected": "forensics.copy_move",
-   "status": "missed",
-   "seconds": 18.7,
-   "found": [],
+   "status": "caught",
+   "seconds": 22.1,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
    "other_findings": []
   },
   {
    "kind": "region_shared",
    "strength": "cellpainting_dna: 48x48 px patch from another image",
    "expected": "forensics.region_shared",
-   "status": "missed",
-   "seconds": 17.7,
-   "found": [],
+   "status": "caught",
+   "seconds": 22.9,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
    "other_findings": []
   },
   {
    "kind": "copy_move",
    "strength": "cellpainting_dna: 48x48 px patch",
    "expected": "forensics.copy_move",
-   "status": "missed",
-   "seconds": 17.8,
-   "found": [],
+   "status": "caught",
+   "seconds": 22.2,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
    "other_findings": []
   },
   {
    "kind": "region_shared",
    "strength": "cellpainting_dna: 48x48 px patch from another image",
    "expected": "forensics.region_shared",
-   "status": "missed",
-   "seconds": 17.7,
-   "found": [],
+   "status": "caught",
+   "seconds": 22.7,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
    "other_findings": []
   },
   {
    "kind": "copy_move",
    "strength": "cellpainting_dna: 96x96 px patch",
    "expected": "forensics.copy_move",
-   "status": "missed",
-   "seconds": 17.3,
-   "found": [],
+   "status": "caught",
+   "seconds": 21.9,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
    "other_findings": []
   },
   {
    "kind": "region_shared",
    "strength": "cellpainting_dna: 96x96 px patch from another image",
    "expected": "forensics.region_shared",
-   "status": "missed",
-   "seconds": 17.5,
-   "found": [],
+   "status": "caught",
+   "seconds": 22.3,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
    "other_findings": []
   },
   {
    "kind": "copy_move",
    "strength": "cellpainting_dna: 96x96 px patch",
    "expected": "forensics.copy_move",
-   "status": "missed",
-   "seconds": 18.1,
-   "found": [],
+   "status": "caught",
+   "seconds": 21.8,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
    "other_findings": []
   },
   {
    "kind": "region_shared",
    "strength": "cellpainting_dna: 96x96 px patch from another image",
    "expected": "forensics.region_shared",
-   "status": "missed",
-   "seconds": 18.5,
-   "found": [],
+   "status": "caught",
+   "seconds": 21.7,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
    "other_findings": []
   },
   {
    "kind": "copy_move",
    "strength": "cellpainting_dna: 96x96 px patch",
    "expected": "forensics.copy_move",
-   "status": "missed",
-   "seconds": 17.3,
-   "found": [],
+   "status": "caught",
+   "seconds": 22.0,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
    "other_findings": []
   },
   {
    "kind": "region_shared",
    "strength": "cellpainting_dna: 96x96 px patch from another image",
    "expected": "forensics.region_shared",
-   "status": "missed",
-   "seconds": 17.3,
-   "found": [],
+   "status": "caught",
+   "seconds": 22.5,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
    "other_findings": []
   },
   {
@@ -1734,7 +1810,7 @@
    "strength": "cellpainting_dna: the same field shifted by 32 px, under a new name",
    "expected": "forensics.region_shared",
    "status": "caught",
-   "seconds": 18.1,
+   "seconds": 22.8,
    "found": [
     "forensics.region_shared (warn)"
    ],
@@ -1748,7 +1824,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 7.9,
+   "seconds": 8.4,
    "found": [
     "forensics.duplicate_image (warn)"
    ],
@@ -1762,7 +1838,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 7.9,
+   "seconds": 8.0,
    "found": [
     "forensics.near_duplicate_image (warn)"
    ],
@@ -1776,7 +1852,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 7.6,
+   "seconds": 7.8,
    "found": [
     "forensics.near_duplicate_image (warn)"
    ],
@@ -1790,7 +1866,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 7.4,
+   "seconds": 8.1,
    "found": [
     "forensics.near_duplicate_image (warn)"
    ],
@@ -1804,7 +1880,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 7.7,
+   "seconds": 8.1,
    "found": [
     "forensics.duplicate_image (warn)"
    ],
@@ -1818,7 +1894,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 7.3,
+   "seconds": 8.0,
    "found": [
     "forensics.duplicate_image (warn)"
    ],
@@ -1832,7 +1908,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 7.5,
+   "seconds": 8.3,
    "found": [
     "forensics.near_duplicate_image (warn)"
    ],
@@ -1846,7 +1922,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 6.8,
+   "seconds": 7.2,
    "found": [
     "forensics.near_duplicate_image (warn)"
    ],
@@ -1857,7 +1933,7 @@
    "strength": "seaad_brightfield: 24x24 px patch",
    "expected": "forensics.copy_move",
    "status": "caught",
-   "seconds": 6.2,
+   "seconds": 7.1,
    "found": [
     "forensics.copy_move (warn)"
    ],
@@ -1867,9 +1943,11 @@
    "kind": "region_shared",
    "strength": "seaad_brightfield: 24x24 px patch from another image",
    "expected": "forensics.region_shared",
-   "status": "missed",
-   "seconds": 6.1,
-   "found": [],
+   "status": "caught",
+   "seconds": 7.2,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
    "other_findings": []
   },
   {
@@ -1877,7 +1955,7 @@
    "strength": "seaad_brightfield: 24x24 px patch",
    "expected": "forensics.copy_move",
    "status": "caught",
-   "seconds": 6.5,
+   "seconds": 7.1,
    "found": [
     "forensics.copy_move (warn)"
    ],
@@ -1887,14 +1965,38 @@
    "kind": "region_shared",
    "strength": "seaad_brightfield: 24x24 px patch from another image",
    "expected": "forensics.region_shared",
-   "status": "missed",
-   "seconds": 6.3,
-   "found": [],
+   "status": "caught",
+   "seconds": 7.4,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
    "other_findings": []
   },
   {
    "kind": "copy_move",
    "strength": "seaad_brightfield: 24x24 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 7.3,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "seaad_brightfield: 24x24 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 7.2,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "seaad_brightfield: 48x48 px patch",
    "expected": "forensics.copy_move",
    "status": "caught",
    "seconds": 7.0,
@@ -1905,11 +2007,13 @@
   },
   {
    "kind": "region_shared",
-   "strength": "seaad_brightfield: 24x24 px patch from another image",
+   "strength": "seaad_brightfield: 48x48 px patch from another image",
    "expected": "forensics.region_shared",
-   "status": "missed",
-   "seconds": 6.5,
-   "found": [],
+   "status": "caught",
+   "seconds": 7.3,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
    "other_findings": []
   },
   {
@@ -1917,7 +2021,7 @@
    "strength": "seaad_brightfield: 48x48 px patch",
    "expected": "forensics.copy_move",
    "status": "caught",
-   "seconds": 6.8,
+   "seconds": 7.0,
    "found": [
     "forensics.copy_move (warn)"
    ],
@@ -1927,9 +2031,11 @@
    "kind": "region_shared",
    "strength": "seaad_brightfield: 48x48 px patch from another image",
    "expected": "forensics.region_shared",
-   "status": "missed",
-   "seconds": 6.5,
-   "found": [],
+   "status": "caught",
+   "seconds": 7.1,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
    "other_findings": []
   },
   {
@@ -1937,7 +2043,7 @@
    "strength": "seaad_brightfield: 48x48 px patch",
    "expected": "forensics.copy_move",
    "status": "caught",
-   "seconds": 7.8,
+   "seconds": 7.2,
    "found": [
     "forensics.copy_move (warn)"
    ],
@@ -1947,48 +2053,8 @@
    "kind": "region_shared",
    "strength": "seaad_brightfield: 48x48 px patch from another image",
    "expected": "forensics.region_shared",
-   "status": "missed",
-   "seconds": 6.8,
-   "found": [],
-   "other_findings": []
-  },
-  {
-   "kind": "copy_move",
-   "strength": "seaad_brightfield: 48x48 px patch",
-   "expected": "forensics.copy_move",
    "status": "caught",
-   "seconds": 6.3,
-   "found": [
-    "forensics.copy_move (warn)"
-   ],
-   "other_findings": []
-  },
-  {
-   "kind": "region_shared",
-   "strength": "seaad_brightfield: 48x48 px patch from another image",
-   "expected": "forensics.region_shared",
-   "status": "missed",
-   "seconds": 6.3,
-   "found": [],
-   "other_findings": []
-  },
-  {
-   "kind": "copy_move",
-   "strength": "seaad_brightfield: 96x96 px patch",
-   "expected": "forensics.copy_move",
-   "status": "caught",
-   "seconds": 6.1,
-   "found": [
-    "forensics.copy_move (warn)"
-   ],
-   "other_findings": []
-  },
-  {
-   "kind": "region_shared",
-   "strength": "seaad_brightfield: 96x96 px patch from another image",
-   "expected": "forensics.region_shared",
-   "status": "caught",
-   "seconds": 6.8,
+   "seconds": 7.1,
    "found": [
     "forensics.region_shared (warn)"
    ],
@@ -1999,7 +2065,7 @@
    "strength": "seaad_brightfield: 96x96 px patch",
    "expected": "forensics.copy_move",
    "status": "caught",
-   "seconds": 6.3,
+   "seconds": 7.1,
    "found": [
     "forensics.copy_move (warn)"
    ],
@@ -2010,7 +2076,7 @@
    "strength": "seaad_brightfield: 96x96 px patch from another image",
    "expected": "forensics.region_shared",
    "status": "caught",
-   "seconds": 6.7,
+   "seconds": 7.3,
    "found": [
     "forensics.region_shared (warn)"
    ],
@@ -2021,7 +2087,7 @@
    "strength": "seaad_brightfield: 96x96 px patch",
    "expected": "forensics.copy_move",
    "status": "caught",
-   "seconds": 6.2,
+   "seconds": 7.2,
    "found": [
     "forensics.copy_move (warn)"
    ],
@@ -2032,7 +2098,29 @@
    "strength": "seaad_brightfield: 96x96 px patch from another image",
    "expected": "forensics.region_shared",
    "status": "caught",
-   "seconds": 6.5,
+   "seconds": 7.2,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "seaad_brightfield: 96x96 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 7.1,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "seaad_brightfield: 96x96 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 7.2,
    "found": [
     "forensics.region_shared (warn)"
    ],
@@ -2043,7 +2131,649 @@
    "strength": "seaad_brightfield: the same field shifted by 28 px, under a new name",
    "expected": "forensics.region_shared",
    "status": "caught",
-   "seconds": 7.5,
+   "seconds": 8.3,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "duplicate_image",
+   "strength": "cellpainting_mito_r10c10: identical pixels (re-saved)",
+   "expected": [
+    "forensics.duplicate_image",
+    "forensics.near_duplicate_image"
+   ],
+   "status": "caught",
+   "seconds": 11.9,
+   "found": [
+    "forensics.duplicate_image (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "near_duplicate_image",
+   "strength": "cellpainting_mito_r10c10: 8-bit",
+   "expected": [
+    "forensics.duplicate_image",
+    "forensics.near_duplicate_image"
+   ],
+   "status": "caught",
+   "seconds": 11.5,
+   "found": [
+    "forensics.near_duplicate_image (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "near_duplicate_image",
+   "strength": "cellpainting_mito_r10c10: JPEG q90",
+   "expected": [
+    "forensics.duplicate_image",
+    "forensics.near_duplicate_image"
+   ],
+   "status": "caught",
+   "seconds": 11.7,
+   "found": [
+    "forensics.near_duplicate_image (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "near_duplicate_image",
+   "strength": "cellpainting_mito_r10c10: JPEG q75",
+   "expected": [
+    "forensics.duplicate_image",
+    "forensics.near_duplicate_image"
+   ],
+   "status": "caught",
+   "seconds": 11.3,
+   "found": [
+    "forensics.near_duplicate_image (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "near_duplicate_image",
+   "strength": "cellpainting_mito_r10c10: flipped",
+   "expected": [
+    "forensics.duplicate_image",
+    "forensics.near_duplicate_image"
+   ],
+   "status": "caught",
+   "seconds": 11.0,
+   "found": [
+    "forensics.duplicate_image (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "near_duplicate_image",
+   "strength": "cellpainting_mito_r10c10: rotated 90",
+   "expected": [
+    "forensics.duplicate_image",
+    "forensics.near_duplicate_image"
+   ],
+   "status": "caught",
+   "seconds": 11.0,
+   "found": [
+    "forensics.duplicate_image (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "near_duplicate_image",
+   "strength": "cellpainting_mito_r10c10: intensity x0.8 + offset",
+   "expected": [
+    "forensics.duplicate_image",
+    "forensics.near_duplicate_image"
+   ],
+   "status": "caught",
+   "seconds": 11.9,
+   "found": [
+    "forensics.near_duplicate_image (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "near_duplicate_image",
+   "strength": "cellpainting_mito_r10c10: half size",
+   "expected": [
+    "forensics.duplicate_image",
+    "forensics.near_duplicate_image"
+   ],
+   "status": "caught",
+   "seconds": 10.2,
+   "found": [
+    "forensics.near_duplicate_image (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "cellpainting_mito_r10c10: 24x24 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 9.9,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "cellpainting_mito_r10c10: 24x24 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 9.8,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "cellpainting_mito_r10c10: 24x24 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 9.8,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "cellpainting_mito_r10c10: 24x24 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 10.0,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "cellpainting_mito_r10c10: 24x24 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 9.9,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "cellpainting_mito_r10c10: 24x24 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 10.3,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "cellpainting_mito_r10c10: 48x48 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 10.1,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "cellpainting_mito_r10c10: 48x48 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 9.8,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "cellpainting_mito_r10c10: 48x48 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 10.0,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "cellpainting_mito_r10c10: 48x48 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 10.2,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "cellpainting_mito_r10c10: 48x48 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 10.3,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "cellpainting_mito_r10c10: 48x48 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 10.2,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "cellpainting_mito_r10c10: 96x96 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 9.9,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "cellpainting_mito_r10c10: 96x96 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 10.1,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "cellpainting_mito_r10c10: 96x96 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 10.2,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "cellpainting_mito_r10c10: 96x96 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 10.2,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "cellpainting_mito_r10c10: 96x96 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 10.2,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "cellpainting_mito_r10c10: 96x96 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 10.4,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "cellpainting_mito_r10c10: the same field shifted by 32 px, under a new name",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 12.3,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "duplicate_image",
+   "strength": "yokogawa_dna_C07: identical pixels (re-saved)",
+   "expected": [
+    "forensics.duplicate_image",
+    "forensics.near_duplicate_image"
+   ],
+   "status": "caught",
+   "seconds": 11.7,
+   "found": [
+    "forensics.duplicate_image (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "near_duplicate_image",
+   "strength": "yokogawa_dna_C07: 8-bit",
+   "expected": [
+    "forensics.duplicate_image",
+    "forensics.near_duplicate_image"
+   ],
+   "status": "caught",
+   "seconds": 11.7,
+   "found": [
+    "forensics.near_duplicate_image (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "near_duplicate_image",
+   "strength": "yokogawa_dna_C07: JPEG q90",
+   "expected": [
+    "forensics.duplicate_image",
+    "forensics.near_duplicate_image"
+   ],
+   "status": "caught",
+   "seconds": 11.4,
+   "found": [
+    "forensics.near_duplicate_image (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "near_duplicate_image",
+   "strength": "yokogawa_dna_C07: JPEG q75",
+   "expected": [
+    "forensics.duplicate_image",
+    "forensics.near_duplicate_image"
+   ],
+   "status": "caught",
+   "seconds": 11.4,
+   "found": [
+    "forensics.near_duplicate_image (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "near_duplicate_image",
+   "strength": "yokogawa_dna_C07: flipped",
+   "expected": [
+    "forensics.duplicate_image",
+    "forensics.near_duplicate_image"
+   ],
+   "status": "caught",
+   "seconds": 11.0,
+   "found": [
+    "forensics.duplicate_image (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "near_duplicate_image",
+   "strength": "yokogawa_dna_C07: rotated 90",
+   "expected": [
+    "forensics.duplicate_image",
+    "forensics.near_duplicate_image"
+   ],
+   "status": "caught",
+   "seconds": 10.9,
+   "found": [
+    "forensics.duplicate_image (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "near_duplicate_image",
+   "strength": "yokogawa_dna_C07: intensity x0.8 + offset",
+   "expected": [
+    "forensics.duplicate_image",
+    "forensics.near_duplicate_image"
+   ],
+   "status": "caught",
+   "seconds": 11.5,
+   "found": [
+    "forensics.near_duplicate_image (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "near_duplicate_image",
+   "strength": "yokogawa_dna_C07: half size",
+   "expected": [
+    "forensics.duplicate_image",
+    "forensics.near_duplicate_image"
+   ],
+   "status": "caught",
+   "seconds": 10.1,
+   "found": [
+    "forensics.near_duplicate_image (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "yokogawa_dna_C07: 24x24 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 9.3,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "yokogawa_dna_C07: 24x24 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 9.3,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "yokogawa_dna_C07: 24x24 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 9.3,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "yokogawa_dna_C07: 24x24 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 9.5,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "yokogawa_dna_C07: 24x24 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 9.4,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "yokogawa_dna_C07: 24x24 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 9.4,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "yokogawa_dna_C07: 48x48 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 9.3,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "yokogawa_dna_C07: 48x48 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 9.2,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "yokogawa_dna_C07: 48x48 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 9.4,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "yokogawa_dna_C07: 48x48 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 9.4,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "yokogawa_dna_C07: 48x48 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 9.4,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "yokogawa_dna_C07: 48x48 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 9.4,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "yokogawa_dna_C07: 96x96 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 9.4,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "yokogawa_dna_C07: 96x96 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 9.3,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "yokogawa_dna_C07: 96x96 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 9.4,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "yokogawa_dna_C07: 96x96 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 9.4,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "yokogawa_dna_C07: 96x96 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 9.2,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "yokogawa_dna_C07: 96x96 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 9.3,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "yokogawa_dna_C07: the same field shifted by 29 px, under a new name",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 11.6,
    "found": [
     "forensics.region_shared (warn)"
    ],
@@ -2057,7 +2787,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 4.0,
+   "seconds": 4.4,
    "found": [
     "forensics.duplicate_image (warn)"
    ],
@@ -2071,7 +2801,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 4.6,
+   "seconds": 4.4,
    "found": [
     "forensics.near_duplicate_image (warn)"
    ],
@@ -2085,7 +2815,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 3.7,
+   "seconds": 4.4,
    "found": [
     "forensics.near_duplicate_image (warn)"
    ],
@@ -2099,7 +2829,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 3.7,
+   "seconds": 4.3,
    "found": [
     "forensics.near_duplicate_image (warn)"
    ],
@@ -2113,7 +2843,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 3.8,
+   "seconds": 4.3,
    "found": [
     "forensics.duplicate_image (warn)"
    ],
@@ -2127,7 +2857,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 3.7,
+   "seconds": 4.2,
    "found": [
     "forensics.duplicate_image (warn)"
    ],
@@ -2141,7 +2871,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 3.8,
+   "seconds": 4.3,
    "found": [
     "forensics.near_duplicate_image (warn)"
    ],
@@ -2155,7 +2885,7 @@
     "forensics.near_duplicate_image"
    ],
    "status": "caught",
-   "seconds": 3.6,
+   "seconds": 4.0,
    "found": [
     "forensics.near_duplicate_image (warn)"
    ],
@@ -2166,7 +2896,7 @@
    "strength": "skimage_mitosis: 24x24 px patch",
    "expected": "forensics.copy_move",
    "status": "caught",
-   "seconds": 3.5,
+   "seconds": 4.0,
    "found": [
     "forensics.copy_move (warn)"
    ],
@@ -2176,9 +2906,11 @@
    "kind": "region_shared",
    "strength": "skimage_mitosis: 24x24 px patch from another image",
    "expected": "forensics.region_shared",
-   "status": "missed",
-   "seconds": 3.6,
-   "found": [],
+   "status": "caught",
+   "seconds": 4.1,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
    "other_findings": []
   },
   {
@@ -2186,7 +2918,7 @@
    "strength": "skimage_mitosis: 24x24 px patch",
    "expected": "forensics.copy_move",
    "status": "caught",
-   "seconds": 3.6,
+   "seconds": 4.0,
    "found": [
     "forensics.copy_move (warn)"
    ],
@@ -2196,9 +2928,11 @@
    "kind": "region_shared",
    "strength": "skimage_mitosis: 24x24 px patch from another image",
    "expected": "forensics.region_shared",
-   "status": "missed",
-   "seconds": 3.4,
-   "found": [],
+   "status": "caught",
+   "seconds": 4.1,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
    "other_findings": []
   },
   {
@@ -2206,7 +2940,7 @@
    "strength": "skimage_mitosis: 24x24 px patch",
    "expected": "forensics.copy_move",
    "status": "caught",
-   "seconds": 3.6,
+   "seconds": 4.1,
    "found": [
     "forensics.copy_move (warn)"
    ],
@@ -2216,28 +2950,8 @@
    "kind": "region_shared",
    "strength": "skimage_mitosis: 24x24 px patch from another image",
    "expected": "forensics.region_shared",
-   "status": "missed",
-   "seconds": 3.6,
-   "found": [],
-   "other_findings": []
-  },
-  {
-   "kind": "copy_move",
-   "strength": "skimage_mitosis: 48x48 px patch",
-   "expected": "forensics.copy_move",
    "status": "caught",
-   "seconds": 3.5,
-   "found": [
-    "forensics.copy_move (warn)"
-   ],
-   "other_findings": []
-  },
-  {
-   "kind": "region_shared",
-   "strength": "skimage_mitosis: 48x48 px patch from another image",
-   "expected": "forensics.region_shared",
-   "status": "caught",
-   "seconds": 3.6,
+   "seconds": 4.1,
    "found": [
     "forensics.region_shared (warn)"
    ],
@@ -2248,7 +2962,7 @@
    "strength": "skimage_mitosis: 48x48 px patch",
    "expected": "forensics.copy_move",
    "status": "caught",
-   "seconds": 3.6,
+   "seconds": 4.1,
    "found": [
     "forensics.copy_move (warn)"
    ],
@@ -2259,7 +2973,7 @@
    "strength": "skimage_mitosis: 48x48 px patch from another image",
    "expected": "forensics.region_shared",
    "status": "caught",
-   "seconds": 3.7,
+   "seconds": 4.1,
    "found": [
     "forensics.region_shared (warn)"
    ],
@@ -2270,7 +2984,7 @@
    "strength": "skimage_mitosis: 48x48 px patch",
    "expected": "forensics.copy_move",
    "status": "caught",
-   "seconds": 3.6,
+   "seconds": 4.0,
    "found": [
     "forensics.copy_move (warn)"
    ],
@@ -2281,7 +2995,29 @@
    "strength": "skimage_mitosis: 48x48 px patch from another image",
    "expected": "forensics.region_shared",
    "status": "caught",
-   "seconds": 3.4,
+   "seconds": 4.3,
+   "found": [
+    "forensics.region_shared (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "copy_move",
+   "strength": "skimage_mitosis: 48x48 px patch",
+   "expected": "forensics.copy_move",
+   "status": "caught",
+   "seconds": 4.1,
+   "found": [
+    "forensics.copy_move (warn)"
+   ],
+   "other_findings": []
+  },
+  {
+   "kind": "region_shared",
+   "strength": "skimage_mitosis: 48x48 px patch from another image",
+   "expected": "forensics.region_shared",
+   "status": "caught",
+   "seconds": 4.1,
    "found": [
     "forensics.region_shared (warn)"
    ],
@@ -2292,7 +3028,7 @@
    "strength": "skimage_mitosis: 96x96 px patch",
    "expected": "forensics.copy_move",
    "status": "caught",
-   "seconds": 3.5,
+   "seconds": 4.1,
    "found": [
     "forensics.copy_move (warn)"
    ],
@@ -2303,7 +3039,7 @@
    "strength": "skimage_mitosis: 96x96 px patch from another image",
    "expected": "forensics.region_shared",
    "status": "caught",
-   "seconds": 3.5,
+   "seconds": 4.2,
    "found": [
     "forensics.region_shared (warn)"
    ],
@@ -2314,7 +3050,7 @@
    "strength": "skimage_mitosis: 96x96 px patch",
    "expected": "forensics.copy_move",
    "status": "caught",
-   "seconds": 3.5,
+   "seconds": 4.1,
    "found": [
     "forensics.copy_move (warn)"
    ],
@@ -2325,7 +3061,7 @@
    "strength": "skimage_mitosis: 96x96 px patch from another image",
    "expected": "forensics.region_shared",
    "status": "caught",
-   "seconds": 3.6,
+   "seconds": 4.0,
    "found": [
     "forensics.region_shared (warn)"
    ],
@@ -2336,7 +3072,7 @@
    "strength": "skimage_mitosis: 96x96 px patch",
    "expected": "forensics.copy_move",
    "status": "caught",
-   "seconds": 3.6,
+   "seconds": 3.9,
    "found": [
     "forensics.copy_move (warn)"
    ],
@@ -2347,7 +3083,7 @@
    "strength": "skimage_mitosis: 96x96 px patch from another image",
    "expected": "forensics.region_shared",
    "status": "caught",
-   "seconds": 3.6,
+   "seconds": 4.0,
    "found": [
     "forensics.region_shared (warn)"
    ],
@@ -2358,7 +3094,7 @@
    "strength": "skimage_mitosis: the same field shifted by 15 px, under a new name",
    "expected": "forensics.region_shared",
    "status": "caught",
-   "seconds": 3.8,
+   "seconds": 4.4,
    "found": [
     "forensics.region_shared (warn)"
    ],
@@ -2366,9 +3102,9 @@
   }
  ],
  "summary": {
-  "clean_folders": 93,
+  "clean_folders": 95,
   "clean_folders_with_warn": 3,
-  "clean_folders_real": 61,
+  "clean_folders_real": 63,
   "clean_folders_real_with_warn": 3,
   "warns": [
    {
@@ -2379,97 +3115,97 @@
    {
     "folder": "skimage_brain_slices",
     "code": "forensics.near_duplicate_image",
-    "message": "brain_0.tif and brain_1.tif look like the same image (as is; the fine-grain noise matches, r = 0.51). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+    "message": "brain_0.tif and brain_1.tif look like the same image (as is; the fine-grain noise matches, r = 0.51). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
    },
    {
     "folder": "skimage_brain_slices",
     "code": "forensics.near_duplicate_image",
-    "message": "brain_1.tif and brain_2.tif look like the same image (as is; the fine-grain noise matches, r = 0.599). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+    "message": "brain_1.tif and brain_2.tif look like the same image (as is; the fine-grain noise matches, r = 0.599). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
    },
    {
     "folder": "skimage_brain_slices",
     "code": "forensics.near_duplicate_image",
-    "message": "brain_2.tif and brain_3.tif look like the same image (as is; the fine-grain noise matches, r = 0.563). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+    "message": "brain_2.tif and brain_3.tif look like the same image (as is; the fine-grain noise matches, r = 0.563). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
    },
    {
     "folder": "skimage_nickel_frames",
     "code": "forensics.near_duplicate_image",
-    "message": "nickel0000.tif and nickel0001.tif look like the same image (as is; the fine-grain noise matches, r = 0.946). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+    "message": "nickel0000.tif and nickel0001.tif look like the same image (as is; the fine-grain noise matches, r = 0.946). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
    },
    {
     "folder": "skimage_nickel_frames",
     "code": "forensics.near_duplicate_image",
-    "message": "nickel0000.tif and nickel0002.tif look like the same image (as is; the fine-grain noise matches, r = 0.946). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+    "message": "nickel0000.tif and nickel0002.tif look like the same image (as is; the fine-grain noise matches, r = 0.946). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
    },
    {
     "folder": "skimage_nickel_frames",
     "code": "forensics.near_duplicate_image",
-    "message": "nickel0000.tif and nickel0003.tif look like the same image (as is; the fine-grain noise matches, r = 0.945). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+    "message": "nickel0000.tif and nickel0003.tif look like the same image (as is; the fine-grain noise matches, r = 0.945). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
    },
    {
     "folder": "skimage_nickel_frames",
     "code": "forensics.near_duplicate_image",
-    "message": "nickel0000.tif and nickel0004.tif look like the same image (as is; the fine-grain noise matches, r = 0.941). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+    "message": "nickel0000.tif and nickel0004.tif look like the same image (as is; the fine-grain noise matches, r = 0.941). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
    },
    {
     "folder": "skimage_nickel_frames",
     "code": "forensics.near_duplicate_image",
-    "message": "nickel0000.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.945). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+    "message": "nickel0000.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.945). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
    },
    {
     "folder": "skimage_nickel_frames",
     "code": "forensics.near_duplicate_image",
-    "message": "nickel0001.tif and nickel0002.tif look like the same image (as is; the fine-grain noise matches, r = 0.947). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+    "message": "nickel0001.tif and nickel0002.tif look like the same image (as is; the fine-grain noise matches, r = 0.947). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
    },
    {
     "folder": "skimage_nickel_frames",
     "code": "forensics.near_duplicate_image",
-    "message": "nickel0001.tif and nickel0003.tif look like the same image (as is; the fine-grain noise matches, r = 0.945). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+    "message": "nickel0001.tif and nickel0003.tif look like the same image (as is; the fine-grain noise matches, r = 0.945). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
    },
    {
     "folder": "skimage_nickel_frames",
     "code": "forensics.near_duplicate_image",
-    "message": "nickel0001.tif and nickel0004.tif look like the same image (as is; the fine-grain noise matches, r = 0.94). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+    "message": "nickel0001.tif and nickel0004.tif look like the same image (as is; the fine-grain noise matches, r = 0.94). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
    },
    {
     "folder": "skimage_nickel_frames",
     "code": "forensics.near_duplicate_image",
-    "message": "nickel0001.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.944). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+    "message": "nickel0001.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.944). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
    },
    {
     "folder": "skimage_nickel_frames",
     "code": "forensics.near_duplicate_image",
-    "message": "nickel0002.tif and nickel0003.tif look like the same image (as is; the fine-grain noise matches, r = 0.948). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+    "message": "nickel0002.tif and nickel0003.tif look like the same image (as is; the fine-grain noise matches, r = 0.948). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
    },
    {
     "folder": "skimage_nickel_frames",
     "code": "forensics.near_duplicate_image",
-    "message": "nickel0002.tif and nickel0004.tif look like the same image (as is; the fine-grain noise matches, r = 0.942). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+    "message": "nickel0002.tif and nickel0004.tif look like the same image (as is; the fine-grain noise matches, r = 0.942). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
    },
    {
     "folder": "skimage_nickel_frames",
     "code": "forensics.near_duplicate_image",
-    "message": "nickel0002.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.944). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+    "message": "nickel0002.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.944). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
    },
    {
     "folder": "skimage_nickel_frames",
     "code": "forensics.near_duplicate_image",
-    "message": "nickel0003.tif and nickel0004.tif look like the same image (as is; the fine-grain noise matches, r = 0.943). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+    "message": "nickel0003.tif and nickel0004.tif look like the same image (as is; the fine-grain noise matches, r = 0.943). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
    },
    {
     "folder": "skimage_nickel_frames",
     "code": "forensics.near_duplicate_image",
-    "message": "nickel0003.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.944). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+    "message": "nickel0003.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.944). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
    },
    {
     "folder": "skimage_nickel_frames",
     "code": "forensics.near_duplicate_image",
-    "message": "nickel0004.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.942). Check whether one is a re-saved, re-scaled or flipped copy of the other."
+    "message": "nickel0004.tif and nickel0005.tif look like the same image (as is; the fine-grain noise matches, r = 0.942). Check whether one is a re-saved, re-scaled, lower-bit-depth or flipped copy of the other."
    }
   ],
   "info_codes": {
    "forensics.terminal_digits": 1,
-   "forensics.tile_overlap": 26
+   "forensics.tile_overlap": 30
   },
   "detection": {
    "duplicate_rows": {
@@ -2502,22 +3238,20 @@
     "caught": 2
    },
    "duplicate_image": {
-    "caught": 3
+    "caught": 5
    },
    "near_duplicate_image": {
-    "caught": 21
+    "caught": 35
    },
    "copy_move": {
-    "missed": 9,
-    "caught": 18
+    "caught": 45
    },
    "region_shared": {
-    "missed": 18,
-    "caught": 12
+    "caught": 50
    }
   },
-  "detection_caught": 71,
-  "detection_cases": 108,
+  "detection_caught": 152,
+  "detection_cases": 162,
   "missed": [
    "duplicate_rows: 30% of the row's columns (missed)",
    "duplicate_columns: penguins: whole column (344 values) (missed)",
@@ -2528,35 +3262,8 @@
    "replicates_too_similar: 3 duplicate pair(s) made identical (high densities) (missed)",
    "replicates_too_similar: 6 duplicate pair(s) made identical (high densities) (missed)",
    "replicates_too_similar: 10 duplicate pair(s) made identical (high densities) (info only)",
-   "constant_substitution: lowest 5% set to LLOQ/2 (missed)",
-   "copy_move: cellpainting_dna: 24x24 px patch (missed)",
-   "region_shared: cellpainting_dna: 24x24 px patch from another image (missed)",
-   "copy_move: cellpainting_dna: 24x24 px patch (missed)",
-   "region_shared: cellpainting_dna: 24x24 px patch from another image (missed)",
-   "copy_move: cellpainting_dna: 24x24 px patch (missed)",
-   "region_shared: cellpainting_dna: 24x24 px patch from another image (missed)",
-   "copy_move: cellpainting_dna: 48x48 px patch (missed)",
-   "region_shared: cellpainting_dna: 48x48 px patch from another image (missed)",
-   "copy_move: cellpainting_dna: 48x48 px patch (missed)",
-   "region_shared: cellpainting_dna: 48x48 px patch from another image (missed)",
-   "copy_move: cellpainting_dna: 48x48 px patch (missed)",
-   "region_shared: cellpainting_dna: 48x48 px patch from another image (missed)",
-   "copy_move: cellpainting_dna: 96x96 px patch (missed)",
-   "region_shared: cellpainting_dna: 96x96 px patch from another image (missed)",
-   "copy_move: cellpainting_dna: 96x96 px patch (missed)",
-   "region_shared: cellpainting_dna: 96x96 px patch from another image (missed)",
-   "copy_move: cellpainting_dna: 96x96 px patch (missed)",
-   "region_shared: cellpainting_dna: 96x96 px patch from another image (missed)",
-   "region_shared: seaad_brightfield: 24x24 px patch from another image (missed)",
-   "region_shared: seaad_brightfield: 24x24 px patch from another image (missed)",
-   "region_shared: seaad_brightfield: 24x24 px patch from another image (missed)",
-   "region_shared: seaad_brightfield: 48x48 px patch from another image (missed)",
-   "region_shared: seaad_brightfield: 48x48 px patch from another image (missed)",
-   "region_shared: seaad_brightfield: 48x48 px patch from another image (missed)",
-   "region_shared: skimage_mitosis: 24x24 px patch from another image (missed)",
-   "region_shared: skimage_mitosis: 24x24 px patch from another image (missed)",
-   "region_shared: skimage_mitosis: 24x24 px patch from another image (missed)"
+   "constant_substitution: lowest 5% set to LLOQ/2 (missed)"
   ]
  },
- "date": "2026-12-30"
+ "date": "2026-12-31"
 }

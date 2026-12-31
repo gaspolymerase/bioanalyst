@@ -41,7 +41,8 @@ What to do:
 - Or fit a mixed (multilevel) model with a random effect for the unit [Aarts 2014; Aarts 2015; Yu 2022;
   Galbraith 2010]. This uses every measurement and gives correct error rates. With few units, use small-sample
   degrees of freedom: Kenward-Roger [Kenward 1997] or Satterthwaite [Satterthwaite 1946], as R's lmerTest computes
-  them [Kuznetsova 2017]. BioAnalyst uses Satterthwaite's.
+  them [Kuznetsova 2017]. BioAnalyst uses Satterthwaite's by default and Kenward-Roger's on request
+  (`df_method='kenward_roger'`, which also adjusts (usually widens) the standard errors; section 3.16).
 - Show both levels in the figure: individual cells (or wells) in light colour and one point per unit on top
   (SuperPlots) [Lord 2020].
 
@@ -183,6 +184,24 @@ common LLOQ, 4-40 per group, 3000 data sets per setting; `eval/stats_validation/
   values are censored); the t intervals covered 94-98%.
 With 70% censored the F reference is conservative below 15 per group (0.5-2.7%) and near 5% from 15 on (results in
 `eval/stats_validation/tobit_sim.json`).
+
+For paired and repeated designs (`design='paired'` or `'repeated'` with `subject_field`), `censored='tobit'` fits the
+same model with a random intercept per subject (`stats_tobit_re.py`), integrating the subject effect out by adaptive
+Gauss-Hermite quadrature (the points are doubled until the log-likelihood is stable). The p-value is the
+likelihood-ratio test read against F on q and m - q df, m = observations minus subjects; with nothing censored and
+complete data this is exactly the paired t-test (or the repeated-measures ANOVA F), and the Wald intervals are exactly
+the paired t intervals. The between-subject SD is stored (stats/<name>/censored/sigma_subject); when it is estimated
+as zero the model is the independent Tobit model and `stats.tobit_no_subject_variance` says so. Paired designs also
+store the Wilcoxon result with censored values tied at the bottom (stats/<name>/sensitivity/rank_p). Checked against
+R's censReg panel model (its saved test output, 15 subjects x 4 times, left-censored and left- and right-censored,
+8-point quadrature as censReg uses): coefficients, log SDs and log-likelihood to every saved digit, standard errors
+to 4 significant digits. In a simulation (2 or 3 conditions per subject, 4-20 subjects, 30% or 50% of values below a
+common LLOQ, subject SD 1 or 2, 250 data sets per setting; `eval/stats_validation/tobit_re_sim.py`, results in
+`eval/stats_validation/tobit_re_sim.json`): the F reference rejected a true null in 2.0-6.4% of data sets (6.4% at 4
+subjects; conservative, 2-4%, with 50% censored from 10 subjects on), the chi-square p in 3.6-13.5%; the t intervals
+covered 92.7-98.0%, the z intervals 81.5-95.6%. With 4 subjects and half the values censored, a third of the data
+sets had a condition with no measured value, which the model refuses. Not supported: random slopes, crossed random
+effects, and a subject measured several times in one condition of a paired design.
 
 ---
 
@@ -333,9 +352,9 @@ tests per-sample concentrations (`transform` log10 for the log scale, ratios wit
 samples with `censored` (rank, Tobit, half_lloq or exclude; 1.13); how many were censored per group is stored under
 stats/<name>/censored/.
 
-Gaps: the Tobit model (`censored='tobit'`, 1.13) covers independent groups only; paired or repeated designs with
-censored values have the rank test or `half_lloq`. It assumes normal (log-normal with a log transform) values below
-the LLOQ, which the data cannot check.
+Gaps: the Tobit model (`censored='tobit'`, 1.13; independent groups, or paired and repeated designs with a random
+intercept per subject) assumes normal (log-normal with a log transform) values below the LLOQ, which the data cannot
+check; it has no random slopes.
 
 ### 3.6 Multiplex bead assays (Luminex, MSD, LEGENDplex)
 
@@ -579,7 +598,22 @@ give 42). Where Satterthwaite df cannot be computed (a variance estimated on its
 used (between-subject terms and terms with a random slope: animals minus between-animal fixed effects), and
 `df_method` says which; the large-sample Wald z p-values are kept as p_z.
 
-Gaps: no Kenward-Roger degrees of freedom [Kenward 1997] (no small-sample adjustment of the standard errors).
+`compare_groups` design `repeated` also takes `df_method='kenward_roger'`: the Kenward-Roger adjusted covariance
+of the fixed effects and its degrees of freedom [Kenward 1997], computed as R's pbkrtest does (the REML estimates
+refined by Fisher scoring; `stats_kr.py`), or `df_method='between_within'` for the conservative count. Checked
+against published output: pbkrtest's vignette (shoes data with two values removed: F 5.9893 on 1 and 7.021904 df,
+p 0.04418, reproduced to every printed digit), emmeans' vignette (Oats data with a random intercept for blocks and
+for varieties within blocks: the SEs and df of the nitrogen means and variety contrasts to every printed digit; one
+of 15 df, 42.75, prints as 42.8 there because lme4 stops its REML optimiser earlier; ChickWeight with a random
+slope: all 16 df to the printed decimal) and the sleepstudy data (adjusted = unadjusted covariance, 17 df). It takes
+about 0.1 s for 578 observations. Satterthwaite stays the default so that stored results of earlier runs replay
+unchanged; Kenward-Roger is the better choice with few subjects and unbalanced or missing data, where it usually
+widens the standard errors that Satterthwaite leaves as they are. Asking for both on the same value is flagged as
+`stats.test_switching`.
+
+Gaps: `tumour_mixed_model` and the synergy contrasts use Satterthwaite (no `df_method` option yet). Where a variance
+is estimated on its boundary, Kenward-Roger is not computed (pbkrtest uses a generalised inverse) and the result
+falls back to Satterthwaite, then between-within, and says so.
 
 ---
 
