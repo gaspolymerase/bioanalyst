@@ -105,3 +105,16 @@ def test_occlusion_finds_the_part_tucked_behind_another():
     far = (buf.part == back) & ~near
     assert ao[near].mean() > 2 * ao[far].mean()          # the plate just round the front disc is shut in
     assert ao[buf.part == front].mean() < ao[near].mean()
+
+
+def test_a_part_between_the_light_and_another_casts_a_shadow_on_it():
+    light = np.array([-0.45, 0.6, 0.66])
+    light /= np.linalg.norm(light)
+    xyz = np.array([[0.0, 0.0, 0.0], 14.0 * light])                      # a small ball toward the light
+    rad = np.array([8.0, 4.0])
+    sh = T.cast_shadow(xyz, rad, size=200)
+    alone = T.cast_shadow(xyz[:1], rad[:1], size=200)
+    assert (sh > 0.5).mean() > 1.3 * (alone > 0.5).mean()   # the big ball's dark side, and now the small one's shadow
+    st = T.read_pdb(_pdb())
+    svg, _ = T.draw_structure(st, ["#3A84CA", "#C25D56"], by="chain", detail="atoms", size=300, shade="lit")
+    assert 'data-tone="shadow"' in svg and 'data-tone="line"' not in svg

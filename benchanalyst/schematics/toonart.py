@@ -3,8 +3,9 @@ pose and view are parameters. Both stay vector and recolour by part like any ele
 
 "structure": pose {"pdb": "4HHB" (an entry id; fetched once and kept) or a path to a .pdb / .pdb.gz file,
 "detail": "residues" | "atoms" | "blob", "by": "entity" | "chain" | "kind", "yaw", "pitch", "roll" (degrees),
-"upright": true (a ring or trimer stands on its symmetry axis), "folds": false, "shade": "occlusion" | "bands" |
-"soft" | "ink" (how light and shade are drawn), "colors": {part: colour}}.
+"upright": true (a ring or trimer stands on its symmetry axis), "folds": false, "shade": "lit" | "occlusion" |
+"bands" | "soft" | "ink" (how light and shade are drawn; a structure 120 pt or larger is drawn with every atom and
+"lit", a key light's cast shadow, unless "detail" or "shade" says otherwise), "colors": {part: colour}}.
 The parts are "e1", "e2"... (one per distinct molecule), chain letters with "by": "chain", or "protein", "nucleic",
 "ligand" with "by": "kind"; "ligand" is any bound small molecule or glycan.
 
@@ -87,9 +88,12 @@ def structure_path(ref):
 DEFAULT_SHADE = "occlusion"
 
 
-def _shade(p):
-    v = str(p.p.get("shade") or DEFAULT_SHADE)
-    return v if v in T.SHADES else DEFAULT_SHADE
+BIG = 120         # pt: a structure drawn at least this large is a main picture, rendered finer (atoms, cast light)
+
+
+def _shade(p, default=DEFAULT_SHADE):
+    v = str(p.p.get("shade") or default)
+    return v if v in T.SHADES else default
 
 
 @lru_cache(maxsize=16)
@@ -145,8 +149,12 @@ def _structure(p):
     if path is None:
         why = "no PDB id or file given" if not ref else f"structure {ref!r} could not be found or fetched"
         return _fallback(p, "protein", f"structure: {why}; drawn as a generic protein")
-    detail = str(p.p.get("detail") or "residues")
+    big = max(p.w, p.h) >= BIG
+    # small (an icon in a workflow): one sphere per residue, crevices shaded; large (the figure's subject): every
+    # atom, lit by a key light whose cast shadow falls from one part onto the next
+    detail = str(p.p.get("detail") or ("atoms" if big else "residues"))
     detail = detail if detail in ("atoms", "residues", "blob") else "residues"
+    shade = _shade(p, "lit" if big else DEFAULT_SHADE)
     by = str(p.p.get("by") or "entity")
     by = by if by in ("entity", "chain", "kind") else "entity"
     seq, own, accent = _part_colors(p)
@@ -171,7 +179,7 @@ def _structure(p):
             return d
     body, W, H = _structure_body(str(path), path.stat().st_mtime, detail, by, num("yaw"), num("pitch"), num("roll"),
                                  bool(p.p.get("upright")), p.p.get("folds", True) is not False, size,
-                                 tuple(sorted(cols.items())), lw, _shade(p))
+                                 tuple(sorted(cols.items())), lw, shade)
     _place(p, body, W, H)
 
 

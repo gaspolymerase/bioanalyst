@@ -266,6 +266,42 @@ def render_buffers(xyz, radius, part_of, parts, *, rotation=None, size=640, pad=
     return Buffers(depth, part, lit, s, list(parts))
 
 
+
+def cast_shadow(xyz, radius, *, rotation=None, size=640, pad=8, light=(-0.45, 0.6, 0.66), bias=1.2, soft=1.2):
+    """Where the key light cannot reach, in the same frame as render_buffers: the spheres are drawn a second time
+    as seen from the light, and a pixel whose surface point lies behind that light-side depth is in shadow (another
+    part of the molecule is in the way). 0 lit .. 1 shaded, softened at the edge."""
+    from scipy import ndimage as ndi
+    R = rotation if rotation is not None else np.eye(3)
+    p = (xyz - xyz.mean(0)) @ R.T
+    lo = (p[:, :2] - radius[:, None]).min(0)
+    hi = (p[:, :2] + radius[:, None]).max(0)
+    s = (size - 2 * pad) / max(hi - lo)
+    W = math.ceil((hi[0] - lo[0]) * s) + 2 * pad
+    H = math.ceil((hi[1] - lo[1]) * s) + 2 * pad
+    depth, idx = _raster((p[:, 0] - lo[0]) * s + pad, (hi[1] - p[:, 1]) * s + pad, p[:, 2] * s, radius * s, W, H)
+    obj = idx >= 0
+    yy, xx = np.mgrid[:H, :W]
+    pts = np.dstack([(xx - pad) / s + lo[0], hi[1] - (yy - pad) / s, depth / s])[obj]
+    z = np.array(light, float)
+    z /= np.linalg.norm(z)
+    x = np.cross([0.0, 1.0, 0.0], z)
+    x = x / np.linalg.norm(x) if np.linalg.norm(x) > 1e-6 else np.array([1.0, 0.0, 0.0])
+    L = np.array([x, np.cross(z, x), z])
+    ql, qp = p @ L.T, pts @ L.T
+    l_lo = (ql[:, :2] - radius[:, None]).min(0)
+    l_hi = (ql[:, :2] + radius[:, None]).max(0)
+    LW = math.ceil((l_hi[0] - l_lo[0]) * s) + 4
+    LH = math.ceil((l_hi[1] - l_lo[1]) * s) + 4
+    ld, _ = _raster((ql[:, 0] - l_lo[0]) * s + 2, (l_hi[1] - ql[:, 1]) * s + 2, ql[:, 2] * s, radius * s, LW, LH)
+    u = np.clip(((qp[:, 0] - l_lo[0]) * s + 2).astype(int), 0, LW - 1)
+    v = np.clip(((l_hi[1] - qp[:, 1]) * s + 2).astype(int), 0, LH - 1)
+    sh = np.zeros((H, W))
+    sh[obj] = qp[:, 2] * s < ld[v, u] - bias * s
+    sh = ndi.gaussian_filter(sh, soft * s / 2 + 0.6)
+    return np.where(obj, sh, 0.0)
+
+
 # ------------------------------------------------------------------ tracing
 
 def _trace(mask, sigma=0.9, tol=0.6, min_area=6.0):
@@ -465,7 +501,7 @@ def soften(hexc, L=0.8):
     return S.from_oklch(max(L, l0) if l0 > 0.9 else L, min(C, 0.03 + 0.5 * C) if L > 0.85 else C * 0.85, h)
 
 
-SHADES = ("ink", "soft", "occlusion", "bands")
+SHADES = ("ink", "soft", "occlusion", "bands", "lit")
 
 
 def edge_tone(hexc, L=None):
@@ -503,7 +539,7 @@ def _shade_group(buf, regs, colors, *, shade, outline_w, haze, folds, edge_l=Non
             parts.append(f'<path data-part="{name}" data-tone="lit" d="{r.lit}" fill="{hi}" stroke="none"/>')
         if r.shadow:
             parts.append(f'<path data-part="{name}" data-tone="shadow" d="{r.shadow}" fill="{sh}" stroke="none"/>')
-        if r.deep and shade in ("occlusion", "bands"):
+        if r.deep and shade in ("occlusion", "bands", "lit"):
             parts.append(f'<path data-part="{name}" data-tone="deep" d="{r.deep}" fill="{dp}" stroke="none"/>')
     for k, path in folds:                            # folds as a soft shade of the part, not a line
         name = buf.parts[k]
@@ -596,8 +632,11 @@ def draw_structure(st: Structure, colors, *, by="entity", detail="atoms", yaw=0.
     buf = render_buffers(st.xyz, st.radius, part_of, names, rotation=R, size=size,
                          smooth={"atoms": 2.5, "residues": 3.5, "blob": 5.0}[detail])
     jump = jump if jump is not None else {"atoms": 4.0, "residues": 6.0, "blob": 8.0}[detail]
-    ao = occlusion(buf) if shade in ("occlusion", "bands") else None
-    regs = regions(buf, jump=jump, ao=ao, lit_at=0.62 if shade == "bands" else None)
+    if shade == "lit":                                   # the key light's cast shadow joins the shadow band
+        buf.light = np.where(cast_shadow(st.xyz, st.radius, rotation=R, size=size) > 0.5, -1.0, buf.light)
+    ao = occlusion(buf) if shade in ("occlusion", "bands", "lit") else None
+    regs = regions(buf, jump=jump, ao=ao, lit_at=0.62 if shade == "bands" else None,
+                   shadow_at=0.12 if shade == "lit" else 0.18)
     if isinstance(colors, dict):
         cols = dict(colors)
     else:
@@ -901,7 +940,7 @@ def draw_body(parts, colors, *, yaw=0.0, pitch=0.0, size=520, jump=4.0, ink=None
     pts = [q for pr in list(under) + list(over) for q in pr["pts"]] + [q for st_ in strokes for q in st_[0]]
     buf = render_body(parts, yaw=yaw, pitch=pitch, size=size, extra=pts or None)
     buf.depth = buf.depth / buf.scale * buf.scale            # depth is in pixels; jump is in model units
-    ao = occlusion(buf) if shade in ("occlusion", "bands") else None
+    ao = occlusion(buf) if shade in ("occlusion", "bands", "lit") else None
     regs = regions(buf, jump=jump, shadow_at=shadow_at, ao=ao, lit_at=0.6 if shade == "bands" else None)
     cols = {n: colors.get(n, "#BBBBBB") for n in buf.parts}
     lw = line_w or max(0.8, size / 520)

@@ -98,3 +98,15 @@ def test_whiskers_are_hidden_when_the_head_is_turned_away():
     hid = T.draw_body(parts, TA.MOUSE_COLORS, yaw=90, pitch=8, size=300, strokes=strokes)      # from behind
     assert seen.count('data-tone="stroke"') > hid.count('data-tone="stroke"')
     assert len(strokes) == 6
+
+
+def test_a_large_structure_is_drawn_finer_and_lit(pdb_file, offline, monkeypatch):
+    from benchanalyst.schematics import styles as S
+    seen = []
+    real = T.draw_structure
+    monkeypatch.setattr(T, "draw_structure", lambda *a, **k: seen.append((k["detail"], k["shade"])) or real(*a, **k))
+    TA._structure_body.cache_clear()
+    doc = type("Doc", (), {"style": S.get("cell")})()
+    for side in (60, 200):                               # an icon in a workflow; the subject of a figure
+        TA._structure(G.Pen(doc, 0, 0, side, side, "#3A84CA", {"pdb": str(pdb_file)}))
+    assert seen == [("residues", "occlusion"), ("atoms", "lit")]
