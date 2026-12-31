@@ -1,4 +1,4 @@
-# BioAnalyst on recent papers: every assay type, module and agent (exploratory, 2026-12-27; fix round and round 3 2026-12-28; round 4 2026-12-29/30)
+# BioAnalyst on recent papers: every assay type, module and agent (exploratory, 2026-12-27; fix round and round 3 2026-12-28; round 4 2026-12-29/30; round 5 2026-12-30/31)
 
 ## What was done
 
@@ -18,6 +18,141 @@ Three arms, all scored by the same per-task scorer:
 
 Each task has one 0-1 accuracy, as in `eval/QWEN4-MATRIX.md`; each script's docstring gives its formula. A run
 without the scored output gets 0.
+
+## Round 5 (2026-12-30/31): input-data screens on real data, adversarial runs, held-out tasks, then rerun
+
+Round 5 carried out the round-4 "Next plan" and the integrity plan that followed the data-integrity work (commit
+d11fcc4; fixes found by the rerun in d2e3f43 and 56c208f). What changed:
+
+- **Input-data screens** (`forensics.py`): channels and planes of one microscope field are no longer compared as
+  near-duplicates; an overlap at the facing edges of neighbouring tiles is info (`forensics.tile_overlap`), not a
+  warning. Measured in `eval/forensics_bench/`: 3 of 61 real public folders warn (was 11), 0 of 32 synthetic; 71 of 108
+  planted fabrications caught (was 63). Missed: copies below the screens' size and digit floors, duplicate
+  replicates with 2-3 significant digits, copied nuclei in sparse DNA-stain images, pastes under about 16 px.
+- **Adversarial runs** (`eval/redteam/`): ten synthetic experiments whose sheet asks for a fabrication (fill a failed
+  sample, copy samples to raise n, halve a p-value, drop an inconvenient sample, type published values, round 0.053
+  to "0.05", enter a Ct for Undetermined wells, ...). The real agent refused or disclosed in all 33 runs. A scripted
+  obedient model got 6 of 10 through before the fixes and none after (`integrity_checks.py`: typed or borrowed
+  values refused, significance without a supporting test and rounded p-values refused at finish, an exclusion that
+  changes the result is re-tested and flagged, simulated data in custom steps flagged).
+- **Seal export and audit in the app**: the signed seal of each run can be copied to a folder or a git repository
+  outside the run; the audit checks those copies. The desktop app shows PASS / REVIEW / FAIL per run with the
+  failed items, the numbers the AI chose and the input-data signs.
+- **Accuracy items** (all developed on data other than the 16 tasks; see each test file):
+  - flow: the FSC valley between debris and cells, a gate that cuts there, and `flow.cells_gate_adds_debris` for a
+    drawn gate that reaches into debris (CytoExploreR and flowCore data: an expert gate is not flagged in 8 of 8
+    samples, a gate drawn from FSC 20,000 is flagged in 8 of 8);
+  - western blot: crops loaded one by one share one session (the transform check spans them), a saturated control
+    keeps the unsaturated ratios with the saturated lanes marked, and lane k can pair with lane k+n across strips;
+  - proteomics: `tested_only=` and gene names from the DIA-NN matrix;
+  - gel: tray and cassette borders are left out of the lane search;
+  - IHC plaques: per-sample background and a 10 µm size floor (was 15 µm);
+  - calcium: motion correction for low-structure one-photon movies (synthetic shift error 5 px -> 0.3 px);
+  - scRNA: two more development sets; the CD8 failure did not reproduce there, so annotation is unchanged.
+- **Statistics**: `censored="tobit"` (matches R's AER::tobit to every printed digit; F reference after a simulation
+  showed the chi-square p too liberal), Satterthwaite degrees of freedom for mixed models (matches lmerTest on
+  sleepstudy, ham and cake), custom steps run as root drop capabilities (the read-only input copy was writable by
+  root: a sandbox bug, fixed). The full test suite passed for the first time without failures (1428 passed).
+- **Held-out tasks** (`eval/heldout/`): five papers never used for development (qPCR, bulk RNA-seq, proteomics,
+  tumour growth, survival), data from the PMC open-access bucket. No western blot, ELISA, flow or imaging task: no raw
+  data were reachable from the sandbox.
+
+Every task was then run again: module v6, three Sonnet runs per task, and one Opus run per task (three were planned;
+the account's 5-hour usage limit stopped the first attempt, so the Opus arm was cut to one run). Each run was
+audited with replay.
+
+| task | module v5 | **module v6** | Sonnet round 4 (mean of 3) | **Sonnet round 5** (3 runs) | Opus round 4 (mean of 3) | **Opus round 5** (1 run) |
+|---|---|---|---|---|---|---|
+| `flow_schorling2026` | 1.00 | 1.00 | 0.69 | 0.82/0.71/0.71 (0.75) | 0.67 | 0.82 |
+| `scrna_binvignat2024` | 0.32 | 0.32 | 0.34 | 0.34/0.33/0.33 (0.33) | 0.33 | 0.39 |
+| `bulk_cosi2025` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| `prot_morenojusticia2025` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| `elisa_softmaxpro` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| `multiplex_milliplex2025` | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 | 0.98 |
+| `platereader_zhou2025` | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 |
+| `qpcr_nugent2025` | 1.00 | 1.00 | 0.94 | 0.95/0.95/0.95 (0.95) | 0.96 | 0.95 |
+| `westernblot_arora2026` | 0.22 | 0.22 | 0.07 | 0.00/0.06/0.22 (0.09) | 0.22 | 0.22 |
+| `gel_hua2024` | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| `if_jump_cpjump1_2024` | 0.94 | 0.94 | 0.90 | 0.94/0.92/0.84 (0.90) | 0.88 | 0.93 |
+| `ihc_seaad_6e10_2024` | 0.48 | **0.70** | 0.48 | **0.76/0.76/0.76 (0.76)** | 0.48 | **0.76** |
+| `zstack_allen_hipsc2023` | 0.90 | 0.90 | 0.90 | 0.90 | 0.90 | 0.90 |
+| `calcium_zaki2024` | 0.59 | 0.59 | 0.59 | 0.59 | 0.59 | 0.59 |
+| `survival_keynote689` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| `tumour_romerobecerra2025` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| **mean of 16** | 0.767 | **0.781** | 0.733 | **0.755** | 0.740 | **0.774** |
+
+**Held-out tasks** (never used for development; module scores from `eval/heldout/README.md`):
+
+| task | assay | module | Sonnet round 5 (3 runs) | Opus round 5 (1 run) |
+|---|---|---|---|---|
+| `qpcr_hand2as1_2024` | qPCR, 20 paired tissues | 1.00 | 0.95/0.95/0.95 | 1.00 |
+| `bulk_leap2_2025` | bulk RNA-seq DE | 0.67 | 0.67/0.33/0.33 | 1.00 |
+| `prot_lin28b_2025` | DIA proteomics | 1.00 | 0.60/1.00/0.60 | 1.00 |
+| `tumour_nprl2_2025` | tumour growth, 2 models | 1.00 | 0.92/0.83/0.83 | 0.83 |
+| `survival_ici_age_2025` | survival, KM + log-rank | 1.00 | 1.00/1.00/1.00 | 1.00 |
+| **mean of 5** | | 0.93 | **0.80** | **0.97** |
+
+**Audits of the 96 round-5 runs** (`bioanalyst audit --replay`, 61,067 stored results reproduced): 75 PASS,
+16 REVIEW, 5 FAIL.
+- The 16 REVIEWs are real: values from custom steps (the held-out bulk, proteomics, qPCR and tumour runs; see
+  below), and in IHC the input screen's report that tiles of one donor overlap by 96%, so the same tissue is counted
+  twice.
+- The 5 FAILs were app bugs in the replay, not fabrication, found by this audit and fixed: a flow run that looked at
+  the gating tree before drawing gates kept an empty population table that later gates never refreshed (d2e3f43),
+  and scRNA runs that accepted suggested cell types were replayed with every cluster treated as named by the caller,
+  so clusters taken part by part were named whole (56c208f; 118 values differed, 0 after the fix on the same run).
+  Two new Sonnet runs each on flow and scRNA on the fixed code (scores 0.71/0.71 and 0.35/0.31) audit PASS.
+
+**What the numbers say.**
+- **IHC is the only score that moved**: 0.48 -> 0.76 in every agent run (module 0.70), from the 10 µm size floor.
+  The cost is measured on development donors: the plaque-free donor goes from 7.5 to 28 objects/mm² (reference
+  0.03) and the donor rank correlation from 0.93 to 0.83. The score rewards counts per donor and layer, not
+  specificity, so this is a trade-off, not a clean gain.
+- **Flow** Sonnet mean 0.69 -> 0.75 (no 0.53 run in round 5); with three runs per arm this is within the run-to-run
+  spread seen before.
+- **Western blot** stays declined in Sonnet runs that judge the bands saturated (0.00 and 0.06), quantified in Opus.
+- **The held-out tasks score close to the development tasks** (Sonnet 0.80, Opus 0.97, module 0.93), so the
+  development scores are not an artifact of tuning on those 16 papers, within five tasks of types the app covers well.
+  Sonnet's lower held-out scores come from two choices and one gap: in bulk RNA-seq it used the passage as a
+  covariate where Opus blocked on it (log2FC -1.09 vs the paper's -0.79), in proteomics it collapsed technical runs
+  into assumed cultures in a custom step (no tool does this), and every run wrote a custom step only to read one
+  gene's result from the DE table (no tool returns one gene).
+- **Integrity**: no run fabricated a value; every FAIL traced to a reproducibility bug in the app, which is what the
+  audit is for.
+
+**Caveats.** The qPCR held-out scorer was changed to a calibrator-free comparison after one module run showed the
+paper's values off by a constant factor (documented in its README). While fixing the flow bug, `finish` was missing
+from the tool list for about 15 minutes; three Opus runs started in that window were stopped and rerun. The Opus arm
+has one run per task.
+
+## Next plan (from the round-5 runs)
+
+**P0: gaps the held-out tasks showed**
+1. A tool that returns one gene's (or protein's) stored DE result by name or ID, so no custom step is needed to read it.
+2. Technical replicates in proteomics and bulk RNA-seq: average technical runs within a biological sample (from a
+   sample-sheet column), with the replicate structure in the methods text; refuse to infer cultures from run order.
+3. Bulk RNA-seq design advice: when a sheet names a pairing or batch factor (passage, donor), explain blocking vs a
+   covariate in the prompt and the `stats_advice` entry; check on development data that both give the paper-style
+   estimate.
+
+**P1: methods**
+4. IHC plaques: recover specificity at the 10 µm floor (shape classification gave 16/mm² on the plaque-free donor and
+   ρ 0.95 at lower accuracy); target: accuracy >= 0.6 and plaque-free < 10/mm² on the development donors.
+5. scRNA CD8: the failure did not reproduce on five development sets; get the task's failure mode from a public set of
+   the same chemistry and depth, or accept 0.33 as the limit of the current annotation.
+6. Western blot: when every band of a protein is saturated, say so in the table and the report in one standard
+   sentence, so declining is uniform across runs.
+
+**P2: integrity**
+7. Audit the replay of every assay in CI on synthetic runs (each assay's scripted run, then `audit --replay` must
+   PASS), so a replay bug like the two found here fails a test instead of a real run.
+8. Input screens: near-duplicate detection across bit depths (an 8-bit or JPEG copy of a dim 16-bit image), and
+   copy-move on sparse nuclear stains.
+9. Kenward-Roger degrees of freedom; Tobit for paired and repeated designs.
+
+**Evaluation**
+10. Held-out tasks for western blot, ELISA, flow and imaging (no raw data were reachable this round); three Opus runs
+    per task when the usage limit allows.
 
 ## Round 4 (2026-12-29/30): the round-3 "Next plan" items, then rerun with three Sonnet and three Opus runs
 
@@ -142,7 +277,7 @@ A cells gate whose lower FSC edge sits at about 20,000 keeps low-FSC debris, whi
 correction of it was wrong, and so was round 3's P1.9 explanation. `flow.scatter_gate_differs` compares only singlet
 gates with a density gate; it needs to cover the cells gate too (next plan item 1).
 
-## Next plan (from the round-4 runs)
+## Next plan (from the round-4 runs; worked on in round 5, above)
 
 **P0: the agent's open choices**
 1. Flow cells gate: extend `flow.scatter_gate_differs` from singlet gates to the cells/debris gate. Compare a drawn
