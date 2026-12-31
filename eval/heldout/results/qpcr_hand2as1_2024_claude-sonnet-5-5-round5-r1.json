@@ -1,0 +1,604 @@
+{
+ "task": "qpcr_hand2as1_2024",
+ "paper": "HAND2-AS1 plays a tumor-suppressive role in hepatoblastoma through the negative regulation of CDK1. Heliyon 2024;10:e35930",
+ "doi": "10.1016/j.heliyon.2024.e35930",
+ "year": 2024,
+ "assay": "qPCR (2^-ddCt)",
+ "label": "claude-sonnet-5-5-round5-r1",
+ "accuracy": 0.0,
+ "per_sample_fraction_ok": 0.0,
+ "claims_fraction_ok": 0.0,
+ "quantities": [
+  {
+   "quantity": "HAND2-AS1 lower in tumour, p < 0.001",
+   "reference": "direction as stated, P < 0.001",
+   "got": {
+    "estimate": null,
+    "p": null
+   },
+   "ok": false,
+   "source": "Heliyon 2024;10:e35930, Results 3.2 and 3.4"
+  },
+  {
+   "quantity": "CDK1 higher in tumour, p < 0.001",
+   "reference": "direction as stated, P < 0.001",
+   "got": {
+    "estimate": null,
+    "p": null
+   },
+   "ok": false,
+   "source": "Heliyon 2024;10:e35930, Results 3.2 and 3.4"
+  },
+  {
+   "quantity": "HAND2-AS1 vs CDK1 negative correlation, p < 0.001",
+   "reference": "direction as stated, P < 0.001",
+   "got": {
+    "estimate": null,
+    "p": null
+   },
+   "ok": false,
+   "source": "Heliyon 2024;10:e35930, Results 3.2 and 3.4"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_1",
+   "reference": 0.7884,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_10",
+   "reference": 0.9654,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_11",
+   "reference": 1.1406,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_12",
+   "reference": 1.1602,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_13",
+   "reference": 1.2257,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_14",
+   "reference": 0.8796,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_15",
+   "reference": 0.9732,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_16",
+   "reference": 1.0013,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_17",
+   "reference": 0.8421,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_18",
+   "reference": 1.0173,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_19",
+   "reference": 1.0602,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_2",
+   "reference": 0.837,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_20",
+   "reference": 1.1846,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_3",
+   "reference": 0.85,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_4",
+   "reference": 0.8667,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_5",
+   "reference": 0.8684,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_6",
+   "reference": 0.9549,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_7",
+   "reference": 1.1119,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_8",
+   "reference": 1.1814,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Adjacent_9",
+   "reference": 1.3077,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_1",
+   "reference": 0.4044,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_10",
+   "reference": 0.32,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_11",
+   "reference": 0.5324,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_12",
+   "reference": 0.563,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_13",
+   "reference": 0.584,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_14",
+   "reference": 0.5833,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_15",
+   "reference": 0.6202,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_16",
+   "reference": 0.6368,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_17",
+   "reference": 0.6668,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_18",
+   "reference": 0.7603,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_19",
+   "reference": 0.5717,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_2",
+   "reference": 0.3623,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_20",
+   "reference": 0.6173,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_3",
+   "reference": 0.3676,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_4",
+   "reference": 0.3732,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_5",
+   "reference": 0.374,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_6",
+   "reference": 0.3044,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_7",
+   "reference": 0.3154,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_8",
+   "reference": 0.3879,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "HAND2-AS1 relative expression / adjacent geometric mean, Hepatoblastoma_9",
+   "reference": 0.4258,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_1",
+   "reference": 0.9021,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_10",
+   "reference": 0.9209,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_11",
+   "reference": 0.8417,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_12",
+   "reference": 1.2073,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_13",
+   "reference": 0.6437,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_14",
+   "reference": 0.7326,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_15",
+   "reference": 0.7331,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_16",
+   "reference": 0.7979,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_17",
+   "reference": 0.9301,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_18",
+   "reference": 0.9053,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_19",
+   "reference": 0.9798,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_2",
+   "reference": 1.0426,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_20",
+   "reference": 1.0037,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_3",
+   "reference": 1.1624,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_4",
+   "reference": 1.8667,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_5",
+   "reference": 1.9564,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_6",
+   "reference": 2.0999,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_7",
+   "reference": 0.6851,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_8",
+   "reference": 0.8879,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Adjacent_9",
+   "reference": 0.9173,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_1",
+   "reference": 1.3852,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_10",
+   "reference": 2.2103,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_11",
+   "reference": 2.4426,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_12",
+   "reference": 2.4657,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_13",
+   "reference": 1.7454,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_14",
+   "reference": 1.7997,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_15",
+   "reference": 1.8407,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_16",
+   "reference": 1.1804,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_17",
+   "reference": 1.2989,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_18",
+   "reference": 1.2455,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_19",
+   "reference": 1.9097,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_2",
+   "reference": 1.8184,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_20",
+   "reference": 2.2308,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_3",
+   "reference": 1.8019,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_4",
+   "reference": 1.8787,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_5",
+   "reference": 1.9044,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_6",
+   "reference": 2.0282,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_7",
+   "reference": 1.7182,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_8",
+   "reference": 1.8614,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  },
+  {
+   "quantity": "CDK1 relative expression / adjacent geometric mean, Hepatoblastoma_9",
+   "reference": 2.1344,
+   "got": null,
+   "ok": false,
+   "source": "mmc2.xlsx (Supplementary Material_2), 'Relative expression' rows, sheets Fig 2 (2A) and Fig 4 (4C)"
+  }
+ ],
+ "notes": "Per-sample references are the authors' own 2^-ddCt (mean over technical replicates), both sides rescaled to the geometric mean of the adjacent tissues; claims are from the Results text."
+}

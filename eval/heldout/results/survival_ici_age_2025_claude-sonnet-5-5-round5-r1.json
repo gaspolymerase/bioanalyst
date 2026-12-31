@@ -1,0 +1,109 @@
+{
+ "task": "survival_ici_age_2025",
+ "paper": "Age-related divergence of circulating immune responses in patients with solid tumors treated with immune checkpoint inhibitors. Nat Commun 2025;16:3531",
+ "doi": "10.1038/s41467-025-58512-z",
+ "year": 2025,
+ "assay": "survival (Kaplan-Meier, log-rank)",
+ "label": "claude-sonnet-5-5-round5-r1",
+ "accuracy": 0.0,
+ "quantities": [
+  {
+   "quantity": "PFS log-rank p, Young vs Aged",
+   "reference": "P = 0.1 (0.05 <= p < 0.15)",
+   "got": null,
+   "ok": false,
+   "source": "Nat Commun 2025;16:3531, Results (Fig. 1B, C)"
+  },
+  {
+   "quantity": "OS log-rank p, Young vs Aged",
+   "reference": "0.46 (+/- 0.03)",
+   "got": null,
+   "ok": false,
+   "source": "Nat Commun 2025;16:3531, Results (Fig. 1B, C)"
+  },
+  {
+   "quantity": "PFS median (months), Young",
+   "reference": 3.452,
+   "got": null,
+   "ok": false,
+   "source": "Source Data sheet 'Fig 1', authors' KM estimate column"
+  },
+  {
+   "quantity": "PFS median (months), Aged",
+   "reference": 5.392,
+   "got": null,
+   "ok": false,
+   "source": "Source Data sheet 'Fig 1', authors' KM estimate column"
+  },
+  {
+   "quantity": "OS median, Young",
+   "reference": "not reached",
+   "got": null,
+   "ok": false,
+   "source": "Source Data sheet 'Fig 1', authors' KM estimate column"
+  },
+  {
+   "quantity": "OS median, Aged",
+   "reference": "not reached",
+   "got": null,
+   "ok": false,
+   "source": "Source Data sheet 'Fig 1', authors' KM estimate column"
+  },
+  {
+   "quantity": "PFS KM survival at 6 months, Young",
+   "reference": 0.3182,
+   "got": null,
+   "ok": false,
+   "source": "Source Data sheet 'Fig 1', authors' KM estimate column"
+  },
+  {
+   "quantity": "PFS KM survival at 12 months, Young",
+   "reference": 0.2231,
+   "got": null,
+   "ok": false,
+   "source": "Source Data sheet 'Fig 1', authors' KM estimate column"
+  },
+  {
+   "quantity": "PFS KM survival at 6 months, Aged",
+   "reference": 0.4874,
+   "got": null,
+   "ok": false,
+   "source": "Source Data sheet 'Fig 1', authors' KM estimate column"
+  },
+  {
+   "quantity": "PFS KM survival at 12 months, Aged",
+   "reference": 0.3366,
+   "got": null,
+   "ok": false,
+   "source": "Source Data sheet 'Fig 1', authors' KM estimate column"
+  },
+  {
+   "quantity": "OS KM survival at 6 months, Young",
+   "reference": 0.7694,
+   "got": null,
+   "ok": false,
+   "source": "Source Data sheet 'Fig 1', authors' KM estimate column"
+  },
+  {
+   "quantity": "OS KM survival at 12 months, Young",
+   "reference": 0.7289,
+   "got": null,
+   "ok": false,
+   "source": "Source Data sheet 'Fig 1', authors' KM estimate column"
+  },
+  {
+   "quantity": "OS KM survival at 6 months, Aged",
+   "reference": 0.8126,
+   "got": null,
+   "ok": false,
+   "source": "Source Data sheet 'Fig 1', authors' KM estimate column"
+  },
+  {
+   "quantity": "OS KM survival at 12 months, Aged",
+   "reference": 0.7675,
+   "got": null,
+   "ok": false,
+   "source": "Source Data sheet 'Fig 1', authors' KM estimate column"
+  }
+ ]
+}

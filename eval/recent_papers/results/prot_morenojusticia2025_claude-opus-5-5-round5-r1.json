@@ -1,0 +1,14 @@
+{
+ "task": "prot_morenojusticia2025",
+ "paper": "Moreno-Justicia R et al. Human skeletal muscle fiber heterogeneity beyond myosin heavy chains. Nat Commun 2025;16:1764",
+ "doi": "10.1038/s41467-025-56896-6",
+ "year": 2025,
+ "assay": "proteomics (DIA, DIA-NN)",
+ "accuracy": 0.0,
+ "accuracy_formula": "fraction of the 12 proteins labelled on the authors' volcano with the right sign, log2FC within max(0.75, 25%) of the figure value and FDR < 0.05",
+ "quantities": [],
+ "notes": [
+  "proteins_de.csv missing or without log2fc/fdr: accuracy 0"
+ ],
+ "run_dir": "/tmp/claude-0/s/571551301729/scratchpad/rp/runs/claude-opus-5-5-round5/prot_morenojusticia2025/r1"
+}

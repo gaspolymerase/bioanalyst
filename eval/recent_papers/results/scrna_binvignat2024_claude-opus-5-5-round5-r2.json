@@ -1,0 +1,54 @@
+{
+ "task": "scrna_binvignat2024",
+ "paper": "Binvignat M et al. Single-cell RNA-Seq analysis reveals cell subsets and gene signatures associated with rheumatoid arthritis disease activity. JCI Insight 2024;9(16):e178499",
+ "doi": "10.1172/jci.insight.178499",
+ "year": 2024,
+ "assay": "scRNA-seq",
+ "accuracy": 0.0,
+ "accuracy_formula": "ARI vs the authors' cell_type on the cells kept",
+ "quantities": [
+  {
+   "quantity": "non-classical monocytes: RA low/remission vs control (direction)",
+   "reference": {
+    "direction": "lower in RA_low_remission",
+    "author_labels_mean_pct_a": 2.237,
+    "author_labels_mean_pct_b": 1.18,
+    "author_labels_mannwhitney_p_on_20k": 0.189
+   },
+   "got": null,
+   "diff": null,
+   "ok": false,
+   "source": "Results/abstract: 'Non classical monocytes were significantly decreased in patients with low disease activity compared to control and high disease activity (p = 0.015 and 0.022)'"
+  },
+  {
+   "quantity": "non-classical monocytes: RA low/remission vs RA moderate-high (direction)",
+   "reference": {
+    "direction": "lower in RA_low_remission",
+    "author_labels_mean_pct_a": 1.827,
+    "author_labels_mean_pct_b": 1.18,
+    "author_labels_mannwhitney_p_on_20k": 0.289
+   },
+   "got": null,
+   "diff": null,
+   "ok": false,
+   "source": "same sentence, p = 0.022"
+  },
+  {
+   "quantity": "CD4 T effector memory: RA moderate-high vs RA low/remission (direction)",
+   "reference": {
+    "direction": "lower in RA_low_remission",
+    "author_labels_mean_pct_a": 13.678,
+    "author_labels_mean_pct_b": 9.656,
+    "author_labels_mannwhitney_p_on_20k": 0.174
+   },
+   "got": null,
+   "diff": null,
+   "ok": false,
+   "source": "abstract: 'an increase in CD4+ T effector memory cells in patients with moderate-high disease activity (DAS28-CRP >= 3.2)'"
+  }
+ ],
+ "notes": [
+  "cell_labels.csv missing or without cell_id,cell_type: accuracy 0"
+ ],
+ "run_dir": "/tmp/claude-0/s/571551301729/scratchpad/rp/runs/claude-opus-5-5-round5/scrna_binvignat2024/r2"
+}
