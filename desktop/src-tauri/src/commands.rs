@@ -167,12 +167,60 @@ pub async fn pick_folder(app: AppHandle) -> Res<Option<String>> {
 /// Open a run's folder in Finder, or one of its files in its default app.
 #[tauri::command]
 pub fn open_run_path(state: State<'_, AppState>, id: String, rel: String) -> Res<()> {
+    if state.backend.is_remote() {
+        return Err("This analysis is on the server: its folder is not on this computer. Export it to keep a copy.".into());
+    }
     open_with_system(&run_path(&state.backend.home(), &id, &rel)?)
+}
+
+/// Where the scientist saves a file the server sends (an analysis on a lab server: remote.rs download).
+fn log_request(app: &AppHandle, id: &str) {
+    backend::log_line(app.state::<AppState>().backend.log_path(), &format!("[shell] saving {id} from the server"));
+}
+
+fn save_from_server(app: AppHandle, id: &str, url: String, name: String, title: &str) -> Res<Option<String>> {
+    let Some((port, _, _)) = app.state::<AppState>().backend.endpoint() else {
+        return Err("The analysis server is not answering".into());
+    };
+    log_request(&app, id);
+    let Some(dest) = app
+        .dialog()
+        .file()
+        .set_title(title)
+        .set_file_name(name)
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let dest = dest.into_path().map_err(err)?;
+    crate::remote::download(port, &url, &dest)?;
+    Ok(Some(dest.display().to_string()))
+}
+
+/// A run id as run_path accepts it (letters, digits, _ . -), for a request to the server.
+fn ok_run_id(id: &str) -> Res<()> {
+    let ok = !id.is_empty()
+        && id != "."
+        && id != ".."
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c));
+    if ok {
+        Ok(())
+    } else {
+        Err(format!("not a run id: {id:?}"))
+    }
 }
 
 /// Save the run folder as a .zip where the scientist chooses. Returns the path, or None if cancelled.
 #[tauri::command]
 pub async fn export_run(app: AppHandle, id: String) -> Res<Option<String>> {
+    if app.state::<AppState>().backend.is_remote() {
+        ok_run_id(&id)?;
+        let url = format!("/api/runs/{id}/archive");    // the zip a browser downloads (web.py)
+        let name = format!("benchanalyst-{id}.zip");
+        return tauri::async_runtime::spawn_blocking(move || save_from_server(app, &id, url, name, "Export the run"))
+            .await
+            .map_err(err)?;
+    }
     let dir = run_path(&app.state::<AppState>().backend.home(), &id, "")?;
     tauri::async_runtime::spawn_blocking(move || {
         let Some(dest) = app
@@ -196,6 +244,17 @@ pub async fn export_run(app: AppHandle, id: String) -> Res<Option<String>> {
 /// Save one file of a run (reproduce.py) where the scientist chooses.
 #[tauri::command]
 pub async fn save_run_file(app: AppHandle, id: String, rel: String) -> Res<Option<String>> {
+    if app.state::<AppState>().backend.is_remote() {
+        ok_run_id(&id)?;
+        if Path::new(&rel).components().any(|c| !matches!(c, Component::Normal(_))) {
+            return Err(format!("not a path inside the run: {rel}"));
+        }
+        let name = rel.rsplit('/').next().unwrap_or(&rel).to_string();
+        let url = format!("/runs/{id}/files/{}", crate::remote::q(&rel));
+        return tauri::async_runtime::spawn_blocking(move || save_from_server(app, &id, url, name, "Save"))
+            .await
+            .map_err(err)?;
+    }
     let src = run_path(&app.state::<AppState>().backend.home(), &id, &rel)?;
     let name = src
         .file_name()

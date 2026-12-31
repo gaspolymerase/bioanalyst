@@ -23,6 +23,9 @@ pub struct Settings {
     /// Compute servers reached over SSH (tunnel.rs): a model server's port forwarded to this machine.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub servers: Vec<crate::tunnel::Server>,
+    /// The server (by name) analyses run on, through SSH (remote.rs); None: this computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
 }
 
 impl Settings {

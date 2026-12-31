@@ -12,6 +12,7 @@ mod backend;
 mod commands;
 mod connections;
 mod links;
+mod remote;
 mod settings;
 mod setup;
 mod storage;
@@ -57,6 +58,9 @@ pub fn run() {
             connections::disconnect_server,
             connections::keep_server_port,
             connections::probe_server,
+            connections::set_engine,
+            connections::server_paths,
+            connections::upload_paths,
         ])
         .setup(|app| {
             let handle = app.handle().clone();

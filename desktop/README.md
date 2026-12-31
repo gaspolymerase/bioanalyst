@@ -255,6 +255,36 @@ Settings › Storage and servers (`ui/connections.js`) lists both; settings.json
   sidecar: `package.sh` builds it and `tauri.installer.conf.json` lists it in `externalBin`), else to
   `native/target/release/ba-native` in a checkout; without it the server uses its Python code.
 
+## Analyses on a lab server (`src/remote.rs`, `backend.rs`; `benchanalyst/web_remote.py`)
+
+Settings › Storage and servers › **Where analyses run** chooses this computer or one of the compute servers
+(`settings.engine`; `set_engine` restarts the backend). On a server the supervisor starts BioAnalyst there instead of
+here, and everything else in the app stays the same: it talks to that server through one SSH connection.
+
+- **Start.** `ssh` first asks for the remote `$HOME`, then runs one POSIX script (`engine_script`, wrapped as
+  `sh -c '…'` so a tcsh or fish login shell runs it too) with
+  `-L 127.0.0.1:LOCAL:<home>/.bioanalyst/run/web-<id>.sock`. The server listens on that Unix socket
+  (`benchanalyst web --uds`), in a folder only the user can open: on a shared login node anyone can reach a
+  `127.0.0.1` port, nobody else can reach that socket. The token goes over ssh's stdin, never on a command line
+  (`ps` shows command lines to everyone there). Python is the one saved for the server, else
+  `~/.bioanalyst/venv/bin/python`, else `python3`: the first that can `import benchanalyst`. **Check** says whether
+  BioAnalyst is installed there and which version.
+- **Stop.** `--exit-on-eof`: the server leaves when its stdin closes. The app holds that pipe (`Inner.lifeline`), so
+  quitting the app, a dropped connection or a killed `ssh` stops the server and removes its socket; sshd sends no
+  hangup to a command without a terminal, so without this the server would outlive the connection.
+- **Files.** **Set up…** saves, per server, the Python, where its data goes, and pairs of folders both computers
+  see (`/Volumes/LabShare = /mnt/labshare`). A dropped or picked file under such a folder is passed as its path on
+  the server (`server_paths`, longest whole-folder match); any other is sent first (`upload_paths`:
+  `POST /api/uploads`, then one `PUT /api/uploads/<id>?rel=…` per file, streamed to a `.part` file and renamed, with
+  a progress toast) into `<data>/uploads/<id>/`. A project folder must be on a shared folder (or typed as the
+  server's path). Exports, "Save reproduce.py" and file links download through the tunnel
+  (`/api/runs/<id>/archive`, `/runs/<id>/files/…`); "Open run folder" is hidden. `job.json` and `/api/health`
+  record the host an analysis ran on.
+- **Checked** with a real `sshd` (`cargo test -- --ignored live_engine_starts_takes_files_and_stops_with_ssh`: start,
+  health over the socket, an upload, a request without the token refused, exit when the lifeline drops, a second
+  start, a killed `ssh`; no server or socket is left), `tests/test_remote_backend.py`, and the interface with a
+  stand-in for the shell (setup dialog, choosing the server, "on hpc" beside Settings, drop: one file mapped, one sent).
+
 ## Not done
 
 - No screenshot of the native window here (the session had no screen-recording permission); the
@@ -265,7 +295,8 @@ Settings › Storage and servers (`ui/connections.js`) lists both; settings.json
 - The app is unsigned (Gatekeeper asks on first open) and not notarized. Built and run on macOS
   only; the code has Linux/Windows branches that were not tried.
 - Network drives and compute servers were checked on Linux (unit tests, a real `sshd` for the tunnel) and in the
-  interface with a stand-in for the shell; the macOS `mount volume` path was not run here. Running whole analyses on a
-  compute server (a remote analysis server, Slurm jobs) is not built yet: the server only lends its model.
+  interface with a stand-in for the shell; the macOS `mount volume` path was not run here. A remote analysis server was checked against
+  `sshd` on the same machine, not across a real network or a cluster login node; it starts no model server there
+  (point it at one with the server's model port). Library folders on the server are added by their path there.
 - The installer holds no Python: its first start needs the internet (about 1 GB). Apple silicon only (no Intel or
   universal build yet). Cellpose is not part of the installed environment.

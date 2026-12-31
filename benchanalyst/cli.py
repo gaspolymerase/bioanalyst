@@ -72,6 +72,12 @@ def main(argv=None):
     w.add_argument("--parent-pid", type=int,
                    help="exit when this process exits (the desktop app), so the server is never orphaned")
     w.add_argument("--ui-dir", help="serve this desktop interface folder at /app/ (default: desktop/ui)")
+    w.add_argument("--exit-on-eof", action="store_true",
+                   help="exit when standard input closes (the desktop app's SSH connection to this server: without a "
+                        "terminal, sshd sends no hangup when the connection drops)")
+    w.add_argument("--uds", metavar="PATH",
+                   help="listen on this Unix socket instead of a port (a server the desktop app reaches over SSH: "
+                        "only its owner can connect, unlike a port other users of a shared machine can reach)")
 
     k = sub.add_parser("kb", help="the lab knowledge base: ingest finished runs, list, conflicts")
     k.add_argument("action", choices=["ingest", "list", "conflicts"])
@@ -146,12 +152,28 @@ def main(argv=None):
         cfg.base_url = args.base_url or cfg.base_url
         cfg.model = args.model or cfg.model
         agent.check_local(cfg.base_url)
+        if args.uds:
+            _AT_EXIT_PATHS.append(str(Path(args.uds).expanduser()))
         if args.parent_pid:
             _exit_with_parent(args.parent_pid)
+        if args.exit_on_eof:
+            _exit_on_eof()
         # the desktop app passes a per-launch token in the environment (not argv, which ps shows)
         app = create_app(args.home, cfg, cors_origins=args.cors_origin,
                          token=os.environ.get("BENCHANALYST_WEB_TOKEN") or None,
                          allowed_hosts={"127.0.0.1", "localhost"}, ui_dir=args.ui_dir)
+        if args.uds:
+            sock = Path(args.uds).expanduser()
+            os.umask(0o077)                    # the socket and its folder: the owner's only
+            sock.parent.mkdir(parents=True, exist_ok=True)
+            os.chmod(sock.parent, 0o700)
+            sock.unlink(missing_ok=True)       # left by a server that was killed
+            print(f"BioAnalyst web on {sock}  (home {args.home}, model {cfg.model} at {cfg.base_url})", flush=True)
+            try:
+                uvicorn.run(app, uds=str(sock))
+            finally:
+                sock.unlink(missing_ok=True)
+            return 0
         print(f"BioAnalyst web on http://127.0.0.1:{args.port}  (home {args.home}, model {cfg.model} at "
               f"{cfg.base_url})", flush=True)
         uvicorn.run(app, host="127.0.0.1", port=args.port)
@@ -255,6 +277,32 @@ def _reproduce(args):
     return 0
 
 
+_AT_EXIT_PATHS = []        # removed by the exit watchers below, which leave with os._exit (no finally runs)
+
+
+def _quit():
+    for p in _AT_EXIT_PATHS:
+        try:
+            os.unlink(p)
+        except OSError:
+            pass
+    os._exit(0)
+
+
+def _exit_on_eof():
+    """Exit as soon as standard input reaches its end (read in a daemon thread; what arrives is ignored)."""
+    import threading
+
+    def watch():
+        try:
+            while sys.stdin.buffer.read1(65536):
+                pass
+        except (OSError, ValueError):
+            pass
+        _quit()
+    threading.Thread(target=watch, daemon=True, name="exit-on-eof").start()
+
+
 def _exit_with_parent(pid, every_s=1.0):
     """Exit as soon as process `pid` is gone (checked once a second in a daemon thread)."""
     import threading
@@ -265,11 +313,11 @@ def _exit_with_parent(pid, every_s=1.0):
             try:
                 os.kill(pid, 0)
             except ProcessLookupError:
-                os._exit(0)
+                _quit()
             except PermissionError:   # exists, owned by someone else
                 pass
             if os.getppid() == 1:      # reparented: the parent died
-                os._exit(0)
+                _quit()
             time.sleep(every_s)
     threading.Thread(target=watch, daemon=True, name="exit-with-parent").start()
 

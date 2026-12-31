@@ -218,3 +218,61 @@ pub fn connect_saved(app: &AppHandle, tunnels: &Arc<Tunnels>, servers: &[Server]
         }
     }
 }
+
+// ------------------------------------------------------------------ analyses on a server (remote.rs)
+
+/// Run analyses on this server (a name), or on this computer again (None): saved, then the server restarts there.
+#[tauri::command]
+pub fn set_engine(state: State<'_, AppState>, name: Option<String>) -> Res<()> {
+    update(&state, |s| {
+        if let Some(n) = &name {
+            if !s.servers.iter().any(|x| &x.name == n) {
+                return Err(format!("No server named {n:?}"));
+            }
+        }
+        s.engine = name.clone();
+        Ok(())
+    })?;
+    state.backend.restart();
+    Ok(())
+}
+
+/// Paths of this computer as the analysis server reads them: the same paths when it runs here; on a lab server, the
+/// path there for a file on a share both mount (the server's folder pairs), None for one it cannot read.
+#[tauri::command]
+pub fn server_paths(state: State<'_, AppState>, paths: Vec<String>) -> Vec<Option<String>> {
+    let s = state.backend.settings();
+    let server = s
+        .engine
+        .as_ref()
+        .and_then(|n| s.servers.iter().find(|x| &x.name == n));
+    match server {
+        None => paths.into_iter().map(Some).collect(),
+        Some(sv) => paths
+            .iter()
+            .map(|p| crate::remote::map_path(&sv.paths, p))
+            .collect(),
+    }
+}
+
+/// Send files and folders of this computer to the analysis server on a lab server: their paths there, in order.
+/// Progress goes to the interface as "upload-progress" events.
+#[tauri::command]
+pub async fn upload_paths(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> Res<Vec<String>> {
+    let Some((port, token, remote)) = state.backend.endpoint() else {
+        return Err("The analysis server is not answering".into());
+    };
+    if !remote {
+        return Ok(paths); // it reads this computer's files where they are
+    }
+    blocking(move || {
+        crate::remote::upload(port, &token, &paths, |p| {
+            let _ = tauri::Emitter::emit(&app, "upload-progress", p);
+        })
+    })
+    .await
+}

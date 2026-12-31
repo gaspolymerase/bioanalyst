@@ -30,7 +30,7 @@ import { mountEnvCard } from './envcard.js';          // the analysis environmen
 import { renderHome, needsCount } from './home.js';    // Home: what needs you, what runs, what finished
 import { initDropzone } from './lib/dropzone.js';     // files dropped anywhere on the window
 import { openOrganize } from './organize.js';           // and put where they belong, with Undo
-import { mountButton } from './connections.js';   // Mount on an offline project folder (desktop: storage.rs)
+import { mountButton, toServer } from './connections.js';   // Mount on an offline project folder (desktop: storage.rs)
 
 // The app's name, in one place (REDESIGN.md §1): the UI shows it from here.
 export const APP_NAME = 'BioAnalyst';
@@ -41,6 +41,8 @@ export const APP_NAME = 'BioAnalyst';
 const TAURI = window.__TAURI__;
 const DESKTOP = !!(TAURI && TAURI.core);
 const invoke = (cmd, args) => TAURI.core.invoke(cmd, args);
+// the analysis server reads this computer's folders: the desktop app with the server here, not on a lab server
+const LOCAL = () => DESKTOP && !(state.backend && state.backend.remote);
 
 const state = {
   api: DESKTOP ? '' : location.origin,
@@ -1445,7 +1447,7 @@ function tabFigures(d) {
 function tabFiles(d, { where = 'details', defaultOpen = ['tables', 'figures'] } = {}) {
   const hasRepro = d.files.includes('reproduce.py');
   const acts = DESKTOP
-    ? `<button class="btn" data-act="open-folder">Open run folder</button><button class="btn" data-act="export">Export run as .zip…</button>${hasRepro ? '<button class="btn" data-act="save-repro">Save reproduce.py…</button>' : ''}`
+    ? `${LOCAL() ? '<button class="btn" data-act="open-folder">Open run folder</button>' : ''}<button class="btn" data-act="export">Export run as .zip…</button>${hasRepro ? '<button class="btn" data-act="save-repro">Save reproduce.py…</button>' : ''}`
     : `<a class="btn" href="${state.api}/api/runs/${encodeURIComponent(d.id)}/archive">Download run (.zip)</a>${hasRepro ? `<a class="btn" href="${esc(fileUrl(d.id, 'reproduce.py'))}" download>Download reproduce.py</a>` : ''}`;
   const desc = { 'report.md': 'the report, citations rendered', 'reproduce.py': 'replays the analysis without the model', 'recipe.json': 'the recorded steps reproduce.py replays',
     'artifacts.json': 'every stored value with its provenance', 'findings.json': 'data-quality findings', 'trajectory.jsonl': 'every model turn and tool call',
@@ -1453,7 +1455,8 @@ function tabFiles(d, { where = 'details', defaultOpen = ['tables', 'figures'] } 
     'environment.json': 'the environment it ran in: uv.lock, package versions, backends, how to rebuild it',
     'environment_confirmed.json': 'replays you confirmed in a changed environment' };
   // the files in four groups (outputs.js); the export zip uses the same folders, the run folder stays as it is
-  const link = (f) => (DESKTOP ? `<a href="#" data-open-file="${esc(f)}">${esc(f)}</a>` : `<a href="${esc(fileUrl(d.id, f))}" target="_blank" rel="noopener">${esc(f)}</a>`);
+  // the desktop app opens a file with its program; with the server on a lab server, it saves a copy here (remote.rs)
+  const link = (f) => (DESKTOP ? `<a href="#" data-open-file="${esc(f)}"${LOCAL() ? '' : ' title="Save a copy on this computer"'}>${esc(f)}</a>` : `<a href="${esc(fileUrl(d.id, f))}" target="_blank" rel="noopener">${esc(f)}</a>`);
   return `<div class="file-actions">${acts}</div><p class="path">${esc(d.path)}</p>
     ${hasRepro ? '<p class="hint">Run <code>python reproduce.py DATA_DIR OUT_DIR</code> to recompute every number without the model.</p>' : ''}
     ${outputListHtml([...d.files, ...(d.figures || [])], { link, icon, where, defaultOpen,
@@ -1673,7 +1676,7 @@ async function renderNew() {
   } else if (state.autoStart) { state.autoStart = false; startAnalysis($('#new-form')); }
 }
 // the start sheet (start.js, redesign 4A): what was detected, a question or a saved workflow, then the run
-const startCtx = () => ({ api, esc, toast, go, loadRuns, desktop: DESKTOP, picked: () => state.picked,
+const startCtx = () => ({ api, esc, toast, go, loadRuns, desktop: DESKTOP, picked: () => state.picked, serverPaths: toServer,
   done: () => { state.picked = []; state.draft = null; } });
 function drawPicked() {
   const ul = $('#picked');
@@ -1975,7 +1978,7 @@ document.addEventListener('click', async (e) => {
     if (act === 'copy-methods') { await navigator.clipboard.writeText(state.methods || ''); return toast('Methods copied as Markdown.'); }
     if (act === 'refresh-methods') return tabMethods(($('#methods-root') || {}).parentElement || $('#run-body'), state.run, true);
     if (act === 'scan-all') { await api('/api/library/scan', { method: 'POST', json: {} }); toast('Scanned.'); return renderLibrary(); }
-    if (act === 'pick-root') { const p = await invoke('pick_folder'); if (p) $('#root-form').path.value = p; return; }
+    if (act === 'pick-root') { const p = await serverFolder(await invoke('pick_folder')); if (p) $('#root-form').path.value = p; return; }
   } catch (err) { toast(String(err.message || err), true); }
 }, true);
 
@@ -2486,7 +2489,7 @@ document.addEventListener('click', async (e) => {
       out.innerHTML = drawComposite(r);
       return;
     }
-    if (act === 'pick-proj') { const p = await invoke('pick_folder'); if (p) { const f = $('#project-form'); f.path.value = p; f.name.value ||= p.split('/').pop(); } return; }
+    if (act === 'pick-proj') { const p = await serverFolder(await invoke('pick_folder')); if (p) { const f = $('#project-form'); f.path.value = p; f.name.value ||= p.split('/').pop(); } return; }
   } catch (err) { toast(String(err.message || err), true); }
 }, true);
 document.addEventListener('change', (e) => {
@@ -2518,6 +2521,10 @@ function applyBackend(info) {
   state.token = info.token || null;
   const dot = $('#backend-dot');
   dot.className = 'dot ' + (info.status === 'ready' ? 'ready' : info.status === 'failed' ? 'failed' : 'starting');
+  // on a lab server (remote.rs): say where, and poll, as a browser does (the file watcher sees this computer only)
+  const where = $('#engine-where');
+  if (where) { where.hidden = !info.remote; where.textContent = info.remote ? `on ${info.remote}` : ''; }
+  if (info.remote && info.status === 'ready' && !state.polling) { state.polling = true; startPolling(); }
   if (info.status === 'ready' && was !== 'ready') {
     loadRuns().then(() => route()); refreshConflicts();
     biomanagerConnection(true).then(biomanagerDot).catch(() => {});      // the sidebar's BioManager dot
@@ -2620,7 +2627,14 @@ document.addEventListener('click', async (e) => {
   if (t.dataset.answer !== undefined) { sendAnswer(t.dataset.answer); return; }
   if (t.dataset.unpick !== undefined) { state.picked.splice(+t.dataset.unpick, 1); drawPicked(); return; }
   if (t.dataset.suggest) { const key = $('#chat-root').dataset.key; ask(key, t.dataset.suggest); return; }
-  if (t.dataset.openFile) { e.preventDefault(); try { await invoke('open_run_path', { id: state.run.id, rel: t.dataset.openFile }); } catch (err) { toast(String(err), true); } return; }
+  if (t.dataset.openFile) {
+    e.preventDefault();
+    try {
+      if (LOCAL()) await invoke('open_run_path', { id: state.run.id, rel: t.dataset.openFile });
+      else { const p = await invoke('save_run_file', { id: state.run.id, rel: t.dataset.openFile }); if (p) toast(`Saved to ${p}`); }
+    } catch (err) { toast(String(err), true); }
+    return;
+  }
   const act = t.dataset.act;
   try {
     if (act === 'open-folder') await invoke('open_run_path', { id: state.run.id, rel: '' });
@@ -2714,7 +2728,15 @@ function dropTarget(el) {
   }
   return null;
 }
+// A project folder the analysis server reads where it is: on a lab server, only one on a share both computers mount
+async function serverFolder(p) {
+  if (!p || LOCAL()) return p;
+  const [m] = await invoke('server_paths', { paths: [p] });
+  if (!m) toast(`${p} is not on a folder ${state.backend.remote} can read. Add the share both computers mount in Settings › Storage and servers (Set up…), or type the folder's path on the server.`, true);
+  return m;
+}
 async function onFilesDropped({ target, paths, files }) {
+  if (paths) paths = await toServer(paths);        // on a lab server: its paths, or the files sent there first
   if (target.kind === 'attach') { if (paths) addPaths(paths); return; }
   if (!paths) { state.dropFiles = files; state.draft = null; go('#/new'); return; }   // go() redraws #/new when it is open
   const roots = ((state.tree && state.tree.projects) || []).filter((p) => p.root_id);

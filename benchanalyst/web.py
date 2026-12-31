@@ -23,6 +23,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import tempfile
 import threading
 import time
@@ -52,6 +53,7 @@ from .web_setup import focus_of as _focus_of, write_focus as _write_focus
 
 ASK_TIMEOUT_S = 15 * 60
 SAFE_NAME = re.compile(r"[^A-Za-z0-9_.\-]")
+HOST = socket.gethostname()
 RUN_ID = re.compile(r"^[A-Za-z0-9_.\-]+$")
 SHEET_SUFFIXES = (".md", ".txt", ".yaml", ".yml")
 TOKEN_HEADER = "x-benchanalyst-token"
@@ -225,7 +227,8 @@ class Job:
         rec = {"id": self.id, "title": self.title, "status": self.status, "error": self.error,
                "question": self.question, "started": self.started, "updated": time.time(),
                "data_dir": str(self.data_dir), "base_url": self.base_url, "model": self.model,
-               "review": self.review_request, "experiment": self.experiment, "parent": self.parent}
+               "review": self.review_request, "experiment": self.experiment, "parent": self.parent,
+               "host": HOST}       # the machine it ran on: this computer, a lab server, a cluster's login node
         tmp = self.out_dir / ".job.json.tmp"
         tmp.write_text(json.dumps(rec, indent=1))
         tmp.replace(self.out_dir / "job.json")
@@ -702,6 +705,7 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
     @app.get("/api/health")
     def health():
         return {"ok": True, "app": "benchanalyst", "version": __version__, "home": str(home), "pid": os.getpid(),
+                "host": HOST,
                 "running": sum(j.status in ("queued", "running") for j in jobs.values())}
 
     @app.get("/api/config")
@@ -1967,6 +1971,8 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
     web_experiment.register(app, library=library)
     from . import web_organize                  # dropped files put where they belong (organize.py)
     web_organize.register(app, home=home, library=library)
+    from . import web_remote                    # uploads when the desktop app is on another computer (remote.rs)
+    web_remote.register(app, home=home)
     web_envcard.register(app, home=home, job_or_404=job_or_404)
     from . import web_bench                     # the analysis bench: steps, dry runs, suggestions (bench.py)
     web_bench.register(app, cfg=cfg, client=client, job_or_404=job_or_404, start_job=start_job,

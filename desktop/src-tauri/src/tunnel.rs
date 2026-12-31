@@ -38,6 +38,35 @@ pub struct Server {
     /// connect when the app starts
     #[serde(default)]
     pub auto: bool,
+    /// the Python with BioAnalyst installed there, to run analyses on it (remote.rs); empty: ~/.bioanalyst/venv's,
+    /// else python3 on the login PATH
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub python: Option<String>,
+    /// the data folder there (its runs, uploads, knowledge base); empty: ~/.bioanalyst
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data_home: Option<String>,
+    /// shares both computers mount, each as (this computer's folder, the server's): their files are not uploaded
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paths: Vec<PathMap>,
+}
+
+/// One folder seen from both computers: /Volumes/Lab here is /mnt/lab on the server.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct PathMap {
+    pub local: String,
+    pub remote: String,
+}
+
+/// A path that goes into the server's shell script inside double quotes (remote.rs): plain characters only.
+fn ok_remote_path(p: &str, absolute: bool) -> bool {
+    let body = p.strip_prefix("~/").unwrap_or(p);
+    !p.is_empty()
+        && (!absolute || p.starts_with('/'))
+        && (p.starts_with('/') || p.starts_with("~/"))
+        && !body.split('/').any(|x| x == "..")
+        && body
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "/._-+ ".contains(c))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -114,10 +143,33 @@ pub fn validated(mut s: Server) -> Result<Server, String> {
     {
         return Err("A port is a number from 1 to 65535".into());
     }
+    let clean = |o: Option<String>| o.map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
+    s.python = clean(s.python);
+    s.data_home = clean(s.data_home);
+    for (what, v) in [
+        ("The Python on the server", &s.python),
+        ("The data folder on the server", &s.data_home),
+    ] {
+        if v.as_deref().is_some_and(|p| !ok_remote_path(p, false)) {
+            return Err(format!("{what} must be a path like /opt/ba/bin/python or ~/ba (letters, digits, / . _ - +)"));
+        }
+    }
+    s.paths
+        .retain(|m| !m.local.trim().is_empty() || !m.remote.trim().is_empty());
+    for m in &mut s.paths {
+        m.local = m.local.trim().trim_end_matches('/').to_string();
+        m.remote = m.remote.trim().trim_end_matches('/').to_string();
+        if !std::path::Path::new(&m.local).is_absolute() || !ok_remote_path(&m.remote, true) {
+            return Err(format!(
+                "{} = {}: give both folders as full paths",
+                m.local, m.remote
+            ));
+        }
+    }
     Ok(s)
 }
 
-fn base_args(s: &Server) -> Vec<String> {
+pub fn base_args(s: &Server) -> Vec<String> {
     let mut a: Vec<String> = [
         "-o",
         "BatchMode=yes", // never wait on a password prompt nobody can see
@@ -399,24 +451,38 @@ pub struct Probe {
     /// the models the server at remote_port lists (OpenAI /v1/models), when it answers
     pub models: Vec<String>,
     pub model_server: bool,
+    /// BioAnalyst's version there, and the Python that has it: analyses can run on this server
+    pub bioanalyst: Option<String>,
+    pub python: Option<String>,
 }
 
 const SEP: &str = "@@ba@@";
 
-/// The command `probe` runs on the server. Fixed text plus a port number: nothing typed reaches the remote shell.
-pub fn probe_command(remote_port: Option<u16>) -> String {
+/// The command `probe` runs on the server: one POSIX script as `sh -c '…'` (whatever the login shell: tcsh is common
+/// on clusters), with no single quote inside. Fixed text, a port number and the saved Python path (checked by
+/// `validated`): nothing typed reaches the remote shell otherwise.
+pub fn probe_script(s: &Server) -> String {
     let mut c = format!(
         "nvidia-smi --query-gpu=name,memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits 2>/dev/null; \
          echo {SEP}; nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null; \
-         echo {SEP}; awk '/MemTotal/ {{print int($2/1048576)}}' /proc/meminfo 2>/dev/null; \
+         echo {SEP}; awk \"/MemTotal/ {{print int(\\$2/1048576)}}\" /proc/meminfo 2>/dev/null; \
          echo {SEP}; command -v sbatch >/dev/null 2>&1 && echo slurm; echo {SEP}"
     );
-    if let Some(p) = remote_port {
+    if let Some(p) = s.remote_port {
         c.push_str(&format!(
             " ; curl -s -m 4 http://127.0.0.1:{p}/v1/models 2>/dev/null"
         ));
     }
+    // BioAnalyst there, for running analyses on it (remote.rs): its version and the Python that has it
+    c.push_str(&format!(
+        " ; echo {SEP}; {}; if [ -n \"$PY\" ]; then \"$PY\" -c \"import benchanalyst; print(benchanalyst.__version__)\"; echo \"$PY\"; fi",
+        crate::remote::find_python(s)
+    ));
     c
+}
+
+pub fn probe_command(s: &Server) -> String {
+    format!("sh -c '{}'", probe_script(s))
 }
 
 pub fn parse_probe(out: &str) -> Probe {
@@ -455,6 +521,16 @@ pub fn parse_probe(out: &str) -> Probe {
         slurm: part(3).contains("slurm"),
         models,
         model_server: models_json.is_some(),
+        bioanalyst: part(5)
+            .lines()
+            .next()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty()),
+        python: part(5)
+            .lines()
+            .nth(1)
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty()),
     }
 }
 
@@ -466,7 +542,7 @@ pub fn probe(server: &Server) -> Result<Probe, String> {
         "-T".into(),
         "--".into(),
         server.host.clone(),
-        probe_command(server.remote_port),
+        probe_command(&server),
     ]);
     let mut child = Command::new("ssh")
         .args(&args)
@@ -606,10 +682,32 @@ mod tests {
     }
 
     #[test]
-    fn probe_command_has_only_the_port() {
-        assert!(probe_command(Some(8000))
-            .ends_with("curl -s -m 4 http://127.0.0.1:8000/v1/models 2>/dev/null"));
-        assert!(!probe_command(None).contains("curl"));
+    fn the_probe_is_one_posix_script() {
+        let with = probe_script(&srv());
+        assert!(with.contains("curl -s -m 4 http://127.0.0.1:8000/v1/models 2>/dev/null"));
+        assert!(!probe_script(&Server {
+            remote_port: None,
+            ..srv()
+        })
+        .contains("curl"));
+        assert!(!with.contains('\''), "{with}"); // it travels as sh -c '…'
+        let cmd = probe_command(&srv());
+        assert!(
+            cmd.starts_with("sh -c '") && cmd.ends_with('\'') && cmd.matches('\'').count() == 2
+        );
+    }
+
+    #[test]
+    fn the_probe_says_whether_bioanalyst_is_there() {
+        let p = parse_probe(&format!(
+            "{SEP}\n8\n{SEP}\n16\n{SEP}\n{SEP}\n{SEP}\n0.2.2\n/opt/ba/bin/python\n"
+        ));
+        assert_eq!(p.bioanalyst.as_deref(), Some("0.2.2"));
+        assert_eq!(p.python.as_deref(), Some("/opt/ba/bin/python"));
+        assert_eq!(
+            parse_probe(&format!("{SEP}\n{SEP}\n{SEP}\n{SEP}\n{SEP}\n")).bioanalyst,
+            None
+        );
     }
 
     /// A real ssh against a real server: BA_SSH_TEST_HOST=user@host [BA_SSH_TEST_PORT, BA_SSH_TEST_KEY,
@@ -623,7 +721,11 @@ mod tests {
             host: env("BA_SSH_TEST_HOST").expect("BA_SSH_TEST_HOST"),
             ssh_port: env("BA_SSH_TEST_PORT").and_then(|p| p.parse().ok()),
             identity: env("BA_SSH_TEST_KEY"),
-            remote_port: Some(env("BA_SSH_TEST_REMOTE").and_then(|p| p.parse().ok()).unwrap_or(8000)),
+            remote_port: Some(
+                env("BA_SSH_TEST_REMOTE")
+                    .and_then(|p| p.parse().ok())
+                    .unwrap_or(8000),
+            ),
             ..Default::default()
         };
         let p = probe(&server).expect("probe");
@@ -631,13 +733,20 @@ mod tests {
         assert!(p.model_server && !p.models.is_empty(), "{p:?}");
 
         let local = crate::backend::free_port().unwrap();
-        let mut child = Command::new("ssh").args(tunnel_args(&server, local)).spawn().expect("ssh");
+        let mut child = Command::new("ssh")
+            .args(tunnel_args(&server, local))
+            .spawn()
+            .expect("ssh");
         let t0 = Instant::now();
         while !port_answers(local) {
-            assert!(t0.elapsed() < Duration::from_secs(15), "the tunnel did not come up");
+            assert!(
+                t0.elapsed() < Duration::from_secs(15),
+                "the tunnel did not come up"
+            );
             std::thread::sleep(Duration::from_millis(100));
         }
-        let (code, body) = crate::backend::http_get(local, "/v1/models").expect("GET through the tunnel");
+        let (code, body) =
+            crate::backend::http_get(local, "/v1/models").expect("GET through the tunnel");
         child.kill().ok();
         child.wait().ok();
         assert_eq!(code, 200);

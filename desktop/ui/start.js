@@ -39,7 +39,10 @@ export async function openStartSheet(form, ctx) {
   let req;
   if (ctx.desktop) {
     if (!ctx.picked().length) { ctx.toast('Choose files or a folder first.', true); return; }
-    req = ctx.api('/api/setup/stage', { method: 'POST', json: { paths: ctx.picked().map((p) => p.path), sheet } });
+    // on a lab server, the paths it reads (a shared folder's, or the files sent there first: connections.js)
+    const paths = ctx.picked().map((p) => p.path);
+    req = (ctx.serverPaths ? ctx.serverPaths(paths) : Promise.resolve(paths))
+      .then((ps) => ctx.api('/api/setup/stage', { method: 'POST', json: { paths: ps, sheet } }));
   } else {
     const files = form.elements.namedItem('files').files;
     if (!files.length) { ctx.toast('Choose data files first.', true); return; }

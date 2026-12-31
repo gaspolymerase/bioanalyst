@@ -5,9 +5,13 @@
 // asks a server what it has. This page lists both, adds and removes them, and can point new analyses at a server's
 // model through its tunnel. Offline project folders anywhere in the app get a "Mount" button (data-mount-root) that
 // mounts the saved share they live on. In a browser the page says where to do it instead.
+//
+// "Run analyses here" moves the analysis server itself to a server (remote.rs): the app starts BioAnalyst there over
+// SSH and talks to it through the tunnel. Its files are then the server's: toServer() gives a dropped or chosen path
+// as the server sees it (a share both computers mount, from the folder pairs saved with the server) or uploads it.
 
 const BA = () => window.BA;
-export const C = { storage: null, servers: null, probes: {}, busy: {}, err: null, loading: false, listening: false };
+export const C = { storage: null, servers: null, engine: null, probes: {}, busy: {}, err: null, loading: false, listening: false };
 
 const safeDecode = (u) => { try { return decodeURI(u); } catch { return u; } };
 const gb = (mb) => `${Math.round(mb / 1024)} GB`;
@@ -27,6 +31,7 @@ function probeWords(p) {
   if (p.memory_gb) bits.push(`${p.memory_gb} GB memory`);
   if (p.slurm) bits.push('Slurm');
   bits.push(p.model_server ? (p.models.length ? `serves ${p.models.join(', ')}` : 'model server answers') : 'no model server on that port');
+  bits.push(p.bioanalyst ? `BioAnalyst ${p.bioanalyst} installed` : 'BioAnalyst not installed there');
   return bits.join(' · ');
 }
 
@@ -37,7 +42,9 @@ export async function loadConnections(force = false) {
   if (!DESKTOP || C.loading || (C.storage && !force)) return;
   C.loading = true;
   try {
-    [C.storage, C.servers] = await Promise.all([invoke('storage_info'), invoke('list_servers')]);
+    let ds;
+    [C.storage, C.servers, ds] = await Promise.all([invoke('storage_info'), invoke('list_servers'), invoke('get_settings')]);
+    C.engine = (ds && ds.engine) || null;
     C.err = null;
   } catch (e) { C.err = String(e.message || e); }
   C.loading = false;
@@ -68,7 +75,49 @@ export function connectionGroups(row) {
     loadConnections();
     return [{ group: 'Network drives', rows: [row({ key: 'storage.loading', label: C.err ? 'Could not read the drives' : 'Loading…', help: C.err || '', search: 'nas network drive', value: '' })] }];
   }
-  return [drivesGroup(row, esc), ...mountedGroup(row, esc), serversGroup(row, esc)];
+  return [engineGroup(row, esc), drivesGroup(row, esc), ...mountedGroup(row, esc), serversGroup(row, esc)];
+}
+
+// Where analyses run: this computer, or one of the servers (the whole analysis server moves there: remote.rs)
+function engineGroup(row, esc) {
+  const { state, APP_NAME } = BA();
+  const b = state.backend || {};
+  const here = !C.engine;
+  const status = (name) => (b.remote === name || (!b.remote && name === null))
+    ? (b.status === 'ready' ? 'Running' : b.status === 'failed' ? `Stopped: ${b.error || 'see the log'}` : 'Starting…') : '';
+  const rows = [row({ key: 'engine.here', label: 'This computer', cls: `st-engine ${here ? 'on' : ''}`,
+    help: [here ? status(null) : '', 'Analyses read files where they are and keep their folders on this computer.'].filter(Boolean).join(' · '),
+    search: 'where analyses run this computer local engine',
+    value: here ? '<span class="st-chosen">Chosen</span>' : '<button type="button" class="btn small" data-cx="engine" data-name="">Run here</button>' })];
+  for (const s of C.servers || []) {
+    const on = C.engine === s.name;
+    const p = C.probes[s.name];
+    const pairs = (s.paths || []).map((m) => `${m.local} = ${m.remote}`).join(', ');
+    rows.push(row({ key: `engine.${s.name}`, label: s.name, cls: `st-engine ${on ? 'on' : ''}`,
+      help: [on ? status(s.name) : '', `${APP_NAME} on ${s.host}${s.python ? ` (${s.python})` : ''}, data in ${s.data_home || '~/.bioanalyst'} there`,
+        pairs ? `shared folders: ${pairs}` : 'no shared folders: files are sent to it', p && !p.error && !p.bioanalyst ? 'BioAnalyst is not installed there' : ''].filter(Boolean).join(' · '),
+      search: `where analyses run remote server engine cluster ${s.name} ${s.host}`,
+      value: `<button type="button" class="btn small" data-cx="engine-setup" data-name="${esc(s.name)}">Set up…</button>
+        ${on ? '<span class="st-chosen">Chosen</span>' : `<button type="button" class="btn small primary" data-cx="engine" data-name="${esc(s.name)}">Run analyses here</button>`}` }));
+  }
+  return { group: 'Where analyses run', rows };
+}
+
+// "Set up…": BioAnalyst's Python there, its data folder, and the folders both computers see, as lines of text
+function setupText(s) {
+  return [`python = ${s.python || ''}`, `data = ${s.data_home || ''}`, ...(s.paths || []).map((m) => `${m.local} = ${m.remote}`)].join('\n');
+}
+function parseSetup(text) {
+  const out = { python: null, data_home: null, paths: [] };
+  for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+    const i = line.indexOf('=');
+    if (i < 0) throw new Error(`“${line}”: write it as name = value`);
+    const k = line.slice(0, i).trim(), v = line.slice(i + 1).trim();
+    if (k === 'python') out.python = v || null;
+    else if (k === 'data') out.data_home = v || null;
+    else out.paths.push({ local: k, remote: v });
+  }
+  return out;
 }
 
 function drivesGroup(row, esc) {
@@ -181,6 +230,14 @@ document.addEventListener('click', async (e) => {
     const p = await act(() => invoke('probe_server', { name }), `probe:${name}`);
     C.probes[name] = p || { error: 'The server did not answer: see the message above.' };
   } else if (cx === 'use') await act(() => useServer(name));
+  else if (cx === 'engine') {
+    const target = name || null;
+    try {
+      await invoke('set_engine', { name: target });
+      C.engine = target;
+      toast(target ? `Starting BioAnalyst on ${target}…` : 'Analyses run on this computer again.');
+    } catch (err) { toast(String(err.message || err), true); }
+  } else if (cx === 'engine-setup') await act(() => setupServer(name));
   else if (cx === 'remove-server') { const r = await act(() => invoke('remove_server', { name })); if (r) C.servers = r; }
   redraw();
 });
@@ -212,6 +269,40 @@ document.addEventListener('submit', async (e) => {
   }
   redraw();
 }, true);
+
+async function setupServer(name) {
+  const { invoke, toast } = BA();
+  const { ask } = await import('./lib/dialog.js');
+  const s = C.servers.find((x) => x.name === name);
+  const text = await ask(`Running analyses on ${name}`, { value: setupText(s), multiline: true, okLabel: 'Save',
+    placeholder: 'python = ~/envs/bioanalyst/bin/python\ndata = ~/.bioanalyst\n/Volumes/LabShare = /mnt/labshare' });
+  if (text == null) return;
+  const got = parseSetup(text);
+  const { tunnel, ...plain } = s;
+  C.servers = await invoke('save_server', { server: { ...plain, ...got }, previous: name });
+  toast(C.engine === name ? 'Saved. It takes effect when BioAnalyst starts there again (Run here, then back).' : 'Saved.');
+}
+
+// Paths of this computer as the analysis server reads them. On this computer: the same. On a server: the path
+// there for a file on a share both mount, else the file is sent to it first (a toast shows how far it is).
+export async function toServer(paths) {
+  const { invoke, state, toast } = BA();
+  if (!state.backend || !state.backend.remote || !paths || !paths.length) return paths;
+  const mapped = await invoke('server_paths', { paths });
+  const need = paths.filter((_, i) => !mapped[i]);
+  let sent = [];
+  if (need.length) {
+    const t = toast(`Sending ${need.length === 1 ? need[0].split('/').pop() : `${need.length} items`} to ${state.backend.remote}…`, false, { ms: 3600000 });
+    const label = t && t.element && t.element.querySelector('span');
+    const off = window.__TAURI__?.event ? await window.__TAURI__.event.listen('upload-progress', (e) => {
+      const p = e.payload;
+      if (label && p.total) label.textContent = `Sending to ${state.backend.remote}: ${Math.round((100 * p.done) / p.total)}%${p.file ? ` (${p.file})` : ''}`;
+    }) : null;
+    try { sent = await invoke('upload_paths', { paths: need }); } finally { if (off) off(); if (t) t.close(); }
+  }
+  let k = 0;
+  return paths.map((p, i) => mapped[i] || sent[k++]);
+}
 
 // ------------------------------------------------------------------ "Mount" on an offline project folder, anywhere
 export function mountButton(path) {

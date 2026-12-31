@@ -192,6 +192,11 @@ code, .mono { font-family: var(--font-mono); font-size: 12px; }
 .side-foot a:hover { background: var(--wash); }
 .side-foot a.on { background: var(--wash); box-shadow: inset 2px 0 0 var(--strand); }
 .side-foot .dot { margin-left: auto; }
+/* where analyses run when it is a lab server (remote.rs): "on hpc" beside Settings */
+.engine-where { margin-left: auto; font-size: 11px; color: var(--muted); max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.engine-where[hidden] { display: none; }
+.engine-where:not([hidden]) + .dot { margin-left: 6px; }
+.shell.rail .engine-where { display: none; }
 .count { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: var(--radius-pane); background: var(--wash); border: 1px solid var(--rule);
   color: var(--ink); font-size: 12px; font-weight: 600; text-align: center; }
 /* icon rail */

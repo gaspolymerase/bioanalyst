@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(90);
+const REMOTE_HEALTH_TIMEOUT: Duration = Duration::from_secs(180);
 const STOP_GRACE: Duration = Duration::from_secs(4);
 const CRASH_WINDOW: Duration = Duration::from_secs(60);
 const MAX_CRASHES: usize = 5;
@@ -56,6 +57,8 @@ pub struct BackendInfo {
     pub setup: Option<Progress>,
     /// an installer build (it sets up its own environment)
     pub managed: bool,
+    /// the server analyses run on (Settings › Storage and servers), None on this computer (remote.rs)
+    pub remote: Option<String>,
 }
 
 struct Inner {
@@ -73,6 +76,9 @@ struct Inner {
     restart_requested: bool,
     shutting_down: bool,
     setup: Option<Progress>,
+    remote: Option<String>,
+    /// the remote server's stdin: it exits when this is dropped (remote.rs)
+    lifeline: Option<std::process::ChildStdin>,
 }
 
 pub struct Supervisor {
@@ -114,6 +120,8 @@ impl Supervisor {
                 restart_requested: false,
                 shutting_down: false,
                 setup: None,
+                remote: None,
+                lifeline: None,
             }),
             cv: Condvar::new(),
             token: random_token(),
@@ -146,7 +154,22 @@ impl Supervisor {
             restarts: g.restarts,
             setup: g.setup.clone(),
             managed: self.kit.is_some(),
+            remote: g.remote.clone(),
         }
+    }
+
+    /// The server's local port and token while it answers, and whether it runs on another computer (remote.rs):
+    /// what a command needs to send files to it or fetch them.
+    pub fn endpoint(&self) -> Option<(u16, String, bool)> {
+        let g = self.lock();
+        match (g.status, g.port) {
+            (Status::Ready, Some(p)) => Some((p, self.token.clone(), g.remote.is_some())),
+            _ => None,
+        }
+    }
+
+    pub fn is_remote(&self) -> bool {
+        self.lock().remote.is_some()
     }
 
     pub fn home(&self) -> PathBuf {
@@ -284,6 +307,24 @@ impl Supervisor {
             let g = self.lock();
             (g.venv.clone(), g.settings.clone())
         };
+        // analyses on a lab server: the same supervision, only the child is ssh (remote.rs)
+        let engine = s.engine.as_ref().map(|n| {
+            s.servers.iter().find(|x| &x.name == n).cloned().ok_or_else(|| n.clone())
+        });
+        self.lock().remote = engine.as_ref().map(|e| match e {
+            Ok(x) => x.name.clone(),
+            Err(n) => n.clone(),
+        });
+        match engine {
+            Some(Ok(server)) => return self.run_child(home, &s, Launch::Remote(server)),
+            Some(Err(n)) => {
+                return Ended::CannotStart(format!(
+                    "Analyses are set to run on {n:?}, which is no longer among the servers: choose where they run \
+                     in Settings › Storage and servers"
+                ))
+            }
+            None => {}
+        }
         if let Err(why) = self.ensure_setup(&venv) {
             return Ended::CannotStart(why);
         }
@@ -295,15 +336,31 @@ impl Supervisor {
                     .into(),
             );
         };
+        self.run_child(home, &s, Launch::Local(venv))
+    }
+
+    /// Start the server (here, or on a lab server over SSH) and supervise it until it exits, a restart or quitting.
+    fn run_child(self: &Arc<Self>, home: &Path, s: &Settings, launch: Launch) -> Ended {
         let port = match free_port() {
             Ok(p) => p,
             Err(e) => return Ended::CannotStart(format!("no free local port: {e}")),
         };
-        let mut child = match self.spawn(&venv, home, port, &s) {
-            Ok(c) => c,
-            Err(e) => {
-                return Ended::CannotStart(format!("could not start {}: {e}", venv.display()))
+        let (spawned, what, health_timeout) = match &launch {
+            Launch::Local(venv) => (self.spawn(venv, home, port, s), venv.display().to_string(), HEALTH_TIMEOUT),
+            Launch::Remote(server) => {
+                rotate_log(&self.log_path);
+                log_line(&self.log_path, &format!("[shell] starting the analysis server on {} ({})", server.name, server.host));
+                // a first start on a cluster's shared disk can be slow (Python imports from NFS/GPFS)
+                let spawned = crate::remote::spawn_engine(server, port, &self.token, &self.log_path).map(|(c, life)| {
+                    self.lock().lifeline = Some(life);
+                    c
+                });
+                (spawned, server.host.clone(), REMOTE_HEALTH_TIMEOUT)
             }
+        };
+        let mut child = match spawned {
+            Ok(c) => c,
+            Err(e) => return Ended::CannotStart(format!("could not start {what}: {e}")),
         };
         let pid = child.id();
         let gen = {
@@ -315,13 +372,7 @@ impl Supervisor {
             g.generation
         };
         self.set_status(Status::Starting, None);
-        log_line(
-            &self.log_path,
-            &format!(
-                "started pid {pid} on 127.0.0.1:{port} from {}",
-                venv.display()
-            ),
-        );
+        log_line(&self.log_path, &format!("started pid {pid} on 127.0.0.1:{port} from {what}"));
 
         // the waiter: blocks in wait() and reports the exit (no polling of the child)
         let me = Arc::clone(self);
@@ -341,7 +392,7 @@ impl Supervisor {
         // readiness: probe /api/health until it answers (startup only)
         let t0 = Instant::now();
         let mut ready = false;
-        while t0.elapsed() < HEALTH_TIMEOUT {
+        while t0.elapsed() < health_timeout {
             {
                 let g = self.lock();
                 if g.shutting_down || g.restart_requested || g.exited.is_some() {
@@ -365,7 +416,7 @@ impl Supervisor {
             self.stop_child(pid);
             return Ended::Crashed(format!(
                 "the server did not answer within {} s",
-                HEALTH_TIMEOUT.as_secs()
+                health_timeout.as_secs()
             ));
         }
         while g.exited.is_none() && !g.shutting_down && !g.restart_requested {
@@ -453,6 +504,8 @@ impl Supervisor {
 
     /// SIGTERM to the server's process group, SIGKILL if it has not exited after the grace period.
     fn stop_child(&self, pid: u32) {
+        // a server on a lab server exits when its stdin closes (remote.rs); then ssh is stopped like a local child
+        drop(self.lock().lifeline.take());
         signal_group(pid, false);
         let deadline = Instant::now() + STOP_GRACE;
         let mut g = self.lock();
@@ -551,6 +604,11 @@ fn resolve_venv(s: &Settings, kit: Option<&Kit>) -> Option<PathBuf> {
         Some(_) => settings::find_own_venv(s, false),
         None => settings::find_venv(s),
     }
+}
+
+enum Launch {
+    Local(PathBuf),
+    Remote(crate::tunnel::Server),
 }
 
 enum Ended {
