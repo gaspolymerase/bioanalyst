@@ -15,6 +15,12 @@ The parts are "e1", "e2"... (one per distinct molecule), chain letters with "by"
 pool, or head-fixed on a wheel with a lick spout; a scene sets its own pose unless "pose" is given), "implant":
 "fiber" | "electrode" | "headplate", "light": colour (the fibre's), "colors": {"ear", "paw", "tail", "nose", "eye",
 "whisker", "floor", "wall", "bedding", "rod", "wheel", "water", "holder": colour}}.
+"rat_3d": the same, with a rat's build (longer and heavier, smaller ears and eyes, a thicker tail; white with red
+eyes unless "fur" says otherwise).
+
+"zebrafish_3d": pose {"pose": "swim" | "turn" (the tail swept to one side), "view": "side" | "3/4" | "top",
+"scene": "tank" (in a small tank of water), "colors": {"body", "stripe", "fin", "belly", "back", "eye": colour}}.
+The stripes are painted on the 3D surface, so they wrap round the body in any view.
 """
 
 from __future__ import annotations
@@ -211,36 +217,48 @@ VIEWS = {"side": (0, 0), "3/4": (-35, 18), "top": (0, 89), "front": (-90, 8), "b
          "below": (0, -60)}
 
 
+# body proportions (mm): the mouse's, and the rat's, which is longer and heavier in the body, with a longer blunter
+# head, smaller ears and eyes, and a thicker tail (drawn at the mouse's scale, so a scene fits either)
+BUILDS = {"mouse": {"spine": 24, "neck": 15, "rump": (21, 16, 15.5), "chest": (18, 13.5, 12.5),
+                    "head": (13.5, 9.6, 9.2), "snout": (17, 7.5), "ear": (5.8, 7.2, 1.6), "eye": 2.1, "eye_at": 7.5,
+                    "tail": (3.4, 2.3)},
+          "rat": {"spine": 29, "neck": 16, "rump": (26, 17, 16.5), "chest": (21, 14.5, 13.5),
+                  "head": (15.5, 9.8, 9.4), "snout": (20, 7.9), "ear": (4.8, 5.4, 1.4), "eye": 2.0, "eye_at": 8.5,
+                  "tail": (4.6, 3.3)}}
+
+
 def mouse_rig(rear=0.0, curl=0.0, head_pitch=-8.0, head_yaw=0.0, gait=0.0, tail=(-10, 12), lie=0.0,
-              paws="ground", tail_wrap=0, perch=0.0, tail_floor=1.5):
+              paws="ground", tail_wrap=0, perch=0.0, tail_floor=1.5, build="mouse"):
     """The parts of a mouse (millimetres, x to the nose, y up), posed, and its whiskers as 3D lines: rear lifts the
     front of the body, curl bends it round sideways (a sleeping mouse), gait swings the legs, paws puts the
     forepaws on the ground, at the chest, the face or tucked; tail_wrap lays the tail round the body. perch: the
     radius of a rod or wheel the mouse stands on (its axis across the mouse, under x = PERCH_X, top at y = 0): the
-    feet gather onto its curve and the tail hangs. tail_floor: the height the tail does not sink below."""
+    feet gather onto its curve and the tail hangs. tail_floor: the height the tail does not sink below. build: the
+    proportions, "mouse" or "rat" (BUILDS). The head is always the third part."""
+    B = BUILDS.get(build, BUILDS["mouse"])
     Pt, ELL, CONE = T.Part, T.ELL, T.CONE
     P = []
     sit = rear / 90                                   # up on the haunches: the rump sinks back and down
     R = _v(-20 - 6 * sit, 18 - lie - 3 * sit, 0)
     a1 = _dir(rear * 0.85, curl * 0.35)
-    C = R + 24 * a1
+    C = R + B["spine"] * a1
     a2 = _dir(rear + head_pitch * 0.4, curl * 0.75)
-    N = C + 15 * a2
+    N = C + B["neck"] * a2
     a3 = _dir(rear + head_pitch, curl + head_yaw)
     Hc = N + 8 * a3
     yaw1, yaw3 = curl * 0.7, curl + head_yaw
-    P.append(Pt(ELL, "body", tuple(R), (21, 16, 15.5), rot=(yaw1 * 0.5, rear * 0.6, 0), k=10))
-    P.append(Pt(ELL, "body", tuple(C), (18, 13.5, 12.5), rot=(yaw1, rear * 0.85, 0), k=12))
-    P.append(Pt(ELL, "body", tuple(Hc), (13.5, 9.6, 9.2), rot=(yaw3, rear + head_pitch, 0), k=7))
-    tip = Hc + 17 * a3 + _v(0, -3, 0)
-    P.append(Pt(CONE, "body", tuple(Hc + 4 * a3), tuple(tip), 7.5, 2.4, k=5))
+    P.append(Pt(ELL, "body", tuple(R), B["rump"], rot=(yaw1 * 0.5, rear * 0.6, 0), k=10))
+    P.append(Pt(ELL, "body", tuple(C), B["chest"], rot=(yaw1, rear * 0.85, 0), k=12))
+    P.append(Pt(ELL, "body", tuple(Hc), B["head"], rot=(yaw3, rear + head_pitch, 0), k=7))
+    tip = Hc + B["snout"][0] * a3 + _v(0, -3, 0)
+    P.append(Pt(CONE, "body", tuple(Hc + 4 * a3), tuple(tip), B["snout"][1], 2.4, k=5))
     P.append(Pt(ELL, "nose", tuple(tip + 1.2 * a3), (2.0, 1.7, 1.9), k=0.6))
     side = np.cross(a3, _v(0, 1, 0))
     side /= np.linalg.norm(side)
     up = np.cross(side, a3)
     for s in (1, -1):
-        P.append(Pt(ELL, "eye", tuple(Hc + 7.5 * a3 + 2.8 * up + s * 6.6 * side), (2.1, 2.1, 2.1), k=0.4))
-        P.append(Pt(ELL, "ear", tuple(Hc - 2.5 * a3 + 8.5 * up + s * 6.5 * side), (5.8, 7.2, 1.6),
+        P.append(Pt(ELL, "eye", tuple(Hc + B["eye_at"] * a3 + 2.8 * up + s * 6.6 * side), (B["eye"],) * 3, k=0.4))
+        P.append(Pt(ELL, "ear", tuple(Hc - 2.5 * a3 + 8.5 * up + s * 6.5 * side), B["ear"],
                     rot=(yaw3 - s * 35, rear + head_pitch + 10, s * 15), k=1.2))
     # whiskers: from the sides of the snout, fanning out and back, a little down
     strokes = []
@@ -318,7 +336,8 @@ def mouse_rig(rear=0.0, curl=0.0, head_pitch=-8.0, head_yaw=0.0, gait=0.0, tail=
             pts.append(nxt)
     n = len(pts) - 1
     for i in range(n):
-        P.append(Pt(CONE, "tail", tuple(pts[i]), tuple(pts[i + 1]), 3.4 - 2.3 * i / n, 3.4 - 2.3 * (i + 1) / n,
+        t0r, dt = B["tail"]
+        P.append(Pt(CONE, "tail", tuple(pts[i]), tuple(pts[i + 1]), t0r - dt * i / n, t0r - dt * (i + 1) / n,
                     k=0.02 if i else 3))
     return P, strokes
 
@@ -329,7 +348,7 @@ PERCH_X = -4.0                                       # under the middle of the f
 def implant(parts, strokes, kind="fiber", posts=False):
     """A head implant on a posed mouse: a cemented ferrule on the skull and, for "fiber", the patch cord rising
     from it (optogenetics or photometry); "electrode" adds a headstage block instead."""
-    head = next(p for p in parts if p.part == "body" and p.kind == T.ELL and p.b[0] == 13.5)
+    head = parts[2]                                  # the rig's third part
     hc = np.array(head.a, float)
     top = hc + _v(-1.5, 9.0, 0)
     parts.append(T.Part(T.CONE, "implant", tuple(top - _v(0, 2.0, 0)), tuple(top + _v(0, 3.2, 0)), 4.4, 3.6, k=1.5))
@@ -539,6 +558,145 @@ def scene_parts(kind, colors=None):
     return [slab], rings
 
 
+# ------------------------------------------------------------------ zebrafish
+
+FISH_K = 2.5                                         # model units per millimetre of an adult fish (about 40 mm)
+FISH_BODY = ((14.0, (5.0, 3.1, 2.4), -4), (18.2, (2.6, 1.8, 1.5), 4), (4.0, (12.0, 3.9, 2.5), 0),
+             (-8.0, (9.5, 2.7, 1.6), 0), (-15.5, (3.6, 1.45, 0.9), 0))
+
+
+def _sway(x, bend):
+    """The spine's sideways offset (mm) and its turn (degrees) at x: the head stays put, the tail sweeps."""
+    xx = min(x - 6, 0)
+    return bend * 0.022 * xx * xx, -math.degrees(math.atan(bend * 0.044 * xx))
+
+
+def _fish_height(x):
+    """The body's half height at each x (mm, an array), from the ellipsoids it is built of."""
+    x = np.asarray(x, float)
+    hs = [b[1] * np.sqrt(np.clip(1 - ((x - cx) / b[0]) ** 2, 0, None)) for cx, b, _ in FISH_BODY]
+    return np.maximum(np.max(hs, axis=0), 0.6)
+
+
+def fish_rig(bend=0.0):
+    """An adult zebrafish (x to the snout, y up): a laterally flattened body, big eyes with a silver iris, a forked
+    tail and thin fins; bend sweeps the tail to one side (a turn). Its stripes are painted on (FISH_PATTERNS)."""
+    Pt, ELL, K = T.Part, T.ELL, FISH_K
+    P = []
+    for cx, b, pit in FISH_BODY:
+        z, yw = _sway(cx, bend)
+        P.append(Pt(ELL, "body", (K * cx, 0, K * z), tuple(K * v for v in b), rot=(yw, pit, 0), k=K * 2.2))
+    for sd in (1, -1):
+        P.append(Pt(ELL, "iris", (K * 15.0, K * 0.8, sd * K * 1.5), (K * 1.55,) * 3, k=K * 0.1))
+        P.append(Pt(ELL, "eye", (K * 15.15, K * 0.85, sd * K * 2.2), (K * 0.98,) * 3, k=K * 0.05))
+    z, yw = _sway(-18.5, bend)                       # the tail fin: two lobes and the web between them
+    a = math.radians(yw)
+    back, root = _v(-math.cos(a), 0, math.sin(a)), _v(-18.5, 0, z)
+    for sg in (1, -1):
+        P.append(Pt(ELL, "fin", tuple(K * (root + back * 4.6 + _v(0, sg * 2.4, 0))), (K * 5.6, K * 1.45, K * 0.22),
+                    rot=(yw, -sg * 30, 0), k=K * 0.5))
+    P.append(Pt(ELL, "fin", tuple(K * (root + back * 1.8)), (K * 2.6, K * 2.5, K * 0.22), rot=(yw, 0, 0), k=K * 0.5))
+    z, yw = _sway(-4, bend)                          # dorsal and anal fins
+    P.append(Pt(ELL, "fin", (K * -3.5, K * 3.6, K * z), (K * 4.0, K * 2.1, K * 0.22), rot=(yw, -16, 0), k=K * 0.5))
+    z, yw = _sway(-6, bend)
+    P.append(Pt(ELL, "fin", (K * -6.0, K * -3.0, K * z), (K * 5.4, K * 2.3, K * 0.22), rot=(yw, 14, 0), k=K * 0.5))
+    for sd in (1, -1):                               # pectoral and pelvic fins, angled out and down
+        P.append(Pt(ELL, "fin", (K * 9.8, K * -1.8, sd * K * 2.6), (K * 3.0, K * 0.22, K * 1.3),
+                    rot=(sd * 25, 0, sd * 30), k=K * 0.4))
+        P.append(Pt(ELL, "fin", (K * 1.5, K * -3.4, sd * K * 1.3), (K * 2.4, K * 0.22, K * 0.9),
+                    rot=(sd * 15, 0, sd * 40), k=K * 0.4))
+    return P
+
+
+def _rel_height(xyz):
+    x, y = xyz[:, 0] / FISH_K, xyz[:, 1] / FISH_K
+    return x, y, y / _fish_height(x)
+
+
+def _stripes(xyz):                                   # a broad middle stripe and a narrower one above and below
+    x, _, u = _rel_height(xyz)
+    mid = (np.abs(u) < 0.15) & (x < 10) & (x > -19)
+    side = ((np.abs(u - 0.46) < 0.075) | (np.abs(u + 0.46) < 0.08)) & (x < 6) & (x > -16)
+    return mid | side
+
+
+def _belly(xyz):
+    x, _, u = _rel_height(xyz)
+    return (u < -0.68) & (x > -10)
+
+
+def _back(xyz):
+    return _rel_height(xyz)[2] > 0.72
+
+
+def _fin_stripes(xyz):                               # the stripes run on into the tail and anal fins
+    x, y = xyz[:, 0] / FISH_K, xyz[:, 1] / FISH_K
+    tail = (x < -18.5) & ((np.abs(y) < 0.45) | (np.abs(np.abs(y) - 1.6) < 0.35))
+    anal = (y < -2.8) & (x < 0) & (x > -12) & ((np.abs(y + 3.7) < 0.35) | (np.abs(y + 4.8) < 0.3))
+    return tail | anal
+
+
+FISH_PATTERNS = (("body", "stripe", _stripes), ("body", "belly", _belly), ("body", "back", _back),
+                 ("fin", "fin_stripe", _fin_stripes))
+FISH_COLORS = {"body": "#E8D9A4", "stripe": "#41608F", "fin_stripe": "#5872A0", "fin": "#EEE4C2", "iris": "#C9C3B4",
+               "eye": "#242226", "belly": "#F3EEDF", "back": "#CDBF8E", "floor": "#E4DCC8", "wall": "#E2E6EA",
+               "edge": "#8E939A", "water": "#D3E4EC"}
+FISH_POSES = {"swim": 0.0, "turn": 0.75}
+FISH_VIEWS = {"side": (0, 0), "3/4": (-30, 15), "top": (0, 89), "front": (-90, 8)}
+
+
+def _tank(yaw, pitch, col):
+    """A small tank round the fish: floor and far walls behind, the near walls see-through and tinted, and the
+    water line."""
+    cam = T._rot(yaw, pitch, 0.0)
+    y0, h, lv = -45.0, 105.0, 42.0
+    under, over = _box_faces(-6, 0, 100, 52, h, cam, col["floor"], col["wall"], col["edge"], see=0.2, y0=y0)
+    for f in over:
+        f["fill"] = col["water"]
+    line = [_v(-106, lv, -52), _v(94, lv, -52), _v(94, lv, 52), _v(-106, lv, 52)]
+    over.append({"pts": line, "stroke": col["edge"], "width": 0.7, "bias": 1e4})
+    return under, over
+
+
+@lru_cache(maxsize=32)
+def _fish_body(pose, yaw, pitch, size, cols, line_w, place="none", shade=DEFAULT_SHADE):
+    parts = fish_rig(FISH_POSES.get(pose, 0.0))
+    under, over = _tank(yaw, pitch, dict(cols)) if place == "tank" else ([], [])
+    return T.draw_body(parts, dict(cols), yaw=yaw, pitch=pitch, size=size, line_w=line_w, shade=shade, group=True,
+                       no_folds=("fin", "iris", "eye"), patterns=FISH_PATTERNS, under=under, over=over)
+
+
+def _zebrafish3d(p):
+    if not T.available():
+        return _fallback(p, "zebrafish", NO_LIBS)
+    pose = str(p.p.get("pose") or "swim")
+    place = "tank" if str(p.p.get("scene") or "").lower() in ("tank", "aquarium", "novel_tank") else "none"
+    view = str(p.p.get("view") or ("3/4" if place == "tank" else "side"))
+    yaw, pitch = FISH_VIEWS.get(view, FISH_VIEWS["side"])
+    if place == "tank" and "view" not in p.p:
+        yaw, pitch = -30, 18
+    try:
+        yaw = float(p.p.get("yaw", yaw))
+        pitch = float(p.p.get("pitch", pitch))
+    except (TypeError, ValueError):
+        pass
+    cols = dict(FISH_COLORS)
+    if not p.natural:                                # the element's own colour tints the body, the stripes stay
+        cols["body"] = p.color
+    own = p.p.get("colors") if isinstance(p.p.get("colors"), dict) else {}
+    for k, v in own.items():
+        if k in cols:
+            cols[k] = S.resolve_color(str(v), p.st, "organism")
+    size = int(max(260, min(900, 2.2 * max(p.w, p.h))))
+    body, W, H = _fish_body(pose, yaw, pitch, size, tuple(sorted(cols.items())), max(0.8, size / 520), place,
+                            _shade(p))
+    _place(p, body, W, H)
+
+
+G.glyph("zebrafish_3d", "organisms", "Zebrafish (3D, adult, striped)", 90, 30, "organism",
+        aliases=("zebrafish_toon", "zebrafish3d", "fish_3d"))(_zebrafish3d)
+
+
 def mouse_parts(**kw):
     """The parts of a posed mouse (see mouse_rig), without its whiskers."""
     return mouse_rig(**kw)[0]
@@ -550,8 +708,8 @@ MOUSE_COLORS = {"body": "#DCD7CF", "ear": "#F2B9B0", "nose": "#E89A92", "paw": "
 
 
 @lru_cache(maxsize=64)
-def _mouse_body(pose, yaw, pitch, size, cols, line_w, place="none", head="none", shade=DEFAULT_SHADE):
-    rig = dict(POSES.get(pose, POSES["walk"]))
+def _mouse_body(pose, yaw, pitch, size, cols, line_w, place="none", head="none", shade=DEFAULT_SHADE, build="mouse"):
+    rig = dict(POSES.get(pose, POSES["walk"]), build=build)
     if place in PERCH:                   # on a rod or a wheel: feet on its curve, the tail hanging
         rig.update(perch=PERCH[place], tail_floor=-1e3)
     elif place == "water_maze":          # swimming: the tail floats at the surface
@@ -581,9 +739,12 @@ def _mouse_body(pose, yaw, pitch, size, cols, line_w, place="none", head="none",
     return body, W, H
 
 
-def _mouse3d(p):
+RAT_COLORS = dict(MOUSE_COLORS, body="#ECE8E1", eye="#A3313B", tail="#E8BDB2")     # albino: white, with red eyes
+
+
+def _mouse3d(p, build="mouse"):
     if not T.available():
-        return _fallback(p, "mouse", NO_LIBS)
+        return _fallback(p, build, NO_LIBS)
     pose = str(p.p.get("pose") or "walk")
     place = str(p.p.get("scene") or "none").replace("-", "_").replace(" ", "_")
     place = {"arena": "open_field", "home_cage": "cage", "epm": "plus_maze", "elevated_plus_maze": "plus_maze",
@@ -602,7 +763,7 @@ def _mouse3d(p):
         pitch = float(p.p.get("pitch", pitch))
     except (TypeError, ValueError):
         pass
-    cols = dict(MOUSE_COLORS)
+    cols = dict(RAT_COLORS if build == "rat" else MOUSE_COLORS)
     fur = p.p.get("fur")
     if fur:
         cols["body"] = S.resolve_color(str(fur), p.st, "organism")
@@ -617,9 +778,11 @@ def _mouse3d(p):
         cols["fiber"] = S.resolve_color(str(p.p["light"]), p.st, "accent") if p.p["light"] is not True else "#3F86D0"
     size = int(max(260, min(900, 2.2 * max(p.w, p.h))))
     body, W, H = _mouse_body(pose, yaw, pitch, size, tuple(sorted(cols.items())), max(0.8, size / 520), place, head,
-                             _shade(p))
+                             _shade(p), build)
     _place(p, body, W, H)
 
 
 G.glyph("mouse_3d", "organisms", "Mouse (3D, any pose and view)", 90, 55, "organism",
         aliases=("mouse_toon", "mouse3d"))(_mouse3d)
+G.glyph("rat_3d", "organisms", "Rat (3D, any pose and view)", 100, 55, "organism",
+        aliases=("rat_toon", "rat3d"))(lambda p: _mouse3d(p, "rat"))

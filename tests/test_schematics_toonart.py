@@ -136,3 +136,38 @@ def test_a_mouse_on_a_rod_stands_on_its_curve():
             assert abs(((x - axis[0]) ** 2 + (y - axis[1]) ** 2) ** 0.5 - r) < 2.5   # on the rod, not above it
     tail = [p for p in parts if p.part == "tail"]
     assert min(p.b[1] for p in tail) < -r                                            # the tail hangs below the rod
+
+
+def test_a_rat_is_the_mouse_rig_with_a_rats_build():
+    m, _ = TA.mouse_rig()
+    r, _ = TA.mouse_rig(build="rat")
+    length = [max(p.a[0] for p in q if p.part == "nose") - min(p.a[0] for p in q if p.part == "body") for q in (m, r)]
+    ear = [next(p.b for p in q if p.part == "ear") for q in (m, r)]
+    assert length[1] > length[0] * 1.1 and ear[1][1] < ear[0][1]          # longer, with smaller ears
+    out = render(_abstract([{"id": "r", "glyph": "rat_3d", "label": "Rat", "pose": {"pose": "rear"}}]))
+    assert not out["problems"]
+    assert TA.RAT_COLORS["eye"].upper() in out["svg"].upper()                # an albino's red eye
+
+
+def test_a_pattern_painted_on_a_surface_becomes_its_own_part():
+    ball = [T.Part(T.ELL, "body", (0, 0, 0), (20, 20, 20))]
+    svg = T.draw_body(ball, {"body": "#DDDDDD", "cap": "#3355AA"}, size=200, pitch=20,
+                      patterns=[("body", "cap", lambda xyz: xyz[:, 1] > 8)])
+    assert 'data-part="cap"' in svg and "#3355AA" in svg.upper()
+    plain = T.draw_body(ball, {"body": "#DDDDDD"}, size=200, pitch=20)
+    assert 'data-part="cap"' not in plain
+
+
+def test_zebrafish_3d_in_each_pose_and_view_wears_its_stripes():
+    for pose in TA.FISH_POSES:
+        for view in ("side", "3/4", "top"):
+            r = render(_abstract([{"id": "z", "glyph": "zebrafish_3d", "label": "Zebrafish",
+                                   "pose": {"pose": pose, "view": view}}]))
+            assert not r["problems"], (pose, view, r["problems"])
+            drawn = set(re.findall(r'data-part="([^"]+)"', r["svg"]))
+            assert {"body", "fin"} <= drawn, (pose, view)
+            if view != "top":
+                assert "stripe" in drawn, (pose, view)
+    assert G.find("zebrafish_3d").name == "zebrafish_3d"
+    t = render(_abstract([{"id": "z", "glyph": "zebrafish_3d", "label": "Fish", "pose": {"scene": "tank"}}]))
+    assert 'data-tone="prop"' in t["svg"] and not t["problems"]

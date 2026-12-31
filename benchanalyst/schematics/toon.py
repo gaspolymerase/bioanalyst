@@ -982,14 +982,37 @@ def _props(buf, props, lw):
     return "".join(p for _, p in sorted(done, key=lambda t: t[0]))
 
 
+def paint(buf, rules):
+    """A pattern on the surface (stripes, a hood): rules [(part, new part, fn)], where fn takes the model points
+    of that part's pixels, an (N, 3) array, and marks those that become the new part. The pattern then has its own
+    colour and is traced into vector shapes like any part."""
+    cam, x0, y0, step = buf.view
+    for on, new, fn in rules:
+        if on not in buf.parts:
+            continue
+        ii, jj = np.nonzero(buf.part == buf.parts.index(on))
+        if not len(ii):
+            continue
+        xyz = np.stack([x0 + jj * step, y0 - ii * step, buf.depth[ii, jj] * step], 1) @ cam   # camera -> model
+        m = np.asarray(fn(xyz), bool)
+        if m.any():
+            if new not in buf.parts:
+                buf.parts.append(new)
+            buf.part[ii[m], jj[m]] = buf.parts.index(new)
+    return buf
+
+
 def draw_body(parts, colors, *, yaw=0.0, pitch=0.0, size=520, jump=4.0, ink=None, line_w=None, bg=None,
               shadow_at=0.12, haze=0.0, folds=1.0, fold_radius=14.0, no_folds=(), strokes=(), under=(), over=(),
-              shade="ink", group=False):
+              shade="ink", group=False, patterns=()):
     """strokes: thin 3D lines drawn over the body where they are in sight, [(points, colour or part, width)].
     under, over: flat faces of a scene drawn behind and in front of the body, [{"pts": [3D points], "fill",
-    "stroke", "width", "opacity", "closed", "bias"}] (a floor and far walls under; near walls over, see-through)."""
+    "stroke", "width", "opacity", "closed", "bias"}] (a floor and far walls under; near walls over, see-through).
+    patterns: marks painted on the surface, see paint()."""
     pts = [q for pr in list(under) + list(over) for q in pr["pts"]] + [q for st_ in strokes for q in st_[0]]
     buf = render_body(parts, yaw=yaw, pitch=pitch, size=size, extra=pts or None)
+    if patterns:
+        paint(buf, patterns)
     buf.depth = buf.depth / buf.scale * buf.scale            # depth is in pixels; jump is in model units
     ao = occlusion(buf) if shade in ("occlusion", "bands", "lit") else None
     regs = regions(buf, jump=jump, shadow_at=shadow_at, ao=ao, lit_at=0.6 if shade == "bands" else None)
