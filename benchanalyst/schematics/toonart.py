@@ -9,10 +9,12 @@ pose and view are parameters. Both stay vector and recolour by part like any ele
 The parts are "e1", "e2"... (one per distinct molecule), chain letters with "by": "chain", or "protein", "nucleic",
 "ligand" with "by": "kind"; "ligand" is any bound small molecule or glycan.
 
-"mouse_3d": pose {"pose": "walk" | "rear" | "groom" | "curl", "view": "side" | "3/4" | "top" | "front" | "back",
-"yaw", "pitch" (to set the view by hand), "fur": colour (or the element's own colour), "scene": "open_field" |
-"cage" | "plus_maze" (the mouse in an arena), "implant": "fiber" | "electrode", "light": colour (the fibre's),
-"colors": {"ear", "paw", "tail", "nose", "eye", "whisker", "floor", "wall", "bedding": colour}}.
+"mouse_3d": pose {"pose": "walk" | "rear" | "groom" | "curl" | "swim" | "grip", "view": "side" | "3/4" | "top" |
+"front" | "back", "yaw", "pitch" (to set the view by hand), "fur": colour (or the element's own colour), "scene":
+"open_field" | "cage" | "plus_maze" | "rotarod" | "water_maze" | "head_fixed" (the mouse in an arena, on a rod, in a
+pool, or head-fixed on a wheel with a lick spout; a scene sets its own pose unless "pose" is given), "implant":
+"fiber" | "electrode" | "headplate", "light": colour (the fibre's), "colors": {"ear", "paw", "tail", "nose", "eye",
+"whisker", "floor", "wall", "bedding", "rod", "wheel", "water", "holder": colour}}.
 """
 
 from __future__ import annotations
@@ -202,28 +204,33 @@ def _dir(pitch, yaw):
 POSES = {"walk": {"gait": 0.6},
          "rear": {"rear": 62, "head_pitch": -20, "paws": "chest", "tail": (-5, 10)},
          "groom": {"rear": 64, "head_pitch": -48, "paws": "face", "tail": (-5, 12)},
-         "curl": {"curl": 250, "lie": 9, "head_pitch": -12, "paws": "tucked", "tail": (0, 0), "tail_wrap": 1}}
+         "curl": {"curl": 250, "lie": 9, "head_pitch": -12, "paws": "tucked", "tail": (0, 0), "tail_wrap": 1},
+         "swim": {"rear": 8, "head_pitch": 22, "gait": 0.9, "tail": (6, 4)},
+         "grip": {"head_pitch": -4, "lie": 1, "tail": (-55, 6)}}
 VIEWS = {"side": (0, 0), "3/4": (-35, 18), "top": (0, 89), "front": (-90, 8), "back": (90, 12),
          "below": (0, -60)}
 
 
 def mouse_rig(rear=0.0, curl=0.0, head_pitch=-8.0, head_yaw=0.0, gait=0.0, tail=(-10, 12), lie=0.0,
-              paws="ground", tail_wrap=0):
+              paws="ground", tail_wrap=0, perch=0.0, tail_floor=1.5):
     """The parts of a mouse (millimetres, x to the nose, y up), posed, and its whiskers as 3D lines: rear lifts the
     front of the body, curl bends it round sideways (a sleeping mouse), gait swings the legs, paws puts the
-    forepaws on the ground, at the chest, the face or tucked; tail_wrap lays the tail round the body."""
+    forepaws on the ground, at the chest, the face or tucked; tail_wrap lays the tail round the body. perch: the
+    radius of a rod or wheel the mouse stands on (its axis across the mouse, under x = PERCH_X, top at y = 0): the
+    feet gather onto its curve and the tail hangs. tail_floor: the height the tail does not sink below."""
     Pt, ELL, CONE = T.Part, T.ELL, T.CONE
     P = []
-    R = _v(-20, 18 - lie, 0)
-    a1 = _dir(rear * 0.55, curl * 0.35)
+    sit = rear / 90                                   # up on the haunches: the rump sinks back and down
+    R = _v(-20 - 6 * sit, 18 - lie - 3 * sit, 0)
+    a1 = _dir(rear * 0.85, curl * 0.35)
     C = R + 24 * a1
     a2 = _dir(rear + head_pitch * 0.4, curl * 0.75)
     N = C + 15 * a2
     a3 = _dir(rear + head_pitch, curl + head_yaw)
     Hc = N + 8 * a3
     yaw1, yaw3 = curl * 0.7, curl + head_yaw
-    P.append(Pt(ELL, "body", tuple(R), (21, 16, 15.5), rot=(yaw1 * 0.5, rear * 0.3, 0), k=10))
-    P.append(Pt(ELL, "body", tuple(C), (18, 13.5, 12.5), rot=(yaw1, rear * 0.55, 0), k=12))
+    P.append(Pt(ELL, "body", tuple(R), (21, 16, 15.5), rot=(yaw1 * 0.5, rear * 0.6, 0), k=10))
+    P.append(Pt(ELL, "body", tuple(C), (18, 13.5, 12.5), rot=(yaw1, rear * 0.85, 0), k=12))
     P.append(Pt(ELL, "body", tuple(Hc), (13.5, 9.6, 9.2), rot=(yaw3, rear + head_pitch, 0), k=7))
     tip = Hc + 17 * a3 + _v(0, -3, 0)
     P.append(Pt(CONE, "body", tuple(Hc + 4 * a3), tuple(tip), 7.5, 2.4, k=5))
@@ -247,13 +254,21 @@ def mouse_rig(rear=0.0, curl=0.0, head_pitch=-8.0, head_yaw=0.0, gait=0.0, tail=
             strokes.append(([root, root + 7 * out, root + 7 * out + 6 * bend / np.linalg.norm(bend)], "whisker", 0.5))
     sideC = np.cross(a1, _v(0, 1, 0))
     sideC /= np.linalg.norm(sideC)
+    def on(x):                                       # the height of the perch's top at x (0 on a flat floor)
+        return math.sqrt(max(perch ** 2 - (x - PERCH_X) ** 2, 0.0)) - perch if perch else 0.0
     for s in (1, -1):
-        ph = gait * s
+        ph = 0.0 if perch else gait * s
         hip = R + _v(-4, -5, 0) + s * 9 * sideC
-        knee = _v(hip[0] + 6 + 4 * ph, 5 - lie * 0.25, hip[2])
+        if perch:                                    # the hind feet gathered under the hips, on the curve
+            heel = _v(PERCH_X - 10, on(PERCH_X - 10) + 1.6, hip[2])
+            knee = _v(heel[0] - 1, (hip[1] + heel[1]) / 2 - 1, hip[2])
+            toe = _v(PERCH_X - 1, on(PERCH_X - 1) + 1.5, hip[2])
+        else:
+            knee = _v(hip[0] + 6 + 4 * ph, 5 - lie * 0.25, hip[2])
+            heel = _v(knee[0] - 1, 1.6, knee[2])
+            toe = heel + _v(9, 0, 0)
         P.append(Pt(CONE, "body", tuple(hip), tuple(knee), 8.5, 3.0, k=4))
-        heel = _v(knee[0] - 1, 1.6, knee[2])
-        P.append(Pt(CONE, "paw", tuple(heel), tuple(heel + _v(9, 0, 0)), 2.2, 1.8, k=1))
+        P.append(Pt(CONE, "paw", tuple(heel), tuple(toe), 2.2, 1.8, k=1))
         sh = C + 4 * a1 + _v(0, -7, 0) + s * 6 * sideC
         if paws == "chest":
             fw = _dir(0, curl * 0.75)
@@ -265,6 +280,8 @@ def mouse_rig(rear=0.0, curl=0.0, head_pitch=-8.0, head_yaw=0.0, gait=0.0, tail=
             sh = C + 8 * a1 + _v(0, -3, 0) + s * 6 * sideC
         elif paws == "tucked":
             wr = sh + 7 * _dir(0, curl * 0.6) + _v(0, -1, 0)
+        elif perch:                                  # forepaws reaching down just ahead of the top
+            wr = _v(PERCH_X + 8, on(PERCH_X + 8) + 2.5, sh[2])
         else:
             wr = _v(sh[0] + 2 - 4 * ph, 2.5 - lie * 0.1, sh[2])
         P.append(Pt(CONE, "body", tuple(sh), tuple(wr), 4.6, 2.2, k=3))
@@ -297,7 +314,7 @@ def mouse_rig(rear=0.0, curl=0.0, head_pitch=-8.0, head_yaw=0.0, gait=0.0, tail=
             fr = i / 13
             d = _dir(ang_p * (1 - fr) + 8 * fr, 180 + curl * 0.25 + ang_y * fr * 2)
             nxt = pts[-1] + 6 * d
-            nxt[1] = max(nxt[1], 1.5)
+            nxt[1] = max(nxt[1], tail_floor)
             pts.append(nxt)
     n = len(pts) - 1
     for i in range(n):
@@ -306,7 +323,10 @@ def mouse_rig(rear=0.0, curl=0.0, head_pitch=-8.0, head_yaw=0.0, gait=0.0, tail=
     return P, strokes
 
 
-def implant(parts, strokes, kind="fiber"):
+PERCH_X = -4.0                                       # under the middle of the feet
+
+
+def implant(parts, strokes, kind="fiber", posts=False):
     """A head implant on a posed mouse: a cemented ferrule on the skull and, for "fiber", the patch cord rising
     from it (optogenetics or photometry); "electrode" adds a headstage block instead."""
     head = next(p for p in parts if p.part == "body" and p.kind == T.ELL and p.b[0] == 13.5)
@@ -316,6 +336,17 @@ def implant(parts, strokes, kind="fiber"):
     parts.append(T.Part(T.CONE, "ferrule", tuple(top + _v(0, 3.0, 0)), tuple(top + _v(0, 9.0, 0)), 1.5, 1.5, k=0.3))
     if kind == "electrode":
         parts.append(T.Part(T.ELL, "ferrule", tuple(top + _v(0, 12.0, 0)), (6.0, 4.0, 4.5), k=1.0))
+        return
+    if kind == "headplate":                          # a flat plate cemented on the skull, its bar held from the side
+        parts.pop()
+        parts.pop()
+        parts.append(T.Part(T.ELL, "implant", tuple(hc + _v(-2.0, 8.2, 0)), (8.0, 1.6, 7.5), k=1.0))
+        bar = hc + _v(-2.0, 9.6, 0)
+        floor = -2 * PERCH["head_fixed"] - 8
+        for s in (1, -1):                            # the bar, and with posts, the uprights down to the floor
+            strokes.append(([bar + _v(0, 0, s * 4), bar + _v(0, 0, s * (46 if posts else 16))], "holder", 4.5))
+            if posts:
+                strokes.append(([bar + _v(0, 0, s * 46), _v(bar[0], floor, s * 46)], "holder", 5.5))
         return
     a = top + _v(0, 9.0, 0)
     strokes.append(([a, a + _v(1, 18, 0), a + _v(6, 40, 0), a + _v(14, 62, 0)], "fiber", 2.2))
@@ -336,17 +367,121 @@ def _box_faces(cx, cz, ax, az, h, cam, floor, wall, edge, see=0.32, y0=0.0):
     return under, over
 
 
-SCENES = ("none", "open_field", "cage", "plus_maze")
+SCENES = ("none", "open_field", "cage", "plus_maze", "rotarod", "water_maze", "head_fixed")
 SCENE_COLORS = {"floor": "#EEEBE6", "wall": "#E2E6EA", "edge": "#8E939A", "bedding": "#EADCC2",
                 "maze": "#DCDDE0", "maze_side": "#C3C5CA", "fiber": "#3F86D0", "implant": "#E9E6E0",
-                "ferrule": "#A7ADB5"}
+                "ferrule": "#A7ADB5", "rod": "#C9CDD3", "wheel": "#D9D4CB", "water": "#D3E4EC",
+                "ripple": "#A6C4D3", "holder": "#7F8791", "spout": "#9EA5AE", "platform": "#FFFFFF"}
+PERCH = {"rotarod": 16.0, "head_fixed": 44.0}         # the radius of the rod or wheel the mouse stands on
+POOL = {"c": (-20.0, -15.0), "r": 120.0, "level": 24.0, "rim": 14.0, "platform": (55.0, -75.0, 13.0)}
+
+
+def _shade_of(c, dl=-0.09):
+    L, C, h = S.to_oklch(c)
+    return S.from_oklch(min(max(L + dl, 0.2), 0.98), C, h)
+
+
+def _cylinder(cx, cy, r, z0, z1, cam, fill, edge, n=56, bias=0.0, cap=None):
+    """A cylinder lying across the mouse (its axis along z through (cx, cy)), as flat faces: the side in two tones
+    (the half toward the light and the half away), the near end, and its outline."""
+    faces, light = [], np.array([-0.35, 0.85, 0.4]) / np.linalg.norm([-0.35, 0.85, 0.4])
+    shade = _shade_of(fill)
+    th = np.linspace(0, 2 * math.pi, n + 1)
+    seen, tones = [], []
+    for i in range(n):
+        m = (th[i] + th[i + 1]) / 2
+        nrm = _v(math.cos(m), math.sin(m), 0)
+        seen.append((cam @ nrm)[2] > 1e-6)
+        tones.append(fill if nrm @ light > 0.15 else shade)
+    start = next((i for i in range(n) if not seen[i]), 0)        # walk round from a hidden strip
+    run = []
+    for j in range(n + 1):
+        i = (start + j) % n
+        if run and (j == n or not seen[i] or tones[i] != tones[run[-1]]):
+            arc = [th[run[0]] + k * (th[1] - th[0]) for k in range(len(run) + 1)]
+            q = ([_v(cx + r * math.cos(a), cy + r * math.sin(a), z0) for a in arc]
+                 + [_v(cx + r * math.cos(a), cy + r * math.sin(a), z1) for a in arc[::-1]])
+            t = tones[run[0]]
+            faces.append({"pts": q, "fill": t, "stroke": t, "width": 0.4, "bias": bias})
+            run = []
+        if j < n and seen[i]:
+            run.append(i)
+    for i in range(n):                               # the outline along the side, where it turns from sight
+        if seen[i] != seen[i - 1]:
+            a = th[i]
+            faces.append({"pts": [_v(cx + r * math.cos(a), cy + r * math.sin(a), z0),
+                                  _v(cx + r * math.cos(a), cy + r * math.sin(a), z1)],
+                          "stroke": edge, "width": 0.9, "closed": False, "bias": bias + 3e3})
+    zn, zf = (z1, z0) if (cam @ _v(0, 0, 1))[2] > 0 else (z0, z1)
+    vis = [i for i in range(start, start + n) if seen[i % n]]
+    far = [_v(cx + r * math.cos(th[0] + i * (th[1] - th[0])), cy + r * math.sin(th[0] + i * (th[1] - th[0])), zf)
+           for i in [*vis, vis[-1] + 1]] if vis else []
+    if len(far) > 1:
+        faces.append({"pts": far, "stroke": edge, "width": 0.9, "closed": False, "bias": bias + 3e3})
+    ring = [_v(cx + r * math.cos(a), cy + r * math.sin(a), zn) for a in th[:-1]]
+    faces.append({"pts": ring, "fill": cap or _shade_of(fill, -0.04), "stroke": edge, "width": 0.9,
+                  "bias": bias + 6e3})
+    return faces
+
+
+def _disc(cx, cy, z, r, fill, edge, n=64, opacity=1.0, bias=0.0):
+    return {"pts": [_v(cx + r * math.cos(a), cy + r * math.sin(a), z) for a in np.linspace(0, 2 * math.pi, n)[:-1]],
+            "fill": fill, "stroke": edge, "width": 0.9, "opacity": opacity, "bias": bias}
 
 
 def scene(kind, yaw, pitch, colors=None):
     """The props round a mouse in an arena, [under], [over]: an open field, a home cage with a wire lid, an
-    elevated plus maze (open arms along the mouse, closed arms across)."""
+    elevated plus maze (open arms along the mouse, closed arms across), a rotarod (the rod across the mouse between
+    two flanges), a water maze (the pool's walls and its hidden platform; the water itself is a part, see
+    scene_parts), a wheel under a head-fixed mouse."""
     col = dict(SCENE_COLORS, **(colors or {}))
     cam = T._rot(yaw, pitch, 0.0)
+    if kind == "rotarod":
+        r = PERCH["rotarod"]
+        under = _cylinder(PERCH_X, -r, r, -75, 75, cam, col["rod"], col["edge"], bias=-2e4)
+        over = []
+        z = -48 if (cam @ _v(0, 0, 1))[2] > 0 else 48     # the flange beyond the mouse (the near one would veil it)
+        under.append(_disc(PERCH_X, -r, z, 3.6 * r, col["wall"], col["edge"], bias=-3e4))
+        return under, over
+    if kind == "head_fixed":
+        r = PERCH["head_fixed"]
+        floor = -2 * r - 8
+        near = 1 if (cam @ _v(0, 0, 1))[2] > 0 else -1
+        under = [{"pts": [_v(PERCH_X + x, floor, z) for x, z in ((-85, -60), (85, -60), (85, 60), (-85, 60))],
+                  "fill": col["floor"], "stroke": col["edge"], "width": 0.8, "bias": -5e4}]
+        under += _cylinder(PERCH_X, -r, r, -32, 32, cam, col["wheel"], col["edge"], bias=-2e4)
+        for z in (-38, 38):                          # the axle's uprights (the far one behind the wheel)
+            q = {"pts": [_v(PERCH_X - 3, floor, z), _v(PERCH_X + 3, floor, z), _v(PERCH_X + 3, -r, z),
+                         _v(PERCH_X - 3, -r, z)], "fill": col["holder"], "stroke": col["edge"], "width": 0.7,
+                 "bias": (1e4 if z * near > 0 else -4e4)}
+            under.append(q)
+        under.append(_disc(PERCH_X, -r, 33 * near, 4, col["holder"], col["edge"], n=24, bias=-1e4))
+        return under, []
+    if kind == "water_maze":
+        (px, pz), R, lv, rim = POOL["c"], POOL["r"], POOL["level"], POOL["rim"]
+        th = np.linspace(0, 2 * math.pi, 97)
+        top, bot = lv + rim, lv - 45
+        under, over = [], []
+        for half in (True, False):                   # far half: the inner wall above the water; near: outside
+            arc = [a for a in th if ((cam @ _v(math.cos(a), 0, math.sin(a)))[2] > 0) == half]
+            if len(arc) < 2:
+                continue
+            # keep the arc in one piece (it may wrap past 0)
+            k = next((i for i in range(1, len(arc)) if arc[i] - arc[i - 1] > 0.2), 0)
+            arc = arc[k:] + arc[:k]
+            rimp = [_v(px + R * math.cos(a), top, pz + R * math.sin(a)) for a in arc]
+            if half:
+                low = [_v(px + R * math.cos(a), bot, pz + R * math.sin(a)) for a in arc[::-1]]
+                over.append({"pts": rimp + low, "fill": _shade_of(col["wall"], -0.04), "stroke": col["edge"],
+                             "width": 0.9})
+            else:
+                low = [_v(px + R * math.cos(a), lv, pz + R * math.sin(a)) for a in arc[::-1]]
+                under.append({"pts": rimp + low, "fill": col["wall"], "stroke": col["edge"], "width": 0.9,
+                              "bias": -1e4})
+        bx, bz, br = POOL["platform"]
+        over.insert(0, {"pts": [_v(bx + br * math.cos(a), lv + 0.3, bz + br * math.sin(a)) for a in th[:-1]],
+                        "fill": col["platform"], "opacity": 0.45, "stroke": col["ripple"], "width": 0.8})
+        return under, over
     if kind == "open_field":
         return _box_faces(-12, 0, 115, 115, 55, cam, col["floor"], col["wall"], col["edge"], see=0.22)
     if kind == "cage":
@@ -389,6 +524,21 @@ def scene(kind, yaw, pitch, colors=None):
     return [], []
 
 
+def scene_parts(kind, colors=None):
+    """Parts a scene adds to the body itself, so the mouse goes into them: the water of a water maze (a thin slab
+    at the water's level, which hides what is under it), and its ripples round the mouse as strokes."""
+    if kind != "water_maze":
+        return [], []
+    (px, pz), R, lv = POOL["c"], POOL["r"], POOL["level"]
+    slab = T.Part(T.ELL, "water", (px, lv - 2.5, pz), (R, 2.5, R), k=1e-3)
+    rings = []
+    for rad, w in ((34, 0.9), (46, 0.7)):
+        ring = [_v(-4 + rad * 1.15 * math.cos(a), lv + 0.4, rad * 0.8 * math.sin(a))
+                for a in np.linspace(0, 2 * math.pi, 49)]
+        rings.append((ring, "ripple", w))
+    return [slab], rings
+
+
 def mouse_parts(**kw):
     """The parts of a posed mouse (see mouse_rig), without its whiskers."""
     return mouse_rig(**kw)[0]
@@ -401,17 +551,32 @@ MOUSE_COLORS = {"body": "#DCD7CF", "ear": "#F2B9B0", "nose": "#E89A92", "paw": "
 
 @lru_cache(maxsize=64)
 def _mouse_body(pose, yaw, pitch, size, cols, line_w, place="none", head="none", shade=DEFAULT_SHADE):
-    parts, strokes = mouse_rig(**POSES.get(pose, POSES["walk"]))
-    if head in ("fiber", "electrode"):
-        implant(parts, strokes, head)
+    rig = dict(POSES.get(pose, POSES["walk"]))
+    if place in PERCH:                   # on a rod or a wheel: feet on its curve, the tail hanging
+        rig.update(perch=PERCH[place], tail_floor=-1e3)
+    elif place == "water_maze":          # swimming: the tail floats at the surface
+        rig.update(tail_floor=POOL["level"] - 0.5)
+    parts, strokes = mouse_rig(**rig)
+    if place == "head_fixed" and head not in ("fiber", "electrode"):
+        head = "headplate"
+    if head in ("fiber", "electrode", "headplate"):
+        implant(parts, strokes, head, posts=place == "head_fixed")
+    if place == "head_fixed":            # the lick spout before the mouth
+        hd = next(p for p in parts if p.part == "nose")
+        nz = np.array(hd.a, float)
+        strokes.append(([nz + _v(2.5, -3.5, 0), nz + _v(9, -6, 0), nz + _v(36, -12, 0)], "spout", 3.4))
+    extra, rings = scene_parts(place)
+    parts += extra
+    strokes += rings
     under, over = scene(place, yaw, pitch, {k: v for k, v in cols if k in SCENE_COLORS})
-    if place != "none":                  # on a floor the mouse casts its shadow (straight under it, softly)
+    if place in ("open_field", "cage", "plus_maze"):   # on a floor the mouse casts its shadow (softly, under it)
         floor = dict(cols).get("bedding" if place == "cage" else "floor", "#EEEBE6")
         L, C, h = S.to_oklch(floor)
         tone = S.from_oklch(max(L - 0.12, 0.3), C + 0.01, h)
         under += [dict(f, fill=tone, opacity=0.85, bias=-5e3) for f in T.ground_shadow(parts, skip=("tail",))]
     body, W, H = T.draw_body(parts, dict(cols), yaw=yaw, pitch=pitch, size=size, line_w=line_w,
-                             no_folds=("tail", "implant", "ferrule"), strokes=strokes, under=under, over=over,
+                             no_folds=("tail", "implant", "ferrule", "water"), strokes=strokes, under=under,
+                             over=over,
                              shade=shade, group=True)
     return body, W, H
 
@@ -421,14 +586,17 @@ def _mouse3d(p):
         return _fallback(p, "mouse", NO_LIBS)
     pose = str(p.p.get("pose") or "walk")
     place = str(p.p.get("scene") or "none").replace("-", "_").replace(" ", "_")
-    place = {"arena": "open_field", "home_cage": "cage", "epm": "plus_maze", "elevated_plus_maze": "plus_maze"
-             }.get(place, place)
+    place = {"arena": "open_field", "home_cage": "cage", "epm": "plus_maze", "elevated_plus_maze": "plus_maze",
+             "morris_water_maze": "water_maze", "mwm": "water_maze", "pool": "water_maze", "wheel": "head_fixed",
+             "treadmill": "head_fixed", "head_fixed_wheel": "head_fixed", "rota_rod": "rotarod"}.get(place, place)
     place = place if place in SCENES else "none"
+    if "pose" not in p.p:                        # the pose a scene implies
+        pose = {"water_maze": "swim", "rotarod": "grip", "head_fixed": "grip"}.get(place, pose)
     head = str(p.p.get("implant") or "none")
     view = str(p.p.get("view") or "3/4")
     yaw, pitch = VIEWS.get(view, VIEWS["3/4"])
-    if place != "none" and "view" not in p.p:
-        yaw, pitch = -35, 32                     # an arena is seen from above and to one side
+    if place != "none" and "view" not in p.p:   # an arena is seen from above and to one side; a rod nearly level
+        yaw, pitch = {"rotarod": (-20, 10), "head_fixed": (-35, 15), "water_maze": (-35, 38)}.get(place, (-35, 32))
     try:
         yaw = float(p.p.get("yaw", yaw))
         pitch = float(p.p.get("pitch", pitch))

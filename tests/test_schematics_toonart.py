@@ -110,3 +110,29 @@ def test_a_large_structure_is_drawn_finer_and_lit(pdb_file, offline, monkeypatch
     for side in (60, 200):                               # an icon in a workflow; the subject of a figure
         TA._structure(G.Pen(doc, 0, 0, side, side, "#3A84CA", {"pdb": str(pdb_file)}))
     assert seen == [("residues", "occlusion"), ("atoms", "lit")]
+
+
+def test_a_rod_a_pool_and_a_wheel_each_set_their_own_pose():
+    for place, want in (("rotarod", "rod"), ("water_maze", "water"), ("head_fixed", "holder")):
+        r = render(_abstract([{"id": "m", "glyph": "mouse_3d", "label": "Test", "pose": {"scene": place}}]))
+        assert not r["problems"], (place, r["problems"])
+        svg = r["svg"]
+        assert 'data-tone="prop"' in svg, place
+        drawn = set(re.findall(r'data-part="([^"]+)"', svg))
+        if place == "water_maze":                      # swimming: the water is part of the body, the paws under it
+            assert "water" in drawn and "paw" not in drawn
+        if place == "head_fixed":                      # a head plate on the skull and its bar held from the side
+            assert "implant" in drawn and 'data-tone="stroke"' in svg
+
+
+def test_a_mouse_on_a_rod_stands_on_its_curve():
+    r = TA.PERCH["rotarod"]
+    parts, _ = TA.mouse_rig(**TA.POSES["grip"], perch=r, tail_floor=-1e3)
+    axis = (TA.PERCH_X, -r)
+    feet = [p for p in parts if p.part == "paw" and p.kind == T.CONE]
+    assert len(feet) == 2
+    for p in feet:
+        for x, y, _ in (p.a, p.b):
+            assert abs(((x - axis[0]) ** 2 + (y - axis[1]) ** 2) ** 0.5 - r) < 2.5   # on the rod, not above it
+    tail = [p for p in parts if p.part == "tail"]
+    assert min(p.b[1] for p in tail) < -r                                            # the tail hangs below the rod

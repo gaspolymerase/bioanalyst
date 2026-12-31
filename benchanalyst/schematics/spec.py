@@ -4782,8 +4782,8 @@ drug_bundle: {"pills": "short"}; coronavirus: {"cargo": "hairpin"}; virion_part:
 "hairpin"} (a key mark); dose_mark: {"n": 25, "dir": "down"}; epithelium_section: {"bleed": 0.13, "graded": true};
 scatter_pair: {"frame": "heavy"}; part_cup, part_wedge, part_lobe (docking parts): {"side": "left"};
 protein_part: {"shaded": true}; gpcr: {"helix_width": 1.35, "ensemble_style": "ovals"}.
-structure (3D, from PDB): {"pdb": "4HHB", "by": "chain"}; mouse_3d: {"pose": "walk"|"rear"|"groom"|"curl",
-"view": "side"|"3/4"|"top", "scene": "open_field"|"cage"|"plus_maze", "implant": "fiber"}."""]
+structure: {"pdb": "4HHB", "by": "chain"}; mouse_3d: {"pose": "walk"|"rear"|"groom"|"curl", "view": "side"|"3/4",
+"scene": "open_field"|"cage"|"plus_maze"|"rotarod"|"water_maze"|"head_fixed", "implant": "fiber"}."""]
     if "experiment" in kinds:
         parts.append("""
 kind "experiment": "subjects" {glyph, label, n}; "groups" [{id, label, detail?}]; either "timeline"
