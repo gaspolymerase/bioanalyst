@@ -12,11 +12,23 @@ Nothing here is drawn by hand: a new view is a new rotation, a new protein is a 
 from __future__ import annotations
 
 import gzip
+import itertools
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+
+
+def available():
+    """Whether the libraries the tracing needs (scipy, scikit-image) are installed."""
+    try:
+        import scipy.ndimage  # noqa: F401
+        import skimage.measure  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
 
 try:                                    # the rasteriser is a tight loop; numba makes it fast, numpy still works
     from numba import njit
@@ -221,6 +233,7 @@ class Buffers:
     scale: float                        # pixels per model unit
     parts: list                         # part names, by index
     curv: np.ndarray = None             # the surface's smaller principal curvature (1 / model unit; < 0 concave)
+    view: tuple = None                  # (camera rotation, x0, y0, step): model point -> pixel, for strokes
 
 
 def render_buffers(xyz, radius, part_of, parts, *, rotation=None, size=640, pad=8, light=(-0.45, 0.6, 0.66),
@@ -299,10 +312,40 @@ class Region:
     area: int
     fill: str                            # path of the region
     shadow: str                          # path of its shadow band ("" when it has none)
+    deep: str = ""                       # path of its deepest shade: tucked in behind something, or in a crevice
+    lit: str = ""                        # path of its lit face (the brightest tone), when tones are banded
 
 
-def regions(buf: Buffers, *, jump=None, shadow_at=0.18, min_px=None) -> list[Region]:
-    """Cut the buffers into regions, back to front. `jump`: a depth step (model units) that draws a line."""
+def occlusion(buf: Buffers, radius=None, bias=0.5):
+    """How shut in each pixel of the surface is (0 open .. 1 enclosed), from the depth map alone: the share of the
+    nearby surface that stands in front of it, nearer ones counting more. A crevice, a fold, and the strip of a part
+    just behind another's edge come out shut in; a face turned to the viewer comes out open."""
+    from scipy import ndimage as ndi
+    obj = buf.part >= 0
+    H, W = obj.shape
+    r = radius or max(4.0, 0.035 * max(H, W))
+    d = np.where(obj, buf.depth, np.nan)
+    floor = np.nanmin(d) if obj.any() else 0.0
+    d = np.where(obj, buf.depth, floor - 4 * r)            # the background counts as far away (open)
+    d = ndi.gaussian_filter(d, 0.8)
+    acc = np.zeros_like(d)
+    wsum = 0.0
+    for rad in (0.35 * r, 0.7 * r, r):
+        for a in np.linspace(0, 2 * np.pi, 12, endpoint=False):
+            dx, dy = round(rad * np.cos(a)), round(rad * np.sin(a))
+            q = np.roll(np.roll(d, dy, 0), dx, 1)
+            rise = np.clip((q - d - bias) / rad, 0, 1.5)      # how far the neighbour stands in front, as a slope
+            w = 1.0 / (1.0 + rad / r)
+            acc += w * np.clip(rise, 0, 1)
+            wsum += w
+    ao = ndi.gaussian_filter(acc / wsum, 1.2)
+    return np.where(obj, ao, 0.0)
+
+
+def regions(buf: Buffers, *, jump=None, shadow_at=0.18, min_px=None, ao=None, deep_at=0.3, lit_at=None) -> list[Region]:
+    """Cut the buffers into regions, back to front. `jump`: a depth step (model units) that draws a line. ao: an
+    occlusion map (occlusion()); where it passes deep_at the region gets its deepest shade. lit_at: the light above
+    which a region gets its lit tone."""
     H, W = buf.depth.shape
     j = (jump if jump is not None else 3.0) * buf.scale
     lab, n = _components(buf.part, buf.depth, j, H, W)
@@ -324,8 +367,15 @@ def regions(buf: Buffers, *, jump=None, shadow_at=0.18, min_px=None) -> list[Reg
             continue
         sh = sub & (buf.light[sl] < shadow_at)
         shadow = _shift(_trace(sh, sigma=1.6, min_area=min_px * 0.6), x0, y0) if sh.sum() > min_px else ""
+        deep = lit = ""
+        if ao is not None:
+            dm = sub & (ao[sl] > deep_at)
+            deep = _shift(_trace(dm, sigma=1.8, min_area=min_px * 0.5), x0, y0) if dm.sum() > min_px * 0.5 else ""
+        if lit_at is not None:
+            lm = sub & (buf.light[sl] > lit_at)
+            lit = _shift(_trace(lm, sigma=1.8, min_area=min_px * 0.6), x0, y0) if lm.sum() > min_px else ""
         part = int(buf.part[sl][sub][0])
-        out.append(Region(part, float(mean_d[k]), int(area[k]), fill, shadow))
+        out.append(Region(part, float(mean_d[k]), int(area[k]), fill, shadow, deep, lit))
     return out
 
 
@@ -409,11 +459,65 @@ def soften(hexc, L=0.8):
     return S.from_oklch(max(L, l0) if l0 > 0.9 else L, min(C, 0.03 + 0.5 * C) if L > 0.85 else C * 0.85, h)
 
 
-def svg_group(buf, regs, colors, *, line_w=1.1, outline_w=2.2, outline=None, haze=0.0, ink=None, gid="toon",
-              crack="#6B6870", folds=()):
-    """The regions as an SVG <g>: per part a <g data-part=...> is not kept (regions interleave in depth), so each
-    path carries data-part; a recolour finds them by it."""
+SHADES = ("ink", "soft", "occlusion", "bands")
+
+
+def edge_tone(hexc, L=None):
+    """The outline of a part: a deep tone of its own hue rather than black."""
     from . import styles as S
+    l0, C, h = S.to_oklch(hexc)
+    return S.from_oklch(L if L is not None else max(0.3, min(0.46, l0 - 0.36)), min(C * 1.2 + 0.015, 0.09), h)
+
+
+def _shade_group(buf, regs, colors, *, shade, outline_w, haze, folds, edge_l=None, gid="toon"):
+    """Light and shade without inner lines: each part outlined in a deep tone of its own colour (strokes laid under
+    every fill, so only their outer half shows, along the silhouette); inside, flat tones: the fill, a shadow band,
+    and with "occlusion" a deeper tone where the surface is tucked in (behind another part, in a crevice), with
+    "bands" also a lit tone; folds become soft shade, not ink."""
+    from . import styles as S
+    zs = [r.depth for r in regs] or [0]
+    z0, z1 = min(zs), max(zs)
+    under, parts = [], []
+    for r in regs:
+        name = buf.parts[r.part]
+        base = colors[r.part % len(colors)] if isinstance(colors, list) else colors.get(name, "#999999")
+        if haze and z1 > z0:
+            t = (z1 - r.depth) / (z1 - z0)
+            L, C, h = S.to_oklch(base)
+            base = S.from_oklch(L + haze * t * (1 - L), C * (1 - 0.5 * haze * t), h)
+        L, C, h = S.to_oklch(base)
+        sh = S.from_oklch(max(L - 0.085, 0.25), min(C * 1.12, C + 0.02), h)
+        dp = S.from_oklch(max(L - 0.18, 0.22), min(C * 1.2, C + 0.03), h)
+        hi = S.from_oklch(min(L + 0.06, 0.97), C * 0.85, h)
+        eg = edge_tone(base, edge_l)
+        under.append(f'<path data-part="{name}" data-tone="outline" d="{r.fill}" fill="{eg}" stroke="{eg}" '
+                     f'stroke-width="{outline_w * 2:.2f}" stroke-linejoin="round"/>')
+        parts.append(f'<path data-part="{name}" d="{r.fill}" fill="{base}" stroke="none"/>')
+        if shade == "bands" and r.lit:
+            parts.append(f'<path data-part="{name}" data-tone="lit" d="{r.lit}" fill="{hi}" stroke="none"/>')
+        if r.shadow:
+            parts.append(f'<path data-part="{name}" data-tone="shadow" d="{r.shadow}" fill="{sh}" stroke="none"/>')
+        if r.deep and shade in ("occlusion", "bands"):
+            parts.append(f'<path data-part="{name}" data-tone="deep" d="{r.deep}" fill="{dp}" stroke="none"/>')
+    for k, path in folds:                            # folds as a soft shade of the part, not a line
+        name = buf.parts[k]
+        base = colors[k % len(colors)] if isinstance(colors, list) else colors.get(name, "#999999")
+        L, C, h = S.to_oklch(base)
+        parts.append(f'<path data-part="{name}" data-tone="fold" d="{path}" '
+                     f'fill="{S.from_oklch(max(L - 0.2, 0.22), min(C * 1.2, C + 0.03), h)}" fill-opacity="0.55" '
+                     f'stroke="none"/>')
+    return f'<g id="{gid}">' + "".join(under) + "".join(parts) + "</g>"
+
+
+def svg_group(buf, regs, colors, *, line_w=1.1, outline_w=2.2, outline=None, haze=0.0, ink=None, gid="toon",
+              crack="#6B6870", folds=(), shade="ink", edge_l=None):
+    """The regions as an SVG <g>: per part a <g data-part=...> is not kept (regions interleave in depth), so each
+    path carries data-part; a recolour finds them by it. shade: "ink" (lines between regions and down folds),
+    or "soft", "occlusion", "bands" (light and shade in flat tones, outlined in each part's own deep tone)."""
+    from . import styles as S
+    if shade != "ink":
+        return _shade_group(buf, regs, colors, shade=shade, outline_w=outline_w, haze=haze, folds=folds,
+                            edge_l=edge_l, gid=gid)
     zs = [r.depth for r in regs] or [0]
     z0, z1 = min(zs), max(zs)
     parts = []
@@ -469,7 +573,8 @@ def structure_parts(st: Structure, by="entity"):
 
 
 def draw_structure(st: Structure, colors, *, by="entity", detail="atoms", yaw=0.0, pitch=0.0, roll=0.0, upright=False,
-                   size=640, jump=None, haze=0.25, ink=None, line_w=None, bg=None, fill_l=0.8, folds=1.0):
+                   size=640, jump=None, haze=0.25, ink=None, line_w=None, bg=None, fill_l=0.8, folds=1.0,
+                   shade="ink", group=False):
     """A structure as a toon SVG. detail: "atoms" (every atom, the illustrator's molecular look), "residues"
     (one sphere per residue, smoother), "blob" (larger spheres, the softest)."""
     if detail == "residues":
@@ -485,7 +590,8 @@ def draw_structure(st: Structure, colors, *, by="entity", detail="atoms", yaw=0.
     buf = render_buffers(st.xyz, st.radius, part_of, names, rotation=R, size=size,
                          smooth={"atoms": 2.5, "residues": 3.5, "blob": 5.0}[detail])
     jump = jump if jump is not None else {"atoms": 4.0, "residues": 6.0, "blob": 8.0}[detail]
-    regs = regions(buf, jump=jump)
+    ao = occlusion(buf) if shade in ("occlusion", "bands") else None
+    regs = regions(buf, jump=jump, ao=ao, lit_at=0.62 if shade == "bands" else None)
     if isinstance(colors, dict):
         cols = dict(colors)
     else:
@@ -495,9 +601,13 @@ def draw_structure(st: Structure, colors, *, by="entity", detail="atoms", yaw=0.
     lw = line_w or max(0.7, size / 700)
     fl = creases(buf, reach={"atoms": 4.0, "residues": 5.0, "blob": 7.0}[detail],
                  depth={"atoms": 7.5, "residues": 9.0, "blob": 11.0}[detail] / folds,
-                 grain={"atoms": 1.0, "residues": 2.0, "blob": 2.5}[detail], rim=0.5) if folds else ()
-    return svg(buf, svg_group(buf, regs, cols, line_w=lw, outline_w=lw * 2, haze=haze, ink=ink, folds=fl),
-               bg=bg), names
+                 grain={"atoms": 1.0, "residues": 2.0, "blob": 2.5}[detail], rim=0.5) if folds and ao is None else ()
+    body = svg_group(buf, regs, cols, line_w=lw, outline_w=lw * (2 if shade == "ink" else 1.4), haze=haze, ink=ink,
+                     folds=fl, shade=shade)
+    if group:                                           # the drawing alone, and its size in pixels, to place
+        H, W = buf.depth.shape
+        return body, W, H, names
+    return svg(buf, body, bg=bg), names
 
 
 # ------------------------------------------------------------------ bodies built from simple parts (signed distances)
@@ -679,8 +789,9 @@ def _march(kinds, P, K, bb, x0, y0, step, W, H, zmax, zmin, lx, ly, lz, hc):
 
 
 def render_body(parts: list[Part], *, yaw=0.0, pitch=0.0, size=520, pad=10, light=(-0.45, 0.62, 0.65),
-                curv_h=0.6) -> Buffers:
-    """Ray-march a body seen from yaw (turn about the vertical) and pitch (look down from above, degrees)."""
+                curv_h=0.6, extra=None) -> Buffers:
+    """Ray-march a body seen from yaw (turn about the vertical) and pitch (look down from above, degrees). extra:
+    more model points the picture must hold (the props of a scene round the body)."""
     cam = _rot(yaw, pitch, 0.0)
     names = list(dict.fromkeys(p.part for p in parts))
     kinds = np.array([p.kind for p in parts], np.int64)
@@ -703,6 +814,9 @@ def render_body(parts: list[Part], *, yaw=0.0, pitch=0.0, size=520, pad=10, ligh
         m = p.k * 0.5
         bb[i] = (mn[0] - m, mx[0] + m, mn[1] - m, mx[1] + m)
         lo, hi = np.minimum(lo, mn), np.maximum(hi, mx)
+    if extra is not None and len(extra):
+        q = np.asarray(extra, float) @ cam.T
+        lo, hi = np.minimum(lo, q.min(0)), np.maximum(hi, q.max(0))
     step = max(hi[0] - lo[0], hi[1] - lo[1]) / (size - 2 * pad)
     W = math.ceil((hi[0] - lo[0]) / step) + 2 * pad
     H = math.ceil((hi[1] - lo[1]) / step) + 2 * pad
@@ -715,15 +829,87 @@ def render_body(parts: list[Part], *, yaw=0.0, pitch=0.0, size=520, pad=10, ligh
     pos = {n: i for i, n in enumerate(names)}
     lut = np.array([pos[n] for n in part_names] + [-1])
     part = np.where(pidx >= 0, lut[pidx], -1)
-    return Buffers(depth / step, part, np.where(part >= 0, lit, -1), 1.0 / step, names, curv)
+    return Buffers(depth / step, part, np.where(part >= 0, lit, -1), 1.0 / step, names, curv, (cam, x0, y0, step))
+
+
+def _strokes(buf, strokes, colors, width, tol=1.5):
+    """Thin lines in 3D (whiskers): each a list of model points, drawn where they are not behind the body."""
+    cam, x0, y0, step = buf.view
+    H, W = buf.depth.shape
+    out = []
+    for pts, key, wk in strokes:
+        dense = []
+        for a, b in itertools.pairwise(pts):
+            a, b = np.asarray(a, float), np.asarray(b, float)
+            n = max(2, int(np.linalg.norm(b - a) / step / 2))
+            dense += [a + (b - a) * t for t in np.linspace(0, 1, n, endpoint=False)]
+        dense.append(np.asarray(pts[-1], float))
+        runs, cur = [], []
+        for q in dense:
+            c = cam @ q
+            px, py, z = (c[0] - x0) / step, (y0 - c[1]) / step, c[2] / step
+            i, j = round(py), round(px)
+            seen = not (0 <= i < H and 0 <= j < W) or buf.part[i, j] < 0 or z >= buf.depth[i, j] - tol
+            if seen:
+                cur.append((px, py))
+            elif cur:
+                runs.append(cur)
+                cur = []
+        if cur:
+            runs.append(cur)
+        col = colors.get(key, key)
+        for r in runs:
+            if len(r) > 1:
+                d = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in r)
+                out.append(f'<path d="{d}" fill="none" stroke="{col}" stroke-width="{width * wk:.2f}" '
+                           f'stroke-linecap="round" stroke-opacity="0.75" data-tone="stroke"/>')
+    return "".join(out)
+
+
+def _props(buf, props, lw):
+    """Flat faces of a scene (a floor, walls, a maze's arms), projected with the body's camera; far ones first."""
+    cam, x0, y0, step = buf.view
+    done = []
+    for pr in props:
+        q = np.asarray(pr["pts"], float) @ cam.T
+        xy = [((x - x0) / step, (y0 - y) / step) for x, y, _ in q]
+        d = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in xy) + (" Z" if pr.get("closed", True) else "")
+        fill = pr.get("fill") or "none"
+        op = pr.get("opacity", 1)
+        stroke = pr.get("stroke")
+        sw = lw * pr.get("width", 1.0)
+        att = f' fill-opacity="{op}"' if op != 1 and fill != "none" else ""
+        st = (f' stroke="{stroke}" stroke-width="{sw:.2f}" stroke-linejoin="round" stroke-linecap="round"'
+              if stroke else "")
+        done.append((float(q[:, 2].mean()) + pr.get("bias", 0.0),
+                     f'<path d="{d}" fill="{fill}"{att}{st} data-tone="prop"/>'))
+    return "".join(p for _, p in sorted(done, key=lambda t: t[0]))
 
 
 def draw_body(parts, colors, *, yaw=0.0, pitch=0.0, size=520, jump=4.0, ink=None, line_w=None, bg=None,
-              shadow_at=0.12, haze=0.0, folds=1.0, fold_radius=14.0):
-    buf = render_body(parts, yaw=yaw, pitch=pitch, size=size)
+              shadow_at=0.12, haze=0.0, folds=1.0, fold_radius=14.0, no_folds=(), strokes=(), under=(), over=(),
+              shade="ink", group=False):
+    """strokes: thin 3D lines drawn over the body where they are in sight, [(points, colour or part, width)].
+    under, over: flat faces of a scene drawn behind and in front of the body, [{"pts": [3D points], "fill",
+    "stroke", "width", "opacity", "closed", "bias"}] (a floor and far walls under; near walls over, see-through)."""
+    pts = [q for pr in list(under) + list(over) for q in pr["pts"]] + [q for st_ in strokes for q in st_[0]]
+    buf = render_body(parts, yaw=yaw, pitch=pitch, size=size, extra=pts or None)
     buf.depth = buf.depth / buf.scale * buf.scale            # depth is in pixels; jump is in model units
-    regs = regions(buf, jump=jump, shadow_at=shadow_at)
+    ao = occlusion(buf) if shade in ("occlusion", "bands") else None
+    regs = regions(buf, jump=jump, shadow_at=shadow_at, ao=ao, lit_at=0.6 if shade == "bands" else None)
     cols = {n: colors.get(n, "#BBBBBB") for n in buf.parts}
     lw = line_w or max(0.8, size / 520)
     fl = creases(buf, reach=2.0, radius=fold_radius * folds) if folds else ()
-    return svg(buf, svg_group(buf, regs, cols, line_w=lw, outline_w=lw * 1.8, haze=haze, ink=ink, folds=fl), bg=bg)
+    fl = [(k, d) for k, d in fl if buf.parts[k] not in no_folds]     # a thin tube (a tail) bends without folds
+    body = svg_group(buf, regs, cols, line_w=lw, outline_w=lw * (1.8 if shade == "ink" else 1.3), haze=haze,
+                     ink=ink, folds=fl, shade=shade)
+    if strokes:
+        body += _strokes(buf, strokes, colors, lw)
+    if under:
+        body = _props(buf, under, lw) + body
+    if over:
+        body += _props(buf, over, lw)
+    if group:
+        H, W = buf.depth.shape
+        return body, W, H
+    return svg(buf, body, bg=bg)

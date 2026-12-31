@@ -587,8 +587,8 @@ def _pose(e):
         raw = {"loop": raw}
     if not isinstance(raw, dict):
         return {}
-    def plain(v_):
-        return v_ if isinstance(v_, (bool, int, float)) else str(v_)[:40]
+    def plain(v_, n=40):
+        return v_ if isinstance(v_, (bool, int, float)) else str(v_)[:n]
     def flat(d_):
         return {str(a)[:24]: plain(b) for a, b in list(d_.items())[:8] if isinstance(b, (bool, int, float, str))}
     out = {}
@@ -596,7 +596,7 @@ def _pose(e):
         if k_ == "rotate":
             continue
         if isinstance(v_, (bool, int, float, str)):
-            out[str(k_)[:24]] = plain(v_)
+            out[str(k_)[:24]] = plain(v_, 300 if k_ in ("pdb", "file") else 40)   # a structure's file path
         elif isinstance(v_, (list, tuple)):          # a short list of plain values (the states of several genes),
             got = [plain(x) if isinstance(x, (bool, int, float, str)) else flat(x)   # or of small records (a
                    for x in v_[:12] if isinstance(x, (bool, int, float, str, dict))]  # cell's named receptors)
@@ -4758,7 +4758,10 @@ true, "layers": [3, 3, 1]}; scatter_pair: {"points": 7}; blastocysts: {"zona": "
 drug_bundle: {"pills": "short"}; coronavirus: {"cargo": "hairpin"}; virion_part: {"part": "S"|"M"|"E"|"N"|"gRNA"|
 "hairpin"} (a key mark); dose_mark: {"n": 25, "dir": "down"}; epithelium_section: {"bleed": 0.13, "graded": true};
 scatter_pair: {"frame": "heavy"}; part_cup, part_wedge, part_lobe (docking parts): {"side": "left"};
-protein_part: {"shaded": true}; gpcr: {"helix_width": 1.35, "ensemble_style": "ovals"}."""]
+protein_part: {"shaded": true}; gpcr: {"helix_width": 1.35, "ensemble_style": "ovals"}.
+structure (3D): {"pdb": "4HHB" or a file, "detail": "residues"|"blob", "by": "chain", "yaw": 90};
+mouse_3d: {"pose": "walk"|"rear"|"groom"|"curl", "view": "side"|"3/4"|"top"|"front", "scene":
+"open_field"|"cage"|"plus_maze", "implant": "fiber"}."""]
     if "experiment" in kinds:
         parts.append("""
 kind "experiment": "subjects" {glyph, label, n}; "groups" [{id, label, detail?}]; either "timeline"

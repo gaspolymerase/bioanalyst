@@ -1,0 +1,432 @@
+"""Elements drawn by toon rendering (toon.py): a protein structure from its PDB entry, and a mouse built in 3D whose
+pose and view are parameters. Both stay vector and recolour by part like any element.
+
+"structure": pose {"pdb": "4HHB" (an entry id; fetched once and kept) or a path to a .pdb / .pdb.gz file,
+"detail": "residues" | "atoms" | "blob", "by": "entity" | "chain" | "kind", "yaw", "pitch", "roll" (degrees),
+"upright": true (a ring or trimer stands on its symmetry axis), "folds": false, "colors": {part: colour}}.
+The parts are "e1", "e2"... (one per distinct molecule), chain letters with "by": "chain", or "protein", "nucleic",
+"ligand" with "by": "kind"; "ligand" is any bound small molecule or glycan.
+
+"mouse_3d": pose {"pose": "walk" | "rear" | "groom" | "curl", "view": "side" | "3/4" | "top" | "front" | "back",
+"yaw", "pitch" (to set the view by hand), "fur": colour (or the element's own colour), "scene": "open_field" |
+"cage" | "plus_maze" (the mouse in an arena), "implant": "fiber" | "electrode", "light": colour (the fibre's),
+"colors": {"ear", "paw", "tail", "nose", "eye", "whisker", "floor", "wall", "bedding": colour}}.
+"""
+
+from __future__ import annotations
+
+import gzip
+import math
+import os
+import re
+import urllib.request
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+
+from . import glyphs as G
+from . import styles as S
+from . import toon as T
+
+# ------------------------------------------------------------------ structures: where they come from
+
+PDB_ID = re.compile(r"^[0-9][A-Za-z0-9]{3}$")
+# the wwPDB's own file server, then its open copy on AWS; tried in order, the first that answers is kept
+SOURCES = ("https://files.rcsb.org/download/{id}.pdb.gz",
+           "https://pdbsnapshots.s3.us-west-2.amazonaws.com/{snap}/pub/pdb/data/structures/divided/pdb/{mid}/pdb{lid}.ent.gz")
+SNAPSHOTS = ("20260101", "20250101")
+FETCH = {"allowed": True, "timeout": 20}
+
+
+def cache_dir():
+    d = Path(os.environ.get("BENCHANALYST_STRUCTURES") or Path.home() / ".benchanalyst" / "structures")
+    return d
+
+
+def structure_path(ref):
+    """A local file for a PDB id or a path: a file given is used as it is; an id is looked up in the cache and,
+    when fetching is allowed, downloaded once. None when there is no file."""
+    ref = str(ref or "").strip()
+    if not ref:
+        return None
+    p = Path(ref).expanduser()
+    if p.suffix in (".pdb", ".gz", ".ent") and p.is_file():
+        return p
+    if not PDB_ID.match(ref):
+        return None
+    pid = ref.upper()
+    hit = cache_dir() / f"{pid}.pdb.gz"
+    if hit.is_file():
+        return hit
+    if not FETCH["allowed"]:
+        return None
+    for tpl in SOURCES:
+        for snap in (SNAPSHOTS if "{snap}" in tpl else ("",)):
+            url = tpl.format(id=pid, lid=pid.lower(), mid=pid.lower()[1:3], snap=snap)
+            try:
+                with urllib.request.urlopen(url, timeout=FETCH["timeout"]) as r:
+                    data = r.read()
+            except Exception:           # noqa: BLE001,S112  (offline, refused, not found: try the next source)
+                continue
+            if data[:2] != b"\x1f\x8b" or len(data) < 200:
+                continue
+            try:
+                gzip.decompress(data)[:10]
+            except OSError:
+                continue
+            hit.parent.mkdir(parents=True, exist_ok=True)
+            hit.write_bytes(data)
+            return hit
+    return None
+
+
+@lru_cache(maxsize=16)
+def _read(path, mtime):
+    return T.read_pdb(path)
+
+
+@lru_cache(maxsize=64)
+def _structure_body(path, mtime, detail, by, yaw, pitch, roll, upright, folds, size, cols, line_w):
+    body, W, H, _names = T.draw_structure(_read(path, mtime), dict(cols), by=by, detail=detail, yaw=yaw,
+                                          pitch=pitch, roll=roll, upright=upright, size=size,
+                                          folds=1.0 if folds else 0, line_w=line_w, group=True)
+    return body, W, H
+
+
+def _part_colors(p):
+    """Colours for the parts: the pose's own, else the style's protein colours in turn (the element's own colour
+    first when it was given one); bound ligands in the accent."""
+    st = p.st
+    roles = ["protein", "receptor", "enzyme", "kinase", "tf", "antibody"]
+    base = [st.color(r) for r in roles]
+    if not p.natural:
+        base = [p.color] + base
+    own = p.p.get("colors") if isinstance(p.p.get("colors"), dict) else {}
+    seq = list(dict.fromkeys(base))
+    return seq, {str(k): S.resolve_color(str(v), st, "protein") for k, v in own.items()}, st.color("accent")
+
+
+def _place(p, body, W, H):
+    k = min(p.w / W, p.h / H)
+    x = p.x0 + (p.w - W * k) / 2
+    y = p.y0 + (p.h - H * k) / 2
+    p.out.append(f'<g transform="translate({x:.2f},{y:.2f}) scale({k:.4f})">{body}</g>')
+
+
+def _fallback(p, glyph, note):
+    """Draw the flat element instead, and say why in the figure's notes."""
+    G.GLYPHS[glyph].draw(p)
+    if not isinstance(getattr(p.doc, "notes", None), list):
+        p.doc.notes = []
+    if note not in p.doc.notes:
+        p.doc.notes.append(note)
+
+
+NO_LIBS = "toon elements need scipy and scikit-image (pip install scikit-image); drawn flat instead"
+
+
+def _structure(p):
+    if not T.available():
+        return _fallback(p, "protein", NO_LIBS)
+    ref = p.p.get("pdb") or p.p.get("structure") or p.p.get("file")
+    path = structure_path(ref)
+    if path is None:
+        why = "no PDB id or file given" if not ref else f"structure {ref!r} could not be found or fetched"
+        return _fallback(p, "protein", f"structure: {why}; drawn as a generic protein")
+    detail = str(p.p.get("detail") or "residues")
+    detail = detail if detail in ("atoms", "residues", "blob") else "residues"
+    by = str(p.p.get("by") or "entity")
+    by = by if by in ("entity", "chain", "kind") else "entity"
+    seq, own, accent = _part_colors(p)
+    st = _read(str(path), path.stat().st_mtime)
+    names = T.structure_parts(st if detail == "atoms" else T.coarse(st), by)[0]
+    cols = {}
+    i = 0
+    for n in names:
+        if n in own:
+            cols[n] = own[n]
+        elif n == "ligand":
+            cols[n] = own.get("ligand", accent)
+        else:
+            cols[n] = seq[i % len(seq)]
+            i += 1
+    size = int(max(260, min(900, 2.2 * max(p.w, p.h))))
+    lw = max(0.6, size / 700)
+    def num(key, d=0.0):
+        try:
+            return float(p.p.get(key, d))
+        except (TypeError, ValueError):
+            return d
+    body, W, H = _structure_body(str(path), path.stat().st_mtime, detail, by, num("yaw"), num("pitch"), num("roll"),
+                                 bool(p.p.get("upright")), p.p.get("folds", True) is not False, size,
+                                 tuple(sorted(cols.items())), lw)
+    _place(p, body, W, H)
+
+
+G.glyph("structure", "proteins", "Protein structure (from PDB)", 70, 70, "protein",
+        aliases=("pdb", "pdb_structure", "protein_structure", "structure_toon"))(_structure)
+
+
+# ------------------------------------------------------------------ the mouse, in 3D
+
+def _v(*a):
+    return np.array(a, float)
+
+
+def _dir(pitch, yaw):
+    """A unit vector: pitch up from the horizontal, yaw turning toward the mouse's left."""
+    p, y = math.radians(pitch), math.radians(yaw)
+    return _v(math.cos(p) * math.cos(y), math.sin(p), -math.cos(p) * math.sin(y))
+
+
+POSES = {"walk": {"gait": 0.6},
+         "rear": {"rear": 62, "head_pitch": -20, "paws": "chest", "tail": (-5, 10)},
+         "groom": {"rear": 64, "head_pitch": -48, "paws": "face", "tail": (-5, 12)},
+         "curl": {"curl": 250, "lie": 9, "head_pitch": -12, "paws": "tucked", "tail": (0, 0), "tail_wrap": 1}}
+VIEWS = {"side": (0, 0), "3/4": (-35, 18), "top": (0, 89), "front": (-90, 8), "back": (90, 12),
+         "below": (0, -60)}
+
+
+def mouse_rig(rear=0.0, curl=0.0, head_pitch=-8.0, head_yaw=0.0, gait=0.0, tail=(-10, 12), lie=0.0,
+              paws="ground", tail_wrap=0):
+    """The parts of a mouse (millimetres, x to the nose, y up), posed, and its whiskers as 3D lines: rear lifts the
+    front of the body, curl bends it round sideways (a sleeping mouse), gait swings the legs, paws puts the
+    forepaws on the ground, at the chest, the face or tucked; tail_wrap lays the tail round the body."""
+    Pt, ELL, CONE = T.Part, T.ELL, T.CONE
+    P = []
+    R = _v(-20, 18 - lie, 0)
+    a1 = _dir(rear * 0.55, curl * 0.35)
+    C = R + 24 * a1
+    a2 = _dir(rear + head_pitch * 0.4, curl * 0.75)
+    N = C + 15 * a2
+    a3 = _dir(rear + head_pitch, curl + head_yaw)
+    Hc = N + 8 * a3
+    yaw1, yaw3 = curl * 0.7, curl + head_yaw
+    P.append(Pt(ELL, "body", tuple(R), (21, 16, 15.5), rot=(yaw1 * 0.5, rear * 0.3, 0), k=10))
+    P.append(Pt(ELL, "body", tuple(C), (18, 13.5, 12.5), rot=(yaw1, rear * 0.55, 0), k=12))
+    P.append(Pt(ELL, "body", tuple(Hc), (13.5, 9.6, 9.2), rot=(yaw3, rear + head_pitch, 0), k=7))
+    tip = Hc + 17 * a3 + _v(0, -3, 0)
+    P.append(Pt(CONE, "body", tuple(Hc + 4 * a3), tuple(tip), 7.5, 2.4, k=5))
+    P.append(Pt(ELL, "nose", tuple(tip + 1.2 * a3), (2.0, 1.7, 1.9), k=0.6))
+    side = np.cross(a3, _v(0, 1, 0))
+    side /= np.linalg.norm(side)
+    up = np.cross(side, a3)
+    for s in (1, -1):
+        P.append(Pt(ELL, "eye", tuple(Hc + 7.5 * a3 + 2.8 * up + s * 6.6 * side), (2.1, 2.1, 2.1), k=0.4))
+        P.append(Pt(ELL, "ear", tuple(Hc - 2.5 * a3 + 8.5 * up + s * 6.5 * side), (5.8, 7.2, 1.6),
+                    rot=(yaw3 - s * 35, rear + head_pitch + 10, s * 15), k=1.2))
+    # whiskers: from the sides of the snout, fanning out and back, a little down
+    strokes = []
+    for s in (1, -1):
+        root = tip - 2.6 * a3 + 0.4 * up + s * 2.4 * side
+        for ang, lift in ((-28, 0.25), (-12, 0.05), (4, -0.2)):
+            d = math.radians(ang)
+            out = s * side * math.cos(d) - a3 * 0.35 + up * (lift + math.sin(d) * 0.3)
+            out /= np.linalg.norm(out)
+            bend = out - 0.25 * a3 - 0.15 * up
+            strokes.append(([root, root + 7 * out, root + 7 * out + 6 * bend / np.linalg.norm(bend)], "whisker", 0.5))
+    sideC = np.cross(a1, _v(0, 1, 0))
+    sideC /= np.linalg.norm(sideC)
+    for s in (1, -1):
+        ph = gait * s
+        hip = R + _v(-4, -5, 0) + s * 9 * sideC
+        knee = _v(hip[0] + 6 + 4 * ph, 5 - lie * 0.25, hip[2])
+        P.append(Pt(CONE, "body", tuple(hip), tuple(knee), 8.5, 3.0, k=4))
+        heel = _v(knee[0] - 1, 1.6, knee[2])
+        P.append(Pt(CONE, "paw", tuple(heel), tuple(heel + _v(9, 0, 0)), 2.2, 1.8, k=1))
+        sh = C + 4 * a1 + _v(0, -7, 0) + s * 6 * sideC
+        if paws == "chest":
+            fw = _dir(0, curl * 0.75)
+            wr = C + 15 * fw + _v(0, 4 + rear * 0.08, 0) + s * 4.5 * sideC
+            sh = C + 9 * fw + _v(0, -2, 0) + s * 6 * sideC
+        elif paws == "face":
+            # forepaws held up in front of the snout, a little below it, as when washing the face
+            wr = tip - 4 * a3 - 5.5 * up + s * 2.6 * side + 3.0 * _v(math.cos(math.radians(curl)), 0, 0)
+            sh = C + 8 * a1 + _v(0, -3, 0) + s * 6 * sideC
+        elif paws == "tucked":
+            wr = sh + 7 * _dir(0, curl * 0.6) + _v(0, -1, 0)
+        else:
+            wr = _v(sh[0] + 2 - 4 * ph, 2.5 - lie * 0.1, sh[2])
+        P.append(Pt(CONE, "body", tuple(sh), tuple(wr), 4.6, 2.2, k=3))
+        big = (3.6, 2.0, 2.8) if paws == "face" else (3.0, 1.5, 2.2)
+        P.append(Pt(ELL, "paw", tuple(wr + _v(1.8, -0.5, 0)), big, k=0.8))
+    # the tail: from the rump, down and back, curving a little to one side; wrapped, it lies on the ground round
+    # the outside of the body, the way round that keeps clear of the head
+    t0 = R - 19 * _dir(rear * 0.3, curl * 0.25) + _v(0, -2, 0)
+    ang_p, ang_y = tail
+    if tail_wrap:
+        cen = (R + C + Hc) / 3
+        reach = max(np.linalg.norm((R - cen)[[0, 2]]) + 17, np.linalg.norm((C - cen)[[0, 2]]) + 15,
+                    np.linalg.norm((Hc - cen)[[0, 2]]) + 13, np.linalg.norm((tip - cen)[[0, 2]]) + 4)
+
+        def path(sign):
+            back = _dir(0, 180 + curl * 0.25)
+            pts = [t0, _v(*(t0 + 5 * back)[[0]], 2.2, *(t0 + 5 * back)[[2]])]
+            q = pts[-1] - cen
+            th, r0 = math.atan2(q[2], q[0]), float(np.hypot(q[0], q[2]))
+            for i in range(12):
+                r = r0 + (reach - r0) * min(1.0, (i + 1) / 3)
+                th += sign * 6 / max(r, 1)
+                pts.append(_v(cen[0] + r * math.cos(th), 2.2 - 0.04 * i, cen[2] + r * math.sin(th)))
+            return pts
+        # keep clear of the head: the way round whose points stay furthest from the snout
+        pts = max((path(1), path(-1)), key=lambda q: min(np.linalg.norm(x - tip) for x in q))
+    else:
+        pts = [t0]
+        for i in range(14):
+            fr = i / 13
+            d = _dir(ang_p * (1 - fr) + 8 * fr, 180 + curl * 0.25 + ang_y * fr * 2)
+            nxt = pts[-1] + 6 * d
+            nxt[1] = max(nxt[1], 1.5)
+            pts.append(nxt)
+    n = len(pts) - 1
+    for i in range(n):
+        P.append(Pt(CONE, "tail", tuple(pts[i]), tuple(pts[i + 1]), 3.4 - 2.3 * i / n, 3.4 - 2.3 * (i + 1) / n,
+                    k=0.02 if i else 3))
+    return P, strokes
+
+
+def implant(parts, strokes, kind="fiber"):
+    """A head implant on a posed mouse: a cemented ferrule on the skull and, for "fiber", the patch cord rising
+    from it (optogenetics or photometry); "electrode" adds a headstage block instead."""
+    head = next(p for p in parts if p.part == "body" and p.kind == T.ELL and p.b[0] == 13.5)
+    hc = np.array(head.a, float)
+    top = hc + _v(-1.5, 9.0, 0)
+    parts.append(T.Part(T.CONE, "implant", tuple(top - _v(0, 2.0, 0)), tuple(top + _v(0, 3.2, 0)), 4.4, 3.6, k=1.5))
+    parts.append(T.Part(T.CONE, "ferrule", tuple(top + _v(0, 3.0, 0)), tuple(top + _v(0, 9.0, 0)), 1.5, 1.5, k=0.3))
+    if kind == "electrode":
+        parts.append(T.Part(T.ELL, "ferrule", tuple(top + _v(0, 12.0, 0)), (6.0, 4.0, 4.5), k=1.0))
+        return
+    a = top + _v(0, 9.0, 0)
+    strokes.append(([a, a + _v(1, 18, 0), a + _v(6, 40, 0), a + _v(14, 62, 0)], "fiber", 2.2))
+
+
+def _box_faces(cx, cz, ax, az, h, cam, floor, wall, edge, see=0.32, y0=0.0):
+    """A floor and four walls round it: far walls drawn behind the mouse, near walls in front and see-through."""
+    c = [(cx - ax, cz - az), (cx + ax, cz - az), (cx + ax, cz + az), (cx - ax, cz + az)]
+    under = [{"pts": [_v(x, y0, z) for x, z in c], "fill": floor, "stroke": edge, "width": 0.9, "bias": -1e4}]
+    over = []
+    for i in range(4):
+        (x1, z1), (x2, z2) = c[i], c[(i + 1) % 4]
+        n = _v(z2 - z1, 0, -(x2 - x1))                     # outward normal of this wall
+        near = (cam @ n)[2] > 1e-6
+        face = {"pts": [_v(x1, y0, z1), _v(x2, y0, z2), _v(x2, y0 + h, z2), _v(x1, y0 + h, z1)],
+                "fill": wall, "stroke": edge, "width": 0.9}
+        (over if near else under).append(dict(face, opacity=see) if near else face)
+    return under, over
+
+
+SCENES = ("none", "open_field", "cage", "plus_maze")
+SCENE_COLORS = {"floor": "#EEEBE6", "wall": "#E2E6EA", "edge": "#8E939A", "bedding": "#EADCC2",
+                "maze": "#DCDDE0", "maze_side": "#C3C5CA", "fiber": "#3F86D0", "implant": "#E9E6E0",
+                "ferrule": "#A7ADB5"}
+
+
+def scene(kind, yaw, pitch, colors=None):
+    """The props round a mouse in an arena, [under], [over]: an open field, a home cage with a wire lid, an
+    elevated plus maze (open arms along the mouse, closed arms across)."""
+    col = dict(SCENE_COLORS, **(colors or {}))
+    cam = T._rot(yaw, pitch, 0.0)
+    if kind == "open_field":
+        return _box_faces(-12, 0, 115, 115, 55, cam, col["floor"], col["wall"], col["edge"], see=0.22)
+    if kind == "cage":
+        under, over = _box_faces(-12, 0, 120, 72, 85, cam, col["bedding"], col["wall"], col["edge"], see=0.22)
+        for i in range(-5, 6):                            # the wire lid, bars across the top
+            x = -12 + i * 21
+            over.append({"pts": [_v(x, 85, -72), _v(x, 85, 72)], "stroke": col["edge"], "width": 0.7,
+                         "closed": False, "bias": 1e4})
+        over.append({"pts": [_v(-132, 85, -72), _v(108, 85, -72), _v(108, 85, 72), _v(-132, 85, 72)],
+                     "stroke": col["edge"], "width": 1.1, "bias": 1e4})
+        return under, over
+    if kind == "plus_maze":
+        L, Wd, th, wall = 165, 24, 7, 42
+        under, over = [], []
+        arms = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+        for dx, dz in arms:
+            # the arm's top, and its side and end faces (only those that face the camera are seen)
+            x0_, x1_ = sorted((0, dx * L)) if dx else (-Wd, Wd)
+            z0_, z1_ = sorted((0, dz * L)) if dz else (-Wd, Wd)
+            topf = [_v(x0_, 0, z0_), _v(x1_, 0, z0_), _v(x1_, 0, z1_), _v(x0_, 0, z1_)]
+            under.append({"pts": topf, "fill": col["maze"], "stroke": col["edge"], "width": 0.9, "bias": -1e4})
+            for (xa, za), (xb, zb) in (((x0_, z0_), (x1_, z0_)), ((x1_, z0_), (x1_, z1_)),
+                                       ((x1_, z1_), (x0_, z1_)), ((x0_, z1_), (x0_, z0_))):
+                n = _v(zb - za, 0, -(xb - xa))
+                if (cam @ n)[2] > 1e-6:
+                    under.append({"pts": [_v(xa, 0, za), _v(xb, 0, zb), _v(xb, -th, zb), _v(xa, -th, za)],
+                                  "fill": col["maze_side"], "stroke": col["edge"], "width": 0.9, "bias": -2e4})
+            if dz:                                       # closed arms: walls along both long sides
+                for sx in (-Wd, Wd):
+                    zs = sorted((dz * Wd, dz * L))
+                    face = {"pts": [_v(sx, 0, zs[0]), _v(sx, 0, zs[1]), _v(sx, wall, zs[1]), _v(sx, wall, zs[0])],
+                            "fill": col["wall"], "stroke": col["edge"], "width": 0.9}
+                    near = (cam @ _v(sx, wall / 2, dz * L / 2))[2] > 30      # nearer the viewer than the centre
+                    (over if near else under).append(dict(face, opacity=0.3) if near else face)
+            # a leg under the end of each arm
+            ex, ez = dx * (L - 12), dz * (L - 12)
+            under.append({"pts": [_v(ex - 4, -th, ez), _v(ex + 4, -th, ez), _v(ex + 4, -110, ez), _v(ex - 4, -110, ez)],
+                          "fill": col["maze_side"], "stroke": col["edge"], "width": 0.8, "bias": -3e4})
+        return under, over
+    return [], []
+
+
+def mouse_parts(**kw):
+    """The parts of a posed mouse (see mouse_rig), without its whiskers."""
+    return mouse_rig(**kw)[0]
+
+
+MOUSE_COLORS = {"body": "#DCD7CF", "ear": "#F2B9B0", "nose": "#E89A92", "paw": "#F2B9B0", "tail": "#EBC0B6",
+                "eye": "#2E2A2A", "whisker": "#6B6870", "implant": "#E9E6E0", "ferrule": "#A7ADB5",
+                "fiber": "#3F86D0"}
+
+
+@lru_cache(maxsize=64)
+def _mouse_body(pose, yaw, pitch, size, cols, line_w, place="none", head="none"):
+    parts, strokes = mouse_rig(**POSES.get(pose, POSES["walk"]))
+    if head in ("fiber", "electrode"):
+        implant(parts, strokes, head)
+    under, over = scene(place, yaw, pitch, {k: v for k, v in cols if k in SCENE_COLORS})
+    body, W, H = T.draw_body(parts, dict(cols), yaw=yaw, pitch=pitch, size=size, line_w=line_w,
+                             no_folds=("tail", "implant", "ferrule"), strokes=strokes, under=under, over=over,
+                             group=True)
+    return body, W, H
+
+
+def _mouse3d(p):
+    if not T.available():
+        return _fallback(p, "mouse", NO_LIBS)
+    pose = str(p.p.get("pose") or "walk")
+    place = str(p.p.get("scene") or "none").replace("-", "_").replace(" ", "_")
+    place = {"arena": "open_field", "home_cage": "cage", "epm": "plus_maze", "elevated_plus_maze": "plus_maze"
+             }.get(place, place)
+    place = place if place in SCENES else "none"
+    head = str(p.p.get("implant") or "none")
+    view = str(p.p.get("view") or "3/4")
+    yaw, pitch = VIEWS.get(view, VIEWS["3/4"])
+    if place != "none" and "view" not in p.p:
+        yaw, pitch = -35, 32                     # an arena is seen from above and to one side
+    try:
+        yaw = float(p.p.get("yaw", yaw))
+        pitch = float(p.p.get("pitch", pitch))
+    except (TypeError, ValueError):
+        pass
+    cols = dict(MOUSE_COLORS)
+    fur = p.p.get("fur")
+    if fur:
+        cols["body"] = S.resolve_color(str(fur), p.st, "organism")
+    elif not p.natural:
+        cols["body"] = p.color
+    cols.update({k: v for k, v in SCENE_COLORS.items() if k not in cols})
+    own = p.p.get("colors") if isinstance(p.p.get("colors"), dict) else {}
+    for k, v in own.items():
+        if k in cols:
+            cols[k] = S.resolve_color(str(v), p.st, "organism")
+    if p.p.get("light"):                         # the light carried by the fibre (a colour, or true for blue)
+        cols["fiber"] = S.resolve_color(str(p.p["light"]), p.st, "accent") if p.p["light"] is not True else "#3F86D0"
+    size = int(max(260, min(900, 2.2 * max(p.w, p.h))))
+    body, W, H = _mouse_body(pose, yaw, pitch, size, tuple(sorted(cols.items())), max(0.8, size / 520), place, head)
+    _place(p, body, W, H)
+
+
+G.glyph("mouse_3d", "organisms", "Mouse (3D, any pose and view)", 90, 55, "organism",
+        aliases=("mouse_toon", "mouse3d"))(_mouse3d)
