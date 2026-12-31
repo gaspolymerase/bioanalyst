@@ -297,7 +297,8 @@ def _written_output(ws, name):
 
 
 HARNESS_FILES = {"trajectory.jsonl", "meta.json", "artifacts.json", "findings.json", "recipe.json", "sheet.md",
-                 "critic.json", "report.md", "reproduce.py", "environment.json", "environment_confirmed.json"}
+                 "critic.json", "report.md", "reproduce.py", "environment.json", "environment_confirmed.json",
+                 "compute.json"}
 
 
 @tool("Read a text file from the data directory (experiment sheet, task, plate map, CSV; an Excel workbook is shown as CSV), "

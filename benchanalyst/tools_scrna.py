@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from . import compute
 from .artifacts import clean_id_part
 from .assays.scrna import DE_METHODS, MARKERS_BUDGET, TABLES, ScrnaError, ScrnaSession
 from .tools import ToolError, tool
@@ -30,7 +31,7 @@ def _safe(fn):
     def wrap(ws, *a, **kw):
         try:
             return fn(ws, *a, **kw)
-        except (ToolError, ScrnaError, TypeError, KeyError):
+        except (ToolError, ScrnaError, compute.ComputeError, TypeError, KeyError):
             raise
         except Exception as e:   # noqa: BLE001
             raise ScrnaError(f"{fn.__name__} failed: {type(e).__name__}: {str(e)[:300]}") from e
@@ -157,9 +158,19 @@ def scrna_filter(ws, min_genes=None, max_genes=None, min_counts=None, max_counts
 @_safe
 def scrna_process(ws, n_hvg=2000, n_pcs=30, resolution=1.0, n_neighbors=15, batch_key=None, umap=False):
     sess = _sess(ws)
-    res = sess.process(int(n_hvg), int(n_pcs), float(resolution), int(n_neighbors), batch_key, bool(umap))
+    res = sess.process(int(n_hvg), int(n_pcs), float(resolution), int(n_neighbors), batch_key, bool(umap),
+                       offload=_offload(ws, sess))
     res["findings"] = _with_keys(ws, sess._dominated("leiden"))
     return res
+
+
+def _offload(ws, sess):
+    """The lab's cluster for scrna_process (compute.py) when it is on and the data have at least
+    compute.scrna_min_cells cells; None processes here (smaller data are done before a job would leave the queue)."""
+    a = sess.adata
+    if a is None or a.n_obs < int(compute.setting(ws.settings, "compute.scrna_min_cells")):
+        return None
+    return compute.offloader(ws)
 
 
 @tool("Top marker genes of each cluster (Wilcoxon rank test, each cluster vs all other cells): gene, log2 fold "

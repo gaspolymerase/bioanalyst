@@ -15,6 +15,7 @@ import statistics as st
 from importlib import metadata
 from pathlib import Path
 
+from . import compute
 from .assays import elisa as elisa_mod
 from .assays import ihc as ihc_mod
 from .assays import ihc_objects
@@ -598,6 +599,7 @@ def methods_markdown(run_dir):
             + ". Each reported number is linked to the stored result it came from, and the analysis can be "
             "re-run without the model from its recorded steps (reproduce.py)."
             + (" Parameters fixed by the investigator: " + ", ".join(f"{k} = {v}" for k, v in pins.items()) + "." if pins else "")
+            + compute.methods_sentence(run)         # only when a step ran on the lab's cluster (Slurm)
             + software_text(env_rec, soft))
     paras.append(("Software and reproducibility", tail))
     refs = []

@@ -280,6 +280,10 @@ here, and everything else in the app stays the same: it talks to that server thr
   server's path). Exports, "Save reproduce.py" and file links download through the tunnel
   (`/api/runs/<id>/archive`, `/runs/<id>/files/…`); "Open run folder" is hidden. `job.json` and `/api/health`
   record the host an analysis ran on.
+- **On a cluster.** When the server is a cluster's login node, Settings › Analysis › Cluster (Slurm) sends the
+  heaviest steps (scRNA-seq processing from 150 000 cells, Cellpose and StarDist segmentation) to compute nodes as
+  Slurm jobs (`benchanalyst/compute.py`): the job folder is `<run>/.compute/`, Stop cancels the job, and
+  `compute.json`, `environment.json` and the methods say which job and node computed what.
 - **Checked** with a real `sshd` (`cargo test -- --ignored live_engine_starts_takes_files_and_stops_with_ssh`: start,
   health over the socket, an upload, a request without the token refused, exit when the lifeline drops, a second
   start, a killed `ssh`; no server or socket is left), `tests/test_remote_backend.py`, and the interface with a

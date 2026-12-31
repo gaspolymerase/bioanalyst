@@ -1136,44 +1136,26 @@ class ScrnaSession:
 
     # ---------------------------------------------------------------- process
     def process(self, n_hvg=2000, n_pcs=30, resolution=1.0, n_neighbors=15, batch_key=None, umap=False,
-                seed=0):
-        sc = _sc()
+                seed=0, offload=None):
+        """offload: compute.Offload (the lab's cluster) to compute on a Slurm compute node, or None to compute here;
+        the tool passes it for large datasets when the lab turned the cluster on. Either way the same function
+        (process_compute) computes the same numbers."""
         base = self.adata if self.adata is not None else self._need_loaded()
         self._record("process", n_hvg=n_hvg, n_pcs=n_pcs, resolution=resolution, n_neighbors=n_neighbors,
                      batch_key=batch_key, umap=umap, seed=seed)
         if batch_key and batch_key not in base.obs.columns:
             raise ScrnaError(f"batch_key {batch_key!r} is not an obs column; columns: {list(base.obs.columns)}")
-        a = base.copy()
-        notes = []
-        with _quiet():
-            a.layers["counts"] = a.X.copy()
-            if self.counts_ok:
-                sc.pp.normalize_total(a, target_sum=1e4)
-                sc.pp.log1p(a)
-            else:
-                notes.append("X is not raw counts; used as given (assumed already log-normalized)")
-            n_hvg = int(min(n_hvg, a.n_vars))
-            try:
-                sc.pp.highly_variable_genes(a, n_top_genes=n_hvg, flavor="seurat", batch_key=batch_key)
-            except Exception as e:
-                raise ScrnaError(f"highly variable gene selection failed ({e}); try fewer n_hvg or no batch_key")
-            hv = a[:, a.var["highly_variable"].values].copy()
-            if batch_key:
-                sc.pp.combat(hv, key=batch_key)
-                hv.X = np.array(hv.X, dtype=np.float64, copy=True)   # combat can leave X read-only; scale is in place
-                notes.append(f"ComBat correction on {batch_key} before PCA (clustering only; DE uses raw counts)")
-            sc.pp.scale(hv, max_value=10)
-            k = int(max(2, min(n_pcs, hv.n_vars - 1, hv.n_obs - 1)))
-            sc.pp.pca(hv, n_comps=k, random_state=seed, svd_solver="arpack")
-            a.obsm["X_pca"] = hv.obsm["X_pca"]
-            vr = hv.uns["pca"]["variance_ratio"]
-            sc.pp.neighbors(a, n_neighbors=int(n_neighbors), use_rep="X_pca", random_state=seed)
-            labels, method = _cluster(a, float(resolution), seed)
-            record_backend(self.store, "scrna.clustering", method)   # Leiden or the Louvain fallback: environment.json
-        a.obs[CLUSTER] = pd.Categorical(labels, categories=sorted(set(labels), key=int))
-        if umap:
-            with _quiet():
-                sc.tl.umap(a, random_state=seed)
+        args = (base, self.counts_ok, n_hvg, n_pcs, resolution, n_neighbors, batch_key, umap, seed)
+        where = None
+        if offload is None:
+            a, method, vr, k, n_hvg, notes = process_compute(*args)
+        else:
+            a, method, vr, k, n_hvg, notes = offload(process_compute, *args, label="scrna-process",
+                                                     title="scRNA-seq processing")
+            where = offload.where()
+        # Leiden or the Louvain fallback: environment.json (and where it ran, when that was the cluster)
+        record_backend(self.store, "scrna.clustering", method if where is None else
+                       {"detail": method, "compute": where})
         self.proc = a
         self.markers_df, self.annotation, self.annot_findings = {}, None, []
         self.annot_history = []
@@ -1210,6 +1192,8 @@ class ScrnaSession:
                        "Clusters given the same cell type are merged, so more clusters than cell types is fine.",
                "ids": {"cluster": "scrna/clusters/<c>/n_cells|pct_of_cells|top_sample_pct"},
                "findings": [f.to_dict() for f in dom]}
+        if where:
+            res["computed_on"] = where
         if len(json.dumps(res, default=str)) > MARKERS_BUDGET:
             # many samples: cells per cluster and sample stay in the stored table, not in the result
             res["clusters"] = [{k: v for k, v in r.items() if k != "by_sample"} for r in clusters]
@@ -3058,6 +3042,45 @@ class ScrnaSession:
                                        f"Excluded sample(s) {_j(sorted(inproc))} are still in the clustering; "
                                        "scrna_filter(drop_samples=...) removes them.", sorted(inproc), {}))
         return out
+
+
+def process_compute(base, counts_ok, n_hvg, n_pcs, resolution, n_neighbors, batch_key, umap, seed):
+    """The computation of ScrnaSession.process: normalize, highly variable genes, ComBat (batch_key), scale, PCA,
+    neighbours, Leiden (or Louvain), UMAP. Pure (an AnnData and parameters in; the processed AnnData, the clustering
+    method, the PCA variance ratios, the PCs and HVGs used, and notes out), so it runs here or as a Slurm job on the
+    lab's cluster (compute.py) and gives the same numbers. Returns (a, method, variance_ratio, n_pcs, n_hvg, notes)."""
+    sc = _sc()
+    a = base.copy()
+    notes = []
+    with _quiet():
+        a.layers["counts"] = a.X.copy()
+        if counts_ok:
+            sc.pp.normalize_total(a, target_sum=1e4)
+            sc.pp.log1p(a)
+        else:
+            notes.append("X is not raw counts; used as given (assumed already log-normalized)")
+        n_hvg = int(min(n_hvg, a.n_vars))
+        try:
+            sc.pp.highly_variable_genes(a, n_top_genes=n_hvg, flavor="seurat", batch_key=batch_key)
+        except Exception as e:
+            raise ScrnaError(f"highly variable gene selection failed ({e}); try fewer n_hvg or no batch_key")
+        hv = a[:, a.var["highly_variable"].values].copy()
+        if batch_key:
+            sc.pp.combat(hv, key=batch_key)
+            hv.X = np.array(hv.X, dtype=np.float64, copy=True)   # combat can leave X read-only; scale is in place
+            notes.append(f"ComBat correction on {batch_key} before PCA (clustering only; DE uses raw counts)")
+        sc.pp.scale(hv, max_value=10)
+        k = int(max(2, min(n_pcs, hv.n_vars - 1, hv.n_obs - 1)))
+        sc.pp.pca(hv, n_comps=k, random_state=seed, svd_solver="arpack")
+        a.obsm["X_pca"] = hv.obsm["X_pca"]
+        vr = hv.uns["pca"]["variance_ratio"]
+        sc.pp.neighbors(a, n_neighbors=int(n_neighbors), use_rep="X_pca", random_state=seed)
+        labels, method = _cluster(a, float(resolution), seed)
+    a.obs[CLUSTER] = pd.Categorical(labels, categories=sorted(set(labels), key=int))
+    if umap:
+        with _quiet():
+            sc.tl.umap(a, random_state=seed)
+    return a, method, vr, k, n_hvg, notes
 
 
 def _cluster(a, resolution, seed):

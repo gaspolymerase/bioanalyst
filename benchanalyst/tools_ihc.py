@@ -8,6 +8,7 @@ quantiles, split quality and findings, never pixels.
 
 import pandas as pd
 
+from . import compute
 from .assays.ihc import IhcSession, _maybe_json, find_images
 from .tools import ToolError, tool
 
@@ -141,8 +142,10 @@ def ihc_qc(ws, images=None, tissue_od=None):
 def ihc_segment(ws, method="skimage", channel=None, nucleus_diameter_um=None, nucleus_diameter_px=None,
                 threshold="auto", images=None):
     s = _sess(ws)
+    model = str(method).lower() in ("cellpose", "stardist")     # the models can run on the lab's cluster (compute.py)
     return _trim(_run(ws, s.segment, method=method, channel=channel, nucleus_diameter_um=nucleus_diameter_um,
-                      nucleus_diameter_px=nucleus_diameter_px, threshold=threshold, images=images),
+                      nucleus_diameter_px=nucleus_diameter_px, threshold=threshold, images=images,
+                      offload=compute.offloader(ws) if model else None),
                  ["image", "count", "median_diameter_um", "density_per_mm2"])
 
 

@@ -290,8 +290,9 @@ def _candidates(text):
     t = _norm(text)
     found = []
     for s in sett.SCHEMA:
-        if s.type == "text":
-            continue                          # free text (gene names, units) is typed in Settings, not guessed
+        if s.type == "text" or s.assay == "compute":
+            continue                          # free text (gene names, units) and the cluster's job sizes (whose
+                                              # words, cells and cluster, are scRNA-seq's too) are typed in Settings
         label, names, assay = _setting_words(s)
         name_score = sum(2 for n in names if _phrase_spans(t, n)) + sum(1 for w in set(label) if _phrase_spans(t, w))
         assay_hit = any(a and _phrase_spans(t, a) for a in assay)

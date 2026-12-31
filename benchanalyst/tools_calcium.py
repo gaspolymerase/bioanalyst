@@ -15,7 +15,7 @@ import re
 import pandas as pd
 
 from . import tools as T          # before revise: tools pulls in the assay tool modules that register with revise
-from . import revise
+from . import compute, revise
 from .assays.calcium import CalciumError, CalciumSession, find_movies
 from .tools import INTERACTIVE_TOOLS, ToolError, tool
 
@@ -150,7 +150,8 @@ def calcium_detect_rois(ws, method="auto", cell_diameter_um=None, cell_diameter_
         ws.data_path(label_file)
     return _trim(_run(ws, s.detect_rois, method=method, cell_diameter_um=cell_diameter_um,
                       cell_diameter_px=cell_diameter_px, threshold=threshold, label_file=label_file, grid_px=grid_px,
-                      min_area_px=min_area_px, max_area_px=max_area_px, images=images),
+                      min_area_px=min_area_px, max_area_px=max_area_px, images=images,
+                      offload=compute.offloader(ws) if str(method or "auto").lower() in ("auto", "cellpose") else None),
                  ["movie", "rois", "flagged_not_cells"])
 
 

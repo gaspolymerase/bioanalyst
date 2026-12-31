@@ -5,7 +5,8 @@ rebuilds it exactly. A run records which environment it ran in, so its numbers, 
 can be tied to it:
 
     <run>/environment.json   the fingerprint (below), the backends the run's tools chose (record_backend), the versions
-                             of the packages its tools used, and the command that rebuilds the environment
+                             of the packages its tools used, the command that rebuilds the environment, and (only
+                             when a step ran as a Slurm job on the lab's cluster, compute.py) where each such step ran
     <run>/meta.json          "environment": the short form (lock sha, installed-set sha, matches_lock, backends)
     <home>/environments/<lock sha256>/   one copy of each distinct uv.lock (with its pyproject.toml), so a run can be
                              rebuilt later; the lock is ~700 KB, so it is not copied into every run folder
@@ -688,6 +689,10 @@ def write_run_record(target, *, replay=None, home=None, recipe_from=None):
             ext = old["extensions"]
         if ext:
             rec["extensions"] = ext
+        from . import compute               # steps computed as Slurm jobs on the lab's cluster: where each ran
+        comp = compute.summary(out)
+        if comp:
+            rec["compute"] = comp
         if recipe.get("actors"):            # who decided the steps (whodecides.py): analyses that record it
             rec["decisions"] = {k: sum(1 for a in recipe["actors"] if a.get("actor") == k and a.get("kind"))
                                 for k in ("scientist", "ai", "ai_confirmed")}

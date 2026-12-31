@@ -182,6 +182,16 @@ def _cellpose_model():
     return _CELLPOSE["model"], _CELLPOSE["gpu"]
 
 
+def cellpose_masks(image, diameter):
+    """Cellpose-SAM on one two-channel image (H x W x 2, float32) at the stated cell diameter, with cellpose's own
+    thresholds: (int32 masks, GPU used). Pure (image and parameters in, masks out), so it runs here or as a Slurm job on
+    the lab's cluster (compute.py), where the model loads on the node's GPU when the job has one."""
+    model, gpu = _cellpose_model()
+    masks = model.eval(image, channel_axis=-1, diameter=float(diameter), cellprob_threshold=CELLPOSE_CELLPROB,
+                       min_size=8)[0]
+    return np.asarray(masks, np.int32), gpu
+
+
 def _f(x):
     try:
         x = float(x)
@@ -1329,7 +1339,18 @@ class CalciumSession:
         return float((hp.max() - np.median(hp)) / max(_mad_sd(hp), 1e-9))
 
     def detect_rois(self, method="auto", cell_diameter_um=None, cell_diameter_px=None, threshold="auto",
-                    label_file=None, grid_px=None, min_area_px=None, max_area_px=None, images=None):
+                    label_file=None, grid_px=None, min_area_px=None, max_area_px=None, images=None, offload=None):
+        """offload: compute.Offload (the lab's cluster) to run Cellpose as a Slurm job, or None to run it here; only
+        method 'cellpose' uses it."""
+        self._offload = offload
+        try:
+            return self._detect_rois(method, cell_diameter_um, cell_diameter_px, threshold, label_file, grid_px,
+                                     min_area_px, max_area_px, images)
+        finally:
+            self._offload = None
+
+    def _detect_rois(self, method, cell_diameter_um, cell_diameter_px, threshold, label_file, grid_px, min_area_px,
+                     max_area_px, images):
         method = str(method or "auto").lower()
         if method == "auto":
             method, why = ("cellpose", None) if cellpose_ready() else ("correlation", cellpose_missing())
@@ -1539,15 +1560,19 @@ class CalciumSession:
         median), rescaled so the stated diameter is cellpose's 30 px; masks outside the valid area are cut away and
         the size filter applied as for the other methods. The GPU is used when there is one (Apple MPS or CUDA: on
         Neurofinder 00.00 the masks agreed with the CPU's on 99.97% of pixels, in under 1 s instead of 108 s)."""
-        model, gpu = _cellpose_model()
         v = m.valid
         chans = []
         for im in (m.mean_img, m.corr_img):
             a = np.asarray(im, np.float32)
             chans.append(np.where(v, a, float(np.median(a[v])) if v.any() else 0.0))
-        masks = model.eval(np.stack(chans, -1), channel_axis=-1, diameter=float(d),
-                           cellprob_threshold=CELLPOSE_CELLPROB, min_size=8)[0]
-        masks = np.asarray(masks, np.int32) * v
+        offload, where = getattr(self, "_offload", None), None
+        if offload is None:
+            masks, gpu = cellpose_masks(np.stack(chans, -1), d)
+        else:
+            masks, gpu = offload(cellpose_masks, np.stack(chans, -1), d, label="calcium-cellpose",
+                                 title=f"Cellpose on {m.name}")
+            where = offload.where()
+        masks = masks * v
         lab = np.zeros(masks.shape, np.int32)
         k = 0
         if masks.max() > 0:
@@ -1565,7 +1590,7 @@ class CalciumSession:
         record_backend(self.store, "calcium.segmentation", {
             "method": "cellpose", "model_name": CELLPOSE_MODEL, "cellpose": cp_version,
             "gpu": gpu, "cellprob_threshold": CELLPOSE_CELLPROB, "channels": "mean image, correlation image",
-            "path": str(cellpose_model_dir() / CELLPOSE_MODEL)})
+            "path": str(cellpose_model_dir() / CELLPOSE_MODEL), **({"compute": where} if where else {})})
         return lab
 
     def _roi_table(self, m, method):

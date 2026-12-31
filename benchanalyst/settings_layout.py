@@ -53,6 +53,9 @@ PLACES = (
 )
 PLACES += (("analysis", "Survival and tumour growth",                  # survival / tumour growth
             ["survival.review", "survival.volume_formula", "survival.weight_loss_limit_pct"], []),)
+# the lab's cluster (compute.py): on/off and where the jobs go are shown; their size under Advanced
+PLACES += (("analysis", "Cluster (Slurm)", ["compute.slurm", "compute.partition", "compute.account"],
+            ["compute.time_limit", "compute.memory", "compute.cpus", "compute.gpus", "compute.scrna_min_cells"]),)
 
 
 def layout():

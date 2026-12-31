@@ -11,6 +11,7 @@ Agent-level settings (interaction, limits) are not tool arguments; the web layer
 """
 
 import json
+import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -427,6 +428,32 @@ SCHEMA = SCHEMA + (
             "reasons for removal count as events, before anything is analysed.", "boolean", True),
 )
 # survival / tumour growth (end)
+# the lab's cluster (compute.py): the few heavy steps run as Slurm jobs on a compute node. Not tool arguments; the
+# tools read them from ws.settings. Off by default, so a lab without a cluster computes everything where it did.
+SCHEMA = SCHEMA + (
+    Setting("compute.slurm", "compute", "Run heavy steps on the cluster (Slurm)",
+            "Run the heaviest steps (scRNA-seq processing of large datasets, Cellpose and StarDist segmentation) as "
+            "Slurm jobs on a compute node; everything else stays where the analysis runs. Needs sbatch where the "
+            "analysis server runs (a cluster login node) and a run folder the compute nodes can read.", "boolean",
+            False, words=("slurm", "hpc", "sbatch")),
+    Setting("compute.partition", "compute", "Partition", "Slurm partition (queue) for the jobs; unset: the "
+            "cluster's default.", "text", None, words=("partition", "queue")),
+    Setting("compute.account", "compute", "Account", "Slurm account the jobs are charged to; unset: your default.",
+            "text", None, words=("slurm account", "allocation")),
+    Setting("compute.time_limit", "compute", "Time limit",
+            "Wall time one job may run, as Slurm writes it (HH:MM:SS, or D-HH:MM:SS); the job is stopped after it.",
+            "text", "02:00:00", words=("time limit", "wall time", "walltime")),
+    Setting("compute.memory", "compute", "Memory", "Memory per job, as Slurm writes it (e.g. 64G, 500M).", "text",
+            "64G", words=("job memory",)),
+    Setting("compute.cpus", "compute", "CPUs per job", "CPU cores per job (--cpus-per-task).", "integer", 8, 1, 256),
+    Setting("compute.gpus", "compute", "GPUs per job",
+            "GPUs per job (--gres=gpu:N); 0 asks for none. Cellpose and StarDist use one when they get it.",
+            "integer", 0, 0, 16),
+    Setting("compute.scrna_min_cells", "compute", "scRNA-seq: cluster from this many cells",
+            "scRNA-seq processing (normalization to clustering) runs on the cluster from this many cells; smaller "
+            "datasets are processed where the analysis runs, which is quicker than waiting in the queue.",
+            "integer", 150000, 0, 100_000_000, unit="cells"),
+)
 BY_KEY = {s.key: s for s in SCHEMA}
 PINS = {(s.tool, s.arg): s for s in SCHEMA if s.tool}
 
@@ -467,7 +494,21 @@ def coerce(key, value):
         raise SettingError(f"{s.label}: {value!r} is not a valid {s.type}") from None
     if s.type in ("number", "integer") and ((s.min is not None and v < s.min) or (s.max is not None and v > s.max)):
         raise SettingError(f"{s.label}: {v} is outside {s.min}-{s.max}")
+    if key in SLURM_FORMATS:          # these go into a batch script's #SBATCH lines: only what Slurm itself accepts
+        pattern, example = SLURM_FORMATS[key]
+        if not re.fullmatch(pattern, v, re.IGNORECASE):
+            raise SettingError(f"{s.label}: {v!r} is not in Slurm's form ({example})")
+        v = v.upper() if key == "compute.memory" else v
     return v
+
+
+SLURM_FORMATS = {
+    "compute.partition": (r"[A-Za-z0-9_.-]+(,[A-Za-z0-9_.-]+)*", "a partition name, or several separated by commas"),
+    "compute.account": (r"[A-Za-z0-9_.-]+", "an account name"),
+    "compute.time_limit": (r"(\d+-\d{1,2}(:\d{1,2}){0,2}|\d+(:\d{1,2}){0,2}|unlimited|infinite)",
+                           "e.g. 02:00:00, 90 (minutes) or 1-12:00:00"),
+    "compute.memory": (r"\d+[KMGT]?", "e.g. 64G or 500M"),
+}
 
 
 def clean(values):

@@ -368,6 +368,27 @@ class IhcImage:
         return a if a.ndim == 2 else a.mean(axis=-1)
 
 
+def model_masks(planes, diameters, method, gpu=False):
+    """Cellpose (its default CellposeModel) or StarDist (2D_versatile_fluo) on nucleus planes: one label image per
+    plane, the model made once per call. Pure (planes and parameters in, masks out), so it runs here (one image per
+    call, as segment() always did) or as one Slurm job for all the images on the lab's cluster (compute.py); gpu only
+    when the job has one."""
+    if method == "cellpose":
+        try:
+            from cellpose import models
+        except ImportError:
+            raise IhcError("cellpose is not installed here; use method='skimage'") from None
+        model = models.CellposeModel(gpu=gpu)
+        return [model.eval(x, diameter=d_px, channels=[0, 0])[0] for x, d_px in zip(planes, diameters)]
+    try:
+        from csbdeep.utils import normalize
+        from stardist.models import StarDist2D
+    except ImportError:
+        raise IhcError("stardist is not installed here; use method='skimage'") from None
+    model = StarDist2D.from_pretrained("2D_versatile_fluo")
+    return [model.predict_instances(normalize(x))[0] for x in planes]
+
+
 # ------------------------------------------------------------------ session
 class IhcSession:
     def __init__(self, store: ArtifactStore):
@@ -1184,7 +1205,9 @@ class IhcSession:
         return segment_marked_2d(self, marks, **kw)
 
     def segment(self, method="skimage", channel=None, nucleus_diameter_um=None, nucleus_diameter_px=None,
-                threshold="auto", images=None, min_size_frac=0.25):
+                threshold="auto", images=None, min_size_frac=0.25, offload=None):
+        """offload: compute.Offload (the lab's cluster) to run Cellpose or StarDist on all the images as one Slurm job,
+        or None to run them here; scikit-image segmentation always runs here."""
         self._need()
         ffres = None
         if not self.flatfield_decided:
@@ -1193,6 +1216,9 @@ class IhcSession:
         method = str(method).lower()
         out = []
         suspect = {}
+        remote = {}
+        if offload is not None and method in ("cellpose", "stardist"):
+            remote = self._seg_model_offload(names, channel, nucleus_diameter_um, nucleus_diameter_px, method, offload)
         for n in names:
             img = self.images[n]
             ch = self._resolve_channel(img, channel or ("hematoxylin" if img.modality == "brightfield" else
@@ -1201,7 +1227,7 @@ class IhcSession:
             if method == "skimage":
                 labels, th = self._seg_skimage(img, ch, d_px, threshold, min_size_frac)
             elif method in ("cellpose", "stardist"):
-                labels, th = self._seg_model(img, ch, d_px, method), None
+                labels, th = self._seg_model(img, ch, d_px, method, remote.get(n)), None
             else:
                 raise IhcError(f"unknown method {method!r}; use 'skimage' (default), 'cellpose' or 'stardist'")
             out.append(self._seg_summary(img, labels, ch, d_px, d_src, th, method))
@@ -1315,28 +1341,35 @@ class IhcSession:
         labels = _relabel_drop_small(labels, max(4, int(min_size_frac * exp_area)))
         return labels, th
 
-    def _seg_model(self, img, ch, d_px, method):
-        x = self.plane(img, ch)
-        if method == "cellpose":
-            try:
-                from cellpose import models
-            except ImportError:
-                raise IhcError("cellpose is not installed here; use method='skimage'") from None
-            model = models.CellposeModel(gpu=False)
-            masks = model.eval(x, diameter=d_px, channels=[0, 0])[0]
+    def _seg_model(self, img, ch, d_px, method, remote=None):
+        """remote: (masks, gpu, where) computed on the cluster (_seg_model_offload); None runs the model here."""
+        if remote is None:
+            masks, gpu, where = model_masks([self.plane(img, ch)], [d_px], method)[0], False, None
         else:
-            try:
-                from csbdeep.utils import normalize
-                from stardist.models import StarDist2D
-            except ImportError:
-                raise IhcError("stardist is not installed here; use method='skimage'") from None
-            model = StarDist2D.from_pretrained("2D_versatile_fluo")
-            masks = model.predict_instances(normalize(x))[0]
+            masks, gpu, where = remote
         # the segmentation backend and its model, in the run's environment.json (a replay without it is refused)
         record_backend(self.store, "ihc.segmentation", {"method": method, "model_name": "cellpose default (CellposeModel)"
                                                         if method == "cellpose" else "2D_versatile_fluo",
-                                                        "gpu": False if method == "cellpose" else None})
+                                                        "gpu": gpu if method == "cellpose" else None,
+                                                        **({"compute": where} if where else {})})
         return _relabel_drop_small(np.asarray(masks, np.int32), 4)
+
+    def _seg_model_offload(self, names, channel, d_um, d_px, method, offload):
+        """Cellpose or StarDist on every image as one Slurm job (the model loads once on the node): {image: (masks,
+        gpu, where)}. The planes and diameters are the ones segment() uses for each image."""
+        planes, diams = [], []
+        for n in names:
+            img = self.images[n]
+            ch = self._resolve_channel(img, channel or ("hematoxylin" if img.modality == "brightfield" else
+                                                        "od" if img.modality == "grayscale" else _nuclear_channel(img)))
+            planes.append(self.plane(img, ch))
+            diams.append(self._diameter(img, ch, d_um, d_px)[0])
+        gpu = method == "cellpose" and int(offload.resources().get("gpus") or 0) > 0
+        masks = offload(model_masks, planes, diams, method, gpu, label=f"ihc-{method}",
+                        title=f"{'Cellpose' if method == 'cellpose' else 'StarDist'} on {len(names)} image"
+                              + ("s" if len(names) != 1 else ""))
+        where = offload.where()
+        return {n: (m, gpu, where) for n, m in zip(names, masks)}
 
     def _seg_summary(self, img, labels, ch, d_px, d_src, th, method):
         from skimage.measure import regionprops_table

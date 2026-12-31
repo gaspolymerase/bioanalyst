@@ -33,6 +33,7 @@ TITLES = {
     "sheet": "Experiment sheet changed",
     "custom_step": "Custom step",
     "custom_approved": "Custom code approved for replay",
+    "compute": "Cluster job",
 }
 
 
@@ -121,6 +122,12 @@ def _line(e):
                 + (f"{e.get('decision')}" if k == "custom_step" else f"workflow {e.get('workflow') or '-'}")
                 + (f", {e['reviewed']}" if e.get("reviewed") else "")
                 + (f"; \"{e['comment']}\"" if e.get("comment") else "") + run)
+    if k == "compute":                                    # a step run as a Slurm job (compute.py)
+        return (f"{e.get('step')}: Slurm job {e.get('job')} {str(e.get('state') or '').lower()}"
+                + (f" on {e['node']}" if e.get("node") else "")
+                + (f", partition {e['partition']}" if e.get("partition") else "")
+                + (f", {e['elapsed']}" if e.get("elapsed") else "") + (f" ({e['error']})" if e.get("error") else "")
+                + (f" ({e['reason']})" if e.get("reason") else "") + run)
     return json.dumps({a: b for a, b in e.items() if a not in ("t", "time", "kind")}, default=str)
 
 
