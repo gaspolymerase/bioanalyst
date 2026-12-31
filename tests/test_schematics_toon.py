@@ -1,0 +1,71 @@
+"""Toon rendering: a 3D model (atoms of a structure, or a body of simple parts) drawn as flat vector regions."""
+
+import re
+
+import numpy as np
+
+from benchanalyst.schematics import toon as T
+
+
+def _pdb():
+    """Two small helical chains and a ligand, written as PDB text (a made-up model)."""
+    lines, n = [], 1
+    for ch, x0 in (("A", 0.0), ("B", 14.0)):
+        for i in range(40):
+            t = i * 1.7
+            x, y, z = x0 + 5 * np.cos(t), i * 1.5, 5 * np.sin(t)
+            lines.append(f"ATOM  {n:5d}  CA  ALA {ch}{i + 1:4d}    {x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00           C")
+            n += 1
+    lines.append(f"HETATM{n:5d}  C1  LIG C   1    {7.0:8.3f}{30.0:8.3f}{6.0:8.3f}  1.00  0.00           C")
+    return "COMPND    MOL_ID: 1;\nCOMPND   2 MOLECULE: TOY;\nCOMPND   3 CHAIN: A, B;\n" + "\n".join(lines) + "\nEND\n"
+
+
+def test_structure_reads_and_groups_identical_chains():
+    st = T.read_pdb(_pdb())
+    assert len(st.xyz) == 81 and st.entity == {"A": 1, "B": 1} and st.names[1] == "TOY"
+    names, part = T.structure_parts(st, "entity")
+    assert names == ["e1", "ligand"]
+    names, part = T.structure_parts(st, "chain")
+    assert names == ["A", "B", "ligand"] and part.max() == 2
+
+
+def test_structure_draws_as_vector_regions_with_a_part_on_each():
+    st = T.read_pdb(_pdb())
+    for detail in ("atoms", "residues", "blob"):
+        svg, _ = T.draw_structure(st, ["#3A84CA", "#C25D56", "#E8C380"], by="chain", detail=detail, size=300)
+        assert svg.startswith("<svg") and "<image" not in svg
+        parts = set(re.findall(r'data-part="([^"]+)"', svg))
+        assert {"A", "B"} <= parts
+        assert 'data-tone="outline"' in svg and 'data-tone="line"' in svg
+
+
+def test_a_new_view_is_a_new_rotation():
+    st = T.read_pdb(_pdb())
+    a, _ = T.draw_structure(st, ["#3A84CA", "#C25D56"], by="chain", size=240)
+    b, _ = T.draw_structure(st, ["#3A84CA", "#C25D56"], by="chain", size=240, yaw=90)
+    assert a != b
+
+
+def test_body_of_parts_draws_each_part_in_its_colour():
+    parts = [T.Part(T.ELL, "body", (0, 10, 0), (20, 12, 12), k=6),
+             T.Part(T.CONE, "tail", (-18, 8, 0), (-50, 2, 0), 3, 1, k=1),
+             T.Part(T.ELL, "eye", (16, 14, 8), (2, 2, 2), k=0.3)]
+    cols = {"body": "#DCD7CF", "tail": "#EBC0B6", "eye": "#2E2A2A"}
+    for yaw, pitch in ((0, 0), (-35, 20), (0, 89)):
+        svg = T.draw_body(parts, cols, yaw=yaw, pitch=pitch, size=260)
+        drawn = set(re.findall(r'data-part="([^"]+)"', svg))
+        assert {"body", "tail"} <= drawn
+        assert "#DCD7CF" in svg and "#EBC0B6" in svg
+
+
+def test_symmetry_axis_of_a_ring_points_through_it():
+    rows, n = [], 1
+    for k in range(5):                                   # five identical chains on a ring about z
+        a = 2 * np.pi * k / 5
+        for i in range(60):
+            x, y, z = 20 * np.cos(a) + np.cos(i), 20 * np.sin(a) + np.sin(i), i * 0.4
+            rows.append(f"ATOM  {n:5d}  CA  ALA {'ABCDE'[k]}{i + 1:4d}    {x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00           C")
+            n += 1
+    head = "COMPND    MOL_ID: 1;\nCOMPND   3 CHAIN: A, B, C, D, E;\n"
+    ax = T.symmetry_axis(T.read_pdb(head + "\n".join(rows) + "\nEND\n"))
+    assert ax is not None and abs(abs(ax[2]) - 1) < 0.05

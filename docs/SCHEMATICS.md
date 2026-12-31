@@ -498,6 +498,7 @@ The image goes only to a model on this machine or local network, unless `allow_r
 
 - `styles.py`: tokens, roles, colour helpers.
 - `themes.py`: colour themes (four hues and the lightness tiers), usable with any style.
+- `toon.py`: toon rendering, still being explored and not yet an element: a 3D model drawn as flat vector regions (a fill, a shadow band in the same hue and an outline). It takes a structure file (atoms, one sphere per residue, or softer blobs, coloured by entity, chain or kind) or a body built from ellipsoids and round cones. A new view is a new rotation; rings and trimers stand on their symmetry axis.
 - `svg.py`: the SVG writer, text metrics (Helvetica's widths, kept in the module), metadata.
 - `glyphs.py`: the parametric elements.
 - `spec.py`: schema, normalize, validate, guide.

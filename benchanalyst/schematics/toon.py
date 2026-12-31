@@ -1,0 +1,617 @@
+"""Toon rendering: a 3D model drawn as a flat 2D picture (cel shading, "三渲二").
+
+A scene is a set of spheres (atoms of a structure, or the samples of a body built from simple parts). It is rendered
+once into buffers (depth, which part each pixel shows, smoothed normals), the buffers are cut into regions (a region
+ends where the part changes or the depth jumps, which is where an illustrator draws a line), and each region is
+traced into an SVG path: a flat fill, a shadow band in the same hue and an outline. The picture stays vector and
+every part keeps its own colour, so a theme or a hand-picked colour recolours it like any other element.
+
+Nothing here is drawn by hand: a new view is a new rotation, a new protein is a new structure file.
+"""
+
+from __future__ import annotations
+
+import gzip
+import math
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+try:                                    # the rasteriser is a tight loop; numba makes it fast, numpy still works
+    from numba import njit
+except ImportError:                     # pragma: no cover
+    def njit(*a, **k):
+        return (lambda f: f) if not (a and callable(a[0])) else a[0]
+
+
+# ------------------------------------------------------------------ structures
+
+VDW = {"H": 1.1, "C": 1.7, "N": 1.55, "O": 1.52, "S": 1.8, "P": 1.8, "FE": 1.6, "MG": 1.4, "ZN": 1.4, "CA": 1.7}
+WATER = {"HOH", "WAT", "DOD"}
+NUCLEIC = {"DA", "DC", "DG", "DT", "DU", "A", "C", "G", "U", "T"}
+
+
+@dataclass
+class Structure:
+    xyz: np.ndarray                     # (n, 3) in ångström
+    radius: np.ndarray                  # (n,)
+    chain: np.ndarray                   # (n,) chain id per atom
+    kind: np.ndarray                    # (n,) "protein" | "nucleic" | "ligand"
+    resseq: np.ndarray                  # (n,) residue number
+    entity: dict = field(default_factory=dict)      # chain -> entity number (identical chains share one)
+    names: dict = field(default_factory=dict)       # entity -> molecule name from the header
+    title: str = ""
+
+
+def read_pdb(path_or_text, *, waters=False, hydrogens=False, model=1) -> Structure:
+    """Atoms from a PDB file (plain or .gz) or its text; the first model only, waters and hydrogens left out."""
+    if isinstance(path_or_text, (str, Path)) and "\n" not in str(path_or_text):
+        p = Path(path_or_text)
+        if p.suffix == ".gz":
+            with gzip.open(p, "rt", errors="replace") as fh:
+                raw = fh.read()
+        else:
+            raw = p.read_text(errors="replace")
+    else:
+        raw = str(path_or_text)
+    xyz, rad, ch, kind, res = [], [], [], [], []
+    entity, names, title, mol, cur_model = {}, {}, [], None, 1
+    for line in raw.splitlines():
+        rec = line[:6]
+        if rec == "TITLE ":
+            title.append(line[10:80].strip())
+        elif rec == "COMPND":
+            t = line[10:80].strip()
+            if t.startswith("MOL_ID:"):
+                mol = int(t.split(":")[1].strip(" ;") or 0)
+            elif t.startswith("MOLECULE:") and mol is not None:
+                names[mol] = t.split(":", 1)[1].strip(" ;")
+            elif t.startswith("CHAIN:") and mol is not None:
+                for c in t.split(":", 1)[1].replace(";", "").split(","):
+                    entity[c.strip()] = mol
+        elif rec == "MODEL ":
+            cur_model = int(line[10:14] or 1)
+        elif rec in ("ATOM  ", "HETATM") and cur_model == model:
+            resn = line[17:20].strip()
+            if resn in WATER and not waters:
+                continue
+            el = (line[76:78].strip() or line[12:14].strip().lstrip("0123456789")).upper()
+            if el == "H" and not hydrogens:
+                continue
+            try:
+                xyz.append((float(line[30:38]), float(line[38:46]), float(line[46:54])))
+            except ValueError:
+                continue
+            rad.append(VDW.get(el, 1.7))
+            ch.append(line[21] or "A")
+            kind.append("nucleic" if resn in NUCLEIC else "protein" if rec == "ATOM  " else "ligand")
+            res.append(int(line[22:26]) if line[22:26].strip().lstrip("-").isdigit() else 0)
+    if not xyz:
+        raise ValueError("no atoms in the structure")
+    return Structure(np.array(xyz, float), np.array(rad, float), np.array(ch), np.array(kind), np.array(res),
+                     entity, names, " ".join(title).strip())
+
+
+def coarse(st: Structure, per="residue", radius=None) -> Structure:
+    """One sphere per residue (at its centre), for a smoother, larger-grained look."""
+    key = [f"{c}|{r}|{k}" for c, r, k in zip(st.chain, st.resseq, st.kind)]
+    order, inv = np.unique(key, return_inverse=True)
+    n = len(order)
+    xyz = np.zeros((n, 3))
+    np.add.at(xyz, inv, st.xyz)
+    cnt = np.bincount(inv, minlength=n)[:, None]
+    xyz /= cnt
+    first = np.zeros(n, int)
+    first[inv[::-1]] = np.arange(len(inv))[::-1]
+    r = np.full(n, radius or 3.0)
+    r[st.kind[first] == "ligand"] = (radius or 3.0) * 0.8
+    return Structure(xyz, r, st.chain[first], st.kind[first], st.resseq[first], st.entity, st.names, st.title)
+
+
+# ------------------------------------------------------------------ views
+
+def _rot(yaw=0.0, pitch=0.0, roll=0.0):
+    a, b, c = (math.radians(v) for v in (yaw, pitch, roll))
+    ry = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]])
+    rx = np.array([[1, 0, 0], [0, math.cos(b), -math.sin(b)], [0, math.sin(b), math.cos(b)]])
+    rz = np.array([[math.cos(c), -math.sin(c), 0], [math.sin(c), math.cos(c), 0], [0, 0, 1]])
+    return rz @ rx @ ry
+
+
+def symmetry_axis(st: Structure):
+    """For a ring or a trimer of identical chains (3 or more of one entity): the axis through the ring, as the
+    normal of the plane through the chains' centres. None when there is no such ring."""
+    groups = {}
+    for c in dict.fromkeys(st.chain.tolist()):
+        m = (st.chain == c) & (st.kind != "ligand")
+        if m.sum() > 50:
+            groups.setdefault(st.entity.get(c, c), []).append(st.xyz[m].mean(0))
+    best = max(groups.values(), key=len, default=[])
+    if len(best) < 3:
+        return None
+    # an object with a 3-fold or higher axis has two equal principal moments; the axis is the odd one out
+    c = st.xyz - st.xyz.mean(0)
+    w, v = np.linalg.eigh(np.cov(c.T))
+    k = 0 if (w[2] - w[1]) < (w[1] - w[0]) else 2
+    ax = v[:, k]
+    third = ((c @ ax) ** 3).mean()
+    return ax if third >= 0 else -ax                    # the heavier, wider end down
+
+
+def _up_rotation(axis, xyz):
+    """A rotation that puts `axis` up the page (y) and the model's widest remaining direction across it."""
+    y = axis / np.linalg.norm(axis)
+    c = xyz - xyz.mean(0)
+    flat = c - np.outer(c @ y, y)
+    _w, v = np.linalg.eigh(np.cov(flat.T))
+    x = v[:, -1] - (v[:, -1] @ y) * y
+    x /= np.linalg.norm(x)
+    z = np.cross(x, y)
+    return np.array([x, y, z])
+
+
+def principal(xyz):
+    """A rotation that lays the longest axis of the model across the page and the shortest into it."""
+    c = xyz - xyz.mean(0)
+    _w, v = np.linalg.eigh(np.cov(c.T))
+    v = v[:, ::-1]
+    if np.linalg.det(v) < 0:
+        v[:, 2] *= -1
+    return v.T
+
+
+# ------------------------------------------------------------------ rasteriser
+
+@njit(cache=True)
+def _raster(px, py, pz, pr, W, H):
+    depth = np.full((H, W), -1e9)
+    idx = np.full((H, W), -1, np.int64)
+    for i in range(px.shape[0]):
+        r = pr[i]
+        r2 = r * r
+        x0, x1 = max(int(px[i] - r), 0), min(int(px[i] + r) + 1, W)
+        y0, y1 = max(int(py[i] - r), 0), min(int(py[i] + r) + 1, H)
+        for y in range(y0, y1):
+            dy = y + 0.5 - py[i]
+            for x in range(x0, x1):
+                dx = x + 0.5 - px[i]
+                d2 = dx * dx + dy * dy
+                if d2 < r2:
+                    z = pz[i] + math.sqrt(r2 - d2)
+                    if z > depth[y, x]:
+                        depth[y, x] = z
+                        idx[y, x] = i
+    return depth, idx
+
+
+@njit(cache=True)
+def _components(part, depth, jump, H, W):
+    """Label regions: neighbours join when they show the same part and their depths are within `jump`."""
+    lab = np.full((H, W), -1, np.int64)
+    stack = np.empty(H * W, np.int64)
+    n = 0
+    for y0 in range(H):
+        for x0 in range(W):
+            if part[y0, x0] < 0 or lab[y0, x0] >= 0:
+                continue
+            lab[y0, x0] = n
+            top = 0
+            stack[0] = y0 * W + x0
+            while top >= 0:
+                k = stack[top]
+                top -= 1
+                y, x = k // W, k % W
+                for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    yy, xx = y + dy, x + dx
+                    if 0 <= yy < H and 0 <= xx < W and lab[yy, xx] < 0 and part[yy, xx] == part[y, x] \
+                            and abs(depth[yy, xx] - depth[y, x]) < jump:
+                        lab[yy, xx] = n
+                        top += 1
+                        stack[top] = yy * W + xx
+            n += 1
+    return lab, n
+
+
+@dataclass
+class Buffers:
+    depth: np.ndarray
+    part: np.ndarray                    # part index per pixel, -1 for background
+    light: np.ndarray                   # n·l from smoothed normals, -1..1
+    scale: float                        # pixels per model unit
+    parts: list                         # part names, by index
+
+
+def render_buffers(xyz, radius, part_of, parts, *, rotation=None, size=640, pad=8, light=(-0.45, 0.6, 0.66),
+                   smooth=2.2) -> Buffers:
+    """Project spheres (model units) into buffers `size` pixels across the longer side."""
+    R = rotation if rotation is not None else np.eye(3)
+    p = (xyz - xyz.mean(0)) @ R.T
+    lo = (p[:, :2] - radius[:, None]).min(0)
+    hi = (p[:, :2] + radius[:, None]).max(0)
+    s = (size - 2 * pad) / max(hi - lo)
+    W = math.ceil((hi[0] - lo[0]) * s) + 2 * pad
+    H = math.ceil((hi[1] - lo[1]) * s) + 2 * pad
+    px = (p[:, 0] - lo[0]) * s + pad
+    py = (hi[1] - p[:, 1]) * s + pad                       # y down on the page
+    depth, idx = _raster(px, py, p[:, 2] * s, radius * s, W, H)
+    part = np.where(idx >= 0, part_of[np.maximum(idx, 0)], -1)
+    # shading from a smoothed depth: one shadow band over the whole form, not a crescent on every atom
+    from scipy import ndimage as ndi
+    bg = idx < 0
+    d = np.where(bg, np.nan, depth)
+    fill = np.nanmin(d) if np.isfinite(np.nanmin(d)) else 0.0
+    d = np.where(bg, fill - 4 * s, d)
+    ds = ndi.gaussian_filter(d, smooth * s / 2 + 1)
+    gy, gx = np.gradient(ds)
+    n = np.dstack([-gx, gy, np.ones_like(ds)])
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    lv = np.array(light, float)
+    lv /= np.linalg.norm(lv)
+    lit = np.where(bg, -1, n @ lv)
+    return Buffers(depth, part, lit, s, list(parts))
+
+
+# ------------------------------------------------------------------ tracing
+
+def _trace(mask, sigma=0.9, tol=0.6, min_area=6.0):
+    """A boolean mask -> one SVG path string of smooth closed contours (holes kept with evenodd)."""
+    from scipy import ndimage as ndi
+    from skimage import measure
+    m = np.pad(mask.astype(float), 2)
+    if sigma:
+        m = ndi.gaussian_filter(m, sigma)
+    out = []
+    for c in measure.find_contours(m, 0.5):
+        if len(c) < 4:
+            continue
+        a = 0.5 * abs(np.dot(c[:, 0], np.roll(c[:, 1], 1)) - np.dot(c[:, 1], np.roll(c[:, 0], 1)))
+        if a < min_area:
+            continue
+        c = measure.approximate_polygon(c, tol)
+        pts = c[:, ::-1] - 2                               # (x, y), undo the padding
+        out.append(_smooth_path(pts))
+    return " ".join(out)
+
+
+def _smooth_path(pts):
+    """Closed Catmull-Rom through the points, as cubic Béziers."""
+    if np.allclose(pts[0], pts[-1]):
+        pts = pts[:-1]
+    n = len(pts)
+    if n < 3:
+        return ""
+    f = lambda v: f"{v[0]:.1f},{v[1]:.1f}"                
+    seg = [f"M{f(pts[0])}"]
+    for i in range(n):
+        p0, p1, p2, p3 = pts[i - 1], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]
+        c1 = p1 + (p2 - p0) / 6
+        c2 = p2 - (p3 - p1) / 6
+        seg.append(f"C{f(c1)} {f(c2)} {f(p2)}")
+    return "".join(seg) + "Z"
+
+
+@dataclass
+class Region:
+    part: int
+    depth: float
+    area: int
+    fill: str                            # path of the region
+    shadow: str                          # path of its shadow band ("" when it has none)
+
+
+def regions(buf: Buffers, *, jump=None, shadow_at=0.18, min_px=None) -> list[Region]:
+    """Cut the buffers into regions, back to front. `jump`: a depth step (model units) that draws a line."""
+    H, W = buf.depth.shape
+    j = (jump if jump is not None else 3.0) * buf.scale
+    lab, n = _components(buf.part, buf.depth, j, H, W)
+    min_px = min_px if min_px is not None else max(12, int(H * W / 6000))
+    from scipy import ndimage as ndi
+    idx = np.arange(n)
+    area = ndi.sum(np.ones_like(lab), lab, idx)
+    mean_d = ndi.mean(buf.depth, lab, idx)
+    objs = ndi.find_objects(lab + 1)
+    out = []
+    for k in np.argsort(mean_d):
+        if area[k] < min_px or objs[k] is None:
+            continue
+        sl = objs[k]
+        sub = lab[sl] == k
+        y0, x0 = sl[0].start, sl[1].start
+        fill = _shift(_trace(sub), x0, y0)
+        if not fill:
+            continue
+        sh = sub & (buf.light[sl] < shadow_at)
+        shadow = _shift(_trace(sh, sigma=1.6, min_area=min_px * 0.6), x0, y0) if sh.sum() > min_px else ""
+        part = int(buf.part[sl][sub][0])
+        out.append(Region(part, float(mean_d[k]), int(area[k]), fill, shadow))
+    return out
+
+
+def _shift(d, dx, dy):
+    if not d or (dx == 0 and dy == 0):
+        return d
+    import re
+
+    def mv(m):
+        return f"{float(m.group(1)) + dx:.1f},{float(m.group(2)) + dy:.1f}"
+    return re.sub(r"(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)", mv, d)
+
+
+def silhouette(buf: Buffers):
+    return _trace(buf.part >= 0, sigma=1.0)
+
+
+# ------------------------------------------------------------------ colours and SVG
+
+def tones(hexc, dark_bg=False):
+    """(fill, shadow, line) for a part colour: the shadow in the same hue, the line a deep ink of it."""
+    from . import styles as S
+    L, C, h = S.to_oklch(hexc)
+    shadow = S.from_oklch(max(L - 0.075, 0.25), min(C * 1.1, C + 0.02), h)
+    line = S.from_oklch(min(0.32, L - 0.35), min(C, 0.06), h)
+    return hexc, shadow, line
+
+
+def soften(hexc, L=0.8):
+    """The same hue at lightness L (chroma kept within reach of the lighter tone): flat fills, not saturated ones."""
+    from . import styles as S
+    l0, C, h = S.to_oklch(hexc)
+    return S.from_oklch(max(L, l0) if l0 > 0.9 else L, min(C, 0.03 + 0.5 * C) if L > 0.85 else C * 0.85, h)
+
+
+def svg_group(buf, regs, colors, *, line_w=1.1, outline_w=2.2, outline=None, haze=0.0, ink=None, gid="toon",
+              crack="#6B6870"):
+    """The regions as an SVG <g>: per part a <g data-part=...> is not kept (regions interleave in depth), so each
+    path carries data-part; a recolour finds them by it."""
+    from . import styles as S
+    zs = [r.depth for r in regs] or [0]
+    z0, z1 = min(zs), max(zs)
+    parts = []
+    for r in regs:
+        base = colors[r.part % len(colors)] if isinstance(colors, list) else colors.get(buf.parts[r.part], "#999999")
+        if haze and z1 > z0:                         # farther regions a little paler (depth cue)
+            t = (z1 - r.depth) / (z1 - z0)
+            L, C, h = S.to_oklch(base)
+            base = S.from_oklch(L + haze * t * (1 - L), C * (1 - 0.5 * haze * t), h)
+        f, sh, ln = tones(base)
+        ln = ink or ln
+        name = buf.parts[r.part]
+        parts.append(f'<path data-part="{name}" d="{r.fill}" fill="{f}" stroke="none"/>')
+        if r.shadow:
+            parts.append(f'<path data-part="{name}" data-tone="shadow" d="{r.shadow}" fill="{sh}" stroke="none"/>')
+        parts.append(f'<path data-part="{name}" data-tone="line" d="{r.fill}" fill="none" stroke="{ln}" '
+                     f'stroke-width="{line_w}" stroke-linejoin="round"/>')
+    sil = silhouette(buf)
+    oc = outline or ink or "#2B2B33"
+    under = f'<path d="{sil}" fill="{crack or oc}" stroke="none"/>'          # plugs hairline cracks between regions
+    over = f'<path data-tone="outline" d="{sil}" fill="none" stroke="{oc}" stroke-width="{outline_w}" ' \
+           f'stroke-linejoin="round"/>'
+    return f'<g id="{gid}">' + under + "".join(parts) + over + "</g>"
+
+
+def svg(buf, body, *, bg=None):
+    H, W = buf.depth.shape
+    b = f'<rect width="{W}" height="{H}" fill="{bg}"/>' if bg else ""
+    return f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">{b}{body}</svg>'
+
+
+# ------------------------------------------------------------------ one call for a structure
+
+def structure_parts(st: Structure, by="entity"):
+    """Part names and the part of each atom: by entity (identical chains share a colour), chain, or kind."""
+    if by == "chain":                                   # a chain of only hetero groups (glycans) is drawn as ligand
+        lig = {c for c in set(st.chain.tolist()) if (st.kind[st.chain == c] == "ligand").all()}
+        key = np.array(["ligand" if (k == "ligand" or c in lig) else c for c, k in zip(st.chain, st.kind)])
+        names = sorted(set(key.tolist()), key=lambda n: (n == "ligand", n))
+    elif by == "kind":
+        names = [k for k in ("protein", "nucleic", "ligand") if (st.kind == k).any()]
+        key = st.kind
+    else:
+        lab = np.array([("ligand" if k == "ligand" else f"e{st.entity.get(c, c)}") for c, k in zip(st.chain, st.kind)])
+        names = sorted(set(lab.tolist()), key=lambda n: (n == "ligand", len(n), n))
+        key = lab
+    pos = {n: i for i, n in enumerate(names)}
+    return names, np.array([pos[k] for k in key.tolist()])
+
+
+def draw_structure(st: Structure, colors, *, by="entity", detail="atoms", yaw=0.0, pitch=0.0, roll=0.0, upright=False,
+                   size=640, jump=None, haze=0.25, ink=None, line_w=None, bg=None, fill_l=0.8):
+    """A structure as a toon SVG. detail: "atoms" (every atom, the illustrator's molecular look), "residues"
+    (one sphere per residue, smoother), "blob" (larger spheres, the softest)."""
+    if detail == "residues":
+        st = coarse(st, radius=3.2)
+    elif detail == "blob":
+        st = coarse(st, radius=4.6)
+    names, part_of = structure_parts(st, by)
+    R = principal(st.xyz)
+    if upright:                                         # the symmetry axis (or else the long axis) up the page
+        ax = symmetry_axis(st)
+        R = _up_rotation(ax, st.xyz) if ax is not None else _rot(0, 0, 90) @ R
+    R = _rot(yaw, pitch, roll) @ R
+    buf = render_buffers(st.xyz, st.radius, part_of, names, rotation=R, size=size,
+                         smooth={"atoms": 2.5, "residues": 3.5, "blob": 5.0}[detail])
+    jump = jump if jump is not None else {"atoms": 4.0, "residues": 6.0, "blob": 8.0}[detail]
+    regs = regions(buf, jump=jump)
+    if isinstance(colors, dict):
+        cols = dict(colors)
+    else:
+        cols = {n: colors[i % len(colors)] for i, n in enumerate(names)}
+    if fill_l:
+        cols = {n: soften(c, fill_l) for n, c in cols.items()}
+    lw = line_w or max(0.7, size / 700)
+    return svg(buf, svg_group(buf, regs, cols, line_w=lw, outline_w=lw * 2, haze=haze, ink=ink), bg=bg), names
+
+
+# ------------------------------------------------------------------ bodies built from simple parts (signed distances)
+#
+# A body is a list of parts: ellipsoids and round cones (a tube whose radius goes from r1 to r2), blended into one
+# smooth surface. It is ray-marched straight into the same buffers as a structure, so the same regions, shading and
+# lines apply. A pose moves the parts; a view turns the camera.
+
+ELL, CONE = 0, 1
+
+
+@dataclass
+class Part:
+    kind: int
+    part: str
+    a: tuple                            # ellipsoid: centre; cone: start
+    b: tuple                            # ellipsoid: radii; cone: end
+    r1: float = 0.0
+    r2: float = 0.0
+    rot: tuple = (0.0, 0.0, 0.0)        # ellipsoid: yaw, pitch, roll in degrees
+    k: float = 4.0                      # how softly it blends into what it touches (model units)
+
+
+def _rot_xyz(yaw, pitch, roll):
+    """Rotation of a part: yaw about y (up), pitch about z (nose up), roll about x (the long axis)."""
+    a, b, c = (math.radians(v) for v in (yaw, pitch, roll))
+    ry = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]])
+    rz = np.array([[math.cos(b), -math.sin(b), 0], [math.sin(b), math.cos(b), 0], [0, 0, 1]])
+    rx = np.array([[1, 0, 0], [0, math.cos(c), -math.sin(c)], [0, math.sin(c), math.cos(c)]])
+    return ry @ rz @ rx
+
+
+@njit(cache=True)
+def _sd_prim(k, P, x, y, z):
+    if k == 0:
+        qx, qy, qz = x - P[0], y - P[1], z - P[2]
+        lx = P[6] * qx + P[9] * qy + P[12] * qz          # into the ellipsoid's own axes (R^T q)
+        ly = P[7] * qx + P[10] * qy + P[13] * qz
+        lz = P[8] * qx + P[11] * qy + P[14] * qz
+        k0 = math.sqrt((lx / P[3]) ** 2 + (ly / P[4]) ** 2 + (lz / P[5]) ** 2)
+        k1 = math.sqrt((lx / P[3] ** 2) ** 2 + (ly / P[4] ** 2) ** 2 + (lz / P[5] ** 2) ** 2)
+        if k1 < 1e-9:
+            return -min(P[3], min(P[4], P[5]))
+        return k0 * (k0 - 1.0) / k1
+    # round cone (exact), a=P[0:3], b=P[3:6], r1=P[6], r2=P[7]
+    bax, bay, baz = P[3] - P[0], P[4] - P[1], P[5] - P[2]
+    pax, pay, paz = x - P[0], y - P[1], z - P[2]
+    l2 = bax * bax + bay * bay + baz * baz
+    if l2 < 1e-9:
+        return math.sqrt(pax * pax + pay * pay + paz * paz) - P[6]
+    rr = P[6] - P[7]
+    a2 = l2 - rr * rr
+    il2 = 1.0 / l2
+    yy = pax * bax + pay * bay + paz * baz
+    zz = yy - l2
+    xx0, xx1, xx2 = pax * l2 - bax * yy, pay * l2 - bay * yy, paz * l2 - baz * yy
+    x2 = xx0 * xx0 + xx1 * xx1 + xx2 * xx2
+    y2 = yy * yy * l2
+    z2 = zz * zz * l2
+    kk = math.copysign(1.0, rr) * rr * rr * x2
+    if math.copysign(1.0, zz) * a2 * z2 > kk:
+        return math.sqrt(x2 + z2) * il2 - P[7]
+    if math.copysign(1.0, yy) * a2 * y2 < kk:
+        return math.sqrt(x2 + y2) * il2 - P[6]
+    return (math.sqrt(x2 * a2 * il2) + yy * rr) * il2 - P[6]
+
+
+@njit(cache=True)
+def _sd_scene(kinds, P, K, cand, nc, x, y, z):
+    d = 1e9
+    best = 1e9
+    bi = -1
+    for j in range(nc):
+        i = cand[j]
+        di = _sd_prim(kinds[i], P[i], x, y, z)
+        if di < best:
+            best = di
+            bi = i
+        if d > 1e8:
+            d = di
+        else:
+            kk = K[i]
+            h = max(kk - abs(d - di), 0.0) / kk
+            d = min(d, di) - h * h * kk * 0.25
+    return d, bi
+
+
+@njit(cache=True)
+def _march(kinds, P, K, bb, x0, y0, step, W, H, zmax, zmin, lx, ly, lz):
+    depth = np.full((H, W), -1e9)
+    part = np.full((H, W), -1, np.int64)
+    light = np.full((H, W), -1.0)
+    n = kinds.shape[0]
+    cand = np.empty(n, np.int64)
+    for py in range(H):
+        y = y0 - (py + 0.5) * step
+        for px in range(W):
+            x = x0 + (px + 0.5) * step
+            nc = 0
+            for i in range(n):
+                if bb[i, 0] <= x <= bb[i, 1] and bb[i, 2] <= y <= bb[i, 3]:
+                    cand[nc] = i
+                    nc += 1
+            if nc == 0:
+                continue
+            z = zmax
+            for _ in range(160):
+                d, bi = _sd_scene(kinds, P, K, cand, nc, x, y, z)
+                if d < step * 0.15:
+                    e = step * 0.5
+                    d1, _b = _sd_scene(kinds, P, K, cand, nc, x + e, y - e, z - e)
+                    d2, _b = _sd_scene(kinds, P, K, cand, nc, x - e, y - e, z + e)
+                    d3, _b = _sd_scene(kinds, P, K, cand, nc, x - e, y + e, z - e)
+                    d4, _b = _sd_scene(kinds, P, K, cand, nc, x + e, y + e, z + e)
+                    nx = d1 - d2 - d3 + d4
+                    ny = -d1 - d2 + d3 + d4
+                    nz = -d1 + d2 - d3 + d4
+                    nn = math.sqrt(nx * nx + ny * ny + nz * nz) + 1e-12
+                    depth[py, px] = z
+                    part[py, px] = bi
+                    light[py, px] = (nx * lx + ny * ly + nz * lz) / nn
+                    break
+                z -= max(d, step * 0.25)
+                if z < zmin:
+                    break
+    return depth, part, light
+
+
+def render_body(parts: list[Part], *, yaw=0.0, pitch=0.0, size=520, pad=10, light=(-0.45, 0.62, 0.65)) -> Buffers:
+    """Ray-march a body seen from yaw (turn about the vertical) and pitch (look down from above, degrees)."""
+    cam = _rot(yaw, pitch, 0.0)
+    names = list(dict.fromkeys(p.part for p in parts))
+    kinds = np.array([p.kind for p in parts], np.int64)
+    P = np.zeros((len(parts), 15))
+    K = np.array([max(p.k, 1e-3) for p in parts], float)
+    lo, hi = np.full(3, 1e9), np.full(3, -1e9)
+    bb = np.zeros((len(parts), 4))
+    for i, p in enumerate(parts):
+        if p.kind == ELL:
+            c = cam @ np.array(p.a, float)
+            R = cam @ _rot_xyz(*p.rot)
+            P[i, :3], P[i, 3:6], P[i, 6:15] = c, p.b, R.reshape(-1)
+            ext = np.sqrt(((R * np.array(p.b, float)) ** 2).sum(1))      # the box around the turned ellipsoid
+            mn, mx = c - ext, c + ext
+        else:
+            a, b = cam @ np.array(p.a, float), cam @ np.array(p.b, float)
+            P[i, :3], P[i, 3:6], P[i, 6], P[i, 7] = a, b, p.r1, p.r2
+            r = max(p.r1, p.r2)
+            mn, mx = np.minimum(a, b) - r, np.maximum(a, b) + r
+        m = p.k * 0.5
+        bb[i] = (mn[0] - m, mx[0] + m, mn[1] - m, mx[1] + m)
+        lo, hi = np.minimum(lo, mn), np.maximum(hi, mx)
+    step = max(hi[0] - lo[0], hi[1] - lo[1]) / (size - 2 * pad)
+    W = math.ceil((hi[0] - lo[0]) / step) + 2 * pad
+    H = math.ceil((hi[1] - lo[1]) / step) + 2 * pad
+    x0, y0 = lo[0] - pad * step, hi[1] + pad * step
+    lv = np.array(light, float)
+    lv /= np.linalg.norm(lv)
+    depth, pidx, lit = _march(kinds, P, K, bb, x0, y0, step, W, H, hi[2] + 1, lo[2] - 1, *lv)
+    part_names = [p.part for p in parts]
+    pos = {n: i for i, n in enumerate(names)}
+    lut = np.array([pos[n] for n in part_names] + [-1])
+    part = np.where(pidx >= 0, lut[pidx], -1)
+    return Buffers(depth / step, part, np.where(part >= 0, lit, -1), 1.0 / step, names)
+
+
+def draw_body(parts, colors, *, yaw=0.0, pitch=0.0, size=520, jump=4.0, ink=None, line_w=None, bg=None,
+              shadow_at=0.12, haze=0.0):
+    buf = render_body(parts, yaw=yaw, pitch=pitch, size=size)
+    buf.depth = buf.depth / buf.scale * buf.scale            # depth is in pixels; jump is in model units
+    regs = regions(buf, jump=jump, shadow_at=shadow_at)
+    cols = {n: colors.get(n, "#BBBBBB") for n in buf.parts}
+    lw = line_w or max(0.8, size / 520)
+    return svg(buf, svg_group(buf, regs, cols, line_w=lw, outline_w=lw * 1.8, haze=haze, ink=ink), bg=bg)
