@@ -82,3 +82,26 @@ def test_a_neck_between_two_convex_parts_gets_a_fold_line():
 def test_a_single_round_body_has_no_fold():
     svg = T.draw_body([T.Part(T.ELL, "body", (0, 0, 0), (20, 14, 14))], {"body": "#DCD7CF"}, size=300)
     assert 'data-tone="fold"' not in svg
+
+
+def test_shaded_modes_draw_light_and_shade_without_inner_lines():
+    st = T.read_pdb(_pdb())
+    for mode in ("soft", "occlusion", "bands"):
+        svg, _ = T.draw_structure(st, ["#3A84CA", "#C25D56"], by="chain", detail="residues", size=300, shade=mode)
+        assert 'data-tone="line"' not in svg and 'data-tone="fold"' not in svg
+        edges = set(re.findall(r'data-tone="outline" d="[^"]*" fill="([^"]+)"', svg))
+        assert len(edges) >= 2 and not edges & {"#000000", "#2B2B33"}     # each part outlined in its own deep tone
+
+
+def test_occlusion_finds_the_part_tucked_behind_another():
+    parts = [T.Part(T.ELL, "back", (0, 0, 0), (30, 30, 6), k=0.1),
+             T.Part(T.ELL, "front", (0, 0, 16), (10, 10, 6), k=0.1)]
+    buf = T.render_body(parts, size=240)
+    ao = T.occlusion(buf)
+    back, front = buf.parts.index("back"), buf.parts.index("front")
+    H, W = buf.part.shape
+    yy, xx = np.mgrid[:H, :W]
+    near = (buf.part == back) & (np.hypot(xx - W / 2, yy - H / 2) < W / 4)
+    far = (buf.part == back) & ~near
+    assert ao[near].mean() > 2 * ao[far].mean()          # the plate just round the front disc is shut in
+    assert ao[buf.part == front].mean() < ao[near].mean()

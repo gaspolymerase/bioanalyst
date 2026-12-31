@@ -3,7 +3,8 @@ pose and view are parameters. Both stay vector and recolour by part like any ele
 
 "structure": pose {"pdb": "4HHB" (an entry id; fetched once and kept) or a path to a .pdb / .pdb.gz file,
 "detail": "residues" | "atoms" | "blob", "by": "entity" | "chain" | "kind", "yaw", "pitch", "roll" (degrees),
-"upright": true (a ring or trimer stands on its symmetry axis), "folds": false, "colors": {part: colour}}.
+"upright": true (a ring or trimer stands on its symmetry axis), "folds": false, "shade": "occlusion" | "bands" |
+"soft" | "ink" (how light and shade are drawn), "colors": {part: colour}}.
 The parts are "e1", "e2"... (one per distinct molecule), chain letters with "by": "chain", or "protein", "nucleic",
 "ligand" with "by": "kind"; "ligand" is any bound small molecule or glycan.
 
@@ -81,16 +82,26 @@ def structure_path(ref):
     return None
 
 
+# light and shade: "occlusion" (flat tones; each part outlined in a deep tone of its own colour; a deeper tone
+# where the surface is tucked in), "bands" (that and a lit tone), "soft" (fill and shadow only), "ink" (lines)
+DEFAULT_SHADE = "occlusion"
+
+
+def _shade(p):
+    v = str(p.p.get("shade") or DEFAULT_SHADE)
+    return v if v in T.SHADES else DEFAULT_SHADE
+
+
 @lru_cache(maxsize=16)
 def _read(path, mtime):
     return T.read_pdb(path)
 
 
 @lru_cache(maxsize=64)
-def _structure_body(path, mtime, detail, by, yaw, pitch, roll, upright, folds, size, cols, line_w):
+def _structure_body(path, mtime, detail, by, yaw, pitch, roll, upright, folds, size, cols, line_w, shade=DEFAULT_SHADE):
     body, W, H, _names = T.draw_structure(_read(path, mtime), dict(cols), by=by, detail=detail, yaw=yaw,
                                           pitch=pitch, roll=roll, upright=upright, size=size,
-                                          folds=1.0 if folds else 0, line_w=line_w, group=True)
+                                          folds=1.0 if folds else 0, line_w=line_w, shade=shade, group=True)
     return body, W, H
 
 
@@ -160,7 +171,7 @@ def _structure(p):
             return d
     body, W, H = _structure_body(str(path), path.stat().st_mtime, detail, by, num("yaw"), num("pitch"), num("roll"),
                                  bool(p.p.get("upright")), p.p.get("folds", True) is not False, size,
-                                 tuple(sorted(cols.items())), lw)
+                                 tuple(sorted(cols.items())), lw, _shade(p))
     _place(p, body, W, H)
 
 
@@ -381,14 +392,14 @@ MOUSE_COLORS = {"body": "#DCD7CF", "ear": "#F2B9B0", "nose": "#E89A92", "paw": "
 
 
 @lru_cache(maxsize=64)
-def _mouse_body(pose, yaw, pitch, size, cols, line_w, place="none", head="none"):
+def _mouse_body(pose, yaw, pitch, size, cols, line_w, place="none", head="none", shade=DEFAULT_SHADE):
     parts, strokes = mouse_rig(**POSES.get(pose, POSES["walk"]))
     if head in ("fiber", "electrode"):
         implant(parts, strokes, head)
     under, over = scene(place, yaw, pitch, {k: v for k, v in cols if k in SCENE_COLORS})
     body, W, H = T.draw_body(parts, dict(cols), yaw=yaw, pitch=pitch, size=size, line_w=line_w,
                              no_folds=("tail", "implant", "ferrule"), strokes=strokes, under=under, over=over,
-                             group=True)
+                             shade=shade, group=True)
     return body, W, H
 
 
@@ -424,7 +435,8 @@ def _mouse3d(p):
     if p.p.get("light"):                         # the light carried by the fibre (a colour, or true for blue)
         cols["fiber"] = S.resolve_color(str(p.p["light"]), p.st, "accent") if p.p["light"] is not True else "#3F86D0"
     size = int(max(260, min(900, 2.2 * max(p.w, p.h))))
-    body, W, H = _mouse_body(pose, yaw, pitch, size, tuple(sorted(cols.items())), max(0.8, size / 520), place, head)
+    body, W, H = _mouse_body(pose, yaw, pitch, size, tuple(sorted(cols.items())), max(0.8, size / 520), place, head,
+                             _shade(p))
     _place(p, body, W, H)
 
 

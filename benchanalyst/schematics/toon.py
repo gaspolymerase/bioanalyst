@@ -316,30 +316,36 @@ class Region:
     lit: str = ""                        # path of its lit face (the brightest tone), when tones are banded
 
 
-def occlusion(buf: Buffers, radius=None, bias=0.5):
-    """How shut in each pixel of the surface is (0 open .. 1 enclosed), from the depth map alone: the share of the
-    nearby surface that stands in front of it, nearer ones counting more. A crevice, a fold, and the strip of a part
-    just behind another's edge come out shut in; a face turned to the viewer comes out open."""
+def occlusion(buf: Buffers, radius=None, bias=0.5, smooth=None, scales=(0.5, 1.0)):
+    """How tucked in each pixel of the surface is (0 open .. 1 shut in), from the depth map alone: across each of a
+    few directions, how far the surface on both sides stands in front of it (a smooth convex face counts nothing,
+    since one side falls away). A crevice, a fold, and the strip of a part just behind another's edge come out shut
+    in; a face turned to the viewer, and every outer rim, come out open."""
     from scipy import ndimage as ndi
     obj = buf.part >= 0
     H, W = obj.shape
-    r = radius or max(4.0, 0.035 * max(H, W))
-    d = np.where(obj, buf.depth, np.nan)
-    floor = np.nanmin(d) if obj.any() else 0.0
-    d = np.where(obj, buf.depth, floor - 4 * r)            # the background counts as far away (open)
-    d = ndi.gaussian_filter(d, 0.8)
+    r = radius or max(4.0, 0.03 * max(H, W))
+    if not obj.any():
+        return np.zeros((H, W))
+    floor = float(buf.depth[obj].min())
+    d = np.where(obj, buf.depth, floor - 3 * r)             # the background lies far behind (open)
+    d = ndi.gaussian_filter(d, smooth if smooth is not None else max(1.0, 0.25 * r))
     acc = np.zeros_like(d)
-    wsum = 0.0
-    for rad in (0.35 * r, 0.7 * r, r):
-        for a in np.linspace(0, 2 * np.pi, 12, endpoint=False):
+    n = 0
+    for sc in scales:
+        rad = sc * r
+        for a in np.linspace(0, np.pi, 6, endpoint=False):
             dx, dy = round(rad * np.cos(a)), round(rad * np.sin(a))
-            q = np.roll(np.roll(d, dy, 0), dx, 1)
-            rise = np.clip((q - d - bias) / rad, 0, 1.5)      # how far the neighbour stands in front, as a slope
-            w = 1.0 / (1.0 + rad / r)
-            acc += w * np.clip(rise, 0, 1)
-            wsum += w
-    ao = ndi.gaussian_filter(acc / wsum, 1.2)
-    return np.where(obj, ao, 0.0)
+            qp = np.roll(np.roll(d, dy, 0), dx, 1)
+            qm = np.roll(np.roll(d, -dy, 0), -dx, 1)
+            both = np.minimum(qp, qm) - d                   # both sides in front: a valley across this direction
+            one = np.maximum(qp, qm) - d                    # one side far in front: just behind an edge
+            v = np.maximum(np.clip((both - bias) / rad, 0, 1), 0.6 * np.clip((one - 2 * bias) / (2.5 * rad), 0, 1)
+                           * (np.minimum(qp, qm) > d - 0.6 * rad))
+            acc += v
+            n += 1
+    ao = ndi.gaussian_filter(acc / n, 1.0) * 2.2
+    return np.where(obj, np.clip(ao, 0, 1), 0.0)
 
 
 def regions(buf: Buffers, *, jump=None, shadow_at=0.18, min_px=None, ao=None, deep_at=0.3, lit_at=None) -> list[Region]:
@@ -370,7 +376,7 @@ def regions(buf: Buffers, *, jump=None, shadow_at=0.18, min_px=None, ao=None, de
         deep = lit = ""
         if ao is not None:
             dm = sub & (ao[sl] > deep_at)
-            deep = _shift(_trace(dm, sigma=1.8, min_area=min_px * 0.5), x0, y0) if dm.sum() > min_px * 0.5 else ""
+            deep = _shift(_trace(dm, sigma=1.8, min_area=min_px * 1.2), x0, y0) if dm.sum() > min_px else ""
         if lit_at is not None:
             lm = sub & (buf.light[sl] > lit_at)
             lit = _shift(_trace(lm, sigma=1.8, min_area=min_px * 0.6), x0, y0) if lm.sum() > min_px else ""
@@ -504,7 +510,7 @@ def _shade_group(buf, regs, colors, *, shade, outline_w, haze, folds, edge_l=Non
         base = colors[k % len(colors)] if isinstance(colors, list) else colors.get(name, "#999999")
         L, C, h = S.to_oklch(base)
         parts.append(f'<path data-part="{name}" data-tone="fold" d="{path}" '
-                     f'fill="{S.from_oklch(max(L - 0.2, 0.22), min(C * 1.2, C + 0.03), h)}" fill-opacity="0.55" '
+                     f'fill="{S.from_oklch(max(L - 0.2, 0.22), min(C * 1.2, C + 0.03), h)}" fill-opacity="0.8" '
                      f'stroke="none"/>')
     return f'<g id="{gid}">' + "".join(under) + "".join(parts) + "</g>"
 
@@ -901,7 +907,7 @@ def draw_body(parts, colors, *, yaw=0.0, pitch=0.0, size=520, jump=4.0, ink=None
     lw = line_w or max(0.8, size / 520)
     fl = creases(buf, reach=2.0, radius=fold_radius * folds) if folds else ()
     fl = [(k, d) for k, d in fl if buf.parts[k] not in no_folds]     # a thin tube (a tail) bends without folds
-    body = svg_group(buf, regs, cols, line_w=lw, outline_w=lw * (1.8 if shade == "ink" else 1.3), haze=haze,
+    body = svg_group(buf, regs, cols, line_w=lw, outline_w=lw * (1.8 if shade == "ink" else 1.7), haze=haze,
                      ink=ink, folds=fl, shade=shade)
     if strokes:
         body += _strokes(buf, strokes, colors, lw)
