@@ -14,6 +14,8 @@ and the library remembers where.
 The library itself is <home>/library.json (roots, and the experiments found at the last scan).
 """
 
+import copy
+import functools
 import hashlib
 import json
 import os
@@ -22,6 +24,8 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+
+from . import native
 
 DATA_SUFFIXES = {
     ".fcs": "flow", ".lmd": "flow",
@@ -116,16 +120,20 @@ def suggestions():
     return out
 
 
-def describe_folder(folder):
-    """What is in a folder (not recursing): data files by assay, sheet, size."""
+def describe_folder(folder, files=None):
+    """What is in a folder (not recursing): data files by assay, sheet, size. files: the folder's listing from a scan
+    (native.list_files shape, in directory order), so a scan does not list each folder twice."""
     f = Path(folder)
     by, n, size, sheet = {}, 0, 0, None
-    try:
-        entries = list(f.iterdir())
-    except OSError:
-        return None
-    for p in entries:
-        if p.name.startswith(".") or not p.is_file():
+    if files is None:
+        listing = native.list_files(f)
+        if listing is None:
+            return None
+        files = listing[0]
+    # regular files only, as before (every use below wanted p.is_file()); directory order kept, as the first sheet wins
+    entries = [(f / x["name"], x["size"]) for x in files]
+    for p, nbytes in entries:
+        if p.name.startswith("."):
             continue
         low = p.name.lower()
         if low in SHEET_NAMES and sheet is None:
@@ -136,13 +144,10 @@ def describe_folder(folder):
         if a:
             by[a] = by.get(a, 0) + 1
             n += 1
-            try:
-                size += p.stat().st_size
-            except OSError:
-                pass
+            size += nbytes
     # a plate export is often a CSV: count CSVs as ELISA only when the sheet describes a plate assay
     if sheet and not by:
-        csvs = [p for p in entries if p.suffix.lower() in (".csv", ".tsv") and p.is_file()]
+        csvs = [p for p, _ in entries if p.suffix.lower() in (".csv", ".tsv")]
         txt = (f / sheet).read_text(errors="ignore").lower()
         if csvs and any(k in txt for k in ("qpcr", "rt-pcr", "ct value", " cq", "quantstudio", "cfx", "ddct", "δδct")):
             by["qpcr"] = len(csvs)
@@ -176,10 +181,69 @@ def describe_folder(folder):
         try:
             from .assays.ihc_fluor import guess_image_modality
             out["ihc_modality"] = guess_image_modality(
-                [p for p in entries if p.is_file() and DATA_SUFFIXES.get(p.suffix.lower()) == "ihc"])
+                [p for p, _ in entries if DATA_SUFFIXES.get(p.suffix.lower()) == "ihc"])
         except Exception:  # noqa: BLE001 - a label only
             pass
     return out
+
+
+_UNSET = object()
+_QUANT_FILES = ("quant.sf", "abundance.tsv", "abundance.h5")     # what detect_folder looks for in subfolders
+
+
+@functools.lru_cache(maxsize=None)
+def _code_stamp():
+    """Changes when BenchAnalyst's code does, so an update with better detection re-detects every folder."""
+    from . import __version__
+    pkg = Path(__file__).parent
+    parts = [__version__]
+    for p in sorted([*pkg.glob("*.py"), *pkg.glob("assays/*.py")]):
+        try:
+            st = p.stat()
+            parts.append(f"{p.relative_to(pkg)}:{st.st_size}:{st.st_mtime_ns}")
+        except OSError:
+            pass
+    return hashlib.blake2b("\n".join(parts).encode(), digest_size=16).hexdigest()
+
+
+def _subtree_names(d, dirs):
+    """File and folder names under the scanned folder d (what folder_is_gel reads, through data_files), or None when
+    part of it was not scanned (a symlinked, skipped or too-deep folder), which the scan cannot vouch for."""
+    out, stack = [], [d]
+    while stack:
+        x = stack.pop()
+        out.append([x["rel"], [f["name"] for f in x["files"]], x["subdirs"]])
+        for s in x["subdirs"]:
+            if s.startswith(".") or s == BA_DIR:
+                continue
+            c = dirs.get(os.path.join(x["path"], s))
+            if c is None:
+                return None
+            stack.append(c)
+    return out
+
+
+def _fingerprint(d, dirs):
+    """A hash of everything describe_folder and detect_folder read for the scanned folder d: its files (names, sizes,
+    times: a file's contents change its time), its subfolders, the quantification files in them, and for an image
+    folder the names in its whole subtree. None when that cannot be vouched for (some subfolder was not scanned)."""
+    def row(f):
+        return [f["name"], f["size"], f["mtime"]]
+    parts = [_code_stamp(), d["mtime"], [row(f) for f in d["files"]], d["subdirs"]]
+    images = any(DATA_SUFFIXES.get(Path(f["name"]).suffix.lower()) == "ihc" for f in d["files"])
+    for s in d["subdirs"]:
+        if s.startswith(".") or s == BA_DIR:
+            continue
+        child = dirs.get(os.path.join(d["path"], s))
+        if child is None:
+            return None
+        parts.append([s, [row(f) for f in child["files"] if f["name"].lower() in _QUANT_FILES]])
+        if images:
+            names = _subtree_names(child, dirs)
+            if names is None:
+                return None
+            parts.append(names)
+    return hashlib.blake2b(json.dumps(parts, separators=(",", ":")).encode(), digest_size=16).hexdigest()
 
 
 class Library:
@@ -241,55 +305,80 @@ class Library:
 
     def remove_root(self, root_id):
         """Forget a root and its experiments (nothing on disk is touched)."""
+        gone = [os.path.join(r["path"], "") for r in self.data["roots"] if r["id"] == root_id]
         self.data["roots"] = [r for r in self.data["roots"] if r["id"] != root_id]
         self.data["experiments"] = {k: e for k, e in self.data["experiments"].items() if e["root"] != root_id}
         self.data["scanned"].pop(root_id, None)
+        cache = self.data.get("fingerprints", {})
+        for k in [k for k in cache if any(os.path.join(k, "").startswith(g) for g in gone)]:
+            del cache[k]
         self.save()
 
     # ------------------------------------------------------------------ scan
     def scan(self, root_id=None):
         """Walk the roots (or one) and record the experiments found. Experiments already known keep their
-        notes and pointers; folders that disappeared are marked missing rather than dropped."""
+        notes and pointers; folders that disappeared are marked missing rather than dropped.
+
+        The walk is native.scan_tree (the ba-native binary when present: parallel listing, which is what a network
+        share needs). A folder whose listing is unchanged since the last scan (its fingerprint, kept in
+        data["fingerprints"] by path) keeps its earlier description and detection instead of reading its files
+        again."""
         found_total, capped = 0, []
+        cache = self.data.setdefault("fingerprints", {})
         for r in self.data["roots"]:
             if root_id and r["id"] != root_id:
                 continue
             base = Path(r["path"])
             if not base.is_dir():
                 continue
-            seen, n_dirs = set(), 0
-            for dirpath, dirnames, _ in os.walk(base):
-                depth = len(Path(dirpath).relative_to(base).parts)
-                dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d not in SKIP_DIRS)
-                if depth >= MAX_DEPTH:
-                    dirnames[:] = []
-                n_dirs += 1
-                if n_dirs > MAX_DIRS:
-                    capped.append(r["path"])
-                    break
-                desc = describe_folder(dirpath)
+            tree = native.scan_tree(str(base), MAX_DEPTH, MAX_DIRS, SKIP_DIRS)
+            if tree["capped"]:
+                capped.append(r["path"])
+            dirs = {d["path"]: d for d in tree["dirs"]}
+            seen, fresh = set(), {}
+            for d in tree["dirs"]:
+                dirpath = d["path"]
+                fp, hit = _UNSET, cache.get(dirpath)
+                if hit is not None:
+                    fp = _fingerprint(d, dirs)
+                    if fp is None or fp != hit.get("fp"):
+                        hit = None
+                desc = copy.deepcopy(hit["desc"]) if hit else describe_folder(dirpath, d["files"])
                 if desc is None:
                     continue
                 eid = exp_id(dirpath)
                 seen.add(eid)
                 old = self.data["experiments"].get(eid, {})
-                det = self._detect(dirpath, old)
+                if hit and old.get("detected") is not None:
+                    det = old["detected"]
+                else:
+                    det = self._detect(dirpath, old)
+                if fp is _UNSET:      # only experiments need one, so the many other folders skip the hashing
+                    fp = _fingerprint(d, dirs)
+                if fp is not None and not any(str(i).startswith("detection failed") for i in det.get("issues") or []):
+                    fresh[dirpath] = {"fp": fp, "desc": copy.deepcopy(desc)}
                 # the assay shown: the scientist's correction, else the content detection, else the extension guess
                 # (extension guesses for images and plates are dropped once the contents say what they are)
                 first = old.get("assay_override") or det.get("assay")
                 rest = [a for a in desc["assays"] if not (first and a in ("ihc", "elisa", "platereader", "westernblot")
                                                           and first in ("ihc", "if", "elisa", "platereader", "westernblot"))]
                 desc["assays"] = list(dict.fromkeys(([first] if first else []) + rest))
-                rel = str(Path(dirpath).relative_to(base)) or "."
+                rel = str(Path(d["rel"]))
+                # SOURCE.json is only read when the listing has one (any case: macOS shares are case-insensitive)
+                given = _given_name(dirpath) if any(f["name"].lower() == "source.json" for f in d["files"]) else None
                 self.data["experiments"][eid] = {**old, "id": eid, "root": r["id"], "path": str(Path(dirpath)),
                                                  "relpath": rel,
-                                                 "name": _given_name(dirpath) or (Path(dirpath).name if rel != "." else r["label"]),
+                                                 "name": given or (Path(dirpath).name if rel != "." else r["label"]),
                                                  **desc, "missing": False, "detected": det,
-                                                 "modified": Path(dirpath).stat().st_mtime,
+                                                 "modified": d["mtime"],
                                                  "first_seen": old.get("first_seen", time.time())}
             for eid, e in self.data["experiments"].items():
                 if e["root"] == r["id"] and eid not in seen:
                     e["missing"] = True
+            under = os.path.join(str(base), "")
+            for k in [k for k in cache if k == str(base) or k.startswith(under)]:
+                del cache[k]
+            cache.update(fresh)
             self.data["scanned"][r["id"]] = time.time()
             found_total += len(seen)
         self.save()

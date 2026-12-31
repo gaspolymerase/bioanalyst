@@ -26,3 +26,7 @@ eval/results/
 docs/poster/poster.pdf
 docs/poster/poster-preview.png
 docs/poster/designs/
+# ba-native build output (cd native && cargo build --release)
+native/target/
+# the ba-native sidecar copied in by desktop/package.sh
+desktop/src-tauri/binaries/

@@ -1,0 +1,33 @@
+[package]
+name = "ba-native"
+version = "0.1.0"
+description = "BioAnalyst's file-system work in native code: folder scans, hashing, verified copy and undo"
+edition = "2021"
+rust-version = "1.77"
+license = "MIT"
+publish = false
+
+[lib]
+name = "ba_native"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ba-native"
+path = "src/bin/ba-native.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+blake3 = "1"
+# blake2b only to verify journals written by the Python fallback (hashlib has no blake3)
+blake2 = "0.10"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
