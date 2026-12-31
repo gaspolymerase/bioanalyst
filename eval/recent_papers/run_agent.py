@@ -30,6 +30,7 @@ SCR = Path(os.environ.get("RP_SCRATCH", "/tmp/claude-0/s/571551301729/scratchpad
 PY = ROOT / ".venv" / "bin" / "python"
 BA = ROOT / ".venv" / "bin" / "bioanalyst"
 TIMEOUT_MIN = 60
+PROVIDER = "claude"            # --provider local: a model served on a local endpoint (deploy/ca5090_env.sh)
 
 
 def tasks(only=None):
@@ -49,8 +50,12 @@ def run_one(task, model, rep, patched=False, tag=None):
     out.parent.mkdir(parents=True, exist_ok=True)
     log = out.parent / f"r{rep}.log"
     head = [str(PY), str(HERE / "agent_patched.py")] if patched else [str(BA)]
-    cmd = head + ["analyze", str(SCR / "tasks" / task), "--out", str(out), "--provider", "claude", "--model", model,
-           "--home", str(SCR / "bahome")]
+    if PROVIDER == "local":     # the endpoint and served model come from BENCHANALYST_BASE_URL / _MODEL
+        cmd = head + ["analyze", str(SCR / "tasks" / task), "--out", str(out), "--provider", "local",
+                      "--home", str(SCR / "bahome")]
+    else:
+        cmd = head + ["analyze", str(SCR / "tasks" / task), "--out", str(out), "--provider", "claude", "--model", model,
+                      "--home", str(SCR / "bahome")]
     t0 = time.time()
     with open(log, "w") as f:
         try:
@@ -107,7 +112,15 @@ def main():
                                   "runs/<model>-<tag>/, scores <task>_<model>-<tag>-r<k>.json")
     ap.add_argument("--patched", action="store_true",
                     help="exploratory arm: eval/recent_papers/agent_patched.py (native-call salvage); runs/<model>-patched/")
+    ap.add_argument("--provider", choices=("claude", "local"), default="claude",
+                    help="local: the endpoint in BENCHANALYST_BASE_URL/_MODEL (source deploy/ca5090_env.sh first); "
+                         "--model is then only the arm label, e.g. --model local-qwen")
     a = ap.parse_args()
+    global PROVIDER
+    PROVIDER = a.provider
+    if PROVIDER == "local":
+        global TIMEOUT_MIN
+        TIMEOUT_MIN = 90       # a local model is slower than the Claude CLI
     only = set(a.only.split(",")) if a.only else None
     if a.cmd == "table":
         return table()
