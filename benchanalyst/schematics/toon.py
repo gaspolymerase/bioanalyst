@@ -220,6 +220,7 @@ class Buffers:
     light: np.ndarray                   # n·l from smoothed normals, -1..1
     scale: float                        # pixels per model unit
     parts: list                         # part names, by index
+    curv: np.ndarray = None             # the surface's smaller principal curvature (1 / model unit; < 0 concave)
 
 
 def render_buffers(xyz, radius, part_of, parts, *, rotation=None, size=640, pad=8, light=(-0.45, 0.6, 0.66),
@@ -338,6 +339,54 @@ def _shift(d, dx, dy):
     return re.sub(r"(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)", mv, d)
 
 
+def creases(buf: Buffers, *, reach=4.0, depth=1.0, width=None, min_px=None, grain=0.0, rim=0.0, radius=None):
+    """Concave folds as ink: valleys of the surface (it curves up on both sides across them, measured at the scale of
+    `reach` model units, deeper than `depth`), a fold, a groove, a neck, or the far side of an overlap. One line runs
+    down each fold, thicker where it is deeper; each part's folds come back as one path in its line colour."""
+    from scipy import ndimage as ndi
+    obj = buf.part >= 0
+    if not obj.any():
+        return []
+    sig = max(reach * buf.scale, 1.0)
+    # beyond the silhouette the surface is taken to fall away, so a rim that curves away reads as convex (no line)
+    # and only true folds read as concave; the far side of an overlap reads as concave, which thickens its line
+    far = buf.depth[obj].min() - 2 * sig
+    d = np.where(obj, buf.depth, far)
+    if grain:                                                           # smooth away bumps smaller than a fold
+        d = ndi.gaussian_filter(d, grain * buf.scale)
+    # a valley: the surface curves up on both sides across it, whatever it does along it (a neck between a convex
+    # head and a convex body is still a valley); the larger Hessian eigenvalue, scaled by sigma², is in depth units
+    from skimage.feature import hessian_matrix, hessian_matrix_eigvals
+    lam = hessian_matrix_eigvals(hessian_matrix(d, sigma=sig, order="rc", use_gaussian_derivatives=True))[0]
+    cav = np.where(obj, lam * sig * sig, 0.0)
+    t = depth * buf.scale
+    if radius and buf.curv is not None:                 # a body: its own surface curvature, no guessing from depth
+        cav = np.where(obj, -np.nan_to_num(buf.curv, nan=0.0), 0.0)
+        t = 1.0 / radius
+    mask = obj & (cav > t)
+    mask &= ndi.binary_erosion(obj, iterations=max(2, int(rim * sig)))  # the silhouette has its own line
+    # one line down the middle of each fold, thicker where the fold is deeper (a hand-drawn line swells and tapers)
+    from skimage.morphology import remove_small_objects, skeletonize
+    skel = skeletonize(mask)
+    skel = remove_small_objects(skel, max_size=max(4, int(sig * 0.8)), connectivity=2)
+    if not skel.any():
+        return []
+    w0 = width or max(1.3, buf.depth.shape[1] / 400)
+    dist, (iy, ix) = ndi.distance_transform_edt(~skel, return_indices=True)
+    strength = np.clip(cav[iy, ix] / t - 1.0, 0.0, 1.5)
+    mask = obj & (dist <= w0 * (0.75 + 0.45 * strength))
+    min_px = min_px if min_px is not None else max(8, int(buf.depth.size / 20000))
+    out = []
+    for k in range(len(buf.parts)):
+        m = mask & (buf.part == k)
+        if m.sum() < min_px:
+            continue
+        path = _trace(m, sigma=0.8, tol=0.5, min_area=min_px)
+        if path:
+            out.append((k, path))
+    return out
+
+
 def silhouette(buf: Buffers):
     return _trace(buf.part >= 0, sigma=1.0)
 
@@ -361,7 +410,7 @@ def soften(hexc, L=0.8):
 
 
 def svg_group(buf, regs, colors, *, line_w=1.1, outline_w=2.2, outline=None, haze=0.0, ink=None, gid="toon",
-              crack="#6B6870"):
+              crack="#6B6870", folds=()):
     """The regions as an SVG <g>: per part a <g data-part=...> is not kept (regions interleave in depth), so each
     path carries data-part; a recolour finds them by it."""
     from . import styles as S
@@ -382,6 +431,10 @@ def svg_group(buf, regs, colors, *, line_w=1.1, outline_w=2.2, outline=None, haz
             parts.append(f'<path data-part="{name}" data-tone="shadow" d="{r.shadow}" fill="{sh}" stroke="none"/>')
         parts.append(f'<path data-part="{name}" data-tone="line" d="{r.fill}" fill="none" stroke="{ln}" '
                      f'stroke-width="{line_w}" stroke-linejoin="round"/>')
+    for k, path in folds:                            # concave folds, in the part's own line colour
+        base = colors[k % len(colors)] if isinstance(colors, list) else colors.get(buf.parts[k], "#999999")
+        parts.append(f'<path data-part="{buf.parts[k]}" data-tone="fold" d="{path}" fill="{ink or tones(base)[2]}" '
+                     f'stroke="none"/>')
     sil = silhouette(buf)
     oc = outline or ink or "#2B2B33"
     under = f'<path d="{sil}" fill="{crack or oc}" stroke="none"/>'          # plugs hairline cracks between regions
@@ -416,7 +469,7 @@ def structure_parts(st: Structure, by="entity"):
 
 
 def draw_structure(st: Structure, colors, *, by="entity", detail="atoms", yaw=0.0, pitch=0.0, roll=0.0, upright=False,
-                   size=640, jump=None, haze=0.25, ink=None, line_w=None, bg=None, fill_l=0.8):
+                   size=640, jump=None, haze=0.25, ink=None, line_w=None, bg=None, fill_l=0.8, folds=1.0):
     """A structure as a toon SVG. detail: "atoms" (every atom, the illustrator's molecular look), "residues"
     (one sphere per residue, smoother), "blob" (larger spheres, the softest)."""
     if detail == "residues":
@@ -440,7 +493,11 @@ def draw_structure(st: Structure, colors, *, by="entity", detail="atoms", yaw=0.
     if fill_l:
         cols = {n: soften(c, fill_l) for n, c in cols.items()}
     lw = line_w or max(0.7, size / 700)
-    return svg(buf, svg_group(buf, regs, cols, line_w=lw, outline_w=lw * 2, haze=haze, ink=ink), bg=bg), names
+    fl = creases(buf, reach={"atoms": 4.0, "residues": 5.0, "blob": 7.0}[detail],
+                 depth={"atoms": 7.5, "residues": 9.0, "blob": 11.0}[detail] / folds,
+                 grain={"atoms": 1.0, "residues": 2.0, "blob": 2.5}[detail], rim=0.5) if folds else ()
+    return svg(buf, svg_group(buf, regs, cols, line_w=lw, outline_w=lw * 2, haze=haze, ink=ink, folds=fl),
+               bg=bg), names
 
 
 # ------------------------------------------------------------------ bodies built from simple parts (signed distances)
@@ -529,10 +586,60 @@ def _sd_scene(kinds, P, K, cand, nc, x, y, z):
 
 
 @njit(cache=True)
-def _march(kinds, P, K, bb, x0, y0, step, W, H, zmax, zmin, lx, ly, lz):
+def _curvature(kinds, P, K, cand, nc, x, y, z, h):
+    """The smaller principal curvature of the surface at a point (finite differences of the distance field)."""
+    f0, _b = _sd_scene(kinds, P, K, cand, nc, x, y, z)
+    H = np.zeros((3, 3))
+    g = np.zeros(3)
+    pt = np.array([x, y, z])
+    for a in range(3):
+        e = np.zeros(3)
+        e[a] = h
+        fp, _b = _sd_scene(kinds, P, K, cand, nc, pt[0] + e[0], pt[1] + e[1], pt[2] + e[2])
+        fm, _b = _sd_scene(kinds, P, K, cand, nc, pt[0] - e[0], pt[1] - e[1], pt[2] - e[2])
+        g[a] = (fp - fm) / (2 * h)
+        H[a, a] = (fp - 2 * f0 + fm) / (h * h)
+    for a in range(3):
+        for b in range(a + 1, 3):
+            e1 = np.zeros(3)
+            e2 = np.zeros(3)
+            e1[a] = h
+            e2[b] = h
+            q = pt + e1 + e2
+            fpp, _b = _sd_scene(kinds, P, K, cand, nc, q[0], q[1], q[2])
+            q = pt + e1 - e2
+            fpm, _b = _sd_scene(kinds, P, K, cand, nc, q[0], q[1], q[2])
+            q = pt - e1 + e2
+            fmp, _b = _sd_scene(kinds, P, K, cand, nc, q[0], q[1], q[2])
+            q = pt - e1 - e2
+            fmm, _b = _sd_scene(kinds, P, K, cand, nc, q[0], q[1], q[2])
+            H[a, b] = H[b, a] = (fpp - fpm - fmp + fmm) / (4 * h * h)
+    gn = math.sqrt(g[0] ** 2 + g[1] ** 2 + g[2] ** 2) + 1e-12
+    n = g / gn
+    Pm = np.eye(3) - np.outer(n, n)
+    S = Pm @ H @ Pm / gn
+    w, v = np.linalg.eigh(S)
+    # drop the eigenvalue along the normal (zero); the smaller of the other two
+    j = 0
+    best = -1.0
+    for i in range(3):
+        al = abs(v[0, i] * n[0] + v[1, i] * n[1] + v[2, i] * n[2])
+        if al > best:
+            best = al
+            j = i
+    km = 1e9
+    for i in range(3):
+        if i != j and w[i] < km:
+            km = w[i]
+    return km
+
+
+@njit(cache=True)
+def _march(kinds, P, K, bb, x0, y0, step, W, H, zmax, zmin, lx, ly, lz, hc):
     depth = np.full((H, W), -1e9)
     part = np.full((H, W), -1, np.int64)
     light = np.full((H, W), -1.0)
+    curv = np.full((H, W), np.nan)
     n = kinds.shape[0]
     cand = np.empty(n, np.int64)
     for py in range(H):
@@ -562,14 +669,17 @@ def _march(kinds, P, K, bb, x0, y0, step, W, H, zmax, zmin, lx, ly, lz):
                     depth[py, px] = z
                     part[py, px] = bi
                     light[py, px] = (nx * lx + ny * ly + nz * lz) / nn
+                    if hc > 0:
+                        curv[py, px] = _curvature(kinds, P, K, cand, nc, x, y, z, hc)
                     break
                 z -= max(d, step * 0.25)
                 if z < zmin:
                     break
-    return depth, part, light
+    return depth, part, light, curv
 
 
-def render_body(parts: list[Part], *, yaw=0.0, pitch=0.0, size=520, pad=10, light=(-0.45, 0.62, 0.65)) -> Buffers:
+def render_body(parts: list[Part], *, yaw=0.0, pitch=0.0, size=520, pad=10, light=(-0.45, 0.62, 0.65),
+                curv_h=0.6) -> Buffers:
     """Ray-march a body seen from yaw (turn about the vertical) and pitch (look down from above, degrees)."""
     cam = _rot(yaw, pitch, 0.0)
     names = list(dict.fromkeys(p.part for p in parts))
@@ -599,19 +709,21 @@ def render_body(parts: list[Part], *, yaw=0.0, pitch=0.0, size=520, pad=10, ligh
     x0, y0 = lo[0] - pad * step, hi[1] + pad * step
     lv = np.array(light, float)
     lv /= np.linalg.norm(lv)
-    depth, pidx, lit = _march(kinds, P, K, bb, x0, y0, step, W, H, hi[2] + 1, lo[2] - 1, *lv)
+    depth, pidx, lit, curv = _march(kinds, P, K, bb, x0, y0, step, W, H, hi[2] + 1, lo[2] - 1, *lv,
+                                    max(step, curv_h))
     part_names = [p.part for p in parts]
     pos = {n: i for i, n in enumerate(names)}
     lut = np.array([pos[n] for n in part_names] + [-1])
     part = np.where(pidx >= 0, lut[pidx], -1)
-    return Buffers(depth / step, part, np.where(part >= 0, lit, -1), 1.0 / step, names)
+    return Buffers(depth / step, part, np.where(part >= 0, lit, -1), 1.0 / step, names, curv)
 
 
 def draw_body(parts, colors, *, yaw=0.0, pitch=0.0, size=520, jump=4.0, ink=None, line_w=None, bg=None,
-              shadow_at=0.12, haze=0.0):
+              shadow_at=0.12, haze=0.0, folds=1.0, fold_radius=14.0):
     buf = render_body(parts, yaw=yaw, pitch=pitch, size=size)
     buf.depth = buf.depth / buf.scale * buf.scale            # depth is in pixels; jump is in model units
     regs = regions(buf, jump=jump, shadow_at=shadow_at)
     cols = {n: colors.get(n, "#BBBBBB") for n in buf.parts}
     lw = line_w or max(0.8, size / 520)
-    return svg(buf, svg_group(buf, regs, cols, line_w=lw, outline_w=lw * 1.8, haze=haze, ink=ink), bg=bg)
+    fl = creases(buf, reach=2.0, radius=fold_radius * folds) if folds else ()
+    return svg(buf, svg_group(buf, regs, cols, line_w=lw, outline_w=lw * 1.8, haze=haze, ink=ink, folds=fl), bg=bg)

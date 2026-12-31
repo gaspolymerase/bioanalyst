@@ -116,6 +116,11 @@ def _tier(name, dark):
     return t[name]
 
 
+# the most chroma any theme colour takes: the median of the most saturated colour in the 150 figures the user kept
+# (0.118) and a little over; the ten they turned down ran at 0.147, darker, with more hues
+C_MAX = 0.125
+
+
 def _yellow(h):
     return 65 <= h % 360 <= 115
 
@@ -138,7 +143,7 @@ def palette(theme, dark=False):
         C = C * float(th.get(job + "_vivid", vivid)) / vivid
         if _yellow(h) and not dark and tier.startswith(("deep", "mid")):
             L = L + (0.12 if tier.startswith("deep") else 0.06)   # a yellow keeps its colour only when light
-        return S.from_oklch(L, C * vivid, h)
+        return S.from_oklch(L, min(C * vivid, C_MAX), h)
 
     jobs = th.get("roles") or {}
     out = {role: colour(jobs.get(role, job) if jobs.get(role) in _JOBS else job, tier)

@@ -69,3 +69,16 @@ def test_symmetry_axis_of_a_ring_points_through_it():
     head = "COMPND    MOL_ID: 1;\nCOMPND   3 CHAIN: A, B, C, D, E;\n"
     ax = T.symmetry_axis(T.read_pdb(head + "\n".join(rows) + "\nEND\n"))
     assert ax is not None and abs(abs(ax[2]) - 1) < 0.05
+
+
+def test_a_neck_between_two_convex_parts_gets_a_fold_line():
+    parts = [T.Part(T.ELL, "body", (0, 10, 0), (20, 12, 12), k=3),
+             T.Part(T.ELL, "body", (26, 14, 0), (10, 8, 8), k=3)]
+    on = T.draw_body(parts, {"body": "#DCD7CF"}, size=300)
+    off = T.draw_body(parts, {"body": "#DCD7CF"}, size=300, folds=0)
+    assert 'data-tone="fold"' in on and 'data-tone="fold"' not in off
+
+
+def test_a_single_round_body_has_no_fold():
+    svg = T.draw_body([T.Part(T.ELL, "body", (0, 0, 0), (20, 14, 14))], {"body": "#DCD7CF"}, size=300)
+    assert 'data-tone="fold"' not in svg
