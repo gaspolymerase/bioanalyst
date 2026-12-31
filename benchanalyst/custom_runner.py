@@ -73,7 +73,10 @@ DENY_IMPORT_STEP = frozenset({"socket", "_socket", "ssl", "_ssl", "subprocess", 
 # harmless system files the allowed packages read (time zones, the OS version, CPU limits of a container)
 READ_SYSTEM = ("/dev/null", "/dev/urandom", "/dev/random", "/usr/share/zoneinfo", "/private/var/db/timezone",
                "/etc/localtime", "/private/etc/localtime", "/System/Library/CoreServices/SystemVersion.plist",
-               "/sys/fs/cgroup", "/proc/self/cgroup", "/proc/self/mountinfo")
+               "/sys/fs/cgroup", "/proc/self/cgroup", "/proc/self/mountinfo",
+               # Linux: the process's own map of loaded libraries (threadpoolctl finds the BLAS and OpenMP it limits
+               # there, for scikit-learn) and the CPU count
+               "/proc/self/maps", "/proc/self/status", "/proc/cpuinfo", "/sys/devices/system/cpu")
 
 
 class SandboxRefusal(PermissionError):

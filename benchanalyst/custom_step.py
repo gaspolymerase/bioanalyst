@@ -180,6 +180,30 @@ def lint(code, extra_modules=()):
 _SBX = None
 
 
+def _others_can_read(path):
+    """True when a user other than the owner can reach and read `path` (every folder above it open to others)."""
+    import stat
+    p = Path(path).resolve()
+    try:
+        for q in [*reversed(p.parents), p]:
+            m = q.stat().st_mode
+            if stat.S_ISDIR(m) and not m & stat.S_IXOTH:
+                return False
+        return bool(p.stat().st_mode & stat.S_IROTH)
+    except OSError:
+        return False
+
+
+def _unprivileged():
+    """(uid, gid) of the "nobody" user, for a step started by root; None when there is none."""
+    try:
+        import pwd
+        pw = pwd.getpwnam("nobody")
+        return pw.pw_uid, pw.pw_gid
+    except (ImportError, KeyError):
+        return None
+
+
 def sandbox_exec_status():
     """{"available": bool, "note": str}: does /usr/bin/sandbox-exec run a profile on this machine (probed once)."""
     global _SBX
@@ -337,7 +361,18 @@ def run_in_sandbox(code, inputs, out_dir, *, timeout_s=DEFAULT_TIMEOUT_S, max_ou
         return SandboxRun(False, {"type": "Refused", "message": "; ".join(problems)}, out_dir, layers=layers,
                           imports=imports)
     work = Path(tempfile.mkdtemp(prefix="ba-custom-"))
+    # root ignores read-only files, so a step started by root runs as "nobody"; it then writes into a folder of its
+    # own inside the working folder (it may not reach the output folder's parents), moved to out_dir afterwards
+    drop = _unprivileged() if os.name == "posix" and os.geteuid() == 0 else None
+    if drop and not all(_others_can_read(r) for r in _python_trees() + ext_paths):
+        drop = None                                      # nobody could not read what the step needs
+        layers["unprivileged_user"] = "not possible here: the Python installation or an extension is root's alone"
+    run_out = (work / "out") if drop else out_dir
     try:
+        if drop:
+            os.chmod(work, 0o755)
+            run_out.mkdir()
+            layers["unprivileged_user"] = True
         in_dir = work / "inputs"
         in_dir.mkdir()
         names = {}
@@ -357,14 +392,19 @@ def run_in_sandbox(code, inputs, out_dir, *, timeout_s=DEFAULT_TIMEOUT_S, max_ou
             names[str(name)] = fname
         os.chmod(in_dir, 0o555)
         for sub in (".mpl", ".tmp"):
-            (out_dir / sub).mkdir()
+            (run_out / sub).mkdir()
         for f in _mpl_fontlists():
-            shutil.copyfile(f, out_dir / ".mpl" / f.name)
+            shutil.copyfile(f, run_out / ".mpl" / f.name)
+        if drop:
+            for root, dirs, files in os.walk(run_out):
+                os.chown(root, drop[0], drop[1])
+                for f in files:
+                    os.chown(os.path.join(root, f), drop[0], drop[1])
         runner = work / "custom_runner.py"
         shutil.copyfile(RUNNER, runner)
         trees = _python_trees()
         native = trees + ["/usr/lib", "/System/Library", "/Library/Apple"]
-        spec = {"code": code, "in_dir": str(in_dir.resolve()), "out_dir": str(out_dir), "inputs": names,
+        spec = {"code": code, "in_dir": str(in_dir.resolve()), "out_dir": str(run_out), "inputs": names,
                 "read_roots": [str(in_dir.resolve()), str(work.resolve() / "inputs")] + trees + ext_paths,
                 "native_roots": native + ext_paths, "max_file_bytes": int(max_output_bytes),
                 "cpu_s": int(max(120, timeout_s * 20)), "hook": bool(use_hook), "timeout_s": timeout_s,
@@ -378,19 +418,20 @@ def run_in_sandbox(code, inputs, out_dir, *, timeout_s=DEFAULT_TIMEOUT_S, max_ou
         if want_sbx:
             home = os.path.realpath(os.path.expanduser("~"))
             ext = os.path.realpath(os.path.commonpath(ext_paths)) if ext_paths else str(work.resolve())
-            cmd = [SANDBOX_EXEC, "-D", f"OUT={out_dir}", "-D", f"HOME={home}",
+            cmd = [SANDBOX_EXEC, "-D", f"OUT={run_out}", "-D", f"HOME={home}",
                    "-D", f"PYROOT={os.path.realpath(sys.base_prefix)}", "-D", f"VENV={os.path.realpath(sys.prefix)}",
                    "-D", f"WORK={work.resolve()}", "-D", f"EXT={ext}", "-p", SBX_PROFILE] + cmd
-        env = {"PATH": "/usr/bin:/bin", "HOME": os.path.expanduser("~"), "TMPDIR": str(out_dir / ".tmp"),
-               "MPLCONFIGDIR": str(out_dir / ".mpl"), "MPLBACKEND": "Agg", "LANG": "en_US.UTF-8",
+        env = {"PATH": "/usr/bin:/bin", "HOME": os.path.expanduser("~"), "TMPDIR": str(run_out / ".tmp"),
+               "MPLCONFIGDIR": str(run_out / ".mpl"), "MPLBACKEND": "Agg", "LANG": "en_US.UTF-8",
                "LC_ALL": "en_US.UTF-8"}
         env.update({k: os.environ[k] for k in THREAD_VARS if os.environ.get(k)})
         log_path = work / "stdout.txt"
         t0 = time.monotonic()
         timed_out = False
         with open(log_path, "wb") as log:
-            proc = subprocess.Popen(cmd, cwd=str(out_dir), env=env, stdin=subprocess.DEVNULL, stdout=log,
-                                    stderr=subprocess.STDOUT, start_new_session=True, close_fds=True)
+            proc = subprocess.Popen(cmd, cwd=str(run_out), env=env, stdin=subprocess.DEVNULL, stdout=log,
+                                    stderr=subprocess.STDOUT, start_new_session=True, close_fds=True,
+                                    **({"user": drop[0], "group": drop[1], "extra_groups": []} if drop else {}))
             try:
                 # the runner stops the step itself at timeout_s; this is for a step stuck in native code, plus the
                 # interpreter's start, the imports and writing the results
@@ -403,6 +444,9 @@ def run_in_sandbox(code, inputs, out_dir, *, timeout_s=DEFAULT_TIMEOUT_S, max_ou
                     proc.kill()
                 proc.wait()
         wall = time.monotonic() - t0
+        if drop:                                         # the step's files into the output folder
+            for p in list(run_out.iterdir()):
+                shutil.move(str(p), str(out_dir / p.name))
         raw = log_path.read_bytes()[-4000:].decode(errors="replace")
         run = _read_manifest(out_dir, layers, imports, raw, timed_out, wall, timeout_s, proc.returncode)
         size, n_files = _dir_size(out_dir)
