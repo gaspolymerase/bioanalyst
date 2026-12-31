@@ -382,6 +382,12 @@ are capped at chroma 0.125 (`themes.C_MAX`), and lint warns on the same looks in
 gradients, unless the style is drawn in gradients), `neon` (two or more bright fills above chroma 0.17; a reporter's
 own colour is exempt) and `hues` (more than six hue families). Type under 5 pt was already a lint check.
 
+Every style is drawn soft by default (`styles.soften`): a colour of its palette above chroma 0.125 keeps its hue and
+drops to 0.125 (one at or under 0.142, the deepest tone of a soft palette, is left), and a loud one (above 0.15) also moves to the lightness tier nearest its own, so Nature's #BE1E2D is
+drawn #C05F5C and its magenta RNA a mauve. Palettes already soft (conjecture, flat) are left nearly as they were;
+colours a spec names itself (`"color": "#BE1E2D"`, a reporter like GFP) are never changed. `"theme": "classic"`
+draws a style in its measured, saturated colours (`styles.CLASSIC`).
+
 A theme is four hues named by their job (subject, reference, third, fourth) and a neutral of its own temperature.
 Every role's colour comes from a rule taken from the palettes of the figures kept after screening: each hue is used
 at a few fixed lightness tiers (pale grounds L .93, light cells .865, mid organelles .775, deep molecules .60, ink

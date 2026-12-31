@@ -118,7 +118,7 @@ def _tier(name, dark):
 
 # the most chroma any theme colour takes: the median of the most saturated colour in the 150 figures the user kept
 # (0.118) and a little over; the ten they turned down ran at 0.147, darker, with more hues
-C_MAX = 0.125
+C_MAX = S.SOFT_C                          # the same cap the styles are softened to (styles.soften)
 
 
 def _yellow(h):

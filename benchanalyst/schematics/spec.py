@@ -881,6 +881,8 @@ def normalize(raw):
         k = str(th).lower().strip()
         if k in themes.THEMES:
             out["theme"] = k
+        elif k in S.CLASSIC_NAMES:           # the style's own measured colours, saturated as printed
+            out["theme"] = "classic"
         else:
             notes.append(f"theme: no theme '{th}' ({', '.join(themes.THEMES)}), the style's colours are used")
     size = raw.get("size") or {}

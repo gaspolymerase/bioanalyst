@@ -230,7 +230,9 @@ def get(style=None):
         return STYLES.get(style) or STYLES[DEFAULT]
     base = STYLES.get(style.get("base") or DEFAULT) or STYLES[DEFAULT]
     tok = base.tokens()
-    if style.get("theme"):               # a colour theme (themes.py) over the base's palette, then the user's own
+    if str(style.get("theme") or "").lower() in CLASSIC_NAMES:      # the style's own saturated colours, as measured
+        tok["palette"] = dict(CLASSIC.get(base.key, base.palette))
+    elif style.get("theme"):             # a colour theme (themes.py) over the base's palette, then the user's own
         from . import themes
         tok["palette"] = {**base.palette, **themes.palette(style["theme"], dark=base.dark)}
     for k, v in style.items():
@@ -362,3 +364,37 @@ def resolve_color(c, style, role="neutral"):
     if len(k) == 4 and k[0] == "#":
         return ("#" + "".join(ch * 2 for ch in k[1:])).upper()
     return style.color(role)
+
+
+# ------------------------------------------------------------------ soft by default
+# The figures the user kept ran at a median top chroma of 0.118; the ten turned down at 0.147, darker, with more
+# hues. So each style's colours are drawn soft by default: a colour above SOFT_KEEP (the deepest tones of the soft
+# palettes, Conjectures' orange, Cell's brick, sit just under it) keeps its hue and takes SOFT_C, and
+# a loud one (above 0.15) also the lightness tier nearest its own (the tiers good figures use, themes.py). Colours already soft, near-black ink and
+# a dark style's lightness are left. {"theme": "classic"} draws a style in its measured colours.
+SOFT_C = 0.125
+SOFT_KEEP = 0.142                        # at or under this a colour is left: the measured deep tones of soft palettes
+SOFT_TIERS = (0.60, 0.775, 0.865, 0.93)
+CLASSIC_NAMES = ("classic", "vivid", "original", "journal")
+
+
+def soften(color, dark=False, cmax=SOFT_C):
+    if not _is_hex(color):
+        return color
+    L, C, h = to_oklch(color)
+    if C <= max(cmax, SOFT_KEEP):
+        return color
+    if not dark and L > 0.42 and C > 0.15:   # a loud colour moves to its tier; one just over keeps its lightness
+        L = min(SOFT_TIERS, key=lambda t: abs(t - L))
+        if 65 <= h <= 115 and L < 0.8:   # a yellow keeps its colour only when light
+            L += 0.12 if L < 0.7 else 0.06
+    return from_oklch(L, cmax, h)
+
+
+def soft_palette(pal, dark=False):
+    return {r: soften(c, dark) for r, c in pal.items()}
+
+
+CLASSIC = {k: dict(st.palette) for k, st in STYLES.items()}
+for _st in STYLES.values():
+    _st.palette = soft_palette(_st.palette, _st.dark)

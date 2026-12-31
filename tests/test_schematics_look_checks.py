@@ -54,3 +54,29 @@ def test_states_side_by_side_take_the_width_they_need():
     assert out["size"]["preset"] == "double"
     out, _ = P.normalize(dict(spec, size={"w_mm": 80}))
     assert out["size"].get("w_mm") == 80
+
+
+def test_every_style_is_drawn_soft_unless_classic_is_asked():
+    from benchanalyst.schematics import styles as S
+    for key, st in S.STYLES.items():
+        for role, c in st.palette.items():
+            if S._is_hex(c) and not (st.dark and role in ("bg",)):
+                assert S.to_oklch(c)[1] <= S.SOFT_KEEP + 0.002, (key, role, c)
+    assert S.CLASSIC["nature"]["subject"] == "#BE1E2D"
+    assert S.get({"base": "nature", "theme": "classic"}).palette["subject"] == "#BE1E2D"
+    spec = {"kind": "model", "title": "Two", "style": "nature",
+            "entities": [{"id": "a", "label": "Factor", "glyph": "tf"},
+                         {"id": "b", "label": "Other", "glyph": "protein", "color": "#C5181D"}],
+            "relations": [{"id": "r", "from": "a", "to": "b", "type": "activates"}]}
+    from benchanalyst.schematics.spec import normalize
+    assert normalize(dict(spec, theme="vivid"))[0]["theme"] == "classic"
+    soft = render(spec)["svg"].upper()
+    loud = render(dict(spec, theme="classic"))["svg"].upper()
+    assert "#C5181D" in soft                          # a colour the spec names itself is kept
+    import re
+
+    def top(svg):                                     # the most saturated colour besides the one the spec named
+        return max(S.to_oklch(c)[1] for c in set(re.findall(r"#[0-9A-F]{6}", svg)) - {"#C5181D"})
+    assert top(loud) > top(soft) + 0.04               # the factor's red: soft unless classic is asked
+    assert not [c for c in render(dict(spec, entities=spec["entities"][:1], relations=[]))["checks"]
+                if c["id"] == "neon" and c["level"] != "ok"]
