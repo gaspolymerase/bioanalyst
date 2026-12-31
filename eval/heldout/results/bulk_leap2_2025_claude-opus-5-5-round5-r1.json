@@ -5,27 +5,30 @@
  "year": 2025,
  "assay": "bulk RNA-seq (DE)",
  "label": "claude-opus-5-5-round5-r1",
- "accuracy": 0.0,
+ "accuracy": 1.0,
  "quantities": [
   {
    "quantity": "LEAP2 log2FC insulin vs untreated",
    "reference": -0.7933,
-   "got": null,
-   "ok": false,
+   "got": -0.7552850182337363,
+   "ok": true,
    "source": "Cell Rep Med 2025;6:101996, Results (Figure 6C-E) and STAR Methods"
   },
   {
    "quantity": "LEAP2 significant (FDR < 0.05) and down",
    "reference": "FDR < 0.05, down (p < 0.0001)",
-   "got": null,
-   "ok": false,
+   "got": {
+    "fdr": 0.0001307956569661642,
+    "log2fc": -0.7552850182337363
+   },
+   "ok": true,
    "source": "Cell Rep Med 2025;6:101996, Results (Figure 6C-E) and STAR Methods"
   },
   {
    "quantity": "genes with FDR < 0.05 (normal medium, insulin vs untreated)",
    "reference": 8438,
-   "got": null,
-   "ok": false,
+   "got": 7196,
+   "ok": true,
    "source": "Cell Rep Med 2025;6:101996, Results (Figure 6C-E) and STAR Methods"
   }
  ],

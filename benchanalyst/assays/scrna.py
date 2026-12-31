@@ -2555,7 +2555,7 @@ class ScrnaSession:
 
     # ---------------------------------------------------------------- annotate
     def annotate(self, mapping=None, marker_sets=None, groupby=CLUSTER, obs_column=None,
-                 min_margin=LOW_MARGIN, min_score=MIN_TYPE_SCORE, accept_suggested=False, tissue=None):
+                 min_margin=LOW_MARGIN, min_score=MIN_TYPE_SCORE, accept_suggested=False, tissue=None, own=None):
         a = self._need_proc()
         if tissue:
             self.tissue = str(tissue)
@@ -2568,6 +2568,7 @@ class ScrnaSession:
         grp = a.obs[groupby].astype(str)
         groups = sorted(grp.unique(), key=_natural)
         given = {str(k): str(v) for k, v in (mapping or {}).items()} if isinstance(mapping, dict) else {}
+        own_keys = set(given) if own is None else {str(k) for k in own}   # clusters the caller named (replay: own)
         sug = None
         if (accept_suggested or mapping) and not obs_column:
             try:
@@ -2592,7 +2593,7 @@ class ScrnaSession:
             try:
                 tags = tissue_tags(self.tissue)
                 for c, m in self._mixed_detail(groupby).items():
-                    if c not in groups or c in given:
+                    if c not in groups or c in own_keys:
                         continue
                     fams = {subtypes.family_of(t, tags)[0] for t in m["cells"].unique()}
                     # parts of a cluster split already are named part by part too (scrna_markers no longer asks to
@@ -2648,7 +2649,11 @@ class ScrnaSession:
         if obs_column and obs_column not in a.obs.columns:
             raise ScrnaError(f"no obs column {obs_column!r}; columns: {list(a.obs.columns)}")
         # recorded once the request is valid, so a refused call never enters the recipe (replay would fail on it)
+        # the recipe keeps the full mapping (the same labels on replay whatever the reference) and, with
+        # accept_suggested, which clusters the caller named itself (own): only the others are taken part by part,
+        # so without own a replay would treat every cluster as named and name split clusters whole
         self._record("annotate", mapping=mapping, marker_sets=marker_sets, groupby=groupby,
+                     own=sorted(own_keys, key=_natural) if accept_suggested else None,
                      obs_column=obs_column, min_margin=min_margin, min_score=min_score,
                      accept_suggested=bool(accept_suggested), tissue=tissue)
         canon = self._canonical_scores(grp) if mapping else None

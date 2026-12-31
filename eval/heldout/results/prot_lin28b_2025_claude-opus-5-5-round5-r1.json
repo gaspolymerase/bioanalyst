@@ -5,41 +5,44 @@
  "year": 2025,
  "assay": "proteomics (label-free DIA, Spectronaut)",
  "label": "claude-opus-5-5-round5-r1",
- "accuracy": 0.0,
+ "accuracy": 1.0,
  "quantities": [
   {
    "quantity": "proteins up in siLIN28B (FDR<0.05, >=1.5-fold)",
    "reference": 167,
-   "got": null,
-   "ok": false,
+   "got": 147,
+   "ok": true,
    "source": "Proteomes 2025;13:14, Results 3.2; Table S1 sheets UP/DOWN"
   },
   {
    "quantity": "proteins down in siLIN28B (FDR<0.05, >=1.5-fold)",
    "reference": 128,
-   "got": null,
-   "ok": false,
+   "got": 108,
+   "ok": true,
    "source": "Proteomes 2025;13:14, Results 3.2; Table S1 sheets UP/DOWN"
   },
   {
    "quantity": "recall of the authors' up proteins",
    "reference": ">= 0.6",
-   "got": null,
-   "ok": false,
+   "got": 0.8743,
+   "ok": true,
    "source": "Table S1 sheets UP/DOWN"
   },
   {
    "quantity": "recall of the authors' down proteins",
    "reference": ">= 0.6",
-   "got": null,
-   "ok": false,
+   "got": 0.8359,
+   "ok": true,
    "source": "Table S1 sheets UP/DOWN"
   },
   {
    "quantity": "Pearson r, log2 fold change vs authors' Perseus Difference",
    "reference": ">= 0.95",
-   "got": null,
-   "ok": false,
+   "got": {
+    "r": 0.9784,
+    "n": 4865
+   },
+   "ok": true,
    "source": "Table S1 sheet ALL, Perseus 'Difference' column"
   }
  ],

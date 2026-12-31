@@ -137,9 +137,11 @@ def test_markers_suggest_and_annotate_accepts(processed):
     # the recorded op holds the full mapping, so a replay gives the same labels whatever the reference
     op = [o for o in s.ops if o["op"] == "annotate"][-1]
     assert op["accept_suggested"] and set(op["mapping"]) == set(res["markers"])
+    assert op["own"] == []          # no cluster named by the caller: a replay splits the same clusters
     # a mapping changes some clusters; a label the reference disagrees with is a warning naming the suggestion
     b = next(c for c, t in res["suggested_mapping"].items() if t == "B cell")
     s.annotate(accept_suggested=True, mapping={b: "neuron"})
+    assert [o for o in s.ops if o["op"] == "annotate"][-1]["own"] == [b]
     assert s.annotation["clusters"][[r["cluster"] for r in s.annotation["clusters"]].index(b)]["label"] == "neuron"
     warn = [f for f in s.annot_findings if f.code == "scrna.label_differs_from_reference"]
     assert warn and warn[0].severity == "warn" and warn[0].evidence["clusters"] == [b] and "B cell" in warn[0].message
