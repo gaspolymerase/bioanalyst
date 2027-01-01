@@ -7,7 +7,7 @@ from benchanalyst.schematics import glyphs as G
 from benchanalyst.schematics import poolcheck as P
 from benchanalyst.schematics.svg import Doc
 
-CEILING = {"no_parts": 27, "bare": 27, "hairline": 7, "loud": 2, "black_line": 2, "busy": 2,
+CEILING = {"no_parts": 0, "bare": 0, "hairline": 7, "loud": 1, "black_line": 0, "busy": 1,
            "own_gradient": 0, "gloss": 0}
 
 

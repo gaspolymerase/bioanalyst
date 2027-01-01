@@ -198,7 +198,9 @@ def test_invaders_are_counted_and_insects_are_silhouettes_when_small():
     for name in ("mosquito", "fly"):
         small, large = _drawn(name, k_=.3), _drawn(name, k_=2)
         assert small.count("<") < large.count("<") * .7, name
-        assert _drawn(name, k_=.3, simple=False).count("<") == large.count("<")
+        # drawn large an insect now also takes its detailed version (veins, bristles, bands), so the full drawing
+        # forced at a small size is compared with the large one drawn without that detail
+        assert _drawn(name, k_=.3, simple=False).count("<") == _drawn(name, k_=2, detail="plain").count("<")
         assert _drawn(name, simple=True).count("<") == small.count("<")
 
 

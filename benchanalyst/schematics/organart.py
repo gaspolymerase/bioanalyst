@@ -48,15 +48,33 @@ _LIVER = ("M10,46 C8,24 30,10 66,8 C100,6 140,10 164,20 C176,25 178,34 168,40 C1
 
 def _liver(p):
     """A liver seen from the front: the large right lobe, the left lobe tapering across, the falciform line, the
-    gallbladder under the right lobe. pose "colors": {"gallbladder"}."""
+    gallbladder under the right lobe. Drawn large: the round ligament, the vessels at the hilum (portal vein,
+    hepatic artery), the bile duct joined by the gallbladder's, and the vena cava behind. pose "colors": {"lobes",
+    "gallbladder", "portal vein", "artery", "bile duct"}."""
     p.space(180, 120)
-    col = p.nat("#C8735F")
+    col = p.part("lobes", p.nat("#C8735F"))
     gb = p.part("gallbladder", p.nat("#9DBE6A") if p.natural else S.tone(col, .14, chroma=.7))
+    rich = G._o_rich(p)
+    if rich:
+        duct = p.part("bile duct", S.tone(gb, -.04))
+        pv = p.part("portal vein", p.nat("#8C7FB8") if p.natural else S.tone(col, -.12))
+        art = p.part("artery", G._vessel_col(p, G._ART))
+        _tube(p, "M122,12 L122,0", 12, G._vessel_col(p, G._VEIN))                # the vena cava, behind
+        _tube(p, "M108,70 C110,86 114,100 112,118", 8, pv)                        # portal vein
+        _tube(p, "M103,70 C102,86 100,100 96,118", 3.2, art)                      # hepatic artery
+        _tube(p, "M98,68 C96,80 94,92 90,102 C88,108 86,114 86,119", 3.6, duct)   # bile duct
+        _tube(p, "M86,88 C88,94 90,98 91,100", 3, duct)                           # cystic duct
     p.path("M80,84 C75,98 78,112 88,114 C97,115 101,102 97,86 Z", p.solid(gb))
     p.path(_LIVER, p.solid(col))
     _lit(p, "M18,44 C18,26 38,16 66,14 C100,12 136,16 158,24 C130,22 96,24 66,30 C44,34 28,46 22,60 "
             "C19,56 18,50 18,44 Z", col)
     _line(p, "M98,9 C95,30 101,52 104,72", col, .8)
+    if rich:
+        _lit(p, "M14,70 C20,92 34,106 50,108 C66,110 80,104 90,94 C80,110 56,114 38,108 C22,102 14,86 14,70 Z",
+             col, -.05)
+        _lit(p, "M84,92 C82,102 84,108 88,110 C86,104 86,98 88,92 Z", gb)
+        _line(p, "M104,72 C102,76 100,80 98,84", col, .6)                           # the round ligament
+        _line(p, "M130,40 C120,46 112,52 108,58 M40,60 C46,70 56,78 66,80", col, .45)
 
 
 # ---------------------------------------------------------------- intestine
@@ -79,7 +97,8 @@ def _serpent(x0, x1, ys, end):
 
 def _gut(p):
     """The gut seen from the front: the colon as a frame round the folded small intestine, with its pouches.
-    pose "colors": {"colon", "small"}."""
+    Drawn large: the appendix on the caecum, the rectum, and the lit crest of each loop. pose "colors": {"colon",
+    "small"}."""
     p.space(170, 150)
     pink = p.nat("#E39A8C")
     colon = p.part("colon", pink)
@@ -87,6 +106,14 @@ def _gut(p):
     si = Silhouette(p, small)
     si.branch(_serpent(60, 112, (44, 60, 76, 92, 108), (40, 130)), 9, 9, n=8)
     si.draw()
+    if G._o_rich(p):
+        if p.st.fill != "none":                          # the lit crest along the small intestine
+            lit = S.tone(small, .06, chroma=.85)
+            for d, w in si.segs[2:-3]:
+                p.out.append(f'<path d="{p.d(d)}" fill="none" stroke="{lit}" stroke-width="{w * si.k * .3:.2f}" '
+                             f'stroke-linecap="round" transform="translate(0 {-w * si.k * .16:.2f})"/>')
+        _tube(p, "M40,140 C44,150 54,150 58,144", 4.5, colon)                  # the appendix
+        _tube(p, "M110,138 C106,142 106,146 106,150", 14, S.tone(colon, -.04))  # the rectum
     frame = Silhouette(p, colon)
     path = [(36, 146), (36, 120), (36, 80), (36, 50), (36, 32), (46, 22), (64, 22), (84, 22), (104, 22),
             (120, 22), (134, 22), (138, 36), (138, 52), (138, 80), (138, 108), (138, 120), (138, 134),
@@ -147,10 +174,12 @@ def _er(p):
 
 # ---------------------------------------------------------------- heart: round vessels
 def _heart(p):
-    """A heart from the front: the body, its two atria, the aortic arch with its three branches, the pulmonary
-    trunk and the vena cava, all as round tubes. pose "colors": {"artery", "vein"}."""
+    """A heart from the front: the ventricles, the two atria, the aortic arch with its three branches, the
+    pulmonary trunk and the vena cava, all as round tubes. Drawn large: the coronary arteries and cardiac veins
+    in their grooves, bedded in fat. pose "colors": {"ventricles", "atria", "artery", "vein", "fat"}."""
     p.space(140, 150)
-    red = p.nat("#D8675C")
+    red = p.part("ventricles", p.nat("#D8675C"))
+    atria = p.part("atria", S.tone(red, -.05))
     art = p.part("artery", G._vessel_col(p, G._ART))
     vein = p.part("vein", G._vessel_col(p, G._VEIN))
     _tube(p, "M37,62 L37,10", 13, vein)                                   # superior vena cava
@@ -162,10 +191,30 @@ def _heart(p):
             "C119,56 104,48 88,52 C74,46 54,46 40,54 Z")
     p.path(body, p.solid(red))
     _lit(p, "M34,70 C30,88 34,106 46,120 C40,100 42,82 54,66 C48,60 38,62 34,70 Z", red)
-    p.ell(36, 68, 13, 15, p.solid(S.tone(red, -.05)))                      # right atrium
-    p.ell(112, 66, 10, 11, p.solid(S.tone(red, -.05)))                     # left atrial appendage
-    _line(p, "M72,54 C76,84 80,116 84,143", red, .8)
-    _line(p, "M77,88 C88,92 96,100 100,112 M75,74 C66,82 58,92 54,104", red, .55)
+    if G._o_rich(p):
+        _lit(p, "M92,140 C112,118 126,94 122,72 C126,96 116,120 98,140 C96,144 94,146 92,140 Z", red, -.05)
+    p.ell(36, 68, 13, 15, p.solid(atria))                                  # right atrium
+    p.ell(112, 66, 10, 11, p.solid(atria))                                 # left atrial appendage
+    if not G._o_rich(p):
+        _line(p, "M72,54 C76,84 80,116 84,143", red, .8)
+        _line(p, "M77,88 C88,92 96,100 100,112 M75,74 C66,82 58,92 54,104", red, .55)
+        return
+    fat = p.part("fat", p.nat("#F2D49A") if p.natural else S.lighter(p.color, .5))
+    # fat along the grooves, then the vessels in it: the anterior interventricular artery with its diagonal
+    # branches and the great cardiac vein beside it; the right coronary artery round the right side
+    if p.st.fill != "none":
+        for i, (x, y) in enumerate(((71, 60), (77, 66), (73, 78), (79, 90), (76, 104), (82, 114), (79, 126), (85, 134),
+                                    (52, 64), (45, 74), (42, 88), (46, 100), (41, 108), (50, 120), (58, 130))):
+            p.out.append(f'<path d="{p.d(G._blob_path(x, y, 3.4 - (i % 3) * .5, k=i, n=6, amp=.9))}" fill="{fat}"/>')
+    _tube(p, "M70,56 C74,84 78,116 82,140", 1.6, vein)
+    art = S.tone(art, -.07, chroma=1.1)                                    # a deeper red than the muscle
+    _tube(p, "M74,54 C78,84 82,116 86,143", 2.6, art)
+    for d in ("M77,76 C86,82 94,92 100,104", "M79,98 C88,104 96,114 100,124", "M76,70 C70,78 64,86 60,96",
+              "M80,112 C74,120 68,126 62,130"):
+        _tube(p, d, 1.6, art)
+    _tube(p, "M52,58 C42,74 40,96 48,114 C54,126 64,134 74,140", 2.4, art)
+    for d in ("M44,84 C50,90 56,92 62,92", "M46,106 C52,110 58,112 64,112"):
+        _tube(p, d, 1.4, art)
 
 
 _replace("liver", _liver)
@@ -181,7 +230,9 @@ G.PARTS["heart"] = {"aorta": (.62, .12), "vena cava": (.26, .2), "atrium": (.26,
 # ---------------------------------------------------------------- person
 def _person(p, female=False):
     """A person from the front: a round head clear of the shoulders, sloping shoulders, arms tapering to the
-    hands with a gap at the side, legs tapering to the feet. pose "colors": {"hair"} (the female figure's)."""
+    hands with a gap at the side, legs tapering to the feet. Drawn large the figure is dressed: skin, hair, a top,
+    trousers and shoes, each its own colour. pose "colors": {"body"} at icon size; {"skin", "hair", "top",
+    "trousers", "shoes"} drawn large."""
     p.space(90, 200)
     cx = 45
     hip = 20.5 if female else 19
@@ -202,12 +253,53 @@ def _person(p, female=False):
             ("C", ((cx + 5, 197), (cx + 3.5, 194), (cx + 3.8, 188))),
             ("C", ((cx + 4, 170), (cx + 3.2, 145), (cx + 2.4, 128))),                  # the inner leg
             ("C", ((cx + 2, 124.5), (cx + 1, 123.5), (cx, 123.5)))]
-    if female:                                         # hair to the shoulders, behind the head
-        hair = p.part("hair", S.tone(p.color, -.16) if p.st.fill != "none" else p.st.bg)
-        p.path(f"M{cx - 15},22 C{cx - 18},-1 {cx + 18},-1 {cx + 15},22 L{cx + 16},34 C{cx + 16},39 {cx + 10},40 "
-               f"{cx + 8},37 L{cx - 8},37 C{cx - 10},40 {cx - 16},39 {cx - 16},34 Z", p.solid(hair))
-    p.path(G._mirror((cx, 40), segs, cx), p.solid(kind="linear"))
-    p.ell(cx, 19, 12.5, 15, p.solid())
+    if not G._o_rich(p):
+        body = p.part("body", p.color)
+        if female:                                     # hair to the shoulders, behind the head
+            hair = p.part("hair", S.tone(body, -.16) if p.st.fill != "none" else p.st.bg)
+            p.path(f"M{cx - 15},22 C{cx - 18},-1 {cx + 18},-1 {cx + 15},22 L{cx + 16},34 C{cx + 16},39 {cx + 10},40 "
+                   f"{cx + 8},37 L{cx - 8},37 C{cx - 10},40 {cx - 16},39 {cx - 16},34 Z", p.solid(hair))
+        p.path(G._mirror((cx, 40), segs, cx), p.solid(body, kind="linear"))
+        p.ell(cx, 19, 12.5, 15, p.solid(body))
+        return
+    own = G._own
+    skin = p.part("skin", own(p, "#E9BC9E", .12))
+    hair = p.part("hair", own(p, "#6E5443", -.2))
+    top = p.part("top", own(p, "#86A8CC", 0))
+    legs = p.part("trousers", own(p, "#5F6E86", -.14))
+    shoes = p.part("shoes", own(p, "#786A62", -.24))
+    if female:                                         # long hair, behind the head and shoulders
+        p.path(f"M{cx - 15},22 C{cx - 18},-1 {cx + 18},-1 {cx + 15},22 L{cx + 16},38 C{cx + 16},44 {cx + 10},46 "
+               f"{cx + 7},42 L{cx - 7},42 C{cx - 10},46 {cx - 16},44 {cx - 16},38 Z", p.solid(hair))
+    p.path(G._mirror((cx, 40), segs, cx), p.solid(skin, kind="linear"))
+    # the top, long-sleeved, down over the waist
+    so, si = 36.2 * sh, 25.4 * sh                      # the sleeve's outer and inner edge at the cuff
+    p.path(G._mirror((cx, 43.5), [
+        ("L", (cx + 4.2, 43)), ("C", ((cx + 7, 46.5), (cx + 9 * sh, 46.6), (cx + 15 * sh, 47.2))),
+        ("C", ((cx + 25.5 * sh, 48.6), (cx + 31.3 * sh, 53.6), (cx + 32.3 * sh, 62))),
+        ("C", ((cx + 33.6 * sh, 76), (cx + so - .6, 92), (cx + so, 104))), ("L", (cx + si, 105)),
+        ("C", ((cx + 24.3 * sh, 92), (cx + 23.2 * sh, 84), (cx + 22 * sh, 77))),
+        ("C", ((cx + 21.6 * sh, 73), (cx + 18.6, 72.4), (cx + 18.4, 77))),
+        ("C", ((cx + 18, 86), (cx + waist + .6, 92), (cx + waist + .8, 104))), ("L", (cx, 106))], cx), p.solid(top))
+    _line(p, f"M{cx + 18.4},80 C{cx + 17.6},88 {cx + waist + .6},94 {cx + waist + .6},100", top, .45)
+    # trousers to the ankles, shoes
+    p.path(G._mirror((cx, 103), [
+        ("L", (cx + waist + .6, 103)), ("C", ((cx + waist + .8, 110), (cx + hip + .6, 114), (cx + hip + .6, 123))),
+        ("C", ((cx + hip + .6, 150), (cx + 16.1, 172), (cx + 14.5, 184.5))), ("L", (cx + 3.4, 184.5)),
+        ("C", ((cx + 3.8, 170), (cx + 3, 145), (cx + 2.2, 128))),
+        ("C", ((cx + 1.8, 125.5), (cx + 1, 125), (cx, 125)))], cx), p.solid(legs))
+    _line(p, f"M{cx + 9},132 L{cx + 8.6},182 M{cx - 9},132 L{cx - 8.6},182", legs, .4)
+    for m in (1, -1):
+        p.path(f"M{cx + m * 3.2},184 L{cx + m * 14.8},184 C{cx + m * 15.6},190 {cx + m * 15.4},196 {cx + m * 12},198 "
+               f"L{cx + m * 5},198 C{cx + m * 2.6},197 {cx + m * 2.4},190 {cx + m * 3.2},184 Z", p.solid(shoes))
+    p.ell(cx, 19, 12.5, 15, p.solid(skin))
+    _lit(p, f"M{cx - 9},12 C{cx - 7},7 {cx - 3},5 {cx + 1},5 C{cx - 4},8 {cx - 7},12 {cx - 8},18 Z", skin)
+    if female:                                         # a fringe over the forehead
+        p.path(f"M{cx - 13},20 C{cx - 14},4 {cx + 14},4 {cx + 13},20 C{cx + 8},12 {cx - 2},10 {cx - 13},20 Z",
+               p.solid(hair))
+    else:                                              # short hair
+        p.path(f"M{cx - 12.8},19 C{cx - 14},2 {cx + 14},2 {cx + 12.8},19 C{cx + 11},11 {cx + 6},8 {cx},8.5 "
+               f"C{cx - 6},8 {cx - 11},11 {cx - 12.8},19 Z", p.solid(hair))
 
 
 # ---------------------------------------------------------------- red blood cell

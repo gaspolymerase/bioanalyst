@@ -873,7 +873,8 @@ def test_an_element_with_no_pose_is_drawn_as_it_always_was():
            "t_cell": "d8ec5fc3229f", "b_cell": "10c2c345ea30", "coronavirus": "ba60866cb5ea",
            "eight_cell": "728cb9635b83", "morula": "11f14233ebd4", "early_blastocyst": "d5a3567281a2",
            "late_blastocyst": "98644b9f0470", "blastocyst": "77a8c9230131", "te_excised": "68dde6a5ec58",
-           "plant": "c118dd12ee9d"}
+           "plant": "16cfbbeb31ab"}
+    # plant: drawn at this size it now takes its detailed version on purpose (soil, root hairs, leaf veins, a bud)
     from benchanalyst.schematics import glyphs as G
     from benchanalyst.schematics import styles as S
     from benchanalyst.schematics.svg import Doc
