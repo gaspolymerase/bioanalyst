@@ -437,6 +437,17 @@ def soft_palette(pal, dark=False):
     return {r: soften(c, dark) for r, c in pal.items()}
 
 
+# Soft palettes tuned by eye after the rule: roles the rule leaves too heavy or muddy in a style's soft look.
+# Cell's navy (#393987, L .39) weighed on embryos and membrane proteins beside soft fills: it is lifted to a muted
+# indigo at L .52, and its red partner (#9E3432) to L .54 so the pair stays balanced. Dark's second cell colour, a
+# brown (#6E4A2F) that turned tumours and tissue muddy on the near-black ground, becomes a rose terracotta, and
+# its cell and nucleus (L .41) rise a step to L .47 so a cell reads on the ground instead of sinking into it.
+SOFT_TUNE = {
+    "cell": {r: "#5564A2" for r in ("receptor", "accent_2", "reference")}
+            | {r: "#AB4D48" for r in ("tf", "accent", "inhibit", "subject")},
+    "dark": {"cell_2": "#8B5148", "cell": "#3E5D81", "nucleus": "#61538B"},
+}
+
 CLASSIC = {k: dict(st.palette) for k, st in STYLES.items()}
 for _st in STYLES.values():
-    _st.palette = soft_palette(_st.palette, _st.dark)
+    _st.palette = {**soft_palette(_st.palette, _st.dark), **SOFT_TUNE.get(_st.key, {})}

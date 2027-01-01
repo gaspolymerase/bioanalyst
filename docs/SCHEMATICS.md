@@ -388,6 +388,11 @@ drawn #C05F5C and its magenta RNA a mauve. Palettes already soft (conjecture, fl
 colours a spec names itself (`"color": "#BE1E2D"`, a reporter like GFP) are never changed. `"theme": "classic"`
 draws a style in its measured, saturated colours (`styles.CLASSIC`).
 
+A few roles are then tuned by eye (`styles.SOFT_TUNE`): Cell's navy (#393987) is lifted to a muted indigo #5564A2
+and its red (#9E3432) to #AB4D48, so the pair no longer weighs on soft fills; on the dark style the second cell
+colour, a muddy brown, becomes a rose terracotta (#8B5148), and cells and nuclei rise to L .47 so they read on the
+near-black ground. `"theme": "classic"` keeps the measured colours.
+
 Chroma alone is unfair across hues: a teal or a yellow runs out of chroma long before a red, so Nature's teal
 #00A99D, at chroma 0.116, is as pure as a teal can be shown and reads as loud as the red. So a colour is also
 softened when it sits above 0.88 of the most chroma its hue can show at its lightness (`styles.purity`), and brought

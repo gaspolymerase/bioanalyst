@@ -457,7 +457,9 @@ def test_outlets_named_icons_coloured_and_line_art():
     filled, line = render(spec, "cell"), render(dict(spec, icons="line"), "cell")
     _ok(line)
     g0, g1 = ("".join(re.findall(r'<g class="sc-el sc-glyph-.*?</g>', x["svg"], re.S)) for x in (filled, line))
-    assert g0 != g1 and "#9E3432" in g0 and "#9E3432" not in g1         # the style's own colours are left out
+    from benchanalyst.schematics import styles as S
+    red = S.get("cell").palette["accent"]                            # (soft-tuned from the measured #9E3432)
+    assert g0 != g1 and red in g0 and red not in g1                  # the style's own colours are left out
     assert '"outputs"' in P.guide("experiment") and '"icons"' in P.guide("experiment")
 
 
