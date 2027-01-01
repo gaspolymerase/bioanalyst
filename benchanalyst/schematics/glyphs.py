@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass, field
 
 from . import styles as S
+from . import naturals as N
 from .svg import esc, f
 
 CATEGORIES = {
@@ -146,8 +147,8 @@ class Pen:
         instead, so one mouse can be drawn brown and another black."""
         if not self.natural:
             return self.color
-        if getattr(self.st, "soft", True):    # drawn soft like the style's own colours (styles.soften)
-            color = S.soften(color, self.st.dark)
+        if getattr(self.st, "soft", True):    # drawn soft like the style's own colours (styles.soften), then
+            color = N.snap(S.soften(color, self.st.dark))   # one of the natural table's colours when one is close
         return S.mix(color, self.color, keep) if keep else color
 
     def part(self, name, default):

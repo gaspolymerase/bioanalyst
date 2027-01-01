@@ -367,6 +367,10 @@ def resolve_color(c, style, role="neutral"):
         return soften(NAMED[k], style.dark) if style.soft and k not in REPORTERS else NAMED[k]
     if len(k) == 4 and k[0] == "#":
         return ("#" + "".join(ch * 2 for ch in k[1:])).upper()
+    from . import naturals               # a natural colour by name: "blood", "flesh light", "leaf deep"
+    nat = naturals.lookup(k)
+    if nat:
+        return nat
     return style.color(role)
 
 

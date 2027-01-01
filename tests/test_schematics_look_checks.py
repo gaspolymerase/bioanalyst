@@ -2,6 +2,7 @@
 a name, two states squeezed into one column. The checks find them, and the layouts avoid them."""
 
 from benchanalyst.schematics import lint as L
+from benchanalyst.schematics import naturals as N
 from benchanalyst.schematics import spec as P
 from benchanalyst.schematics.render import render
 from benchanalyst.schematics.svg import Doc
@@ -92,4 +93,4 @@ def test_a_pure_teal_a_colour_name_and_an_elements_own_colour_are_drawn_soft():
     assert S.resolve_color("gfp", st) == S.NAMED["gfp"]           # a reporter keeps its colour
     fly = render({"kind": "abstract", "title": "Fly", "style": "nature", "size": {"preset": "abstract"},
                   "panels": [{"id": "a", "title": "A", "items": [{"id": "f", "glyph": "fly", "label": "Fly"}]}]})
-    assert "#C93A2E" not in fly["svg"].upper() and S.soften("#C93A2E") in fly["svg"].upper()
+    assert "#C93A2E" not in fly["svg"].upper() and N.snap(S.soften("#C93A2E")) in fly["svg"].upper()   # soft, then the natural table

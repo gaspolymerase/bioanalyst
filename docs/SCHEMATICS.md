@@ -465,6 +465,13 @@ Every element is drawn in one language, and `poolcheck.audit()` checks it elemen
   `"detail": "rich"`; `"detail": "simple"` keeps the icon); a cell then shows organelles, a bacterium its pili, and so
   on. At icon size the same element stays a few clean shapes.
 
+- **Natural colours come from one table.** `naturals.py` holds the colours things have of themselves (flesh,
+  blood, vein, fat, bone, bile, leaf, fur, chitin, soil, glass, steel, lilac, melanin), each a soft family at five
+  tiers (pale, light, mid, deep, dark). An element's own colour, softened, snaps to the nearest entry when one is
+  close, so about 130 hand-written hexes became about 40 shared ones, and the same flesh is the same pink in every
+  element. A spec can name them: `"color": "blood"`, `"flesh light"`, `"leaf deep"`. `"theme": "classic"` keeps
+  the hexes as written.
+
 `poolcheck` reports `own_gradient`, `gloss`, `black_line` (a near-black outline in a style whose outlines are tones),
 `loud` (a fill above the soft rule), `busy` (more than 9 fills at icon size), `bare` (4 shapes or fewer when drawn
 large), `no_parts` and `hairline` (a line under 0.18 pt at icon size). A test holds the counts: they may only fall.

@@ -105,7 +105,7 @@ def test_a_particle_carries_a_stem_loop_beside_three_beads_and_its_parts_are_mar
     assert _drawn("virion_part", {"part": "spike"}) == marks["S"] and _drawn("virion_part") == marks["S"]
     assert _drawn("virion_part", {"part": "reporter"}) == marks["hairpin"] and "#2F5FB0" in marks["hairpin"]
     for part in ("S", "M", "N"):                           # a mark takes the colour the particle gives that part
-        assert G._VIRION_COLORS[part].lower() in marks[part].lower() or part == "N"
+        assert G.N.snap(G._VIRION_COLORS[part]).lower() in marks[part].lower() or part == "N"   # via the natural table
         assert "#336699" in _drawn("virion_part", {"part": part}, color="#336699")
     assert "<path" in marks["gRNA"] and 'fill="none"' in marks["gRNA"]
 
