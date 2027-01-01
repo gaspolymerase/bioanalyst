@@ -660,8 +660,12 @@ def draw_structure(st: Structure, colors, *, by="entity", detail="atoms", yaw=0.
 # A body is a list of parts: ellipsoids and round cones (a tube whose radius goes from r1 to r2), blended into one
 # smooth surface. It is ray-marched straight into the same buffers as a structure, so the same regions, shading and
 # lines apply. A pose moves the parts; a view turns the camera.
+#
+# A part with sub=True is carved out of everything listed before it (a lumen out of a shell, a wedge out of a cell
+# to show its inside); the face it leaves belongs to that part. HALF is the region on the inner side of one to three
+# planes through a corner (a slab, a wedge, an octant): carved out, it cuts a body open with flat faces.
 
-ELL, CONE = 0, 1
+ELL, CONE, HALF = 0, 1, 2
 
 
 @dataclass
@@ -674,6 +678,14 @@ class Part:
     r2: float = 0.0
     rot: tuple = (0.0, 0.0, 0.0)        # ellipsoid: yaw, pitch, roll in degrees
     k: float = 4.0                      # how softly it blends into what it touches (model units)
+    sub: bool = False                   # carved out of the parts before it, not added
+
+
+def half(part, corner, *normals, k=1e-3):
+    """A cut: the region where every normal points away from the corner plane (n . (p - corner) > 0), carved out
+    of the parts listed before it. One normal is a slab, two a wedge, three an octant."""
+    flat = tuple(float(v) for n in normals for v in (np.asarray(n, float) / np.linalg.norm(n)))
+    return Part(HALF, part, tuple(float(v) for v in corner), flat, k=k, sub=True)
 
 
 def _rot_xyz(yaw, pitch, roll):
@@ -697,6 +709,12 @@ def _sd_prim(k, P, x, y, z):
         if k1 < 1e-9:
             return -min(P[3], min(P[4], P[5]))
         return k0 * (k0 - 1.0) / k1
+    if k == 2:                                           # inside every plane of the corner: max of the distances
+        d = -1e9
+        for j in range(int(P[12])):
+            v = P[3 + 3 * j] * (x - P[0]) + P[4 + 3 * j] * (y - P[1]) + P[5 + 3 * j] * (z - P[2])
+            d = max(d, -v)
+        return d
     # round cone (exact), a=P[0:3], b=P[3:6], r1=P[6], r2=P[7]
     bax, bay, baz = P[3] - P[0], P[4] - P[1], P[5] - P[2]
     pax, pay, paz = x - P[0], y - P[1], z - P[2]
@@ -728,6 +746,17 @@ def _sd_scene(kinds, P, K, cand, nc, x, y, z):
     for j in range(nc):
         i = cand[j]
         di = _sd_prim(kinds[i], P[i], x, y, z)
+        if P[i, 15] > 0.5:                               # carved out of what came before
+            if d > 1e8:
+                continue
+            nd = -di
+            if nd > d:                                   # the carved face is the surface here: it is this part's
+                bi = i
+                best = nd
+            kk = K[i]
+            h = max(kk - abs(d - nd), 0.0) / kk
+            d = max(d, nd) + h * h * kk * 0.25
+            continue
         if di < best:
             best = di
             bi = i
@@ -833,18 +862,21 @@ def _march(kinds, P, K, bb, x0, y0, step, W, H, zmax, zmin, lx, ly, lz, hc):
     return depth, part, light, curv
 
 
-def render_body(parts: list[Part], *, yaw=0.0, pitch=0.0, size=520, pad=10, light=(-0.45, 0.62, 0.65),
-                curv_h=0.6, extra=None) -> Buffers:
-    """Ray-march a body seen from yaw (turn about the vertical) and pitch (look down from above, degrees). extra:
-    more model points the picture must hold (the props of a scene round the body)."""
-    cam = _rot(yaw, pitch, 0.0)
-    names = list(dict.fromkeys(p.part for p in parts))
+def _scene_arrays(parts, cam):
+    """The parts as the arrays the marcher reads, in the camera's frame: kinds, parameters, blends, the box round
+    each part across the picture (x0, x1, y0, y1), and the box round everything that is added (lo, hi)."""
     kinds = np.array([p.kind for p in parts], np.int64)
-    P = np.zeros((len(parts), 15))
+    P = np.zeros((len(parts), 16))
     K = np.array([max(p.k, 1e-3) for p in parts], float)
     lo, hi = np.full(3, 1e9), np.full(3, -1e9)
     bb = np.zeros((len(parts), 4))
     for i, p in enumerate(parts):
+        if p.kind == HALF:                               # a cut reaches everywhere and adds nothing to the picture
+            nrm = np.asarray(p.b, float).reshape(-1, 3) @ cam.T
+            P[i, :3], P[i, 3:3 + nrm.size], P[i, 12], P[i, 15] = cam @ np.array(p.a, float), nrm.reshape(-1), \
+                len(nrm), 1.0
+            bb[i] = (-1e18, 1e18, -1e18, 1e18)
+            continue
         if p.kind == ELL:
             c = cam @ np.array(p.a, float)
             R = cam @ _rot_xyz(*p.rot)
@@ -858,7 +890,20 @@ def render_body(parts: list[Part], *, yaw=0.0, pitch=0.0, size=520, pad=10, ligh
             mn, mx = np.minimum(a, b) - r, np.maximum(a, b) + r
         m = p.k * 0.5
         bb[i] = (mn[0] - m, mx[0] + m, mn[1] - m, mx[1] + m)
-        lo, hi = np.minimum(lo, mn), np.maximum(hi, mx)
+        if p.sub:
+            P[i, 15] = 1.0
+        else:
+            lo, hi = np.minimum(lo, mn), np.maximum(hi, mx)
+    return kinds, P, K, bb, lo, hi
+
+
+def render_body(parts: list[Part], *, yaw=0.0, pitch=0.0, size=520, pad=10, light=(-0.45, 0.62, 0.65),
+                curv_h=0.6, extra=None) -> Buffers:
+    """Ray-march a body seen from yaw (turn about the vertical) and pitch (look down from above, degrees). extra:
+    more model points the picture must hold (the props of a scene round the body)."""
+    cam = _rot(yaw, pitch, 0.0)
+    names = list(dict.fromkeys(p.part for p in parts))
+    kinds, P, K, bb, lo, hi = _scene_arrays(parts, cam)
     if extra is not None and len(extra):
         q = np.asarray(extra, float) @ cam.T
         lo, hi = np.minimum(lo, q.min(0)), np.maximum(hi, q.max(0))
@@ -877,6 +922,26 @@ def render_body(parts: list[Part], *, yaw=0.0, pitch=0.0, size=520, pad=10, ligh
     return Buffers(depth / step, part, np.where(part >= 0, lit, -1), 1.0 / step, names, curv, (cam, x0, y0, step))
 
 
+@njit(cache=True)
+def _field(kinds, P, K, pts):
+    n = kinds.shape[0]
+    cand = np.arange(n)
+    d = np.empty(pts.shape[0])
+    bi = np.empty(pts.shape[0], np.int64)
+    for j in range(pts.shape[0]):
+        d[j], bi[j] = _sd_scene(kinds, P, K, cand, n, pts[j, 0], pts[j, 1], pts[j, 2])
+    return d, bi
+
+
+def field(parts, xyz):
+    """The body's signed distance at model points (negative inside) and the name of the part nearest each: what a
+    pattern painted on a cut face needs to know (how deep under the outer surface a point lies)."""
+    kinds, P, K, _bb, _lo, _hi = _scene_arrays(parts, np.eye(3))
+    d, bi = _field(kinds, P, K, np.ascontiguousarray(np.asarray(xyz, float).reshape(-1, 3)))
+    names = np.array([p.part for p in parts] + [""])
+    return d, names[bi]
+
+
 def ground_shadow(parts, *, y0=0.0, light=(-0.3, 0.9, 0.3), cell=1.0, skip=(), lift=0.05):
     """The shadow a body casts on the ground (the plane y = y0) under a light high overhead (a short contact
     shadow that sets the body on the floor), as flat faces to lay under it: every part's surface is sampled, each point slid down the light onto the ground, and the outline of what
@@ -892,7 +957,7 @@ def ground_shadow(parts, *, y0=0.0, light=(-0.3, 0.9, 0.3), cell=1.0, skip=(), l
     sphere = np.stack([np.sin(u) * np.cos(v), np.cos(u), np.sin(u) * np.sin(v)], -1).reshape(-1, 3)
     blobs = []
     for p in parts:
-        if p.part in skip:
+        if p.part in skip or p.sub or p.kind == HALF:
             continue
         if p.kind == ELL:
             pts = np.asarray(p.a, float) + (sphere * np.asarray(p.b, float)) @ _rot_xyz(*p.rot).T
@@ -982,11 +1047,14 @@ def _props(buf, props, lw):
     return "".join(p for _, p in sorted(done, key=lambda t: t[0]))
 
 
-def paint(buf, rules):
+def paint(buf, rules, tidy=False):
     """A pattern on the surface (stripes, a hood): rules [(part, new part, fn)], where fn takes the model points
     of that part's pixels, an (N, 3) array, and marks those that become the new part. The pattern then has its own
-    colour and is traced into vector shapes like any part."""
+    colour and is traced into vector shapes like any part. tidy: a mark too small or too thin to be traced at this
+    size (a speck, a hairline) is left unpainted, so it leaves no hole in the part it was painted on."""
     cam, x0, y0, step = buf.view
+    H, W = buf.part.shape
+    least = max(14, int(H * W / 5000))
     for on, new, fn in rules:
         if on not in buf.parts:
             continue
@@ -995,6 +1063,16 @@ def paint(buf, rules):
             continue
         xyz = np.stack([x0 + jj * step, y0 - ii * step, buf.depth[ii, jj] * step], 1) @ cam   # camera -> model
         m = np.asarray(fn(xyz), bool)
+        if m.any() and tidy:
+            from scipy import ndimage as ndi
+            mask = np.zeros((H, W), bool)
+            mask[ii[m], jj[m]] = True
+            mask = ndi.binary_opening(mask, iterations=1)
+            lab, n = ndi.label(mask)
+            if n:
+                area = ndi.sum(mask, lab, np.arange(1, n + 1))
+                mask &= np.concatenate([[False], area >= least])[lab]
+            m = mask[ii, jj]
         if m.any():
             if new not in buf.parts:
                 buf.parts.append(new)
@@ -1004,15 +1082,15 @@ def paint(buf, rules):
 
 def draw_body(parts, colors, *, yaw=0.0, pitch=0.0, size=520, jump=4.0, ink=None, line_w=None, bg=None,
               shadow_at=0.12, haze=0.0, folds=1.0, fold_radius=14.0, no_folds=(), strokes=(), under=(), over=(),
-              shade="ink", group=False, patterns=()):
+              shade="ink", group=False, patterns=(), tidy=False):
     """strokes: thin 3D lines drawn over the body where they are in sight, [(points, colour or part, width)].
     under, over: flat faces of a scene drawn behind and in front of the body, [{"pts": [3D points], "fill",
     "stroke", "width", "opacity", "closed", "bias"}] (a floor and far walls under; near walls over, see-through).
-    patterns: marks painted on the surface, see paint()."""
+    patterns: marks painted on the surface, see paint() (and its tidy)."""
     pts = [q for pr in list(under) + list(over) for q in pr["pts"]] + [q for st_ in strokes for q in st_[0]]
     buf = render_body(parts, yaw=yaw, pitch=pitch, size=size, extra=pts or None)
     if patterns:
-        paint(buf, patterns)
+        paint(buf, patterns, tidy)
     buf.depth = buf.depth / buf.scale * buf.scale            # depth is in pixels; jump is in model units
     ao = occlusion(buf) if shade in ("occlusion", "bands", "lit") else None
     regs = regions(buf, jump=jump, shadow_at=shadow_at, ao=ao, lit_at=0.6 if shade == "bands" else None)

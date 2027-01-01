@@ -57,7 +57,7 @@ def check(name):
     issues = set()
     if g.extra.get("parts") is None and g.category in GENERAL and not G.parts(name):
         issues.add("no_parts")
-    if g.draw.__module__.endswith("toonart") or name in EXEMPT:   # 3D elements (toon.py), or a drawn gradient
+    if g.draw.__module__.endswith(("toonart", "toonzoo")) or name in EXEMPT:   # 3D (toon.py), or a drawn gradient
         return sorted(issues)
     for style in ("flat", "nature", "cell"):
         st = S.get(style)
