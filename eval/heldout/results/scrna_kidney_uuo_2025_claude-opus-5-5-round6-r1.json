@@ -1,0 +1,151 @@
+{
+ "task": "scrna_kidney_uuo_2025",
+ "paper": "Reck M et al. Multiomic analysis of human kidney disease identifies a tractable inflammatory and pro-fibrotic tubular cell phenotype. Nat Commun 2025;16:4745",
+ "doi": "10.1038/s41467-025-59997-4",
+ "year": 2025,
+ "assay": "snRNA-seq",
+ "label": "claude-opus-5-5-round6-r1",
+ "accuracy": 0.8139,
+ "ari": 0.6278,
+ "lineage_fraction_ok": 1.0,
+ "claims_fraction_ok": 1.0,
+ "accuracy_formula": "0.5 max(0, ARI) + 0.25 lineage shares ok + 0.25 statements ok",
+ "quantities": [
+  {
+   "quantity": "ARI vs author cell_type (15 CL types)",
+   "reference": 1.0,
+   "got": 0.6278,
+   "ok": true,
+   "source": "CELLxGENE cell_type (authors' labels)"
+  },
+  {
+   "quantity": "share of kept nuclei: immune (%)",
+   "reference": 36.66,
+   "got": 36.33,
+   "ok": true,
+   "source": "authors' cell_type on the same nuclei"
+  },
+  {
+   "quantity": "share of kept nuclei: proximal tubule (%)",
+   "reference": 14.54,
+   "got": 14.54,
+   "ok": true,
+   "source": "authors' cell_type on the same nuclei"
+  },
+  {
+   "quantity": "share of kept nuclei: loop of Henle (%)",
+   "reference": 24.18,
+   "got": 25.7,
+   "ok": true,
+   "source": "authors' cell_type on the same nuclei"
+  },
+  {
+   "quantity": "share of kept nuclei: distal/connecting tubule (%)",
+   "reference": 10.74,
+   "got": 8.28,
+   "ok": true,
+   "source": "authors' cell_type on the same nuclei"
+  },
+  {
+   "quantity": "share of kept nuclei: collecting duct (%)",
+   "reference": 7.36,
+   "got": 8.28,
+   "ok": true,
+   "source": "authors' cell_type on the same nuclei"
+  },
+  {
+   "quantity": "share of kept nuclei: endothelial (%)",
+   "reference": 3.47,
+   "got": 3.47,
+   "ok": true,
+   "source": "authors' cell_type on the same nuclei"
+  },
+  {
+   "quantity": "share of kept nuclei: interstitial (%)",
+   "reference": 2.05,
+   "got": 2.04,
+   "ok": true,
+   "source": "authors' cell_type on the same nuclei"
+  },
+  {
+   "quantity": "T cells higher in UUO (direction)",
+   "reference": {
+    "direction": "higher in UUO",
+    "author_labels_mean_pct_control": 3.654,
+    "author_labels_mean_pct_UUO": 32.34
+   },
+   "got": {
+    "cell_types": [
+     "CD8-positive, alpha-beta T cell",
+     "CD4-positive, alpha-beta T cell",
+     "gamma-delta T cell",
+     "regulatory T cell"
+    ],
+    "mean_pct_a": 2.395,
+    "mean_pct_b": 28.076
+   },
+   "ok": true,
+   "source": "Nat Commun 2025;16:4745, Results (Fig. 1e, Fig. 2a-c)"
+  },
+  {
+   "quantity": "B cells higher in UUO (direction)",
+   "reference": {
+    "direction": "higher in UUO",
+    "author_labels_mean_pct_control": 0.346,
+    "author_labels_mean_pct_UUO": 11.001
+   },
+   "got": {
+    "cell_types": [
+     "plasma cell",
+     "B cell"
+    ],
+    "mean_pct_a": 0.302,
+    "mean_pct_b": 10.682
+   },
+   "ok": true,
+   "source": "Nat Commun 2025;16:4745, Results (Fig. 1e, Fig. 2a-c)"
+  },
+  {
+   "quantity": "myeloid cells higher in UUO (direction)",
+   "reference": {
+    "direction": "higher in UUO",
+    "author_labels_mean_pct_control": 2.873,
+    "author_labels_mean_pct_UUO": 8.364
+   },
+   "got": {
+    "cell_types": [
+     "classical monocyte",
+     "plasmacytoid dendritic cell",
+     "macrophage",
+     "mast cell"
+    ],
+    "mean_pct_a": 2.557,
+    "mean_pct_b": 8.081
+   },
+   "ok": true,
+   "source": "Nat Commun 2025;16:4745, Results (Fig. 1e, Fig. 2a-c)"
+  },
+  {
+   "quantity": "injured PT cells higher in UUO (direction)",
+   "reference": {
+    "direction": "higher in UUO",
+    "author_labels_mean_pct_control": 3.658,
+    "author_labels_mean_pct_UUO": 7.815
+   },
+   "got": {
+    "cell_types": [
+     "injured kidney proximal tubule epithelial cell"
+    ],
+    "mean_pct_a": 3.629,
+    "mean_pct_b": 8.134
+   },
+   "ok": true,
+   "source": "Nat Commun 2025;16:4745, Results (Fig. 1e, Fig. 2a-c)"
+  }
+ ],
+ "notes": [
+  "ARI vs the 16 author classes (celltype_l1): 0.6304 (not scored)",
+  "nuclei kept: 19149 of 20001 (95.7%)",
+  "predicted names: kidney loop of Henle thick ascending limb epithelial cell (2980), CD4-positive, alpha-beta T cell (1863), kidney proximal tubule epithelial cell (1688), B cell (1596), injured kidney loop of Henle thick ascending limb epithelial cell (1549), CD8-positive, alpha-beta T cell (1377), injured kidney proximal tubule epithelial cell (1097), kidney distal convoluted tubule epithelial cell (981), kidney collecting duct principal cell (823), endothelial cell (665), kidney connecting tubule epithelial cell (605), macrophage (569), renal alpha-intercalated cell (481), classical monocyte (464), regulatory T cell (448), kidney loop of Henle thin limb epithelial cell (392), renal beta-intercalated cell (282), natural killer cell (226), smooth muscle cell (217), fibroblast (174), plasma cell (146), parietal epithelial cell (143), gamma-delta T cell (125), plasmacytoid dendritic cell (93), innate lymphoid cell (65), podocyte (51), mast cell (49)"
+ ]
+}
