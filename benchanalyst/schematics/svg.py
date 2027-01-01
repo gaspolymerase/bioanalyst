@@ -269,6 +269,18 @@ class Doc:
         del st
         return f"url(#{key})"
 
+    def cel(self, color):
+        """Two flat tones with a hard edge between them: the colour, and a shadow band of its own hue across the
+        lower right (the light from the upper left), as the toon elements are shaded. Flat, never glossy."""
+        key = f"cel-{color.lstrip('#').upper()}"
+        if key not in self.defs:
+            lo = S.tone(color, -0.055 if S.luminance(self.style.bg) > 0.4 else -0.045, chroma=1.05)
+            self.defs[key] = (f'<linearGradient id="{key}" x1="0.15" y1="0" x2="0.85" y2="1">'
+                              f'<stop offset="0" stop-color="{color}"/><stop offset="0.62" stop-color="{color}"/>'
+                              f'<stop offset="0.62" stop-color="{lo}"/><stop offset="1" stop-color="{lo}"/>'
+                              f'</linearGradient>')
+        return f"url(#{key})"
+
     def shadow_filter(self):
         if "f-shadow" not in self.defs:
             self.defs["f-shadow"] = ('<filter id="f-shadow" x="-30%" y="-30%" width="160%" height="170%">'
@@ -292,12 +304,14 @@ class Doc:
         mode = st.fill
         if self.proposed:
             return self._proposed_paint(color, stroke_scale, fill_alpha)
-        if mode == "gradient" and self.flat:
+        if mode in ("gradient", "cel") and self.flat:
             mode = "flat"
         if mode == "none":
             fill = "none" if fill_alpha is None else st.bg
         elif mode == "gradient":
             fill = self.gradient(color, kind)
+        elif mode == "cel":
+            fill = self.cel(color)
         elif mode == "tint":
             fill = S.mix(color, st.bg, max(st.tint, 0.35))
         else:

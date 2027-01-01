@@ -52,6 +52,11 @@ SMALL = {"ligand", "ion", "cytokine", "small_molecule", "drug", "peptide", "phos
          "glyco", "vesicle", "exosome", "lipid", "up", "down", "check", "knockout", "question", "blocked"}
 
 
+
+def _on_bar(bar, st):
+    """White on a title bar, or the page's own dark where the bar is light (a dark page's luminous colours)."""
+    return "#FFFFFF" if S.contrast("#FFFFFF", bar) >= S.contrast(st.bg, bar) else st.bg
+
 class _K:
     """The page's type and spacing, scaled to its width (140 mm, Cell's square, is k = 1)."""
 
@@ -242,11 +247,13 @@ class _Abstract:
         st = self.st
         if st.fill == "none":
             return st.ink
-        c = S.darker(col, .25)
+        dark = S.luminance(st.bg) < .4          # on a dark page the text goes lighter, not darker
+        step = S.lighter if dark else S.darker
+        c = step(col, .25)
         for _ in range(6):
-            if S.contrast(c, self.tint(col)) >= 4.5:
+            if min(S.contrast(c, self.tint(col)), S.contrast(c, S.mix(st.rule, st.bg, .45))) >= 4.5:
                 break
-            c = S.darker(c, .2)
+            c = step(c, .2)
         return c
 
     # ------------------------------------------------------------------ the page
@@ -909,7 +916,7 @@ class _Abstract:
                 out.append(f'<path d="{_top_round(x, y, w, bh, K.r)}" fill="{bar}" stroke="{edge if line else bar}" '
                            f'stroke-width="{f(K.line * .7)}"/>')
                 out.append(doc.text(x + w / 2, y + bh / 2, "\n".join(lines), size=K.head, weight="bold",
-                                    color=st.ink if line else "#FFFFFF", eid=f"lbl-{p['id']}"))
+                                    color=st.ink if line else _on_bar(bar, st), eid=f"lbl-{p['id']}"))
                 top = y + bh + K.pad * .8
             elif header == "tab":
                 tw = max(measure(t, K.head, True) for t in lines) + 2 * K.pad
@@ -919,7 +926,7 @@ class _Abstract:
                 out.append(f'<rect x="{f(tx)}" y="{f(y - bh / 2)}" width="{f(tw)}" height="{f(bh)}" rx="{f(K.r * .5)}" '
                            f'fill="{tab}" stroke="{st.ink if line else tab}" stroke-width="{f(K.line * .6)}"/>')
                 out.append(doc.text(x + w / 2, y, "\n".join(lines), size=K.head, weight="bold",
-                                    color=st.ink if line else "#FFFFFF", eid=f"lbl-{p['id']}"))
+                                    color=st.ink if line else _on_bar(tab, st), eid=f"lbl-{p['id']}"))
                 top = y + bh / 2 + K.pad * .7
             elif header == "center":
                 sx_ = (K.head * .9 if p.get("step") and one else 0)      # (room for the circled number before it)

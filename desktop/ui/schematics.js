@@ -477,6 +477,12 @@ async function onEditorClick(e) {
   if (act === 'export-png') return exportPng(+t.dataset.dpi);
   if (act === 'copy-svg') { try { await navigator.clipboard.writeText(E.res.svg); toast('SVG copied: paste it into Illustrator, Figma or PowerPoint'); } catch { toast('The clipboard is not available here', true); } return; }
   if (act === 'remove') return removeElement(E.sel);
+  if (act === 'clear-part') {
+    const f = E.sel && owner(E.sel);
+    const cols = f && f.obj.pose && f.obj.pose.colors;
+    if (cols) { delete cols[t.dataset.part]; if (!Object.keys(cols).length) delete f.obj.pose.colors; changed({ now: true }); renderTab(); }
+    return;
+  }
   if (act === 'pick-theme') { if (t.dataset.theme) E.spec.theme = t.dataset.theme; else delete E.spec.theme; changed({ now: true }); renderTab(); return; }
   if (act === 'pick-style') { E.spec.style = t.dataset.style; changed({ now: true }); renderLibrary(); renderTab(); return; }
   if (act === 'add-rel') {
@@ -540,6 +546,11 @@ function onInspectorInput(e) {
     }
     if (e.type === 'change' || t.type !== 'text') changed({ now: t.type !== 'text' }); else changed();
     if (t.dataset.field === 'glyph' && f) renderTab();
+    return;
+  }
+  if (t.dataset.part && t.type === 'color') {
+    const f = E.sel && owner(E.sel);
+    if (f) { f.obj.pose = f.obj.pose || {}; f.obj.pose.colors = { ...(f.obj.pose.colors || {}), [t.dataset.part]: t.value }; changed({ now: e.type === 'change' }); }
     return;
   }
   if (t.dataset.rel) {
@@ -619,12 +630,22 @@ function tabElement() {
     if (E.spec.relations?.includes(f.obj)) {
       html += `<label class="sch-field"><span>Relation</span><select data-field="type">${Object.entries(E.sys.relations).map(([k, v]) => `<option value="${k}" ${k === f.obj.type ? 'selected' : ''} title="${esc(v)}">${k}</option>`).join('')}</select></label>`;
     }
+    html += partsHtml(f.obj);
     if (E.spec.kind === 'model' && E.spec.entities?.includes(f.obj)) html += relationsHtml(f.obj.id);
   } else {
     html += fieldHtml('label', o.label ?? box?.label ?? '', {}) + fieldHtml('color', o.color || '', {});
   }
   html += `<div class="sch-row sch-actions">${o.dx || o.dy ? '<button class="btn small" data-act="reset-move">Put back</button>' : ''}<span class="grow"></span><button class="btn small danger" data-act="remove">${icon('trash-2', 13)} ${own && Array.isArray(own.arr) ? 'Remove' : 'Hide'}</button></div>`;
   return html;
+}
+
+function partsHtml(obj) {      // a colour for each part the element declares (pose.colors)
+  const g = obj && obj.glyph && E.sys.glyphs.find((x) => x.name === obj.glyph || (x.aliases || []).includes(obj.glyph));
+  if (!g || !(g.parts || []).length) return '';
+  const cur = (obj.pose && obj.pose.colors) || {};
+  const hex = (v) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : '#888888');
+  return `<div class="sch-parts"><div class="sch-sub">Part colours</div>${g.parts.map((p) => `<label class="sch-field sch-part"><span>${esc(p.replace(/_/g, ' '))}</span>
+    <input type="color" data-part="${esc(p)}" value="${hex(cur[p])}">${cur[p] ? `<button class="icon-btn small" data-act="clear-part" data-part="${esc(p)}" aria-label="Back to the style's colour">${icon('x', 12)}</button>` : ''}</label>`).join('')}</div>`;
 }
 
 function relationsHtml(id) {

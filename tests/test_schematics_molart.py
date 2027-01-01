@@ -37,5 +37,6 @@ def test_parts_take_their_own_colours():
 
 def test_no_gloss_where_the_style_draws_no_highlights():
     flat = _draw("rnap")
-    shiny = _draw("rnap", "cell")
-    assert 'fill="#FFFFFF" fill-opacity' not in flat and 'fill="#FFFFFF" fill-opacity' in shiny
+    cel = _draw("rnap", "cell")                          # no style draws gloss now: cell's volume is two flat tones
+    assert 'fill="#FFFFFF" fill-opacity' not in flat and 'fill="#FFFFFF" fill-opacity' not in cel
+    assert "url(#cel-" in cel and "url(#" not in flat

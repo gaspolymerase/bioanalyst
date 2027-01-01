@@ -59,7 +59,7 @@ class Style:
     stroke: float = 0.75                 # pt: glyph outlines
     line: float = 0.75                   # pt: arrows, connectors
     radius: float = 3.0                  # pt: box corners
-    fill: str = "tint"                   # flat | tint | gradient | none (outline only)
+    fill: str = "tint"                   # flat | tint | cel (two flat tones) | gradient | none (outline only)
     tint: float = 0.0                    # 0-1: mix the role colour with the background (tint mode)
     outline: str = "darker"              # darker (the fill, darker) | tone (its own hue, darker) | ink | none
     edge: str = ""                       # with outline "ink": the outline colour, when it is not the ink
@@ -184,10 +184,10 @@ STYLES = {
         line=0.5, radius=2, fill="flat", outline="ink", arrow_head="filled", arrow_size=3.2, curve=0.3,
         compartment_fill=0.5, card="plain", step_number="none", title_weight="normal", palette=_NATURE),
     "cell": Style(
-        "cell", "Cell", "Soft shading on a pale tinted page, bold headings, numbered badges: Cell's graphical "
-        "abstracts and models",
+        "cell", "Cell", "Two flat tones (a shadow band) on a pale tinted page, bold headings, numbered badges: "
+        "Cell's graphical abstracts and models",
         ink="#1A1A1A", muted="#5F6670", rule="#C4C8D0", font_size=8, title_size=10, small_size=6.8, stroke=0.6,
-        line=0.9, radius=5, fill="gradient", outline="darker", highlight=True, arrow_head="filled", arrow_size=4.6,
+        line=0.9, radius=5, fill="cel", outline="darker", highlight=False, arrow_head="filled", arrow_size=4.6,
         curve=0.35, step_number="badge", panel_case="upper", ground="#EDF3F9", compartment_fill=0.12,
         bold_steps=True, palette=_CELL),
     "science": Style(
@@ -208,14 +208,14 @@ STYLES = {
         stroke=0.6, line=0.6, radius=2, fill="none", outline="ink", arrow_head="filled", arrow_size=3.4, curve=0.25,
         compartment_fill=0.0, palette=_LINE),
     "soft3d": Style(
-        "soft3d", "Soft 3-D", "Shaded volumes and soft shadows, like a commercial icon set: posters and talks",
-        bg="#FFFFFF", font_size=8, title_size=10, stroke=0.0, line=1.0, radius=6, fill="gradient", outline="none",
-        shadow=True, highlight=True, arrow_head="chevron", arrow_size=5, curve=0.45, compartment_fill=0.14,
+        "soft3d", "Soft 3-D", "Volumes in two flat tones, no outline, like a commercial icon set: posters and talks",
+        bg="#FFFFFF", font_size=8, title_size=10, stroke=0.0, line=1.0, radius=6, fill="cel", outline="none",
+        shadow=False, highlight=False, arrow_head="chevron", arrow_size=5, curve=0.45, compartment_fill=0.14,
         bold_steps=True, palette=_CELL),
     "dark": Style(
-        "dark", "Dark", "Glowing colours on a near-black ground: talks",
+        "dark", "Dark", "Soft colours in two flat tones on a near-black ground: talks",
         bg="#0E1116", ink="#ECEFF3", muted="#9AA4B0", rule="#2A313B", font_size=8, title_size=10, stroke=0.6,
-        line=0.9, radius=5, fill="gradient", outline="darker", highlight=True, arrow_head="filled", arrow_size=4.5,
+        line=0.9, radius=5, fill="cel", outline="darker", highlight=False, arrow_head="filled", arrow_size=4.5,
         curve=0.4, compartment_fill=0.16, palette=_DARK),
 }
 

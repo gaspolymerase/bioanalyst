@@ -71,6 +71,12 @@ _CMD = re.compile(r"([MLCQSTHVZmlcqsthvz])([^MLCQSTHVZmlcqsthvz]*)")
 _NUM = re.compile(r"-?\d*\.?\d+(?:e-?\d+)?")
 
 
+# the size (pt, the smaller side) from which an element is drawn in its detailed version: a figure's subject, not an
+# icon in a row (pose "detail": "rich" or "simple" overrides it)
+DETAIL_PT = 40.0
+_ASKED = None                           # while the catalogue is built: the part names elements ask for
+
+
 class Pen:
     """Draws in a 100 x 100 unit box mapped onto (x0, y0, w, h) in points."""
 
@@ -82,6 +88,16 @@ class Pen:
         self.out = []
         self.uw = self.uh = 100.0       # the design space; space() changes it
         self.natural = True             # False when the element was given its own colour
+
+    @property
+    def rich(self):
+        """Whether to draw the detailed version: pose "detail" says so, or the element is drawn large (DETAIL_PT)."""
+        d = str(self.p.get("detail", "")).strip().lower()
+        if d in ("simple", "icon", "low", "false", "plain"):
+            return False
+        if d in ("rich", "detailed", "high", "true", "full"):
+            return True
+        return min(self.w, self.h) >= DETAIL_PT
 
     # coordinates
     def space(self, uw, uh):
@@ -137,6 +153,8 @@ class Pen:
     def part(self, name, default):
         """A named part's colour: pose {"colors": {"nucleus": "#C2A9DF", ...}} recolours any part of any element
         that declares it; otherwise the default (usually a role colour of the style)."""
+        if _ASKED is not None:
+            _ASKED.add(name)
         cols = self.p.get("colors")
         v = cols.get(name) if isinstance(cols, dict) else None
         return S.resolve_color(str(v), self.st, "neutral") if v else default
@@ -149,10 +167,11 @@ class Pen:
         """The style's fill for this colour with no outline (the outline is then drawn as open strokes)."""
         return re.sub(r' stroke[-\w]*="[^"]*"', "", self.doc.paint(color or self.color, kind, fill_alpha=1))
 
-    def shade(self, path, color, alpha=0.5):
+    def shade(self, path, color, alpha=0.5, asked=False):
         """A soft patch of shading or light with no outline; skipped where shapes are outlines only. A white patch
-        is a gloss highlight: skipped too where the style draws no highlights (a flat look has no gloss)."""
-        if self.st.fill != "none" and not (str(color).upper() == "#FFFFFF" and not self.st.highlight):
+        is a gloss highlight: skipped too where the style draws no highlights (a flat look has no gloss), unless
+        the pose asked for it (asked=True: a flat light streak on glass the spec wants)."""
+        if self.st.fill != "none" and (asked or not (str(color).upper() == "#FFFFFF" and not self.st.highlight)):
             self.out.append(f'<path d="{self.d(path)}" fill="{color}" fill-opacity="{f(alpha)}"/>')
 
     def dot(self, cx, cy, r, color):
@@ -1045,8 +1064,8 @@ def _m8_shift(path, dx, dy):
 
 
 def _m8_shaded(p):
-    """Whether a part is drawn with soft shading: pose "shaded": true / false, else as the style shades (the
-    styles with a highlight do). Never where shapes are outlines only."""
+    """Whether a part is drawn with soft shading: pose "shaded": true / false, else as the style shades (a style
+    with a highlight; none has one now, the cel fill shades instead). Never where shapes are outlines only."""
     v = p.p.get("shaded", p.p.get("shading"))
     if p.st.fill == "none" or p.doc.proposed:
         return False
@@ -4090,7 +4109,7 @@ def _pig(p):
     def leg(x, far):
         d = f"M{x},110 L{x + 1},136 C{x + 1},147 {x + 19},147 {x + 19},136 L{x + 21},110"
         tone = S.darker(base, .2 if far else .07)
-        p.path(d + " Z", f'fill="{tone}"' if p.st.fill in ("gradient", "flat") and not p.doc.flat
+        p.path(d + " Z", f'fill="{tone}"' if p.st.fill in ("gradient", "cel", "flat") and not p.doc.flat
                else p.fill_only(deep if far else base))
         p.path(f"M{x + 1},135 L{x + 1},138 C{x + 1},147 {x + 19},147 {x + 19},138 L{x + 19},135 Z", p.solid(hoof))
         if p.st.outline != "none" and p.st.stroke > 0:
@@ -5315,6 +5334,9 @@ def _pose_col(p, key, default, true=None):
     v = p.p.get(key)
     if isinstance(v, str) and v and _on(v) and v.lower() not in ("true", "yes", "on"):
         return S.resolve_color(v, p.st, "neutral")
+    own = p.part(key, None)             # or under "colors", like any part
+    if own:
+        return own
     return true if (true and _on(v)) else default
 
 
@@ -8608,8 +8630,8 @@ def _a7_soft(p, kind):
                 S.darker(med, .25), .45)
         p.out.append(f'<ellipse cx="{f(p.X(65))}" cy="{f(p.Y(106))}" rx="{f(p.sx(40.5))}" ry="{f(p.sy(7))}" '
                      f'fill="{S.darker(med, .16)}" stroke="{S.darker(med, .3)}" stroke-width="{f(_thin(p, .5))}"/>')
-        p.shade("M88,62 L92,62 L116,134 C118,140 116,146 112,148 Z", "#FFFFFF", .4)
-        p.shade("M56,30 L62,30 L62,58 L34,112 L28,112 L56,58 Z", "#FFFFFF", .45)
+        p.shade("M88,62 L92,62 L116,134 C118,140 116,146 112,148 Z", "#FFFFFF", .4, asked=True)
+        p.shade("M56,30 L62,30 L62,58 L34,112 L28,112 L56,58 Z", "#FFFFFF", .45, asked=True)
     else:
         lv = _unit(p.p.get("level"), .45)
         if lv > 0 and _on(p.p.get("liquid", True)):
@@ -8620,8 +8642,8 @@ def _a7_soft(p, kind):
             p.out.append(f'<ellipse cx="{f(p.X(30))}" cy="{f(p.Y(y))}" rx="{f(p.sx(20.6))}" ry="{f(p.sy(4.6))}" '
                          f'fill="{S.lighter(liq, .35)}" stroke="{S.darker(liq, .25)}" '
                          f'stroke-width="{f(_thin(p, .5))}"/>')
-        p.shade("M14,18 L20,18 L20,130 C20,142 23,150 27,156 C19,152 14,142 14,130 Z", "#FFFFFF", .55)
-        p.shade("M44,18 L47,18 L47,130 C47,140 45,148 42,153 C44,146 44,138 44,130 Z", "#FFFFFF", .3)
+        p.shade("M14,18 L20,18 L20,130 C20,142 23,150 27,156 C19,152 14,142 14,130 Z", "#FFFFFF", .55, asked=True)
+        p.shade("M44,18 L47,18 L47,130 C47,140 45,148 42,153 C44,146 44,138 44,130 Z", "#FFFFFF", .3, asked=True)
 
 
 def _a7_one_color(p):
@@ -9320,10 +9342,36 @@ def draw(doc, name, x, y, w=None, h=None, color=None, eid=None, params=None, lab
     return f'<g{ida} class="{cls} sc-glyph-{g.name}" data-glyph="{g.name}"{lab}{filt}{tr}>{body}</g>'
 
 
+_PARTS = {}
+
+
+def parts(name):
+    """The parts of an element that take their own colour (pose {"colors": {part: colour}}), found by drawing it
+    once small and once large and noting what it asks for."""
+    global _ASKED
+    if name not in _PARTS:
+        from .svg import Doc
+        g = GLYPHS.get(name)
+        got = set(g.extra.get("parts", ())) if g is not None else set()
+        if g is not None and not g.extra.get("parts"):     # declared parts need no drawing (a 3D element)
+            for size in (24, 80):
+                _ASKED = set()
+                try:
+                    draw(Doc(S.DEFAULT, 200, 200), name, 100, 100, size * g.w / max(g.w, g.h),
+                         size * g.h / max(g.w, g.h))
+                except Exception:        # noqa: BLE001  a part list is a convenience, not a reason to fail
+                    pass
+                got |= _ASKED
+        _ASKED = None
+        _PARTS[name] = sorted(got)
+    return _PARTS[name]
+
+
 def catalog():
     return [{"name": g.name, "category": g.category, "label": g.label, "w": g.w, "h": g.h, "role": g.role,
              "membrane": g.membrane, "baseline": g.baseline, "aliases": list(g.aliases), "source": g.source,
-             "license": g.license, "tier": g.extra.get("tier", "core"), "parent": g.extra.get("parent")}
+             "license": g.license, "tier": g.extra.get("tier", "core"), "parent": g.extra.get("parent"),
+             "parts": parts(g.name)}
             for g in GLYPHS.values()]
 
 

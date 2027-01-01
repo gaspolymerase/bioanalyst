@@ -695,6 +695,7 @@ def _zebrafish3d(p):
 
 G.glyph("zebrafish_3d", "organisms", "Zebrafish (3D, adult, striped)", 90, 30, "organism",
         aliases=("zebrafish_toon", "zebrafish3d", "fish_3d"))(_zebrafish3d)
+G.GLYPHS["zebrafish_3d"].extra["parts"] = ["body", "stripe", "fin", "belly", "back", "eye", "floor", "wall", "water"]
 
 
 def mouse_parts(**kw):
@@ -786,3 +787,7 @@ G.glyph("mouse_3d", "organisms", "Mouse (3D, any pose and view)", 90, 55, "organ
         aliases=("mouse_toon", "mouse3d"))(_mouse3d)
 G.glyph("rat_3d", "organisms", "Rat (3D, any pose and view)", 100, 55, "organism",
         aliases=("rat_toon", "rat3d"))(lambda p: _mouse3d(p, "rat"))
+for _n in ("mouse_3d", "rat_3d"):
+    G.GLYPHS[_n].extra["parts"] = ["body", "ear", "paw", "tail", "nose", "eye", "whisker", "floor", "wall", "bedding",
+                                   "rod", "wheel", "water", "holder"]
+G.GLYPHS["structure"].extra["parts"] = ["e1", "e2", "e3", "ligand"]

@@ -66,7 +66,7 @@ def test_a_protein_part_takes_soft_shading_where_the_style_shades_or_the_spec_sa
         return r["svg"]
     for style in styles.STYLES:
         shades = one(style).count("sc-part-shade")
-        want = 2 if style in ("cell", "soft3d", "dark") else 0     # a highlight and a core shadow
+        want = 0                                          # no style shades a part by itself now (cel fills do it)
         assert shades == want, (style, shades)
         asked = one(style, shaded=True).count("sc-part-shade")
         assert asked == (0 if style == "line" else 2), (style, asked)

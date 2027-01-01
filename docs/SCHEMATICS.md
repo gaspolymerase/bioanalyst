@@ -343,11 +343,11 @@ The full list is what a model is given: `spec.guide(kind)`. The parts added from
 |---|---|---|
 | `conjecture` | default | white, flat fills in four hues (orange, blue, warm grey, yellow), one dark-grey outline, Inter, nothing bold but a panel letter: measured from the Claude Conjectures figures |
 | `nature` | Nature figures | white, flat colours, one black hairline for outlines and arrows, regular 7 pt labels, lower-case panel letters; things are held by nothing (no cards, no step numbers) |
-| `cell` | Cell graphical abstracts | a tinted ground, tinted cards with coloured titles, soft gradients with a darker-tone outline, badge numbers, block arrows between panels |
+| `cell` | Cell graphical abstracts | a tinted ground, tinted cards with coloured titles, fills in two flat tones (a shadow band) with a darker-tone outline, badge numbers, block arrows between panels |
 | `science` | Science figures | white, pastel fills with one saturated accent, white boxes with a thin keyline and bold black titles, thin arrows, no step numbers unless asked, capital panel letters |
 | `line` | line art | ink outlines only: for a journal that prints in black and white, or as a base to colour by hand |
-| `soft3d` | slides, posters | gradients, highlights and soft shadows |
-| `dark` | talks | dark ground, luminous fills |
+| `soft3d` | slides, posters | volumes in two flat tones, no outline |
+| `dark` | talks | near-black ground, soft colours in two flat tones |
 
 `nature`, `cell` and `science` are each measured from 50 papers of that journal (see "Cell, Nature and Science,
 each studied on its own" in `SCHEMATICS-DESIGN-STUDY.md`). They differ in manner, not only in colour: a style's
@@ -446,6 +446,28 @@ journal's licence), or your own drawing. Sources include Bioicons, Reactome icon
 - The import is sanitized: scripts, `on*` handlers, external links and `foreignObject` are removed.
 - It is stored under `<home>/schematic_assets/` with its licence, author and URL.
 - Its credit line appears in the Checks tab whenever a figure uses it.
+
+## The element pool
+
+Every element is drawn in one language, and `poolcheck.audit()` checks it element by element:
+
+- **Fill and outline come from the style.** Each shape goes through `Doc.paint`, so a style's manner reaches every
+  element. No style draws glossy gradients or white highlight patches any more: `cell`, `soft3d` and `dark` use the
+  `cel` fill, two flat tones of the same hue with a hard edge between them (a shadow band across the lower right, the
+  light from the upper left), the way the 3D toon elements are shaded. `flat` and the journal styles stay one tone.
+- **An element's own colours are soft.** A colour an element carries itself goes through `Pen.nat`, so the soft rule
+  reaches it; the reporters (GFP, mCherry...) keep theirs.
+- **Parts take their own colour.** A general element (cells, organelles, microbes, organisms, organs, molecules,
+  equipment) names its parts: `"pose": {"colors": {"membrane": "#E8B4B8", "nucleus": "#6A7FB5"}}` recolours only
+  those. `glyphs.parts(name)` lists them (declared in the glyph's `extra["parts"]`, otherwise found by drawing it),
+  the catalogue carries them, and the editor shows a colour well for each.
+- **Large is drawn in more detail.** `Pen.rich` is true when an element is drawn at 40 pt or more (or the pose says
+  `"detail": "rich"`; `"detail": "simple"` keeps the icon); a cell then shows organelles, a bacterium its pili, and so
+  on. At icon size the same element stays a few clean shapes.
+
+`poolcheck` reports `own_gradient`, `gloss`, `black_line` (a near-black outline in a style whose outlines are tones),
+`loud` (a fill above the soft rule), `busy` (more than 9 fills at icon size), `bare` (4 shapes or fewer when drawn
+large), `no_parts` and `hairline` (a line under 0.18 pt at icon size). A test holds the counts: they may only fall.
 
 ## Any model can write the spec
 
