@@ -72,14 +72,18 @@ def test_scene_options_change_the_drawing():
     assert len(tools) == 5
     routes = {_draw("mouse_injection", route=r) for r in ("ip", "sc", "iv", "oral", "im", "ro", "in")}
     assert len(routes) == 7
-    assert 'fill="#FF00FF"' in _draw("mouse_injection", liquid="#FF00FF")
+    # drawn large, the scene is the 3D mouse (toonart) and its syringe holds the dose as a stroke; the flat
+    # drawing (an icon, or "detail": "simple") fills the barrel with it
+    assert "#FF00FF" in _draw("mouse_injection", liquid="#FF00FF").upper()
+    assert 'fill="#FF00FF"' in _draw("mouse_injection", liquid="#FF00FF", detail="simple")
     assert _draw("open_field") != _draw("open_field", track=False)
 
 
 def test_a_hanging_mouse_draws_its_own_tail_into_the_tape():
     plain, tailless = _draw("mouse"), _draw("mouse", tail=False)
     assert tailless != plain and len(tailless) < len(plain)
-    hanging = _draw("tail_suspension", colors={"tail": "#00AA00"})
+    # the flat drawing (drawn large, the scene is the 3D mouse hung from its bar; see test_schematics_toonart)
+    hanging = _draw("tail_suspension", colors={"tail": "#00AA00"}, detail="simple")
     assert 'transform="rotate(90' in hanging                    # the mouse head down
     assert hanging.count('stroke="#00AA00"') == 1               # one tail, drawn by the scene up to the tape
 

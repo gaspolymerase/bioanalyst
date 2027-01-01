@@ -1,5 +1,5 @@
 """The element pool is drawn in one language (docs/SCHEMATICS.md, "The element pool"); poolcheck counts where it is
-not. The counts may only fall: lower a ceiling here when the pool gets better, never raise one."""
+not. Every count reached zero when the pool overhaul was merged; keep it there."""
 
 import re
 
@@ -7,7 +7,7 @@ from benchanalyst.schematics import glyphs as G
 from benchanalyst.schematics import poolcheck as P
 from benchanalyst.schematics.svg import Doc
 
-CEILING = {"no_parts": 0, "bare": 0, "hairline": 7, "loud": 1, "black_line": 0, "busy": 1,
+CEILING = {"no_parts": 0, "bare": 0, "hairline": 0, "loud": 0, "black_line": 0, "busy": 0,
            "own_gradient": 0, "gloss": 0}
 
 

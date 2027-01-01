@@ -171,3 +171,141 @@ def test_zebrafish_3d_in_each_pose_and_view_wears_its_stripes():
     assert G.find("zebrafish_3d").name == "zebrafish_3d"
     t = render(_abstract([{"id": "z", "glyph": "zebrafish_3d", "label": "Fish", "pose": {"scene": "tank"}}]))
     assert 'data-tone="prop"' in t["svg"] and not t["problems"]
+
+
+# ------------------------------------------------------------------ procedures: the mouse handled, and its props
+
+PROC_MARK = {"stereotaxic": {"cone"}, "tail_vein": {"frame", "tail"},
+             "ip_injection": {"glove", "sleeve", "belly"}, "gavage": {"glove", "belly"},
+             "tail_suspension": {"tape", "belly"}, "running_wheel": {"body", "tail"}}
+
+
+@pytest.mark.parametrize("scene", TA.PROCEDURES)
+def test_each_procedure_draws_its_props_in_every_view(scene):
+    for view in ("side", "3/4", "top"):
+        r = render(_abstract([{"id": "m", "glyph": "mouse_3d", "label": "Mouse",
+                               "pose": {"scene": scene, "view": view}}]))
+        assert not r["problems"], (scene, view, r["problems"])
+        drawn = set(re.findall(r'data-part="([^"]+)"', r["svg"]))
+        assert "body" in drawn, (scene, view)
+        if view != "top":
+            assert PROC_MARK[scene] <= drawn, (scene, view, drawn)
+        if scene == "stereotaxic" and view == "3/4":         # the target marked on the skull, seen from above
+            assert "target" in drawn
+        assert 'data-tone="stroke"' in r["svg"] or 'data-tone="prop"' in r["svg"], (scene, view)
+
+
+@pytest.mark.parametrize("scene,part", [("stereotaxic", "frame"), ("ip_injection", "glove"), ("gavage", "glove"),
+                                        ("tail_vein", "frame"), ("tail_suspension", "tape"),
+                                        ("running_wheel", "wheel")])
+def test_a_procedures_parts_take_their_own_colour(scene, part):
+    doc = type("Doc", (), {"style": __import__("benchanalyst.schematics.styles", fromlist=["get"]).get("cell")})()
+    pen = G.Pen(doc, 0, 0, 120, 80, "#DCD7CF", {"scene": scene, "colors": {part: "#3A6E5B", "liquid": "#7A4F9A"}})
+    TA._mouse3d(pen)
+    svg = "".join(pen.out).upper()
+    assert "#3A6E5B" in svg, (scene, part)
+    if scene in ("stereotaxic", "ip_injection", "gavage", "tail_vein"):
+        assert "#7A4F9A" in svg                            # the syringe's dose
+    assert part in G.parts("mouse_3d")
+
+
+def test_a_procedure_sets_its_own_pose_and_a_pose_given_wins():
+    parts, _, frame = TA.posed("hang")
+    a = TA.anchors(parts)
+    assert frame is not None and a["nose"][1] < a["tail_base"][1] - 40     # head down, hung by the tail
+    up = TA.anchors(TA.posed("upright")[0])
+    assert up["nose"][1] > up["rump"][1] + 30                              # held upright, nose up
+    held = TA.anchors(TA.posed("held")[0])
+    assert held["nose"][1] < held["rump"][1]                               # head tilted down
+    assert held["belly"][2] > held["rump"][2]                              # belly toward the viewer
+    prone = TA.anchors(TA.posed("prone")[0])
+    assert prone["rump"][1] < TA.anchors(TA.posed("walk")[0])["rump"][1]  # lying low on its belly
+    a = render(_abstract([{"id": "m", "glyph": "mouse_3d", "label": "M", "pose": {"scene": "tail_suspension"}}]))
+    b = render(_abstract([{"id": "m", "glyph": "mouse_3d", "label": "M",
+                           "pose": {"scene": "tail_suspension", "pose": "walk"}}]))
+    assert a["svg"] != b["svg"] and not b["problems"]
+
+
+def test_turning_a_body_keeps_its_shape():
+    parts, strokes = TA.mouse_rig()
+    M = TA._rotm(30, -90, -90)                       # through the straight-down pitch, where yaw and roll fold
+    for p in parts:
+        if p.kind == T.ELL:
+            back = T._rot_xyz(*TA._euler(M @ T._rot_xyz(*p.rot)))
+            assert abs(back - M @ T._rot_xyz(*p.rot)).max() < 1e-6
+    q = list(parts)
+    TA.turn(q, list(strokes), M, pivot=(0, 0, 0), to=(0, 0, 0))
+    import numpy as np
+    d0 = np.linalg.norm(np.subtract(parts[0].a, parts[2].a))
+    d1 = np.linalg.norm(np.subtract(q[0].a, q[2].a))
+    assert abs(d0 - d1) < 1e-6
+
+
+def test_the_needle_of_a_stereotaxic_syringe_meets_the_skull():
+    parts, _, _ = TA.posed("prone")
+    a = TA.anchors(parts)
+    hc, up = a["head"], a["up"]
+    assert 8.0 < (a["skull"] - hc) @ up < 11.5                  # on the skull's surface, not inside or above it
+    assert TA.surface(parts, hc + 50 * up + 100 * a["fwd"], -up) is None     # a ray that misses the body
+
+
+@pytest.mark.parametrize("tool", TA.TOOLS)
+def test_each_stereotaxic_tool_is_its_own_drawing(tool):
+    r = render(_abstract([{"id": "m", "glyph": "mouse_3d", "label": "M",
+                           "pose": {"scene": "stereotax", "tool": tool}}]))
+    assert not r["problems"]
+    other = "syringe" if tool != "syringe" else "fiber"
+    s = render(_abstract([{"id": "m", "glyph": "mouse_3d", "label": "M",
+                           "pose": {"scene": "stereotaxic", "tool": other}}]))
+    assert r["svg"] != s["svg"]
+
+
+def test_head_fixed_stands_on_a_ball_or_a_belt_with_an_objective_over_it():
+    seen = set()
+    for under in ("wheel", "ball", "treadmill"):
+        r = render(_abstract([{"id": "m", "glyph": "mouse_3d", "label": "M",
+                               "pose": {"scene": "head_fixed", "under": under, "objective": under == "ball"}}]))
+        assert not r["problems"], under
+        seen.add(r["svg"])
+    assert len(seen) == 3
+    plain = render(_abstract([{"id": "m", "glyph": "mouse_3d", "label": "M",
+                               "pose": {"scene": "head_fixed", "spout": False}}]))
+    spout = render(_abstract([{"id": "m", "glyph": "mouse_3d", "label": "M", "pose": {"scene": "head_fixed"}}]))
+    assert plain["svg"].count('data-tone="stroke"') < spout["svg"].count('data-tone="stroke"')
+
+
+def test_an_arena_can_show_the_track_and_a_novel_object():
+    a = render(_abstract([{"id": "m", "glyph": "mouse_3d", "label": "M", "pose": {"scene": "open_field"}}]))
+    b = render(_abstract([{"id": "m", "glyph": "mouse_3d", "label": "M",
+                           "pose": {"scene": "open_field", "track": True, "object": True}}]))
+    assert 'data-part="object"' in b["svg"] and 'data-part="object"' not in a["svg"]
+    assert b["svg"].count('data-tone="stroke"') > a["svg"].count('data-tone="stroke"')
+
+
+SCENE_ELEMENTS = {"mouse_head_fixed": {}, "stereotaxic_frame": {"tool": "fiber"}, "mouse_injection": {"route": "iv"},
+                  "running_wheel": {}, "open_field": {}, "water_maze": {}, "rotarod": {}, "tail_suspension": {}}
+
+
+@pytest.mark.parametrize("name", SCENE_ELEMENTS)
+def test_the_flat_scene_elements_are_drawn_in_3d_when_large_and_flat_as_icons(name):
+    from benchanalyst.schematics import styles as S
+    from benchanalyst.schematics.svg import Doc
+    g = G.GLYPHS[name]
+
+    def draw(k, **pose):
+        return G.draw(Doc(S.get("cell"), 300, 300), name, 150, 150, g.w * k, g.h * k,
+                      params={**SCENE_ELEMENTS[name], **pose})
+    assert 'data-part="body"' in draw(2.5)                       # large: the 3D mouse in its scene
+    assert "data-part=" not in draw(0.5)                          # an icon: the flat drawing
+    assert "data-part=" not in draw(2.5, detail="simple")
+    assert "data-part=" not in draw(2.5, **{"3d": False})
+    assert "#3A3B40" in draw(2.5, colors={"fur": "#3A3B40"}).upper()     # the flat part names reach the 3D mouse
+
+
+def test_without_the_toon_libraries_procedures_and_scene_elements_draw_flat(monkeypatch):
+    monkeypatch.setattr(T, "available", lambda: False)
+    r = render(_abstract([{"id": "m", "glyph": "mouse_3d", "label": "M", "pose": {"scene": "ip_injection"}},
+                          {"id": "s", "glyph": "stereotaxic_frame", "label": "Surgery"}]))
+    assert not r["problems"]
+    assert "data-part=" not in r["svg"]
+    assert any("scikit-image" in n for n in r["notes"])
