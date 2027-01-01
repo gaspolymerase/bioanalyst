@@ -469,6 +469,15 @@ Every element is drawn in one language, and `poolcheck.audit()` checks it elemen
 `loud` (a fill above the soft rule), `busy` (more than 9 fills at icon size), `bare` (4 shapes or fewer when drawn
 large), `no_parts` and `hairline` (a line under 0.18 pt at icon size). A test holds the counts: they may only fall.
 
+**One element, not several.** An element that its parent already draws with a pose the guide names (a mitochondrion
+with `{"cristae": true}`, a plant at a `"stage"`) is a *form* of the parent (`tiers.FORM`): it still draws by its old
+name, but only the parent is offered. A near-duplicate is a variant of its parent, and the parent draws it by a pose
+(`tiers.POSED`: `{"form": "capped"}` on `erlenmeyer` is the shake flask, `{"stage": "late"}` on `blastocyst` the late
+blastocyst). `tiers.py` lists each merge and why. `gapart.py` adds what the pool lacked: `nuclear_envelope` (pores,
+a cargo passing), `clathrin_pit` (pit, budding, vesicle), `alveolus`, the six forms of `epithelium` (`"form":
+"squamous"` ... `"transitional"`), `junction` (tight or gap) and `synapse`; each form has a name of its own
+(`columnar_epithelium`, `tight_junction`, `coated_vesicle`) so the words a figure maker writes reach it.
+
 ## Any model can write the spec
 
 The model never draws; it writes the spec, which keeps the job small enough for a local model.
