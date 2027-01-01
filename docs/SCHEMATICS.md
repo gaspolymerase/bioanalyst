@@ -487,8 +487,9 @@ name, but only the parent is offered. A near-duplicate is a variant of its paren
 (`tiers.POSED`: `{"form": "capped"}` on `erlenmeyer` is the shake flask, `{"stage": "late"}` on `blastocyst` the late
 blastocyst). `tiers.py` lists each merge and why. `gapart.py` adds what the pool lacked: `nuclear_envelope` (pores,
 a cargo passing), `clathrin_pit` (pit, budding, vesicle), `alveolus`, the six forms of `epithelium` (`"form":
-"squamous"` ... `"transitional"`), `junction` (tight or gap) and `synapse`; each form has a name of its own
-(`columnar_epithelium`, `tight_junction`, `coated_vesicle`) so the words a figure maker writes reach it.
+"squamous"` ... `"transitional"`), `junction` (tight, gap, adherens with catenins and actin, or a desmosome with
+its plaques and keratin) and `synapse`; each form has a name of its own (`columnar_epithelium`, `tight_junction`,
+`desmosome`, `coated_vesicle`) so the words a figure maker writes reach it.
 
 ## Any model can write the spec
 

@@ -13,7 +13,7 @@ from benchanalyst.schematics import tiers as T
 from benchanalyst.schematics.svg import Doc
 
 NEW = ("nuclear_envelope", "clathrin_pit", "alveolus", "epithelium", "junction", "synapse")
-FORMS = ("coated_vesicle", "tight_junction", "gap_junction", "squamous_epithelium", "cuboidal_epithelium",
+FORMS = ("coated_vesicle", "tight_junction", "gap_junction", "adherens_junction", "desmosome", "squamous_epithelium", "cuboidal_epithelium",
          "columnar_epithelium", "pseudostratified_epithelium", "stratified_epithelium", "transitional_epithelium")
 
 
@@ -164,3 +164,27 @@ def test_names_a_model_would_try_reach_the_new_elements():
                         ("synaptic cleft", "synapse")):
         assert G.nearest(alias) == name, (alias, G.nearest(alias))
     assert G.find("nucleus").name == "nucleus"
+
+
+def test_the_anchoring_junctions_adherens_and_desmosome():
+    kinds = ("tight", "gap", "adherens", "desmosome")
+    drawn = {k: _valid(_svg("junction", pose={"type": k})) for k in kinds}
+    assert len(set(drawn.values())) == 4                                   # each type its own drawing
+    for k in ("adherens", "desmosome"):
+        for style in S.STYLES:
+            for size in (24, 90):
+                svg = _valid(_svg("junction", style, size, {"type": k}))
+                assert "nan" not in svg.lower(), (k, style, size)
+        assert _svg("junction", size=90, pose={"type": k}) != _svg("junction", size=24, pose={"type": k})
+    # the parts of each: the desmosome's plaque and keratin, the adherens junction's catenins and actin
+    for k, part in (("desmosome", "plaque"), ("desmosome", "filament"), ("adherens", "adaptor"),
+                    ("adherens", "filament"), ("adherens", "protein")):
+        assert "#13579B" in _svg("junction", pose={"type": k, "colors": {part: "#13579B"}}).upper(), (k, part)
+    # found by the names a model would try, drawn as the junction with that type
+    for words, name in (("adherens junction", "adherens_junction"), ("zonula adherens", "adherens_junction"),
+                        ("desmosome", "desmosome"), ("macula adherens", "desmosome"), ("cadherin", "adherens_junction")):
+        assert G.find(words).name == name, words
+    def body(svg):                                                          # (the wrapper names the element)
+        return svg.split(">", 1)[1]
+    assert body(_svg("desmosome")) == body(_svg("junction", pose={"type": "desmosome"}))
+    assert T.FORM["adherens_junction"] == "junction" and T.FORM["desmosome"] == "junction"

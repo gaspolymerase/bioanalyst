@@ -49,6 +49,7 @@ FORM = {
     "squamous_epithelium": "epithelium", "cuboidal_epithelium": "epithelium", "columnar_epithelium": "epithelium",
     "pseudostratified_epithelium": "epithelium", "stratified_epithelium": "epithelium",
     "transitional_epithelium": "epithelium", "tight_junction": "junction", "gap_junction": "junction",
+    "adherens_junction": "junction", "desmosome": "junction",
     "coated_vesicle": "clathrin_pit",
 }
 

@@ -9,8 +9,8 @@ version when drawn large (Pen.rich).
                        is open: type I and type II cells lining it, a macrophage inside
     epithelium         pose "form": "squamous" | "cuboidal" | "columnar" | "pseudostratified" | "stratified" |
                        "transitional" (no form: the row of cells it always drew); <form>_epithelium names each
-    junction           two cells' membranes held together; pose "type": "tight" | "gap" (tight_junction and
-                       gap_junction name each)
+    junction           two cells' membranes held together; pose "type": "tight" | "gap" | "adherens" |
+                       "desmosome" (tight_junction, gap_junction, adherens_junction and desmosome name each)
     synapse            a chemical synapse: the presynaptic terminal with its vesicles, one releasing transmitter
                        into the cleft, the receptors on the postsynaptic spine; pose "release": false, "vesicles": n
 """
@@ -681,17 +681,23 @@ for _form in _EPI_DRAW:
 
 # ------------------------------------------------------------------ cell junctions
 _JUNCTION = {"tight": "tight", "tj": "tight", "occluding": "tight", "zonulaoccludens": "tight", "claudin": "tight",
-             "gap": "gap", "connexon": "gap", "connexin": "gap", "electrical": "gap", "communicating": "gap"}
+             "gap": "gap", "connexon": "gap", "connexin": "gap", "electrical": "gap", "communicating": "gap",
+             "adherens": "adherens", "adherent": "adherens", "aj": "adherens", "zonulaadherens": "adherens",
+             "cadherin": "adherens", "anchoring": "adherens", "desmosome": "desmosome", "desmosomal": "desmosome",
+             "maculaadherens": "desmosome", "spotdesmosome": "desmosome", "desmoglein": "desmosome"}
 
 
-@glyph("junction", "membrane", "Cell junction (tight or gap)", 40, 30, "membrane",
+@glyph("junction", "membrane", "Cell junction (tight, gap, adherens, desmosome)", 40, 30, "membrane",
        aliases=("cell junction", "cell-cell junction", "intercellular junction", "junctional complex",
                 "cell junctions"))
 def _junction(p):
     """Two neighbouring cells' membranes in section, one cell above and one below, held together. pose: {"type":
     "tight" (the membranes meet at kissing points, where claudin strands seal the space; large, the adaptors on
     the inner face) | "gap" (the membranes close and parallel, bridged by connexon channels; large, small molecules
-    passing), "colors": {"membrane", "protein", "cytoplasm", "adaptor", "cargo"}}."""
+    passing) | "adherens" (cadherin pairs across the space, catenins on the inner face holding a bundle of actin) |
+    "desmosome" (cadherins meeting at a dense midline, a thick plaque inside each membrane, keratin filaments
+    looping into it), "colors": {"membrane", "protein", "cytoplasm", "adaptor", "cargo", "plaque",
+    "filament"}}."""
     p.space(160, 120)
     rich = p.rich
     kind = _JUNCTION.get(re.sub(r"[^a-z]", "", str(p.p.get("type") or p.p.get("form") or "tight").lower()), "tight")
@@ -701,6 +707,8 @@ def _junction(p):
     w = 8.0
     _flat_fill(p, "M0,0 L160,0 L160,44 L0,44 Z", cyto)
     _flat_fill(p, "M0,76 L160,76 L160,120 L0,120 Z", cyto)
+    if kind in ("adherens", "desmosome"):
+        return _anchoring(p, kind, mem, cyto, w, rich)
     if kind == "tight":
         kiss = (40, 80, 120)
         def y_of(x, base, s):
@@ -738,16 +746,96 @@ def _junction(p):
                 _dot(p, x, y, 1.5, cargo)
 
 
-_parts("junction", ("membrane", "protein", "cytoplasm", "adaptor", "cargo"),
+def _cadherin(p, x, y0, y1, col, rich, lean=1.0):
+    """One cadherin reaching from a membrane (y0) to the middle of the space (y1): a chain of domains, leaning
+    a little, as the extracellular repeats are drawn. At icon size one rounded rod."""
+    if not rich:
+        p.path(_rrect(x - 2.2, min(y0, y1), x + 2.2, max(y0, y1), 2.1), p.solid(col))
+        return
+    n = 4
+    for i in range(n):
+        a = y0 + (y1 - y0) * i / n
+        b = y0 + (y1 - y0) * (i + 1) / n
+        cx = x + lean * (1.6 if i % 2 else -1.6)
+        p.path(_ep(cx, (a + b) / 2, 2.6, abs(b - a) / 2 + .4), p.solid(col))
+
+
+def _anchoring(p, kind, mem, cyto, w, rich):
+    """The anchoring junctions: two parallel membranes about 20 nm apart, bridged by cadherins. An adherens
+    junction holds a bundle of actin on each side through its catenins; a desmosome has a dense midline in the
+    space and a thick plaque inside each membrane with keratin filaments looping into it."""
+    des = kind == "desmosome"
+    prot = p.part("protein", p.nat("#8C84C6" if des else "#6FA8A0"))
+    adapt = p.part("adaptor", p.nat("#D4A35E"))
+    plaque = p.part("plaque", p.nat("#9A86C8" if des else "#D4A35E"))
+    fil = p.part("filament", p.nat("#C8625E" if not des else "#B08D62"))
+    yu, yl = 44.0, 76.0                                # the two membranes (their middle lines)
+    up = _chain(0, yu, (("L", (160, yu)),))
+    lo = _chain(0, yl, (("L", (160, yl)),))
+    _bilayer(p, up, mem, w, rich)
+    _bilayer(p, lo, mem, w, rich)
+    x0, x1 = (30, 130) if des else (14, 146)
+    n = (6 if des else 7) if rich else 4
+    xs = [x0 + (x1 - x0) * i / (n - 1) for i in range(n)]
+    mid = (yu + yl) / 2
+    for i, x in enumerate(xs):                         # cadherin pairs meeting in the middle of the space
+        _cadherin(p, x, yu + w / 2, mid, prot, rich, lean=1 if i % 2 else -1)
+        _cadherin(p, x, yl - w / 2, mid, prot, rich, lean=-1 if i % 2 else 1)
+    if des:
+        if rich and not _line(p):                      # the dense midline where the cadherins overlap
+            _flat_fill(p, _rrect(x0 - 4, mid - 1.2, x1 + 4, mid + 1.2, 1.2), S.mix(prot, p.st.ink, .25))
+        for y, s in ((yu - w / 2, -1), (yl + w / 2, 1)):     # the outer dense plaque against each membrane
+            a, b = (y - 9, y - 1.5) if s < 0 else (y + 1.5, y + 9)
+            p.path(_rrect(x0 - 6, a, x1 + 6, b, 3), p.solid(plaque))
+            if rich:                                   # the fainter inner plaque beyond it
+                a2, b2 = (y - 14, y - 10) if s < 0 else (y + 10, y + 14)
+                p.path(_rrect(x0 - 2, a2, x1 + 2, b2, 2), p.solid(S.mix(plaque, cyto, .5)))
+        # keratin filaments: each comes in from the cytoplasm, dips into the plaque and turns back out
+        loops = ((40, 60), (70, 90), (100, 120)) if rich else ((58, 102),)
+        for y, s in ((yu - w / 2 - 9, -1), (yl + w / 2 + 9, 1)):
+            for j, (a, b) in enumerate(loops):
+                far = y + s * (28 if rich else 22)
+                tip = y + s * 1.5
+                sway = (3 if j % 2 else -3) if rich else 0
+                d = (f"M{a + sway:.1f},{far:.1f} C{a - 2:.1f},{(far + tip) / 2:.1f} {a:.1f},{tip:.1f} "
+                     f"{(a + b) / 2:.1f},{tip:.1f} C{b:.1f},{tip:.1f} {b + 2:.1f},{(far + tip) / 2:.1f} "
+                     f"{b - sway:.1f},{far:.1f}")
+                p.stroke(d, fil, w=max(_thin(p, .9), p.sx(2.2)))
+        return
+    # adherens: catenins on the inner face and a bundle of actin running along it
+    for y, s in ((yu - w / 2, -1), (yl + w / 2, 1)):
+        for i, x in enumerate(xs):
+            yb = y + s * 4.5                           # beta-catenin on the cadherin's tail
+            p.path(_ep(x, yb, 3.4, 2.6), p.solid(adapt))
+            if rich:                                   # alpha-catenin reaching to the actin
+                p.path(_ep(x + 1.5, yb + s * 6, 2.8, 3.4), p.solid(S.tone(adapt, -.08)))
+        ya = y + s * (17 if rich else 11)              # the actin bundle, a cable of beads
+        rows = (ya - 2.6, ya + 2.6) if rich else (ya,)
+        for k, yy in enumerate(rows):
+            step = 5.2 if rich else 9
+            n = int(150 / step)
+            for j in range(n):
+                _dot(p, 6 + j * step + (step / 2 if k % 2 else 0), yy, 2.3 if rich else 3.2, fil)
+
+
+_parts("junction", ("membrane", "protein", "cytoplasm", "adaptor", "cargo", "plaque", "filament"),
        {"membrane": (.08, .38), "protein": (.5, .5), "claudin": (.5, .5), "connexon": (.5, .5),
-        "cytoplasm": (.5, .12), "space": (.1, .5), "adaptor": (.5, .3)})
+        "cadherin": (.5, .5), "cytoplasm": (.5, .12), "space": (.1, .5), "adaptor": (.5, .3),
+        "catenin": (.5, .3), "plaque": (.5, .26), "filament": (.3, .1), "actin": (.5, .22),
+        "keratin": (.3, .1), "intermediate filament": (.3, .1)})
 for _k, _al in (("tight", ("tight junction", "tj", "zonula occludens", "occluding junction", "claudin", "occludin",
                            "tight junctions")),
                 ("gap", ("gap junction", "connexon", "connexin", "gap junctions", "electrical synapse",
-                         "communicating junction"))):
-    glyph(f"{_k}_junction", "membrane", f"{_k.capitalize()} junction", 40, 30, "membrane", aliases=_al)(
-        _form_of("junction", {"type": _k}))
-    _parts(f"{_k}_junction", G.GLYPHS["junction"].extra["parts"])
+                         "communicating junction")),
+                ("adherens", ("adherens junction", "adherens junctions", "adherent junction", "zonula adherens",
+                              "cadherin junction", "anchoring junction", "e-cadherin junction", "belt desmosome",
+                              "cadherin", "cadherins")),
+                ("desmosome", ("desmosomes", "macula adherens", "spot desmosome", "desmosomal junction",
+                               "desmoglein", "desmocollin", "desmoplakin"))):
+    _nm = "desmosome" if _k == "desmosome" else f"{_k}_junction"
+    glyph(_nm, "membrane", "Desmosome" if _k == "desmosome" else f"{_k.capitalize()} junction", 40, 30,
+          "membrane", aliases=_al)(_form_of("junction", {"type": _k}))
+    _parts(_nm, G.GLYPHS["junction"].extra["parts"])
 
 
 # ------------------------------------------------------------------ synapse
