@@ -170,7 +170,7 @@ def test_the_bundle_draws_its_own_pale_bilayer_and_a_binder_with_its_name():
 
 def test_a_shaded_detailed_particle_has_flat_shapes_and_no_ink_lines():
     svg = _drawn("coronavirus", "science", shaded=True, detail=True)
-    assert "g-virion-" in svg
+    assert f'fill="{_pale_ball("science")}"' in svg and "Gradient" not in svg
     for hexa in ("#D9B36C", "#B49AD6"):
         assert re.search(rf'<path d="[^"]*" fill="{hexa}"/>', svg), hexa
     assert svg.count('rx="') == 5                                        # five N lumps
@@ -227,6 +227,13 @@ def test_the_new_poses_draw_in_figures_and_a_saved_spec_reads_the_same():
     r = render(cells, "science")
     assert "#3A8FD0" in r["svg"] and ">KIT<" in r["svg"] and ">CXCR4<" in r["svg"]      # the receptors are drawn
     assert "sc-glow" in r["svg"] and "#3FA650" in render(stages, "cell")["svg"]
-    assert 'data-glyph="coronavirus"' in r["svg"] and "g-virion-" in r["svg"]
+    assert 'data-glyph="coronavirus"' in r["svg"] and f'fill="{_pale_ball("science")}"' in r["svg"]
     sides = re.findall(r'class="sc-[^"]*callout[^"]*"', r["svg"])
     assert len(sides) >= 4
+
+
+def _pale_ball(style):
+    """The flat pale fill of a soft virion's ball (it was a radial gradient, g-virion-; the pool draws no
+    gradients of its own, so the ball is one pale tone, or the style's cel band)."""
+    st = S.get(style)
+    return S.mix(S.mix(st.ink, st.bg, .62), st.bg, .9)
