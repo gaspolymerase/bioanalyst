@@ -201,3 +201,30 @@ html .ask-strip .btn.primary { border: 1px solid transparent; border-radius: var
 .composer-wrap.quiet .ask-strip .as-body, .composer-wrap.quiet .ask-strip .as-grip,
 .composer-wrap.quiet .composer-box > .history-sheet, .composer-wrap.quiet .cmp-atts:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .composer-box { transition: none; } }
+
+/* ---- shared with BioManager's AI panel (biofamily-ai ui/): the class names are the interface, the look is ours */
+/* a review checkpoint as a proposal card (ai-proposal.js) */
+.ai-proposal { display: flex; flex-direction: column; gap: 5px; }
+.ai-proposal h3 { margin: 0; font-size: var(--fs-13); font-weight: 600; overflow-wrap: anywhere; }
+.ai-proposal h3 .ai-status-word { font-weight: 500; color: var(--ink-2); }
+.ai-proposal p { margin: 0; font-size: var(--fs-13); color: var(--ink-2); overflow-wrap: anywhere; }
+.ai-proposal p:empty, .ai-proposal .ai-will:empty { display: none; }
+.ai-changes { margin: 0; padding-left: 0; list-style: none; font-size: var(--fs-13); }
+.ai-changes .ai-mark { display: inline-block; width: 1.2em; color: var(--ink-2); }
+.ai-proposal .ai-err, .ai-proposal .ai-warn { display: block; font-size: var(--fs-12); }
+.ai-proposal .ai-err { color: var(--sig-block); }
+.ai-proposal .ai-warn { color: var(--sig-warn); }
+.ai-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; }
+.ai-card-actions button { font: inherit; font-size: var(--fs-13); border-radius: var(--radius-control); padding: 4px 10px; cursor: pointer;
+  border: 1px solid var(--rule); background: var(--surface); color: var(--ink); }
+.ai-card-actions .ai-send { background: var(--action); border-color: var(--action); color: var(--on-action); }
+.ai-card-actions button:disabled { opacity: .6; cursor: default; }
+.ai-card-actions button:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+.ai-card-msg { font-size: var(--fs-12); }
+/* an agent's reply and a cited answer drawn as paragraphs, lists and tables (ai-text.js) */
+.as-say.agent > p, .as-answer > p { margin: 0 0 6px; }
+.as-say.agent > p:last-child { margin-bottom: 0; }
+.as-say.agent ul, .as-say.agent ol { margin: 2px 0 6px; padding-left: 18px; }
+.as-say.agent table { border-collapse: collapse; font-size: var(--fs-12); margin: 4px 0; }
+.as-say.agent th, .as-say.agent td { border-bottom: 1px solid var(--rule); padding: 2px 8px 2px 0; text-align: left; }
+.as-say.agent .ai-num { text-align: right; font-variant-numeric: tabular-nums; }

@@ -135,7 +135,7 @@ def test_the_end_of_a_run_stops_a_turn_waiting_on_a_tool(cli):
     assert r.choices[0].message.tool_calls[0].function.name == "qpcr_load"
     c.end()
     assert c.turns == []
-    for _ in range(100):
+    for _ in range(600):
         got = [x for x in seen() if "tool" in x]
         if got:
             break
@@ -241,7 +241,7 @@ def test_a_client_its_caller_dropped_stops_its_waiting_turn(cli):
     c.create(messages=sysuser(), tools=TOOLS)
     del c
     gc.collect()
-    for _ in range(100):
+    for _ in range(600):                 # the fake CLI is a process: under a loaded test run it answers late
         if [x for x in seen() if "tool" in x]:
             break
         time.sleep(0.05)

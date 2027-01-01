@@ -2005,6 +2005,12 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
 
     if ui.is_dir():
         from fastapi.staticfiles import StaticFiles
+        from . import shared_ai
+        # the AI window's drawing shared with BioManager (biofamily-ai, vendor/biomanager): content blocks, proposal
+        # cards, attachments; without the submodule the window draws its own and these answer 404
+        shared_ui = shared_ai.ui_dir()
+        if shared_ui is not None and shared_ui.is_dir():
+            app.mount("/app/ai", StaticFiles(directory=shared_ui), name="app-ai")
         app.mount("/app", StaticFiles(directory=ui, html=True), name="app")
 
     return app

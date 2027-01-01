@@ -3,8 +3,11 @@
 A macOS app (Tauri v2, Rust) around the BioAnalyst analysis server. The Python package still
 computes every number; the app starts and supervises it, and gives it a proper interface:
 a sidebar of analyses, a run view (live agent steps, the agent's questions answered inline,
-findings and refused samples, the report with clickable citations, figures, files), per-run and
-lab chat with clickable knowledge-base citations, conflicts across experiments, and settings.
+findings and refused samples, the report with clickable citations, figures, files), one floating AI
+window (questions about the page you are on; on Home, questions across the lab answered from the knowledge base with
+clickable citations; a review checkpoint as a proposal card), conflicts across experiments, and settings.
+The window's text, attachment and proposal-card drawing is shared with BioManager's AI panel (`biofamily-ai`, in the
+`vendor/biomanager` submodule, served at `/app/ai/`).
 
 Everything stays on the machine: the interface is local files (no CDN, fonts or analytics) under
 a strict Content-Security-Policy, the server binds 127.0.0.1 only, and the local model must be on this machine or the

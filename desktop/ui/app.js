@@ -17,7 +17,7 @@ import { approveCustomCode, bindCustomStep, customBadge, customProvenanceHtml, c
 import { bindPackageCard, packageCard } from './package_card.js';   // an extra Python package to approve (tools_packages.py)
 import { mountImportedBanner, renderImportPreview } from './gallery.js';
 import { loadRunEnvironment, withEnvConfirm } from './environment.js';
-import { addPaths, attachmentContext, bindComposer, canAttachHere, hasStageHandler, renderComposer as mountComposer, setContext } from './composer.js';
+import { addPaths, attachmentContext, bindComposer, canAttachHere, focusComposer, hasStageHandler, renderComposer as mountComposer, setContext } from './composer.js';
 import { renderStrand } from './stagestrand.js';
 import { mountRawData } from './rawdata.js';
 import { bindAsk, followRun, routeMessage, syncStrip } from './ask.js';   // questions on every stage, the thinking strip
@@ -55,8 +55,6 @@ const state = {
   route: { view: '' },
   run: null,           // the run on screen (GET /api/runs/{id})
   runSig: '',
-  chats: {},           // key -> [{q} | {a, meta} | {err}]
-  chatBusy: {},
   conflicts: null,
   picked: [],          // new analysis: paths chosen with the native dialog
   draft: null,         // new analysis form values, kept across views
@@ -168,7 +166,10 @@ async function route() {
   }
   if (r.view === 'home') return showHome();
   if (r.view === 'new') return renderNew();
-  if (r.view === 'chat') return renderLabChat();
+  if (r.view === 'chat') {                  // Lab chat is the window on Home now: open Home with the window focused
+    state.askLab = true; setTimeout(() => { state.askLab = false; }, 2000);
+    return go('#/home');
+  }
   if (r.view === 'conflicts') return renderConflicts();
   if (r.view === 'settings') return renderSettings();
   if (r.view === 'library') return renderLibrary();
@@ -187,13 +188,21 @@ async function route() {
 }
 function showHome() {
   return renderHome({ state, main, api, analysisHref, statusLight: (a) => stateMark(a), relTime,
-    assayIcon: (k) => ASSAY_ICON[k] || 'flask-conical', appName: APP_NAME, desktop: DESKTOP });
+    assayIcon: (k) => ASSAY_ICON[k] || 'flask-conical', appName: APP_NAME, desktop: DESKTOP,
+    // the page scrolls under the floating window, which asks across the lab (ask.js: the lab knowledge base)
+    afterRender: () => {
+      const wrap = $('#composer-wrap');
+      if (wrap) mountComposer(wrap, { stage: 'lab', stageName: 'The lab', run: null, scope: { lab: true }, mode: 'turn',
+        placeholder: 'Ask across the lab’s analyses', tools: '',
+        model: modelButton() + effortButton() + webButton() });
+      if (state.askLab) focusComposer();   // Home redraws as the lab loads: each draw takes the focus back
+    } });
 }
 function markNav() {
   const r = state.route;
   $('#nav-new').classList.toggle('on', r.view === 'new');
   $('#nav-home')?.classList.toggle('on', r.view === 'home' || r.view === '');
-  for (const v of ['chat', 'conflicts', 'settings']) $(`#nav-${v}`)?.classList.toggle('on', r.view === v);
+  for (const v of ['conflicts', 'settings']) $(`#nav-${v}`)?.classList.toggle('on', r.view === v);
   $('#nav-library').classList.toggle('on', ['library', 'exp', 'projects', 'project'].includes(r.view));
   $('#nav-workflows').classList.toggle('on', r.view === 'workflows' || r.view === 'workflow' || r.view === 'import');
   $('#nav-public')?.classList.toggle('on', r.view === 'public' || r.view === 'reproduce');
@@ -1196,6 +1205,12 @@ bindAsk({ base: () => state.api, token: () => state.token, toast: (m, bad) => to
     el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     const f = el.querySelector('button, input, select, [tabindex]'); if (f) f.focus({ preventScroll: true });
   },
+  review: async (decision) => {          // the window's proposal card: Approve as it is
+    const d = state.run;
+    await api(`/api/runs/${encodeURIComponent(d.id)}/review`, { method: 'POST', json: { decision, comment: '' } });
+    const el = $('#run-review'); if (el) { el.innerHTML = ''; el.dataset.rid = ''; }
+    setTimeout(() => loadRun(d.id), 300);
+  },
   steer: async (text) => { const d = state.run; await api(`/api/runs/${encodeURIComponent(d.id)}/message`, { method: 'POST', json: { text } }); loadRun(d.id); },
   sendTurn: (text, stage, mode) => sendTurn(text, stage === 'labeling' ? 'label' : stage, mode),
   startQuestion: async (text) => { const own = document.getElementById('ss-own'); if (own) { own.value = text; own.dispatchEvent(new Event('input', { bubbles: true })); } } });
@@ -1532,68 +1547,6 @@ function kbInspector(r) {
     </dl>
     ${r.run_id ? `<p><a class="btn" href="#/run/${encodeURIComponent(r.run_id)}/report">Open the analysis</a></p>` : ''}
     <h3>Provenance</h3>${provenanceHtml(r.provenance)}`;
-}
-
-// ------------------------------------------------------------------ chat (per run and lab)
-const LAB_SUGGEST = ['Which experiments measured T cells, and do they agree?', 'What data-quality problems came up across experiments?', 'Have we measured this marker in knockouts before?'];
-
-function renderChat(container, runId, run) {
-  const key = runId || '_lab';
-  if (runId && !(run && run.kb_experiment)) {
-    container.innerHTML = `<div class="empty"><b>Chat opens when this analysis is in the lab knowledge base</b>
-      Finished analyses are filed there automatically. Until then, ask across the lab in Lab chat.</div>`;
-    return;
-  }
-  container.innerHTML = `<section class="chat" id="chat-root" data-key="${esc(key)}">
-    <div class="chat-log" id="chat-log" aria-live="polite"></div>
-    <form class="chat-form" id="chat-form"><textarea name="q" rows="2" aria-label="Question"
-      placeholder="${runId ? 'Ask about this analysis, e.g. which samples were excluded and why' : 'Ask about the lab’s stored results'}"></textarea>
-      <button class="btn primary">Ask</button></form></section>`;
-  drawChat();
-}
-function drawChat() {
-  const root = $('#chat-root');
-  if (!root) return;
-  const key = root.dataset.key;
-  const log = state.chats[key] || [];
-  const el = $('#chat-log');
-  const intro = key === '_lab'
-    ? `<div class="empty"><b>Ask across every analysis in the lab knowledge base</b>Answers cite stored results; click a highlighted number to see the experiment and sample it came from.
-      <div class="suggest">${LAB_SUGGEST.map((s) => `<button type="button" data-suggest="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>`
-    : `<div class="empty"><b>Ask about this analysis</b>Answers come only from its stored results, each number cited.</div>`;
-  el.innerHTML = (log.length ? '' : intro) + log.map((m) => {
-    if (m.q) return `<div class="msg-q">${esc(m.q)}</div>`;
-    if (m.err) return `<div class="msg-err">${esc(m.err)}</div>`;
-    return `<div class="msg-a">${m.html}<div class="meta">${m.meta}</div></div>`;
-  }).join('') + (state.chatBusy[key] ? '<div class="thinking"><span class="st st-running"><span class="dot"></span></span>Looking up stored results…</div>' : '');
-  const btn = $('#chat-form button');
-  if (btn) btn.disabled = !!state.chatBusy[key];
-}
-async function ask(key, q) {
-  if (!q.trim() || state.chatBusy[key]) return;
-  (state.chats[key] ||= []).push({ q });
-  state.chatBusy[key] = true;
-  drawChat();
-  try {
-    const d = await api('/api/chat', { method: 'POST', json: { question: q, run: key === '_lab' ? null : key } });
-    if (d.error) throw new Error(d.error);
-    const meta = [`${(d.citations || []).length} cited result${(d.citations || []).length === 1 ? '' : 's'}`];
-    if (d.wall_s != null) meta.push(duration(d.wall_s));
-    if (d.unverified && d.unverified.length) meta.push(`${d.unverified.length} unverified number${d.unverified.length > 1 ? 's' : ''}`);
-    state.chats[key].push({ html: d.answer_cited_html || d.answer_html, meta: meta.join(', ') });
-  } catch (e) {
-    state.chats[key].push({ err: `No answer: ${e.message}` });
-  }
-  state.chatBusy[key] = false;
-  drawChat();
-  main().scrollTop = main().scrollHeight;
-}
-
-function renderLabChat() {
-  main().innerHTML = `<div class="page"><div class="page-head"><h1>Lab chat</h1></div>
-    <div class="page-meta">Questions across experiments, answered from the lab knowledge base (${state.experiments.length} experiment${state.experiments.length === 1 ? '' : 's'}).</div>
-    <div id="lab-chat"></div></div>`;
-  renderChat($('#lab-chat'), null);
 }
 
 // ------------------------------------------------------------------ conflicts
@@ -2629,14 +2582,13 @@ function startPolling() {
 
 // ------------------------------------------------------------------ events
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('[data-act],[data-cite],[data-fig],[data-answer],[data-unpick],[data-suggest],[data-open-file],.steps .res');
+  const t = e.target.closest('[data-act],[data-cite],[data-fig],[data-answer],[data-unpick],[data-open-file],.steps .res');
   if (!t) return;
   if (t.matches('.steps .res')) { t.classList.toggle('open'); return; }
   if (t.dataset.cite) { e.preventDefault(); openCite(t, state.route.view === 'run' ? state.route.id : null); return; }
   if (t.dataset.fig) { const img = $('#lightbox-img'); img.src = fileUrl(state.run.id, t.dataset.fig); $('#lightbox-cap').textContent = figId(t.dataset.fig); $('#lightbox').showModal(); return; }
   if (t.dataset.answer !== undefined) { sendAnswer(t.dataset.answer); return; }
   if (t.dataset.unpick !== undefined) { state.picked.splice(+t.dataset.unpick, 1); drawPicked(); return; }
-  if (t.dataset.suggest) { const key = $('#chat-root').dataset.key; ask(key, t.dataset.suggest); return; }
   if (t.dataset.openFile) {
     e.preventDefault();
     try {
@@ -2668,7 +2620,6 @@ document.addEventListener('submit', async (e) => {
   const f = e.target;
   e.preventDefault();
   if (f.id === 'answer-form') sendAnswer(f.answer.value);
-  else if (f.id === 'chat-form') { const q = f.q.value; f.q.value = ''; ask($('#chat-root').dataset.key, q); }
   else if (f.id === 'new-form') startAnalysis(f);
   else if (f.id === 'endpoint-form') {
     const el = $('#settings-endpoint');
@@ -2683,7 +2634,6 @@ document.addEventListener('submit', async (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('#inspector').hidden) closeInspector();
-  if (e.key === 'Enter' && !e.shiftKey && e.target.matches('#chat-form textarea')) { e.preventDefault(); e.target.form.requestSubmit(); }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n' && !e.shiftKey) { e.preventDefault(); go('#/new'); }
 });
 document.addEventListener('input', (e) => { if (e.target.id === 'run-filter') renderRunList(); });

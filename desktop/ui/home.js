@@ -83,12 +83,13 @@ export function renderHome(ctx) {
   }).join('')}<a class="hm-proj add" href="#/projects"><span class="hm-proj-ic">${icon('folder-plus', 18)}</span>
       <span class="hm-txt"><span class="hm-name">Add a project folder</span><span class="hm-sub">On this computer, a lab server or a cloud folder</span></span></a></div>`;
 
-  ctx.main().innerHTML = `<div class="page home">
+  // the page scrolls under the floating AI window (the shell mounts it in #composer-wrap: questions across the lab)
+  ctx.main().innerHTML = `<div class="xpage" id="home-shell"><div class="xscroll"><div class="page home">
     <header class="hm-hero">
       <div><div class="hm-date">${esc(date)}</div><h1>${esc(greeting(now))}</h1>
         <p class="hm-lede">${needs ? `${needs} analys${needs === 1 ? 'is needs' : 'es need'} you` : 'Nothing needs you'}${S.running.length ? `, ${S.running.length} running` : ''}.
           Drop data files anywhere in the window to start an analysis.</p></div>
-      <div class="hm-actions"><a class="btn" href="#/chat">${icon('message-square', 15)}Ask across the lab</a>
+      <div class="hm-actions"><button type="button" class="btn" data-home="ask">${icon('message-square', 15)}Ask across the lab</button>
         <a class="btn primary" href="#/new">${icon('plus', 15)}New analysis</a></div>
     </header>
     ${conflicts ? `<a class="hm-banner" href="#/conflicts">${icon('git-compare-arrows', 16)}<span><b>${conflicts} result${conflicts === 1 ? '' : 's'} disagree</b> across experiments in the lab's knowledge base.</span><span class="hm-go">Look</span></a>` : ''}
@@ -98,7 +99,13 @@ export function renderHome(ctx) {
       ${card({ title: 'Recently finished', body: doneBody })}
       ${freshBody ? card({ title: 'Ready to analyse', count: S.fresh.length, body: freshBody }) : ''}
       ${card({ title: 'Projects', body: projBody, link: { href: '#/projects', label: 'All' }, cls: 'wide' })}
-    </div></div>`;
+    </div></div></div><div class="composer-wrap" id="composer-wrap"></div></div>`;
+  if (ctx.afterRender) ctx.afterRender();
+  ctx.main().querySelector('[data-home="ask"]')?.addEventListener('click', () => {
+    const wrap = document.getElementById('composer-wrap');
+    if (wrap) wrap.classList.remove('quiet');
+    document.getElementById('composer-text')?.focus();
+  });
 }
 
 // the count beside Home in the sidebar

@@ -9,6 +9,32 @@
 
 ---
 
+## 进度（2027-01-01，分支 `claude/busy-feynman-t3pwd6`）
+
+| 项 | 状态 | 提交 |
+|---|---|---|
+| P0 清理（死代码、`lib/dom.js`、#/new 直接打开 start sheet） | 完成 | `ce6abe5` |
+| P2.1 主页、P2.2 侧栏分组、P3.3 `lib/dialog.js`、toast | 完成 | `ce6abe5` |
+| 0 / 4.3 悬浮窗：拖动、改大小、吸附、专注模式、不遮内容、⌘J | 完成 | `ce6abe5` |
+| F1 拖放（Tauri 原生拖放，真实路径）+ F4 整理（复制并校验哈希，可撤销） | 完成 | `90f9d83` |
+| F2 NAS 挂载与重新挂载；F3a 模型服务器隧道；Rust 文件工具 `ba-native` | 完成 | `bea59e2`、`ce484b7` |
+| F3b 远程后端：分析在实验室服务器上跑（SSH、Unix socket、路径对应、上传） | 完成 | `e64bba3` |
+| F3c Slurm：重步骤作为集群作业（scRNA 处理、Cellpose、StarDist） | 完成；默认关闭，关闭时数值不变 | `6f85642` |
+| P2.4 ⌘K 搜索（项目、分析、实验、样本、说明里的词） | 完成 | `da55fbf` |
+| P3.4 撤销：删侧栏文件夹、移除资料库文件夹 | 完成（BioAnalyst 本来不删分析和版本） | `da55fbf` |
+| P3.5 设置自动保存 | 完成（端点改了就存并检查；引擎路径改了就存，重启生效） | `da55fbf` |
+| F2 云盘"仅在线"文件：分析前指出，不让它中途卡住 | 完成 | `da55fbf` |
+| P4.5 用 OAuth 连接 BioManager（保留贴 token） | 完成 | `21f23d8` |
+| P1 设计变量、合并样式表（34 个变 12 个）、`tests/test_design.py` | 完成 | `f82a8c9` |
+| P2.6 拆分 `app.js`（现 2743 行，目标每个模块 800 行以下） | 未做 | |
+| P1.4 `#/design`、P2.3 运行收进实验页、P2.5 统一页面工具栏、P3.2 调整统一进 bench | 未做 | |
+| P4.1 `biofamily-ai` 共用包：放在 BioManager 的 `packages/biofamily-ai/`，BioAnalyst 用 git submodule（`vendor/biomanager`）引用，不复制 | 完成 | BioManager `b084156`；这里 `c39f4c1` |
+| P4.2 Claude Code / Codex 改走 MCP（BioAnalyst 起本地 MCP 服务，工具原生调用，不再用 JSON 信封） | 完成；真 `claude` CLI 冒烟测试通过；完整评测要在你的机器上重跑（`PROTOCOL.md` 已加修订说明） | `c39f4c1` |
+| P4.4 悬浮窗装共用 ui 模块：复核节点是提案卡片（`ai-proposal.js`），agent 的回复按段落、列表、表格画（`ai-text.js`）；Lab chat 页并进首页的悬浮窗；设置页只设默认模型 | 完成 | BioManager `0d87e28`；这里见下一个提交 |
+| P4.6 agent 通过 BioManager 的 MCP 读记录 | 未做（可选） | |
+
+---
+
 ## 0. AI 窗口：保留悬浮窗，把 BioManager 面板里好的部分搬进来
 
 **已定（2026-12-31）：** BioAnalyst 保留**悬浮窗**，不改成 BioManager 那种右侧窄面板。原因是侧栏太窄，放分析内容不够。

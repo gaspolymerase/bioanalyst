@@ -109,7 +109,7 @@ function modelGroups() {
   const c = state.config || {};
   const prov = (P.providers || []).map((p) => {
     const chosen = p.id === P.current;
-    const right = `${chosen ? `<span class="st-chosen">${icon('check', 15)}Chosen</span>` : p.status === 'ready' ? `<button type="button" class="btn small" data-provider="${esc(p.id)}">Use</button>` : ''}
+    const right = `${chosen ? `<span class="st-chosen">${icon('check', 15)}Default</span>` : p.status === 'ready' ? `<button type="button" class="btn small" data-provider="${esc(p.id)}">Make default</button>` : ''}
       ${p.can_sign_in ? `<button type="button" class="btn small" data-signin="${esc(p.id)}">Sign in</button>` : ''}`;
     const state_ = `${p.status === 'ready' ? '●' : p.status === 'signed_out' ? '○' : '!'} ${p.status_word}`;
     const detail = String(p.detail || '').replace(/\.\s*$/, '');
@@ -130,7 +130,8 @@ function modelGroups() {
       value: `<span class="st-text">${esc(c.context_tokens != null ? String(c.context_tokens) : '–')}</span>` }),
   ];
   const adv = labGroups('model');
-  return [{ group: 'Who runs the analyses', rows: prov.map((r) => r) },
+  // the one model picker is the AI window's model button; here is what it starts from
+  return [{ group: 'Who runs the analyses by default', rows: prov.map((r) => r) },
     { group: 'Local endpoint', rows: endpoint },
     ...adv.map((g) => ({ ...g, rows: g.advanced ? [...g.rows, ...limits] : g.rows })),
     { group: 'Keys', rows: [row({ key: 'model.keys', label: 'API keys', help: `${APP_NAME} never stores a model's API keys; Claude Code and Codex use their own sign-in. (Your BioManager token is kept on this computer, readable by you only: Settings → BioManager.)`, search: 'api key secret', value: '<span class="st-text">Never stored</span>' })] }];
@@ -168,8 +169,8 @@ function labCatGroups() {
     row({ key: 'lab.home', label: 'Data folder', help: 'Analyses, uploads and the lab knowledge base. Shared with benchanalyst web.', search: 'data folder home directory', value: `<span class="st-text mono st-path">${esc(c.home || b.home || '')}</span>` }),
     row({ key: 'lab.projects', label: 'Projects', help: 'Folders BioAnalyst scans for experiments; nothing is copied or moved.', search: 'projects folders share nas', value: link('#/projects', 'Open') }),
     row({ key: 'lab.workflows', label: 'Saved workflows', help: 'Analysis plans the lab reuses.', search: 'workflows', value: link('#/workflows', 'Open') }),
-    row({ key: 'lab.kb', label: 'Lab knowledge base', help: 'Finished analyses are filed here; the lab chat answers from it.', search: 'knowledge base chat experiments',
-      value: link('#/chat', exps ? `${exps} experiment${exps > 1 ? 's' : ''}` : 'Lab chat') }),
+    row({ key: 'lab.kb', label: 'Lab knowledge base', help: 'Finished analyses are filed here; the AI window on Home answers across the lab from it.', search: 'knowledge base chat experiments ask lab',
+      value: link('#/home', exps ? `${exps} experiment${exps > 1 ? 's' : ''}` : 'Ask on Home') }),
   ];
   const engine = [
     row({ key: 'engine.status', label: 'Status', search: 'engine backend status', value: DESKTOP ? `<span class="st"><span class="dot ${esc(b.status)}"></span>${esc(b.status || '')}</span>${b.error ? ` <span class="unhandled">${esc(b.error)}</span>` : ''}` : '<span class="st-text">Served by benchanalyst web</span>' }),

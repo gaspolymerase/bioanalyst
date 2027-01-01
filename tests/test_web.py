@@ -161,6 +161,21 @@ def test_token_host_cors_and_app_page(tmp_path):
     assert root.status_code in (302, 307) and root.headers["location"] == "/app/"
 
 
+def test_the_ai_windows_shared_drawing_is_served_beside_the_app(tmp_path):
+    """The AI window draws with BioManager's shared modules (biofamily-ai, vendor/biomanager), served at /app/ai/
+    under the app's CSP; the app's index.html loads them before its own modules."""
+    from benchanalyst import shared_ai
+    if not shared_ai.available():
+        pytest.skip("the vendor/biomanager submodule is not checked out")
+    c = TestClient(create_app(tmp_path / "home", AgentConfig()))
+    for name in ("ai-text.js", "ai-attach.js", "ai-proposal.js"):
+        r = c.get(f"/app/ai/{name}")
+        assert r.status_code == 200 and "javascript" in r.headers["content-type"], name
+        assert "default-src 'self'" in r.headers["content-security-policy"]
+        assert f'<script src="ai/{name}"></script>' in c.get("/app/").text
+    assert c.get("/app/ai/../../web.py").status_code == 404
+
+
 def test_check_endpoint_and_config(tmp_path):
     client = ScriptedClient([])
     client.critic_reply = "OK"     # a call without tools gets this reply

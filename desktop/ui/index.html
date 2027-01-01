@@ -28,6 +28,11 @@
 <link rel="modulepreload" href="composer.js">
 <link rel="modulepreload" href="start.js">
 <link rel="modulepreload" href="environment.js">
+<!-- shared with BioManager's AI panel (biofamily-ai, served from vendor/biomanager at /app/ai/): classic scripts,
+     run before the modules; the window works without them -->
+<script src="ai/ai-text.js"></script>
+<script src="ai/ai-attach.js"></script>
+<script src="ai/ai-proposal.js"></script>
 <script type="module" src="results.js"></script>
 <script type="module" src="settings.js"></script>
 <link rel="modulepreload" href="workflows.js">

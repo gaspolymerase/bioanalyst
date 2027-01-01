@@ -22,7 +22,7 @@ import { icon } from './icons.js';
 
 const STRETCH = 300;            // px: a thread stretched taller than this shows each step
 const A = {
-  deps: null,         // { base(), token(), toast(msg, bad), command(cmd, ctx, opts), steer(text), answer(text), sendTurn(), startQuestion(), go(stage), openReview(ev), prefs }
+  deps: null,         // { base(), token(), toast(msg, bad), command(cmd, ctx, opts), steer(text), answer(text), sendTurn(), startQuestion(), go(stage), openReview(ev), review(decision), prefs }
   key: '',            // the conversation shown: run:<id> | exp:<id> | setup:<token>
   thread: [],         // the scientist's messages: {id, q, state, status, route, reasoning, answer_html, suggestion, error, t0, ...}
   events: [],         // the agent's messages: {id, key, kind, t, title, text, options, actions, pending, resolved}
@@ -68,7 +68,7 @@ export function scopeOf(opts) {
   if (opts && opts.run) return { run: opts.run };
   return null;
 }
-function keyOf(scope) { return scope ? (scope.run ? `run:${scope.run}` : scope.experiment ? `exp:${scope.experiment}` : `setup:${scope.setup}`) : ''; }
+function keyOf(scope) { return scope ? (scope.run ? `run:${scope.run}` : scope.experiment ? `exp:${scope.experiment}` : scope.lab ? 'lab' : `setup:${scope.setup}`) : ''; }
 const sameText = (a, b) => String(a || '').trim().toLowerCase().replace(/[.!]+$/, '') === String(b || '').trim().toLowerCase().replace(/[.!]+$/, '');
 
 export function routeMessage(text, atts, ctx, opts, change) {
@@ -84,7 +84,45 @@ export function routeMessage(text, atts, ctx, opts, change) {
   A.follow = true;
   setOpen(true, false);
   paint();
+  if (scope.lab) { askLab(item); return Promise.resolve(); }   // the lab: answered from the knowledge base, nothing to route
   return run(item);
+}
+
+// a question across the lab (Home): answered from the lab knowledge base by the lab chat (POST /api/chat), every
+// number cited; it was a page of its own before the window took it in
+async function askLab(item) {
+  Object.assign(item, { state: 'routing', status: 'Looking up stored results', reasoning: '', error: null, tThink: now() });
+  paint(); tick();
+  try {
+    const x = await post('/api/chat', { question: item.q, run: null });
+    if (x.error) throw new Error(x.error);
+    const n = (x.citations || []).length;
+    item.answer_html = x.answer_cited_html || x.answer_html || richText(x.answer || '');
+    item.labNote = `${n} cited result${n === 1 ? '' : 's'}${x.unverified && x.unverified.length ? `, ${x.unverified.length} number${x.unverified.length === 1 ? '' : 's'} not verified` : ''}.`;
+    item.thought = (now() - item.tThink); item.state = 'done'; item.thinkOpen = false;
+    announce('The answer is ready.');
+  } catch (err) {
+    item.state = 'error';
+    item.error = /Failed to fetch|NetworkError|Load failed/i.test(String(err.message || err))
+      ? 'BioAnalyst’s own server could not be reached. Is the app still running?' : `No answer: ${err.message || err}`;
+  }
+  tick(); paint();
+}
+// a JSON POST to BioAnalyst's own server; an error names what it said
+async function post(path, body) {
+  const headers = { 'content-type': 'application/json' };
+  const tok = A.deps.token && A.deps.token();
+  if (tok) headers['X-BenchAnalyst-Token'] = tok;
+  const r = await fetch(A.deps.base() + path, { method: 'POST', headers, body: JSON.stringify(body) });
+  const x = await r.json().catch(() => ({}));
+  if (!r.ok && !x.error) throw new Error((typeof x.detail === 'string' && x.detail) || `HTTP ${r.status}`);
+  return x;
+}
+// a model's plain words (an agent's reply, an answer without citations) as paragraphs, lists and tables: the
+// drawing shared with BioManager's AI panel (biofamily-ai ai-text.js), or plain escaped text without it
+function richText(text) {
+  const R = window.BioAiText;
+  return R ? R.rich(String(text || ''), esc) : `<p>${esc(text)}</p>`;
 }
 
 function run(item, extra = {}) {
@@ -254,7 +292,7 @@ function syncRun(d) {
     const where = r.kind === 'labels_sheet' ? 'label' : r.kind === 'plan' ? 'analysis' : null;
     // the card itself is on the page (#run-review): the thread says so in one line and does not open over it
     pushEvent({ key: rk, kind: 'review', reviewId: r.id, title: r.kind === 'decide' ? 'A decision for you' : `Waiting for you: the ${what}`,
-      text: '', pending: true,
+      text: '', pending: true, review: { kind: r.kind, note: r.note || '', help: r.help || '', what },
       actions: [{ label: r.kind === 'decide' ? 'Open the decision' : `Open the ${what}`, review: true, stage: where }] });
   }
   for (const e of A.events) {
@@ -263,6 +301,7 @@ function syncRun(d) {
     const rec = (d.reviews || []).find((x) => x.request && x.request.id === e.reviewId);
     const dec = rec && rec.response && rec.response.decision;
     e.resolved = dec ? `You ${DECIDED[dec] || dec} it${rec.response.comment ? `: “${short(rec.response.comment, 90)}”` : '.'}` : 'Answered.';
+    e.decision = dec || 'approve';
   }
   // the run finished, stopped or failed; handed over to the AI and back
   if (S.status !== d.status) {
@@ -459,7 +498,7 @@ function reasonHtml(text, attrs, live) {
 }
 function turnHtml(L, t, cur) {
   const steps = t.steps.map((s) => esc(s.label) + (s.error ? ' (error)' : '')).join(', ');
-  const reply = t.reply ? `<p class="as-say agent">${esc(t.reply)}</p>` : '';
+  const reply = t.reply ? `<div class="as-say agent">${richText(t.reply)}</div>` : '';
   if (t.turn === cur) {
     const c = L.current;
     const phase = c.phase === 'step' ? `Running: ${esc(c.step)}` : c.phase === 'writing' ? 'Writing' : 'Thinking';
@@ -488,7 +527,56 @@ function phaseHtml(L, p) {
     ${curTurn && !open ? `<p class="as-ticker" data-live-tick>${esc(lastLine(curTurn.reasoning))}</p>` : ''}</div>`;
 }
 
+// a review checkpoint is a proposal card (biofamily-ai ai-proposal.js, as in BioManager's AI panel): what the agent
+// did and asks you to check, Approve as it is, or open the review on the page to change it. Drawn after the
+// thread's HTML (paint), since the card binds its own buttons
+const PAGE_DECIDES = ['plan', 'labels_sheet', 'decide', 'custom_step', 'package'];   // decided in their own card or stage
+function proposalOf(e) {
+  const r = e.review || {};
+  const status = e.pending ? 'pending' : ['reject', 'revise'].includes(e.decision) ? 'sent_back' : 'approved';
+  return { id: e.reviewId, status, summary: r.note ? `The agent: “${r.note}”` : r.help || '' };
+}
+function drawProposals(el) {
+  const P = window.BioAiProposal;
+  if (!P) return;
+  el.querySelectorAll('[data-prop]').forEach((slot) => {
+    const e = A.events.find((x) => x.id === slot.dataset.prop);
+    if (!e) return;
+    const kind = (e.review || {}).kind;
+    const open = e.actions[0] || {};
+    P.render(slot, proposalOf(e), {
+      t: (words, v) => (v ? words.replace(/%\((\w+)\)s/g, (m, k) => (k in v ? v[k] : m)) : words), esc,
+      title: () => e.title, approveLabel: 'Approve as it is', reviseLabel: open.label || 'Open it', reloadLabel: '',
+      can: (what) => what === 'revise' ? !(open.stage && open.stage === A.stage) : what === 'approve' && !PAGE_DECIDES.includes(kind),
+      act: (card, ev, what) => reviewAct(e, card, what),
+    });
+  });
+}
+async function reviewAct(e, card, what) {
+  if (what === 'revise') {
+    const a = e.actions[0] || {};
+    if (a.stage) A.deps.go(a.stage); else A.deps.openReview(e);
+    return;
+  }
+  if (what !== 'approve' || !A.deps.review) return;
+  const msg = card.querySelector('.ai-card-msg');
+  card.querySelectorAll('[data-do]').forEach((b) => { b.disabled = true; });
+  if (msg) msg.textContent = 'Approving…';
+  try {
+    await A.deps.review('approve');
+    e.decision = 'approve'; e.pending = false; e.resolved = 'You approved it.';
+    paint();
+  } catch (err) {
+    if (msg) msg.textContent = String(err.message || err);
+    card.querySelectorAll('[data-do]').forEach((b) => { b.disabled = false; });
+  }
+}
+
 function eventHtml(e) {
+  if (e.kind === 'review' && e.reviewId && window.BioAiProposal) {
+    const done = e.resolved ? `<p class="as-route">${icon('check', 14)}<span>${esc(e.resolved)}</span></p>` : '';
+    return `<div class="as-msg kind-review ${e.pending ? 'pending' : ''}" data-ev="${e.id}"><div data-prop="${e.id}"></div>${done}</div>`;
+  }
   const tone = e.tone ? `tone-${e.tone}` : '';
   const opts = e.kind === 'question' && e.pending && !e.sending && (e.options || []).length
     ? `<div class="as-chips" role="group" aria-label="Quick replies">${e.options.map((o, i) => `<button type="button" class="as-chip" data-ev-opt="${e.id}" data-i="${i}">${esc(o)}</button>`).join('')}</div>` : '';
@@ -516,6 +604,7 @@ function itemHtml(it) {
   if (it.state !== 'done') tail += notes;           // a change or a command: what happened to it
   if (it.state === 'done') {
     tail += `<div class="as-answer">${it.answer_html}</div>`;
+    if (it.labNote) tail += `<p class="as-note">${esc(it.labNote)}</p>`;
     if (it.removed) tail += `<p class="as-note">${it.removed === 1 ? 'One number' : `${it.removed} numbers`} the model wrote ${it.removed === 1 ? 'was' : 'were'} not a stored value or in what it was given, so ${it.removed === 1 ? 'it was' : 'they were'} left out.</p>`;
     if (it.suggestion) tail += `<div class="as-acts"><button type="button" class="btn small primary" data-ask-sug="${it.id}">${esc(it.suggestion.label)}</button><span class="as-sug">“${esc(it.suggestion.text)}”</span></div>`;
     tail += notes;                                  // a mixed message's change, a suggestion sent: after the answer
@@ -549,6 +638,7 @@ function paint() {
   const keep = body ? body.scrollTop : 0;
   const focused = el.contains(document.activeElement) ? focusKey(document.activeElement) : null;
   el.innerHTML = stripHtml();
+  drawProposals(el);
   el.classList.toggle('closed', !A.open);
   const nb = el.querySelector('.as-body');
   if (nb) {
@@ -684,6 +774,7 @@ async function onClick(e) {
   if (t.dataset.askRetry) {
     const it = A.thread.find((x) => x.id === t.dataset.askRetry);
     if (!it) return;
+    if ((scopeOf(it.opts) || {}).lab) { A.follow = true; askLab(it); return; }
     Object.assign(it, { state: 'routing', status: 'Reading your message', reasoning: '', error: null, tThink: 0, thought: 0, retrySep: false, thinkOpen: true });
     A.follow = true; paint(); run(it, it.route && it.route.kind === 'question' ? { force: 'question' } : {});
     return;
