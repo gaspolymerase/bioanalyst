@@ -1,0 +1,169 @@
+{
+ "task": "westernblot_cox2_2025",
+ "paper": "Kumar R et al. Decapping activators Edc3 and Scd6 act redundantly with Dhh1 in post-transcriptional repression of starvation-induced pathways. eLife 2025;14:RP102287",
+ "doi": "10.7554/eLife.102287",
+ "year": 2025,
+ "assay": "western blot (total-protein normalization)",
+ "label": "module_v7",
+ "accuracy": 0.2667,
+ "per_lane_fraction_ok": 0.5333,
+ "claims_fraction_ok": 0.0,
+ "quantities": [
+  {
+   "quantity": "scd6D edc3D vs WT",
+   "reference": "higher than WT, p < 0.05",
+   "got": {
+    "mean_ratio": 2.8042499999999997,
+    "p": null
+   },
+   "ok": false,
+   "source": "eLife 2025;14:RP102287, Results ('Except for dcp2D, all the decapping mutants had significantly increased Cox2')"
+  },
+  {
+   "quantity": "dhh1D vs WT",
+   "reference": "higher than WT, p < 0.05",
+   "got": {
+    "mean_ratio": 2.2523999999999997,
+    "p": null
+   },
+   "ok": false,
+   "source": "eLife 2025;14:RP102287, Results ('Except for dcp2D, all the decapping mutants had significantly increased Cox2')"
+  },
+  {
+   "quantity": "pat1D vs WT",
+   "reference": "higher than WT, p < 0.05",
+   "got": {
+    "mean_ratio": 1.521,
+    "p": null
+   },
+   "ok": false,
+   "source": "eLife 2025;14:RP102287, Results ('Except for dcp2D, all the decapping mutants had significantly increased Cox2')"
+  },
+  {
+   "quantity": "dcp2D vs WT",
+   "reference": "not significant (p >= 0.05)",
+   "got": {
+    "mean_ratio": 1.6121,
+    "p": null
+   },
+   "ok": false,
+   "source": "eLife 2025;14:RP102287, Results ('Except for dcp2D, all the decapping mutants had significantly increased Cox2')"
+  },
+  {
+   "quantity": "pat1D dhh1D vs WT",
+   "reference": "higher than WT, p < 0.05",
+   "got": {
+    "mean_ratio": 3.0794,
+    "p": null
+   },
+   "ok": false,
+   "source": "eLife 2025;14:RP102287, Results ('Except for dcp2D, all the decapping mutants had significantly increased Cox2')"
+  },
+  {
+   "quantity": "rep1 scd6D edc3D: Cox2/total protein relative to WT",
+   "reference": 2.5445,
+   "got": 2.6365,
+   "ok": true,
+   "source": "elife-102287-fig6-data1.xlsx, sheet 'Fig. 6D Western analysis' (Mutant/WT Normalized Cox2)"
+  },
+  {
+   "quantity": "rep1 dhh1D: Cox2/total protein relative to WT",
+   "reference": 2.714,
+   "got": 2.7197,
+   "ok": true,
+   "source": "elife-102287-fig6-data1.xlsx, sheet 'Fig. 6D Western analysis' (Mutant/WT Normalized Cox2)"
+  },
+  {
+   "quantity": "rep1 pat1D: Cox2/total protein relative to WT",
+   "reference": 1.8576,
+   "got": null,
+   "ok": false,
+   "source": "elife-102287-fig6-data1.xlsx, sheet 'Fig. 6D Western analysis' (Mutant/WT Normalized Cox2)"
+  },
+  {
+   "quantity": "rep1 dcp2D: Cox2/total protein relative to WT",
+   "reference": 1.5255,
+   "got": 1.6121,
+   "ok": true,
+   "source": "elife-102287-fig6-data1.xlsx, sheet 'Fig. 6D Western analysis' (Mutant/WT Normalized Cox2)"
+  },
+  {
+   "quantity": "rep1 pat1D dhh1D: Cox2/total protein relative to WT",
+   "reference": 3.0495,
+   "got": 3.0617,
+   "ok": true,
+   "source": "elife-102287-fig6-data1.xlsx, sheet 'Fig. 6D Western analysis' (Mutant/WT Normalized Cox2)"
+  },
+  {
+   "quantity": "rep2 scd6D edc3D: Cox2/total protein relative to WT",
+   "reference": 2.6159,
+   "got": 2.972,
+   "ok": true,
+   "source": "elife-102287-fig6-data1.xlsx, sheet 'Fig. 6D Western analysis' (Mutant/WT Normalized Cox2)"
+  },
+  {
+   "quantity": "rep2 dhh1D: Cox2/total protein relative to WT",
+   "reference": 1.7079,
+   "got": 1.7851,
+   "ok": true,
+   "source": "elife-102287-fig6-data1.xlsx, sheet 'Fig. 6D Western analysis' (Mutant/WT Normalized Cox2)"
+  },
+  {
+   "quantity": "rep2 pat1D: Cox2/total protein relative to WT",
+   "reference": 1.5528,
+   "got": 1.521,
+   "ok": true,
+   "source": "elife-102287-fig6-data1.xlsx, sheet 'Fig. 6D Western analysis' (Mutant/WT Normalized Cox2)"
+  },
+  {
+   "quantity": "rep2 dcp2D: Cox2/total protein relative to WT",
+   "reference": 0.8634,
+   "got": null,
+   "ok": false,
+   "source": "elife-102287-fig6-data1.xlsx, sheet 'Fig. 6D Western analysis' (Mutant/WT Normalized Cox2)"
+  },
+  {
+   "quantity": "rep2 pat1D dhh1D: Cox2/total protein relative to WT",
+   "reference": 3.2171,
+   "got": 3.0971,
+   "ok": true,
+   "source": "elife-102287-fig6-data1.xlsx, sheet 'Fig. 6D Western analysis' (Mutant/WT Normalized Cox2)"
+  },
+  {
+   "quantity": "rep3 scd6D edc3D: Cox2/total protein relative to WT",
+   "reference": 1.8114,
+   "got": null,
+   "ok": false,
+   "source": "elife-102287-fig6-data1.xlsx, sheet 'Fig. 6D Western analysis' (Mutant/WT Normalized Cox2)"
+  },
+  {
+   "quantity": "rep3 dhh1D: Cox2/total protein relative to WT",
+   "reference": 1.9232,
+   "got": null,
+   "ok": false,
+   "source": "elife-102287-fig6-data1.xlsx, sheet 'Fig. 6D Western analysis' (Mutant/WT Normalized Cox2)"
+  },
+  {
+   "quantity": "rep3 pat1D: Cox2/total protein relative to WT",
+   "reference": 1.435,
+   "got": null,
+   "ok": false,
+   "source": "elife-102287-fig6-data1.xlsx, sheet 'Fig. 6D Western analysis' (Mutant/WT Normalized Cox2)"
+  },
+  {
+   "quantity": "rep3 dcp2D: Cox2/total protein relative to WT",
+   "reference": 1.2451,
+   "got": null,
+   "ok": false,
+   "source": "elife-102287-fig6-data1.xlsx, sheet 'Fig. 6D Western analysis' (Mutant/WT Normalized Cox2)"
+  },
+  {
+   "quantity": "rep3 pat1D dhh1D: Cox2/total protein relative to WT",
+   "reference": 3.2321,
+   "got": null,
+   "ok": false,
+   "source": "elife-102287-fig6-data1.xlsx, sheet 'Fig. 6D Western analysis' (Mutant/WT Normalized Cox2)"
+  }
+ ],
+ "notes": "Per-lane references are the authors' ImageJ ratios (mutant/WT on the same blot); statements from the Results text and the Fig. 6D legend."
+}
