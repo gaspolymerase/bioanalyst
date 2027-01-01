@@ -79,6 +79,17 @@ def test_scene_options_change_the_drawing():
     assert _draw("open_field") != _draw("open_field", track=False)
 
 
+def test_every_injection_route_drawn_large_is_its_3d_scene():
+    from benchanalyst.schematics import toon
+    if not toon.available():
+        pytest.skip("no toon libraries")
+    for r in ("ip", "sc", "iv", "oral", "im", "ro", "in"):
+        big = _draw("mouse_injection", route=r)
+        assert "data-part=" in big and 'data-part="body"' in big, r       # the 3D mouse, not the flat one
+        assert big != _draw("mouse_injection", route=r, detail="simple"), r
+    assert "#3A6E5B" in _draw("mouse_injection", route="in", colors={"pipette": "#3A6E5B"}).upper()
+
+
 def test_a_hanging_mouse_draws_its_own_tail_into_the_tape():
     plain, tailless = _draw("mouse"), _draw("mouse", tail=False)
     assert tailless != plain and len(tailless) < len(plain)

@@ -18,12 +18,16 @@ The parts are "e1", "e2"... (one per distinct molecule), chain letters with "by"
 frame with ear bars and a nose cone, "tool": "syringe" | "fiber" | "electrode" | "drill" | "cannula" on the arm
 above the skull, "target": false hides the mark on the skull), "tail_vein" (in a restrainer tube, a syringe at the
 lateral tail vein), "ip_injection" (scruffed in a gloved hand, belly up and head down, a syringe into the lower
-belly), "gavage" (scruffed upright, a curved gavage needle into the mouth), "tail_suspension" (hung by the tail from
-a bar), "running_wheel" (running in a wheel). A scene sets its own pose and view unless they are given. "implant":
+belly), "sc_injection" (on the bench, the skin over the shoulders pinched into a tent, the needle into its base),
+"im_injection" (scruffed belly up, a hind leg drawn out, the needle into the back of the thigh), "retro_orbital"
+(anaesthetised on a warming pad, the needle in at the inner corner of the eye), "intranasal" (scruffed upright, a
+pipette's drop on the nostrils), "gavage" (scruffed upright, a curved gavage needle into the mouth),
+"tail_suspension" (hung by the tail from a bar), "running_wheel" (running in a wheel). Short names find them: "sc",
+"im", "ro", "in", "ip", "iv". A scene sets its own pose and view unless they are given. "implant":
 "fiber" | "electrode" | "headplate", "light": colour (the fibre's), "liquid": colour (a syringe's dose), "colors":
 {"ear", "paw", "tail", "nose", "eye", "belly", "whisker", "floor", "wall", "bedding", "rod", "wheel", "water",
 "holder", "frame", "pad", "glove", "cuff", "sleeve", "syringe", "liquid", "needle", "plunger", "tape", "tube",
-"cone", "tubing", "target", "vein", "ball", "probe", "bar", "track", "object": colour}}.
+"cone", "tubing", "target", "vein", "ball", "probe", "bar", "track", "object", "pipette", "tip": colour}}.
 "rat_3d": the same, with a rat's build (longer and heavier, smaller ears and eyes, a thicker tail; white with red
 eyes unless "fur" says otherwise).
 The flat scene elements (mouse_head_fixed, stereotaxic_frame, mouse_injection, running_wheel, open_field,
@@ -428,7 +432,7 @@ def turn(parts, strokes, M, pivot=(0, 0, 0), to=(0, 0, 0)):
 def surface(parts, start, direction, reach=60.0):
     """Where a ray from start along direction first meets the body (the blended surface the renderer draws), or
     None: a needle's entry point, the skull under a drill."""
-    P = np.zeros((len(parts), 16))
+    P = np.zeros((len(parts), 17))                   # slot 16: carved (never, for a body we aim at)
     kinds = np.array([p.kind for p in parts], np.int64)
     K = np.array([max(p.k, 1e-3) for p in parts], float)
     for i, p in enumerate(parts):
@@ -705,15 +709,19 @@ def scene_parts(kind, colors=None):
 # and syringes as 3D strokes (hidden where the body is in front of them), and solid parts (a nose cone, a glove, a
 # strip of tape) rendered with the body itself so the mouse goes into them.
 
-PROCEDURES = ("stereotaxic", "tail_vein", "ip_injection", "gavage", "tail_suspension", "running_wheel")
+PROCEDURES = ("stereotaxic", "tail_vein", "ip_injection", "gavage", "tail_suspension", "running_wheel", "sc_injection",
+              "im_injection", "retro_orbital", "intranasal")
 PROC_POSE = {"stereotaxic": "prone", "tail_vein": "walk", "ip_injection": "held", "gavage": "upright",
-             "tail_suspension": "hang", "running_wheel": "run"}
+             "tail_suspension": "hang", "running_wheel": "run", "sc_injection": "walk", "im_injection": "held",
+             "retro_orbital": "prone", "intranasal": "upright"}
 PROC_VIEW = {"stereotaxic": (-38, 30), "tail_vein": (-30, 26), "ip_injection": (-15, 22), "gavage": (-22, 6),
-             "tail_suspension": (-30, 8), "running_wheel": (-24, 12)}
+             "tail_suspension": (-30, 8), "running_wheel": (-24, 12), "sc_injection": (-30, 24),
+             "im_injection": (-15, 22), "retro_orbital": (-22, 22), "intranasal": (-22, 6)}
 PROC_COLORS = {"frame": "#BCC1C8", "pad": "#EBD7C6", "glove": "#C3CBE6", "syringe": "#EEF1F2", "liquid": "#9CC7DA",
                "needle": "#A3AAB2", "plunger": "#858C95", "tape": "#EADFC2", "tube": "#DCE7EC", "cone": "#D6DEE3",
                "tubing": "#C2D5CB", "target": "#E08B7E", "vein": "#9C98C8", "ball": "#F0EEE8",
-               "probe": "#8FA7C9", "bar": "#A9B0B8", "sleeve": "#E8EBEE", "track": "#D58F7E", "object": "#B9B2D6"}
+               "probe": "#8FA7C9", "bar": "#A9B0B8", "sleeve": "#E8EBEE", "track": "#D58F7E", "object": "#B9B2D6",
+               "pipette": "#E3E7EB", "tip": "#E9E3CF"}
 TOOLS = ("syringe", "fiber", "electrode", "drill", "cannula")
 _LIGHT = _v(-0.35, 0.85, 0.4) / np.linalg.norm([-0.35, 0.85, 0.4])
 
@@ -1063,6 +1071,122 @@ def _gavage(kit, parts, strokes, A, opts):
     retail(parts, pts)
 
 
+def _bench(kit, parts, pad=False):
+    """The bench under a mouse on its feet or lying down (and a warming pad under it)."""
+    lo = min(min(p.a[1], p.b[1]) if p.kind in (T.CONE, T.CYL) else p.a[1] - p.b[1] for p in parts)
+    fl = min(lo, 0.0) - 1.5
+    kit.block((-150, fl - 4.5, -58), (86, fl, 58), kit.col["floor"], bias=-4e4)
+    if pad:
+        kit.block((-78, fl, -30), (34, fl + 2.5, 30), kit.col["pad"], bias=-2e4)
+
+
+def _near_one(kit, parts, pick):
+    """Of a left-right pair of parts (pick chooses them), the one toward the viewer."""
+    two = [p for p in parts if pick(p)]
+    return max(two, key=lambda p: kit.view @ np.asarray(p.a, float)) if two else None
+
+
+def _sc_injection(kit, parts, strokes, A, opts):
+    """On the bench, scruffed from above: the skin over the shoulders pinched up into a tent and the needle into
+    its base from behind, along the back."""
+    col = kit.col
+    _bench(kit, parts)
+    axis = A["chest"] - A["rump"]
+    axis /= np.linalg.norm(axis)
+    bup = A["body_up"]
+    base = surface(parts, A["chest"] - 4 * axis + 40 * bup, -bup)
+    base = base if base is not None else A["nape"] - 8 * axis
+    tent = base + 5.0 * bup
+    frame = np.column_stack([axis, bup, np.cross(axis, bup)])
+    kit.parts.append(T.Part(T.ELL, "body", tuple(tent), (6.5, 7.5, 3.4), rot=_euler(frame), k=3.0))
+    near = A["body_side"] if kit.near(A["body_side"]) else -A["body_side"]
+    far = -1.0 if kit.near(A["body_side"]) else 1.0  # the fist leans to the far side, the tent left in sight
+    top = dict(A, nape=tent + 6.0 * bup + 3.5 * axis)
+    _glove(kit, top, out=(1.0, 0.55 * far), arm=(0.15, 1.0, -0.8))
+    tip = base + 2.2 * bup + 1.0 * axis
+    kit.syringe(tip, axis - 0.15 * bup - 0.2 * near, col, needle=12, barrel=34, r=3.2)
+    if opts.get("target"):
+        kit.parts.append(T.Part(T.ELL, "target", tuple(tip), (1.8, 1.8, 1.8), k=1e-3))
+
+
+def _im_injection(kit, parts, strokes, A, opts):
+    """Scruffed and held belly up, the near hind leg drawn out straight behind, the needle into the muscle at the
+    back of the thigh."""
+    col = kit.col
+    _glove(kit, A, out=(0.8, 1.0), arm=(0.45, 1.0, -0.25))
+    tb = A["tail_base"]
+    away = A["rump"] - A["chest"]
+    away /= np.linalg.norm(away)
+    retail(parts, [tb + away * 6 * i + _v(0, -0.55 * i * i, 0) for i in range(11)])
+    legs = [i for i, p in enumerate(parts) if p.part == "body" and p.kind == T.CONE and abs(p.r1 - 8.5) < 1e-6]
+    i = max(legs, key=lambda j: kit.view @ np.asarray(parts[j].a, float))
+    hip = np.asarray(parts[i].a, float)
+    bs = A["body_side"]
+    out = bs if (hip - A["rump"]) @ bs > 0 else -bs
+    low = -A["body_up"]                              # toward the belly (the viewer, held belly up)
+    knee = hip + 9 * away + 6 * out + 2 * low
+    heel = knee + 9 * away + 2.5 * out + 1 * low
+    toe = heel + 7.5 * away + 1.0 * out
+    parts[i] = T.Part(T.CONE, "body", tuple(hip), tuple(knee), 8.5, 3.0, k=4)
+    if i + 2 < len(parts) and parts[i + 2].part == "paw":
+        parts[i + 1] = T.Part(T.CONE, "body", tuple(knee), tuple(heel), 3.0, 2.2, k=1.5)
+        parts[i + 2] = T.Part(T.CONE, "paw", tuple(heel), tuple(toe), 2.2, 1.8, k=1)
+    mid = hip + 0.6 * (knee - hip)
+    d = -(0.75 * out + 0.35 * low) + 0.25 * away
+    d /= np.linalg.norm(d)
+    hit = surface(parts, mid - 30 * d, d)
+    tip = (hit if hit is not None else mid) + 2.5 * d
+    kit.syringe(tip, d, col, needle=11, barrel=34, r=3.2)
+    if opts.get("target"):
+        kit.parts.append(T.Part(T.ELL, "target", tuple(tip - 2.5 * d), (1.8, 1.8, 1.8), k=1e-3))
+
+
+def _retro_orbital(kit, parts, strokes, A, opts):
+    """Anaesthetised, lying on a warming pad, the needle in at the inner corner of the near eye (toward the nose)
+    and on behind the eyeball, at about 35 degrees to the side of the head."""
+    col = kit.col
+    _bench(kit, parts, pad=True)
+    fwd, up = A["fwd"], A["up"]
+    eye = _near_one(kit, parts, lambda p: p.part == "eye")
+    e = np.asarray(eye.a, float)
+    near = A["side"] if kit.near(A["side"]) else -A["side"]
+    canthus = e + 1.9 * fwd - 0.9 * up + 0.6 * near
+    d = -0.72 * fwd - 0.3 * near - 0.5 * up
+    d /= np.linalg.norm(d)
+    kit.syringe(canthus + 2.5 * d, d, col, needle=12, barrel=30, r=2.9)
+    if opts.get("target"):
+        kit.parts.append(T.Part(T.ELL, "target", tuple(canthus), (1.3, 1.3, 1.3), k=1e-3))
+
+
+def _intranasal(kit, parts, strokes, A, opts):
+    """Scruffed and held upright, the head tilted back, a pipette letting a drop fall onto the nostrils."""
+    col = kit.col
+    _glove(kit, A, out=(1.0, 0.15), arm=(-1.0, 0.3, -0.35))
+    nose, fwd, up = A["nose"], A["fwd"], A["up"]
+    near = A["side"] if kit.near(A["side"]) else -A["side"]
+    drop = nose + 2.9 * fwd + 0.6 * up
+    kit.parts.append(T.Part(T.ELL, "liquid", tuple(drop), (1.7, 1.9, 1.7), k=0.3))
+    tip = drop + 2.7 * fwd + 0.5 * up
+    d = -(fwd + 0.25 * up + 0.35 * near)
+    d /= np.linalg.norm(d)
+    seg = [(0.0, 7.0, 0.9), (7.0, 14.0, 1.7), (14.0, 20.0, 2.6), (20.0, 24.0, 3.6)]
+
+    def pip():
+        for s0, s1, w in seg:                        # the tip, in steps, to its collar
+            kit.rod([tip - s0 * d, tip - s1 * d], col["tip"], w, cap="butt", px=2.0)
+        kit.rod([tip - 24 * d, tip - 38 * d], col["pipette"], 5.0, cap="butt")
+        kit.rod([tip - 38 * d, tip - 62 * d], col["pipette"], 8.5, cap="round")
+        kit.rod([tip - 50 * d + 4.5 * near, tip - 50 * d + 8.5 * near], col["plunger"], 2.2)
+        kit.rod([tip - 62 * d, tip - 68 * d], col["plunger"], 3.0, cap="butt")
+        kit.rod([tip - 68 * d, tip - 71 * d], col["plunger"], 6.0, cap="round")
+    kit.group(pip, kit.z([tip, tip - 70 * d]))
+    tb, pts = A["tail_base"], [A["tail_base"]]
+    for i in range(12):
+        a = math.radians(-100 + 11 * i)
+        pts.append(pts[-1] + 6.2 * _v(math.cos(a), math.sin(a), 0.15))
+    retail(parts, pts)
+
+
 def _tail_suspension(kit, parts, strokes, A, opts):
     """Hung by the tail from a bar with a strip of tape near its tip, the body hanging, limbs splayed."""
     col = kit.col
@@ -1167,9 +1291,10 @@ def _extras(kit, parts, strokes, A, opts):
 
 
 _PROC_FN = {"head_fixed": _head_fixed, "extras": _extras, "stereotaxic": _stereotaxic, "tail_vein": _tail_vein, "ip_injection": _ip_injection, "gavage": _gavage,
-            "tail_suspension": _tail_suspension, "running_wheel": _running_wheel}
+            "tail_suspension": _tail_suspension, "running_wheel": _running_wheel, "sc_injection": _sc_injection,
+            "im_injection": _im_injection, "retro_orbital": _retro_orbital, "intranasal": _intranasal}
 PROC_PARTS = ("frame", "pad", "glove", "syringe", "liquid", "needle", "plunger", "tape", "tube", "cone", "tubing",
-              "target", "vein", "ball", "probe", "bar", "belly", "sleeve", "cuff", "track", "object")
+              "target", "vein", "ball", "probe", "bar", "belly", "sleeve", "cuff", "track", "object", "pipette", "tip")
 
 
 def procedure(kind, parts, strokes, yaw, pitch, colors, opts=None):
@@ -1420,7 +1545,13 @@ PLACES = {"arena": "open_field", "home_cage": "cage", "epm": "plus_maze", "eleva
           "tail_vein_injection": "tail_vein", "restrainer": "tail_vein", "ip": "ip_injection",
           "intraperitoneal": "ip_injection", "intraperitoneal_injection": "ip_injection", "oral_gavage": "gavage",
           "tst": "tail_suspension", "tail_suspension_test": "tail_suspension", "wheel_running": "running_wheel",
-          "exercise_wheel": "running_wheel", "voluntary_wheel": "running_wheel"}
+          "exercise_wheel": "running_wheel", "voluntary_wheel": "running_wheel", "sc": "sc_injection",
+          "subcutaneous": "sc_injection", "s.c.": "sc_injection", "subcutaneous_injection": "sc_injection",
+          "im": "im_injection", "intramuscular": "im_injection", "i.m.": "im_injection",
+          "intramuscular_injection": "im_injection", "ro": "retro_orbital", "retroorbital": "retro_orbital",
+          "retro_orbital_injection": "retro_orbital", "retrobulbar": "retro_orbital", "in": "intranasal",
+          "i.n.": "intranasal", "nasal": "intranasal", "intranasal_instillation": "intranasal",
+          "intranasal_dosing": "intranasal"}
 OPTS = ("tool", "target", "under", "objective", "spout", "track", "object")
 
 

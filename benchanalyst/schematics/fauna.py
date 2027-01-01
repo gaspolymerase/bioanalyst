@@ -433,13 +433,15 @@ _TOON_PARTS = {"fur": ("body",), "skin": ("paw", "nose", "tail"), "ear": ("ear",
                "water": ("water",), "liquid": ("liquid",), "wheel": ("wheel",), "rod": ("rod",), "floor": ("floor",),
                "wall": ("wall",), "track": ("track",), "tape": ("tape",), "platform": ("platform",), "ball": ("ball",),
                "pad": ("pad",), "object": ("object",), "site": ("target",), "ferrule": ("implant",),
-               "cable": ("fiber",), "probe": ("probe",), "belt": ("frame",)}
+               "cable": ("fiber",), "probe": ("probe",), "belt": ("frame",), "pipette": ("pipette",)}
 
 
 _TOON_SCENE_PARTS = {"head_fixed": ("frame", "ball", "wheel", "water"), "stereotaxic": ("frame", "pad", "liquid",
                                                                                       "site", "metal"),
                      "ip_injection": ("liquid", "metal", "site"), "tail_vein": ("liquid", "metal", "frame"),
                      "gavage": ("liquid", "metal"), "running_wheel": ("wheel", "frame"),
+                     "sc_injection": ("liquid", "metal", "site", "floor"), "im_injection": ("liquid", "metal", "site"),
+                     "retro_orbital": ("liquid", "metal", "site", "pad", "floor"), "intranasal": ("liquid", "pipette"),
                      "open_field": ("floor", "wall", "track", "object"), "water_maze": ("water", "platform", "track"),
                      "rotarod": ("rod", "frame"), "tail_suspension": ("tape", "frame", "floor")}
 
@@ -629,10 +631,13 @@ _ROUTES = {"ip": "ip", "i.p.": "ip", "intraperitoneal": "ip", "sc": "sc", "s.c."
 def _injection(p):
     """pose: "route": "ip" (default; the mouse on its back, the needle into the lower belly) | "sc" (under the skin
     of the back) | "iv" (tail vein) | "oral" (gavage) | "im" (hind leg) | "ro" (behind the eye) | "in" (a drop at
-    the nose); "liquid": the colour of the dose. Drawn large, "ip", "iv" and "oral" are the 3D mouse scruffed,
-    in a restrainer or held upright (mouse_3d, scenes "ip_injection", "tail_vein", "gavage")."""
+    the nose); "liquid": the colour of the dose. Drawn large, each route is the 3D mouse (mouse_3d, scenes
+    "ip_injection", "sc_injection", "tail_vein", "gavage", "im_injection", "retro_orbital", "intranasal"): scruffed
+    belly up, scruffed with the skin tented, in a restrainer, held upright, belly up with a hind leg out,
+    anaesthetised on a pad, or held upright under a pipette."""
     route = _ROUTES.get(_opt(p, "route", "ip"), "ip")
-    scene3d = {"ip": "ip_injection", "iv": "tail_vein", "oral": "gavage"}.get(route)
+    scene3d = {"ip": "ip_injection", "iv": "tail_vein", "oral": "gavage", "sc": "sc_injection", "im": "im_injection",
+               "ro": "retro_orbital", "in": "intranasal"}[route]
     if scene3d and _toon(p, scene3d):
         return
     sc = _Scene(p, 240, 140)

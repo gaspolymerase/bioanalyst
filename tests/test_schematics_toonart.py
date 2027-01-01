@@ -177,7 +177,9 @@ def test_zebrafish_3d_in_each_pose_and_view_wears_its_stripes():
 
 PROC_MARK = {"stereotaxic": {"cone"}, "tail_vein": {"frame", "tail"},
              "ip_injection": {"glove", "sleeve", "belly"}, "gavage": {"glove", "belly"},
-             "tail_suspension": {"tape", "belly"}, "running_wheel": {"body", "tail"}}
+             "tail_suspension": {"tape", "belly"}, "running_wheel": {"body", "tail"},
+             "sc_injection": {"glove", "cuff"}, "im_injection": {"glove", "sleeve", "belly"},
+             "retro_orbital": {"eye", "ear"}, "intranasal": {"glove", "liquid"}}
 
 
 @pytest.mark.parametrize("scene", TA.PROCEDURES)
@@ -197,16 +199,72 @@ def test_each_procedure_draws_its_props_in_every_view(scene):
 
 @pytest.mark.parametrize("scene,part", [("stereotaxic", "frame"), ("ip_injection", "glove"), ("gavage", "glove"),
                                         ("tail_vein", "frame"), ("tail_suspension", "tape"),
-                                        ("running_wheel", "wheel")])
+                                        ("running_wheel", "wheel"), ("sc_injection", "glove"),
+                                        ("im_injection", "glove"), ("retro_orbital", "pad"),
+                                        ("intranasal", "pipette")])
 def test_a_procedures_parts_take_their_own_colour(scene, part):
     doc = type("Doc", (), {"style": __import__("benchanalyst.schematics.styles", fromlist=["get"]).get("cell")})()
     pen = G.Pen(doc, 0, 0, 120, 80, "#DCD7CF", {"scene": scene, "colors": {part: "#3A6E5B", "liquid": "#7A4F9A"}})
     TA._mouse3d(pen)
     svg = "".join(pen.out).upper()
     assert "#3A6E5B" in svg, (scene, part)
-    if scene in ("stereotaxic", "ip_injection", "gavage", "tail_vein"):
+    if scene in ("stereotaxic", "ip_injection", "gavage", "tail_vein", "sc_injection", "im_injection",
+                 "retro_orbital", "intranasal"):
         assert "#7A4F9A" in svg                            # the syringe's dose
     assert part in G.parts("mouse_3d")
+
+
+def test_the_route_aliases_find_their_scenes():
+    for alias, scene in (("sc", "sc_injection"), ("subcutaneous", "sc_injection"), ("im", "im_injection"),
+                         ("intramuscular", "im_injection"), ("ro", "retro_orbital"), ("retro-orbital", "retro_orbital"),
+                         ("in", "intranasal"), ("intranasal", "intranasal")):
+        from benchanalyst.schematics.svg import Doc
+        doc = Doc("cell", 300, 300)
+        a = G.draw(doc, "mouse_3d", 150, 150, 200, 120, params={"scene": alias})
+        assert a == G.draw(doc, "mouse_3d", 150, 150, 200, 120, params={"scene": scene}), alias
+
+
+def strokes_of(scene):
+    parts, strokes, _ = TA.posed(TA.PROC_POSE[scene])
+    TA.procedure(scene, parts, strokes, *TA.PROC_VIEW[scene], dict(TA.PROC_COLORS, floor="#EEEEEE", body="#CCCCCC"))
+    return strokes
+
+
+def _needle(scene):
+    """Where the syringe's needle tip is, from the stroke the kit drew for it (the first needle-thin rod)."""
+    import numpy as np
+    parts, strokes, _ = TA.posed(TA.PROC_POSE[scene])
+    yaw, pitch = TA.PROC_VIEW[scene]
+    TA.procedure(scene, parts, strokes, yaw, pitch, dict(TA.PROC_COLORS, floor="#EEEEEE", body="#CCCCCC"))
+    tip = next(np.asarray(s[0][0], float) for s in strokes if abs(s[2] - 0.8) < 1e-9)
+    return parts, TA.anchors(parts), tip
+
+
+def test_each_route_puts_the_needle_where_it_belongs():
+    import numpy as np
+    parts, a, tip = _needle("sc_injection")               # under the skin of the back, over the shoulders
+    assert (tip - a["chest"]) @ a["body_up"] > 5 and np.linalg.norm(tip - a["chest"]) < 20
+    parts, a, tip = _needle("im_injection")               # in the thigh: nearer a hip than the belly's middle
+    hips = [np.asarray(p.a, float) for p in parts if p.part == "body" and p.kind == T.CONE and abs(p.r1 - 8.5) < 1e-6]
+    assert min(np.linalg.norm(tip - h) for h in hips) < 12
+    parts, a, tip = _needle("retro_orbital")              # at the eye, on its nose side
+    eyes = [np.asarray(p.a, float) for p in parts if p.part == "eye"]
+    e = min(eyes, key=lambda q: np.linalg.norm(q - tip))   # the tip just behind the eyeball, the needle in from
+    hub = next(np.asarray(s[0][-1], float) for s in strokes_of("retro_orbital") if abs(s[2] - 0.8) < 1e-9)
+    assert np.linalg.norm(tip - e) < 5 and (hub - e) @ a["fwd"] > 5    # the nose side
+    parts, strokes, _ = TA.posed("upright")               # a drop at the nostrils, the pipette's tip just above it
+    TA.procedure("intranasal", parts, strokes, *TA.PROC_VIEW["intranasal"], dict(TA.PROC_COLORS))
+    a = TA.anchors(parts)
+    drop = next(np.asarray(p.a, float) for p in parts if p.part == "liquid")
+    assert np.linalg.norm(drop - a["nose"]) < 4
+
+
+def test_surface_reads_a_body_with_nothing_carved():
+    parts, _, _ = TA.posed("walk")
+    a = TA.anchors(parts)
+    for _ in range(3):                                    # the same answer each time: no stray memory read
+        hit = TA.surface(parts, a["chest"] + 40 * a["body_up"], -a["body_up"])
+        assert hit is not None and 5 < (hit - a["chest"]) @ a["body_up"] < 15
 
 
 def test_a_procedure_sets_its_own_pose_and_a_pose_given_wins():
