@@ -367,3 +367,37 @@ def test_without_the_toon_libraries_procedures_and_scene_elements_draw_flat(monk
     assert not r["problems"]
     assert "data-part=" not in r["svg"]
     assert any("scikit-image" in n for n in r["notes"])
+
+
+@pytest.mark.parametrize("scene,prop", [("open_field", "floor"), ("tail_vein", "floor"), ("ip_injection", "glove"),
+                                        ("stereotaxic", "frame"), ("cage", "bedding"), ("water_maze", "water")])
+def test_on_a_dark_ground_the_props_step_back(scene, prop):
+    from benchanalyst.schematics.svg import Doc
+    light = TA.SCENE_COLORS.get(prop) or TA.PROC_COLORS[prop]
+    dark = G.draw(Doc("dark", 300, 300), "mouse_3d", 150, 150, 200, 120, params={"scene": scene}).upper()
+    day = G.draw(Doc("cell", 300, 300), "mouse_3d", 150, 150, 200, 120, params={"scene": scene}).upper()
+    assert TA.DARK_PROPS[prop] in dark and light not in dark, scene
+    assert light in day and TA.DARK_PROPS[prop] not in day, scene
+    own = G.draw(Doc("dark", 300, 300), "mouse_3d", 150, 150, 200, 120,
+                 params={"scene": scene, "colors": {prop: "#3A6E5B"}}).upper()
+    assert "#3A6E5B" in own                                 # a colour given still wins
+
+
+def test_dark_props_sit_between_the_page_and_the_animal():
+    from benchanalyst.schematics import styles as S
+    page = S.to_oklch(S.get("dark").bg)[0]
+    fur = S.to_oklch(TA.MOUSE_COLORS["body"])[0]
+    for k in ("floor", "wall", "bedding", "maze", "frame", "sleeve", "pad", "water", "dish"):
+        L = S.to_oklch(TA.DARK_PROPS[k])[0]
+        assert page + 0.08 < L < fur - 0.3, k                # a thing on the page, well below the mouse
+    for k in ("syringe", "glove", "liquid", "pipette"):      # the hand and the tool still read
+        assert S.to_oklch(TA.DARK_PROPS[k])[0] > 0.55, k
+
+
+def test_the_tank_and_the_dish_step_back_on_a_dark_ground():
+    from benchanalyst.schematics import toonzoo  # noqa: F401  (registers the larva)
+    from benchanalyst.schematics.svg import Doc
+    tank = G.draw(Doc("dark", 300, 300), "zebrafish_3d", 150, 150, 200, 120, params={"scene": "tank"}).upper()
+    assert TA.DARK_PROPS["floor"] in tank and TA.FISH_COLORS["floor"] not in tank
+    dish = G.draw(Doc("dark", 300, 300), "zebrafish_larva_3d", 150, 150, 200, 80, params={"scene": "dish"}).upper()
+    assert TA.DARK_PROPS["dish"] in dish

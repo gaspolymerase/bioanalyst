@@ -28,6 +28,7 @@ pipette's drop on the nostrils), "gavage" (scruffed upright, a curved gavage nee
 {"ear", "paw", "tail", "nose", "eye", "belly", "whisker", "floor", "wall", "bedding", "rod", "wheel", "water",
 "holder", "frame", "pad", "glove", "cuff", "sleeve", "syringe", "liquid", "needle", "plunger", "tape", "tube",
 "cone", "tubing", "target", "vein", "ball", "probe", "bar", "track", "object", "pipette", "tip": colour}}.
+On the dark style the props are drawn in deep slate and middle tones (DARK_PROPS) so the animal stands out.
 "rat_3d": the same, with a rat's build (longer and heavier, smaller ears and eyes, a thicker tail; white with red
 eyes unless "fur" says otherwise).
 The flat scene elements (mouse_head_fixed, stereotaxic_frame, mouse_injection, running_wheel, open_field,
@@ -722,6 +723,18 @@ PROC_COLORS = {"frame": "#BCC1C8", "pad": "#EBD7C6", "glove": "#C3CBE6", "syring
                "tubing": "#C2D5CB", "target": "#E08B7E", "vein": "#9C98C8", "ball": "#F0EEE8",
                "probe": "#8FA7C9", "bar": "#A9B0B8", "sleeve": "#E8EBEE", "track": "#D58F7E", "object": "#B9B2D6",
                "pipette": "#E3E7EB", "tip": "#E9E3CF"}
+# On a dark ground (the "dark" style) the props step back: floors, benches, walls, frames and sleeves in deep slate
+# (a little lighter than the page, so they read as things, and cool like it); the glove, the syringe and the pipette
+# in middle tones so the hand and the tool still read; liquids, marks and light a little brighter. The animal keeps
+# its own light colours and is what the eye goes to. See-through walls keep their see-through opacity.
+DARK_PROPS = {"floor": "#2B3039", "wall": "#38404C", "edge": "#6F7885", "bedding": "#4A4236", "maze": "#3F4651",
+              "maze_side": "#2F353F", "fiber": "#5B9BE2", "implant": "#B9B4AB", "ferrule": "#7E8692", "rod": "#56606C",
+              "wheel": "#444B55", "water": "#27404F", "ripple": "#557E91", "holder": "#5A6470", "spout": "#79828E",
+              "platform": "#6A7480", "frame": "#56606C", "pad": "#5B4B43", "glove": "#737CA6", "syringe": "#C3CAD1",
+              "liquid": "#63A7C8", "needle": "#98A1AB", "plunger": "#6C7480", "tape": "#8A8266", "tube": "#3B4A56",
+              "cone": "#5C6671", "tubing": "#5E8C79", "target": "#E3826F", "vein": "#8D88C8", "ball": "#4D545E",
+              "probe": "#6F8FBD", "bar": "#6C7480", "sleeve": "#48505B", "track": "#DA8871", "object": "#8D84BD",
+              "pipette": "#AEB6BE", "tip": "#B4AB90", "dish": "#34414A", "agarose": "#3C4A50"}
 TOOLS = ("syringe", "fiber", "electrode", "drill", "cannula")
 _LIGHT = _v(-0.35, 0.85, 0.4) / np.linalg.norm([-0.35, 0.85, 0.4])
 
@@ -1430,6 +1443,8 @@ def _zebrafish3d(p):
     except (TypeError, ValueError):
         pass
     cols = dict(FISH_COLORS)
+    if p.st.dark:                                    # the tank steps back on a dark ground
+        cols.update({k: v for k, v in DARK_PROPS.items() if k in ("floor", "wall", "edge", "water")})
     if not p.natural:                                # the element's own colour tints the body, the stripes stay
         cols["body"] = p.color
     own = p.p.get("colors") if isinstance(p.p.get("colors"), dict) else {}
@@ -1523,7 +1538,7 @@ def _mouse_body(pose, yaw, pitch, size, cols, line_w, place="none", head="none",
     if place in ("open_field", "cage", "plus_maze"):   # on a floor the mouse casts its shadow (softly, under it)
         floor = dict(cols).get("bedding" if place == "cage" else "floor", "#EEEBE6")
         L, C, h = S.to_oklch(floor)
-        tone = S.from_oklch(max(L - 0.12, 0.3), C + 0.01, h)
+        tone = S.from_oklch(max(L - 0.12, 0.3) if L > 0.5 else max(L - 0.09, 0.14), C + 0.01, h)
         under += [dict(f, fill=tone, opacity=0.85, bias=-5e3) for f in T.ground_shadow(parts, skip=("tail", "object"))]
     body, W, H = T.draw_body(parts, dict(cols), yaw=yaw, pitch=pitch, size=size, line_w=line_w,
                              no_folds=("tail", "implant", "ferrule", "water", "cone", "glove", "cuff", "sleeve",
@@ -1594,6 +1609,8 @@ def _mouse3d(p, build="mouse"):
     cols["belly"] = S.tone(cols["body"], .06, chroma=.7)
     cols.update({k: v for k, v in SCENE_COLORS.items() if k not in cols})
     cols.update({k: v for k, v in PROC_COLORS.items() if k not in cols})
+    if p.st.dark:                                # props step back on a dark ground (DARK_PROPS)
+        cols.update({k: v for k, v in DARK_PROPS.items() if k in cols})
     cols["cuff"] = cols["glove"]
     own = p.p.get("colors") if isinstance(p.p.get("colors"), dict) else {}
     for k, v in own.items():

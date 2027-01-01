@@ -295,6 +295,9 @@ def _zebrafish_larva3d(p):
     except (TypeError, ValueError):
         dpf = 5
     cols = _colors(p, LARVA_COLORS)
+    own = p.p.get("colors") if isinstance(p.p.get("colors"), dict) else {}
+    if p.st.dark:                                    # the dish steps back on a dark ground
+        cols.update({k: TA.DARK_PROPS[k] for k in ("dish", "agarose") if k not in own})
     size = _size(p, 4.0, 1100)
     _draw(p, _larva_body, str(p.p.get("pose") or "swim"), max(3, min(5, dpf)), yaw, pitch, size,
           tuple(sorted(cols.items())), max(0.8, size / 520), place, TA._shade(p), p.rich)
