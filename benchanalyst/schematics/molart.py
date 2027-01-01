@@ -118,14 +118,20 @@ def _enzyme(p):
 
 
 def _receptor_y(p):
-    """A small Y standing on the surface: a stem and two arms, filled. Small enough to be set several times round
-    a cell. pose: {"tips": true (a knob on each arm)}."""
+    """A small Y standing on the surface: a stem and two arms, filled (part "receptor"; drawn large, the arms'
+    variable domains paler, part "arms"). Small enough to be set several times round a cell. pose: {"tips":
+    true (a knob on each arm)}."""
     p.space(90, 110)
-    sil = Silhouette(p)
+    body = p.part("receptor", p.color)
+    sil = Silhouette(p, body)
     sil.branch([(45, 106), (45, 90), (45, 72), (45, 58)], 11, 10, n=3)
     for x in (16, 74):
         sil.branch([(45, 60), (45 + (x - 45) * .3, 46), (x, 26), (x, 14)], 10, 9, n=4)
     sil.draw()
+    if p.rich and p.st.fill != "none":          # drawn large: the variable domains at the arms' tips
+        arms = p.part("arms", S.tone(body, .12, chroma=.8))
+        for x in (16, 74):
+            p.path(_capsule(x, 27, x, 14, 7), f'fill="{arms}"')
     if G._truthy(p.p.get("tips")):
         for x in (16, 74):
             p.path(_ep(x, 12, 9, 9), p.solid(p.part("tips", S.tone(p.color, .12))))

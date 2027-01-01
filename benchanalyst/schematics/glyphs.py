@@ -952,12 +952,17 @@ TM = (33, 67)
 
 
 def _tm_helix(p, x, w=9):
-    p.rect(x - w / 2, TM[0] - 2, w, TM[1] - TM[0] + 4, 30, p.paint(p.tone(-.05), "linear"))
+    """The transmembrane helix (part "tm")."""
+    col = p.part("tm", p.tone(-.05))
+    p.rect(x - w / 2, TM[0] - 2, w, TM[1] - TM[0] + 4, 30, p.paint(col, "linear"))
+    if p.rich and p.st.fill != "none":                  # drawn large: the helix's turns
+        for y in range(TM[0] + 4, TM[1] - 1, 6):
+            p.stroke(f"M{x - w * .36},{y} L{x + w * .36},{y + 3}", S.tone(col, -.1), w=_thin(p, .5))
 
 
-def _ig(p, cx, cy, rx=17, ry=7.5, t=0.0):
+def _ig(p, cx, cy, rx=17, ry=7.5, t=0.0, color=None):
     """An Ig-like domain: a bead with a fold line (the corpus draws them as rounded beads or crescents)."""
-    p.ell(cx, cy, rx, ry, p.paint(p.tone(t)))
+    p.ell(cx, cy, rx, ry, p.paint(S.lighter(color, t) if color and t > 0 else color or p.tone(t)))
     p.stroke(f"M{cx - rx * .5},{cy + ry * .15} C{cx - rx * .2},{cy - ry * .45} {cx + rx * .2},{cy + ry * .45} "
              f"{cx + rx * .5},{cy - ry * .15}", S.darker(p.color, .3) if p.st.fill != "none" else p.st.ink,
              w=max(.3, p.st.line * .5))
@@ -974,12 +979,20 @@ def _kinase_lobes(p, cx, y0, w=44, t=-.14, color=None):
 @glyph("receptor", "membrane", "Receptor", 18, 40, "receptor", membrane=True,
        aliases=("cell surface receptor", "rtk", "receptor tyrosine kinase", "tlr", "single pass receptor"))
 def _receptor(p):
-    _ig(p, 50, 7, 30, 6.5, .2)
-    _ig(p, 50, 20.5, 30, 6.5, .1)
-    p.rect(44, 26, 12, 9, 20, p.paint(p.tone(.05), "linear"))
+    """A single-pass receptor (a receptor tyrosine kinase): two Ig-like domains outside (part "extracellular"),
+    one helix through the membrane (part "tm"), a kinase inside (part "kinase"); drawn large, the helix's turns
+    and two phosphorylated tyrosines on its tail (part "phospho")."""
+    ext = p.part("extracellular", p.color)
+    _ig(p, 50, 7, 30, 6.5, .12, color=ext)
+    _ig(p, 50, 20.5, 30, 6.5, 0, color=ext)
+    p.rect(44, 26, 12, 9, 20, p.paint(S.lighter(ext, .05), "linear"))
     _tm_helix(p, 50, 12)
-    _kinase_lobes(p, 50, 66, w=80)
-    p.shine(40, 5, 10, 2.5)
+    _kinase_lobes(p, 50, 66, w=80, color=p.part("kinase", p.tone(-.14)))
+    if p.rich:
+        ph = p.part("phospho", p.st.color("highlight"))
+        p.stroke("M50,94 C50,97 54,99 58,99", S.tone(p.part("kinase", p.tone(-.14)), -.1), w=_thin(p, 1.2))
+        for x, y in ((30, 95), (70, 95)):
+            p.circ(x, y, 4, p.solid(ph))
 
 
 @glyph("receptor_dimer", "membrane", "Receptor dimer", 30, 40, "receptor", membrane=True,
@@ -997,24 +1010,35 @@ def _rdimer(p):
 @glyph("cytokine_receptor", "membrane", "Cytokine receptor (with JAK)", 22, 40, "receptor", membrane=True,
        aliases=("type i cytokine receptor", "gp130", "il receptor", "interleukin receptor", "jak stat receptor"))
 def _cytokine_receptor(p):
-    # fibronectin type III modules (rounded rectangles), one helix, and a JAK bound under the membrane
-    p.rect(26, 2, 40, 12, 30, p.paint(p.tone(.18), "linear"))
-    p.rect(30, 16, 36, 12, 30, p.paint(p.tone(.08), "linear"))
-    p.rect(44, 28, 9, 6, 20, p.paint(p.tone(.05), "linear"))
+    """A type I cytokine receptor: fibronectin type III modules outside (part "extracellular"), one helix (part
+    "tm"), a short tail inside (part "intracellular") with a JAK bound to it (part "kinase"; drawn large, its
+    pseudokinase and kinase lobes)."""
+    ext = p.part("extracellular", p.color)
+    p.rect(26, 2, 40, 12, 30, p.paint(S.lighter(ext, .1), "linear"))
+    p.rect(30, 16, 36, 12, 30, p.paint(ext, "linear"))
+    p.rect(44, 28, 9, 6, 20, p.paint(S.lighter(ext, .05), "linear"))
     _tm_helix(p, 48.5, 9)
-    p.rect(44, 67, 9, 8, 20, p.paint(p.tone(-.05), "linear"))
+    p.rect(44, 67, 9, 8, 20, p.paint(p.part("intracellular", p.tone(-.05)), "linear"))
     jak = _c(p, "kinase") if p.st.fill != "none" else p.color
-    p.path("M48,74 C30,72 18,80 20,88 C22,97 44,99 54,94 C64,90 66,78 58,75 C55,74 52,74 48,74 Z", p.paint(jak))
+    if p.rich:
+        p.path("M48,74 C36,72 26,76 26,84 C26,90 36,92 46,90 C54,88 60,80 56,76 C54,75 51,74 48,74 Z",
+               p.paint(S.tone(jak, .08, chroma=.85)))
+        p.path("M30,86 C18,86 14,94 20,98 C26,101 40,100 46,96 C50,93 46,87 40,86 C37,86 33,86 30,86 Z",
+               p.paint(jak))
+    else:
+        p.path("M48,74 C30,72 18,80 20,88 C22,97 44,99 54,94 C64,90 66,78 58,75 C55,74 52,74 48,74 Z", p.paint(jak))
 
 
 @glyph("car", "membrane", "Chimeric antigen receptor", 16, 40, "receptor", membrane=True,
        aliases=("chimeric antigen receptor", "car construct", "synthetic receptor", "engineered receptor"))
 def _car(p):
+    """A chimeric antigen receptor: an antibody fragment (part "antibody"), a hinge (part "hinge"), one helix
+    (part "tm") and its co-stimulatory and signalling domains inside (parts "kinase", "enzyme", "accent")."""
     line = S.darker(p.color, .3) if p.st.fill != "none" else p.st.ink
     p.stroke("M50,6 L50,96", line, w=max(.6, p.st.line * 1.2))
     p.ell(34, 9, 15, 8, p.paint(_c(p, "antibody")))                     # the antibody fragment: two small domains
     p.ell(66, 9, 15, 8, p.paint(S.lighter(_c(p, "antibody"), .25)))
-    p.rect(40, 19, 20, 11, 30, p.paint(p.tone(.25), "linear"))          # hinge
+    p.rect(40, 19, 20, 11, 30, p.paint(p.part("hinge", p.tone(.25)), "linear"))          # hinge
     _tm_helix(p, 50, 14)
     for y, role in ((70, "kinase"), (80, "enzyme"), (90, "accent")):    # co-stimulatory and signalling domains
         p.rect(28, y, 44, 8.5, 30, p.paint(_c(p, role), "linear"))
@@ -1037,7 +1061,8 @@ def _gpcr(p):
     if str(p.p.get("view") or "").lower().strip() in _GPCR_BUNDLE_VIEWS:
         return _gpcr_bundle(p)
     xs = [9 + i * 13.66 for i in range(7)]
-    loop_col = S.darker(p.color, .25) if p.st.fill != "none" else p.st.ink
+    loop_col = p.part("loops", S.darker(p.color, .25)) if p.st.fill != "none" else p.st.ink
+    hel = p.part("helices", p.color)
     lw = max(.7, p.st.line * 1.25)
     pose = str(p.p.get("loop") or "").lower()
     pose = {"out": "wide", "extended": "wide", "open": "wide", "right": "wide", "in": "close", "compact": "close",
@@ -1069,7 +1094,7 @@ def _gpcr(p):
     if pose in poses:
         p.stroke(poses[pose][0], acc, w=lw * 2.1)
     for i, x in enumerate(xs):
-        p.rect(x - 5.2, 27, 10.4, 46, 50, p.paint(p.tone(.12 if i % 2 else 0), "linear"))
+        p.rect(x - 5.2, 27, 10.4, 46, 50, p.paint(S.lighter(hel, .12) if i % 2 else hel, "linear"))
     if p.p.get("ligand"):                    # lodged in the pocket, between the tops of the middle helices
         lc, name, side = _gpcr_ligand(p)
         p.rect(41, 19, 18, 13, 40, p.paint(lc))
@@ -1441,59 +1466,109 @@ def _m9_gpcr_crown(pose):
 @glyph("g_protein", "membrane", "G protein (heterotrimer)", 26, 18, "kinase",
        aliases=("heterotrimeric g protein", "gαβγ", "gnaq", "gαs", "gαi", "galpha"))
 def _gprotein(p):
-    p.path("M6,52 C4,24 28,10 46,16 C60,20 60,40 52,52 C46,62 50,80 38,88 C22,96 8,80 6,52 Z")
-    p.ell(70, 46, 20, 26, p.paint(_c(p, "accent_2") if p.st.fill != "none" else p.color))
-    p.ell(88, 20, 10, 12, p.paint(S.lighter(_c(p, "accent_2"), .2) if p.st.fill != "none" else p.color))
-    for x, y, t, c in ((28, 50, "α", p.color), (70, 48, "β", _c(p, "accent_2")), (88, 21, "γ", _c(p, "accent_2"))):
+    """A heterotrimeric G protein: the α subunit (part "alpha"), β (part "beta") and γ (part "gamma"); drawn
+    large, the GDP in α's pocket (part "nucleotide"), the blades of β's propeller and the lipid anchors of α and
+    γ reaching up to the membrane (part "anchor")."""
+    line = p.st.fill == "none"
+    al = p.part("alpha", p.color)
+    be = p.part("beta", _c(p, "accent_2") if not line else p.color)
+    ga = p.part("gamma", S.lighter(_c(p, "accent_2"), .2) if not line else p.color)
+    if p.rich and not line:
+        anc = p.part("anchor", S.tone(p.st.color("membrane"), -.1))
+        for d in ("M24,16 C22,10 26,6 24,1", "M90,9 C88,6 92,4 90,1"):
+            p.stroke(d, anc, w=_thin(p, 1.3))
+    p.path("M6,52 C4,24 28,10 46,16 C60,20 60,40 52,52 C46,62 50,80 38,88 C22,96 8,80 6,52 Z", p.paint(al))
+    p.ell(70, 46, 20, 26, p.paint(be))
+    if p.rich and not line:
+        for i in range(7):
+            a = i / 7 * 2 * math.pi + .2
+            p.stroke(f"M{70 + 6 * math.cos(a):.1f},{46 + 8 * math.sin(a):.1f} L{70 + 17 * math.cos(a):.1f},"
+                     f"{46 + 23 * math.sin(a):.1f}", S.tone(be, -.08), w=_thin(p, .5))
+        p.ell(70, 46, 6, 8, p.fill_only(S.tone(be, .06)))
+    p.ell(88, 20, 10, 12, p.paint(ga))
+    if p.rich and not line:
+        p.circ(34, 70, 6, p.solid(p.part("nucleotide", p.st.color("highlight"))))
+    for x, y, t, c in ((28, 46 if p.rich else 50, "α", al), (70, 48, "β", be), (88, 21, "γ", ga)):
         p.text(x, y, t, size=min(p.w, p.h) * (.3 if t != "γ" else .2), weight="normal",
-               color=S.text_on(c, p.st) if p.st.fill != "none" else p.st.ink)
+               color=S.text_on(c, p.st) if not line else p.st.ink)
 
 
 @glyph("channel", "membrane", "Ion channel", 22, 34, "receptor", membrane=True,
        aliases=("ion channel", "pore", "transient receptor potential", "trp", "nav", "kv", "piezo"))
 def _channel(p):
-    # the back subunit, then two front half-pills whose inner edges narrow to the selectivity filter
-    p.rect(30, 14, 40, 72, 20, p.paint(p.tone(.3), "linear"))
-    p.path("M6,22 C6,10 40,8 44,18 L44,40 C40,46 40,54 44,60 L44,82 C40,92 6,90 6,78 Z")
-    p.path("M94,22 C94,10 60,8 56,18 L56,40 C60,46 60,54 56,60 L56,82 C60,92 94,90 94,78 Z", p.paint(p.tone(-.1)))
-    p.shine(20, 22, 7, 6)
+    """An ion channel: the back subunit (part "back") and two front subunits (part "subunits") whose inner edges
+    narrow to the selectivity filter; drawn large, each subunit's helices and ions passing the pore (part
+    "ions")."""
+    sub = p.part("subunits", p.color)
+    p.rect(30, 14, 40, 72, 20, p.paint(p.part("back", S.lighter(sub, .3)), "linear"))
+    if p.rich:
+        ion = p.part("ions", p.st.color("highlight"))
+        for y in (8, 50, 92):
+            p.circ(50, y, 4.4, p.solid(ion))
+    p.path("M6,22 C6,10 40,8 44,18 L44,40 C40,46 40,54 44,60 L44,82 C40,92 6,90 6,78 Z", p.paint(sub))
+    p.path("M94,22 C94,10 60,8 56,18 L56,40 C60,46 60,54 56,60 L56,82 C60,92 94,90 94,78 Z",
+           p.paint(S.darker(sub, .1)))
+    if p.rich and p.st.fill != "none":
+        for x in (17, 31, 69, 83):
+            p.stroke(f"M{x},{22 if x in (17, 83) else 24} L{x},{78 if x in (17, 83) else 76}",
+                     S.tone(sub, -.12), w=_thin(p, .6))
 
 
 @glyph("transporter", "membrane", "Transporter", 22, 34, "receptor", membrane=True,
        aliases=("pump", "carrier", "abc transporter", "solute carrier", "slc", "symporter", "antiporter"))
 def _transporter(p):
-    # two halves round a cavity open to the outside (the rocker-switch picture), its substrate inside
-    p.path("M14,12 L40,12 L49,86 L14,86 C8,86 6,82 6,76 L6,22 C6,16 8,12 14,12 Z")
-    p.path("M86,12 L60,12 L51,86 L86,86 C92,86 94,82 94,76 L94,22 C94,16 92,12 86,12 Z", p.paint(p.tone(-.1)))
+    """A transporter: two halves (part "domains") round a cavity open to the outside (the rocker-switch
+    picture), its substrate inside (part "small_molecule"); drawn large, each half's helices and an ion bound
+    with the substrate (part "ions")."""
+    dom = p.part("domains", p.color)
+    p.path("M14,12 L40,12 L49,86 L14,86 C8,86 6,82 6,76 L6,22 C6,16 8,12 14,12 Z", p.paint(dom))
+    p.path("M86,12 L60,12 L51,86 L86,86 C92,86 94,82 94,76 L94,22 C94,16 92,12 86,12 Z", p.paint(S.darker(dom, .1)))
+    if p.rich and p.st.fill != "none":
+        for d in ("M16,18 L16,80", "M28,18 L30,80", "M84,18 L84,80", "M72,18 L70,80"):
+            p.stroke(d, S.tone(dom, -.12), w=_thin(p, .6))
+        p.circ(50, 44, 3.6, p.solid(p.part("ions", p.st.color("highlight"))))
     p.circ(50, 30, 7, p.paint(_c(p, "small_molecule") if p.st.fill != "none" else p.st.bg))
-    p.shine(18, 22, 6, 6)
 
 
 @glyph("flagellum", "membrane", "Flagellum", 14, 44, "receptor", membrane=True,
        aliases=("flagella", "flagellar motor", "cilium", "pilus"))
 def _flagellum(p):
     # a basal body seated in the wall (the bottom of the box), a short hook, and a long wavy filament out of the cell
+    _long_rich(p)
     if p.p and _a8_flagellum(p):                    # pose {"body": "white"}: a white egg-shaped body, a double line
         return
-    col = S.darker(p.color, .2) if p.st.fill != "none" else p.st.ink
-    p.stroke("M50,84 C22,74 20,62 48,54 C78,46 80,34 52,26 C28,19 26,10 46,2", col, w=max(1.1, p.st.line * 2.2))
-    p.stroke("M50,92 L50,84", col, w=max(1.4, p.st.line * 2.8))
-    p.ell(50, 93, 44, 7)
+    line = p.st.fill == "none"
+    col = p.part("filament", S.darker(p.color, .2)) if not line else p.st.ink
+    p.stroke("M50,84 C22,74 20,62 48,54 C78,46 80,34 52,26 C28,19 26,10 46,2", col,
+             w=max(1.1, p.st.line * 2.2, min(p.w, p.h) * .07))
+    if p.rich:                      # drawn large: the hook, the rod and the rings of the motor in the envelope
+        hook = p.part("hook", S.tone(p.color, -.06))
+        _cell_tube(p, "M50,86 C50,82 48,80 50,77", 5, hook)
+        motor = p.part("motor", p.color)
+        for y, rx, ry in ((88, 16, 2.6), (91.5, 22, 2.4), (95, 30, 2.6), (98, 40, 2)):
+            p.ell(50, y, rx, ry, p.solid(motor if y != 95 else S.tone(motor, -.08)))
+    else:
+        p.stroke("M50,92 L50,84", col, w=max(1.4, p.st.line * 2.8))
+        p.ell(50, 93, 44, 7, p.paint(p.part("motor", p.color)))
 
 
 @glyph("membrane", "membrane", "Lipid bilayer", 60, 16, "membrane", aliases=("bilayer", "plasma membrane"))
 def _membrane(p):
+    """A lipid bilayer: two rows of heads (part "heads") with their tails meeting in the middle (part
+    "tails")."""
     n = max(4, int(p.w / 5))
     step = 100 / n
     r = min(p.w / n * .42, p.h * .16)                       # head radius in pt
     k = min(p.w, p.h) / 100
+    heads = p.part("heads", p.color)
+    tails = p.part("tails", S.darker(p.color, .3))
     for i in range(n):
         x = step * (i + .5)
         dx = 1.2 * 100 / p.w
         p.stroke(f"M{x - dx},26 L{x - dx},46 M{x + dx},26 L{x + dx},46 M{x - dx},54 L{x - dx},74 "
-                 f"M{x + dx},54 L{x + dx},74", S.darker(p.color, .3), w=.35)
-        p.circ(x, 16, r / k)
-        p.circ(x, 84, r / k)
+                 f"M{x + dx},54 L{x + dx},74", tails, w=.35)
+        p.circ(x, 16, r / k, p.paint(heads))
+        p.circ(x, 84, r / k, p.paint(heads))
 
 
 def _ys_round(p, cx, cy, r, n, color, turn=-90.0, k=1.0):
@@ -2130,6 +2205,237 @@ def _glyco(p):
 
 
 # ================================================================== cells
+# ---- one treatment for every cell. The body is a membrane band round the cytoplasm, the nucleus has its
+# nucleolus (and chromatin when large), and a cell drawn large (Pen.rich) shows a few flat organelles between the
+# nucleus and the membrane. Each is a part: pose "colors": {"membrane", "cytoplasm", "nucleus", "nucleolus",
+# "chromatin", "mitochondria", "er", "golgi", "vesicles"} recolours only that.
+_PAIR = re.compile(r"(-?\d*\.?\d+),(-?\d*\.?\d+)")
+
+
+def _scaled(path, cx, cy, k, ky=None):
+    """A unit path (x,y pairs) scaled by k (and ky across) about (cx, cy)."""
+    ky = k if ky is None else ky
+    return _PAIR.sub(lambda m: f"{cx + (float(m.group(1)) - cx) * k:.2f},{cy + (float(m.group(2)) - cy) * ky:.2f}",
+                     path)
+
+
+def _ell_path(cx, cy, rx, ry):
+    """An ellipse as a closed path (so it can be scaled and gathered with other shapes)."""
+    c = .5523
+    return (f"M{cx:.2f},{cy - ry:.2f} C{cx + rx * c:.2f},{cy - ry:.2f} {cx + rx:.2f},{cy - ry * c:.2f} "
+            f"{cx + rx:.2f},{cy:.2f} C{cx + rx:.2f},{cy + ry * c:.2f} {cx + rx * c:.2f},{cy + ry:.2f} {cx:.2f},"
+            f"{cy + ry:.2f} C{cx - rx * c:.2f},{cy + ry:.2f} {cx - rx:.2f},{cy + ry * c:.2f} {cx - rx:.2f},{cy:.2f} "
+            f"C{cx - rx:.2f},{cy - ry * c:.2f} {cx - rx * c:.2f},{cy - ry:.2f} {cx:.2f},{cy - ry:.2f} Z")
+
+
+def _xf(d, x, y, deg):
+    """A path drawn about (0, 0), turned by deg degrees and moved to (x, y)."""
+    ca, sa = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return _PAIR.sub(lambda m: f"{x + float(m.group(1)) * ca - float(m.group(2)) * sa:.2f},"
+                               f"{y + float(m.group(1)) * sa + float(m.group(2)) * ca:.2f}", d)
+
+
+def _cell_edge(p, c):
+    """The outline colour of a part of colour c, as the style draws outlines."""
+    if p.st.fill == "none" or p.st.outline == "ink":
+        return p.st.edge or p.st.ink
+    return S.edge_tone(c) if p.st.outline == "tone" else S.darker(c, .38)
+
+
+def _cell_cols(p):
+    """(membrane, cytoplasm): the membrane a deeper tone of the cell's colour, the cytoplasm a paler one (on a
+    dark ground the membrane is the lighter, a lit rim)."""
+    if S.luminance(p.st.bg) > .4:
+        return p.part("membrane", S.tone(p.color, -.045)), p.part("cytoplasm", S.tone(p.color, .05, chroma=.78))
+    return p.part("membrane", S.tone(p.color, .07)), p.part("cytoplasm", S.tone(p.color, -.01, chroma=.9))
+
+
+def _unit_pt(p):
+    return min(p.w / p.uw, p.h / p.uh)
+
+
+def _membraned(p, path, cx, cy, r, memb=None, cyto=None):
+    """A cell's body: the path in the membrane's colour and the cytoplasm inside it (the same path scaled about
+    (cx, cy), r units its radius, or (rx, ry) for a long one), so the membrane reads as a band about 1-3 pt
+    thick."""
+    m0, c0 = (memb, cyto) if memb and cyto else _cell_cols(p)
+    p.path(path, p.solid(memb or m0))
+    if p.st.fill != "none":
+        t = max(.9, min(2.8, .05 * min(p.w, p.h))) / _unit_pt(p)
+        rx, ry = r if isinstance(r, tuple) else (r, r)
+        p.path(_scaled(path, cx, cy, max(.6, 1 - t / rx), max(.6, 1 - t / ry)), p.fill_only(cyto or c0))
+
+
+def _cell_union(p, shapes, col, edge=True):
+    """Shapes drawn as one, outlined round the outside only: ("p", unit path) closed shapes and ("t", unit path,
+    width) round-ended tubes (a lobed nucleus, the bridges between its lobes)."""
+    line = p.st.fill == "none"
+    k = _unit_pt(p)
+    sw = (max(p.st.stroke, .3) if p.st.stroke and p.st.outline != "none" else 0) if edge else 0
+    if sw:
+        e = _cell_edge(p, col)
+        for s in shapes:
+            if s[0] == "p":
+                p.out.append(f'<path d="{p.d(s[1])}" fill="{e}" stroke="{e}" stroke-width="{f(2 * sw)}" '
+                             f'stroke-linejoin="round"/>')
+            else:
+                p.out.append(f'<path d="{p.d(s[1])}" fill="none" stroke="{e}" stroke-width="{f(s[2] * k + 2 * sw)}" '
+                             f'stroke-linecap="round" stroke-linejoin="round"/>')
+    body = p.st.bg if line else col
+    for s in shapes:
+        if s[0] == "t":
+            p.out.append(f'<path d="{p.d(s[1])}" fill="none" stroke="{body}" stroke-width="{f(s[2] * k)}" '
+                         f'stroke-linecap="round" stroke-linejoin="round"/>')
+    for s in shapes:
+        if s[0] == "p":
+            p.path(s[1], p.fill_only(col) if not line else f'fill="{p.st.bg}"')
+
+
+def _cell_tube(p, d, w, col):
+    """A round-ended tube along a unit path, w units wide, outlined like a shape of colour col (a cisterna, an
+    ER sheet, a process)."""
+    _cell_union(p, [("t", d, w)], col)
+
+
+def _cell_nucleus(p, cx, cy, rx, ry, path=None, nucleolus=True, chromatin=True, turn=0.0):
+    """The nucleus every cell shares: a flat disc (or the path of a lobed one) in the nucleus colour, its
+    nucleolus a deeper tone, and when drawn large a few chromatin patches."""
+    col = _c(p, "nucleus")
+    line = p.st.fill == "none"
+    p.path(path or _ell_path(cx, cy, rx, ry), p.solid(col))
+    if p.rich and chromatin and not line:
+        ch = p.part("chromatin", S.tone(col, -.055, chroma=1.08))
+        for i, (u, v, s) in enumerate(((-.45, .28, .2), (.36, .45, .17), (-.18, -.5, .15), (.55, -.05, .13),
+                                       (-.02, .12, .11))):
+            p.path(_blob_path(cx + u * rx, cy + v * ry, s * min(rx, ry) * 1.2, k=i, n=5, amp=2.2, ry=s * min(rx, ry),
+                              turn=turn + i), p.fill_only(ch))
+    if nucleolus:
+        nc = p.part("nucleolus", S.tone(col, -.15, chroma=1.1))
+        p.ell(cx + rx * .24, cy - ry * .2, rx * .26, ry * .26, p.solid(nc) if line else p.fill_only(nc))
+
+
+class _org_cols(dict):
+    """The organelles' colours, each read (and so offered as a part) only when an organelle is drawn."""
+
+    def __init__(self, p):
+        super().__init__()
+        self.p = p
+
+    def __missing__(self, key):
+        p, nuc = self.p, self.p.st.color("nucleus")
+        if key == "ribosomes":
+            v = S.tone(nuc, -.2, chroma=1.2) if p.st.fill != "none" else p.st.ink
+        else:
+            v = p.part(key, {"mitochondria": p.st.color("mitochondrion"), "er": S.tone(nuc, .03, chroma=.85),
+                             "golgi": p.st.color("organelle"),
+                             "vesicles": S.tone(p.st.color("organelle"), -.05, chroma=1.1)}[key])
+        self[key] = v
+        return v
+
+
+def _mini_mito(p, x, y, ln, wd, deg, col):
+    """A small mitochondrion: a capsule with its cristae as one zigzag line."""
+    a, b = ln / 2, wd / 2
+    c = b * 1.33
+    d = (f"M{-a + b},{-b} L{a - b},{-b} C{a - b + c},{-b} {a - b + c},{b} {a - b},{b} L{-a + b},{b} "
+         f"C{-a + b - c},{b} {-a + b - c},{-b} {-a + b},{-b} Z")
+    p.path(_xf(d, x, y, deg), p.solid(col))
+    if p.st.fill != "none":
+        n = 5
+        pts = [(-a + b * .8 + i * (ln - 1.6 * b) / n, b * .5 * (1 if i % 2 else -1)) for i in range(n + 1)]
+        p.stroke(_xf("M" + " L".join(f"{u:.2f},{v:.2f}" for u, v in pts), x, y, deg),
+                 S.tone(col, -.2, chroma=1.1), w=_thin(p, .5))
+
+
+def _mini_golgi(p, x, y, ln, tw, deg, col, ves):
+    """A small Golgi stack: three curved cisternae, the first bowed round the nucleus, and vesicles budding off
+    the far face. deg points away from the nucleus."""
+    for i in range(3):
+        off, a, bow = i * tw * 1.55, ln / 2 * (1 - .16 * i), ln * .2
+        _cell_tube(p, _xf(f"M{-a},{off - bow} Q0,{off + bow} {a},{off - bow}", x, y, deg - 90), tw, col)
+    for u, v in ((-ln * .42, tw * 4.2), (ln * .36, tw * 4.0), (ln * .02, tw * 5.4)):
+        r = tw * .62
+        ca, sa = math.cos(math.radians(deg - 90)), math.sin(math.radians(deg - 90))
+        p.circ(x + u * ca - v * sa, y + u * sa + v * ca, r, p.solid(ves))
+
+
+def _mini_er(p, nuc, a0, a1, gap, tw, col, rib, rows=2):
+    """Rough ER wrapped round part of the nucleus (angles a0..a1, radians): a few sheets as tubes, ribosomes
+    dotted along their outer side."""
+    nx, ny, nrx, nry = nuc
+    for j in range(rows):
+        rr = gap + j * tw * 2.1
+        m = 7
+        pts = [(nx + (nrx + rr) * math.cos(a0 + (a1 - a0) * i / (m - 1)),
+                ny + (nry + rr) * math.sin(a0 + (a1 - a0) * i / (m - 1))) for i in range(m)]
+        _cell_tube(p, _segs_path(pts[0], _smooth(pts, closed=False), close=False), tw, col)
+        if p.st.fill != "none":
+            n = max(4, int(abs(a1 - a0) * (nrx + rr) / (tw * 1.6)))
+            for i in range(1, n):
+                a = a0 + (a1 - a0) * i / n
+                p.dot(nx + (nrx + rr + tw * .95) * math.cos(a), ny + (nry + rr + tw * .95) * math.sin(a),
+                      tw * .28, rib)
+
+
+def _ray(body, x, y, a):
+    """How far the edge of the ellipse body (cx, cy, rx, ry) lies from (x, y) inside it, in direction a."""
+    cx, cy, rx, ry = body
+    c, s = math.cos(a), math.sin(a)
+    dx, dy = (x - cx) / rx, (y - cy) / ry
+    A = (c / rx) ** 2 + (s / ry) ** 2
+    B = 2 * (dx * c / rx + dy * s / ry)
+    C = dx * dx + dy * dy - 1
+    return (-B + math.sqrt(max(B * B - 4 * A * C, 0))) / (2 * A)
+
+
+def _cell_organelles(p, body, nuc, turn=0.0, k=1.0, mito=3, ves=4, er=True, golgi=True, rows=2):
+    """Drawn large only: flat organelles in the cytoplasm, in the band between the nucleus (cx, cy, rx, ry) and
+    the membrane (the ellipse body), laid out round the nucleus from the angle turn (degrees): the ER wrapped
+    round one side, the Golgi stack facing it, mitochondria and vesicles in the rest."""
+    if not p.rich:
+        return
+    nx, ny, nrx, nry = nuc
+    cols = _org_cols(p)
+    s = min(body[2], body[3]) * .1 * k
+
+    def spot(deg, frac):
+        a = math.radians(turn + deg)
+        c, si = math.cos(a), math.sin(a)
+        t0 = 1 / math.sqrt((c / nrx) ** 2 + (si / nry) ** 2) if nrx and nry else 0
+        t1 = _ray(body, nx, ny, a)
+        t = t0 + (t1 - t0) * frac
+        return nx + c * t, ny + si * t, t1 - t0, math.degrees(a)
+
+    if er:
+        a = math.radians(turn - 40)
+        g = spot(-40, 0)[2]
+        if g > s * 2.2:
+            _mini_er(p, nuc, a - .7, a + .75, max(s * .55, g * .14), s * .52, cols["er"], cols["ribosomes"],
+                     rows=rows if g > s * 4.2 else 1)
+    if golgi:
+        x, y, g, deg = spot(150, .4)
+        if g > s * 3.2:
+            _mini_golgi(p, x - math.cos(math.radians(deg)) * s * .8, y - math.sin(math.radians(deg)) * s * .8,
+                        s * 3.4, s * .55, deg, cols["golgi"], cols["vesicles"])
+    for i, deg in enumerate((45, 235, 95, 300, 190)[:mito]):
+        x, y, g, d = spot(deg, .55)
+        if g > s * 1.7:
+            _mini_mito(p, x, y, s * 3.1, s * 1.25, d + 90 + (18 if i % 2 else -14), cols["mitochondria"])
+    for deg, frac, r in ((70, .82, .62), (120, .78, .5), (205, .8, .56), (262, .8, .44), (10, .84, .5),
+                         (170, .8, .4))[:ves]:
+        x, y, g, _ = spot(deg, frac)
+        if g > s * 1.2:
+            p.circ(x, y, s * r, p.solid(cols["vesicles"]))
+
+
+def _long_rich(p):
+    """An elongated cell (a fibroblast, a sperm, a heart muscle cell) is drawn in detail once its long side is
+    large: Pen.rich looks at the short side. A pose "detail" still decides."""
+    d = str(p.p.get("detail", "")).strip().lower()
+    if not p.rich and not d and max(p.w, p.h) >= 1.8 * DETAIL_PT:
+        p.p = {**p.p, "detail": "rich"}
+
+
 def _cell_body(p, body, nucleus=None, nuc_role="nucleus", nucleolus=True):
     p.path(body)
     if nucleus:
@@ -2141,8 +2447,11 @@ def _cell_body(p, body, nucleus=None, nuc_role="nucleus", nucleolus=True):
 
 @glyph("cell", "cells", "Cell", 44, 38, "cell", aliases=("generic cell", "mammalian cell", "host cell"))
 def _cell(p):
-    _cell_body(p, "M50,4 C80,4 97,24 96,50 C95,78 76,96 48,96 C20,96 3,76 4,48 C5,22 22,4 50,4 Z", (56, 54, 22, 22))
-    p.shine(30, 22, 16, 8)
+    """A cell: membrane, cytoplasm, nucleus and nucleolus; drawn large, the ER, a Golgi stack, mitochondria and
+    vesicles too (each a part, pose "colors")."""
+    _membraned(p, "M50,4 C80,4 97,24 96,50 C95,78 76,96 48,96 C20,96 3,76 4,48 C5,22 22,4 50,4 Z", 50, 50, 46)
+    _cell_organelles(p, (50, 50, 40, 40), (56, 54, 22, 22), turn=-10)
+    _cell_nucleus(p, 56, 54, 22, 22)
 
 
 @glyph("cell_blob", "cells", "Cell (irregular)", 46, 36, "cell", aliases=("amorphous cell",))
@@ -2153,12 +2462,17 @@ def _cell_blob(p):
 
 @glyph("cancer_cell", "cells", "Cancer cell", 44, 40, "cell_2", aliases=("tumor cell", "tumour cell", "malignant cell"))
 def _cancer(p):
-    _cell_body(p, "M50,4 C62,10 70,2 80,12 C90,22 84,32 94,42 C100,54 90,62 94,74 C96,88 80,92 70,94 "
+    """A cancer cell: an uneven outline, a large irregular nucleus with two nucleoli; drawn large, its organelles
+    and a few spare vesicles."""
+    _membraned(p, "M50,4 C62,10 70,2 80,12 C90,22 84,32 94,42 C100,54 90,62 94,74 C96,88 80,92 70,94 "
                   "C58,98 50,90 38,96 C24,100 12,90 10,78 C8,66 2,58 6,46 C10,34 4,24 14,14 C24,4 38,10 50,4 Z",
-               None)
-    p.path("M38,34 C48,28 64,32 68,42 C72,54 66,68 54,70 C42,72 30,64 30,52 C30,44 32,38 38,34 Z",
-           p.paint(_c(p, "nucleus")))
-    p.ell(56, 46, 6, 5, p.paint(S.darker(_c(p, "nucleus"), .25)))
+               51, 51, 44)
+    _cell_organelles(p, (51, 51, 36, 36), (49, 51, 20, 19), turn=30, ves=5)
+    _cell_nucleus(p, 49, 51, 20, 19, path="M38,34 C48,28 64,32 68,42 C72,54 66,68 54,70 C42,72 30,64 30,52 "
+                  "C30,44 32,38 38,34 Z", nucleolus=False)
+    nc = p.part("nucleolus", S.tone(_c(p, "nucleus"), -.15, chroma=1.1))
+    for x, y, r in ((56, 46, 5.5), (42, 57, 4)):
+        p.ell(x, y, r, r * .85, p.solid(nc) if p.st.fill == "none" else p.fill_only(nc))
 
 
 @glyph("apoptotic_cell", "cells", "Apoptotic cell", 36, 34, "neutral", aliases=("dead cell", "dying cell", "apoptosis",
@@ -2166,19 +2480,38 @@ def _cancer(p):
 def _apoptotic(p):
     if p.p and _a8_apoptotic_plain(p):              # pose {"style": "plain"}: a lobed cloud, nothing else
         return
+    """A cell in apoptosis: shrunken and blebbing, its chromatin condensed (pose "colors": {"membrane",
+    "cytoplasm", "nucleus", "blebs"}); drawn large, the nucleus broken into fragments and each apoptotic body
+    carrying a piece of it."""
     p.space(126, 120)
-    p.path("M36,30 C30,14 50,6 60,18 C70,4 92,10 90,28 C108,28 114,50 100,60 C112,74 100,94 84,88 C80,104 56,108 50,92 "
-           "C34,102 14,88 24,72 C8,64 14,38 36,30 Z", p.solid())
-    p.path("M50,46 C58,40 70,44 72,54 C74,64 64,72 54,68 C46,64 44,52 50,46 Z", p.solid(S.darker(p.color, .25)))
+    _membraned(p, "M36,30 C30,14 50,6 60,18 C70,4 92,10 90,28 C108,28 114,50 100,60 C112,74 100,94 84,88 "
+                  "C80,104 56,108 50,92 C34,102 14,88 24,72 C8,64 14,38 36,30 Z", 62, 56, 44)
+    nuc = p.part("nucleus", S.tone(p.st.color("nucleus"), -.14, chroma=1.15))
+    bleb = p.part("blebs", p.color)
+    if p.rich:
+        for i, (x, y, r) in enumerate(((52, 50, 9), (68, 46, 7.5), (66, 64, 8.5), (50, 68, 6), (80, 58, 5))):
+            p.path(_blob_path(x, y, r, k=i, n=6, amp=1.4), p.solid(nuc))
+        cols = _org_cols(p)
+        for x, y, d in ((40, 40, 30), (84, 78, -20)):
+            _mini_mito(p, x, y, 11, 4.6, d, cols["mitochondria"])
+    else:
+        p.path("M50,46 C58,40 70,44 72,54 C74,64 64,72 54,68 C46,64 44,52 50,46 Z", p.solid(nuc))
     for x, y, r in ((112, 96, 7), (16, 104, 5.5), (108, 14, 5), (10, 24, 4.5)):
-        p.circ(x, y, r, p.solid())
+        p.circ(x, y, r, p.solid(bleb))
+        if p.rich and r > 5:
+            p.circ(x + r * .15, y - r * .1, r * .42, p.solid(nuc))
 
 
 @glyph("stem_cell", "cells", "Stem cell", 40, 40, "cell_3", aliases=("progenitor", "ipsc", "es cell"))
 def _stem(p):
-    p.circ(50, 50, 48, f'fill="none" stroke="{p.color}" stroke-width="{f(p.st.line)}" stroke-dasharray="2 2"')
-    _cell_body(p, "M50,12 C72,12 88,28 88,50 C88,72 72,88 50,88 C28,88 12,72 12,50 C12,28 28,12 50,12 Z",
-               (50, 50, 22, 22))
+    """A stem cell: a round cell with a large nucleus and scant cytoplasm inside a dashed halo (its potential;
+    part "halo"); drawn large, a few mitochondria and its ER."""
+    halo = p.part("halo", S.tone(p.color, -.08))
+    p.circ(50, 50, 48, f'fill="none" stroke="{halo if p.st.fill != "none" else p.st.ink}" '
+                       f'stroke-width="{f(max(_thin(p, .9), p.st.line))}" stroke-dasharray="2 2"')
+    _membraned(p, _ell_path(50, 50, 38, 38), 50, 50, 38)
+    _cell_organelles(p, (50, 50, 33, 33), (50, 51, 21, 20), turn=10, golgi=False, mito=4, ves=3, rows=1)
+    _cell_nucleus(p, 50, 51, 21, 20)
 
 
 @glyph("round_cell", "cells", "Cell (round)", 36, 36, "cell", aliases=("round cell", "blood cell", "leukocyte",
@@ -2228,7 +2561,30 @@ def _neuron(p):
 
 @glyph("epithelial_cell", "cells", "Epithelial cell", 20, 36, "cell", aliases=("columnar cell", "enterocyte"))
 def _epi(p):
-    _cell_body(p, "M8,10 C8,2 92,2 92,10 L92,96 L8,96 Z", (50, 72, 24, 13))
+    """A columnar epithelial cell: its nucleus low, a brush border of microvilli on top (part "microvilli");
+    drawn large, the Golgi over the nucleus, mitochondria and secretory vesicles under the apical membrane, a
+    tight junction at each upper corner (part "junctions")."""
+    p.space(50, 90)
+    line = p.st.fill == "none"
+    vill = p.part("microvilli", S.tone(p.color, -.045))
+    n = 8 if p.rich else 4
+    for i in range(n):
+        x = 8 + 34 * (i + .5) / n
+        _cell_tube(p, f"M{x:.1f},3 L{x:.1f},9", 2.6 if p.rich else 4.2, vill)
+    body = "M3,14 C3,9 6,8 10,8 L40,8 C44,8 47,9 47,14 L47,83 C47,87 45,88 41,88 L9,88 C5,88 3,87 3,83 Z"
+    _membraned(p, body, 25, 48, 22)
+    if p.rich:
+        cols = _org_cols(p)
+        for x, y in ((13, 15), (21, 15), (29, 15), (37, 15), (17, 21), (33, 21)):
+            p.circ(x, y, 2.3, p.solid(cols["vesicles"]))
+        _mini_golgi(p, 25, 38, 22, 2.2, 90, cols["golgi"], cols["vesicles"])
+        for x, y, d in ((11, 32, 80), (39, 33, 100), (11, 79, 90), (39, 78, 90)):
+            _mini_mito(p, x, y, 11, 4.4, d, cols["mitochondria"])
+        if not line:
+            jn = p.part("junctions", S.tone(p.color, -.2, chroma=1.1))
+            for x in (4.6, 45.4):
+                p.path(_ell_path(x, 13, 1.3, 3), p.fill_only(jn))
+    _cell_nucleus(p, 25, 63, 13, 15)
 
 
 @glyph("epithelium", "organs", "Epithelium", 64, 30, "cell", aliases=("epithelial layer", "monolayer", "barrier"))
@@ -2241,8 +2597,26 @@ def _epithelium(p):
 
 @glyph("fibroblast", "cells", "Fibroblast", 48, 20, "cell_2", aliases=("stromal cell", "mesenchymal cell", "caf"))
 def _fibro(p):
-    _cell_body(p, "M2,52 C20,40 34,22 52,24 C70,26 80,40 98,44 C82,54 72,74 52,76 C32,78 20,60 2,52 Z",
-               (52, 50, 12, 14))
+    """A fibroblast: a spindle with an oval nucleus; drawn large, stress fibres along its length (part
+    "fibres"), the ER round the nucleus and mitochondria out in its arms."""
+    _long_rich(p)
+    p.space(240, 100)
+    body = ("M4,56 C30,50 60,30 96,22 C116,18 132,20 150,26 C176,34 206,34 236,30 C214,44 190,56 170,68 "
+            "C150,80 126,84 100,80 C70,76 40,64 4,56 Z")
+    _membraned(p, body, 120, 52, (110, 28))
+    line = p.st.fill == "none"
+    if p.rich:
+        cols = _org_cols(p)
+        if not line:
+            fb = p.part("fibres", S.tone(p.color, -.1, chroma=1.05))
+            for d in ("M24,56 C60,46 90,34 118,32 C150,30 180,38 222,34",
+                      "M30,60 C70,62 100,70 130,70 C160,70 186,56 214,42", "M70,48 C100,40 140,44 190,44"):
+                p.stroke(d, fb, w=_thin(p, .55))
+        _mini_er(p, (120, 52, 20, 13), 3.3, 4.6, 4, 3.2, cols["er"], cols["ribosomes"], rows=2)
+        _mini_golgi(p, 146, 64, 16, 2.6, 30, cols["golgi"], cols["vesicles"])
+        for x, y, d in ((58, 52, -14), (84, 38, -20), (176, 46, -8), (202, 42, -12), (96, 72, 6)):
+            _mini_mito(p, x, y, 15, 5.4, d, cols["mitochondria"])
+    _cell_nucleus(p, 120, 52, 20, 13, turn=.2)
 
 
 @glyph("rbc", "cells", "Red blood cell", 24, 18, "accent", aliases=("erythrocyte", "red cell"))
@@ -2253,7 +2627,25 @@ def _rbc(p):
 
 @glyph("platelet", "cells", "Platelet", 16, 10, "highlight", aliases=("thrombocyte",))
 def _platelet(p):
-    p.path("M10,50 C10,20 40,12 60,16 C86,20 96,40 90,62 C84,82 50,90 30,82 C16,76 10,64 10,50 Z")
+    """A platelet: a small disc with its granules (part "granules"); drawn large, pale alpha granules and small
+    dark dense granules, and the ring of microtubules under its rim (part "microtubules")."""
+    p.space(160, 100)
+    body = "M8,50 C8,20 50,8 86,10 C128,12 154,30 152,54 C150,80 112,94 72,92 C34,90 8,78 8,50 Z"
+    _membraned(p, body, 80, 51, (72, 42))
+    gran = p.part("granules", S.tone(p.st.color("kinase"), .1, chroma=.75))
+    line = p.st.fill == "none"
+    if p.rich:
+        if not line:
+            p.stroke(_scaled(body, 80, 51, .8), p.part("microtubules", S.tone(p.color, -.12)), w=_thin(p, .6),
+                     dash=None)
+        for x, y, r in ((52, 42, 9), (84, 34, 8), (110, 50, 9.5), (70, 64, 8.5), (100, 72, 7), (42, 62, 6.5)):
+            p.circ(x, y, r, p.solid(gran))
+        dense = S.tone(gran, -.22, chroma=1.2)
+        for x, y in ((72, 46), (124, 60), (56, 78), (92, 56)):
+            p.circ(x, y, 3.4, p.solid(dense))
+    else:
+        for x, y, r in ((60, 44, 11), (98, 58, 12)):
+            p.circ(x, y, r, p.solid(gran))
 
 
 @glyph("organoid", "cells", "Organoid", 40, 40, "cell", aliases=("spheroid", "embryoid body", "3d culture"))
@@ -2262,12 +2654,23 @@ def _organoid(p):
     for i in range(14):
         a = i / 14 * 2 * math.pi
         k.append((50 + 36 * math.cos(a), 50 + 36 * math.sin(a)))
+    memb = _cell_cols(p)[0]
     for x, y in k:
-        p.circ(x, y, 13)
-        p.circ(50 + (x - 50) * 1.02, 50 + (y - 50) * 1.02, 5, p.paint(_c(p, "nucleus")))
-    # the lumen: a pale wash of the cells' colour, not a hole in the page
-    p.circ(50, 50, 20, f'fill="{S.mix(p.color, "#FFFFFF", .4)}" fill-opacity=".55" '
-                       f'stroke="{S.darker(p.color, .3)}" stroke-width="{f(p.st.stroke)}"')
+        if p.rich:
+            _membraned(p, _ell_path(x, y, 13, 13), x, y, 13)
+        else:
+            p.circ(x, y, 13, p.solid(memb))
+    for x, y in k:
+        if p.rich:
+            _cell_nucleus(p, 50 + (x - 50) * 1.04, 50 + (y - 50) * 1.04, 5.5, 5.5, chromatin=False)
+        else:
+            p.circ(50 + (x - 50) * 1.02, 50 + (y - 50) * 1.02, 5, p.paint(_c(p, "nucleus")))
+    # the lumen: a pale wash of the cells' colour, not a hole in the page (part "lumen")
+    lum = p.part("lumen", S.mix(p.color, p.st.bg, .55))
+    p.circ(50, 50, 20, p.solid(lum))
+    if p.rich and p.st.fill != "none":
+        for i, (x, y) in enumerate(((44, 46), (56, 44), (52, 56), (42, 56), (60, 53))):
+            p.circ(x, y, 1.6 + .4 * (i % 2), p.fill_only(S.tone(lum, -.08)))
 
 
 def _stroke_col(p):
@@ -2346,52 +2749,136 @@ def _oligo(p):
 
 @glyph("hepatocyte", "cells", "Hepatocyte", 30, 28, "cell_2", aliases=("liver cell",))
 def _hepatocyte(p):
+    """A hepatocyte: a polygonal cell with two nuclei; drawn large, its rough ER, many mitochondria, glycogen
+    rosettes (part "glycogen") and a lipid droplet (part "lipid")."""
     p.space(120, 112)
-    p.path("M34,6 L86,6 C92,6 96,8 99,13 L116,50 C118,54 118,58 116,62 L99,99 C96,104 92,106 86,106 L34,106 "
-           "C28,106 24,104 21,99 L4,62 C2,58 2,54 4,50 L21,13 C24,8 28,6 34,6 Z", p.solid())
+    body = ("M34,6 L86,6 C92,6 96,8 99,13 L116,50 C118,54 118,58 116,62 L99,99 C96,104 92,106 86,106 L34,106 "
+            "C28,106 24,104 21,99 L4,62 C2,58 2,54 4,50 L21,13 C24,8 28,6 34,6 Z")
+    _membraned(p, body, 60, 56, 52)
+    if p.rich:
+        cols = _org_cols(p)
+        line = p.st.fill == "none"
+        _mini_er(p, (46, 52, 13, 13), 3.6, 5.0, 3.2, 2.6, cols["er"], cols["ribosomes"], rows=2)
+        _mini_er(p, (78, 62, 13, 13), .2, 1.5, 3.2, 2.6, cols["er"], cols["ribosomes"], rows=2)
+        _mini_golgi(p, 64, 30, 15, 2.2, -70, cols["golgi"], cols["vesicles"])
+        for x, y, d in ((26, 34, 60), (32, 82, -30), (62, 92, 10), (94, 38, 70), (100, 78, -60), (20, 58, 95),
+                        (84, 90, 20)):
+            _mini_mito(p, x, y, 11, 4.4, d, cols["mitochondria"])
+        if not line:
+            gly = p.part("glycogen", S.tone(p.color, -.12, chroma=1.1))
+            for gx, gy in ((40, 24), (50, 80), (88, 24), (104, 60)):
+                for j in range(5):
+                    a = j / 5 * 2 * math.pi
+                    p.dot(gx + 2.4 * math.cos(a), gy + 2.4 * math.sin(a), 1.2, gly)
+        p.circ(34, 68, 5.5, p.solid(p.part("lipid", p.nat("#F2DE9B"))))
     for x, y in ((46, 52), (78, 62)):
-        p.circ(x, y, 13, p.solid(_c(p, "nucleus")))
-        p.circ(x + 3, y - 2, 4, p.fill_only(S.darker(_c(p, "nucleus"), .25)))
+        _cell_nucleus(p, x, y, 13, 13)
 
 
 @glyph("adipocyte", "cells", "Adipocyte", 28, 28, "cell_2", aliases=("fat cell", "adipose", "white adipocyte"))
 def _adipocyte(p):
+    """An adipocyte: one large lipid droplet (part "lipid") fills it, the cytoplasm a thin rim with the nucleus
+    squeezed flat against the membrane; drawn large, small mitochondria and droplets in the rim."""
     p.space(110, 110)
-    p.circ(55, 55, 51, p.solid())
-    p.circ(52, 53, 41, p.solid(p.nat("#F7E5A6") if p.natural else S.lighter(p.color, .55)))
-    p.shade("M26,40 C30,24 46,16 62,18 C46,24 36,34 32,50 Z", "#FFFFFF", .5)
-    p.path("M86,78 C94,70 100,58 100,46 C104,60 100,76 90,86 Z", p.solid(_c(p, "nucleus")))
+    _membraned(p, _ell_path(55, 55, 51, 51), 55, 55, 51)
+    p.circ(52, 53, 41, p.solid(p.part("lipid", p.nat("#F7E5A6") if p.natural else S.lighter(p.color, .55))))
+    if p.rich:
+        cols = _org_cols(p)
+        for x, y, d in ((30, 14, 160), (12, 66, 100), (70, 100, 10)):
+            _mini_mito(p, x, y, 9, 3.6, d, cols["mitochondria"])
+        for x, y in ((50, 100), (100, 30), (14, 40)):
+            p.circ(x, y, 2.4, p.solid(p.part("lipid", p.nat("#F7E5A6"))))
+    _cell_nucleus(p, 0, 0, 0, 0, path="M86,78 C94,70 100,58 100,46 C104,60 100,76 90,86 Z", nucleolus=False,
+                  chromatin=False)
 
 
 @glyph("cardiomyocyte", "cells", "Cardiomyocyte", 44, 17, "tissue", aliases=("myocyte", "heart muscle cell"))
 def _cardiomyocyte(p):
+    """A cardiomyocyte: a branched rod striped by its sarcomeres (part "sarcomeres"), stepped intercalated discs
+    at its ends (part "discs"); drawn large, the A bands as darker stripes between Z lines, rows of mitochondria
+    between the myofibrils, and two central nuclei."""
+    _long_rich(p)
     p.space(220, 84)
-    red = p.nat("#D97F74")
-    line = S.darker(red, .3) if p.st.fill != "none" else p.st.ink
-    p.path("M14,14 L196,14 L196,36 L210,36 L210,70 L24,70 L24,48 L10,48 L10,18 C10,16 12,14 14,14 Z", p.solid(red))
+    red = p.part("cytoplasm", p.nat("#D97F74"))
+    line = p.st.fill == "none"
+    body = "M14,14 L196,14 L196,36 L210,36 L210,70 L24,70 L24,48 L10,48 L10,18 C10,16 12,14 14,14 Z"
+    _membraned(p, body, 110, 42, (100, 28), cyto=red)
+    z = p.part("sarcomeres", S.tone(red, -.12, chroma=1.05))
+    if p.rich and not line:
+        for x in range(34, 190, 14):
+            p.rect(x + 3, 18, 8, 48, r=0, paint=p.fill_only(S.tone(red, -.04)))
+        cols = _org_cols(p)
+        for y in (30, 54):
+            for x in range(41, 190, 28):
+                if abs(x - 110) > 26:
+                    _mini_mito(p, x, y, 10, 3.6, 0, cols["mitochondria"])
     for x in range(34, 196, 14):
-        p.stroke(f"M{x},16 L{x},68", line, w=_thin(p, .5))
-    p.ell(110, 42, 20, 11, p.solid(_c(p, "nucleus")))
+        if abs(x - 110) > 22 or not p.rich:
+            p.stroke(f"M{x},17 L{x},67", z if not line else p.st.ink, w=_thin(p, .5))
+    disc = p.part("discs", S.tone(red, -.2, chroma=1.1))
+    if not line:
+        p.stroke("M196,16 L196,36 L210,36 L210,68", disc, w=_thin(p, 1.1))
+        p.stroke("M12,16 L12,48 L24,48 L24,68", disc, w=_thin(p, 1.1))
+    if p.rich:
+        _cell_nucleus(p, 96, 42, 12, 8)
+        _cell_nucleus(p, 124, 42, 12, 8)
+    else:
+        _cell_nucleus(p, 110, 42, 20, 11)
 
 
 @glyph("sperm", "cells", "Sperm", 34, 10, "cell", aliases=("spermatozoon", "male gamete"))
 def _sperm(p):
+    """A sperm cell: the head (its nucleus under the acrosome cap; parts "nucleus", "acrosome"), the midpiece
+    wound with mitochondria (part "midpiece") and the flagellum (part "flagellum"); drawn large, the
+    mitochondrial helix and the tail tapering to its end piece."""
+    _long_rich(p)
     p.space(170, 50)
-    c = _stroke_col(p)
-    p.stroke("M40,25 C60,8 76,42 96,25 C112,10 128,40 146,25 C154,18 162,22 168,26", c, w=max(.6, p.st.line * 1.2))
-    p.path("M34,19 L50,21 L50,29 L34,31 Z", p.solid(S.darker(p.color, .15)))
-    p.ell(20, 25, 18, 12, p.solid())
-    p.ell(15, 25, 9, 8, p.fill_only(_c(p, "nucleus")))
+    line = p.st.fill == "none"
+    tail = p.part("flagellum", _stroke_col(p))
+    mid = p.part("midpiece", p.st.color("mitochondrion") if p.rich else S.darker(p.color, .15))
+    wave = [(48, 25), (62, 10), (78, 40), (96, 25), (112, 10), (128, 40), (146, 25), (154, 18), (162, 22), (168, 26)]
+    if p.rich:
+        _ribbon(p, [(48, 25), (60, 14), (78, 38), (96, 25), (112, 12), (128, 38), (146, 25), (154, 19), (162, 22),
+                    (168, 26)], lambda t: 4.2 * (1 - .8 * t), p.solid(tail), n=14)
+    else:
+        p.stroke("M40,25 C60,8 76,42 96,25 C112,10 128,40 146,25 C154,18 162,22 168,26", tail,
+                 w=max(.6, p.st.line * 1.2))
+    del wave
+    p.path("M34,19 L50,20.5 C52,21 52,29 50,29.5 L34,31 Z", p.solid(mid))
+    if p.rich and not line:
+        for x in range(36, 50, 3):
+            p.stroke(f"M{x},{19.6 + (x - 34) * .09:.1f} L{x + 2.4},{30.4 - (x - 34) * .09:.1f}",
+                     S.tone(mid, -.16, chroma=1.1), w=_thin(p, .5))
+    p.ell(20, 25, 18, 12, p.solid(p.part("membrane", p.color)))
+    if p.rich:
+        p.path("M6,20 C8,12 16,12 22,14 C16,16 12,20 11,25 C10,30 12,34 16,36 C10,36 6,32 6,28 Z",
+               p.solid(p.part("acrosome", S.tone(p.color, .08, chroma=.7))))
+    p.ell(17 if p.rich else 15, 25, 10 if p.rich else 9, 8, p.fill_only(_c(p, "nucleus")) if not line else
+          p.solid(_c(p, "nucleus")))
 
 
 @glyph("oocyte", "cells", "Oocyte", 30, 30, "cell_2", aliases=("egg", "zygote", "ovum"))
 def _oocyte(p):
+    """An oocyte inside its zona pellucida (part "zona"), a polar body in the space under it (part "polar
+    body"), the large nucleus (germinal vesicle) with its nucleolus; drawn large, cortical granules under the
+    membrane (part "granules") and organelles scattered through the ooplasm."""
     p.space(120, 120)
-    p.circ(60, 60, 56, p.solid(S.lighter(p.color, .55)))
-    p.circ(60, 62, 45, p.solid())
-    p.circ(60, 12, 7, p.solid(S.lighter(p.color, .2)))
-    p.circ(64, 62, 15, p.solid(_c(p, "nucleus")))
-    p.circ(68, 58, 4.5, p.fill_only(S.darker(_c(p, "nucleus"), .25)))
+    p.circ(60, 60, 56, p.solid(p.part("zona", S.lighter(p.color, .55))))
+    if p.rich and p.st.fill != "none":
+        p.circ(60, 60, 50.5, p.fill_only(S.mix(p.part("zona", S.lighter(p.color, .55)), p.st.bg, .45)))
+    _membraned(p, _ell_path(60, 62, 45, 45), 60, 62, 45)
+    p.circ(60, 12, 7, p.solid(p.part("polar body", S.lighter(p.color, .2))))
+    if p.rich:
+        gran = p.part("granules", S.tone(p.color, -.12, chroma=1.1))
+        for i in range(22):
+            a = i / 22 * 2 * math.pi + .1
+            p.circ(60 + 39.5 * math.cos(a), 62 + 39.5 * math.sin(a), 1.5, p.solid(gran))
+        cols = _org_cols(p)
+        for x, y, d in ((38, 44, 30), (44, 84, -40), (80, 86, 20), (34, 66, 90)):
+            _mini_mito(p, x, y, 8, 3.2, d, cols["mitochondria"])
+        for x, y in ((52, 38), (86, 44), (62, 90), (30, 54)):
+            p.circ(x, y, 2.2, p.solid(cols["vesicles"]))
+    _cell_nucleus(p, 64, 62, 15, 15)
 
 
 @glyph("blastocyst", "cells", "Blastocyst", 30, 30, "cell_3", aliases=("blastula", "preimplantation embryo"))
@@ -2407,15 +2894,11 @@ def _blastocyst(p):
     if _liv_zona_kind(p, True) == "shaded":
         _liv_zona_shaded(p, 57, 8)
     else:
-        p.circ(60, 60, 57, p.solid(S.lighter(p.color, .6)))
-        p.circ(60, 60, 49, p.solid(p.st.bg if p.st.fill == "none" else S.lighter(p.color, .82)))
-    for i in range(14):
-        a = i / 14 * 2 * math.pi
-        x, y = 60 + 41 * math.cos(a), 60 + 41 * math.sin(a)
-        p.out.append(f'<ellipse cx="{f(p.X(x))}" cy="{f(p.Y(y))}" rx="{f(p.sx(10.5))}" ry="{f(p.sy(6.5))}" '
-                     f'transform="rotate({math.degrees(a) + 90:.1f} {f(p.X(x))} {f(p.Y(y))})" {p.solid()}/>')
-    for x, y in ((40, 48), (34, 64), (48, 72), (52, 56), (42, 82)):
-        p.circ(x, y, 10, p.solid(_c(p, "cell_2")))
+        p.circ(60, 60, 57, p.solid(p.part("zona", S.lighter(p.color, .6))))
+        p.circ(60, 60, 49, p.solid(p.st.bg if p.st.fill == "none" else
+                                   p.part("blastocoel", S.lighter(p.color, .82))))
+    _trophectoderm(p, 14, 41, 10.5, 6.5)
+    _blastomeres(p, ((40, 48), (34, 64), (48, 72), (52, 56), (42, 82)), 10, _icm(p), nuclei=p.rich)
 
 
 def _zona(p, r=57, t=6):
@@ -2423,15 +2906,38 @@ def _zona(p, r=57, t=6):
     "shaded" draws it as a grey shaded ring with no ink line)."""
     if _liv_zona_kind(p, True) == "shaded":
         return _liv_zona_shaded(p, r, t)
-    p.circ(60, 60, r, p.solid(S.lighter(p.color, .72)))
-    p.circ(60, 60, r - t, p.solid(p.st.bg if p.st.fill == "none" else S.lighter(p.color, .9)))
+    p.circ(60, 60, r, p.solid(p.part("zona", S.lighter(p.color, .72))))
+    p.circ(60, 60, r - t, p.solid(p.st.bg if p.st.fill == "none" else
+                                  p.part("perivitelline", S.lighter(p.color, .9))))
 
 
 def _blastomeres(p, places, r, color=None, nuclei=True):
+    """Cells of an early embryo (part "blastomeres" unless a lineage colour is given); drawn large, each inside
+    its membrane band with a nucleolus in its nucleus."""
+    col = color or p.part("blastomeres", S.lighter(p.color, .25))
     for x, y in places:
-        p.circ(x, y, r, p.solid(color or S.lighter(p.color, .25)))
+        if p.rich:
+            _membraned(p, _ell_path(x, y, r, r), x, y, r, memb=S.tone(col, -.06), cyto=col)
+        else:
+            p.circ(x, y, r, p.solid(col))
         if nuclei:
-            p.circ(x + r * .12, y - r * .1, r * .3, p.solid(S.mix(_c(p, "nucleus"), p.st.bg, .2)))
+            nc = p.part("nucleus", S.mix(p.st.color("nucleus"), p.st.bg, .2))
+            p.circ(x + r * .12, y - r * .1, r * .3, p.solid(nc))
+            if p.rich and p.st.fill != "none":
+                p.circ(x + r * .18, y - r * .16, r * .09, p.fill_only(p.part("nucleolus", S.tone(nc, -.16))))
+
+
+def _tint(p, role, t):
+    """A paler tone of a role's colour, or exactly the colour the pose gives that role (an older part name)."""
+    return p.part(role, None) or S.lighter(p.st.color(role), t)
+
+
+def _icm(p, key="inner"):
+    """The inner cell mass's colour: pose "inner" (or "epi"), else the part "inner cell mass"."""
+    v = p.p.get(key)
+    if isinstance(v, str) and v:
+        return S.resolve_color(v, p.st, "cell_2")
+    return p.part("epiblast" if key == "epi" else "inner cell mass", _c(p, "cell_2"))
 
 
 @glyph("zygote", "cells", "Zygote", 30, 30, "cell_3", aliases=("fertilised egg", "fertilized egg", "one-cell embryo",
@@ -2439,10 +2945,15 @@ def _blastomeres(p, places, r, color=None, nuclei=True):
 def _zygote(p):
     p.space(120, 120)
     _zona(p)
-    p.circ(60, 60, 44, p.solid(S.lighter(p.color, .25)))
+    col = p.part("cytoplasm", S.lighter(p.color, .25))
+    _membraned(p, _ell_path(60, 60, 44, 44), 60, 60, 44, memb=S.tone(col, -.06, chroma=1.1), cyto=col)
+    nc = p.part("nucleus", S.mix(p.st.color("nucleus"), p.st.bg, .2))
     for x in (48, 72):                                   # the two pronuclei
-        p.circ(x, 60, 10, p.solid(S.mix(_c(p, "nucleus"), p.st.bg, .2)))
-    p.circ(96, 24, 6, p.solid(S.lighter(p.color, .25)))  # a polar body
+        p.circ(x, 60, 10, p.solid(nc))
+        if p.rich and p.st.fill != "none":
+            for dx, dy in ((-2.5, -2), (2.6, 2.4)):
+                p.circ(x + dx, 60 + dy, 2.2, p.fill_only(p.part("nucleolus", S.tone(nc, -.16))))
+    p.circ(96, 24, 6, p.solid(p.part("polar body", col)))  # a polar body
 
 
 @glyph("two_cell", "cells", "Two-cell embryo", 30, 30, "cell_3", aliases=("2-cell embryo", "2-cell", "two-cell",
@@ -2480,18 +2991,25 @@ def _morula(p):
     if _truthy(p.p.get("irregular")):
         return _embryo_irregular(p, "morula")
     _zona(p)
-    for i in range(10):
-        a = i / 10 * 2 * math.pi + .2
-        p.circ(60 + 33 * math.cos(a), 60 + 33 * math.sin(a), 12.5, p.solid(S.lighter(p.color, .25)))
-    _blastomeres(p, ((48, 50), (72, 52), (58, 72), (62, 40)), 12.5, _pc(p, "inner", "cell_2"), nuclei=False)
+    _blastomeres(p, [(60 + 33 * math.cos(i / 10 * 2 * math.pi + .2), 60 + 33 * math.sin(i / 10 * 2 * math.pi + .2))
+                     for i in range(10)], 12.5, p.part("outer cells", p.part("blastomeres", S.lighter(p.color, .25))),
+                 nuclei=p.rich)
+    _blastomeres(p, ((48, 50), (72, 52), (58, 72), (62, 40)), 12.5, _icm(p), nuclei=False)
 
 
 def _trophectoderm(p, n, r, rx, ry):
+    """The ring of flattened trophectoderm cells (part "trophectoderm"); drawn large, each with its nucleus."""
+    col = p.part("trophectoderm", p.color)
+    nc = p.part("nucleus", S.mix(p.st.color("nucleus"), p.st.bg, .2))
     for i in range(n):
         a = i / n * 2 * math.pi
         x, y = 60 + r * math.cos(a), 60 + r * math.sin(a)
         p.out.append(f'<ellipse cx="{f(p.X(x))}" cy="{f(p.Y(y))}" rx="{f(p.sx(rx))}" ry="{f(p.sy(ry))}" '
-                     f'transform="rotate({math.degrees(a) + 90:.1f} {f(p.X(x))} {f(p.Y(y))})" {p.solid()}/>')
+                     f'transform="rotate({math.degrees(a) + 90:.1f} {f(p.X(x))} {f(p.Y(y))})" {p.solid(col)}/>')
+        if p.rich and ry > 4:
+            p.out.append(f'<ellipse cx="{f(p.X(x))}" cy="{f(p.Y(y))}" rx="{f(p.sx(rx * .42))}" '
+                         f'ry="{f(p.sy(ry * .45))}" transform="rotate({math.degrees(a) + 90:.1f} {f(p.X(x))} '
+                         f'{f(p.Y(y))})" {p.fill_only(nc)}/>')
 
 
 @glyph("early_blastocyst", "cells", "Early blastocyst", 30, 30, "cell_3",
@@ -2503,10 +3021,10 @@ def _early_blastocyst(p):
     if _truthy(p.p.get("irregular")):
         return _embryo_irregular(p, "early")
     _zona(p)
-    p.circ(60, 60, 49, p.solid(p.st.bg if p.st.fill == "none" else S.lighter(p.color, .82)))
+    p.circ(60, 60, 49, p.solid(p.st.bg if p.st.fill == "none" else p.part("blastocoel", S.lighter(p.color, .82))))
     _trophectoderm(p, 12, 40, 12, 8.5)
     _blastomeres(p, ((44, 44), (62, 40), (40, 62), (58, 58), (48, 78), (66, 72), (76, 54)), 10.5,
-                 _pc(p, "inner", "cell_2"), nuclei=False)
+                 _icm(p), nuclei=p.rich)
 
 
 @glyph("late_blastocyst", "cells", "Late blastocyst", 32, 32, "cell_3",
@@ -2524,11 +3042,14 @@ def _late_blastocyst(p):
         return _liv_blastocyst_thin(p, True)
     if _truthy(p.p.get("irregular")):
         return _embryo_irregular(p, "late")
-    p.circ(60, 60, 58, p.solid(p.st.bg if p.st.fill == "none" else S.lighter(p.color, .86)))
+    p.circ(60, 60, 58, p.solid(p.st.bg if p.st.fill == "none" else p.part("blastocoel", S.lighter(p.color, .86))))
     _trophectoderm(p, 18, 53, 9.5, 4.6)
     _blastomeres(p, ((44, 96), (58, 100), (72, 97), (50, 106), (66, 106)), 8.5,
-                 _pc(p, "epi", "cell_2") if p.p.get("epi") else _pc(p, "inner", "cell_2"), nuclei=False)
-    _blastomeres(p, ((36, 86), (48, 84), (60, 86), (72, 85), (83, 88)), 6.8, _pc(p, "pre", "accent_2"), nuclei=False)
+                 _icm(p, "epi") if p.p.get("epi") else _icm(p), nuclei=p.rich)
+    pre = p.p.get("pre")
+    _blastomeres(p, ((36, 86), (48, 84), (60, 86), (72, 85), (83, 88)), 6.8,
+                 S.resolve_color(pre, p.st, "accent_2") if isinstance(pre, str) and pre else
+                 p.part("primitive endoderm", _c(p, "accent_2")), nuclei=False)
 
 
 
@@ -2612,11 +3133,13 @@ def _egg_cylinder(p):
     if _liv_soft(p):
         return _liv_egg_cylinder_soft(p)
     line = p.st.fill == "none"
-    p.path("M26,34 C28,8 72,8 74,34 C66,40 34,40 26,34 Z", p.solid(S.lighter(_c(p, "tissue"), .25)))
-    _cup(p, 18, 82, 26, 150, p.solid(S.lighter(p.color, .45)))
-    _cup(p, 25, 75, 33, 143, p.solid(_c(p, "accent_2")))
-    p.path("M25,88 L75,88 L75,60 C75,40 62,33 50,33 C38,33 25,40 25,60 Z", p.solid(S.lighter(_c(p, "cell_2"), .1)))
-    _cup(p, 42, 58, 52, 128, p.solid(p.st.bg if line else S.lighter(p.color, .92)))
+    p.path("M26,34 C28,8 72,8 74,34 C66,40 34,40 26,34 Z",
+           p.solid(p.part("ectoplacental cone", _tint(p, "tissue", .25))))
+    _cup(p, 18, 82, 26, 150, p.solid(p.part("visceral endoderm", S.lighter(p.color, .45))))
+    _cup(p, 25, 75, 33, 143, p.solid(p.part("epiblast", _c(p, "accent_2"))))
+    p.path("M25,88 L75,88 L75,60 C75,40 62,33 50,33 C38,33 25,40 25,60 Z",
+           p.solid(p.part("extraembryonic ectoderm", _tint(p, "cell_2", .1))))
+    _cup(p, 42, 58, 52, 128, p.solid(p.st.bg if line else p.part("cavity", S.lighter(p.color, .92))))
 
 
 @glyph("gastrula", "cells", "Gastrula (E7.5)", 28, 36, "cell_3",
@@ -2630,14 +3153,16 @@ def _gastrula(p):
     if _liv_soft(p):
         return _liv_gastrula_soft(p)
     line = p.st.fill == "none"
-    hollow = p.solid(p.st.bg if line else S.lighter(p.color, .92))
-    p.path("M36,30 C38,6 82,6 84,30 C76,36 44,36 36,30 Z", p.solid(S.lighter(_c(p, "tissue"), .25)))
-    _cup(p, 12, 108, 22, 152, p.solid(S.lighter(p.color, .45)))
-    _cup(p, 19, 101, 29, 145, p.solid(S.lighter(_c(p, "cell_2"), .1)))
+    hollow = p.solid(p.st.bg if line else p.part("cavity", S.lighter(p.color, .92)))
+    p.path("M36,30 C38,6 82,6 84,30 C76,36 44,36 36,30 Z",
+           p.solid(p.part("ectoplacental cone", _tint(p, "tissue", .25))))
+    _cup(p, 12, 108, 22, 152, p.solid(p.part("visceral endoderm", S.lighter(p.color, .45))))
+    _cup(p, 19, 101, 29, 145, p.solid(p.part("extraembryonic ectoderm", _tint(p, "cell_2", .1))))
     # the epiblast cup, with the mesoderm spreading up its posterior side
-    p.path("M19,92 L101,92 L101,104 C101,128 82,145 60,145 C38,145 19,128 19,104 Z", p.solid(_c(p, "accent_2")))
+    p.path("M19,92 L101,92 L101,104 C101,128 82,145 60,145 C38,145 19,128 19,104 Z",
+           p.solid(p.part("epiblast", _c(p, "accent_2"))))
     p.path("M101,66 C96,84 94,104 86,120 C80,131 70,138 60,139 C74,131 82,116 84,98 C85,86 88,74 91,64 Z",
-           p.solid(_c(p, "inhibit")))
+           p.solid(p.part("mesoderm", _c(p, "inhibit"))))
     p.ell(60, 47, 24, 9, hollow)                       # ectoplacental cavity
     p.path("M30,62 L90,62 C92,72 90,82 86,88 L34,88 C30,82 28,72 30,62 Z", hollow)     # exocoelom
     p.path("M34,96 L82,96 C82,116 72,130 58,130 C44,130 34,116 34,96 Z", hollow)       # amniotic cavity
@@ -2656,21 +3181,117 @@ def _headfold_embryo(p):
     if _liv_soft(p):
         return _liv_headfold_soft(p)
     line = p.st.fill == "none"
-    p.circ(70, 70, 66, p.solid(S.lighter(p.color, .5)))
-    p.circ(70, 70, 59, p.solid(p.st.bg if line else S.lighter(p.color, .92)))
-    body = _c(p, "accent_2")
+    p.circ(70, 70, 66, p.solid(p.part("yolk sac", S.lighter(p.color, .5))))
+    p.circ(70, 70, 59, p.solid(p.st.bg if line else p.part("cavity", S.lighter(p.color, .92))))
+    body = p.part("embryo", _c(p, "accent_2"))
     p.path("M30,40 C22,48 22,64 30,72 C34,92 50,108 72,108 C94,108 110,94 112,74 C113,66 108,60 102,62 "
            "C98,64 98,70 98,76 C96,88 86,95 72,95 C58,95 46,86 44,72 C50,62 50,48 42,40 C39,36 33,36 30,40 Z",
            p.solid(body))
-    p.path("M30,40 C24,30 34,22 42,28 C48,33 48,40 42,40 C39,36 33,36 30,40 Z", p.solid(S.lighter(body, .3)))
-    p.ell(52, 70, 9, 8, p.solid(_c(p, "inhibit")))                                       # heart
+    p.path("M30,40 C24,30 34,22 42,28 C48,33 48,40 42,40 C39,36 33,36 30,40 Z",
+           p.solid(p.part("head folds", S.lighter(body, .3))))
+    p.ell(52, 70, 9, 8, p.solid(p.part("heart", _c(p, "inhibit"))))                     # heart
     for x, y in ((60, 101), (72, 102), (84, 100), (95, 94)):                              # somites
-        p.rect(x - 4, y - 5, 8, 8, r=1.5, paint=p.solid(S.lighter(_c(p, "cell_2"), .1)))
+        p.rect(x - 4, y - 5, 8, 8, r=1.5, paint=p.solid(p.part("somites", _tint(p, "cell_2", .1))))
     p.path("M104,62 C108,50 102,38 92,36 C88,36 86,40 90,44 C96,48 98,56 98,64 Z",
-           p.solid(S.lighter(_c(p, "tissue"), .25)))                                      # allantois
+           p.solid(p.part("allantois", _tint(p, "tissue", .25))))                # allantois
 
 
 # ================================================================== immune cells
+# One family: every immune cell is a round body with the same membrane band (the cell kit above) and its nucleus
+# drawn by the same rule (flat, with chromatin and a nucleolus when large). They are told apart at any size by
+# their outline and one feature: the T cell's Y-shaped receptors, the B cell's knobbed ones, the NK cell's large
+# granules, the monocyte's kidney nucleus and ruffled edge, the neutrophil's lobed nucleus, the eosinophil's two
+# lobes and red granules, the mast cell packed with dark granules, the plasma cell's oval body and eccentric
+# nucleus, the macrophage's pseudopods.
+_IMM_R = 37.0
+
+
+def _imm_body(p, r=_IMM_R, path=None, cx=50, cy=50):
+    _membraned(p, path or _ell_path(cx, cy, r, r), cx, cy, r)
+
+
+def _imm_nucleus(p, cx, cy, rx, ry=None, path=None, lobes=None, turn=0.0):
+    """The family's nucleus: a disc, a path (a kidney) or lobes joined by thin bridges ([(x, y, r)], drawn as one
+    shape); chromatin and a nucleolus only when drawn large."""
+    ry = ry or rx
+    if lobes:
+        col = _c(p, "nucleus")
+        shapes = [("p", _blob_path(x, y, r, k=i, n=6, amp=.8)) for i, (x, y, r) in enumerate(lobes)]
+        for i in range(len(lobes) - 1):
+            (x0, y0, r0), (x1, y1, r1) = lobes[i], lobes[i + 1]
+            shapes.append(("t", f"M{x0:.1f},{y0:.1f} L{x1:.1f},{y1:.1f}", min(r0, r1) * .5))
+        _cell_union(p, shapes, col)
+        if p.rich and p.st.fill != "none":
+            ch = p.part("chromatin", S.tone(col, -.055, chroma=1.08))
+            for i, (x, y, r) in enumerate(lobes):
+                p.path(_blob_path(x - r * .2, y + r * .25, r * .3, k=i, n=5, amp=2), p.fill_only(ch))
+        return
+    _cell_nucleus(p, cx, cy, rx, ry, path=path, nucleolus=p.rich, chromatin=True, turn=turn)
+
+
+def _imm_granules(p, places, r, col, core=False):
+    line = p.st.fill == "none"
+    for i, (x, y) in enumerate(places):
+        rr = r * (1 + .18 * ((i * 7) % 3 - 1))
+        p.circ(x, y, rr, p.solid(col))
+        if core and not line:
+            p.circ(x + rr * .12, y + rr * .1, rr * .45, p.fill_only(S.tone(col, -.14, chroma=1.1)))
+
+
+def _ring_spots(n, r, cx=50, cy=50, a0=0.0, jitter=0.0):
+    return [(cx + r * (1 + jitter * (_uneven(i * 3) - 1) * 6) * math.cos(a0 + i / n * 2 * math.pi),
+             cy + r * (1 + jitter * (_uneven(i * 3) - 1) * 6) * math.sin(a0 + i / n * 2 * math.pi)) for i in range(n)]
+
+
+def _fill_spots(n, rx, ry, cx=50, cy=50, avoid=None, seed=0):
+    """n spots scattered evenly through an ellipse (a Fibonacci spiral), outside the ellipse avoid."""
+    out = []
+    i = 0
+    while len(out) < n and i < n * 4:
+        t = (i + .5) / (n * 1.6)
+        a = i * 2.39996 + seed
+        x, y = cx + rx * math.sqrt(t) * math.cos(a), cy + ry * math.sqrt(t) * math.sin(a)
+        i += 1
+        if t > 1:
+            break
+        if avoid:
+            ax, ay, arx, ary = avoid
+            if ((x - ax) / arx) ** 2 + ((y - ay) / ary) ** 2 < 1:
+                continue
+        out.append((x, y))
+    return out
+
+
+def _imm_receptors(p, kind, angles):
+    """Receptors standing on the membrane: "y" a T cell's thin forked TCR; "knob" a B cell's BCR (a knob on a
+    stalk, drawn large as a small antibody)."""
+    col = _c(p, "receptor")
+    line = col if p.st.fill != "none" else p.st.ink
+    R = _IMM_R + 1
+    w = max(.55, p.st.line * (1.5 if not p.rich else 1.0))
+    for a in angles:
+        r = math.radians(a)
+        dx, dy = math.cos(r), math.sin(r)
+        x, y = 50 + R * dx, 50 + R * dy
+        if kind == "y":
+            m = 6.5 if not p.rich else 5.5
+            mx, my = x + dx * m, y + dy * m
+            t = 4.6 if not p.rich else 3.6
+            p.stroke(f"M{x:.1f},{y:.1f} L{mx:.1f},{my:.1f} M{mx:.1f},{my:.1f} L{mx + dx * t - dy * t:.1f},"
+                     f"{my + dy * t + dx * t:.1f} M{mx:.1f},{my:.1f} L{mx + dx * t + dy * t:.1f},"
+                     f"{my + dy * t - dx * t:.1f}", line, w=w)
+        elif p.rich:                        # a membrane antibody: a stem and two paddle-shaped arms
+            mx, my = x + dx * 5, y + dy * 5
+            p.stroke(f"M{x:.1f},{y:.1f} L{mx:.1f},{my:.1f}", line, w=w * 1.5)
+            for sgn in (-1, 1):
+                ux, uy = dx * .7 - sgn * dy * .72, dy * .7 + sgn * dx * .72
+                p.path(_xf(_ell_path(0, 0, 2.9, 1.45), mx + ux * 3.1, my + uy * 3.1, math.degrees(math.atan2(uy, ux))),
+                       p.solid(S.tone(col, .08, chroma=.9)))
+        else:
+            p.stroke(f"M{x:.1f},{y:.1f} L{x + dx * 4:.1f},{y + dy * 4:.1f}", line, w=w)
+            p.circ(x + dx * 6.5, y + dy * 6.5, 3.8, p.solid(col))
+
+
 def _lymph(p, mark):
     """pose: {"receptors": n, "receptor_color"} sets n small Y-shaped receptors evenly round the cell in place
     of its three marks; "receptors": [{"name": "KIT", "color": "#3A8FD0", "angle": 40, "shape": "y"}] stands
@@ -2678,53 +3299,75 @@ def _lymph(p, mark):
     recs = _liv_receptors(p)
     if recs:
         _liv_draw_receptors(p, recs)
-        _cell_body(p, _LIV_BODY, (52, 52, 26, 26), nucleolus=False)
-        p.shine(36, 27, 10, 5)
+        _membraned(p, _LIV_BODY, 50, 50, 37)
+        _imm_nucleus(p, 52, 52, 26)
         return _liv_receptor_names(p, recs)
     n = _count(p.p.get("receptors"), 6)
     if n:
         _ys_round(p, 50, 50, 37, n, _receptor_color(p), turn=-90 + 180 / n)
-        _cell_body(p, "M50,13 C70.4,13 87,29.6 87,50 C87,70.4 70.4,87 50,87 C29.6,87 13,70.4 13,50 "
-                      "C13,29.6 29.6,13 50,13 Z", (52, 52, 26, 26), nucleolus=False)
-        return p.shine(36, 27, 10, 5)
-    _cell_body(p, "M50,8 C74,8 92,26 92,50 C92,74 74,92 50,92 C26,92 8,74 8,50 C8,26 26,8 50,8 Z",
-               (52, 52, 30, 30), nucleolus=False)
-    for a in (-2.2, -1.2, -0.2):
-        x, y = 50 + 44 * math.cos(a), 50 + 44 * math.sin(a)
-        dx, dy = math.cos(a), math.sin(a)
-        if mark == "y":
-            p.stroke(f"M{x},{y} L{x + dx * 7},{y + dy * 7} M{x + dx * 7},{y + dy * 7} L{x + dx * 11 - dy * 4},"
-                     f"{y + dy * 11 + dx * 4} M{x + dx * 7},{y + dy * 7} L{x + dx * 11 + dy * 4},{y + dy * 11 - dx * 4}",
-                     _c(p, "receptor"), w=p.st.line * 1.2)
-        else:
-            p.circ(x + dx * 5, y + dy * 5, 5, p.paint(_c(p, "receptor")))
-    p.shine(34, 24, 12, 6)
+        _membraned(p, _LIV_BODY, 50, 50, 37)
+        return _imm_nucleus(p, 52, 52, 26)
+    _imm_receptors(p, mark, (-126, -69, -11) if not p.rich else (-150, -105, -60, -15, 30, 75, 120, 165, 210))
+    _imm_body(p)
+    _cell_organelles(p, (50, 50, 33, 33), (52, 52, 25, 25), turn=150, mito=2, ves=2, golgi=False, rows=1)
+    _imm_nucleus(p, 52, 52, 25)
 
 
 @glyph("t_cell", "immune", "T cell", 34, 34, "cell", aliases=("t lymphocyte", "cd4", "cd8", "treg", "car t"))
 def _tcell(p):
+    """A T cell: a small round lymphocyte, a large nucleus in scant cytoplasm, Y-shaped T cell receptors on its
+    surface (part "receptor"): three small, a ring of them drawn large."""
     _lymph(p, "y")
 
 
 @glyph("b_cell", "immune", "B cell", 34, 34, "cell_3", aliases=("b lymphocyte",))
 def _bcell(p):
+    """A B cell: the lymphocyte's body and nucleus, B cell receptors as knobs on stalks (part "receptor"), drawn
+    large as small membrane antibodies."""
     _lymph(p, "dot")
 
 
 @glyph("nk_cell", "immune", "NK cell", 34, 34, "cell_2", aliases=("natural killer",))
 def _nk(p):
-    _cell_body(p, "M50,8 C74,8 92,26 92,50 C92,74 74,92 50,92 C26,92 8,74 8,50 C8,26 26,8 50,8 Z",
-               (46, 52, 24, 24), nucleolus=False)
-    for x, y in ((74, 34), (78, 58), (66, 74)):
-        p.circ(x, y, 6, p.paint(_c(p, "accent")))
+    """An NK cell: a large granular lymphocyte, its nucleus pushed to one side by large cytotoxic granules (part
+    "granules"; drawn large, each with a dense core)."""
+    _imm_body(p, 42)
+    gran = p.part("granules", _c(p, "accent"))
+    _cell_organelles(p, (50, 50, 37, 37), (42, 53, 23, 24), turn=-10, mito=3, ves=0, golgi=True, er=False)
+    _imm_nucleus(p, 42, 53, 23, 24, path="M28,34 C36,26 52,26 60,32 C66,37 64,44 58,48 C56,52 58,58 62,62 "
+                 "C66,70 58,78 46,78 C30,78 20,66 20,54 C20,45 23,38 28,34 Z")
+    places = ((74, 34), (78, 58), (66, 74)) if not p.rich else ((70, 30), (80, 44), (82, 60), (72, 72), (60, 82),
+                                                              (68, 46), (70, 60))
+    _imm_granules(p, places, 6 if not p.rich else 4.6, gran, core=True)
 
 
 @glyph("macrophage", "immune", "Macrophage", 50, 40, "cell_2", aliases=("kupffer cell", "tam"))
 def _macro(p):
-    p.path("M20,30 C10,18 22,6 34,14 C42,4 60,2 66,14 C78,6 96,14 90,30 C100,40 96,56 86,60 C96,74 84,92 70,84 "
-           "C62,98 40,98 34,86 C20,94 4,82 12,68 C0,60 2,40 20,30 Z")
-    p.path("M36,48 C36,36 52,32 60,40 C66,46 62,52 58,54 C64,58 64,68 54,70 C42,72 36,60 36,48 Z",
-           p.paint(_c(p, "nucleus")))
+    """A macrophage: a large cell reaching out in pseudopods, a kidney-shaped nucleus; drawn large, phagosomes
+    with engulfed particles (part "phagosomes", their cargo part "cargo"), lysosomes (part "lysosomes"),
+    mitochondria and vesicles."""
+    body = ("M20,30 C10,18 22,6 34,14 C42,4 60,2 66,14 C78,6 96,14 90,30 C100,40 96,56 86,60 C96,74 84,92 70,84 "
+            "C62,98 40,98 34,86 C20,94 4,82 12,68 C0,60 2,40 20,30 Z")
+    _membraned(p, body, 50, 50, 40)
+    if p.rich:
+        line = p.st.fill == "none"
+        cols = _org_cols(p)
+        ph = p.part("phagosomes", S.tone(p.color, .1, chroma=.6))
+        cargo = p.part("cargo", p.st.color("pathogen"))
+        for x, y, r, a in ((72, 44, 9, 20), (30, 64, 7.5, -30)):
+            p.circ(x, y, r, p.solid(ph))
+            p.path(_xf("M-5,-1.8 L5,-1.8 C7.4,-1.8 7.4,1.8 5,1.8 L-5,1.8 C-7.4,1.8 -7.4,-1.8 -5,-1.8 Z", x, y, a)
+                   if r > 8 else _xf(_ell_path(0, 0, 3.6, 3), x, y, a), p.solid(cargo))
+        lys = p.part("lysosomes", S.tone(p.st.color("accent"), .05, chroma=.8))
+        for x, y in ((62, 72), (24, 44), (76, 66), (58, 22), (40, 78)):
+            p.circ(x, y, 2.6, p.solid(lys))
+        for x, y, d in ((30, 30, 40), (70, 24, -20), (48, 82, 10)):
+            _mini_mito(p, x, y, 10, 4, d, cols["mitochondria"])
+        for x, y in ((18, 56), (84, 52), (80, 32)):
+            p.circ(x, y, 2, p.solid(cols["vesicles"]))
+        del line
+    _imm_nucleus(p, 50, 52, 14, path="M36,48 C36,36 52,32 60,40 C66,46 62,52 58,54 C64,58 64,68 54,70 "
+                 "C42,72 36,60 36,48 Z")
 
 
 @glyph("dendritic_cell", "immune", "Dendritic cell", 50, 44, "cell_3", aliases=("dc", "antigen presenting cell", "apc"))
@@ -2736,11 +3379,22 @@ def _dc(p):
 
 @glyph("neutrophil", "immune", "Neutrophil", 34, 34, "cell", aliases=("granulocyte", "pmn"))
 def _neut(p):
-    p.circ(50, 50, 44)
-    for x, y in ((34, 46), (52, 38), (64, 56), (46, 62)):
-        p.circ(x, y, 13, p.paint(_c(p, "nucleus")))
-    for x, y in ((24, 30), (76, 32), (28, 72), (74, 76), (60, 22)):
-        p.circ(x, y, 3, p.paint(p.tone(-.35)))
+    """A neutrophil: a round granulocyte with a nucleus of three to five lobes joined by thin strands and fine
+    pale granules through its cytoplasm (part "granules")."""
+    _imm_body(p, 42)
+    gran = p.part("granules", S.tone(p.color, -.12, chroma=.9))
+    lobes = ((32, 44, 11), (48, 34, 10), (64, 44, 11), (58, 64, 10.5)) if not p.rich else \
+        ((30, 50, 9.5), (40, 33, 9), (58, 32, 9.5), (68, 50, 9.5), (54, 66, 9))
+    if p.rich:
+        cols = _org_cols(p)
+        for x, y, d in ((30, 70, 40), (74, 28, -30)):
+            _mini_mito(p, x, y, 9, 3.6, d, cols["mitochondria"])
+        spots = _fill_spots(34, 35, 35, seed=.4)
+        _imm_granules(p, [q for q in spots if all(math.hypot(q[0] - x, q[1] - y) > r + 2.5 for x, y, r in lobes)],
+                      1.6, gran)
+    else:
+        _imm_granules(p, ((24, 30), (76, 32), (28, 72), (74, 76), (60, 22)), 3, gran)
+    _imm_nucleus(p, 0, 0, 0, lobes=lobes)
 
 
 @glyph("fdc", "immune", "Follicular dendritic cell", 44, 40, "cell_2", aliases=("follicular dendritic cell",
@@ -2758,6 +3412,7 @@ def _fdc(p):
     lens = (52, 42, 55, 44, 50, 40, 54, 45)         # bent one way or the other
     bends = (9, -11, 8, -8, 11, -9, 10, -10)
     uneven = _truthy(p.p.get("uneven"))
+    body = p.part("cytoplasm", p.color)
     if uneven:
         lens = (58, 33, 50, 62, 30, 54, 38, 46)
     tips = []
@@ -2770,12 +3425,13 @@ def _fdc(p):
         q = [(66, 60), (66 + ux * ln * .35 - uy * bend, 60 + uy * ln * .35 + ux * bend),
              (66 + ux * ln * .7 + uy * bend * .8, 60 + uy * ln * .7 - ux * bend * .8),
              (66 + ux * ln, 60 + uy * ln)]
-        _ribbon(p, q, (lambda t: 15 - 3.5 * t) if uneven else (lambda t: 15 * (1 - .5 * t)), p.solid(), n=12)
+        _ribbon(p, q, (lambda t: 15 - 3.5 * t) if uneven else (lambda t: 15 * (1 - .5 * t)), p.solid(body), n=12)
         if _b7_plain_dots(p):                       # a plain rounded end, no bead: the arm's own width, no line
-            p.circ(q[3][0], q[3][1], 5.85 if uneven else 3.9, p.solid())                       # across the arm
-            _ribbon(p, q, (lambda t: 14 - 3.5 * t) if uneven else (lambda t: 14 - 7.5 * t), p.fill_only(), n=12)
+            p.circ(q[3][0], q[3][1], 5.85 if uneven else 3.9, p.solid(body))                   # across the arm
+            _ribbon(p, q, (lambda t: 14 - 3.5 * t) if uneven else (lambda t: 14 - 7.5 * t), p.fill_only(body),
+                    n=12)
         else:
-            p.circ(q[3][0], q[3][1], 5.9 if uneven else 5.4, p.solid())
+            p.circ(q[3][0], q[3][1], 5.9 if uneven else 5.4, p.solid(body))
         tips.append(q[3])
     rr = (24, 21, 25, 22, 26, 21, 24, 20, 25, 22)   # an uneven round, not a disc
     pts = [(66 + rr[j] * math.cos(2 * math.pi * j / 10), 60 + rr[j] * .92 * math.sin(2 * math.pi * j / 10))
@@ -2785,56 +3441,98 @@ def _fdc(p):
         p0, p1, p2, p3 = pts[j - 1], pts[j], pts[(j + 1) % 10], pts[(j + 2) % 10]
         d += (f" C{p1[0] + (p2[0] - p0[0]) / 6:.1f},{p1[1] + (p2[1] - p0[1]) / 6:.1f} "
               f"{p2[0] - (p3[0] - p1[0]) / 6:.1f},{p2[1] - (p3[1] - p1[1]) / 6:.1f} {p2[0]:.1f},{p2[1]:.1f}")
-    p.path(d + " Z", p.solid())
+    p.path(d + " Z", p.solid(body))
     if p.st.fill in ("flat", "tint") and not p.doc.proposed:      # the arms run into the body: no line at a join
         for (x, y) in tips:
             ux, uy = (x - 66) / math.hypot(x - 66, y - 60), (y - 60) / math.hypot(x - 66, y - 60)
-            p.circ(66 + ux * 21, 60 + uy * 20, 6.2, p.fill_only(kind="flat"))
+            p.circ(66 + ux * 21, 60 + uy * 20, 6.2, p.fill_only(body, kind="flat"))
+    if p.rich and p.st.fill != "none":               # drawn large: a few organelles round the nucleus
+        cols = _org_cols(p)
+        for x, y, d in ((52, 50, 60), (80, 68, -30)):
+            _mini_mito(p, x, y, 8, 3.2, d, cols["mitochondria"])
+        for x, y in ((76, 50), (54, 72)):
+            p.circ(x, y, 2, p.solid(cols["vesicles"]))
     if p.p.get("nucleus", True) not in (False, 0, "none"):
-        p.ell(63, 61, 9.5, 8.5, p.solid(_c(p, "nucleus")))
+        _cell_nucleus(p, 63, 61, 9.5, 8.5, nucleolus=p.rich)
     if p.p.get("antigen", True) not in (False, 0, "none"):
         plain = _b7_plain_dots(p)                 # {"dots": "plain"}: small plain dots, no ring round them
         for x, y in tips:
-            p.circ(x, y, 2.7 if plain else 3.6, plain or p.solid(_c(p, "inhibit")))
+            p.circ(x, y, 2.7 if plain else 3.6, plain or p.solid(p.part("antigen", _c(p, "inhibit"))))
 
 
 @glyph("monocyte", "immune", "Monocyte", 34, 34, "cell_2", aliases=("mono",))
 def _monocyte(p):
-    p.circ(50, 50, 44)
-    p.path("M28,48 C28,32 44,24 58,28 C72,32 78,46 72,58 C68,66 60,66 56,60 C52,54 44,54 40,60 C36,66 28,60 28,48 Z",
-           p.paint(_c(p, "nucleus")))
-    p.shine(34, 24, 12, 6)
+    """A monocyte: the largest of the round cells, its edge a little ruffled, a kidney-shaped nucleus; drawn
+    large, pale vacuoles (part "vacuoles"), fine granules and the Golgi in the nucleus's notch."""
+    body = _blob_path(50, 50, 43, k=2, n=11, amp=.45)
+    _imm_body(p, 43, path=body)
+    nuc = ("M26,50 C26,32 42,24 58,26 C74,28 80,44 74,58 C70,66 62,68 58,62 C54,56 46,56 42,62 C36,70 26,64 "
+           "26,50 Z")
+    if p.rich:
+        cols = _org_cols(p)
+        vac = p.part("vacuoles", S.tone(p.color, .12, chroma=.5))
+        for x, y, r in ((30, 76, 4.2), (72, 76, 3.4), (22, 36, 3)):
+            p.circ(x, y, r, p.solid(vac))
+        _mini_golgi(p, 50, 70, 13, 1.9, 90, cols["golgi"], cols["vesicles"])
+        for x, y, d in ((80, 38, 70), (40, 86, 0), (62, 14, -10)):
+            _mini_mito(p, x, y, 9, 3.6, d, cols["mitochondria"])
+        _imm_granules(p, ((84, 56), (18, 56), (38, 16), (78, 22), (60, 86)), 1.4,
+                      p.part("granules", S.tone(p.color, -.12)))
+    _imm_nucleus(p, 50, 45, 24, 20, path=nuc)
 
 
 @glyph("mast_cell", "immune", "Mast cell", 34, 34, "cell_3", aliases=("mastocyte", "basophil"))
 def _mast(p):
-    p.circ(50, 50, 44)
-    p.circ(50, 50, 16, p.paint(_c(p, "nucleus")))
-    for i in range(12):
-        a = i / 12 * 2 * math.pi + .2
-        r = 31 if i % 2 else 27
-        p.circ(50 + r * math.cos(a), 50 + r * math.sin(a), 5, p.paint(p.tone(-.4)))
+    """A mast cell: a round nucleus in a cytoplasm packed with dark granules (part "granules")."""
+    _imm_body(p, 42)
+    gran = p.part("granules", S.tone(p.st.color("kinase"), -.02, chroma=.8))
+    if p.rich:
+        spots = _fill_spots(40, 36, 36, avoid=(50, 50, 20, 20), seed=1.1)
+        _imm_granules(p, spots, 3.1, gran, core=True)
+    else:
+        _imm_granules(p, _ring_spots(12, 29, a0=.2, jitter=.6), 5, gran)
+    _imm_nucleus(p, 50, 50, 16)
 
 
 @glyph("eosinophil", "immune", "Eosinophil", 34, 34, "cell", aliases=("eos",))
 def _eos(p):
-    p.circ(50, 50, 44)
-    for x, y in ((38, 46), (62, 54)):
-        p.circ(x, y, 15, p.paint(_c(p, "nucleus")))
-    for i in range(11):
-        a = i / 11 * 2 * math.pi
-        p.circ(50 + 32 * math.cos(a), 50 + 32 * math.sin(a), 4, p.paint(_c(p, "accent")))
+    """An eosinophil: a nucleus of two lobes and large red-orange granules (part "granules")."""
+    _imm_body(p, 42)
+    gran = p.part("granules", _c(p, "accent"))
+    lobes = ((36, 46, 14), (64, 54, 14))
+    if p.rich:
+        spots = _fill_spots(46, 36, 36, seed=.7)
+        _imm_granules(p, [q for q in spots if all(math.hypot(q[0] - x, q[1] - y) > r + 4 for x, y, r in lobes)],
+                      3.4, gran, core=True)
+    else:
+        _imm_granules(p, _ring_spots(11, 32), 4, gran)
+    _imm_nucleus(p, 0, 0, 0, lobes=lobes)
 
 
 @glyph("plasma_cell", "immune", "Plasma cell", 38, 30, "cell_3", aliases=("antibody-secreting cell", "asc"))
 def _plasma(p):
+    """A plasma cell: an oval cell, its nucleus to one side with the chromatin in blocks round its rim (a clock
+    face), a pale Golgi zone beside it (part "golgi") and the rest filled with rough ER (part "er")."""
     p.space(126, 100)
-    p.ell(63, 50, 58, 44, p.solid())
-    p.ell(62, 50, 24, 20, p.fill_only(S.lighter(p.color, .45)))
-    p.circ(88, 50, 21, p.solid(_c(p, "nucleus")))
-    line = S.darker(p.color, .3) if p.st.fill != "none" else p.st.ink
-    for d in ("M22,38 C30,32 40,32 48,36", "M18,50 C28,46 38,46 46,50", "M22,62 C30,66 40,66 48,62"):
-        p.stroke(d, line, w=_thin(p, .6))
+    _membraned(p, _ell_path(63, 50, 58, 44), 63, 50, (58, 44))
+    line = p.st.fill == "none"
+    cols = _org_cols(p)
+    hof = p.part("golgi", S.tone(p.color, .09, chroma=.55))
+    p.ell(64, 50, 13, 17, p.solid(hof) if line else p.fill_only(hof))
+    if p.rich:
+        for r0, a0, a1 in ((17, 1.95, 4.33), (25, 1.85, 4.43), (33, 1.8, 4.48), (41, 1.78, 4.5), (49, 1.85, 4.43)):
+            _mini_er(p, (72, 50, r0, r0 * .74), a0, a1, .01, 2.3, cols["er"], cols["ribosomes"], rows=1)
+        _mini_golgi(p, 64, 50, 14, 1.9, 0, S.tone(hof, -.08), cols["vesicles"])
+    else:
+        for d in ("M22,38 C30,32 40,32 48,36", "M18,50 C28,46 38,46 46,50", "M22,62 C30,66 40,66 48,62"):
+            _cell_tube(p, d, 3.6, cols["er"])
+    _imm_nucleus(p, 90, 50, 22)
+    if p.rich and not line:
+        ch = p.part("chromatin", S.tone(_c(p, "nucleus"), -.1, chroma=1.1))
+        for i in range(8):
+            a = i / 8 * 2 * math.pi + .3
+            p.path(_xf(_ell_path(0, 0, 4.2, 2.6), 90 + 15.5 * math.cos(a), 50 + 15.5 * math.sin(a),
+                       math.degrees(a)), p.fill_only(ch))
 
 
 # the ruffled cell: each side is a run of lobes (angle from the top in degrees, how far the lobe reaches, its
@@ -3700,24 +4398,81 @@ def _liv_join_parts(parts, posed):
 
 
 # ================================================================== organelles
+# Each organelle is a membrane band round its lumen (the cell kit's _membraned) and names its parts: pose
+# "colors": {"membrane", "lumen", ...}. Drawn large (Pen.rich), its inner structure shows.
+def _org_memb(p, r, cx=50, cy=50, path=None, lumen=None):
+    """A round organelle's membrane band and lumen: (membrane colour, lumen colour)."""
+    light = S.luminance(p.st.bg) > .4
+    memb = p.part("membrane", S.tone(p.color, -.05 if light else .07, chroma=1.12))
+    lum = p.part("lumen", lumen or S.tone(p.color, .05 if light else -.01, chroma=.72))
+    _membraned(p, path or _ell_path(cx, cy, r, r), cx, cy, r, memb=memb, cyto=lum)
+    return memb, lum
+
+
+def _bilayer(p, cx, cy, r, memb, lum, bt=None):
+    """Drawn large: the membrane as a lipid bilayer, bt units thick: a ring of tails (part "tails") between two
+    rows of round heads (part "heads"), the lumen inside."""
+    bt = bt or r * .2
+    heads = p.part("heads", S.tone(memb, -.07 if S.luminance(p.st.bg) > .4 else .06, chroma=1.15))
+    tails = p.part("tails", S.mix(memb, p.st.bg, .45))
+    p.circ(cx, cy, r, p.solid(tails))
+    p.circ(cx, cy, r - bt, p.solid(lum) if p.st.fill == "none" else p.fill_only(lum))
+    if p.st.fill == "none":
+        return
+    hr = bt * .19
+    for rr in (r - hr, r - bt + hr):
+        n = int(2 * math.pi * rr / (hr * 2.35))
+        for i in range(n):
+            a = i / n * 2 * math.pi
+            p.circ(cx + rr * math.cos(a), cy + rr * math.sin(a), hr, p.fill_only(heads))
+
+
 @glyph("nucleus", "organelles", "Nucleus", 36, 30, "nucleus", aliases=("nuclear envelope",))
 def _nucleus(p):
-    """pose: {"plain": true} draws one plain disc: no inner line, no nucleolus."""
+    """The nucleus: its envelope (part "envelope") round the nucleoplasm, chromatin patches (part "chromatin")
+    and a nucleolus (part "nucleolus"); drawn large, the double envelope pierced by nuclear pores (part "pores")
+    and heterochromatin lining it. pose: {"plain": true} draws one plain disc: no inner line, no nucleolus."""
     if _truthy(p.p.get("plain")):
         return p.ell(50, 50, 47, 46, p.paint() if p.st.fill == "none" else
                      f'fill="{p.color}" stroke="{S.darker(p.color, .14)}" stroke-width="{f(max(.4, p.st.stroke))}"')
-    p.ell(50, 50, 47, 46)
-    p.ell(50, 50, 41, 40, f'fill="none" stroke="{S.darker(p.color, .3)}" stroke-width="{f(max(.3, p.st.stroke * .6))}"')
-    p.ell(60, 42, 13, 12, p.paint(p.tone(-.22)))
+    env = p.part("envelope", p.part("membrane", S.tone(p.color, -.09 if S.luminance(p.st.bg) > .4 else .08,
+                                                       chroma=1.05)))
+    plasm = p.part("nucleoplasm", S.tone(p.color, .04, chroma=.85))
+    _membraned(p, _ell_path(50, 50, 47, 46), 50, 50, (47, 46), memb=env, cyto=plasm)
+    line = p.st.fill == "none"
+    ch = p.part("chromatin", S.tone(p.color, -.07, chroma=1.1))
+    nuc = p.part("nucleolus", S.tone(p.color, -.2, chroma=1.15))
+    if p.rich and not line:
+        t = max(.9, min(2.8, .05 * min(p.w, p.h))) / _unit_pt(p)
+        p.ell(50, 50, 47 - t * .5, 46 - t * .5, f'fill="none" stroke="{plasm}" stroke-width="{f(_thin(p, .45))}"')
+        for i in range(10):                              # heterochromatin along the envelope
+            a = i / 10 * 2 * math.pi + .35
+            if i % 3 != 2:
+                p.path(_blob_path(50 + 36 * math.cos(a), 50 + 35 * math.sin(a), 5.2, k=i, n=5, amp=1.8, ry=3.4,
+                                  turn=a + math.pi / 2), p.fill_only(ch))
+        for i, (x, y, r) in enumerate(((34, 56, 6), (46, 70, 4.5), (66, 66, 5), (30, 40, 4))):
+            p.path(_blob_path(x, y, r, k=i + 3, n=6, amp=1.6), p.fill_only(ch))
+        pore = p.part("pores", S.tone(env, -.16, chroma=1.1))
+        for i in range(16):
+            a = i / 16 * 2 * math.pi + .1
+            p.ell(50 + (47 - t * .5) * math.cos(a), 50 + (46 - t * .5) * math.sin(a), t * .55, t * .55,
+                  p.fill_only(pore))
+        p.ell(60, 42, 13, 12, p.fill_only(nuc))
+        p.ell(57, 40, 4.6, 4.2, p.fill_only(S.tone(nuc, .1, chroma=.8)))
+    else:
+        for i, (x, y, r) in enumerate(((34, 58, 7), (62, 66, 5))):
+            if not line:
+                p.path(_blob_path(x, y, r, k=i, n=6, amp=1.5), p.fill_only(ch))
+        p.ell(60, 42, 13, 12, p.solid(nuc) if line else p.fill_only(nuc))
 
 
 @glyph("mitochondrion", "organelles", "Mitochondrion", 36, 18, "mitochondrion", aliases=("mitochondria", "mito"))
 def _mito(p):
     if _a7_mito_posed(p):                           # the cristae by default; pose "cristae": false for a plain
         return                                      # capsule with a wavy line (see _a7_mito_posed)
-    p.rect(2, 6, 96, 88, 45)
+    p.rect(2, 6, 96, 88, 45, p.solid(p.part("membrane", p.color)))
     p.stroke("M12,50 C16,20 22,20 24,50 C26,80 32,80 36,50 C38,20 44,20 48,50 C50,80 56,80 60,50 C62,20 68,20 72,50 "
-             "C74,80 80,80 84,50 C86,30 88,30 90,40", S.darker(p.color, .35), w=max(.4, p.st.stroke))
+             "C74,80 80,80 84,50 C86,30 88,30 90,40", p.part("folds", S.darker(p.color, .35)), w=max(.4, p.st.stroke))
 
 
 @glyph("er", "organelles", "Endoplasmic reticulum", 40, 24, "organelle", aliases=("endoplasmic reticulum", "rough er"))
@@ -3730,47 +4485,150 @@ def _er(p):
 
 @glyph("golgi", "organelles", "Golgi apparatus", 36, 26, "organelle", aliases=("golgi",))
 def _golgi(p):
-    for i in range(4):
-        y = 18 + i * 18
-        p.path(f"M{8 + i * 3},{y} C30,{y - 14} 70,{y - 14} {92 - i * 3},{y} L{90 - i * 3},{y + 9} "
-               f"C70,{y - 4} 30,{y - 4} {10 + i * 3},{y + 9} Z", p.paint(p.tone(.06 * i)))
-    for x, y in ((4, 90), (96, 88), (14, 98)):
-        p.circ(x, y, 5)
+    """The Golgi apparatus: a stack of curved cisternae (part "cisternae"), the cis face on top a paler tone,
+    vesicles budding from the trans face below (part "vesicles"); drawn large, each cisterna swollen at its
+    rims with its lumen showing (part "lumen"), vesicles budding from the rims."""
+    p.space(100, 72)
+    base = p.part("cisternae", p.color)
+    ves = p.part("vesicles", S.tone(base, -.04, chroma=1.05))
+    line = p.st.fill == "none"
+    n = 5 if p.rich else 4
+    tw = 6.2 if p.rich else 8.0
+    for i in range(n):
+        y = 18 + i * (44 / (n - 1)) if n > 1 else 30
+        x0, x1 = 10 + i * 4, 90 - i * 4
+        col = base if i == 2 else S.tone(base, .07 - .035 * i, chroma=.85 + .06 * i)
+        d = f"M{x0},{y + 2} Q50,{y - 20} {x1},{y + 2}"
+        _cell_tube(p, d, tw, col)
+        if p.rich:
+            for x in (x0, x1):
+                p.circ(x, y + 2.4, tw * .62, p.solid(col))
+            if not line:
+                p.stroke(f"M{x0 + 7},{y + .5} Q50,{y - 18.5} {x1 - 7},{y + .5}",
+                         p.part("lumen", S.tone(base, .14, chroma=.6)), w=_thin(p, .6))
+    vs = ((6, 66, 4.6), (94, 64, 4.2), (20, 70, 3.6)) if not p.rich else \
+        ((8, 66, 3.8), (92, 64, 3.6), (24, 70, 3.2), (76, 70, 3.4), (50, 68, 3.6), (4, 14, 3), (96, 12, 3.2),
+         (38, 66, 2.6))
+    for x, y, r in vs:
+        p.circ(x, y, r, p.solid(ves))
 
 
 @glyph("vesicle", "organelles", "Vesicle", 14, 14, "organelle", aliases=("secretory vesicle", "liposome"))
 def _vesicle(p):
-    p.circ(50, 50, 46)
-    p.circ(50, 50, 34, f'fill="none" stroke="{S.darker(p.color, .3)}" stroke-width="{f(max(.3, p.st.stroke * .6))}"')
+    """A vesicle: a membrane (part "membrane") round its lumen (part "lumen"); drawn large, the membrane as a
+    bilayer (part "tails") and its cargo inside (part "cargo")."""
+    if p.rich:
+        light = S.luminance(p.st.bg) > .4
+        _bilayer(p, 50, 50, 47, p.part("membrane", S.tone(p.color, -.05 if light else .07, chroma=1.12)),
+                 p.part("lumen", S.tone(p.color, .05 if light else -.01, chroma=.72)), 9)
+        cargo = p.part("cargo", S.tone(p.st.color("small_molecule"), 0, chroma=.9))
+        for x, y, r in ((40, 42, 5), (58, 38, 4), (56, 58, 5.5), (40, 60, 3.6), (66, 50, 3.2)):
+            p.circ(x, y, r, p.solid(cargo))
+    else:
+        _org_memb(p, 46)
 
 
 @glyph("exosome", "organelles", "Extracellular vesicle", 14, 14, "organelle", aliases=("ev", "exosomes"))
 def _exo(p):
-    p.circ(50, 50, 44)
-    for a in range(0, 360, 45):
-        r = math.radians(a)
-        p.circ(50 + 44 * math.cos(r), 50 + 44 * math.sin(r), 7, p.paint(_c(p, "receptor")))
+    """An extracellular vesicle: a small membrane sac (parts "membrane", "lumen") studded with surface proteins
+    (part "receptor"); drawn large, the bilayer and its cargo of RNA (part "rna") and proteins (part
+    "cargo")."""
+    line = p.st.fill == "none"
+    rec = p.part("receptor", S.tone(p.st.color("receptor"), .1, chroma=.75))
+    n = 8 if not p.rich else 12
+    for i in range(n):
+        a = i / n * 2 * math.pi
+        x, y = 50 + 43 * math.cos(a), 50 + 43 * math.sin(a)
+        if p.rich:
+            p.path(_xf("M0,-3 L7,-3.6 C10.5,-3.6 10.5,3.6 7,3.6 L0,3 Z", x, y, math.degrees(a)), p.solid(rec))
+        else:
+            p.circ(x, y, 7, p.solid(rec))
+    if p.rich:
+        light = S.luminance(p.st.bg) > .4
+        _bilayer(p, 50, 50, 42, p.part("membrane", S.tone(p.color, -.05 if light else .07, chroma=1.12)),
+                 p.part("lumen", S.tone(p.color, .05 if light else -.01, chroma=.72)), 8.5)
+    else:
+        _org_memb(p, 44)
+    if p.rich:
+        if not line:
+            p.stroke("M34,50 C38,40 44,60 50,50 C56,40 62,60 66,50", p.part("rna", p.st.color("rna")),
+                     w=_thin(p, 1.4))
+        cargo = p.part("cargo", S.tone(p.st.color("protein"), .05, chroma=.8))
+        for x, y, r in ((44, 34, 4.2), (60, 66, 4.6), (38, 64, 3.4), (62, 34, 3)):
+            p.circ(x, y, r, p.solid(cargo))
 
 
 @glyph("endosome", "organelles", "Endosome", 22, 22, "organelle", aliases=("multivesicular body", "mvb"))
 def _endosome(p):
-    p.circ(50, 50, 46)
-    for x, y in ((36, 40), (60, 36), (52, 62), (34, 64)):
-        p.circ(x, y, 10, p.paint(p.tone(.3)))
+    """An endosome: a membrane sac (parts "membrane", "lumen") holding small intraluminal vesicles (part
+    "vesicles"); drawn large, a multivesicular body, each inner vesicle with its membrane and cargo, a
+    recycling tubule at one side."""
+    if p.rich:
+        _cell_tube(p, "M80,26 C88,18 92,12 97,6", 8, p.part("membrane", S.tone(p.color, -.05, chroma=1.12)))
+        body = _blob_path(48, 52, 42, k=3, n=8, amp=.55)
+        memb = _org_memb(p, 42, 48, 52, path=body)[0]
+    else:
+        memb = _org_memb(p, 46)[0]
+    ilv = p.part("vesicles", S.tone(p.color, .16, chroma=.55))
+    places = ((36, 40, 10), (60, 36, 10), (52, 62, 10), (34, 64, 10)) if not p.rich else \
+        ((32, 40, 7.5), (52, 32, 7), (68, 46, 8), (44, 56, 8.5), (62, 66, 7), (30, 64, 7), (46, 76, 6))
+    cargo = p.part("cargo", S.tone(p.st.color("protein"), .05, chroma=.8))
+    for i, (x, y, r) in enumerate(places):
+        if p.rich:
+            p.circ(x, y, r, p.solid(memb))
+            if p.st.fill != "none":
+                p.circ(x, y, r * .72, p.fill_only(ilv))
+                p.circ(x + r * .15, y - r * .1, r * .26, p.fill_only(cargo))
+        else:
+            p.circ(x, y, r, p.paint(ilv))
 
 
 @glyph("lysosome", "organelles", "Lysosome", 18, 18, "accent", aliases=("lysosomes",))
 def _lyso(p):
-    p.circ(50, 50, 46)
-    for x, y in ((38, 40), (60, 36), (54, 62), (34, 62), (66, 54)):
-        p.circ(x, y, 4, p.paint(p.tone(-.3)))
+    """A lysosome: a membrane (part "membrane") round an acidic lumen (part "lumen") full of hydrolases (part
+    "enzymes"); drawn large, proton pumps on the membrane (part "pumps") and dense half-digested material
+    (part "cargo")."""
+    line = p.st.fill == "none"
+    if p.rich:
+        pump = p.part("pumps", S.tone(p.st.color("kinase"), 0, chroma=.9))
+        for i in range(7):
+            a = i / 7 * 2 * math.pi + .3
+            x, y = 50 + 44 * math.cos(a), 50 + 44 * math.sin(a)
+            p.circ(x + 3 * math.cos(a), y + 3 * math.sin(a), 4.2, p.solid(pump))
+    _org_memb(p, 44 if p.rich else 46, lumen=S.tone(p.color, .12, chroma=.75))
+    enz = p.part("enzymes", S.tone(p.color, -.12, chroma=1.05))
+    if p.rich:
+        cargo = p.part("cargo", S.tone(p.color, -.1, chroma=.9))
+        for i, (x, y, r) in enumerate(((44, 44, 10), (62, 60, 7), (36, 64, 6))):
+            p.path(_blob_path(x, y, r, k=i, n=6, amp=2.2), p.solid(cargo))
+        for x, y in ((60, 34), (70, 46), (30, 46), (52, 72), (66, 72), (46, 26), (28, 58)):
+            p.circ(x, y, 2.6, p.solid(enz) if line else p.fill_only(enz))
+    else:
+        for x, y in ((38, 40), (60, 36), (54, 62), (34, 62), (66, 54)):
+            p.circ(x, y, 4.5, p.solid(enz))
 
 
 @glyph("autophagosome", "organelles", "Autophagosome", 24, 22, "organelle", aliases=("autophagy",))
 def _autophagosome(p):
-    p.ell(50, 50, 48, 46)
-    p.ell(50, 50, 40, 38, p.paint(S.lighter(p.color, .4)))
-    p.ell(44, 46, 16, 10, p.paint(_c(p, "mitochondrion")))
+    """An autophagosome: a double membrane (parts "membrane", "inner membrane") closed round a piece of cytoplasm
+    with its cargo (part "cargo": a worn mitochondrion; drawn large, ribosomes and a protein aggregate with it)."""
+    memb = p.part("membrane", p.color)
+    gap = p.part("lumen", S.tone(p.color, .1, chroma=.6))
+    _membraned(p, _ell_path(50, 50, 48, 46), 50, 50, (48, 46), memb=memb, cyto=gap)
+    inner = p.part("inner membrane", S.tone(p.color, -.03))
+    cyt = p.part("cytoplasm", S.tone(p.color, .16, chroma=.45))
+    _membraned(p, _ell_path(50, 50, 39, 37), 50, 50, (39, 37), memb=inner, cyto=cyt)
+    cargo = p.part("cargo", _c(p, "mitochondrion"))
+    if p.rich:
+        _mini_mito(p, 44, 44, 34, 15, -18, cargo)
+        agg = S.tone(p.st.color("protein"), .02, chroma=.8)
+        for i, (x, y, r) in enumerate(((64, 62, 6), (70, 56, 4), (58, 68, 3.6))):
+            p.path(_blob_path(x, y, r, k=i, n=6, amp=1.5), p.solid(agg))
+        if p.st.fill != "none":
+            for x, y in ((34, 64), (40, 70), (48, 66), (70, 36), (64, 30), (30, 50)):
+                p.dot(x, y, 1.5, _org_cols(p)["ribosomes"])
+    else:
+        p.ell(44, 46, 16, 10, p.paint(cargo))
 
 
 # ================================================================== microbes
@@ -6302,8 +7160,8 @@ def _blood_cells(p):
     # "white": how many of them are white cells)
     p.space(140, 120)
     ink = p.st.fill == "none"
-    red = p.nat("#C8434B")
-    pale = S.mix(p.nat("#B9A6D9") if p.natural else p.color, p.st.bg, .35)
+    red = p.part("red cells", p.nat("#C8434B"))
+    pale = p.part("white cells", S.mix(p.nat("#B9A6D9") if p.natural else p.color, p.st.bg, .35))
     spots = ((66, 58, 17, -20), (96, 44, 16, 15), (40, 42, 15, 30), (88, 80, 16, -10), (50, 86, 15, 10),
              (118, 66, 14, 25), (22, 68, 13, -30), (70, 26, 14, 0), (112, 96, 12, 20), (28, 98, 11, -15),
              (122, 30, 11, -25), (74, 104, 11, 5), (14, 38, 10, 20), (100, 14, 9, -5))
@@ -6317,7 +7175,8 @@ def _blood_cells(p):
         x, y, r, a = spots[i]
         if i in whites:
             p.circ(x, y, r * .92, p.solid(pale))
-            p.circ(x + r * .12, y - r * .08, r * .5, p.solid(S.darker(pale, .3) if not ink else p.st.bg))
+            p.circ(x + r * .12, y - r * .08, r * .5,
+                   p.solid(p.part("nucleus", S.darker(pale, .3)) if not ink else p.st.bg))
             continue
         cx, cy = p.X(x), p.Y(y)
         k = min(p.w / p.uw, p.h / p.uh)
@@ -8609,13 +9468,22 @@ def _a7_mito_posed(p):
     if tone:
         ink = S.edge_tone(p.color)
         blue = S.tone(p.color, -.2)
-    fold = _pose_col(p, "folds", p.st.ink if line else (blue if light else S.lighter(p.color, .7)))
+    fold = _pose_col(p, "folds", p.part("cristae", p.st.ink if line else (blue if light else S.lighter(p.color, .7))))
     matrix = _pose_col(p, "matrix", S.tone(p.color, .12, chroma=.6) if tone and light else
                        S.mix(p.color, "#FFFFFF" if light else p.st.ink, .62))
-    p.out.append(f'<path d="{outer}" {p.solid()}/>')
+    p.out.append(f'<path d="{outer}" {p.solid(p.part("membrane", p.color))}/>')
     if not (line or p.st.outline == "ink") and p.st.stroke:      # the journals' dark keyline round the organelle
         _a7_raw(p, outer, ink, lw)
     _a7_raw(p, inner, fold, lw, fill=p.st.bg if line else matrix)
+    if p.rich and not line and _on(q_.get("cristae", True)):     # drawn large: matrix granules and the mtDNA
+        gr = p.part("granules", S.tone(matrix, -.2, chroma=1.3))
+        for x, y in ((-29, -22), (0, -25), (29, -21), (-43.5, 24), (-14.5, 25), (14.5, 23), (43.5, 25), (-92, 8),
+                     (94, -6), (74, 20)):
+            gx, gy = place((x, y))
+            p.out.append(f'<circle cx="{f(p.X(gx))}" cy="{f(p.Y(gy))}" r="{f(max(.35, 2.8 * k))}" fill="{gr}"/>')
+        gx, gy = place((-86, -12))
+        p.out.append(f'<circle cx="{f(p.X(gx))}" cy="{f(p.Y(gy))}" r="{f(6 * k)}" fill="none" '
+                     f'stroke="{p.part("dna", S.tone(matrix, -.28, chroma=1.3))}" stroke-width="{f(_thin(p, .6))}"/>')
     return True
 
 
