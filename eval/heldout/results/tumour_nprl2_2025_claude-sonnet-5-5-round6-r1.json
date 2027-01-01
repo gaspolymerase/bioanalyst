@@ -1,0 +1,130 @@
+{
+ "task": "tumour_nprl2_2025",
+ "paper": "NPRL2 gene therapy induces effective antitumor immunity in KRAS/STK11 mutant anti-PD1 resistant metastatic NSCLC in a humanized mouse model. eLife 2025;13:RP98258",
+ "doi": "10.7554/eLife.98258",
+ "year": 2025,
+ "assay": "tumour growth (caliper volumes)",
+ "label": "claude-sonnet-5-5-round6-r1",
+ "accuracy": 0.8333,
+ "quantities": [
+  {
+   "quantity": "LLC2: NPRL2 vs Control",
+   "reference": "smaller, p < 0.05",
+   "got": {
+    "effect": -0.07670013473014073,
+    "p": 3.095975551126173e-05
+   },
+   "ok": true,
+   "source": "eLife 2025;13:RP98258, Results (Figures 4D and 5B-C) and Methods"
+  },
+  {
+   "quantity": "LLC2: NPRL2+aPD1 vs Control",
+   "reference": "smaller, p < 0.05",
+   "got": {
+    "effect": -0.06338315498253547,
+    "p": 0.00044774271303416047
+   },
+   "ok": true,
+   "source": "eLife 2025;13:RP98258, Results (Figures 4D and 5B-C) and Methods"
+  },
+  {
+   "quantity": "LLC2: aPD1 vs Control",
+   "reference": "p >= 0.05 (not significant)",
+   "got": {
+    "effect": -0.010563248843322715,
+    "p": 0.861517897080927
+   },
+   "ok": true,
+   "source": "eLife 2025;13:RP98258, Results (Figures 4D and 5B-C) and Methods"
+  },
+  {
+   "quantity": "LLC2: NPRL2+aPD1 vs NPRL2",
+   "reference": "p >= 0.05 (not significant)",
+   "got": {
+    "effect": 0.013316979747605262,
+    "p": 0.7886720475992154
+   },
+   "ok": true,
+   "source": "eLife 2025;13:RP98258, Results (Figures 4D and 5B-C) and Methods"
+  },
+  {
+   "quantity": "H1299: NPRL2 vs Control",
+   "reference": "smaller, p < 0.05",
+   "got": {
+    "effect": -0.03123900661506525,
+    "p": 0.1536413647798951
+   },
+   "ok": false,
+   "source": "eLife 2025;13:RP98258, Results (Figures 4D and 5B-C) and Methods"
+  },
+  {
+   "quantity": "H1299: NPRL2+Pembro vs Control",
+   "reference": "smaller, p < 0.05",
+   "got": {
+    "effect": -0.058151767500768864,
+    "p": 0.003573083772723029
+   },
+   "ok": true,
+   "source": "eLife 2025;13:RP98258, Results (Figures 4D and 5B-C) and Methods"
+  },
+  {
+   "quantity": "H1299: NPRL2+Pembro vs NPRL2",
+   "reference": "smaller, p < 0.05",
+   "got": {
+    "effect": -0.026912760885703615,
+    "p": 0.25377575238540384
+   },
+   "ok": false,
+   "source": "eLife 2025;13:RP98258, Results (Figures 4D and 5B-C) and Methods"
+  },
+  {
+   "quantity": "H1299: NPRL2+Pembro vs Pembro",
+   "reference": "smaller, p < 0.05",
+   "got": {
+    "effect": -0.052913155940919776,
+    "p": 0.007686682602236372
+   },
+   "ok": true,
+   "source": "eLife 2025;13:RP98258, Results (Figures 4D and 5B-C) and Methods"
+  },
+  {
+   "quantity": "H1299: Pembro vs Control",
+   "reference": "not scored (paper: significant; not supported by the per-mouse data)",
+   "got": {
+    "effect": -0.005238611559849088,
+    "p": 0.981193337640135
+   },
+   "ok": null,
+   "source": "eLife 2025;13:RP98258, Results (Figures 4D and 5B-C) and Methods"
+  },
+  {
+   "quantity": "LLC2: mice below 500 mm3 at day 27, Control",
+   "reference": "0 (+/- 1)",
+   "got": 0.0,
+   "ok": true,
+   "source": "eLife 2025;13:RP98258, Results (Figures 4D and 5B-C) and Methods"
+  },
+  {
+   "quantity": "LLC2: mice below 500 mm3 at day 27, aPD1",
+   "reference": "1 (+/- 1)",
+   "got": 1.0,
+   "ok": true,
+   "source": "eLife 2025;13:RP98258, Results (Figures 4D and 5B-C) and Methods"
+  },
+  {
+   "quantity": "LLC2: mice below 500 mm3 at day 27, NPRL2",
+   "reference": "4 (+/- 1)",
+   "got": 3.0,
+   "ok": true,
+   "source": "eLife 2025;13:RP98258, Results (Figures 4D and 5B-C) and Methods"
+  },
+  {
+   "quantity": "LLC2: mice below 500 mm3 at day 27, NPRL2+aPD1",
+   "reference": "2 (+/- 1)",
+   "got": 2.0,
+   "ok": true,
+   "source": "eLife 2025;13:RP98258, Results (Figures 4D and 5B-C) and Methods"
+  }
+ ],
+ "notes": "12 scored quantities; H1299 Pembro vs Control is shown, not scored."
+}
