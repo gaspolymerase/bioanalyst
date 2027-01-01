@@ -255,7 +255,7 @@ def _glint(p, cx, cy, rx, ry, col, a0=200, a1=250, w=1.0):
     """A rim of light: a short arc in a lighter tone of the shape's own colour along its lit (upper left) edge.
     Flat, not a gloss; nothing in an outline-only style."""
     if p.st.fill != "none":
-        p.stroke(_arc(cx, cy, rx, ry, a0, a1), S.tone(col, .1, chroma=.8), w=max(_thin(p, .6), p.sx(w)))
+        p.stroke(_arc(cx, cy, rx, ry, a0, a1), S.tone(col, .06, chroma=.9), w=max(_thin(p, .6), p.sx(w)))
 
 
 def _groove(p, d, col):
