@@ -5,20 +5,25 @@
 
 /* ---- the card floats: out of the workspace's rows, over the stage */
 .apage { position: relative; grid-template-rows: auto minmax(0, 1fr); }
-.composer-wrap { position: absolute; left: 0; right: 0; bottom: 0; z-index: 8; border-top: 0; background: none;
+.composer-wrap { position: absolute; left: 0; right: 0; bottom: 0; z-index: 8; border-top: 0; background: transparent;
   padding: 0 24px 18px; pointer-events: none; }
 .apage:has(> .abody > .figpanel:not([hidden])) > .composer-wrap { right: 380px; }   /* centred over the stage, not the figure pane */
 .composer-box { max-width: 780px; margin: 0 auto; pointer-events: auto; display: flex; flex-direction: column; gap: 8px; }
 .composer-box > .history-sheet, .composer-box > .status-card { margin-bottom: 0; border-radius: var(--radius-float);
   box-shadow: var(--shadow-float); }
-.composer { border-radius: var(--radius-float); box-shadow: var(--shadow-float); padding: 8px 8px 8px 10px; }
+.composer { border: 0; border-radius: var(--radius-float); background: var(--glass-thick); -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur); box-shadow: var(--shadow-float); padding: 8px 8px 8px 10px; }
+@media (prefers-reduced-transparency: reduce) { .composer { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--surface); } }
 .composer-wrap.drop .composer { outline-offset: 3px; }
 .cmp-row { align-items: center; gap: 6px; }
-.cmp-ctx { font-size: 12.5px; font-weight: 600; padding: 5px 9px; margin-right: 2px; }
-.composer textarea { font-size: 15px; min-height: 36px; padding: 8px 4px; }
+.cmp-ctx { font-size: var(--fs-13); font-weight: 600; padding: 5px 9px; margin-right: 2px; }
+.composer textarea { font-size: var(--fs-15); min-height: 36px; padding: 8px 4px; }
+.composer textarea, .composer textarea:hover, .composer textarea:focus-visible { border: 0; box-shadow: none; background: transparent; }
 .composer .icon-btn[data-cmp="attach"] { width: 36px; height: 36px; }
-.cmp-tool, .model-btn { min-height: 36px; padding: 0 10px; font-size: 13.5px; font-weight: 500; }
-.send-btn { width: 40px; height: 40px; border-radius: 9px; }
+.cmp-tool, .model-btn { min-height: 36px; padding: 0 10px; font-size: var(--fs-13); font-weight: 500; }
+.send-btn { width: 40px; height: 40px; border-radius: var(--radius-pill); color: var(--on-action);
+  background: linear-gradient(color-mix(in srgb, var(--brand-500) 88%, var(--white)), var(--brand-600));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 1px 2px color-mix(in srgb, var(--brand-700) 35%, transparent); }
 .cmp-row > textarea { align-self: center; }
 
 /* ---- every stage scrolls to its very end above the card */
@@ -48,7 +53,7 @@
 /* ---- the thinking strip: a matching card stacked on the composer */
 .cmp-strip-slot:empty { display: none; }
 .ask-strip { border: 1px solid var(--rule); border-radius: var(--radius-float); background: var(--surface); box-shadow: var(--shadow-float);
-  font-size: 13px; color: var(--ink); overflow: hidden; }
+  font-size: var(--fs-13); color: var(--ink); overflow: hidden; }
 .as-head { display: flex; align-items: center; gap: 4px; padding: 2px 6px 2px 2px; }
 .as-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; border: 0; background: none;
   color: var(--ink); font: inherit; text-align: left; cursor: pointer; border-radius: calc(var(--radius-float) - 4px); }
@@ -68,14 +73,14 @@
 .as-body[hidden] { display: none; }
 .as-item { display: flex; flex-direction: column; gap: 6px; }
 .as-item + .as-item, .as-agent + .as-item { border-top: 1px solid var(--rule); padding-top: 10px; }
-.as-q { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
-.as-q b, .as-say b { font-weight: 600; color: var(--ink-2); margin-right: 6px; font-size: 12px; }
+.as-q { margin: 0; font-size: var(--fs-15); overflow-wrap: anywhere; }
+.as-q b, .as-say b { font-weight: 600; color: var(--ink-2); margin-right: 6px; font-size: var(--fs-12); }
 /* reasoning: quiet secondary text in its own small scroll, the newest line in view while it streams */
-.as-reason { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); font-size: 12.5px; line-height: 1.5;
+.as-reason { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); font-size: var(--fs-13); line-height: 1.5;
   max-height: 9.5em; overflow: auto; padding: 6px 10px; border-left: 2px solid var(--strand-soft); margin: 2px 0; }
 .as-reason.live { border-left-color: var(--strand); }
 .as-reason:empty { display: none; }
-.as-think > summary, .as-turn > summary { cursor: pointer; color: var(--ink-2); font-size: 12.5px; min-height: 28px; display: flex;
+.as-think > summary, .as-turn > summary { cursor: pointer; color: var(--ink-2); font-size: var(--fs-13); min-height: 28px; display: flex;
   align-items: center; gap: 6px; list-style: none; border-radius: var(--radius-control); padding: 0 4px; margin-left: -4px; }
 .as-think > summary::-webkit-details-marker, .as-turn > summary::-webkit-details-marker { display: none; }
 .as-think > summary::before, .as-turn > summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor;
@@ -85,38 +90,42 @@
 .as-think > summary:focus-visible, .as-turn > summary:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
 .as-status { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink-2); }
 .as-status .spinner, .as-now-h .spinner { width: 12px; height: 12px; }
-.as-answer { font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.as-answer { font-size: var(--fs-13); line-height: 1.55; overflow-wrap: anywhere; }
 .as-answer p { margin: 0 0 6px; }
 .as-answer p:last-child { margin-bottom: 0; }
 .as-answer ul, .as-answer ol { margin: 4px 0 6px; padding-left: 20px; }
 .as-answer .cite { font-size: inherit; }
-.ask-unv { display: inline-block; font-size: 12px; color: var(--sig-warn); border: 1px dashed currentColor; border-radius: 4px; padding: 0 4px;
+.ask-unv { display: inline-block; font-size: var(--fs-12); color: var(--sig-warn); border: 1px dashed currentColor; border-radius: var(--radius-xs); padding: 0 4px;
   line-height: 1.35; }
 .as-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.as-sug { color: var(--ink-2); font-size: 12.5px; overflow-wrap: anywhere; min-width: 0; }
+.as-sug { color: var(--ink-2); font-size: var(--fs-13); overflow-wrap: anywhere; min-width: 0; }
 .as-route { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: var(--ink-2); }
 .as-route .ic { margin-top: 2px; flex: none; }
 .as-route.err { color: var(--sig-warn); }
 .as-err { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--sig-block); font-weight: 500; }
 .as-err .ic { margin-top: 2px; flex: none; }
-.as-note { margin: 0; color: var(--ink-2); font-size: 12px; }
+.as-note { margin: 0; color: var(--ink-2); font-size: var(--fs-12); }
 /* the running analysis */
 .as-agent { display: flex; flex-direction: column; gap: 4px; }
 .as-now { display: flex; flex-direction: column; gap: 4px; }
-.as-now-h { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; font-size: 12.5px; }
+.as-now-h { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; font-size: var(--fs-13); }
 .as-step-mark { width: 7px; height: 7px; border-radius: 50%; background: var(--sig-ok); flex: none; display: none; }
-.as-say { margin: 2px 0; font-size: 13px; overflow-wrap: anywhere; }
+.as-say { margin: 2px 0; font-size: var(--fs-13); overflow-wrap: anywhere; }
 .as-say.agent { color: var(--ink); padding-left: 12px; }
 .as-say.you { background: var(--wash); border-radius: var(--radius-control); padding: 5px 9px; align-self: flex-start; max-width: 100%; }
 .as-say.pending { opacity: .8; }
 .as-end { margin: 2px 0 0; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
 .as-end .ic { color: var(--sig-ok); }
-.as-none { margin: 2px 0 4px 12px; color: var(--ink-2); font-size: 12px; }
+.as-none { margin: 2px 0 4px 12px; color: var(--ink-2); font-size: var(--fs-12); }
 /* the drag handle on the thread's top edge: stretch it; taller than 300 px shows each step */
-.ask-strip { position: relative; }
+.ask-strip { position: relative; border: 0; background: var(--glass-thick); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-float); }
+html .ask-strip .btn.primary { border: 1px solid transparent; border-radius: var(--radius-pill); color: var(--on-action);
+  background: linear-gradient(color-mix(in srgb, var(--brand-500) 88%, var(--white)), var(--brand-600));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 1px 2px color-mix(in srgb, var(--brand-700) 35%, transparent); }
 .as-grip { position: absolute; top: 0; left: 0; right: 0; height: 10px; cursor: ns-resize; z-index: 2; display: flex; justify-content: center;
   align-items: flex-start; touch-action: none; }
-.as-grip span { width: 36px; height: 4px; border-radius: 2px; background: var(--rule); margin-top: 3px; transition: background .15s; }
+.as-grip span { width: 36px; height: 4px; border-radius: var(--radius-2xs); background: var(--rule); margin-top: 3px; transition: background .15s; }
 .as-grip:hover span, .as-grip:focus-visible span { background: var(--ink-2); }
 .as-grip:focus-visible { outline: none; }
 .as-grip:focus-visible span { outline: 2px solid var(--action); outline-offset: 2px; }
@@ -125,27 +134,28 @@
 /* the agent's messages: what it asks, what waits for you, what happened */
 .as-pin { position: sticky; top: -10px; z-index: 1; background: var(--surface); margin: -10px -14px 0; padding: 10px 14px 10px;
   border-bottom: 1px solid var(--rule); }
-.as-msg { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border-radius: var(--radius-pane); background: var(--paper);
+.as-msg { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border-radius: var(--radius-pane);
+  background: color-mix(in srgb, var(--surface) 70%, transparent); box-shadow: inset 0 0 0 1px var(--glass-ring);
   border: 1px solid var(--rule); }
 .as-msg.pending { border-color: color-mix(in srgb, var(--action) 45%, var(--rule)); background: var(--wash); }
 .as-msg.tone-err { border-color: color-mix(in srgb, var(--sig-block) 45%, var(--rule)); }
 .as-msg.tone-warn { border-color: color-mix(in srgb, var(--sig-warn) 45%, var(--rule)); }
 .as-msg.tone-ok .as-msg-h::before { content: ""; }
-.as-msg-h { margin: 0; font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
-.as-who { font-weight: 600; font-size: 12px; color: var(--ink-2); margin-right: 8px; }
-.as-msg-t { margin: 0; font-size: 13.5px; overflow-wrap: anywhere; }
-.as-msg-p { margin: 0; font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.as-msg-h { margin: 0; font-weight: 600; font-size: var(--fs-13); overflow-wrap: anywhere; }
+.as-who { font-weight: 600; font-size: var(--fs-12); color: var(--ink-2); margin-right: 8px; }
+.as-msg-t { margin: 0; font-size: var(--fs-13); overflow-wrap: anywhere; }
+.as-msg-p { margin: 0; font-size: var(--fs-13); color: var(--ink-2); overflow-wrap: anywhere; }
 .as-msg .as-route .ic { color: var(--sig-ok); }
 .as-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
-.as-chip { min-height: 32px; padding: 4px 12px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--action) 50%, var(--rule));
-  background: var(--surface); color: var(--action); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; text-align: left; }
+.as-chip { min-height: 32px; padding: 4px 12px; border-radius: var(--radius-pane); border: 1px solid color-mix(in srgb, var(--action) 50%, var(--rule));
+  background: var(--surface); color: var(--action); font: inherit; font-size: var(--fs-13); font-weight: 500; cursor: pointer; text-align: left; }
 .as-chip:hover { background: var(--action); color: var(--on-action); }
 .as-chip:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
 .cmp-ctx.answering { color: var(--on-action); background: var(--action); max-width: 30%; }
 /* the agent's work: one line per phase, its steps when opened or when the thread is stretched */
 .as-phasewrap { display: flex; flex-direction: column; gap: 2px; }
 .as-phase > summary { cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 30px; list-style: none; color: var(--ink-2);
-  font-size: 13px; border-radius: var(--radius-control); padding: 0 6px; margin: 0 -6px; }
+  font-size: var(--fs-13); border-radius: var(--radius-control); padding: 0 6px; margin: 0 -6px; }
 .as-phase > summary::-webkit-details-marker { display: none; }
 .as-phase > summary:hover { background: var(--wash); color: var(--ink); }
 .as-phase > summary:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
@@ -155,7 +165,7 @@
 .as-pmark .spinner { width: 12px; height: 12px; }
 .as-ptitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .as-turns { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 4px 22px; }
-.as-ticker { margin: 0 0 0 22px; color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+.as-ticker { margin: 0 0 0 22px; color: var(--ink-2); font-size: var(--fs-12); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   border-left: 2px solid var(--strand); padding-left: 8px; }
 .as-ticker:empty { display: none; }
 @media (prefers-reduced-motion: reduce) {

@@ -40,7 +40,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test             # path checks, zip export, settings, log tail, health probe
 ```
 
-No Node and no build step for the interface: `ui/` (`index.html`, `app.css`, `app.js`) is served
+No Node and no build step for the interface: `ui/` (`index.html`, twelve stylesheets from `tokens.css` to `home.css`, `app.js`) is served
 as it is.
 
 ### The installer
@@ -201,7 +201,7 @@ port 30000), fails on any page error or CSP violation, and writes `screenshots/`
 ## Design
 
 Design system 2 (`docs/redesign/DESIGN-SYSTEM-2.md`) is the contract. The palette comes from the
-app icon (navy enzyme, cerulean ground, pale strands) and lives as tokens in `ui/app.css`, light and
+app icon (navy enzyme, cerulean ground, pale strands) and lives as tokens in `ui/tokens.css`, light and
 dark; Instrument Sans for the interface, Source Serif 4 for reports, Geist Mono only for code, paths
 and IDs (all bundled in `ui/fonts/` with their OFL licences). The workspace is the title and the
 stage strand (`ui/stagestrand.js`), the stage content with its own scroll, and the docked composer
@@ -210,7 +210,7 @@ stage strand (`ui/stagestrand.js`), the stage content with its own scroll, and t
 `/api/runs/{id}/rawdata`). The brand marks and the Tauri icons come from `ui/brand/source/` through
 `dev/brand_marks.py`. `dev/shell_v2_walkthrough.py` checks the shell against the demo server.
 
-Status lights (`ui/status.js`, `ui/status.css`) show, in the sidebar, the project and experiment lists and the run
+Status lights (`ui/status.js`, styles in `ui/shell.css`) show, in the sidebar, the project and experiment lists and the run
 header, what is working (a breathing `--strand` dot; queued: a hollow ring breathing slower), what needs an answer
 (an amber bullseye whose ring ripples, with a count on the Inbox or project header), what finished and was not
 opened yet (a green check, remembered per run in localStorage), and what stopped (a red square, hollow when it
@@ -220,7 +220,7 @@ right, "(n) BioAnalyst" and an amber dot on the favicon, a browser notification 
 background (permission asked once, from an in-app prompt), and in the app the Dock bounce and badge above.
 `dev/status_walkthrough.py` checks all of it on its own scripted server (`--serve`, port 8824).
 
-Folders (`ui/treefolders.js`, `ui/folders.css`): the Inbox and each project hold folders, with one level of subfolders.
+Folders (`ui/treefolders.js`, styles in `ui/shell.css`): the Inbox and each project hold folders, with one level of subfolders.
 The folder button on a group header makes one; a folder's ⋯ menu renames it, makes a subfolder or deletes it (its
 analyses move to its parent, never deleted); an analysis is dragged onto a folder or moved with "Move to folder…" in
 its ⋯ menu. Each folder counts its analyses (subfolders included) and shows, amber, how many need an answer. Folders

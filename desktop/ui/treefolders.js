@@ -213,11 +213,6 @@ const moveTo = (key, gid, fid) => api('/api/tree/move', 'PUT', { key, project_id
 
 export function bindTreeFolders(ctx) {
   T.ctx = ctx;
-  if (!document.querySelector('link[href="folders.css"]')) {
-    const l = document.createElement('link');
-    l.rel = 'stylesheet'; l.href = 'folders.css';
-    document.head.appendChild(l);
-  }
 }
 
 on('click', (e) => {

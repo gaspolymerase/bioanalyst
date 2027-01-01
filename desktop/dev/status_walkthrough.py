@@ -118,7 +118,7 @@ FAKE_NOTIFICATION = """
 """
 FRESH_SEEN = """try { if (!localStorage.getItem('ba.status.seen.v1')) localStorage.setItem('ba.status.seen.v1', JSON.stringify({ since: 0, runs: {} })); } catch (e) {}"""
 
-# a sheet of every light with its word, drawn by status.js's own markup and status.css
+# a sheet of every light with its word, drawn by status.js's own markup and its styles (shell.css)
 LEGEND = """async () => {
   const m = await import('/app/status.js');
   const box = document.createElement('div');

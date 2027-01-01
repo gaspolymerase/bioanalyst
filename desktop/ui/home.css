@@ -1,15 +1,15 @@
 /* Home (home.js), after BioManager's Home: a greeting and the date, then cards of what needs doing. Tokens only. */
 
-/* ---- the sidebar's Home link and its group labels, shaped as the footer links (family.css) */
+/* ---- the sidebar's Home link and its group labels, shaped as the footer links (shell.css) */
 .side-group { display: grid; gap: 1px; padding: 0 8px 2px; }
 .side-group a { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 8px; border-radius: var(--radius-pill);
-  color: var(--ink); text-decoration: none; font-size: 13px; }
+  color: var(--ink); text-decoration: none; font-size: var(--fs-13); }
 .side-group a .ic { color: var(--ink-2); }
-.side-group a:hover { background: color-mix(in srgb, #D1D1D6 40%, transparent); }
+.side-group a:hover { background: color-mix(in srgb, var(--grey-4) 40%, transparent); }
 .side-group a.on { background: var(--glass-solid); box-shadow: var(--glass-edge), var(--glass-lift); }
 .side-group a.on .ic { color: var(--brand-600); }
 .side-group .count, #home-count { background: color-mix(in srgb, var(--sig-warn) 14%, transparent); border-color: transparent; color: var(--sig-warn); }
-.side-sub { padding: 8px 8px 2px; font-size: 11px; font-weight: 600; color: var(--ink-2); }
+.side-sub { padding: 8px 8px 2px; font-size: var(--fs-11); font-weight: 600; color: var(--ink-2); }
 .side-sub:first-child { padding-top: 4px; }
 .side-foot .side-settings { margin-top: 6px; }
 .shell.rail .side-group a { justify-content: center; padding: 0; }
@@ -18,14 +18,14 @@
 /* ---- the page */
 .page.home { max-width: 1180px; }
 .hm-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 4px 0 18px; flex-wrap: wrap; }
-.hm-date { font-size: 12px; font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.hm-hero h1 { margin: 2px 0 4px; font-size: 28px; font-weight: 650; letter-spacing: -.02em; }
-.hm-lede { margin: 0; font-size: 13px; color: var(--ink-2); }
+.hm-date { font-size: var(--fs-12); font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.hm-hero h1 { margin: 2px 0 4px; font-size: var(--fs-28); font-weight: 650; letter-spacing: -.02em; }
+.hm-lede { margin: 0; font-size: var(--fs-13); color: var(--ink-2); }
 .hm-actions { display: flex; gap: 8px; }
 .hm-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
 
 .hm-banner { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 14px; border-radius: var(--radius-pane);
-  background: var(--glass-thick); box-shadow: var(--glass-edge); color: var(--ink); text-decoration: none; font-size: 13px; }
+  background: var(--glass-thick); box-shadow: var(--glass-edge); color: var(--ink); text-decoration: none; font-size: var(--fs-13); }
 .hm-banner .ic { color: var(--sig-warn); flex: none; }
 .hm-banner span:first-of-type { flex: 1; }
 
@@ -34,12 +34,12 @@
   padding: 14px 14px 10px; min-width: 0; }
 .hm-card.wide { grid-column: 1 / -1; }
 .hm-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 4px 6px; }
-.hm-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
-.hm-head a { font-size: 13px; font-weight: 500; color: var(--action); text-decoration: none; }
+.hm-head h2 { margin: 0; font-size: var(--fs-15); font-weight: 600; }
+.hm-head a { font-size: var(--fs-13); font-weight: 500; color: var(--action); text-decoration: none; }
 .hm-count { font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .hm-card.needs .hm-count { color: var(--sig-warn); font-weight: 600; }
-.hm-empty { margin: 4px; padding: 10px 0 8px; font-size: 13px; color: var(--ink-2); }
-.hm-more { margin: 6px 4px 2px; font-size: 12px; color: var(--ink-2); }
+.hm-empty { margin: 4px; padding: 10px 0 8px; font-size: var(--fs-13); color: var(--ink-2); }
+.hm-more { margin: 6px 4px 2px; font-size: var(--fs-12); color: var(--ink-2); }
 
 .hm-list { list-style: none; margin: 0; padding: 0; }
 .hm-list li + li { border-top: 1px solid var(--glass-lo); }
@@ -49,11 +49,11 @@
 .hm-ic, .hm-proj-ic { width: 30px; height: 30px; flex: none; display: inline-flex; align-items: center; justify-content: center;
   border-radius: var(--radius-control); background: var(--strand-soft); color: var(--brand-600); }
 .hm-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.hm-name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hm-sub { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-name { font-size: var(--fs-13); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-sub { font-size: var(--fs-12); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hm-sub b { color: var(--sig-warn); font-weight: 600; }
-.hm-time { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.hm-go { font-size: 13px; font-weight: 600; color: var(--action); padding: 4px 10px; border-radius: var(--radius-pill);
+.hm-time { font-size: var(--fs-12); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.hm-go { font-size: var(--fs-13); font-weight: 600; color: var(--action); padding: 4px 10px; border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--action) 9%, transparent); }
 
 .hm-projects { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }

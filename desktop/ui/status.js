@@ -275,11 +275,6 @@ export function syncPhase(root) {
 }
 
 if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
-  if (!document.querySelector('link[href="status.css"]')) {        // the lights' and alerts' styles, beside app.css
-    const l = document.createElement('link');
-    l.rel = 'stylesheet'; l.href = 'status.css';
-    document.head.appendChild(l);
-  }
   new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) syncPhase(n); })
     .observe(document.documentElement, { childList: true, subtree: true });
 }

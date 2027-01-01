@@ -47,7 +47,7 @@ tested tool computed and stored, each with an ID that traces back to its inputs.
   app says so beside the choice. It talks only to your own BioManager, and sends it a report only when you press Send; the token stays on this computer, readable by you only. Free-form code runs only as
   a sandboxed custom step that the scientist reviews first, and its numbers are marked as not validated.
 - **One look.** The interface wears BioManager's design: its teal over Apple's system greys, Geist, a glass sidebar
-  over a softly tinted wallpaper, capsule buttons, light and dark (`desktop/ui/family.css` and the tokens in `app.css`).
+  over a softly tinted wallpaper, capsule buttons, light and dark (`desktop/ui/tokens.css`, the only place colours, type sizes and corners are defined; `tests/test_design.py` keeps it so).
 
 ## Where it comes from
 

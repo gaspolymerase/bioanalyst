@@ -215,7 +215,7 @@ export function regionOf(pop, s, x, y, sx, sy, override) {
 export function tokens(el) {
   const cs = getComputedStyle(el || document.querySelector('.bench') || document.documentElement);
   const g = (n, d) => (cs.getPropertyValue(n) || '').trim() || d;
-  const ds2 = !!g('--strand', '');              // design system 2 tokens (bench.css shim, or app.css after the shell build)
+  const ds2 = !!g('--strand', '');              // design system 2 tokens (tokens.css)
   return ds2 ? { ink: g('--ink', '#1D1D1F'), soft: g('--ink-2', '#66666B'), muted: g('--ink-2', '#66666B'),
     hair: g('--rule', '#E5E5EA'), line: g('--rule', '#E5E5EA'), surface: g('--surface', '#FFFFFF'),
     onInk: g('--surface', '#FFFFFF'), font: g('--font-ui', 'system-ui'), strand: g('--strand', '#3E8FD6') }
