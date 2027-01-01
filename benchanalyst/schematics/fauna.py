@@ -23,6 +23,8 @@ import math
 from . import glyphs as G
 from . import styles as S
 
+_HAIR = .2                  # pt: the thinnest line drawn (poolcheck's HAIR is .18)
+
 
 # ---------------------------------------------------------------- path helpers (absolute M, L, C, Z only)
 def _ep(cx, cy, rx, ry):
@@ -265,6 +267,9 @@ def _draw_mouse(p, view=None, animal="mouse"):
             w = rest[0] * k
             if cols["back"] and not line:
                 c = cols["back"]
+            if w < _HAIR:                              # a tail too thin for a fill inside its outline: one line
+                p.stroke(d, _edge(p, c), w=max(w + sw, _HAIR))
+                continue
             p.stroke(d, _edge(p, c), w=w + 2 * sw)
             p.stroke(d, p.st.bg if line else c, w=w)
         elif kind == "line":
@@ -359,13 +364,17 @@ class _Scene:
             self.p.out.append(f'<path d="{self.p.d(d)}" fill="{c}"/>')
 
     def line(self, d, c=None, w=1.0, dash=None):
-        self.p.stroke(d, c or _edge(self.p, self.steel), w=max(.25, w * self.k), dash=dash)
+        self.p.stroke(d, c or _edge(self.p, self.steel), w=max(.25, w * self.k), dash=dash)      # never a hairline
 
     def edge(self, c):
         return _edge(self.p, c)
 
     def rod(self, d, c, w):
-        """A round-ended bar w units thick, outlined."""
+        """A round-ended bar w units thick, outlined (too thin to hold a fill inside its outline, it is one line
+        in its own colour)."""
+        if w * self.k < _HAIR:
+            self.p.stroke(d, self.edge(c), w=max(w * self.k + self.sw, _HAIR))
+            return
         self.p.stroke(d, self.edge(c), w=w * self.k + 2 * self.sw)
         self.p.stroke(d, self.st.bg if self.line_only else c, w=w * self.k)
 
@@ -418,6 +427,54 @@ class _Scene:
         self.fill(tr(_rr(-80, -7, 3, 14, 1)), self.steel)
 
 
+# parts of the flat scenes, as the 3D mouse names them
+_TOON_PARTS = {"fur": ("body",), "skin": ("paw", "nose", "tail"), "ear": ("ear",), "tail": ("tail",),
+               "eye": ("eye",), "belly": ("belly",), "frame": ("frame", "holder", "rod"), "metal": ("needle",),
+               "water": ("water",), "liquid": ("liquid",), "wheel": ("wheel",), "rod": ("rod",), "floor": ("floor",),
+               "wall": ("wall",), "track": ("track",), "tape": ("tape",), "platform": ("platform",), "ball": ("ball",),
+               "pad": ("pad",), "object": ("object",), "site": ("target",), "ferrule": ("implant",),
+               "cable": ("fiber",), "probe": ("probe",), "belt": ("frame",)}
+
+
+_TOON_SCENE_PARTS = {"head_fixed": ("frame", "ball", "wheel", "water"), "stereotaxic": ("frame", "pad", "liquid",
+                                                                                      "site", "metal"),
+                     "ip_injection": ("liquid", "metal", "site"), "tail_vein": ("liquid", "metal", "frame"),
+                     "gavage": ("liquid", "metal"), "running_wheel": ("wheel", "frame"),
+                     "open_field": ("floor", "wall", "track", "object"), "water_maze": ("water", "platform", "track"),
+                     "rotarod": ("rod", "frame"), "tail_suspension": ("tape", "frame", "floor")}
+
+
+def _toon(p, scene, **opts):
+    """Draw the scene as the 3D mouse in it (toonart's mouse_3d) when the element is drawn large (Pen.rich) and the
+    toon renderer is available; False when the flat drawing is wanted instead (an icon, pose "detail": "simple" or
+    "3d": false, or no toon libraries)."""
+    if not p.rich or str(p.p.get("3d", "")).strip().lower() in ("false", "no", "0", "flat"):
+        return False
+    from . import toon
+    if not toon.available():
+        return False
+    from . import toonart
+    for name in ("fur", "skin", "ear", "tail", "eye", "belly") + _TOON_SCENE_PARTS.get(scene, ()):
+        p.part(name, None)                            # the parts it takes (glyphs.parts notes them)
+    q = dict(scene=scene, **{k: v for k, v in opts.items() if v is not None})
+    for key in ("view", "yaw", "pitch", "fur", "shade", "pose", "implant", "light", "liquid"):
+        if key in p.p:
+            q[key] = p.p[key]
+    own = p.p.get("colors") if isinstance(p.p.get("colors"), dict) else {}
+    cols = {}
+    for k, v in own.items():                          # the flat scene's part names, then the 3D names as given
+        for n in _TOON_PARTS.get(k, ()):
+            cols.setdefault(n, v)
+    cols.update({k: v for k, v in own.items() if k not in _TOON_PARTS or k in ("ear", "tail", "eye", "belly")})
+    if cols:
+        q["colors"] = cols
+    pen = G.Pen(p.doc, p.x0, p.y0, p.w, p.h, p.color, q)
+    pen.natural = p.natural
+    toonart._mouse3d(pen, "mouse")
+    p.out.extend(pen.out)
+    return True
+
+
 def _flat_scene(fn):
     """A scene drawn flat in every style."""
     def run(p):
@@ -452,10 +509,13 @@ def _opt(p, key, default, table=None):
                "spout": (.82, .5), "post": (.9, .4)})
 def _head_fixed(p):
     """pose: "under": "ball" (default) | "wheel" | "treadmill" | "none"; "objective": true draws a microscope
-    objective over the head; "spout": true a lick spout at the mouth; "colors" recolours the mouse's parts."""
-    sc = _Scene(p, 240, 160)
+    objective over the head; "spout": true a lick spout at the mouth; "colors" recolours the mouse's parts. Drawn
+    large, it is the 3D mouse on its ball, wheel or belt (mouse_3d, scene "head_fixed")."""
     under = _opt(p, "under", "ball", {"sphere": "ball", "styrofoam ball": "ball", "disc": "wheel", "disk": "wheel",
                                        "running wheel": "wheel", "belt": "treadmill", "linear treadmill": "treadmill"})
+    if _toon(p, "head_fixed", under=under, objective=_truthy(p.p.get("objective")), spout=_truthy(p.p.get("spout"))):
+        return
+    sc = _Scene(p, 240, 160)
     foot = 104 if under != "none" else 122
     if under == "ball":
         sc.fill("M84,160 L136,160 L130,146 L90,146 Z", sc.steel)
@@ -503,14 +563,18 @@ def _truthy(v):
                "ear bar": (.62, .62), "arm": (.88, .3), "frame": (.88, .5), "base": (.5, .95)})
 def _stereotax(p):
     """pose: "tool": "syringe" (default, a glass syringe for an injection) | "fiber" (an optic fibre and its
-    cable) | "electrode" | "drill" | "cannula"; "liquid": the colour of what is injected."""
-    sc = _Scene(p, 240, 160)
+    cable) | "electrode" | "drill" | "cannula"; "liquid": the colour of what is injected. Drawn large, it is the 3D
+    mouse prone in the frame (mouse_3d, scene "stereotaxic")."""
     tool = _opt(p, "tool", "syringe", {"needle": "syringe", "hamilton": "syringe", "injection": "syringe",
                                         "pipette": "syringe", "virus": "syringe", "optic fiber": "fiber",
                                         "optical fiber": "fiber", "fibre": "fiber", "optic fibre": "fiber",
                                         "probe": "electrode", "recording": "electrode", "guide": "cannula"})
+    tool = tool if tool in ("syringe", "fiber", "electrode", "drill", "cannula") else "syringe"
+    if _toon(p, "stereotaxic", tool=tool, target=p.p.get("target", tool != "drill")):
+        return
+    sc = _Scene(p, 240, 160)
     sc.fill(_rr(14, 140, 212, 12, 3), sc.steel)                       # base plate
-    sc.fill(_rr(30, 128, 150, 12, 3), sc.p.part("pad", S.tone(sc.pale, .02)))   # warming pad
+    sc.fill(_rr(30, 128, 150, 12, 3), sc.p.part("pad", sc.pale if not p.rich else S.tone(sc.pale, .02)))
     x0, w = 26, 160
     k = w / 240
 
@@ -545,7 +609,7 @@ def _stereotax(p):
     else:
         sc.rod(f"M{hx:.1f},{hy - 1:.1f} L{hx:.1f},{hy - 20:.1f}", sc.steel, 1.8)
         sc.fill(_rr(hx - 5, hy - 28, 10, 8, 2), sc.dark)
-    if tool in ("syringe", "fiber", "electrode", "cannula"):
+    if tool in ("syringe", "fiber", "electrode", "cannula") and p.rich:     # (an icon keeps to nine colours)
         sc.fill(_ep(hx, hy - 1, 2, 1.2), p.part("site", p.st.color("accent")), outline=False)
 
 
@@ -565,9 +629,13 @@ _ROUTES = {"ip": "ip", "i.p.": "ip", "intraperitoneal": "ip", "sc": "sc", "s.c."
 def _injection(p):
     """pose: "route": "ip" (default; the mouse on its back, the needle into the lower belly) | "sc" (under the skin
     of the back) | "iv" (tail vein) | "oral" (gavage) | "im" (hind leg) | "ro" (behind the eye) | "in" (a drop at
-    the nose); "liquid": the colour of the dose."""
-    sc = _Scene(p, 240, 140)
+    the nose); "liquid": the colour of the dose. Drawn large, "ip", "iv" and "oral" are the 3D mouse scruffed,
+    in a restrainer or held upright (mouse_3d, scenes "ip_injection", "tail_vein", "gavage")."""
     route = _ROUTES.get(_opt(p, "route", "ip"), "ip")
+    scene3d = {"ip": "ip_injection", "iv": "tail_vein", "oral": "gavage"}.get(route)
+    if scene3d and _toon(p, scene3d):
+        return
+    sc = _Scene(p, 240, 140)
     if route == "ip":
         m = sc.mouse(10, 8, 200, 133, "supine")
         tx, ty = m(84, 98)
@@ -608,7 +676,9 @@ def _injection(p):
               ("running wheel", "wheel running", "voluntary running", "exercise wheel", "voluntary exercise"),
               {"wheel": (.5, .45), "mouse": (.5, .62), "stand": (.5, .95)})
 def _wheel(p):
-    """A mouse running inside a wheel on its stand."""
+    """A mouse running inside a wheel on its stand (drawn large: the 3D mouse, scene "running_wheel")."""
+    if _toon(p, "running_wheel"):
+        return
     sc = _Scene(p, 150, 170)
     sc.fill("M66,80 L84,80 L104,166 L46,166 Z", sc.steel)
     sc.fill(_rr(34, 160, 82, 8, 3), sc.steel)
@@ -628,7 +698,9 @@ def _wheel(p):
               {"arena": (.5, .5), "mouse": (.5, .5), "center": (.5, .5), "track": (.3, .4), "wall": (.08, .5)})
 def _open_field(p):
     """A square arena seen from above at a slant, the mouse in it; pose "track": false hides its path,
-    "object": true adds a novel object."""
+    "object": true adds a novel object. Drawn large, it is the 3D mouse in the arena (scene "open_field")."""
+    if _toon(p, "open_field", track=_truthy(p.p.get("track", True)), object=_truthy(p.p.get("object"))):
+        return
     sc = _Scene(p, 220, 180)
     floor = sc.p.part("floor", S.tone(sc.pale, .06))
     wall = sc.p.part("wall", sc.steel)
@@ -649,7 +721,9 @@ def _open_field(p):
               {"pool": (.5, .5), "water": (.5, .5), "platform": (.72, .35), "mouse": (.38, .6), "track": (.5, .5)})
 def _water_maze(p):
     """A round pool seen from above at a slant, a hidden platform and the swimming mouse; pose "track": false
-    hides its path."""
+    hides its path. Drawn large, it is the 3D mouse swimming in the pool (scene "water_maze")."""
+    if _toon(p, "water_maze", track=_truthy(p.p.get("track", True))):
+        return
     sc = _Scene(p, 220, 170)
     sc.fill(_ep(110, 92, 104, 72), sc.steel)
     sc.fill(_ep(110, 86, 96, 62), p.part("water", S.tone(p.st.color("liquid"), -.02)))
@@ -666,7 +740,9 @@ def _water_maze(p):
               ("rotarod", "rota-rod", "rotating rod", "motor coordination test", "accelerating rotarod"),
               {"rod": (.5, .62), "mouse": (.5, .38), "base": (.5, .92)})
 def _rotarod(p):
-    """A mouse walking on the turning rod between two flanges."""
+    """A mouse walking on the turning rod between two flanges (drawn large: the 3D mouse, scene "rotarod")."""
+    if _toon(p, "rotarod"):
+        return
     sc = _Scene(p, 240, 160)
     sc.fill(_rr(14, 140, 212, 14, 3), sc.steel)
     for x in (30, 196):
@@ -684,11 +760,13 @@ def _rotarod(p):
               ("tail suspension", "tail suspension test", "tst", "hanging by the tail", "despair test"),
               {"mouse": (.5, .62), "tail": (.5, .3), "bar": (.5, .05), "tape": (.5, .14)})
 def _tail_suspension(p):
-    """A mouse hanging by its tail from a bar, head down."""
+    """A mouse hanging by its tail from a bar, head down (drawn large: the 3D mouse, scene "tail_suspension")."""
+    if _toon(p, "tail_suspension"):
+        return
     sc = _Scene(p, 140, 220)
     sc.fill(_rr(8, 6, 124, 10, 3), sc.steel)
-    sc.rod("M70,16 L70,36", sc.dark, 1.4)
-    sc.fill(_rr(62, 34, 16, 14, 2), p.part("tape", S.tone(p.st.color("highlight"), .1)))
+    sc.rod("M70,16 L70,36", sc.dark, 2.0)
+    sc.fill(_rr(62, 34, 16, 14, 2), p.part("tape", p.nat("#E9DDB9")))
     m = sc.mouse(-6, 86, 152, 89, "side", rotate=90, extra={"tail": False})
     bx, by = m(48, 100)
     c = _mouse_colors(p)["tail"]

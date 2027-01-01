@@ -659,21 +659,24 @@ def draw_structure(st: Structure, colors, *, by="entity", detail="atoms", yaw=0.
 #
 # A body is a list of parts: ellipsoids and round cones (a tube whose radius goes from r1 to r2), blended into one
 # smooth surface. It is ray-marched straight into the same buffers as a structure, so the same regions, shading and
-# lines apply. A pose moves the parts; a view turns the camera.
+# lines apply. A pose moves the parts; a view turns the camera. Props round a body (a frame, a syringe, a tube) use
+# two more kinds with flat faces and sharp edges: a box (a=centre, b=half sizes, rot, r1 = how round its edges are)
+# and a cylinder (a flat-ended tube from a to b, radius r1 at a and r2 at b).
 
-ELL, CONE = 0, 1
+ELL, CONE, BOX, CYL = 0, 1, 2, 3
 
 
 @dataclass
 class Part:
     kind: int
     part: str
-    a: tuple                            # ellipsoid: centre; cone: start
-    b: tuple                            # ellipsoid: radii; cone: end
-    r1: float = 0.0
+    a: tuple                            # ellipsoid, box: centre; cone, cylinder: start
+    b: tuple                            # ellipsoid: radii; box: half sizes; cone, cylinder: end
+    r1: float = 0.0                     # box: the rounding of its edges
     r2: float = 0.0
-    rot: tuple = (0.0, 0.0, 0.0)        # ellipsoid: yaw, pitch, roll in degrees
+    rot: tuple = (0.0, 0.0, 0.0)        # ellipsoid, box: yaw, pitch, roll in degrees
     k: float = 4.0                      # how softly it blends into what it touches (model units)
+    round: float = 0.0                  # cylinder: how round the rims of its flat ends are
 
 
 def _rot_xyz(yaw, pitch, roll):
@@ -687,6 +690,38 @@ def _rot_xyz(yaw, pitch, roll):
 
 @njit(cache=True)
 def _sd_prim(k, P, x, y, z):
+    if k == 2:                                           # a box with rounded edges, in its own axes
+        qx, qy, qz = x - P[0], y - P[1], z - P[2]
+        r = P[15]
+        bx = abs(P[6] * qx + P[9] * qy + P[12] * qz) - (P[3] - r)
+        by = abs(P[7] * qx + P[10] * qy + P[13] * qz) - (P[4] - r)
+        bz = abs(P[8] * qx + P[11] * qy + P[14] * qz) - (P[5] - r)
+        ox, oy, oz = max(bx, 0.0), max(by, 0.0), max(bz, 0.0)
+        return math.sqrt(ox * ox + oy * oy + oz * oz) + min(max(bx, max(by, bz)), 0.0) - r
+    if k == 3:                                           # a cylinder (a cone's frustum) with flat ends
+        rr = P[8]                                        # its rims rounded: the core shrunk by rr, then grown
+        bax, bay, baz = P[3] - P[0], P[4] - P[1], P[5] - P[2]
+        ln = math.sqrt(bax * bax + bay * bay + baz * baz) + 1e-12
+        ux, uy, uz = bax / ln, bay / ln, baz / ln
+        ax_, ay_, az_ = P[0] + ux * rr, P[1] + uy * rr, P[2] + uz * rr
+        bax, bay, baz = bax - 2 * ux * rr, bay - 2 * uy * rr, baz - 2 * uz * rr
+        pax, pay, paz = x - ax_, y - ay_, z - az_
+        ra, rb = P[6] - rr, P[7] - rr
+        baba = bax * bax + bay * bay + baz * baz
+        if baba < 1e-9:
+            return math.sqrt(pax * pax + pay * pay + paz * paz) - ra - rr
+        papa = pax * pax + pay * pay + paz * paz
+        paba = (pax * bax + pay * bay + paz * baz) / baba
+        xx = math.sqrt(max(papa - paba * paba * baba, 0.0))
+        cax = max(0.0, xx - (ra if paba < 0.5 else rb))
+        cay = abs(paba - 0.5) - 0.5
+        rba = rb - ra
+        kk = rba * rba + baba
+        f = min(max((rba * (xx - ra) + paba * baba) / kk, 0.0), 1.0)
+        cbx = xx - ra - f * rba
+        cby = paba - f
+        s = -1.0 if (cbx < 0.0 and cay < 0.0) else 1.0
+        return s * math.sqrt(min(cax * cax + cay * cay * baba, cbx * cbx + cby * cby * baba)) - rr
     if k == 0:
         qx, qy, qz = x - P[0], y - P[1], z - P[2]
         lx = P[6] * qx + P[9] * qy + P[12] * qz          # into the ellipsoid's own axes (R^T q)
@@ -840,7 +875,7 @@ def render_body(parts: list[Part], *, yaw=0.0, pitch=0.0, size=520, pad=10, ligh
     cam = _rot(yaw, pitch, 0.0)
     names = list(dict.fromkeys(p.part for p in parts))
     kinds = np.array([p.kind for p in parts], np.int64)
-    P = np.zeros((len(parts), 15))
+    P = np.zeros((len(parts), 16))
     K = np.array([max(p.k, 1e-3) for p in parts], float)
     lo, hi = np.full(3, 1e9), np.full(3, -1e9)
     bb = np.zeros((len(parts), 4))
@@ -851,9 +886,18 @@ def render_body(parts: list[Part], *, yaw=0.0, pitch=0.0, size=520, pad=10, ligh
             P[i, :3], P[i, 3:6], P[i, 6:15] = c, p.b, R.reshape(-1)
             ext = np.sqrt(((R * np.array(p.b, float)) ** 2).sum(1))      # the box around the turned ellipsoid
             mn, mx = c - ext, c + ext
+        elif p.kind == BOX:
+            c = cam @ np.array(p.a, float)
+            R = cam @ _rot_xyz(*p.rot)
+            P[i, :3], P[i, 3:6], P[i, 6:15] = c, p.b, R.reshape(-1)
+            P[i, 15] = min(max(p.r1, 0.0), min(p.b))
+            ext = np.abs(R) @ np.array(p.b, float)                          # the box around the turned box
+            mn, mx = c - ext, c + ext
         else:
             a, b = cam @ np.array(p.a, float), cam @ np.array(p.b, float)
             P[i, :3], P[i, 3:6], P[i, 6], P[i, 7] = a, b, p.r1, p.r2
+            if p.kind == CYL:
+                P[i, 8] = min(max(p.round, 0.0), 0.45 * min(p.r1, p.r2, float(np.linalg.norm(b - a))))
             r = max(p.r1, p.r2)
             mn, mx = np.minimum(a, b) - r, np.maximum(a, b) + r
         m = p.k * 0.5
@@ -896,6 +940,9 @@ def ground_shadow(parts, *, y0=0.0, light=(-0.3, 0.9, 0.3), cell=1.0, skip=(), l
             continue
         if p.kind == ELL:
             pts = np.asarray(p.a, float) + (sphere * np.asarray(p.b, float)) @ _rot_xyz(*p.rot).T
+        elif p.kind == BOX:                           # its corners
+            cube = np.array(list(itertools.product((-1, 1), repeat=3)), float)
+            pts = np.asarray(p.a, float) + (cube * np.asarray(p.b, float)) @ _rot_xyz(*p.rot).T
         else:
             a, b = np.asarray(p.a, float), np.asarray(p.b, float)
             pts = np.concatenate([a + sphere * p.r1, b + sphere * p.r2, (a + b) / 2 + sphere * (p.r1 + p.r2) / 2])
@@ -929,11 +976,16 @@ def ground_shadow(parts, *, y0=0.0, light=(-0.3, 0.9, 0.3), cell=1.0, skip=(), l
 
 
 def _strokes(buf, strokes, colors, width, tol=1.5):
-    """Thin lines in 3D (whiskers): each a list of model points, drawn where they are not behind the body."""
+    """Thin lines in 3D (whiskers): each a list of model points, drawn where they are not behind the body. A stroke
+    (points, colour or part, width[, options]) may say {"model": True} (the width in model units, so a rod keeps its
+    thickness in any scene), "px" (pixels added to that width: an outline round a rod), "opacity", "cap" ("butt")
+    and "dash" (model units)."""
     cam, x0, y0, step = buf.view
     H, W = buf.depth.shape
     out = []
-    for pts, key, wk in strokes:
+    for st_ in strokes:
+        pts, key, wk = st_[:3]
+        opt = st_[3] if len(st_) > 3 else {}
         dense = []
         for a, b in itertools.pairwise(pts):
             a, b = np.asarray(a, float), np.asarray(b, float)
@@ -954,11 +1006,14 @@ def _strokes(buf, strokes, colors, width, tol=1.5):
         if cur:
             runs.append(cur)
         col = colors.get(key, key)
+        w = (wk / step if opt.get("model") else width * wk) + opt.get("px", 0.0) * width
+        extra = f' stroke-dasharray="{opt["dash"][0] / step:.1f} {opt["dash"][1] / step:.1f}"' if opt.get("dash") else ""
         for r in runs:
             if len(r) > 1:
                 d = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in r)
-                out.append(f'<path d="{d}" fill="none" stroke="{col}" stroke-width="{width * wk:.2f}" '
-                           f'stroke-linecap="round" stroke-opacity="0.75" data-tone="stroke"/>')
+                out.append(f'<path d="{d}" fill="none" stroke="{col}" stroke-width="{w:.2f}" '
+                           f'stroke-linecap="{opt.get("cap", "round")}" stroke-linejoin="round" '
+                           f'stroke-opacity="{opt.get("opacity", 0.75)}"{extra} data-tone="stroke"/>')
     return "".join(out)
 
 
