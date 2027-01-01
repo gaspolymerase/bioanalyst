@@ -515,7 +515,10 @@ def after_run(budget_, cfg, client, event_log=None):
                     cl = model_client(cfg)
                 except Exception:  # noqa: BLE001 - no model to ask: the section is written from the stored results
                     cl = None
-            got = explore(ws, cfg, cl, budget_, event_log=event_log)
+            try:
+                got = explore(ws, cfg, cl, budget_, event_log=event_log)
+            finally:
+                getattr(cl, "end", lambda: None)()      # Claude Code or Codex: no CLI turn left waiting
         except Exception as e:  # noqa: BLE001 - the answered question stands; the exploration says what stopped it
             got = {"error": f"{type(e).__name__}: {e}"[:300], "budget": budget_}
         meta = {**meta, "run_mode": "auto", "explore": {k: v for k, v in got.items() if k != "section"}}

@@ -747,6 +747,15 @@ class Agent:
             f"{p['file']} ({p['problem']})" for p in probs) + "."
 
     def run(self, extra_instructions=""):
+        try:
+            return self._run(extra_instructions)
+        finally:
+            # Claude Code or Codex (providers.CLIChatClient): a CLI turn still waiting on a tool call ends with the run
+            end = getattr(self.client, "end", None)
+            if callable(end):
+                end()
+
+    def _run(self, extra_instructions=""):
         ws, cfg = self.ws, self.cfg
         sheet_name = find_sheet(ws)
         sheet = ws.data_path(sheet_name).read_text() if sheet_name else "(no experiment sheet found)"

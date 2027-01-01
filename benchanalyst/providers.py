@@ -11,18 +11,19 @@ The app never stores API keys: both CLIs keep their own sign-in, and "Sign in" s
 Status is one of "ready", "signed_out" (installed, not signed in) or "unreachable" (not installed / no answer).
 
     detect(cfg, check_endpoint=None) -> [{id, name, status, detail, leaves_computer, note}]
-    CLIChatClient(provider): an OpenAI-client stand-in (chat.completions.create) that asks the CLI for one reply
-    with tool calls in a JSON envelope, so the agent loop runs unchanged on either CLI. With web=True (claude only,
-    the chat box's globe) the reply may first search the web; what it looked up is added to the reply.
+    CLIChatClient(provider): an OpenAI-client stand-in (chat.completions.create), so the agent loop runs unchanged on
+    either CLI. The CLI is BioManager's shared driver (biofamily_ai.cli, shared_ai.py): headless, no tools of its own,
+    BioAnalyst's tools over a local MCP server (mcp_bridge.py) that hands each call back to the agent loop. With
+    web=True (claude only, the chat box's globe) it may also search the web; what it looked up is added to the reply.
 """
 
 import json
-import os
+import queue
 import re
 import shutil
 import subprocess
-import tempfile
-import time
+import threading
+import weakref
 from types import SimpleNamespace
 
 PROVIDERS = ("local", "claude", "codex")
@@ -116,8 +117,9 @@ def detect(cfg, check_endpoint=None):
         st, detail = "unreachable", f"Refused: {e}"
     out.append({"id": "local", "name": NAMES["local"], "status": st, "detail": detail, "model": model,
                 "port": int(port.group(1)) if port else None, "base_url": url})
+    from . import shared_ai
     for pid, fn in (("claude", claude_status), ("codex", codex_status)):
-        st, detail = fn()
+        st, detail = fn() if shared_ai.available() else ("unreachable", shared_ai.MISSING)
         out.append({"id": pid, "name": NAMES[pid], "status": st, "detail": detail})
         if pid == "claude":
             out[-1].update(models=[{"id": i, "name": n, "note": t} for i, n, t in CLAUDE_MODELS],
@@ -144,65 +146,18 @@ def sign_in(provider):
 
 
 # ------------------------------------------------------------------ the agent loop on a CLI
-CLI_SYSTEM = ("You are the model behind BioAnalyst's analysis agent. Each request holds the agent's tools and the "
-              "conversation so far. You call tools by listing them in the tool_calls array of your JSON reply: BioAnalyst "
-              "runs each one and sends you its result in the next request. That is the only way to run them here (there "
-              "is no native tool calling and no tool syntax in text). Reply with the JSON object only.")
+CLI_NAMES = {"claude": "claude_code", "codex": "codex"}      # biofamily_ai.cli's names
+CLI_SYSTEM = ("You are the model behind BioAnalyst's analysis agent. Your tools are BioAnalyst's, on its MCP server "
+              "(benchanalyst): call them directly, as many as a step needs. BioAnalyst runs each call on the "
+              "scientist's data and gives you its result, with any message from the scientist or BioAnalyst added "
+              "after it. You have no other tools: no shell and no files of your own. When you have nothing left to "
+              "call, say so in a short text reply.\n\n")
 # added when the scientist lets the model search the web (the chat box's globe; off in batch runs and the evaluation)
-CLI_WEB = (" The one exception: you can search the web yourself with your own WebSearch and WebFetch tools before you "
-           "reply, to look up published knowledge (marker genes, cell type names, methods, kits and instruments). Those "
-           "two are your only native tools. Every tool listed in the request is BioAnalyst's: never call one natively, "
-           "list it in tool_calls. Say in content what you looked up and where. Results, numbers and figures come only "
-           "from BioAnalyst's tools and the scientist's data, never from a web page.")
-# the reply's shape, enforced by the CLI (--json-schema): content and tool_calls, each call a name and its arguments
-CLI_SCHEMA = json.dumps({"type": "object", "properties": {
-    "content": {"type": "string"},
-    "tool_calls": {"type": "array", "items": {"type": "object", "properties": {
-        "name": {"type": "string"}, "arguments": {"type": "object"}}, "required": ["name", "arguments"]}}},
-    "required": ["content", "tool_calls"]})
-ENVELOPE = """You are the model behind a tool-using agent. Reply with ONE JSON object and nothing else:
-{"content": "<short text for the scientist, may be empty>", "tool_calls": [{"name": "<tool>", "arguments": {...}}]}
-Use only the tools listed. Call at least one tool unless you have nothing left to do.
-
-TOOLS:
-{tools}
-
-CONVERSATION (system, user, assistant and tool messages in order):
-{messages}
-"""
-
-
-def _prompt(messages, tools):
-    # every tool in full: its whole description and parameter schema (the required ones named). Cutting them short
-    # (400 and 600 characters, before 2026-12-11) hid options and rules from the model, which then failed in ways that
-    # looked like the tools' fault.
-    def one(t):
-        f = t["function"]
-        ps = f.get("parameters") or {}
-        return (f"- {f['name']}: {f.get('description', '')}\n  parameters: {json.dumps(ps.get('properties', {}))}"
-                + (f"\n  required: {json.dumps(ps.get('required'))}" if ps.get("required") else ""))
-    tl = "\n".join(one(t) for t in tools or [])
-    ms = []
-    for m in messages:
-        c = m.get("content") or ""
-        if m.get("tool_calls"):
-            c += "\nTOOL CALLS: " + json.dumps([{"name": x["function"]["name"], "arguments": x["function"]["arguments"]}
-                                                for x in m["tool_calls"]])
-        ms.append(f"[{m['role']}] {c}")
-    return ENVELOPE.replace("{tools}", tl or "(none: answer in content)").replace("{messages}", "\n\n".join(ms))
-
-
-def parse_envelope(text):
-    """The JSON object in a CLI reply (it may be fenced or have words around it)."""
-    m = re.search(r"\{.*\}", text or "", re.S)
-    if not m:
-        return {"content": (text or "").strip(), "tool_calls": []}
-    try:
-        d = json.loads(m.group(0))
-    except json.JSONDecodeError:
-        return {"content": (text or "").strip(), "tool_calls": []}
-    return {"content": str(d.get("content") or ""), "tool_calls": [c for c in d.get("tool_calls") or []
-                                                                     if isinstance(c, dict) and c.get("name")]}
+CLI_WEB = ("You may also search the web with your own WebSearch and WebFetch, to look up published knowledge (marker "
+           "genes, cell type names, methods, kits and instruments). Say what you looked up and where. Results, numbers "
+           "and figures come only from BioAnalyst's tools and the scientist's data, never from a web page.\n\n")
+TOOL_RESULT_MAX = 6000       # characters of one earlier tool result in the transcript a new CLI turn starts from
+GATHER_S = 0.5               # calls the CLI makes together (in parallel) are handed to the loop together
 
 
 class CLIUsageLimit(RuntimeError):
@@ -212,63 +167,10 @@ class CLIUsageLimit(RuntimeError):
 _LIMIT_RE = re.compile(r"\bhit your .{0,40}limit\b|usage limit|rate limit", re.I)
 
 
-def _cli_error(out, text):
-    """The CLI's own failure in its JSON output (is_error, or a plan-limit message given as the result), or None."""
-    msg = str((out or {}).get("result") or text or "")
-    if (out or {}).get("is_error") or (_LIMIT_RE.search(msg) and len(msg) < 300):
-        return msg.strip()[:300] or "is_error"
-    return None
-
-
-def _stream_result(stdout, record, native=None):
-    """The result event of `claude -p --output-format stream-json`; each web search (its query and the links it
-    found) and each page opened is appended to record. A call the model made natively to one of BioAnalyst's tools
-    (the CLI refuses it: "No such tool available") is appended to native as {"name", "arguments"}, so it still runs.
-    A JSONDecodeError when there is no result event."""
-    out, by_id = None, {}
-    for line in stdout.splitlines():
-        try:
-            e = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        t = e.get("type")
-        if t == "result":
-            out = e
-        elif t in ("assistant", "user"):
-            content = (e.get("message") or {}).get("content")
-            for c in content if isinstance(content, list) else []:
-                if c.get("type") == "tool_use" and c.get("name") in ("WebSearch", "WebFetch"):
-                    inp = c.get("input") or {}
-                    ent = ({"query": str(inp.get("query", "")), "links": []} if c["name"] == "WebSearch"
-                           else {"url": str(inp.get("url", ""))})
-                    by_id[c.get("id")] = ent
-                    record.append(ent)
-                elif c.get("type") == "tool_use" and c.get("name") != "StructuredOutput" and native is not None:
-                    args = c.get("input") or {}
-                    if set(args) == {"arguments"}:       # the envelope's shape, given as the native call's input
-                        args = args["arguments"]
-                        if isinstance(args, str):
-                            try:
-                                args = json.loads(args)
-                            except json.JSONDecodeError:
-                                args = {}
-                    args = args if isinstance(args, dict) else {}
-                    for k, v in list(args.items()):     # an object or list given as JSON text: the object itself
-                        if isinstance(v, str) and v.strip()[:1] in ("{", "["):
-                            try:
-                                args[k] = json.loads(v)
-                            except json.JSONDecodeError:
-                                pass
-                    native.append({"name": str(c.get("name")), "arguments": args})
-                elif c.get("type") == "tool_result" and c.get("tool_use_id") in by_id:
-                    ent = by_id[c["tool_use_id"]]
-                    if "links" in ent:
-                        body = c.get("content")
-                        body = body if isinstance(body, str) else json.dumps(body)
-                        ent["links"] = [u for u in re.findall(r'"url"\s*:\s*"([^"]+)"', body)][:5]
-    if out is None:
-        raise json.JSONDecodeError("no result event", stdout[:80], 0)
-    return out
+def _limit(message):
+    """The CLI's words when they say its plan's limit was reached, else None."""
+    msg = str(message or "")
+    return msg.strip()[:300] if _LIMIT_RE.search(msg) else None
 
 
 def web_note(record):
@@ -282,89 +184,197 @@ def web_note(record):
     return "Looked up online: " + "; ".join(parts) + "." if parts else ""
 
 
-class CLIChatClient:
-    """chat.completions.create(model, messages, tools, ...) answered by the claude or codex CLI."""
+def _text(content):
+    if isinstance(content, list):
+        return "".join(c.get("text", "") for c in content if isinstance(c, dict))
+    return str(content or "")
 
-    def __init__(self, provider, timeout_s=600, runner=None, effort=None, model=None, web=False):
-        if provider not in ("claude", "codex"):
+
+def transcript(messages):
+    """The conversation for a CLI turn that starts afresh: the system prompt apart, and the rest as text, tool results
+    included (each up to TOOL_RESULT_MAX), ending with the latest words for the model."""
+    system = "\n\n".join(_text(m.get("content")) for m in messages if m.get("role") == "system")
+    rest = [m for m in messages if m.get("role") != "system"]
+    if len(rest) == 1 and rest[0].get("role") == "user":
+        return system, _text(rest[0].get("content"))
+    names, lines = {}, []
+    for m in rest:
+        role, text = m.get("role"), _text(m.get("content"))
+        if role == "assistant":
+            calls = m.get("tool_calls") or []
+            for c in calls:
+                names[c.get("id")] = c["function"]["name"]
+            said = [f"You: {text}"] if text.strip() else []
+            said += [f"(You called {c['function']['name']} {c['function'].get('arguments') or '{}'})" for c in calls]
+            lines += said
+        elif role == "tool":
+            body = text if len(text) <= TOOL_RESULT_MAX else text[:TOOL_RESULT_MAX] + " … (cut here)"
+            lines.append(f"[{names.get(m.get('tool_call_id'), 'tool')} answered] {body}")
+        else:
+            lines.append(f"BioAnalyst: {text}")
+    return system, ("The analysis so far (BioAnalyst's messages, your replies and calls, and what the tools answered):"
+                    "\n\n" + "\n\n".join(lines) + "\n\nGo on from here.")
+
+
+class _Turn:
+    """One CLI turn: the CLI's process (biofamily_ai.cli.CliProvider) and its MCP server (mcp_bridge.Bridge). Its
+    events and tool calls arrive on one queue; a batch of calls goes to the agent loop, the CLI waiting meanwhile."""
+
+    def __init__(self, client, messages, tools):
+        from . import mcp_bridge, shared_ai
+        shared_ai.load()
+        from biofamily_ai import cli
+        self.events = queue.Queue()
+        self.bridge = mcp_bridge.Bridge(tools, self.events)
+        self.waiting = {}                  # call id -> mcp_bridge.Pending, handed to the loop
+        self.stopped = False
+        system, words = transcript(messages)
+        system = CLI_SYSTEM + (CLI_WEB if client.web else "") + system
+        self.provider = cli.CliProvider(CLI_NAMES[client.provider], model=client.cli_model() or "",
+                                        mcp_url=self.bridge.url, token=self.bridge.token,
+                                        stopping=lambda: self.stopped, effort=client.effort or "", web=client.web)
+        threading.Thread(target=self._run, args=([{"role": "system", "content": system},
+                                                  {"role": "user", "content": words}],),
+                         daemon=True, name=f"{client.provider}-turn").start()
+
+    def _run(self, messages):
+        try:
+            for ev in self.provider.stream(messages):
+                self.events.put(("event", ev))
+        except Exception as e:  # noqa: BLE001 - the loop's create() raises it
+            self.events.put(("error", e))
+        finally:
+            self.events.put(("end", None))
+
+    def continues(self, messages):
+        """These messages answer every call this turn handed to the loop."""
+        answered = {m.get("tool_call_id") for m in messages if m.get("role") == "tool"}
+        return bool(self.waiting) and set(self.waiting) <= answered
+
+    def answer(self, messages):
+        """The loop's results to the calls waiting, with what it added after them (a note on the turns left, the
+        scientist's message) on the last one."""
+        at = {m.get("tool_call_id"): i for i, m in enumerate(messages) if m.get("role") == "tool"}
+        last = max(at[i] for i in self.waiting)
+        after = [_text(m.get("content")) for m in messages[last + 1:] if m.get("role") == "user"]
+        order = sorted(self.waiting, key=lambda i: at[i])
+        for cid in order:
+            text = _text(messages[at[cid]].get("content"))
+            if cid == order[-1] and after:
+                text += "\n\n[BioAnalyst] " + "\n\n[BioAnalyst] ".join(a for a in after if a.strip())
+            self.waiting.pop(cid).answer(text)
+
+    def end(self):
+        self.stopped = True
+        self.bridge.close()
+
+
+def _end_all(turns):
+    for turn in list(turns):
+        turn.end()
+    turns.clear()
+
+
+class CLIChatClient:
+    """chat.completions.create(model, messages, tools, ...) answered by Claude Code or Codex.
+
+    A create() with tools starts a CLI turn; when the CLI calls BioAnalyst's tools the turn pauses there and create()
+    returns those calls, as a model's reply would. The next create(), with the loop's tool results, resumes the same
+    turn (the CLI keeps its own context). A create() that answers no waiting call (the critic, a new conversation)
+    starts a turn of its own. end() stops every turn still waiting (Agent.run calls it when the run ends)."""
+
+    def __init__(self, provider, timeout_s=600, effort=None, model=None, web=False):
+        if provider not in CLI_NAMES:
             raise ValueError(provider)
         self.provider, self.timeout_s = provider, timeout_s
-        self.effort = effort or os.environ.get("BENCHANALYST_EFFORT") or None
+        self.effort = effort or None
         self.fixed_model = model             # the model picked in the chat box: wins over the request's model name
         self.model = model
-        self.structured = True               # the reply's shape enforced by the CLI (claude only)
         self.web = bool(web) and provider == "claude"   # the CLI's WebSearch and WebFetch, nothing else
         self.last_web = []                   # what the last reply looked up: [{"query", "links"}] and [{"url"}]
-        self.last_native = []                # BioAnalyst calls the last reply made natively (refused by the CLI)
-        self.runner = runner or self._run_cli
+        self.turns = []
+        # a client dropped by its caller (one chat message, one request) stops the turns it left waiting
+        weakref.finalize(self, _end_all, self.turns)
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
         self.models = SimpleNamespace(list=lambda: SimpleNamespace(data=[SimpleNamespace(id=provider)]))
 
-    def claude_command(self):
-        """`claude -p` as a plain model call: its own agent prompt replaced by the envelope's rule, no built-in tools
-        (it must not run commands on this computer) except, when the scientist allows it, WebSearch and WebFetch; no
-        MCP servers, no settings (so no hooks), no saved session; the model named in the agent's config
-        (claude-opus-5-5, claude-sonnet-5-5, ...) and an effort when given."""
-        if self.web:     # web lookups only; stream-json reports each search and page, for the record
-            cmd = [shutil.which("claude") or "claude", "-p", "--output-format", "stream-json", "--verbose",
-                   "--setting-sources", "", "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch WebFetch",
-                   "--strict-mcp-config", "--no-session-persistence", "--system-prompt", CLI_SYSTEM + CLI_WEB]
-        else:
-            cmd = [shutil.which("claude") or "claude", "-p", "--output-format", "json", "--setting-sources", "",
-                   "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--system-prompt", CLI_SYSTEM]
-        if self.model and str(self.model).startswith("claude"):
-            cmd += ["--model", str(self.model)]
-        if self.effort:
-            cmd += ["--effort", str(self.effort)]
-        if self.structured:
-            cmd += ["--json-schema", CLI_SCHEMA]
-        return cmd
-
-    def _run_cli(self, prompt):
-        if self.provider == "claude":
-            p = subprocess.run(self.claude_command(), input=prompt, capture_output=True, text=True,
-                               timeout=self.timeout_s, cwd=tempfile.gettempdir())
-            if p.returncode != 0 and not p.stdout.strip():
-                raise RuntimeError(f"claude -p failed ({p.returncode}): {p.stderr.strip()[:300]}")
-            try:
-                out = _stream_result(p.stdout, self.last_web, self.last_native) if self.web else json.loads(p.stdout)
-            except json.JSONDecodeError:
-                if _cli_error(None, p.stdout):
-                    raise CLIUsageLimit(f"claude -p: {_cli_error(None, p.stdout)}") from None
-                return p.stdout
-            if not isinstance(out.get("structured_output"), dict) and _cli_error(out, None):
-                raise CLIUsageLimit(f"claude -p: {_cli_error(out, None)}")
-            if isinstance(out.get("structured_output"), dict):      # --json-schema: the envelope itself
-                return json.dumps(out["structured_output"])
-            return out.get("result") or ""
-        fd, last = tempfile.mkstemp(suffix=".txt")
-        os.close(fd)
-        try:
-            subprocess.run([shutil.which("codex") or "codex", "exec", "--skip-git-repo-check",
-                            "--output-last-message", last, "-"], input=prompt, capture_output=True, text=True,
-                           timeout=self.timeout_s)
-            with open(last) as f:
-                return f.read()
-        finally:
-            os.unlink(last)
+    def cli_model(self):
+        """The model named to the CLI: a claude-* model for Claude Code; Codex uses the one chosen in Codex."""
+        m = str(self.model or "")
+        return m if self.provider == "claude" and m.startswith("claude") else None
 
     def create(self, model=None, messages=(), tools=None, **kw):
         if model and not self.fixed_model:
             self.model = model
-        self.last_web, self.last_native = [], []
-        text = self.runner(_prompt(messages, tools))
-        env = parse_envelope(text) if tools else {"content": text, "tool_calls": []}
-        names = {(t.get("function") or {}).get("name") for t in tools or ()}
-        salvaged = [c for c in self.last_native if c["name"] in names]
-        if salvaged and not env["tool_calls"]:
-            # with the web on, the model sometimes calls a listed tool natively; the CLI refuses it and the reply then
-            # says the step "was not applied". The call is what the model meant, so it runs; its words about the
-            # refusal would be wrong, so the reply keeps only the record of what was looked up
-            env = {"content": "", "tool_calls": salvaged}
+        self.last_web = []
+        messages = list(messages)
+        turn = next((t for t in self.turns if t.continues(messages)), None)
+        if turn is not None:
+            turn.answer(messages)
+        else:
+            turn = _Turn(self, messages, tools or [])
+            self.turns.append(turn)
+        return self._next(turn)
+
+    def _next(self, turn):
+        """Read the turn until the CLI calls tools (handed back as tool_calls) or it ends (its text)."""
+        text, calls, web_by_id = [], [], {}
+        tools = turn.bridge.names
+        while True:
+            try:
+                kind, item = turn.events.get(timeout=GATHER_S if calls else self.timeout_s)
+            except queue.Empty:
+                if calls:
+                    break
+                self._drop(turn)
+                raise TimeoutError(f"{NAMES[self.provider]} did not answer in {self.timeout_s} s") from None
+            if kind == "call":
+                turn.waiting[item.id] = item
+                calls.append(item)
+            elif kind == "event" and item["type"] == "text":
+                text.append(item["delta"])
+            elif kind == "event" and item["type"] == "tool_call" and item["name"] not in tools:
+                web_by_id[item["id"]] = self._looked_up(item)        # WebSearch, WebFetch
+            elif kind == "event" and item["type"] == "tool_result" and item["id"] in web_by_id:
+                ent = web_by_id[item["id"]]
+                if ent is not None and "links" in ent:
+                    ent["links"] = re.findall(r'"url"\s*:\s*"([^"]+)"', item.get("content") or "")[:5]
+            elif kind == "error":
+                self._drop(turn)
+                said = str(item)
+                if _limit(said):
+                    raise CLIUsageLimit(f"{self.provider}: {_limit(said)}") from None
+                raise RuntimeError(said) from None
+            elif kind == "end":
+                self._drop(turn)
+                break
+        content = "".join(text).strip()
         if self.last_web:    # the record of what was looked up goes with the reply, in the chat and the run's log
-            env["content"] = ((env["content"] or "").rstrip() + "\n\n" + web_note(self.last_web)).strip()
-        calls = [SimpleNamespace(id=f"cli{time.monotonic_ns()}_{i}", type="function",
-                                 function=SimpleNamespace(name=c["name"], arguments=json.dumps(c.get("arguments") or {})))
-                 for i, c in enumerate(env["tool_calls"])]
-        msg = SimpleNamespace(content=env["content"], tool_calls=calls or None, reasoning_content=None)
-        return SimpleNamespace(choices=[SimpleNamespace(message=msg, finish_reason="stop")], usage=None)
+            content = (content + "\n\n" + web_note(self.last_web)).strip()
+        tool_calls = [SimpleNamespace(id=p.id, type="function",
+                                      function=SimpleNamespace(name=p.name, arguments=json.dumps(p.arguments)))
+                      for p in calls]
+        msg = SimpleNamespace(content=content, tool_calls=tool_calls or None, reasoning_content=None)
+        return SimpleNamespace(choices=[SimpleNamespace(message=msg, finish_reason="tool_calls" if calls else "stop")],
+                               usage=None)
+
+    def _looked_up(self, call):
+        args = call.get("arguments") or {}
+        if call["name"] == "WebSearch":
+            ent = {"query": str(args.get("query", "")), "links": []}
+        elif call["name"] == "WebFetch":
+            ent = {"url": str(args.get("url", ""))}
+        else:
+            return None
+        self.last_web.append(ent)
+        return ent
+
+    def _drop(self, turn):
+        turn.end()
+        if turn in self.turns:
+            self.turns.remove(turn)
+
+    def end(self):
+        """Stop every CLI turn still waiting on a tool call (the run ended, or stopped)."""
+        for turn in list(self.turns):
+            self._drop(turn)

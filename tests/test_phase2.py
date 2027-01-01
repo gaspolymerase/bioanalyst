@@ -378,21 +378,6 @@ def test_providers_api_and_no_keys(monkeypatch, tmp_path):
     assert c.post("/api/providers/codex/sign-in").status_code == 400          # not installed here
 
 
-def test_cli_client_speaks_the_tool_envelope():
-    seen = []
-
-    def runner(prompt):
-        seen.append(prompt)
-        return 'Sure.\n```json\n{"content": "loading", "tool_calls": [{"name": "flow_load", "arguments": {}}]}\n```'
-    cl = providers.CLIChatClient("claude", runner=runner)
-    r = cl.chat.completions.create(model="x", messages=[{"role": "user", "content": "go"}],
-                                   tools=[{"function": {"name": "flow_load", "description": "load",
-                                                        "parameters": {"properties": {}}}}])
-    m = r.choices[0].message
-    assert m.content == "loading" and m.tool_calls[0].function.name == "flow_load"
-    assert "flow_load" in seen[0] and "[user] go" in seen[0]
-
-
 def test_a_plan_step_applies_only_to_its_own_table_call():
     """Two write-table steps in a confirmed plan (cell_labels.csv, proportions.csv) are different steps: matching on
     the tool alone made the first rewrite every later table call into cell_labels.csv (a real scRNA run looped 48

@@ -22,6 +22,13 @@ rm -rf "$kit"
 mkdir -p "$kit/project"
 (cd "$root" && git ls-files -z -- pyproject.toml uv.lock LICENSE benchanalyst \
   | tar --null -T - -cf - | tar -xf - -C "$kit/project")
+# BioManager's shared AI (the submodule vendor/biomanager: its packages/biofamily-ai only), which benchanalyst/shared_ai.py
+# finds beside the package: Claude Code and Codex, and the AI window's shared scripts
+test -f "$root/vendor/biomanager/packages/biofamily-ai/biofamily_ai/__init__.py" \
+  || { echo "vendor/biomanager is missing: git submodule update --init"; exit 1; }
+mkdir -p "$kit/project/vendor/biomanager"
+(cd "$root/vendor/biomanager" && git ls-files -z -- packages/biofamily-ai \
+  | tar --null -T - -cf - | tar -xf - -C "$kit/project/vendor/biomanager")
 # the commit this kit is built from, so analyses made with the installed app record it (environment.build_stamp)
 commit=$(git -C "$root" rev-parse HEAD)
 ref=$(git -C "$root" symbolic-ref -q HEAD || git -C "$root" describe --tags --exact-match 2>/dev/null || true)

@@ -1024,3 +1024,24 @@ on held-out flow data".
   - **Post-hoc reading:** BA lost most on the embryonic gonad (-0.252) and thymic epithelium (-0.119). There it gave
     one generic label ("epithelial cell", "medullary thymic epithelial cell") to author types that CC separated
     (pre-granulosa, coelomic epithelium, AIRE+ and post-AIRE mTECs).
+- 2027-01-01: **The Claude Code and Codex callers now call BioAnalyst's tools natively, over MCP** (not a scored
+  run; a change of condition for every later run with `provider claude` or `codex`).
+  - **What changed:** until now `claude -p` (and `codex exec`) answered each agent step with one JSON envelope
+    (`{"content", "tool_calls"}`, enforced by `--json-schema`) that `providers.py` turned into tool calls. Now the
+    CLI is driven by BioManager's shared driver (`biofamily_ai.cli`, pinned as the submodule `vendor/biomanager`)
+    with no tools of its own and BioAnalyst's tools on a local MCP server (`benchanalyst/mcp_bridge.py`). Each tool
+    call is handed back to the same agent loop, which runs it, applies the turn budget, checkpoints and the
+    scientist's messages, and logs the trajectory as before. One CLI turn now spans the steps until the model
+    replies in text, so the CLI keeps its own context between steps instead of reading the whole conversation
+    again each step; the loop's notes (turns left, a nudge) reach it with the next tool result.
+  - **Not changed:** the local model's path (the `openai` client, temperature, seed, top_p, compaction), the tools,
+    the prompts' content, and every analysis's numerics. `pyproject.toml` and `uv.lock` are unchanged: the package
+    is put on `sys.path` from the submodule.
+  - **For the record:** round 4's BA arm (Sonnet 5.5, 2026-12-12 to 12-14) and the 2026-12-11 Claude-caller runs
+    used the envelope. To reproduce them, check out their tags (the envelope is in `benchanalyst/providers.py`
+    there). Runs with a CLI caller from this commit on are a new condition: tag them as such and do not pool them
+    with round 4's BA arm.
+  - **Checks run:** the fake-CLI tests (`tests/test_providers_claude.py`: a turn over MCP, parallel calls, the
+    critic's own turn, a new turn from the whole conversation, a plan limit, web lookups, stopping a waiting turn)
+    and one real Claude Code turn here (Haiku 5.5, two made-up tools, answered correctly). Codex was checked only
+    against the fake CLI. The full evaluation needs the lab's machines and was not run.

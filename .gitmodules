@@ -1,0 +1,5 @@
+[submodule "vendor/biomanager"]
+	path = vendor/biomanager
+	url = https://github.com/gaspolymerase/biomanager
+	branch = claude/busy-feynman-t3pwd6
+	shallow = true

@@ -44,7 +44,9 @@ tested tool computed and stored, each with an ID that traces back to its inputs.
 - **Not leaving the lab.** With the local model (the default), lab data stay on this computer or the lab's own
   machines: public model endpoints are refused, and a lab server or cluster is one you reach with your own SSH
   account (each analysis records the machine it ran on). Choosing Claude Code or Codex sends the analysis to Anthropic or OpenAI, and the
-  app says so beside the choice. It talks only to your own BioManager, and sends it a report only when you press Send; the token stays on this computer, readable by you only. Free-form code runs only as
+  app says so beside the choice. The CLI then runs with no tools of its own (no shell, no files), only BioAnalyst's,
+  which it calls over a local MCP server that lets the analysis's own loop run each one. That driver, and what the AI
+  window draws, are shared with BioManager (its `packages/biofamily-ai`, here the git submodule `vendor/biomanager`). It talks only to your own BioManager, and sends it a report only when you press Send; the token stays on this computer, readable by you only. Free-form code runs only as
   a sandboxed custom step that the scientist reviews first, and its numbers are marked as not validated.
 - **One look.** The interface wears BioManager's design: its teal over Apple's system greys, Geist, a glass sidebar
   over a softly tinted wallpaper, capsule buttons, light and dark (`desktop/ui/tokens.css`, the only place colours, type sizes and corners are defined; `tests/test_design.py` keeps it so).
@@ -111,7 +113,9 @@ first start, downloading only what changed. It analyses with a local model (an o
 Claude Code or Codex signed in on this computer. The installer is built with `desktop/package.sh`
 ([`desktop/README.md`](desktop/README.md)).
 
-**From this repository.** The Python environment holds the analysis tools (`uv sync --frozen --all-extras`), and the
+**From this repository.** Clone it with `git clone --recurse-submodules` (or run `git submodule update --init` in a
+clone): `vendor/biomanager` holds the AI shared with BioManager, which Claude Code, Codex and the AI window use; the
+local model does not need it. The Python environment holds the analysis tools (`uv sync --frozen --all-extras`), and the
 desktop app (`desktop/`, Tauri) starts and supervises the analysis server; building it and where it looks for the
 environment are in [`desktop/README.md`](desktop/README.md). Without the app, `bioanalyst web` serves the same
 interface in a browser. What changed in each version is in [`CHANGELOG.md`](CHANGELOG.md).
@@ -119,6 +123,7 @@ interface in a browser. What changed in each version is in [`CHANGELOG.md`](CHAN
 ## Quick start
 
 ```sh
+git submodule update --init                                              # the AI shared with BioManager
 uv sync --frozen --all-extras
 uv run --frozen python -m pytest -q                                      # no model needed
 uv run --frozen python eval/confirmatory_stats.py --from-scores results/2026-12-03-confirmatory-r2/stats/scores.csv
