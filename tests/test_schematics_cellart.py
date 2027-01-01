@@ -55,9 +55,9 @@ def test_parts_name_what_a_label_points_at():
 
 def _scope():
     from benchanalyst.schematics import poolcheck as P
-    # (the gap elements of gapart.py show some parts only with a pose; tests/test_schematics_gapart.py covers them)
+    # (the gap and 3D elements show some parts only with a pose; their own test files cover them)
     return [n for n in P.offered() if G.GLYPHS[n].category in ("cells", "immune", "organelles", "membrane")
-            and not G.GLYPHS[n].draw.__module__.endswith("gapart")]
+            and not G.GLYPHS[n].draw.__module__.endswith(("gapart", "toonzoo", "toonart"))]
 
 
 def test_every_part_of_a_cell_organelle_or_membrane_protein_takes_its_own_colour():
