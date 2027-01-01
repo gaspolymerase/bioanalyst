@@ -1065,10 +1065,14 @@ def test_elements_that_took_poses_are_drawn_as_before_without_one():
         geo = re.findall(r' (?:d|cx|cy|r|rx|ry|x|y|width|height)="[^"]*"', G.draw(d, name, 100, 100, g.w * 2, g.h * 2))
         return hashlib.sha1("".join(geo).encode()).hexdigest()[:12]
     # plasmid: redrawn on purpose (organart.py, a thick ring with its parts as arcs); the same in every style still
-    was = {"flask": "a4a21facbb5c", "plasmid": "0db40e858ba7", "rna_fold": "ed48952bdd39", "column": "fc05a0312524"}
+    # flask: drawn at this size (80 pt wide) it now takes its detailed version on purpose (the vented cap, the
+    # writing panel, the medium's surface); the outline-only style leaves out the flat lighter patches, so it has
+    # a geometry of its own there
+    was = {"flask": "1378beb513d3", "plasmid": "0db40e858ba7", "rna_fold": "ed48952bdd39", "column": "fc05a0312524"}
+    line_was = {"flask": "40968b5a4006"}
     for name, h in was.items():
         for style in ("nature", "cell", "line"):
-            assert geometry(name, style) == h, (name, style)
+            assert geometry(name, style) == (line_was.get(name, h) if style == "line" else h), (name, style)
 
 
 def test_lab_elements_in_figures_and_a_saved_spec_with_poses():

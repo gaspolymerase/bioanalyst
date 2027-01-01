@@ -3878,14 +3878,16 @@ def _zfish(p):
        aliases=("larva", "larval zebrafish", "5 dpf", "fish larva", "zebrafish embryo"))
 def _zlarva(p):
     p.space(270, 65)
-    base = p.nat("#EFE6C9")
+    base = p.part("body", p.nat("#EFE6C9"))
+    fin = p.part("fins", S.lighter(base, .45))
+    yolk = p.part("yolk", p.nat("#F0CF73") if p.natural else p.tone(.25))
     line = S.darker(base, .4) if p.st.fill != "none" else p.st.ink
     # the fin fold round the trunk and tail, the body, the yolk, the notochord, the eye
     p.path("M196,12 C150,4 70,6 10,30 C4,32 4,36 10,38 C70,58 150,56 190,50 Z",
-           p.doc.paint(S.lighter(base, .45), fill_alpha=.55))
+           p.doc.paint(fin, fill_alpha=.55))
     p.path("M262,30 C262,16 246,8 226,10 C196,12 120,22 14,32 C10,33 10,35 14,36 C100,42 160,46 196,50 "
            "C214,60 250,56 258,44 C262,40 262,34 262,30 Z", p.solid(base, kind="linear"))
-    p.ell(214, 47, 22, 9.5, p.solid(p.nat("#F0CF73") if p.natural else p.tone(.25)))
+    p.ell(214, 47, 22, 9.5, p.solid(yolk))
     p.stroke("M196,26 C140,28 80,32 22,34", line, w=_thin(p, .7), dash="2 1.6")
     p.circ(240, 27, 9, p.solid(S.lighter(base, .6)))
     _eye(p, 241, 27, 6)
@@ -3898,41 +3900,71 @@ def _zlarva(p):
        aliases=("drosophila", "d. melanogaster", "insect", "fruit fly", "flies"))
 def _fly(p):
     """From above. Drawn small (under about 6 mm wide), or with pose {"simple": true}, it is a bold silhouette:
-    body, two wings, six legs, nothing finer."""
+    body, two wings, six legs, nothing finer. Drawn large: the veins of the wings, bristles on the thorax, the
+    facets of the red eyes, the segments of the banded abdomen, the halteres and aristae. pose "colors": {"body",
+    "eye", "wings", "stripes", "legs"}."""
     p.space(160, 150)
     if _liv_small(p):
         return _liv_fly_small(p)
-    tan = p.nat("#DDA452")
-    dark = S.darker(tan, .55)
-    line = S.darker(tan, .42) if p.st.fill != "none" else p.st.ink
-    red = p.nat("#C93A2E") if p.natural else S.darker(p.color, .3)
+    tan = p.part("body", p.nat("#DDA452"))
+    dark = p.part("legs", S.tone(tan, -.3))
+    band = p.part("stripes", S.tone(tan, -.32, chroma=.8))
+    line = _o_edge(p, tan)
+    red = p.part("eye", p.nat("#C93A2E") if p.natural else S.darker(p.color, .3))
+    rich = _o_rich(p)
     cx = 80
     for sgn in (-1, 1):                                    # legs, behind everything
         def q(x, y, s_=sgn):
             return f"{cx + s_ * x:.0f},{y:.0f}"
-        p.stroke(f"M{q(10, 46)} L{q(32, 38)} L{q(42, 20)}", dark, w=_thin(p, 1.5))
-        p.stroke(f"M{q(12, 58)} L{q(40, 50)} L{q(58, 60)}", dark, w=_thin(p, 1.5))
-        p.stroke(f"M{q(10, 70)} L{q(34, 92)} L{q(40, 116)}", dark, w=_thin(p, 1.5))
-    wing = p.doc.paint(p.nat("#DCE6EE") if p.natural else p.tone(.5), fill_alpha=.72)
+        w = _thin(p, 1.5 if not rich else 1.2)
+        p.stroke(f"M{q(10, 46)} L{q(32, 38)} L{q(42, 20)}", dark, w=w)
+        p.stroke(f"M{q(12, 58)} L{q(40, 50)} L{q(58, 60)}", dark, w=w)
+        p.stroke(f"M{q(10, 70)} L{q(34, 92)} L{q(40, 116)}", dark, w=w)
+        if rich:                                           # the last joints, a little finer
+            p.stroke(f"M{q(42, 20)} L{q(45, 14)} M{q(58, 60)} L{q(64, 63)} M{q(40, 116)} L{q(41, 122)}", dark,
+                     w=w * .7)
+    wcol = p.part("wings", p.nat("#DCE6EE") if p.natural else p.tone(.5))
+    wing = p.doc.paint(wcol, fill_alpha=.72)
+    vein = S.mix(line, "#8A949C", .6) if p.natural else line
     for sgn in (-1, 1):
         def q(x, y, s_=sgn):
             return f"{cx + s_ * x:.0f},{y:.0f}"
         p.path(f"M{q(8, 58)} C{q(36, 54)} {q(70, 84)} {q(72, 116)} C{q(72, 134)} {q(56, 142)} {q(42, 132)} "
                f"C{q(22, 118)} {q(8, 88)} {q(4, 66)} Z", wing)
-        p.stroke(f"M{q(10, 62)} C{q(34, 70)} {q(56, 96)} {q(64, 122)} M{q(8, 66)} C{q(22, 86)} {q(36, 112)} "
-                 f"{q(48, 130)} M{q(40, 86)} L{q(30, 98)}", S.mix(line, "#8A949C", .6) if p.natural else line,
-                 w=_thin(p, .5))
-    # abdomen with its dark bands, thorax, head, eyes
+        if not rich:
+            p.stroke(f"M{q(10, 62)} C{q(34, 70)} {q(56, 96)} {q(64, 122)} M{q(8, 66)} C{q(22, 86)} {q(36, 112)} "
+                     f"{q(48, 130)} M{q(40, 86)} L{q(30, 98)}", vein, w=_thin(p, .5))
+            continue
+        # the longitudinal veins L2-L5 fanning from the base, and the two cross veins
+        p.stroke(f"M{q(10, 60)} C{q(34, 64)} {q(58, 86)} {q(70, 108)} M{q(10, 62)} C{q(32, 72)} {q(52, 98)} "
+                 f"{q(66, 128)} M{q(9, 64)} C{q(26, 82)} {q(42, 108)} {q(50, 136)} M{q(8, 66)} C{q(18, 88)} "
+                 f"{q(28, 110)} {q(32, 124)} M{q(44, 96)} L{q(36, 102)} M{q(44, 121)} L{q(33, 115)}", vein,
+                 w=_thin(p, .45))
     abd = _mirror((cx, 70), [("C", ((cx + 18, 70), (cx + 24, 92), (cx + 20, 112))),
                              ("C", ((cx + 17, 126), (cx + 8, 138), (cx, 140)))], cx)
     p.path(abd, p.solid(tan))
     for y, wd, hw in ((92, 4.5, 21.5), (104, 5, 21), (116, 5.5, 18.5), (127, 7, 13)):
         _ribbon(p, [(cx - hw, y - 2), (cx - hw / 2, y + 2.5), (cx + hw / 2, y + 2.5), (cx + hw, y - 2)],
                 lambda t, w_=wd: w_ * (.55 + .45 * math.sin(math.pi * t)),
-                f'fill="{dark}"' if p.st.fill != "none" else p.doc.line_paint(p.st.ink, _thin(p, .5)), n=8)
+                f'fill="{band}"' if p.st.fill != "none" else p.doc.line_paint(p.st.ink, _thin(p, .5)), n=8)
+    if rich:
+        for y, hw in ((84, 20), (97, 21.5), (109, 20.5), (121, 16.5)):       # the segment edges
+            _o_line(p, f"M{cx - hw},{y - 1.5} C{cx - hw / 2},{y + 2} {cx + hw / 2},{y + 2} {cx + hw},{y - 1.5}",
+                    tan, .4)
+        _o_lit(p, f"M{cx - 8},76 C{cx - 14},90 {cx - 14},108 {cx - 9},124 C{cx - 16},110 {cx - 18},90 {cx - 8},76 Z",
+               tan)
+        for sgn in (-1, 1):                                # the halteres
+            p.circ(cx + sgn * 20, 72, 2.4, p.solid(S.tone(tan, -.05)))
     p.ell(cx, 56, 19, 20, p.solid(S.darker(tan, .08)))
     p.shade(f"M{cx - 10},44 C{cx - 4},38 {cx + 4},38 {cx + 10},44 C{cx + 4},42 {cx - 4},42 {cx - 10},44 Z",
             "#FFFFFF", .45)
+    if rich:
+        _o_lit(p, f"M{cx - 14},48 C{cx - 10},40 {cx},37 {cx + 8},39 C{cx},40 {cx - 8},44 {cx - 12},52 Z",
+               S.darker(tan, .08))
+        for sgn in (-1, 1):                                # bristles on the thorax
+            p.stroke(f"M{cx + sgn * 6},48 L{cx + sgn * 8},40 M{cx + sgn * 12},56 L{cx + sgn * 16},49 "
+                     f"M{cx + sgn * 7},64 L{cx + sgn * 10},72 M{cx + sgn * 14},66 L{cx + sgn * 19},71", dark,
+                     w=_thin(p, .45))
     p.stroke(f"M{cx - 11},72 C{cx - 5},78 {cx + 5},78 {cx + 11},72", line, w=_thin(p, .7))
     p.ell(cx, 28, 15, 11, p.solid(tan))
     p.ell(cx - 15, 28, 8.5, 11, p.solid(red))
@@ -3941,7 +3973,15 @@ def _fly(p):
         ex = cx + sgn * 15
         p.shade(f"M{ex - 4},22 C{ex - 1},19 {ex + 2},20 {ex + 3},23 C{ex + 1},22 {ex - 2},22 {ex - 4},22 Z",
                 "#FFFFFF", .5)
+        if rich and p.st.fill != "none":                   # the facets
+            for dx, dy in ((-3, 26), (1, 26), (-3, 31), (1, 31), (-1, 35), (-1, 21.5), (3.4, 28.5), (-5, 28.5)):
+                p.dot(ex + sgn * dx, dy, .9, S.tone(red, .07, chroma=.8))
+            _o_lit(p, f"M{ex - sgn * 7},26 C{ex - sgn * 7},20 {ex - sgn * 3},17.5 {ex + sgn * 1},17.5 "
+                      f"C{ex - sgn * 3},20 {ex - sgn * 5},23 {ex - sgn * 5},28 Z", red, .06)
     p.stroke(f"M{cx - 4},18 L{cx - 7},10 M{cx + 4},18 L{cx + 7},10", dark, w=_thin(p, 1.1))
+    if rich:                                               # the aristae, feathery
+        p.stroke(f"M{cx - 7},10 C{cx - 10},6 {cx - 14},5 {cx - 18},6 M{cx + 7},10 C{cx + 10},6 {cx + 14},5 "
+                 f"{cx + 18},6", dark, w=_thin(p, .4))
 
 
 _WORM = [(10, 50), (30, 12), (66, 8), (96, 38), (126, 68), (156, 74), (186, 46), (208, 24), (240, 16), (268, 36)]
@@ -3959,27 +3999,55 @@ def _worm_w(t):
 def _mosquito(p):
     """Side view: a small head with a long proboscis, a humped thorax, a slim banded abdomen, long bent legs and
     one narrow wing laid back. Drawn small (under about 6 mm wide), or with pose {"simple": true}, it is a
-    bold silhouette: body, a raised wing, long legs, the proboscis."""
+    bold silhouette: body, a raised wing, long legs, the proboscis. Drawn large: white bands on the legs and
+    abdomen, the lyre on the thorax, feathery antennae, the veins and fringe of the wing. pose "colors":
+    {"body", "wings", "legs", "stripes", "eye"}."""
     p.space(190, 140)
     if _liv_small(p):
         return _liv_mosquito_small(p)
-    body = p.nat("#6B5B4D")
-    dark = S.darker(body, .45) if p.st.fill != "none" else p.st.ink
+    body = p.part("body", p.nat("#6B5B4D"))
+    dark = p.part("legs", S.tone(body, -.16) if p.st.fill != "none" else p.st.ink)
+    band = p.part("stripes", p.nat("#EDE7DC") if p.natural else S.lighter(p.color, .7))
+    eye = p.part("eye", S.tone(body, -.14))
+    rich = _o_rich(p)
     w = _thin(p, 1.5)
-    p.stroke("M78,66 L60,92 L44,128", dark, w=w)
-    p.stroke("M86,68 L88,100 L80,132", dark, w=w)
-    p.stroke("M96,66 L126,44 L150,84 L166,126", dark, w=w)
+    legs = ("M78,66 L60,92 L44,128", "M86,68 L88,100 L80,132", "M96,66 L126,44 L150,84 L166,126")
+    for d in legs:
+        p.stroke(d, dark, w=w)
+    if rich and p.st.fill != "none":                       # white bands at the joints of the legs
+        for x, y in ((57, 98), (51, 112), (47, 122), (87.6, 106), (85, 116), (82, 126), (153, 92), (158, 104),
+                     (162, 116)):
+            p.dot(x, y, w * .5 / min(p.w / p.uw, p.h / p.uh), S.mix(band, dark, .3))
     p.path("M96,52 C120,50 152,60 176,78 C150,84 118,80 96,68 Z", p.solid(S.lighter(body, .25)))
     for x0, y0, x1, y1 in ((112, 54, 110, 74), (128, 58, 124, 78), (144, 64, 140, 81), (158, 70, 156, 82)):
         p.stroke(f"M{x0},{y0} L{x1},{y1}", dark, w=_thin(p, 1.3))
-    wing = p.doc.paint(p.nat("#DCE6EE") if p.natural else p.tone(.5), fill_alpha=.72)
+        if rich:                                           # a pale band behind each dark one
+            p.stroke(f"M{x0 + 4},{y0 + 1} L{x1 + 4},{y1 - .5}", band, w=_thin(p, .9))
+    wcol = p.part("wings", p.nat("#DCE6EE") if p.natural else p.tone(.5))
+    wing = p.doc.paint(wcol, fill_alpha=.72)
+    wline = S.mix(dark, "#8A949C", .6) if p.natural else dark
     p.path("M88,50 C116,30 156,32 180,46 C158,58 118,60 90,58 Z", wing)
-    p.stroke("M92,52 C120,42 152,42 172,47", S.mix(dark, "#8A949C", .6) if p.natural else dark, w=_thin(p, .5))
+    p.stroke("M92,52 C120,42 152,42 172,47", wline, w=_thin(p, .5))
+    if rich:                                               # the veins and the fringe of scales
+        p.stroke("M96,54 C124,48 150,48 176,50 M104,56 C126,52 146,52 164,54 M120,40 C128,46 134,52 138,56 "
+                 "M142,38 C148,44 152,48 154,53", wline, w=_thin(p, .4))
+        p.stroke("M92,59 C120,61 158,58 181,47", wline, w=_thin(p, .9), dash="0.4 1.2")
     p.ell(84, 58, 17, 15, p.solid(body))
-    p.circ(60, 50, 9, p.solid(S.darker(body, .15)))
-    p.dot(57, 49, 3.4, dark)
+    if rich:                                               # the lyre of pale scales on the thorax
+        p.stroke("M76,48 C72,56 74,64 80,68 M90,46 C86,54 86,62 90,68", band, w=_thin(p, .8))
+    p.circ(60, 50, 9, p.solid(body))
+    p.dot(57, 49, 3.4, eye)
     p.stroke("M53,54 L18,82", dark, w=_thin(p, 1.6))
-    p.stroke("M56,43 C46,30 34,26 24,30 M58,42 C52,28 44,20 34,18", dark, w=_thin(p, .8))
+    if rich:
+        p.stroke("M54,55 L36,70", band, w=_thin(p, .7))      # the palps, pale-tipped
+        p.stroke("M54,55 L40,66", dark, w=_thin(p, 1.1))
+        for (x0, y0, x1, y1) in ((56, 43, 24, 30), (58, 42, 34, 18)):   # feathery antennae
+            p.stroke(f"M{x0},{y0} L{x1},{y1}", dark, w=_thin(p, .7))
+            for t in (.2, .35, .5, .65, .8):
+                x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+                p.stroke(f"M{x - 2.4:.1f},{y - 3:.1f} L{x + 2.4:.1f},{y + 3:.1f}", dark, w=_thin(p, .35))
+    else:
+        p.stroke("M56,43 C46,30 34,26 24,30 M58,42 C52,28 44,20 34,18", dark, w=_thin(p, .8))
 
 
 def _mouse_organ(organ):
@@ -3991,7 +4059,8 @@ def _mouse_organ(organ):
         """A mouse from the side as a plain grey shape, one organ inside it in the element's colour: where
         something acts, or which tissue changes between two states."""
         p.space(204, 112)
-        grey = "#8E9499" if p.st.fill != "none" else p.st.bg
+        grey = p.part("body", "#8E9499") if p.st.fill != "none" else p.st.bg
+        organ_c = p.part("organ", p.color)
         shape = ("M10,72 C14,60 28,50 44,46 C44,34 56,30 60,42 C90,24 140,22 164,44 C176,56 176,76 166,88 L162,98 "
                  "L146,98 L150,86 C120,92 92,92 68,88 L64,98 L48,98 L52,84 C36,84 18,80 10,72 Z")
         p.stroke("M168,62 C186,66 198,52 192,30", S.darker(grey, .1) if p.st.fill != "none" else p.st.ink,
@@ -3999,10 +4068,10 @@ def _mouse_organ(organ):
         p.path(shape, p.solid(grey))
         p.dot(26, 64, 2.4, S.darker(grey, .6) if p.st.fill != "none" else p.st.ink)
         for cx, cy, rx, ry in spots:
-            p.ell(cx, cy, rx, ry, p.solid(p.color))
+            p.ell(cx, cy, rx, ry, p.solid(organ_c))
             if organ == "lung":
                 p.stroke(f"M{cx - 6},{cy - ry + 2} C{cx - 2},{cy} {cx - 2},{cy + 4} {cx - 8},{cy + ry - 3}",
-                         S.darker(p.color, .3), w=_thin(p, .8))
+                         S.darker(organ_c, .3), w=_thin(p, .8))
     return fn
 
 
@@ -4018,22 +4087,74 @@ for _o, _role, _al in (("lung", "accent_2", ("mouse lungs", "lung in mouse", "ai
 
 @glyph("worm", "organisms", "C. elegans", 56, 17, "organism", aliases=("c. elegans", "nematode", "worm", "elegans"))
 def _worm(p):
+    """A nematode, head to the left. Drawn large: the pharynx with its two bulbs, the granular gut, the two arms
+    of the gonad folded back on themselves, eggs in the uterus by the vulva, and the whip of the tail. pose
+    "colors": {"body", "gut", "pharynx", "gonad", "eggs"}."""
     p.space(280, 85)
-    base = p.nat("#EBDDB8")
-    gut = S.darker(base, .22)
+    base = p.part("body", p.nat("#EBDDB8"))
+    gut = p.part("gut", S.darker(base, .22))
     _ribbon(p, _WORM, _worm_w, p.solid(base, kind="linear"), n=40)
 
     def gut_w(t):                                                  # thin where the pharynx is, then the gut
         return _worm_w(t) * (.2 + .24 * min(1.0, max(0.0, (t - .12) / .06)))
 
-    if p.st.fill != "none":
+    if p.st.fill == "none":
+        _ribbon(p, _WORM, lambda t: _worm_w(t) * .42, p.doc.line_paint(p.st.ink, _thin(p, .5)), n=40, t0=.17, t1=.9)
+        return
+    eggs = p.part("eggs", S.lighter(base, .6))
+    if not _o_rich(p):
         _ribbon(p, _WORM, gut_w, n=40, t0=.05, t1=.9, shade=(gut, .9))
         pts = _bez(_WORM, 40)
         for t in (.42, .47, .52, .57):                             # eggs
             x, y = pts[int(t * (len(pts) - 1))]
-            p.dot(x, y, 3.3, S.lighter(base, .6))
-    else:
-        _ribbon(p, _WORM, lambda t: _worm_w(t) * .42, p.doc.line_paint(p.st.ink, _thin(p, .5)), n=40, t0=.17, t1=.9)
+            p.dot(x, y, 3.3, eggs)
+        return
+    phar = p.part("pharynx", S.tone(base, -.1, chroma=1.2))
+    gon = p.part("gonad", S.tone(base, .04, chroma=.8))
+    pts = _bez(_WORM, 40)
+    m = len(pts) - 1
+
+    def at(t, off=0.0):
+        """The point a fraction t along the worm, moved off design units to its ventral side."""
+        i = max(1, min(m - 1, int(round(t * m))))
+        (xa, ya), (xb, yb) = pts[i - 1], pts[i + 1]
+        d = math.hypot(xb - xa, yb - ya) or 1
+        x, y = pts[i]
+        return x - (yb - ya) / d * off, y + (xb - xa) / d * off, math.degrees(math.atan2(yb - ya, xb - xa))
+
+    if p.st.fill != "none":                                          # the lit back
+        lit = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y, _ in (at(t / 40, -_worm_w(t / 40) * .3) for t in range(3, 34)))
+        p.out.append(f'<path d="{p.d(lit)}" fill="none" stroke="{S.tone(base, .06, chroma=.8)}" '
+                     f'stroke-width="{p.sy(3):.2f}" stroke-linecap="round" stroke-linejoin="round"/>')
+    # the gut, granular, from behind the pharynx to the anus
+    _ribbon(p, _WORM, lambda t: _worm_w(t) * .42, p.fill_only(gut), n=40, t0=.17, t1=.87)
+    for k in range(22):
+        t = .19 + k * .031
+        x, y, _ = at(t, ((k * 7) % 5 - 2) * .9)
+        p.dot(x, y, 1.1, S.tone(gut, .08))
+    # the gonad: two arms from the vulva, each turned back at its end, oocytes along them
+    for t0, t1 in ((.5, .3), (.52, .72)):
+        arm = [at(t0 + (t1 - t0) * k / 10, -3.4) for k in range(11)]
+        back = [at(t1 + (t0 - t1) * k / 10 * .6, 3.6) for k in range(11)]
+        d = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y, _ in arm + back)
+        p.stroke(d, gon, w=max(.6, p.sx(3.4)))
+        for k in range(2, 9, 2):
+            x, y, a = back[k]
+            p.ell(x, y, 2.4, 1.9, p.fill_only(S.tone(gon, -.06)))
+    for t in (.45, .48, .54, .57):                                  # eggs in the uterus
+        x, y, a = at(t, .5)
+        p.path(_blob_path(x, y, 3.6, k=int(t * 100), n=6, amp=.3, ry=2.6, turn=math.radians(a)), p.solid(eggs))
+    x, y, a = at(.51, _worm_w(.51) / 2 - .6)                          # the vulva
+    _o_line(p, f"M{x - 1.8:.1f},{y:.1f} L{x:.1f},{y - 2.4:.1f} L{x + 1.8:.1f},{y:.1f}", base, .6)
+    x, y, a = at(.87, _worm_w(.87) / 2 - .8)                          # the anus
+    p.dot(x, y, .9, S.tone(base, -.2))
+    # the pharynx: a tube with its middle bulb and the terminal bulb with its grinder
+    _ribbon(p, _WORM, lambda t: 3.2, p.solid(phar), n=40, t0=.02, t1=.15)
+    for t, r in ((.07, 4.4), (.145, 5.6)):
+        x, y, a = at(t)
+        p.path(_blob_path(x, y, r * 1.35, n=8, amp=0, ry=r, turn=math.radians(a)), p.solid(phar))
+    x, y, a = at(.145)
+    p.dot(x, y, 1.6, S.tone(phar, -.12))
 
 
 def _person(p, female=False):
@@ -4098,13 +4219,20 @@ def _rabbit(p):
 
 @glyph("pig", "organisms", "Pig", 50, 31, "organism", aliases=("pigs", "swine", "minipig", "porcine", "sus scrofa"))
 def _pig(p):
+    """A pig from the side, facing right. Drawn large: a paler belly, the inside of the ear, the nostrils and
+    mouth, cloven hooves, skin folds at the neck and a few bristles. pose "colors": {"body", "ear", "snout",
+    "hooves", "tail"}."""
     p.space(250, 155)
-    base = p.nat("#F2B9BD")
+    base = p.part("body", p.nat("#F2B9BD"))
     deep = S.darker(base, .14)
-    hoof = S.darker(base, .5)
-    line = S.darker(base, .36) if p.st.fill != "none" else p.st.ink
+    hoof = p.part("hooves", S.tone(base, -.32, chroma=.6))
+    ear = p.part("ear", deep)
+    snout = p.part("snout", S.darker(base, .1))
+    tail = p.part("tail", S.darker(base, .3))
+    line = _o_edge(p, base)
+    rich = _o_rich(p)
     lw = max(p.st.stroke, .01) if p.st.outline != "none" else .01
-    p.stroke("M40,66 C28,64 24,50 32,46 C40,42 46,52 38,56", S.darker(base, .3), w=_thin(p, 2.2))   # the curly tail
+    p.stroke("M40,66 C28,64 24,50 32,46 C40,42 46,52 38,56", tail, w=_thin(p, 2.2))   # the curly tail
 
     def leg(x, far):
         d = f"M{x},110 L{x + 1},136 C{x + 1},147 {x + 19},147 {x + 19},136 L{x + 21},110"
@@ -4112,6 +4240,8 @@ def _pig(p):
         p.path(d + " Z", f'fill="{tone}"' if p.st.fill in ("gradient", "cel", "flat") and not p.doc.flat
                else p.fill_only(deep if far else base))
         p.path(f"M{x + 1},135 L{x + 1},138 C{x + 1},147 {x + 19},147 {x + 19},138 L{x + 19},135 Z", p.solid(hoof))
+        if rich:                                           # the cleft of the hoof
+            _o_line(p, f"M{x + 10},137 L{x + 10},146", hoof, .5)
         if p.st.outline != "none" and p.st.stroke > 0:
             p.stroke(d, line, w=lw)
 
@@ -4120,25 +4250,45 @@ def _pig(p):
     body = ("M38,80 C36,50 76,32 124,32 C156,32 182,38 198,50 C210,52 222,60 230,70 L244,76 C249,78 249,96 244,98 "
             "L230,102 C224,112 212,120 198,122 C190,128 180,130 170,130 L78,130 C54,130 38,110 38,80 Z")
     p.path(body, p.solid(base))
-    p.shade("M60,124 C100,132 160,132 200,118 C170,112 100,112 60,124 Z", "#FFFFFF", .3)
+    if rich:
+        _o_lit(p, "M56,118 C80,128 140,130 196,118 C190,126 180,130 170,130 L78,130 C66,130 60,124 56,118 Z", base,
+               .05)                                        # the paler belly
+        _o_lit(p, "M48,70 C54,48 84,38 124,38 C150,38 172,42 188,50 C160,44 124,44 96,48 C72,52 56,60 48,70 Z",
+               base, .05)
+        for d in ("M202,56 C198,64 198,72 202,80", "M208,60 C205,66 205,72 208,78"):   # folds at the neck
+            _o_line(p, d, base, .5)
+        for x, y in ((96, 40), (120, 37), (146, 38), (170, 42), (70, 48)):            # bristles along the back
+            _o_line(p, f"M{x},{y} L{x - 2},{y - 4} M{x + 4},{y} L{x + 3},{y - 4.5}", base, .4)
+    else:
+        p.shade("M60,124 C100,132 160,132 200,118 C170,112 100,112 60,124 Z", "#FFFFFF", .3)
     leg(60, False)
     leg(156, False)
     p.stroke("M196,60 C188,76 190,102 200,118", line, w=_thin(p, .7))                               # the jowl
-    p.path("M190,50 C190,32 202,22 216,26 C218,42 210,56 198,62 Z", p.solid(deep))                  # the ear
-    p.ell(245, 87, 4.4, 11, p.solid(S.darker(base, .1)))                                            # the snout
+    p.path("M190,50 C190,32 202,22 216,26 C218,42 210,56 198,62 Z", p.solid(ear))                   # the ear
+    if rich:
+        _o_lit(p, "M196,50 C196,38 204,31 212,32 C212,42 206,52 199,56 Z", ear, .06)
+    p.ell(245, 87, 4.4, 11, p.solid(snout))                                                          # the snout
     p.dot(245.5, 83, 1.4, hoof)
     p.dot(245.5, 91, 1.4, hoof)
     _eye(p, 220, 72, 3.8)
+    if rich:
+        p.stroke("M215,68 L213,65 M218,67 L217,64 M221,67 L222,64", line, w=_thin(p, .4))  # lashes
     p.stroke("M228,104 C222,106 216,104 212,100", line, w=_thin(p, .8))
 
 
 @glyph("frog", "organisms", "Frog (Xenopus)", 34, 36, "organism",
        aliases=("xenopus", "xenopus laevis", "african clawed frog", "amphibian", "toad"))
 def _frog(p):
+    """A clawed frog from above. Drawn large: the webbed hind feet with their black claws, the stitch-like
+    lateral line organs along the back, the eyes on top of the head and the nostrils. pose "colors": {"body",
+    "limbs", "spots", "eye"}."""
     p.space(170, 180)
-    green = p.nat("#93A85C")
-    deep = S.darker(green, .22)
-    line = S.darker(green, .4) if p.st.fill != "none" else p.st.ink
+    green = p.part("body", p.nat("#93A85C"))
+    deep = p.part("limbs", S.darker(green, .22))
+    spots = p.part("spots", S.darker(green, .32))
+    eyec = p.part("eye", S.lighter(green, .25))
+    line = _o_edge(p, green)
+    rich = _o_rich(p)
     cx = 85
     for sgn in (-1, 1):
         def q(x, y, s_=sgn):
@@ -4147,6 +4297,12 @@ def _frog(p):
         p.path(f"M{q(22, 108)} C{q(50, 96)} {q(70, 108)} {q(66, 128)} C{q(64, 140)} {q(50, 150)} {q(36, 150)} "
                f"L{q(60, 156)} L{q(72, 172)} L{q(54, 164)} L{q(48, 178)} L{q(40, 164)} L{q(26, 172)} "
                f"L{q(30, 154)} C{q(20, 146)} {q(14, 130)} {q(22, 108)} Z", p.solid(deep))
+        if rich:
+            _o_lit(p, f"M{q(40, 156)} L{q(62, 162)} L{q(54, 162)} L{q(48, 170)} L{q(42, 162)} L{q(32, 166)} Z",
+                   deep, .07)                              # the web between the toes
+            for x, y in ((72, 172), (48, 178), (26, 172)):  # the claws
+                p.circ(cx + sgn * x, y, 2.2, p.fill_only(S.tone(deep, -.2, chroma=.5)))
+            _o_line(p, f"M{q(30, 116)} C{q(46, 110)} {q(58, 116)} {q(58, 128)}", deep, .5)
         # a fore limb with four fingers
         p.path(f"M{q(30, 58)} C{q(44, 56)} {q(56, 46)} {q(62, 34)} L{q(74, 26)} L{q(66, 38)} L{q(78, 40)} "
                f"L{q(66, 46)} L{q(72, 56)} L{q(60, 50)} C{q(54, 62)} {q(42, 70)} {q(30, 72)} Z", p.solid(deep))
@@ -4154,14 +4310,28 @@ def _frog(p):
                              ("C", ((cx + 44, 60), (cx + 46, 96), (cx + 34, 124))),
                              ("C", ((cx + 26, 140), (cx + 12, 146), (cx, 146)))], cx)
     p.path(body, p.solid(green))
-    p.shade(f"M{cx - 8},40 C{cx - 4},34 {cx + 4},34 {cx + 8},40 C{cx + 14},70 {cx + 12},110 {cx},128 "
-            f"C{cx - 12},110 {cx - 14},70 {cx - 8},40 Z", "#FFFFFF", .16)
+    if rich:
+        _o_lit(p, f"M{cx - 8},40 C{cx - 4},34 {cx + 4},34 {cx + 8},40 C{cx + 14},70 {cx + 12},110 {cx},128 "
+                  f"C{cx - 12},110 {cx - 14},70 {cx - 8},40 Z", green, .05)
+        _o_lit(p, f"M{cx + 30},40 C{cx + 42},62 {cx + 43},96 {cx + 32},122 C{cx + 24},138 {cx + 12},146 {cx},146 "
+                  f"C{cx + 16},140 {cx + 30},124 {cx + 36},100 C{cx + 38},80 {cx + 36},58 {cx + 30},40 Z", green, -.05)
+    else:
+        p.shade(f"M{cx - 8},40 C{cx - 4},34 {cx + 4},34 {cx + 8},40 C{cx + 14},70 {cx + 12},110 {cx},128 "
+                f"C{cx - 12},110 {cx - 14},70 {cx - 8},40 Z", "#FFFFFF", .16)
     if p.st.fill != "none":
         for x, y, r in ((-18, 70, 4), (16, 84, 5), (-10, 104, 4.4), (22, 58, 3.2), (-24, 96, 3), (8, 118, 3.4),
                         (-4, 62, 2.6)):
-            p.dot(cx + x, y, r, S.darker(green, .32))
+            p.dot(cx + x, y, r, spots)
+    if rich:                                               # the lateral line organs: rows of short stitches
+        for sgn in (-1, 1):
+            for k in range(9):
+                y = 40 + k * 10
+                x = cx + sgn * (26 + 5 * math.sin((y - 40) / 90 * math.pi))
+                _o_line(p, f"M{x:.1f},{y} L{x:.1f},{y + 4.5}", green, .55)
     for sgn in (-1, 1):
-        p.circ(cx + sgn * 17, 22, 7.5, p.solid(S.lighter(green, .25)))
+        p.circ(cx + sgn * 17, 22, 7.5, p.solid(eyec))
+        if rich:
+            p.circ(cx + sgn * 17, 22, 5.6, p.solid(p.nat("#C9A864") if p.natural else S.lighter(p.color, .3)))
         _eye(p, cx + sgn * 17, 22, 4.4)
     p.stroke(f"M{cx - 4},12 L{cx - 3},13 M{cx + 4},12 L{cx + 3},13", line, w=_thin(p, 1))
 
@@ -4196,11 +4366,15 @@ def _embryo(p):
 @glyph("monkey", "organisms", "Macaque", 36, 36, "organism",
        aliases=("macaque", "rhesus", "rhesus macaque", "nhp", "non-human primate", "primate", "cynomolgus"))
 def _monkey(p):
+    """A macaque sitting, facing right. Drawn large: tufts of fur at the crown and cheek, a paler chest, the brow,
+    nostrils and mouth of the bare face, the inside of the ear, and fingers and toes. pose "colors": {"fur",
+    "skin"}."""
     p.space(180, 180)
-    fur = p.nat("#B49A7A")
+    fur = p.part("fur", p.nat("#B49A7A"))
     deep = S.darker(fur, .16)
-    skin = p.nat("#E8B8A4") if p.natural else S.lighter(p.color, .45)
-    line = S.darker(fur, .38) if p.st.fill != "none" else p.st.ink
+    skin = p.part("skin", p.nat("#E8B8A4") if p.natural else S.lighter(p.color, .45))
+    line = _o_edge(p, fur)
+    rich = _o_rich(p)
     # sitting, facing right: tail, far arm, body, bent leg, near arm, head with its bare face
     _ribbon(p, [(40, 150), (22, 162), (6, 150), (10, 128), (12, 116), (20, 110), (26, 112)],
             lambda t: 9 - 5 * t, p.solid(deep), n=12)
@@ -4209,29 +4383,52 @@ def _monkey(p):
     body = ("M110,52 C84,44 52,62 40,100 C30,130 32,158 46,168 L96,168 C112,168 122,156 120,140 "
             "C128,118 130,90 122,66 C120,58 116,54 110,52 Z")
     p.path(body, p.solid(fur))
-    p.shade("M108,70 C116,90 114,124 104,150 C120,130 124,96 118,72 Z", "#FFFFFF", .3)
+    if rich:
+        _o_lit(p, "M108,70 C118,90 118,124 106,150 C122,130 126,96 118,72 Z", fur, .07)       # the paler chest
+        _o_lit(p, "M44,104 C40,128 40,150 48,164 C38,150 36,126 44,104 Z", fur, -.05)
+        for x, y in ((48, 92), (40, 118), (38, 142)):                                         # fur along the back
+            _o_line(p, f"M{x},{y} C{x - 4},{y + 3} {x - 5},{y + 7} {x - 4},{y + 10}", fur, .45)
+    else:
+        p.shade("M108,70 C116,90 114,124 104,150 C120,130 124,96 118,72 Z", "#FFFFFF", .3)
     # the bent leg: thigh, shin and foot
     p.path("M60,168 C52,140 70,118 96,122 C116,126 128,140 132,156 L150,160 C158,162 158,172 150,172 "
            "L70,172 C64,172 61,171 60,168 Z", p.solid(fur))
     p.path("M132,158 L152,160 C160,162 160,173 152,173 L128,173 Z", p.solid(skin))
+    if rich:
+        _o_line(p, "M144,166 L156,166 M142,169.5 L156,169.5", skin, .4)                      # the toes
+        _o_line(p, "M70,150 C80,136 96,132 110,138", fur, .45)
     # the near arm, resting on the knee
     p.path("M96,74 C84,84 82,104 90,122 C96,134 108,142 118,142 C126,142 128,132 120,128 C112,122 108,108 110,92 "
            "C112,82 106,72 96,74 Z", p.solid(fur))
     p.path("M114,128 C122,126 130,130 130,137 C130,144 120,144 114,141 Z", p.solid(skin))
+    if rich:
+        _o_line(p, "M122,133 L129,134 M121,137 L129,139", skin, .4)                          # the fingers
     p.circ(98, 42, 9, p.solid(skin))                                             # the ear
+    if rich:
+        p.circ(98.5, 42.5, 4.6, p.fill_only(S.tone(skin, -.08)))
     p.circ(124, 44, 30, p.solid(fur))
+    if rich:                                                                     # tufts at the crown and cheek
+        p.path("M104,26 C108,14 120,10 130,14 C122,14 116,18 112,26 C110,20 106,22 104,26 Z", p.solid(fur))
+        p.path("M110,66 C104,70 102,76 104,80 C108,76 112,74 118,74 Z", p.solid(fur))
     p.path("M128,24 C146,22 158,36 156,52 C162,58 162,70 152,74 C142,78 126,76 120,64 C112,50 114,28 128,24 Z",
            p.solid(skin))
+    if rich:
+        _o_lit(p, "M124,34 C130,28 140,27 148,30 C138,32 130,38 127,44 Z", skin, .05)
+        _o_line(p, "M124,38 C130,35 136,36 140,38 M138,38 C142,36 148,36 152,39", skin, .55)   # the brow
     _eye(p, 142, 44, 3.4)
     _eye(p, 128, 45, 3.2)
     p.stroke("M148,58 L150,60 M142,66 C146,69 152,68 155,65", line, w=_thin(p, .8))
+    if rich:
+        p.dot(153, 56, 1.1, S.tone(skin, -.25))
 
 
 @glyph("plant", "organisms", "Plant", 26, 32, "organism", aliases=("arabidopsis", "crop", "leaf"))
 def _plant(p):
     """pose: {"stage": "juvenile" (four round seed-pale leaves from above), "rosette" (the grown rosette from
     above), "flowering" (rosette and a tall flowering stalk), "bushy" (many thin shoots and small leaves from one
-    base: a witches' broom)}: one plant through its life, or a normal one beside an overgrown one."""
+    base: a witches' broom)}: one plant through its life, or a normal one beside an overgrown one. Drawn large
+    (the plain plant): the veins of the leaves, a bud at the tip, and the roots with their root hairs in the soil.
+    pose "colors": {"leaves", "stem", "roots", "soil"}."""
     stage = re.sub(r"[^a-z]", "", str(p.p.get("stage") or "").lower())
     stage = {"adult": "rosette", "vegetative": "rosette", "flower": "flowering", "bolting": "flowering",
              "reproductive": "flowering", "broom": "bushy", "witchesbroom": "bushy", "bush": "bushy",
@@ -4242,21 +4439,53 @@ def _plant(p):
     if stage in ("juvenile", "rosette", "flowering", "bushy"):
         return _plant_stage(p, stage)
     p.space(130, 160)
-    green = p.nat("#74AD5A")
-    stem = S.darker(green, .22)
-    root = p.nat("#B08D62") if p.natural else S.darker(p.color, .3)
-    for d in ("M65,112 C63,126 66,140 62,156", "M65,116 C56,124 50,134 40,140", "M65,118 C76,126 82,136 94,142",
-              "M63,132 C56,138 54,146 50,152", "M66,134 C72,140 76,146 78,154"):
-        p.stroke(d, root, w=max(.5, p.st.line * .9))
-    p.stroke("M10,112 L120,112", S.mix(root, p.st.bg, .35), w=max(.4, p.st.line * .7))
+    green = p.part("leaves", p.nat("#74AD5A"))
+    stem = p.part("stem", S.darker(green, .22))
+    root = p.part("roots", p.nat("#B08D62") if p.natural else S.darker(p.color, .3))
+    # detailed by size alone: pose "detail" picks a stage's fuller manner (above) and otherwise changes nothing
+    rich = min(p.w, p.h) >= DETAIL_PT or max(p.w, p.h) >= 1.8 * DETAIL_PT
+    roots = ("M65,112 C63,126 66,140 62,156", "M65,116 C56,124 50,134 40,140", "M65,118 C76,126 82,136 94,142",
+             "M63,132 C56,138 54,146 50,152", "M66,134 C72,140 76,146 78,154")
+    if rich:
+        soil = p.part("soil", p.nat("#CDB393") if p.natural else S.lighter(p.color, .55))
+        p.path("M4,112 L126,112 L126,158 C126,159 125,160 124,160 L6,160 C5,160 4,159 4,158 Z",
+               p.solid(soil, kind="linear"))
+        if p.st.fill != "none":
+            for i in range(26):
+                x, y = 10 + (i * 37) % 110, 118 + (i * 23) % 38
+                p.dot(x, y, 1.1 + (i % 3) * .35, S.tone(soil, -.08 if i % 2 else .05))
+        for d in roots:
+            p.stroke(d, root, w=max(.6, p.st.line * 1.1))
+        for x, y, a in ((62, 150, 200), (45, 138, 250), (88, 140, 300), (52, 150, 220), (77, 150, 330),
+                        (64, 140, 160)):                  # root hairs
+            r = math.radians(a)
+            p.stroke(f"M{x},{y} L{x + 4 * math.cos(r):.1f},{y + 4 * math.sin(r):.1f}", root, w=_thin(p, .35))
+    else:
+        for d in roots:
+            p.stroke(d, root, w=max(.5, p.st.line * .9))
+        p.stroke("M10,112 L120,112", S.mix(root, p.st.bg, .35), w=max(.4, p.st.line * .7))
     p.stroke("M65,112 C64,90 66,60 64,34", stem, w=max(.8, p.st.line * 1.7))
-    leaves = (("M64,96 C44,96 20,88 8,70 C30,62 54,72 64,96 Z", "M64,96 C48,84 28,76 8,70"),
-              ("M65,84 C86,86 110,78 122,58 C100,52 76,62 65,84 Z", "M65,84 C82,70 102,62 122,58"),
-              ("M64,64 C46,62 26,50 20,32 C40,30 58,42 64,64 Z", "M64,64 C52,50 36,38 20,32"),
-              ("M65,52 C82,52 100,40 106,24 C88,22 70,34 65,52 Z", "M65,52 C76,40 92,30 106,24"),
-              ("M64,36 C54,26 54,10 64,2 C74,10 74,26 64,36 Z", "M64,36 L64,2"))
-    for i, (leaf, rib) in enumerate(leaves):
-        p.path(leaf, p.solid(S.lighter(green, .12) if i % 2 else green))
+    leaves = (("M64,96 C44,96 20,88 8,70 C30,62 54,72 64,96 Z", "M64,96 C48,84 28,76 8,70", -1),
+              ("M65,84 C86,86 110,78 122,58 C100,52 76,62 65,84 Z", "M65,84 C82,70 102,62 122,58", 1),
+              ("M64,64 C46,62 26,50 20,32 C40,30 58,42 64,64 Z", "M64,64 C52,50 36,38 20,32", -1),
+              ("M65,52 C82,52 100,40 106,24 C88,22 70,34 65,52 Z", "M65,52 C76,40 92,30 106,24", 1),
+              ("M64,36 C54,26 54,10 64,2 C74,10 74,26 64,36 Z", "M64,36 L64,2", 0))
+    nums = re.compile(r"-?\d+\.?\d*")
+    for i, (leaf, rib, side) in enumerate(leaves):
+        col = S.lighter(green, .12) if i % 2 else green
+        p.path(leaf, p.solid(col))
+        if rich:
+            v = [float(n) for n in nums.findall(rib)]
+            (x0, y0), (x1, y1) = (v[0], v[1]), (v[-2], v[-1])
+            # the lit half of the leaf: between the midrib and its upper edge
+            _o_lit(p, leaf.split(" Z")[0].rsplit(" C", 1)[0] + " " + rib.replace("M", "L", 1) + " Z"
+                   if side else f"M{x0},{y0} C57,26 58,12 64,2 Z", col, .05)
+            for k in (.3, .5, .7):                        # the side veins
+                mx, my = x0 + (x1 - x0) * k, y0 + (y1 - y0) * k
+                dx, dy = (x1 - x0) / 7, (y1 - y0) / 7
+                nx, ny = -(y1 - y0) / 9, (x1 - x0) / 9
+                p.stroke(f"M{mx:.1f},{my:.1f} L{mx + dx + nx:.1f},{my + dy + ny:.1f} M{mx:.1f},{my:.1f} "
+                         f"L{mx + dx - nx:.1f},{my + dy - ny:.1f}", stem, w=_thin(p, .4))
         p.stroke(rib, stem, w=_thin(p, .6))
 
 
@@ -4265,9 +4494,9 @@ def _plant(p):
 def _seedling(p):
     """Two seed leaves on a short stem with a single root: the plant a few days old."""
     p.space(110, 130)
-    green = p.nat("#8CC152")
-    stem = S.darker(green, .25)
-    root = p.nat("#B08D62") if p.natural else S.darker(p.color, .3)
+    green = p.part("leaves", p.nat("#8CC152"))
+    stem = p.part("stem", S.darker(green, .25))
+    root = p.part("roots", p.nat("#B08D62") if p.natural else S.darker(p.color, .3))
     p.stroke("M55,78 C54,92 57,106 53,126", root, w=max(.5, p.st.line * .9))
     p.stroke("M54,96 C48,102 46,108 40,112", root, w=max(.4, p.st.line * .7))
     p.stroke("M8,78 L102,78", S.mix(root, p.st.bg, .35), w=max(.4, p.st.line * .7))
@@ -4282,7 +4511,7 @@ def _seedling(p):
        aliases=("vegetative plant", "arabidopsis rosette", "adult plant", "leaf rosette"))
 def _rosette(p):
     """A rosette seen from above: eight leaves round a centre, the older ones longer."""
-    green = p.nat("#4E9A4A")
+    green = p.part("leaves", p.nat("#4E9A4A"))
     rib = S.darker(green, .25)
     cx, cy = 50, 50
     for i in range(8):
@@ -4305,9 +4534,9 @@ def _rosette(p):
 def _flowering(p):
     """A rosette at the base and a tall branched stalk with small flowers at the tips."""
     p.space(130, 200)
-    green = p.nat("#4E9A4A")
-    stem = S.darker(green, .2)
-    petal = p.nat("#FFFFFF") if p.natural else S.lighter(p.color, .6)
+    green = p.part("leaves", p.nat("#4E9A4A"))
+    stem = p.part("stem", S.darker(green, .2))
+    petal = p.part("flowers", p.nat("#FFFFFF") if p.natural else S.lighter(p.color, .6))
     p.stroke("M65,168 C63,120 67,70 64,18", stem, w=max(.8, p.st.line * 1.5))
     for d, tip in (("M65,120 C76,108 86,96 96,76", (96, 76)), ("M65,96 C54,86 44,74 36,56", (36, 56)),
                    ("M65,66 C74,58 80,48 86,34", (86, 34)), ("M64,44 C58,38 52,30 48,20", (48, 20))):
@@ -4395,7 +4624,85 @@ _ART, _VEIN = "#D9564C", "#5F88C6"
 
 
 def _vessel_col(p, c):
-    return c if p.natural else S.mix(c, p.color, .5)
+    return p.nat(c) if p.natural else S.mix(c, p.color, .5)
+
+
+# The organs share a few flat strokes: a part's lit side (the same hue a step lighter, no outline), a deeper fold of
+# it, and lines (sulci, fissures, folds) in the darker tone of the part they are drawn on. An element drawn large
+# (Pen.rich) shows its anatomy: vessels, the inside of a cut organ, folds; at icon size it stays its silhouette.
+def _o_rich(p):
+    """Pen.rich, and also an element drawn long (a bone, a person, a vessel) whose short side is under DETAIL_PT
+    but whose long side is well over it; pose "detail" still decides when it is given."""
+    d = str(p.p.get("detail", "")).strip().lower()
+    if d in ("simple", "icon", "low", "false", "plain", "rich", "detailed", "high", "true", "full"):
+        return p.rich
+    return p.rich or max(p.w, p.h) >= 1.8 * DETAIL_PT
+
+
+def _own(p, hexc, dl=0.0):
+    """A part's natural colour, or (given a colour of its own) a tone of the element's colour."""
+    return p.nat(hexc) if p.natural else (S.tone(p.color, dl) if dl else p.color)
+
+
+def _o_edge(p, c):
+    st = p.st
+    if st.fill == "none" or st.outline == "ink":
+        return st.edge or st.ink
+    return S.edge_tone(c) if st.outline == "tone" else S.darker(c, .38)
+
+
+def _o_lit(p, d, c, dl=.07):
+    """A flat patch of c a step lighter (dl > 0) or deeper (dl < 0), no outline; nothing in an outline-only look."""
+    if p.st.fill != "none":
+        p.out.append(f'<path d="{p.d(d)}" fill="{S.tone(c, dl, chroma=.9 if dl > 0 else 1.06)}"/>')
+
+
+def _o_line(p, d, c, k=.6):
+    p.stroke(d, _o_edge(p, c), w=_thin(p, k))
+
+
+def _o_tube(p, d, w, c, cap="round"):
+    """A tube of width w design units along an open path, outlined at its edge (a vessel, a duct, a bronchus)."""
+    k = min(p.w / p.uw, p.h / p.uh)
+    sw = max(p.st.stroke, .35) if p.st.stroke else .5
+    body = p.st.bg if p.st.fill == "none" else c
+    p.out.append(f'<path d="{p.d(d)}" fill="none" stroke="{_o_edge(p, c)}" stroke-width="{w * k + 2 * sw:.2f}" '
+                 f'stroke-linecap="{cap}" stroke-linejoin="round"/>')
+    p.out.append(f'<path d="{p.d(d)}" fill="none" stroke="{body}" stroke-width="{w * k:.2f}" '
+                 f'stroke-linecap="{cap}" stroke-linejoin="round"/>')
+
+
+def _o_tree(p, c, root, trunk, branches, w0=6.0):
+    """A branching tube drawn as one shape (only its outer edge outlined): trunk is a Bezier chain from root,
+    branches are (x, y, angle, length, width, depth) trees forking from it. Returns the tips."""
+    from .cellart import Silhouette
+    sil = Silhouette(p, c)
+    if trunk:
+        sil.branch([root] + trunk, w0, w0 * .85, n=6)
+    tips = []
+    for x, y, a, ln, w, dep in branches:
+        tips += sil.tree(x, y, a, ln, w, dep, spread=30, bend=.1, shrink=.66, tip=.45)
+    sil.draw()
+    return tips
+
+
+def _o_clip(p, d):
+    """Start a group clipped to the path d (what is drawn next stays inside the organ); close it with
+    p.out.append("</g>")."""
+    cid = p.doc.uid("oclip")
+    p.doc.defs[cid] = f'<clipPath id="{cid}"><path d="{p.d(d)}"/></clipPath>'
+    p.out.append(f'<g clip-path="url(#{cid})">')
+
+
+def _o_scaled(d, cx, cy, kx, ky=None):
+    """A path shrunk (or grown) about (cx, cy): the inner layer of a cut organ inside its outer one."""
+    ky = kx if ky is None else ky
+    out = []
+    for cmd, args in _CMD.findall(d):
+        nums = [float(n) for n in _NUM.findall(args)]
+        out.append(cmd.upper() + " ".join(f"{cx + (nums[i] - cx) * kx:.1f},{cy + (nums[i + 1] - cy) * ky:.1f}"
+                                          for i in range(0, len(nums) - 1, 2)))
+    return " ".join(out)
 
 
 @glyph("heart", "organs", "Heart", 28, 30, "tissue", aliases=("cardiac", "myocardium"))
@@ -4422,25 +4729,56 @@ def _heart(p):
 
 @glyph("lung", "organs", "Lungs", 34, 30, "tissue", aliases=("lungs", "pulmonary", "airway"))
 def _lung(p):
+    """The lungs from the front with the trachea and main bronchi. Drawn large: the lobes and their fissures, the
+    bronchial tree, the rings of the trachea and clusters of alveoli. pose "colors": {"lobes", "trachea",
+    "bronchi"}."""
     p.space(170, 150)
-    pink = p.nat("#EFA9A2")
-    line = S.darker(pink, .3) if p.st.fill != "none" else p.st.ink
-    tube = p.nat("#E6D9CF") if p.natural else S.lighter(p.color, .5)
-    p.path("M72,36 C58,28 30,46 16,86 C8,110 8,132 18,140 C34,148 62,142 72,134 C78,120 78,62 72,36 Z", p.solid(pink))
-    p.path("M98,36 C112,28 140,46 154,86 C162,110 162,132 152,140 C140,146 124,142 112,136 C104,128 110,112 104,100 "
-           "C96,90 94,62 98,36 Z", p.solid(pink))
-    p.shade("M66,42 C50,40 30,60 22,90 C36,66 52,52 68,50 Z", "#FFFFFF", .3)
-    p.shade("M104,42 C120,40 140,60 148,90 C134,66 118,52 102,50 Z", "#FFFFFF", .3)
-    for d in ("M22,92 C38,90 56,98 74,112", "M36,60 C48,66 60,64 72,58", "M150,100 C134,94 118,84 104,70"):
-        p.stroke(d, line, w=_thin(p, .7))
-    # the airway: trachea, the two main bronchi and a few branches inside the lungs
-    for d in ("M85,44 C76,56 62,66 50,72 M62,66 C56,78 52,90 50,102 M58,68 C48,64 40,66 34,72",
-              "M85,44 C94,56 108,66 120,72 M108,66 C114,78 118,90 120,102 M112,68 C122,64 130,66 136,72"):
-        p.stroke(d, S.darker(tube, .25), w=max(1.0, p.sx(5)))
-        p.stroke(d, tube, w=max(.5, p.sx(5) - 2 * max(p.st.stroke, .4)))
-    p.path("M77,4 L93,4 L93,46 L77,46 Z", p.solid(tube))
-    for y in (12, 20, 28, 36):
-        p.stroke(f"M77,{y} L93,{y}", S.darker(tube, .3), w=_thin(p, .6))
+    pink = p.part("lobes", p.nat("#EFA9A2"))
+    tube = p.part("trachea", p.nat("#E6D9CF") if p.natural else S.lighter(p.color, .5))
+    bron = p.part("bronchi", tube)
+    right = "M72,36 C58,28 30,46 16,86 C8,110 8,132 18,140 C34,148 62,142 72,134 C78,120 78,62 72,36 Z"
+    left = ("M98,36 C112,28 140,46 154,86 C162,110 162,132 152,140 C140,146 124,142 112,136 C104,128 110,112 104,100 "
+            "C96,90 94,62 98,36 Z")
+    p.path(right, p.solid(pink))
+    p.path(left, p.solid(pink))
+    if not _o_rich(p):
+        p.shade("M66,42 C50,40 30,60 22,90 C36,66 52,52 68,50 Z", "#FFFFFF", .3)
+        p.shade("M104,42 C120,40 140,60 148,90 C134,66 118,52 102,50 Z", "#FFFFFF", .3)
+        for d in ("M22,92 C38,90 56,98 74,112", "M36,60 C48,66 60,64 72,58", "M150,100 C134,94 118,84 104,70"):
+            _o_line(p, d, pink, .7)
+        for d in ("M85,44 C76,56 62,66 50,72 M62,66 C56,78 52,90 50,102 M58,68 C48,64 40,66 34,72",
+                  "M85,44 C94,56 108,66 120,72 M108,66 C114,78 118,90 120,102 M112,68 C122,64 130,66 136,72"):
+            p.stroke(d, _o_edge(p, bron), w=max(1.0, p.sx(5)))
+            p.stroke(d, bron if p.st.fill != "none" else p.st.bg, w=max(.5, p.sx(5) - 2 * max(p.st.stroke, .4)))
+        p.path("M77,4 L93,4 L93,46 L77,46 Z", p.solid(tube))
+        for y in (12, 20, 28, 36):
+            _o_line(p, f"M77,{y} L93,{y}", tube, .6)
+        return
+    # the lit outer edge of each lung, a deeper fold at the base
+    _o_lit(p, "M69,40 C54,36 32,54 22,84 C17,100 16,114 18,128 C22,104 32,78 48,60 C56,52 63,46 69,44 Z", pink)
+    _o_lit(p, "M101,40 C116,36 138,54 148,84 C153,100 154,114 152,128 C148,104 138,78 122,60 C114,52 107,46 101,44 Z",
+           pink)
+    _o_lit(p, "M18,140 C34,148 62,142 72,134 L72,128 C58,136 36,139 18,133 Z", pink, -.05)
+    _o_lit(p, "M152,140 C140,146 124,142 112,136 L111,130 C124,136 140,138 153,133 Z", pink, -.05)
+    # the fissures: horizontal and oblique on the right lung, oblique on the left
+    _o_line(p, "M73,88 C56,85 34,90 14,99", pink, .8)
+    _o_line(p, "M14,99 C28,111 41,124 53,139", pink, .8)
+    _o_line(p, "M155,91 C144,106 132,122 121,137", pink, .8)
+    # the bronchial tree: main bronchi from the carina, lobar bronchi branching into the lobes
+    tips = _o_tree(p, bron, (85, 44), [(80, 54), (70, 60), (60, 66)],
+                   [(60, 66, -146, 14, 4.2, 2), (60, 66, 176, 16, 4.0, 2), (60, 66, 116, 24, 4.6, 3)], 6.5)
+    tips += _o_tree(p, bron, (85, 44), [(90, 54), (100, 60), (110, 66)],
+                    [(110, 66, -34, 14, 4.2, 2), (110, 66, 8, 16, 4.0, 2), (110, 66, 64, 24, 4.6, 3)], 6.5)
+    # clusters of alveoli at a few of the finest branches
+    alv = S.tone(pink, .06, chroma=.9) if p.st.fill != "none" else p.st.bg
+    for x, y in tips[2::3]:
+        for dx, dy in ((0, 0), (2.6, 1.6), (-2.2, 2.0), (.4, 3.4)):
+            p.circ(x + dx, y + dy, 1.9, p.solid(alv))
+    # the trachea with its cartilage rings
+    p.path("M77,3 C77,1 93,1 93,3 L93,46 L77,46 Z", p.solid(tube))
+    _o_lit(p, "M79,4 L82,4 L82,45 L79,45 Z", tube)
+    for y in range(8, 44, 5):
+        _o_line(p, f"M77,{y} C81,{y + 2.2} 89,{y + 2.2} 93,{y}", tube, .6)
 
 
 @glyph("liver", "organs", "Liver", 36, 24, "tissue", aliases=("hepatic",))
@@ -4457,34 +4795,120 @@ def _liver(p):
 
 @glyph("brain", "organs", "Brain", 34, 28, "tissue", aliases=("cortex", "cns", "cerebrum", "human brain"))
 def _brain(p):
+    """A human brain from the side, facing left. Drawn large: the sulci and gyri of the four lobes, the folia of
+    the cerebellum and the pons on the brainstem. pose "colors": {"cortex", "cerebellum", "brainstem"}."""
     p.space(170, 140)
-    pink = p.nat("#EDB3A8")
-    line = S.darker(pink, .32) if p.st.fill != "none" else p.st.ink
-    p.path("M92,94 C96,110 100,124 104,138 L122,138 C118,122 114,108 112,92 Z", p.solid(S.lighter(pink, .2)))
-    p.ell(130, 104, 27, 19, p.solid(S.darker(pink, .12)))
-    for d in ("M108,96 C122,90 140,92 154,98", "M105,104 C122,99 142,100 157,106", "M108,112 C122,108 140,109 152,114"):
-        p.stroke(d, line, w=_thin(p, .55))
-    p.path("M14,74 C8,46 26,18 62,10 C96,2 138,10 156,40 C168,60 162,84 144,92 C132,98 118,96 108,100 "
-           "C92,108 70,106 58,100 C40,104 18,96 14,74 Z", p.solid(pink))
-    p.shade("M24,60 C24,38 44,22 72,18 C52,28 38,44 34,66 C30,66 26,64 24,60 Z", "#FFFFFF", .3)
-    p.stroke("M48,86 C66,76 92,76 118,62", line, w=_thin(p, .9))                 # the lateral sulcus
-    p.stroke("M88,10 C82,28 92,46 84,68", line, w=_thin(p, .9))                  # the central sulcus
-    for d in ("M40,26 C48,36 44,48 52,58", "M62,14 C66,26 60,40 68,54", "M26,48 C34,54 34,64 42,72",
-              "M110,12 C106,26 114,38 108,52", "M132,22 C126,34 134,46 128,58", "M150,44 C142,52 146,64 138,72",
-              "M66,92 C80,88 94,92 104,86", "M124,70 C132,74 138,82 148,82"):
-        p.stroke(d, line, w=_thin(p, .6))
+    pink = p.part("cortex", p.nat("#EDB3A8"))
+    cer = p.part("cerebellum", S.tone(pink, -.06))
+    stem = p.part("brainstem", S.tone(pink, .05, chroma=.9))
+    stem_d = "M92,94 C96,110 100,124 104,138 L122,138 C118,122 114,108 112,92 Z"
+    cortex = ("M14,74 C8,46 26,18 62,10 C96,2 138,10 156,40 C168,60 162,84 144,92 C132,98 118,96 108,100 "
+              "C92,108 70,106 58,100 C40,104 18,96 14,74 Z")
+    p.path(stem_d, p.solid(stem))
+    if _o_rich(p):
+        p.ell(105, 111, 9, 11, p.solid(S.tone(stem, -.03)))               # the pons
+        _o_line(p, "M101,124 C104,128 107,132 109,137", stem, .5)
+    p.path("M104,104 C104,88 122,84 138,86 C152,88 160,96 158,108 C156,120 142,124 128,122 C114,120 104,114 104,104 Z",
+           p.solid(cer))
+    folia = (("M108,96 C122,90 140,92 154,98", "M105,104 C122,99 142,100 157,106", "M108,112 C122,108 140,109 152,114")
+             if not _o_rich(p) else
+             tuple(f"M{106 + abs(y - 105) * .35:.0f},{y} C{118},{y - 4} {140},{y - 3.5} {157 - abs(y - 104) * .5:.0f},"
+                   f"{y + 1}" for y in (92, 97, 102, 107, 112, 117)))
+    for d in folia:
+        _o_line(p, d, cer, .5 if _o_rich(p) else .55)
+    p.path(cortex, p.solid(pink))
+    if not _o_rich(p):
+        p.shade("M24,60 C24,38 44,22 72,18 C52,28 38,44 34,66 C30,66 26,64 24,60 Z", "#FFFFFF", .3)
+        _o_line(p, "M48,86 C66,76 92,76 118,62", pink, .9)
+        _o_line(p, "M88,10 C82,28 92,46 84,68", pink, .9)
+        for d in ("M40,26 C48,36 44,48 52,58", "M62,14 C66,26 60,40 68,54", "M26,48 C34,54 34,64 42,72",
+                  "M110,12 C106,26 114,38 108,52", "M132,22 C126,34 134,46 128,58", "M150,44 C142,52 146,64 138,72",
+                  "M66,92 C80,88 94,92 104,86", "M124,70 C132,74 138,82 148,82"):
+            _o_line(p, d, pink, .6)
+        return
+    _o_lit(p, "M20,62 C20,38 42,20 70,14 C98,8 128,12 146,28 C124,18 96,16 72,22 C48,28 30,44 26,66 Z", pink)
+    _o_lit(p, "M58,100 C70,106 92,108 108,100 C118,96 132,98 144,92 C136,98 122,100 110,104 C92,112 70,110 58,100 Z",
+           pink, -.05)
+    # the main sulci: lateral (Sylvian) fissure, central, pre- and postcentral, the frontal and temporal sulci
+    for d in ("M46,88 C64,78 90,76 118,62", "M90,8 C84,26 94,44 86,70", "M72,10 C66,28 74,46 66,72",
+              "M106,10 C100,28 110,46 102,66", "M66,28 C54,24 40,30 28,40", "M66,50 C54,48 38,54 24,64",
+              "M50,96 C70,88 96,86 126,72", "M104,38 C118,34 134,40 148,52", "M146,26 C140,42 150,58 142,74"):
+        _o_line(p, d, pink, 1.05)
+    # the gyri between them: short folds
+    for d in ("M36,22 C42,28 40,34 46,38", "M50,14 C54,20 52,24 56,28", "M22,50 C30,50 36,46 40,40",
+              "M30,76 C38,70 46,72 54,64", "M78,20 C80,32 76,44 80,56", "M94,22 C98,34 94,46 98,58",
+              "M114,20 C120,26 128,26 136,32", "M116,50 C122,56 132,56 138,62", "M118,76 C128,78 138,84 146,82",
+              "M70,96 C80,94 90,96 100,92", "M42,60 C48,56 54,60 60,56", "M152,60 C156,66 156,74 152,80",
+              "M124,12 C124,18 130,22 132,26", "M58,82 C62,78 68,80 72,76"):
+        _o_line(p, d, pink, .72)
 
 
 @glyph("kidney", "organs", "Kidney", 23, 30, "tissue", aliases=("renal", "nephron"))
 def _kidney(p):
+    """A kidney with its pelvis and ureter. Drawn large it is cut open: the cortex, the pyramids of the medulla
+    with their papillae in the calyces, the pelvis draining into the ureter, and the renal artery and vein with
+    their branches between the pyramids. pose "colors": {"cortex", "medulla", "pelvis", "ureter", "artery",
+    "vein"}."""
     p.space(115, 150)
-    red = p.nat("#B9594C")
-    gold = p.nat("#E9CB7E") if p.natural else S.lighter(p.color, .45)
-    _ribbon(p, [(74, 78), (88, 92), (90, 120), (96, 148)], lambda t: 11 - 3 * t, p.solid(gold))
-    p.path("M52,6 C22,6 6,36 6,76 C6,116 24,144 52,144 C72,144 84,130 80,112 C78,100 66,94 66,76 "
-           "C66,58 78,50 80,38 C84,20 72,6 52,6 Z", p.solid(red))
-    p.path("M66,58 C78,62 84,70 84,77 C84,84 78,90 66,94 C61,84 61,68 66,58 Z", p.solid(gold))
-    p.shade("M18,54 C20,32 32,18 50,14 C36,26 28,44 28,70 C22,68 18,62 18,54 Z", "#FFFFFF", .3)
+    red = p.part("cortex", p.nat("#B9594C"))
+    gold = p.part("pelvis", _own(p, "#EAD6A6", .2))
+    ure = p.part("ureter", gold)
+    bean = ("M52,6 C22,6 6,36 6,76 C6,116 24,144 52,144 C72,144 84,130 80,112 C78,100 66,94 66,76 "
+            "C66,58 78,50 80,38 C84,20 72,6 52,6 Z")
+    if not _o_rich(p):
+        _ribbon(p, [(74, 78), (88, 92), (90, 120), (96, 148)], lambda t: 11 - 3 * t, p.solid(ure))
+        p.path(bean, p.solid(red))
+        p.path("M66,58 C78,62 84,70 84,77 C84,84 78,90 66,94 C61,84 61,68 66,58 Z", p.solid(gold))
+        p.shade("M18,54 C20,32 32,18 50,14 C36,26 28,44 28,70 C22,68 18,62 18,54 Z", "#FFFFFF", .3)
+        return
+    med = p.part("medulla", S.tone(red, -.07, chroma=1.05) if p.natural else S.tone(red, -.1))
+    art = p.part("artery", _vessel_col(p, _ART))
+    vein = p.part("vein", _vessel_col(p, _VEIN))
+    cortex = p.nat("#D9897A") if p.natural else S.tone(red, .1)
+    _o_tube(p, "M78,88 C90,96 90,120 96,148", 9, ure)                     # the ureter, behind
+    _o_tube(p, "M72,62 C86,60 100,54 114,52", 7, vein)                    # renal vein and artery at the hilum
+    _o_tube(p, "M72,70 C86,70 100,66 114,66", 5, art)
+    p.path(bean, p.solid(red))                                            # the capsule
+    inner = ("M52,12 C27,12 12,40 12,76 C12,112 28,138 52,138 C68,138 76,128 74,114 C72,104 60,96 60,76 "
+             "C60,56 72,50 74,40 C77,24 68,12 52,12 Z")
+    p.path(inner, p.fill_only(cortex))                                    # the cortex
+    _o_lit(p, "M18,60 C20,36 32,20 50,16 C36,28 28,46 27,70 C22,68 18,64 18,60 Z", cortex)
+    cx, cy = 70, 76
+    apex = []
+    for a in (112, 136, 158, 180, 202, 224, 248):                         # the pyramids, base out, apex in
+        r = math.radians(a)
+        ux, uy = math.cos(r), math.sin(r)
+        nx, ny = -uy, ux
+        bx, by = cx + 48 * ux * (1 - .12 * abs(uy)), cy + 58 * uy
+        tx, ty = cx + 20 * ux, cy + 24 * uy
+        hw = 10.5
+        p.path(f"M{tx + nx * 2.2:.1f},{ty + ny * 2.2:.1f} L{bx + nx * hw:.1f},{by + ny * hw:.1f} "
+               f"C{bx + ux * 5 + nx * 5:.1f},{by + uy * 5 + ny * 5:.1f} {bx + ux * 5 - nx * 5:.1f},"
+               f"{by + uy * 5 - ny * 5:.1f} {bx - nx * hw:.1f},{by - ny * hw:.1f} L{tx - nx * 2.2:.1f},"
+               f"{ty - ny * 2.2:.1f} C{tx - ux * 2:.1f},{ty - uy * 2:.1f} {tx - ux * 2:.1f},{ty - uy * 2:.1f} "
+               f"{tx + nx * 2.2:.1f},{ty + ny * 2.2:.1f} Z", p.solid(med))
+        for s_ in (-.5, 0, .5):                                           # the collecting ducts, converging
+            _o_line(p, f"M{tx + ux * 4 + nx * s_ * 2:.1f},{ty + uy * 4 + ny * s_ * 2:.1f} "
+                       f"L{bx - ux * 3 + nx * s_ * 13:.1f},{by - uy * 3 + ny * s_ * 13:.1f}", med, .45)
+        apex.append((tx, ty, ux, uy))
+    # the arcuate vessels along the bases of the pyramids, the interlobar ones between them
+    for i, a in enumerate((124, 147, 169, 191, 213, 236)):
+        r = math.radians(a)
+        ux, uy = math.cos(r), math.sin(r)
+        col = art if i % 2 == 0 else vein
+        p.stroke(f"M{cx + 18 * ux:.1f},{cy + 22 * uy:.1f} L{cx + 50 * ux * (1 - .12 * abs(uy)):.1f},"
+                 f"{cy + 60 * uy:.1f}", col if p.st.fill != "none" else p.st.ink, w=_thin(p, .9))
+    # the calyces round each papilla, joined into the pelvis
+    from .cellart import Silhouette
+    sil = Silhouette(p, gold)
+    sil.blob("M64,60 C74,58 86,66 86,76 C86,88 76,94 64,92 C58,84 58,68 64,60 Z")
+    for tx, ty, ux, uy in apex:
+        sil.branch([(72, 76), (72 + (tx - 72) * .35, 76 + (ty - 76) * .35), (tx - ux * 6, ty - uy * 6),
+                    (tx - ux * 3, ty - uy * 3)], 6, 7, n=4)
+        sil.disc(tx - ux * 1.5, ty - uy * 1.5, 4.6)
+    sil.draw()
+    for tx, ty, ux, uy in apex:                                           # the papilla sits in its calyx
+        p.circ(tx + ux * .5, ty + uy * .5, 2.4, p.fill_only(med))
 
 
 @glyph("intestine", "organs", "Intestine", 34, 30, "tissue", aliases=("gut", "colon", "bowel", "small intestine"))
@@ -4509,94 +4933,313 @@ def _gut(p):
 
 @glyph("tumour", "organs", "Tumour", 32, 28, "cell_2", aliases=("tumor", "neoplasm", "xenograft", "mass"))
 def _tumour(p):
+    """A tumour: a cluster of cells. Drawn large it is a lobed mass cut across: a pale necrotic core, a rim of
+    dividing cells and blood vessels growing in from outside. pose "colors": {"rim", "core", "nucleus",
+    "vessels"}."""
     p.space(160, 140)
-    cells = ((48, 42, 26), (92, 34, 28), (124, 66, 26), (104, 104, 28), (58, 100, 28), (30, 72, 24), (78, 70, 30))
-    for i, (x, y, r) in enumerate(cells):
-        p.circ(x, y, r, p.solid(p.tone((.1, 0, -.08)[i % 3])))
-        p.circ(x + (3, -2, 1)[i % 3], y + (2, 3, -2)[i % 3], r * .42, p.solid(S.darker(p.color, .3)))
+    rim = p.part("rim", p.color)
+    core = p.part("core", S.tone(rim, -.06))
+    nuc = p.part("nucleus", S.darker(rim, .3))
+    if not _o_rich(p):
+        cells = ((48, 42, 26), (92, 34, 28), (124, 66, 26), (104, 104, 28), (58, 100, 28), (30, 72, 24), (78, 70, 30))
+        for i, (x, y, r) in enumerate(cells):
+            c = core if i == 6 else S.tone(rim, (.05, 0, -.04)[i % 3])
+            p.circ(x, y, r, p.solid(c))
+            p.circ(x + (3, -2, 1)[i % 3], y + (2, 3, -2)[i % 3], r * .42, p.solid(nuc))
+        return
+    ves = p.part("vessels", _vessel_col(p, _ART))
+    # vessels reaching in from the edge, branching in the rim
+    for d in ("M2,30 C20,34 30,44 40,52 M28,42 C30,32 36,26 44,22", "M158,96 C142,94 130,88 118,82 "
+              "M134,90 C136,100 132,108 126,114", "M86,138 C86,124 82,114 76,106 M84,120 C94,118 100,112 104,106"):
+        _o_tube(p, d, 4.2, ves)
+    p.path(_blob_path(80, 70, 48, k=3, n=9, amp=.6, ry=44), p.solid(rim))
+    # the rim: cells packed in two rings, the outer one making the lobed edge, some of them dividing
+    for ring, (rr, n, cr, dl) in enumerate(((47, 24, 8.6, 0), (33, 17, 7.4, .04))):
+        for i in range(n):
+            a = i / n * 2 * math.pi + .1 + ring * .2
+            q = rr + 2.5 * math.sin(3 * a + 1)
+            x, y = 80 + q * math.cos(a), 70 + q * .9 * math.sin(a)
+            p.circ(x, y, cr, p.solid(S.tone(rim, dl + (.025, -.02, 0)[i % 3])))
+            if i % 6 == 3:                                       # a mitosis: two sets of chromosomes
+                p.ell(x - cr * .3, y, cr * .18, cr * .45, p.fill_only(nuc))
+                p.ell(x + cr * .3, y, cr * .18, cr * .45, p.fill_only(nuc))
+            else:
+                p.circ(x + .8, y + .6, cr * .42, p.fill_only(nuc))
+    # the necrotic core: pale, with fragments of dead cells
+    p.path(_blob_path(80, 70, 21, k=5, n=7, amp=1.2, ry=18), p.solid(core))
+    for x, y, r in ((76, 66, 2.2), (86, 73, 1.6), (79, 77, 1.9), (90, 64, 1.4), (70, 72, 1.3)):
+        p.circ(x, y, r, p.fill_only(S.tone(nuc, .12)))
+    for t in range(3):                                           # the vessels' tips in the mass
+        x, y = ((46, 54), (114, 80), (74, 102))[t]
+        p.circ(x, y, 2.6, p.solid(ves))
 
 
 @glyph("blood_vessel", "organs", "Blood vessel", 56, 18, "tissue", aliases=("vessel", "artery", "capillary", "vein"))
 def _vessel(p):
+    """A blood vessel cut along its length, red cells in the lumen. Drawn large: the wall in its layers (the
+    outer coat, the smooth muscle, the endothelium with its nuclei) and red cells seen face-on and edge-on among
+    a white cell and platelets. pose "colors": {"wall", "lumen", "blood cells"}."""
     p.space(280, 90)
-    wall = p.nat("#E58E84")
-    red = _vessel_col(p, _ART)
-    p.path("M0,10 L280,10 L280,80 L0,80 Z", p.solid(wall, kind="linear"))
-    p.path("M0,24 L280,24 L280,66 L0,66 Z", p.solid(S.lighter(red, .72), kind="linear"))
-    for x, y, t in ((40, 46, 0), (104, 40, 1), (150, 52, 0), (212, 44, 1), (250, 54, 0)):
-        p.ell(x, y, 15, 9 if t else 11, p.solid(red))
-        p.ell(x, y, 6, 3.5 if t else 4.5, p.fill_only(S.darker(red, .18)))
+    wall = p.part("wall", p.nat("#E58E84"))
+    red = p.part("blood cells", _vessel_col(p, _ART))
+    lumen = p.part("lumen", S.tone(red, .3, chroma=.35) if p.st.fill != "none" else p.st.bg)
+    if not _o_rich(p):
+        p.path("M0,10 L280,10 L280,80 L0,80 Z", p.solid(wall, kind="linear"))
+        p.path("M0,24 L280,24 L280,66 L0,66 Z", p.solid(lumen, kind="linear"))
+        for x, y, t in ((40, 46, 0), (104, 40, 1), (150, 52, 0), (212, 44, 1), (250, 54, 0)):
+            p.ell(x, y, 15, 9 if t else 11, p.solid(red))
+            p.ell(x, y, 6, 3.5 if t else 4.5, p.fill_only(S.tone(red, -.06)))
+        return
+    outer = S.tone(wall, .08, chroma=.8)
+    p.path("M0,4 L280,4 L280,86 L0,86 Z", p.solid(outer, kind="linear"))          # the outer coat
+    p.path("M0,13 L280,13 L280,77 L0,77 Z", p.fill_only(wall))                     # the smooth muscle
+    for y0 in (13, 71):
+        for x in range(4, 280, 12):                                                 # its cells, wound round
+            p.ell(x + (6 if y0 > 40 else 0), y0 + 3, 5.2, 1.5, p.fill_only(S.tone(wall, -.06)))
+    endo = S.tone(wall, .12, chroma=.6)
+    p.path("M0,19 L280,19 L280,71 L0,71 Z", p.fill_only(endo))                     # the endothelium
+    p.path("M0,22 L280,22 L280,68 L0,68 Z", p.solid(lumen, kind="linear"))
+    for x in range(14, 280, 34):
+        p.ell(x, 20.6, 7, 1.3, p.fill_only(S.tone(wall, -.12)))
+        p.ell(x + 17, 69.4, 7, 1.3, p.fill_only(S.tone(wall, -.12)))
+    dish = S.tone(red, .06, chroma=.85)
+    for x, y, kind in ((30, 44, "face"), (62, 36, "edge"), (96, 52, "face"), (128, 40, "face"), (168, 50, "edge"),
+                       (200, 38, "face"), (236, 50, "face"), (264, 38, "edge"), (150, 58, "edge")):
+        if kind == "face":
+            p.ell(x, y, 12, 10, p.solid(red))
+            p.ell(x, y, 5.5, 4.5, p.fill_only(dish))
+        else:                                                   # edge-on: a dumbbell
+            p.path(f"M{x - 1},{y - 11} C{x + 5},{y - 11} {x + 5},{y - 4} {x + 2},{y} C{x + 5},{y + 4} {x + 5},{y + 11} "
+                   f"{x - 1},{y + 11} C{x - 6},{y + 11} {x - 6},{y + 4} {x - 3},{y} C{x - 6},{y - 4} {x - 6},{y - 11} "
+                   f"{x - 1},{y - 11} Z", p.solid(red))
+    wbc = p.nat("#E9E3EE") if p.natural else S.lighter(p.color, .6)
+    p.circ(112, 56, 9.5, p.solid(wbc))
+    p.path("M106,56 C106,50 112,50 113,54 C114,50 120,52 118,58 C116,62 108,62 106,56 Z",
+           p.fill_only(p.nat("#9C86B8") if p.natural else S.darker(p.color, .3)))
+    for x, y in ((82, 60), (184, 34), (218, 58), (48, 30)):     # platelets
+        p.ell(x, y, 3.2, 1.8, p.solid(p.nat("#E8C9A8") if p.natural else S.lighter(p.color, .4)))
 
 
 @glyph("stomach", "organs", "Stomach", 30, 28, "tissue", aliases=("gastric",))
 def _stomach(p):
+    """A stomach from the front, the oesophagus entering above and the duodenum leaving at the pylorus. Drawn
+    large its front wall is cut away: the folds (rugae) of the lining, the ring of the pyloric sphincter and the
+    vessels along the greater curvature. pose "colors": {"wall", "lining", "esophagus", "duodenum"}."""
     p.space(150, 140)
-    pink = p.nat("#E8A69A")
-    line = S.darker(pink, .3) if p.st.fill != "none" else p.st.ink
-    p.path("M80,2 L96,2 L96,26 C122,30 140,56 136,88 C132,118 104,136 74,132 C58,130 48,122 42,112 L18,118 L12,100 "
-           "L36,92 C46,82 62,76 70,62 C78,50 80,36 80,26 Z", p.solid(pink))
-    p.shade("M100,36 C118,44 128,62 126,84 C120,64 110,50 98,44 Z", "#FFFFFF", .3)
-    for d in ("M92,52 C102,68 102,92 88,110", "M78,70 C86,82 82,100 70,114", "M60,90 C64,98 60,108 54,114"):
-        p.stroke(d, line, w=_thin(p, .6))
+    pink = p.part("wall", p.nat("#E8A69A"))
+    eso = p.part("esophagus", S.tone(pink, .04, chroma=.9))
+    duo = p.part("duodenum", S.tone(pink, .04, chroma=.9))
+    outline = ("M80,2 L96,2 L96,26 C122,30 140,56 136,88 C132,118 104,136 74,132 C58,130 48,122 42,112 L18,118 "
+               "L12,100 L36,92 C46,82 62,76 70,62 C78,50 80,36 80,26 Z")
+    if not _o_rich(p):
+        p.path(outline, p.solid(pink))
+        p.shade("M100,36 C118,44 128,62 126,84 C120,64 110,50 98,44 Z", "#FFFFFF", .3)
+        for d in ("M92,52 C102,68 102,92 88,110", "M78,70 C86,82 82,100 70,114", "M60,90 C64,98 60,108 54,114"):
+            _o_line(p, d, pink, .6)
+        return
+    lining = p.part("lining", S.tone(pink, -.05, chroma=1.1) if p.natural else S.tone(pink, -.1))
+    art = _vessel_col(p, _ART)
+    _o_tube(p, "M80,0 L88,0 L88,30", 15, eso, cap="butt")                         # the oesophagus
+    _o_tube(p, "M40,104 L10,110 L4,128", 15, duo, cap="butt")                     # the duodenum
+    _o_tube(p, "M114,28 C134,38 145,60 143,90 C140,122 108,140 72,137", 2.2, art)  # along the greater curvature
+    body = ("M96,26 C122,30 140,56 136,88 C132,118 104,136 74,132 C58,130 48,122 42,112 L36,94 "
+            "C46,82 62,76 70,62 C78,50 80,36 80,26 Z")
+    p.path(body, p.solid(pink))
+    _o_lit(p, "M98,32 C120,38 134,60 131,88 C124,62 112,46 96,40 Z", pink)
+    # the cut-away front wall: the lining with its folds running toward the pylorus
+    inner = ("M95,34 C116,40 128,60 126,86 C123,110 102,124 78,122 C64,121 54,114 49,105 L45,96 "
+             "C54,88 68,82 76,68 C84,56 86,44 86,34 Z")
+    p.path(inner, p.solid(lining))
+    for d in ("M90,40 C100,56 104,78 96,100 C90,112 78,118 64,114", "M98,42 C112,58 116,82 106,104 "
+              "C98,116 84,120 70,118", "M86,48 C92,64 92,82 84,96 C76,106 64,108 54,104",
+              "M108,52 C120,70 120,92 110,110", "M82,60 C84,72 80,86 70,94 C64,98 56,100 50,98"):
+        _o_line(p, d, lining, .75)
+    _o_lit(p, "M92,38 C96,46 97,52 96,58 C93,50 90,44 86,40 Z", lining, .08)
+    p.path("M38,92 C44,94 48,104 44,112 L40,113 C43,106 40,98 34,95 Z", p.solid(S.tone(pink, -.08)))  # pylorus
+    # the gastroepiploic vessels along the greater curvature, with their branches
+    for d in ("M144,70 L135,71", "M142,98 L134,96", "M128,124 L120,119", "M102,138 L100,130"):
+        _o_line(p, d, art, .7)
 
 
 @glyph("pancreas", "organs", "Pancreas", 42, 17, "tissue", aliases=("islet", "pancreatic"))
 def _pancreas(p):
+    """A pancreas: head, body and tail. Drawn large: its lobules, the main duct running the length of it into the
+    duodenum that curves round the head, and the splenic artery and vein along its upper edge. pose "colors":
+    {"body", "duct", "duodenum"}."""
     p.space(200, 80)
-    tan = p.nat("#F0CE94")
-    line = S.darker(tan, .3) if p.st.fill != "none" else p.st.ink
-    p.path("M12,44 C8,28 20,12 38,12 C48,4 60,10 66,18 C76,12 88,16 94,24 C104,18 116,22 122,30 C132,26 144,30 150,36 "
-           "C162,32 176,36 188,44 C194,48 192,54 186,54 C176,58 164,56 156,60 C146,64 134,62 126,66 C116,70 104,68 "
-           "96,72 C84,76 72,74 62,76 C48,80 30,76 20,66 C14,60 12,52 12,44 Z", p.solid(tan))
-    p.stroke("M26,48 C60,50 120,48 180,47 M60,49 L54,34 M96,49 L92,36 M130,48 L128,40 M78,49 L80,62",
-             line, w=_thin(p, .6))
+    tan = p.part("body", p.nat("#F0CE94"))
+    outline = ("M12,44 C8,28 20,12 38,12 C48,4 60,10 66,18 C76,12 88,16 94,24 C104,18 116,22 122,30 C132,26 144,30 "
+               "150,36 C162,32 176,36 188,44 C194,48 192,54 186,54 C176,58 164,56 156,60 C146,64 134,62 126,66 "
+               "C116,70 104,68 96,72 C84,76 72,74 62,76 C48,80 30,76 20,66 C14,60 12,52 12,44 Z")
+    if not _o_rich(p):
+        p.path(outline, p.solid(tan))
+        p.stroke("M26,48 C60,50 120,48 180,47 M60,49 L54,34 M96,49 L92,36 M130,48 L128,40 M78,49 L80,62",
+                 _o_edge(p, tan), w=_thin(p, .6))
+        return
+    duct = p.part("duct", p.nat("#8DB37A") if p.natural else S.darker(p.color, .25))
+    duo = p.part("duodenum", p.nat("#E6A497") if p.natural else S.tone(p.color, -.08))
+    _o_tube(p, "M14,2 C2,14 0,40 4,60 C8,74 20,80 32,78", 13, duo)                    # the duodenum round the head
+    _o_tube(p, "M40,8 C80,4 140,10 196,26", 3.4, _vessel_col(p, _VEIN))              # splenic vein and artery
+    _o_tube(p, "M40,4 C70,0 100,8 120,4 C150,0 170,14 196,20", 2.6, _vessel_col(p, _ART))
+    p.path(outline, p.solid(tan))
+    _o_lit(p, "M18,40 C16,28 26,18 38,18 C48,12 58,16 64,24 C76,18 88,22 92,30 C70,26 46,28 24,44 Z", tan)
+    # lobules: small rounded bays along the edge and in the body
+    for x, y, r in ((30, 30, 7), (46, 24, 7), (62, 30, 6), (80, 28, 7), (98, 32, 6), (114, 34, 6), (132, 38, 6),
+                    (150, 42, 5), (168, 44, 5), (26, 58, 7), (44, 64, 7), (64, 62, 6), (84, 60, 6), (104, 58, 6),
+                    (124, 54, 6), (144, 52, 5), (162, 50, 4.5)):
+        _o_line(p, f"M{x - r},{y} C{x - r},{y - r * .9} {x + r},{y - r * .9} {x + r},{y}", tan, .45)
+    # the main duct with its side branches, opening into the duodenum
+    d = "M184,48 C150,46 110,48 76,47 C50,47 30,48 14,52"
+    p.stroke(d, _o_edge(p, duct), w=max(.8, p.sx(4.4)))
+    p.stroke(d, duct if p.st.fill != "none" else p.st.bg, w=max(.5, p.sx(4.4) - 2 * max(p.st.stroke, .3)))
+    for x, s_ in ((44, -1), (62, 1), (84, -1), (104, 1), (124, -1), (144, 1), (162, -1)):
+        _o_line(p, f"M{x},47 L{x + 5},{47 + s_ * 9}", duct, .55)
+    p.circ(10, 52, 3.2, p.solid(S.tone(duo, -.1)))                                  # the papilla
 
 
 @glyph("spleen", "organs", "Spleen", 22, 28, "tissue", aliases=("splenic", "splenocytes"))
 def _spleen(p):
+    """A spleen from its inner side. Drawn large: the notches of its upper border, the splenic artery and vein
+    branching into the hilum, and the white pulp glimpsed through the capsule. pose "colors": {"body",
+    "white pulp", "artery", "vein"}."""
     p.space(110, 140)
-    c = p.nat("#9A5068")
-    p.path("M60,6 C88,10 104,40 100,76 C96,110 76,134 52,134 C36,134 30,122 34,108 C38,94 30,84 22,72 "
-           "C10,54 26,2 60,6 Z", p.solid(c))
-    p.shade("M58,16 C76,20 88,42 88,66 C80,46 68,32 50,26 Z", "#FFFFFF", .28)
-    p.stroke("M36,66 C44,76 46,90 42,104", S.darker(c, .3) if p.st.fill != "none" else p.st.ink, w=_thin(p, .7))
+    c = p.part("body", p.nat("#9A5068"))
+    shape = ("M60,6 C88,10 104,40 100,76 C96,110 76,134 52,134 C36,134 30,122 34,108 C38,94 30,84 22,72 "
+             "C10,54 26,2 60,6 Z")
+    if not _o_rich(p):
+        p.path(shape, p.solid(c))
+        p.shade("M58,16 C76,20 88,42 88,66 C80,46 68,32 50,26 Z", "#FFFFFF", .28)
+        _o_line(p, "M36,66 C44,76 46,90 42,104", c, .7)
+        return
+    art = p.part("artery", _vessel_col(p, _ART))
+    vein = p.part("vein", _vessel_col(p, _VEIN))
+    wp = p.part("white pulp", S.tone(c, .14, chroma=.6))
+    p.path(shape, p.solid(c))
+    _o_lit(p, "M60,12 C82,16 96,40 94,72 C88,46 76,28 54,22 C50,18 52,14 60,12 Z", c)
+    _o_lit(p, "M34,108 C38,120 46,128 56,128 C72,128 88,112 94,92 C90,120 72,134 52,134 C38,134 32,122 34,108 Z",
+           c, -.05)
+    for x, y in ((28, 40), (24, 56), (30, 70)):                          # the notches of the upper border
+        _o_line(p, f"M{x - 4},{y - 4} C{x},{y - 2} {x + 3},{y + 1} {x + 5},{y + 4}", c, .7)
+    for x, y, r in ((66, 30, 3), (78, 48, 3.4), (84, 70, 3), (76, 92, 3.4), (62, 112, 3), (58, 56, 2.6),
+                    (70, 74, 2.4), (52, 92, 2.6)):                        # white pulp, faint through the capsule
+        p.circ(x, y, r, p.fill_only(S.mix(wp, c, .35)))
+    # the hilum: artery and vein come in from the inner side and branch into the pulp
+    for col, w, pts in ((vein, 4.6, ((0, 86), (24, 86), (36, 82), (48, 76))), (art, 3.4, ((0, 96), (24, 96),
+                                                                                          (38, 92), (50, 88)))):
+        _o_tube(p, "M{},{} C{},{} {},{} {},{}".format(*[v for q in pts for v in q]), w, col)
+    for col, d in ((vein, "M48,76 C54,66 56,56 56,46 M48,76 C58,74 64,66 70,58"),
+                   (art, "M50,88 C60,92 66,100 68,110 M50,88 C60,86 68,82 74,78")):
+        p.stroke(d, _o_edge(p, col), w=max(.7, p.sx(2.2)))
+        p.stroke(d, col if p.st.fill != "none" else p.st.bg, w=max(.4, p.sx(2.2) - 2 * max(p.st.stroke, .3) * .6))
 
 
 @glyph("lymph_node", "organs", "Lymph node", 26, 26, "tissue", aliases=("node", "draining lymph node", "dln"))
 def _lymph_node(p):
+    """A lymph node with its follicles, the lymph vessels coming in and the one leaving at the hilum. Drawn large
+    it is cut across: the capsule, the sinus under it, follicles with germinal centres in the cortex, the
+    paracortex, the medullary cords, and the artery, vein and efferent vessel at the hilum. pose "colors":
+    {"capsule", "follicles", "vessels", "medulla"}."""
     p.space(130, 130)
-    c = p.nat("#DCCBEA")
-    dark = p.nat("#9F84C4") if p.natural else S.darker(p.color, .25)
-    line = S.darker(c, .32) if p.st.fill != "none" else p.st.ink
-    _ribbon(p, [(46, 74), (30, 80), (18, 78), (4, 86)], lambda t: 9 - 2 * t, p.solid(S.darker(c, .12)))
-    for d in ("M70,12 L64,0", "M100,26 L112,14", "M118,60 L130,54"):
-        p.stroke(d, line, w=max(.6, p.st.line * 1.3))
-    p.path("M68,10 C100,10 120,36 120,68 C120,102 98,124 68,124 C48,124 42,112 46,98 C50,86 50,76 46,64 "
-           "C38,44 38,10 68,10 Z", p.solid(c))
-    for x, y in ((72, 30), (98, 48), (102, 80), (82, 104), (58, 106)):
-        p.circ(x, y, 11, p.solid(dark))
-        p.circ(x, y, 5, p.fill_only(S.lighter(dark, .45)))
-    p.stroke("M52,70 C64,66 74,70 84,66 M54,82 C64,80 72,84 80,80", line, w=_thin(p, .6))
+    c = p.part("capsule", p.nat("#DCCBEA"))
+    dark = p.part("follicles", p.nat("#9F84C4") if p.natural else S.darker(p.color, .25))
+    ves = p.part("vessels", S.tone(c, -.06))
+    shape = ("M68,10 C100,10 120,36 120,68 C120,102 98,124 68,124 C48,124 42,112 46,98 C50,86 50,76 46,64 "
+             "C38,44 38,10 68,10 Z")
+    if not _o_rich(p):
+        _ribbon(p, [(46, 74), (30, 80), (18, 78), (4, 86)], lambda t: 9 - 2 * t, p.solid(ves))
+        for d in ("M70,12 L64,0", "M100,26 L112,14", "M118,60 L130,54"):
+            p.stroke(d, _o_edge(p, c), w=max(.6, p.st.line * 1.3))
+        p.path(shape, p.solid(c))
+        for x, y in ((72, 30), (98, 48), (102, 80), (82, 104), (58, 106)):
+            p.circ(x, y, 11, p.solid(dark))
+            p.circ(x, y, 5, p.fill_only(S.lighter(dark, .45)))
+        _o_line(p, "M52,70 C64,66 74,70 84,66 M54,82 C64,80 72,84 80,80", c, .6)
+        return
+    med = p.part("medulla", S.tone(c, -.1, chroma=1.2) if p.natural else S.tone(p.color, -.12))
+    # afferent lymph vessels with their valves, into the convex side
+    for d, (vx, vy, a) in (("M70,11 C68,6 66,3 64,0", (66.5, 4.5, 110)), ("M100,22 C104,18 108,14 113,10",
+                           (106.5, 16, 40)), ("M119,56 C122,54 126,52 130,51", (124.5, 53, 15)),
+                           ("M112,100 C116,104 120,108 126,111", (119, 106, -40))):
+        _o_tube(p, d, 3.4, ves)
+        r = math.radians(a)
+        _o_line(p, f"M{vx - 1.6 * math.cos(r + 1.2):.1f},{vy - 1.6 * math.sin(r + 1.2):.1f} L{vx:.1f},{vy:.1f} "
+                   f"L{vx - 1.6 * math.cos(r - 1.2):.1f},{vy - 1.6 * math.sin(r - 1.2):.1f}", ves, .45)
+    # the hilum: efferent lymph vessel, vein and artery
+    _o_tube(p, "M52,84 C36,86 24,92 2,94", 6.5, ves)
+    _o_tube(p, "M54,72 C38,70 22,64 2,62", 4.6, _vessel_col(p, _VEIN))
+    _o_tube(p, "M54,78 C38,78 22,76 2,76", 3.4, _vessel_col(p, _ART))
+    p.path(shape, p.solid(c))                                                        # the capsule
+    sinus = S.tone(c, .07, chroma=.6) if p.st.fill != "none" else p.st.bg
+    p.path(_o_scaled(shape, 84, 67, .93, .93), p.fill_only(sinus))                   # the subcapsular sinus
+    cortex = S.tone(c, -.02)
+    p.path(_o_scaled(shape, 86, 67, .87, .88), p.fill_only(cortex))
+    para = S.tone(c, -.05, chroma=1.1)
+    p.path(_blob_path(82, 68, 29, k=2, n=8, amp=.6, ry=33), p.fill_only(para))       # the paracortex
+    msin = S.tone(c, .04, chroma=.7) if p.st.fill != "none" else p.st.bg
+    p.path("M50,58 C60,50 74,54 80,62 C86,72 84,86 74,94 C66,100 56,96 50,90 C54,80 54,68 50,58 Z",
+           p.fill_only(msin))                                                        # the medulla: sinuses
+    for d in ("M52,72 C62,70 68,64 76,58", "M52,76 C64,76 72,74 82,72", "M52,82 C62,84 70,88 76,94",
+              "M56,66 C62,62 64,56 64,50", "M56,88 C60,94 64,98 68,102"):                # and medullary cords
+        _o_tube(p, d, 3.6, med)
+    for i in range(9):                                                               # follicles in the cortex
+        a = math.radians(-118 + i * 29)
+        x, y = 84 + 30 * math.cos(a), 67 + 44 * math.sin(a)
+        r = 8.2 if i % 2 else 9
+        p.circ(x, y, r, p.solid(dark))
+        p.circ(x + r * .1, y + r * .1, r * .52, p.fill_only(S.tone(dark, .16, chroma=.7)))
+
+
+_BONE = ("M56,30 L164,30 C166,14 184,6 196,14 C208,22 208,36 200,40 C208,44 208,58 196,66 C184,74 166,66 164,50 "
+         "L56,50 C54,66 36,74 24,66 C12,58 12,44 20,40 C12,36 12,22 24,14 C36,6 54,14 56,30 Z")
 
 
 def _bone_path(p, ivory):
-    p.path("M56,30 L164,30 C166,14 184,6 196,14 C208,22 208,36 200,40 C208,44 208,58 196,66 C184,74 166,66 164,50 "
-           "L56,50 C54,66 36,74 24,66 C12,58 12,44 20,40 C12,36 12,22 24,14 C36,6 54,14 56,30 Z", p.solid(ivory))
+    p.path(_BONE, p.solid(ivory))
 
 
 @glyph("bone", "organs", "Bone", 44, 16, "tissue", aliases=("femur", "skeleton", "tibia"))
 def _bone(p):
+    """A long bone. Drawn large it is cut along its length: the hard cortical bone, the marrow in the shaft,
+    spongy bone in the ends, the growth lines, caps of cartilage and a nutrient artery. pose "colors":
+    {"cortical", "marrow", "spongy", "cartilage"}."""
     p.space(220, 80)
-    ivory = p.nat("#EFE4CC")
-    _bone_path(p, ivory)
-    p.shade("M60,34 L160,34 L160,38 L60,38 Z", "#FFFFFF", .55)
+    ivory = p.part("cortical", p.nat("#EFE4CC"))
+    if not _o_rich(p):
+        _bone_path(p, ivory)
+        p.shade("M60,34 L160,34 L160,38 L60,38 Z", "#FFFFFF", .55)
+        return
+    marrow = p.part("marrow", _vessel_col(p, "#D98273"))
+    spongy = p.part("spongy", S.tone(ivory, -.05, chroma=1.3) if p.natural else S.tone(ivory, -.06))
+    cart = p.part("cartilage", p.nat("#DCE8EE") if p.natural else S.lighter(p.color, .6))
+    p.path(_BONE, p.solid(ivory))
+    for m in (1, -1):                                                              # each end, mirrored
+        def x(u, m_=m):
+            return u if m_ == 1 else 220 - u
+        sp = (f"M{x(22)},40 C{x(20)},30 {x(24)},20 {x(32)},17 C{x(42)},14 {x(50)},22 {x(54)},34 L{x(62)},35 "
+              f"L{x(62)},45 L{x(54)},46 C{x(50)},58 {x(42)},66 {x(32)},63 C{x(24)},60 {x(20)},50 {x(22)},40 Z")
+        p.path(sp, p.fill_only(spongy))
+        for i, (u, v) in enumerate(((28, 26), (36, 22), (44, 26), (26, 34), (34, 31), (42, 33), (50, 35),
+                                    (28, 42), (36, 40), (44, 42), (26, 50), (34, 49), (42, 51), (50, 45),
+                                    (30, 57), (38, 57), (46, 54))):                # the pores of spongy bone
+            p.ell(x(u + (i % 2) * .8), v, 2.6, 2.0 - (i % 3) * .3, p.fill_only(S.mix(marrow, spongy, .35)))
+        _o_line(p, f"M{x(50)},20 C{x(46)},32 {x(46)},48 {x(50)},60", ivory, .6)      # the growth line
+        _o_clip(p, _BONE)                                                          # articular cartilage
+        p.path(f"M{x(38)},0 C{x(27)},7 {x(19)},18 {x(21)},28 C{x(22)},34 {x(25)},38 {x(25)},40 C{x(25)},42 "
+               f"{x(22)},46 {x(21)},52 C{x(19)},62 {x(27)},73 {x(38)},80 L{x(0)},80 L{x(0)},0 Z", p.fill_only(cart))
+        p.out.append("</g>")
+    p.path("M58,35 L162,35 L162,45 L58,45 Z", p.fill_only(marrow))                 # the marrow cavity
+    for u, v in ((70, 38), (84, 42), (98, 38), (112, 41), (126, 38), (140, 42), (152, 39)):
+        p.circ(u, v, 1.4, p.fill_only(S.tone(marrow, -.08)))
+    _o_lit(p, "M60,31.5 L160,31.5 L160,33.5 L60,33.5 Z", ivory, .05)
+    if p.st.outline != "none" and p.st.stroke > 0:                                 # the outline over the caps
+        p.stroke(_BONE, _o_edge(p, ivory), w=p.st.stroke)
 
 
 @glyph("bone_marrow", "organs", "Bone marrow", 48, 18, "tissue", aliases=("marrow", "bm", "haematopoietic niche"))
 def _bone_marrow(p):
     p.space(220, 80)
-    ivory = p.nat("#EFE4CC")
-    red = _vessel_col(p, "#C9584F")
+    ivory = p.part("cortical", p.nat("#EFE4CC"))
+    red = p.part("marrow", _vessel_col(p, "#C9584F"))
     _bone_path(p, ivory)
     p.path("M48,33 L172,33 C182,33 182,47 172,47 L48,47 C38,47 38,33 48,33 Z", p.solid(S.lighter(red, .25)))
     for x, y in ((58, 40), (76, 37), (92, 43), (110, 38), (128, 42), (146, 37), (162, 42)):
@@ -4605,71 +5248,166 @@ def _bone_marrow(p):
 
 @glyph("skin", "organs", "Skin", 40, 28, "tissue", aliases=("epidermis", "dermis", "wound"))
 def _skin(p):
+    """Skin in section: epidermis, dermis with its vessels, fat below, a hair. Drawn large: the horny layer and
+    the basal cells, a hair follicle with its bulb, sebaceous gland and the small muscle that raises it, a coiled
+    sweat gland with its duct, and capillary loops in the dermal papillae. pose "colors": {"epidermis", "dermis",
+    "fat", "hair", "artery", "vein"}."""
     p.space(200, 140)
-    fat = p.nat("#F4DFA0") if p.natural else S.lighter(p.color, .5)
-    dermis = p.nat("#F3C6B6")
-    epi = p.nat("#E0A486") if p.natural else S.darker(p.color, .12)
+    fat = p.part("fat", p.nat("#F4DFA0") if p.natural else S.lighter(p.color, .5))
+    dermis = p.part("dermis", p.nat("#F3C6B6"))
+    epi = p.part("epidermis", p.nat("#E0A486") if p.natural else S.darker(p.color, .12))
+    hair = p.part("hair", p.nat("#8A6A4C") if p.natural else S.darker(p.color, .4))
+    art = p.part("artery", _vessel_col(p, _ART))
+    vein = p.part("vein", _vessel_col(p, _VEIN))
+    rich = _o_rich(p)
     p.path("M0,96 L200,96 L200,140 L0,140 Z", p.solid(fat, kind="linear"))
-    for x, y, r in ((22, 118, 15), (56, 120, 16), (92, 118, 15), (128, 120, 16), (164, 118, 15), (190, 122, 12)):
+    cells = ((22, 118, 15), (56, 120, 16), (92, 118, 15), (128, 120, 16), (164, 118, 15), (190, 122, 12))
+    if rich:
+        cells = tuple((x + dx, y + dy, r * .72) for x, y, r in cells for dx, dy in ((-6, -6), (6, 7)))
+    for x, y, r in cells:
         p.ell(x, y, r, r * .9, p.fill_only(S.lighter(fat, .45)))
     p.path("M0,36 L200,36 L200,96 L0,96 Z", p.solid(dermis, kind="linear"))
-    p.stroke("M10,84 C40,74 70,90 100,80 C130,70 160,88 192,78", _vessel_col(p, _ART), w=max(.5, p.st.line))
-    p.stroke("M10,90 C40,80 70,96 100,86 C130,76 160,94 192,84", _vessel_col(p, _VEIN), w=max(.5, p.st.line))
-    _ribbon(p, [(150, 100), (146, 70), (140, 40), (130, 0)], lambda t: 9 - 5 * t,
-            p.solid(p.nat("#8A6A4C") if p.natural else S.darker(p.color, .4)))
+    if rich:                                           # the sweat gland, coiled in the deep dermis, and its duct
+        sweat = S.tone(dermis, -.1, chroma=1.2) if p.st.fill != "none" else p.st.ink
+        _o_tube(p, "M46,96 C36,92 36,84 46,84 C56,84 56,94 48,94 C40,94 42,86 50,88 C58,90 56,98 50,98", 3.2, sweat)
+        _o_line(p, "M52,86 C56,74 48,66 54,56 C58,48 52,42 56,30", sweat, .9)
+    p.stroke("M10,84 C40,74 70,90 100,80 C130,70 160,88 192,78", art, w=max(.5, p.st.line))
+    p.stroke("M10,90 C40,80 70,96 100,86 C130,76 160,94 192,84", vein, w=max(.5, p.st.line))
+    if rich:                                           # capillary loops up into the papillae
+        for x in (24, 68, 112, 156):
+            y = 80 - 6 * math.sin(x / 30)
+            p.stroke(f"M{x - 3},{y:.0f} C{x - 4},50 {x + 4},50 {x + 3},{y + 4:.0f}", art, w=_thin(p, .6))
+        p.path("M138,100 C136,92 138,84 142,76 L150,76 C154,84 156,92 154,100 C152,106 140,106 138,100 Z",
+               p.solid(S.tone(dermis, .05, chroma=.8)))          # the follicle round the hair root
+        p.ell(146, 100, 7, 6, p.solid(S.tone(hair, .2, chroma=.7)))     # the bulb
+        p.ell(146, 102, 3, 2.6, p.fill_only(dermis))                    # its papilla
+        p.path("M154,60 C164,54 172,58 170,66 C168,74 158,74 154,70 Z",
+               p.solid(p.nat("#EFD68A") if p.natural else S.lighter(p.color, .45)))   # sebaceous gland
+        _o_tube(p, "M150,80 C162,70 172,56 178,42", 2.4, S.tone(art, .1, chroma=.6))  # the arrector muscle
+    _ribbon(p, [(146, 98), (144, 70), (140, 40), (130, 0)], lambda t: (6 if rich else 9) - (3 if rich else 5) * t,
+            p.solid(hair))
     p.path("M0,18 L200,18 L200,40 C184,48 172,36 156,42 C140,48 128,36 112,42 C96,48 84,36 68,42 C52,48 40,36 24,42 "
            "C14,46 6,42 0,40 Z", p.solid(epi, kind="linear"))
-    p.shade("M0,18 L200,18 L200,23 L0,23 Z", S.darker(epi, .25), .6)
+    if not rich:
+        p.shade("M0,18 L200,18 L200,23 L0,23 Z", S.darker(epi, .25), .6)
+        return
+    _o_lit(p, "M0,18 L200,18 L200,22.5 L0,22.5 Z", epi, .1)                  # the horny layer
+    for x in range(8, 200, 16):
+        _o_line(p, f"M{x},20.5 L{x + 9},20.5", epi, .45)
+    for i in range(50):                                                      # the basal cells along the border
+        x = 2 + i * 4
+        k = (x % 44) / 44
+        y = 40 + 4.5 * math.cos(k * 2 * math.pi) - 1.8
+        p.circ(x, y, 1.5, p.fill_only(S.tone(epi, -.12)))
 
 
 @glyph("eye", "organs", "Eye", 30, 24, "tissue", aliases=("eyeball", "retina", "ocular"))
 def _eye_organ(p):
+    """An eye in section, looking left: cornea, iris, lens, the retina lining the back, the optic nerve. Drawn
+    large: the choroid under the retina, the ciliary body holding the lens, the fovea and optic disc, and the
+    retinal vessels. pose "colors": {"sclera", "cornea", "iris", "lens", "retina", "nerve"}."""
     p.space(150, 120)
-    sclera = p.nat("#F6F1EA") if p.natural else S.lighter(p.color, .7)
-    retina = p.nat("#E08A6A")
-    _ribbon(p, [(124, 62), (136, 64), (144, 70), (150, 74)], lambda t: 16 - 4 * t, p.solid(p.nat("#E8CFA0")))
+    sclera = p.part("sclera", p.nat("#F6F1EA") if p.natural else S.lighter(p.color, .7))
+    retina = p.part("retina", p.nat("#E08A6A"))
+    cornea = p.part("cornea", p.nat("#D9ECF5") if p.natural else p.st.bg)
+    lens = p.part("lens", p.nat("#BFD9E8") if p.natural else S.lighter(p.color, .4))
+    iris = p.part("iris", p.nat("#6E8FB0") if p.natural else S.darker(p.color, .2))
+    nerve = p.part("nerve", p.nat("#E8CFA0"))
+    vit = p.nat("#E4F0F6") if p.natural else p.st.bg
+    rich = _o_rich(p)
+    _ribbon(p, [(124, 62), (136, 64), (144, 70), (150, 74)], lambda t: 16 - 4 * t, p.solid(nerve))
     p.circ(78, 60, 54, p.solid(sclera))
-    p.circ(78, 60, 46, p.solid(p.nat("#E4F0F6") if p.natural else p.st.bg))
-    arc = []
-    for i in range(0, 25):
-        a = math.radians(-112 + i * 224 / 24)
-        arc.append((78 + 43 * math.cos(a), 60 + 43 * math.sin(a)))
-    p.stroke("M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in arc), retina, w=max(1.0, p.sx(6)))
-    p.path("M40,26 C12,38 12,82 40,94 C30,74 30,46 40,26 Z", p.solid(p.nat("#D9ECF5") if p.natural else p.st.bg))
-    p.ell(50, 60, 9, 20, p.solid(p.nat("#BFD9E8") if p.natural else S.lighter(p.color, .4)))
-    iris = p.nat("#6E8FB0") if p.natural else S.darker(p.color, .2)
+    if rich:
+        _o_lit(p, "M40,22 C56,8 84,4 104,12 C80,10 58,16 44,28 Z", sclera, -.03)
+        arc = [(78 + 47.5 * math.cos(math.radians(a)), 60 + 47.5 * math.sin(math.radians(a))) for a in range(-118, 119, 8)]
+        p.stroke("M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in arc),
+                 p.nat("#9C5A52") if p.natural else S.darker(p.color, .3), w=max(1.0, p.sx(4)))   # the choroid
+    p.circ(78, 60, 46, p.solid(vit))
+    arc = [(78 + 43 * math.cos(math.radians(-112 + i * 224 / 24)), 60 + 43 * math.sin(math.radians(-112 + i * 224 / 24)))
+           for i in range(25)]
+    p.stroke("M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in arc), retina, w=max(1.0, p.sx(4.5 if rich else 6)))
+    p.path("M40,26 C12,38 12,82 40,94 C30,74 30,46 40,26 Z", p.solid(cornea))
+    if rich:
+        cil = S.tone(iris, -.08)
+        for s_ in (1, -1):                                  # the ciliary body and the zonule fibres to the lens
+            def y(v, s_=s_):
+                return 60 + s_ * v
+            p.path(f"M44,{y(31)} C48,{y(27)} 54,{y(25)} 60,{y(27)} C56,{y(30)} 52,{y(32)} 48,{y(34)} Z",
+                   p.solid(cil))
+            _o_line(p, f"M50,{y(31)} L51,{y(21)} M54,{y(29)} L53,{y(20)} M57,{y(28)} L55,{y(19)}", lens, .4)
+    p.ell(50, 60, 9, 20, p.solid(lens))
+    if rich:
+        _o_lit(p, "M45,48 C46,44 48,42 50,42 C48,46 47,52 47,58 Z", lens, .08)
     p.path("M38,30 L48,42 L42,46 L34,36 Z", p.solid(iris))
     p.path("M38,90 L48,78 L42,74 L34,84 Z", p.solid(iris))
+    if not rich:
+        return
+    art = _vessel_col(p, _ART)
+    p.ell(121, 64, 2.2, 5, p.solid(S.tone(nerve, .06)))                      # the optic disc
+    p.circ(121.5, 53, 1.6, p.fill_only(S.tone(retina, -.12)))                # the fovea
+    for d in ("M120,60 C116,44 106,28 92,21", "M120,68 C116,82 106,94 92,100", "M119,61 C112,50 104,40 96,34",
+              "M119,67 C112,78 104,86 96,92"):                                # retinal vessels from the disc
+        p.stroke(d, art, w=_thin(p, .55))
+    _o_line(p, "M124,65 L148,72", nerve, .5)                                 # the central artery in the nerve
 
 
 @glyph("muscle", "organs", "Muscle", 44, 16, "tissue", aliases=("skeletal muscle", "myofibre", "myofiber"))
 def _muscle(p):
+    """A skeletal muscle between its tendons. Drawn large it is cut across at one end: the fascicles packed in
+    the cut face, one fascicle drawn out and from it a single striated fibre. pose "colors": {"fibres",
+    "fascia", "tendon"}."""
     p.space(220, 80)
-    red = p.nat("#C95D54")
-    line = S.darker(red, .3) if p.st.fill != "none" else p.st.ink
-    tendon = p.nat("#F1E6D6") if p.natural else S.lighter(p.color, .6)
+    red = p.part("fibres", p.nat("#C95D54"))
+    tendon = p.part("tendon", p.nat("#F1E6D6") if p.natural else S.lighter(p.color, .6))
+    fascia = p.part("fascia", S.tone(red, .12, chroma=.55))
+    if not _o_rich(p):
+        p.path("M2,40 C10,34 22,32 34,30 L34,50 C22,48 10,46 2,40 Z", p.solid(tendon))
+        p.path("M218,40 C210,34 198,32 186,30 L186,50 C198,48 210,46 218,40 Z", p.solid(tendon))
+        p.path("M30,40 C60,8 160,8 190,40 C160,72 60,72 30,40 Z", p.solid(red))
+        p.shade("M52,30 C80,16 140,16 168,30 C140,22 80,22 52,30 Z", "#FFFFFF", .32)
+        for d in ("M36,40 L184,40", "M42,36 C80,22 140,22 178,36", "M42,44 C80,58 140,58 178,44"):
+            _o_line(p, d, red, .55)
+        return
     p.path("M2,40 C10,34 22,32 34,30 L34,50 C22,48 10,46 2,40 Z", p.solid(tendon))
-    p.path("M218,40 C210,34 198,32 186,30 L186,50 C198,48 210,46 218,40 Z", p.solid(tendon))
-    p.path("M30,40 C60,8 160,8 190,40 C160,72 60,72 30,40 Z", p.solid(red))
-    p.shade("M52,30 C80,16 140,16 168,30 C140,22 80,22 52,30 Z", "#FFFFFF", .32)
-    for d in ("M36,40 L184,40", "M42,36 C80,22 140,22 178,36", "M42,44 C80,58 140,58 178,44"):
-        p.stroke(d, line, w=_thin(p, .55))
+    for y in (36, 40, 44):
+        _o_line(p, f"M6,40 C14,{y - 1} 24,{y} 34,{y}", tendon, .4)
+    # the belly in its fascia, cut across at x = 140
+    p.path("M30,40 C50,14 100,10 140,12 L140,68 C100,70 50,66 30,40 Z", p.solid(fascia))
+    p.path("M36,40 C54,18 100,15 140,16 L140,64 C100,65 54,62 36,40 Z", p.fill_only(red))
+    for i, y in enumerate((24, 32, 40, 48, 56)):                            # the fascicles, lengthwise
+        _o_line(p, f"M{46 + abs(y - 40) * .8:.0f},{y + (40 - y) * .25:.0f} C80,{y - (40 - y) * .1:.0f} 110,{y} 140,{y}",
+                red, .5)
+    _o_lit(p, "M44,34 C62,20 100,17 140,18 L140,22 C102,21 66,24 44,34 Z", red)
+    p.ell(140, 40, 9, 28, p.solid(fascia))                                  # the cut face
+    for x, y, r in ((137, 22, 4.2), (142, 30, 4.6), (137, 38, 4.4), (142, 47, 4.6), (137, 55, 4.2), (142, 60, 3.2),
+                    (137, 29, 2.0), (143, 21, 2.2), (138, 47, 2.4)):
+        p.ell(x, y, r * .55, r, p.solid(S.tone(red, (.03, -.03, 0)[int(y) % 3])))
+    # one fascicle drawn out, and from it a single fibre with its striations
+    p.path("M146,34 L188,31 L188,45 L146,46 Z", p.solid(red))
+    p.ell(188, 38, 3.2, 7, p.solid(fascia))
+    for y in (34.5, 38, 41.5):
+        p.ell(188, y, 1.2, 1.4, p.fill_only(red))
+    p.path("M190,36.5 L214,35.5 L214,40.5 L190,40 Z", p.solid(S.tone(red, .06)))
+    for x in range(193, 214, 3):
+        _o_line(p, f"M{x},36.3 L{x},40.2", red, .4)
+    p.ell(214, 38, 1.1, 2.5, p.solid(S.tone(red, .06)))
 
 
 @glyph("mouse_brain", "organs", "Mouse brain", 40, 24, "tissue", aliases=("rodent brain", "sagittal brain"))
 def _mouse_brain(p):
     p.space(220, 130)
-    pink = p.nat("#EDB3A8")
+    pink = p.part("cortex", p.nat("#EDB3A8"))
     line = S.darker(pink, .32) if p.st.fill != "none" else p.st.ink
-    p.path("M104,86 C140,96 178,96 216,110 L214,126 C178,118 140,116 100,104 Z", p.solid(S.lighter(pink, .22)))
-    p.ell(178, 64, 30, 27, p.solid(S.darker(pink, .1)))
+    p.path("M104,86 C140,96 178,96 216,110 L214,126 C178,118 140,116 100,104 Z",
+           p.solid(p.part("brainstem", S.lighter(pink, .22))))
+    p.ell(178, 64, 30, 27, p.solid(p.part("cerebellum", S.darker(pink, .1))))
     for a in (-150, -120, -90, -60, -30, 0, 30):
         r = math.radians(a)
         p.stroke(f"M{178 + 8 * math.cos(r):.1f},{70 + 7 * math.sin(r):.1f} L{178 + 28 * math.cos(r):.1f},"
                  f"{64 + 25 * math.sin(r):.1f}", line, w=_thin(p, .55))
     p.path("M34,86 C28,56 50,26 96,22 C128,20 150,34 158,58 C160,72 154,86 140,90 C110,98 60,98 34,86 Z",
            p.solid(pink))
-    p.ell(22, 80, 20, 13, p.solid(S.lighter(pink, .12)))
+    p.ell(22, 80, 20, 13, p.solid(p.part("olfactory bulb", S.lighter(pink, .12))))
     p.shade("M44,70 C46,48 64,34 94,30 C74,40 60,54 56,74 C50,74 46,72 44,70 Z", "#FFFFFF", .3)
     p.stroke("M96,74 C104,58 124,54 136,66 C128,62 116,64 108,76", line, w=_thin(p, .7))    # hippocampus
 
@@ -4678,28 +5416,58 @@ def _mouse_brain(p):
                                                                          "coronal slice"))
 def _brain_slice(p):
     p.space(170, 120)
-    c = p.nat("#F1D5CB")
+    c = p.part("grey matter", p.nat("#F1D5CB"))
     line = S.darker(c, .32) if p.st.fill != "none" else p.st.ink
     p.path("M85,8 C120,6 160,26 164,62 C166,92 140,112 110,112 C100,112 92,108 85,108 C78,108 70,112 60,112 "
            "C30,112 4,92 6,62 C10,26 50,6 85,8 Z", p.solid(c))
-    p.stroke("M26,58 C44,34 126,34 144,58", S.lighter(c, .7) if p.st.fill != "none" else p.st.ink,
+    p.stroke("M26,58 C44,34 126,34 144,58", p.part("white matter", S.lighter(c, .7)) if p.st.fill != "none"
+             else p.st.ink,
              w=max(.8, p.sx(6)))
     p.stroke("M20,62 C36,30 134,30 150,62 M85,9 L85,36 M85,60 L85,108", line, w=_thin(p, .6))
-    p.path("M60,56 C66,52 74,54 78,62 C72,60 66,60 60,56 Z", p.solid(S.darker(c, .45)))
-    p.path("M110,56 C104,52 96,54 92,62 C98,60 104,60 110,56 Z", p.solid(S.darker(c, .45)))
+    vent = p.part("ventricles", S.darker(c, .45))
+    p.path("M60,56 C66,52 74,54 78,62 C72,60 66,60 60,56 Z", p.solid(vent))
+    p.path("M110,56 C104,52 96,54 92,62 C98,60 104,60 110,56 Z", p.solid(vent))
     p.ell(50, 78, 18, 14, p.fill_only(S.darker(c, .08)))
     p.ell(120, 78, 18, 14, p.fill_only(S.darker(c, .08)))
 
 
 @glyph("spinal_cord", "organs", "Spinal cord", 28, 22, "tissue", aliases=("spinal cord section", "drg"))
 def _spinal(p):
+    """The spinal cord cut across: white matter round the butterfly of grey matter. Drawn large: the median
+    sulcus and fissure, the central canal, and on each side the dorsal root with its ganglion and the ventral
+    root joining into the spinal nerve. pose "colors": {"white matter", "grey matter", "roots", "ganglion"}."""
     p.space(130, 100)
-    white = p.nat("#F3E7D8")
-    grey = p.nat("#D9A99C") if p.natural else S.darker(p.color, .15)
-    p.ell(65, 50, 60, 45, p.solid(white))
-    p.path("M65,50 C58,40 50,24 38,22 C28,22 30,38 40,46 C30,54 24,74 36,80 C48,82 58,62 65,54 C72,62 82,82 94,80 "
-           "C106,74 100,54 90,46 C100,38 102,22 92,22 C80,24 72,40 65,50 Z", p.solid(grey))
-    p.dot(65, 52, 2.2, S.darker(grey, .4))
+    white = p.part("white matter", p.nat("#F3E7D8"))
+    grey = p.part("grey matter", p.nat("#D9A99C") if p.natural else S.darker(p.color, .15))
+    fly = ("M65,50 C58,40 50,24 38,22 C28,22 30,38 40,46 C30,54 24,74 36,80 C48,82 58,62 65,54 C72,62 82,82 94,80 "
+           "C106,74 100,54 90,46 C100,38 102,22 92,22 C80,24 72,40 65,50 Z")
+    if not _o_rich(p):
+        p.ell(65, 50, 60, 45, p.solid(white))
+        p.path(fly, p.solid(grey))
+        p.dot(65, 52, 2.2, S.darker(grey, .4))
+        return
+    root = p.part("roots", p.nat("#EBD9B4") if p.natural else S.lighter(p.color, .4))
+    gang = p.part("ganglion", S.tone(root, -.05))
+    for m in (1, -1):                                          # the roots, the ganglion and the nerve, each side
+        def x(u, m_=m):
+            return 65 + m_ * (u - 65)
+        _o_tube(p, f"M{x(84)},26 C{x(96)},20 {x(104)},22 {x(110)},28", 5, root)
+        _o_tube(p, f"M{x(84)},74 C{x(96)},78 {x(108)},70 {x(117)},52", 5, root)
+        _o_tube(p, f"M{x(112)},34 C{x(116)},44 {x(118)},52 {x(128)},56", 8, root)
+        p.ell(x(112), 32, 7, 8.5, p.solid(gang))                  # the dorsal root ganglion
+        for u, v in ((110, 30), (114, 34), (111, 36), (114, 29)):
+            p.circ(x(u), v, 1.3, p.fill_only(S.tone(gang, -.1)))
+    cord = "M65,16 C92,16 104,32 104,50 C104,70 90,84 65,84 C40,84 26,70 26,50 C26,32 38,16 65,16 Z"
+    p.path(cord, p.solid(white))
+    _o_lit(p, "M34,40 C38,26 50,19 64,19 C50,22 40,32 37,46 Z", white, .04)
+    k = .58
+    p.path(_o_scaled(fly, 65, 52, k, k * 1.05), p.solid(grey))
+    _o_line(p, "M65,16.5 L65,33", white, .6)                                   # the dorsal median sulcus
+    p.path("M62,84 L65,68 L68,84 Z", p.solid(S.tone(white, -.05)))            # the ventral median fissure
+    p.circ(65, 84.5, 1.8, p.solid(_vessel_col(p, _ART)))                        # the anterior spinal artery
+    p.circ(65, 52, 1.5, p.solid(S.tone(grey, .12)))                             # the central canal
+    for u, v in ((52, 62), (78, 62), (49, 66), (81, 66)):                       # motor neurons in the ventral horn
+        p.circ(u, v, 1.2, p.fill_only(S.tone(grey, -.14)))
 
 
 @glyph("villus", "organs", "Villus and crypt", 26, 34, "cell", aliases=("crypt", "intestinal epithelium", "gut "
@@ -4809,11 +5577,57 @@ def _epithelium_section(p):
 
 
 # ================================================================== lab equipment
+# Drawn large (_o_rich), a piece of equipment shows what makes it read as the real thing: graduations, a cap's
+# ribs, the meniscus of what it holds, a light streak down the glass (an opaque lighter tone, never a gloss), a
+# control panel. Its parts take their own colour: glass, liquid, cap, body, screen, base, lid.
+def _lab_glass(p, k=.6):
+    return p.part("glass", S.mix(p.color, p.st.bg, k))
+
+
+def _lab_liquid(p):
+    return p.p.get("liquid") or _c(p, "liquid")
+
+
+def _lab_ticks(p, x, ys, glass, side=1, long=6.0):
+    """Graduation marks on a vessel's wall at x, every other one longer; side -1 draws them to the left."""
+    d = " ".join(f"M{x:.1f},{y:.1f} L{x - side * (long if i % 2 == 0 else long * .55):.1f},{y:.1f}"
+                 for i, y in enumerate(ys))
+    p.stroke(d, _o_edge(p, glass) if p.st.fill != "none" else p.st.ink, w=_thin(p, .45))
+
+
+def _lab_surface(p, x0, x1, y, dip, liq):
+    """The top of a liquid: a band a step lighter, dipping dip units in the middle (the meniscus)."""
+    _o_lit(p, f"M{x0},{y} C{x0 + (x1 - x0) * .3},{y + dip} {x1 - (x1 - x0) * .3},{y + dip} {x1},{y} "
+              f"L{x1},{y + 2} C{x1 - (x1 - x0) * .3},{y + dip + 2} {x0 + (x1 - x0) * .3},{y + dip + 2} {x0},{y + 2} Z",
+           liq, .07)
+
+
 @glyph("tube", "lab", "Microcentrifuge tube", 12, 30, "equipment", aliases=("eppendorf", "microtube", "sample", "pcr tube"))
 def _tube(p):
-    p.rect(10, 4, 80, 10, 2)
-    p.path("M14,14 L86,14 L80,60 L58,96 L42,96 L20,60 Z", p.paint(S.mix(p.color, p.st.bg, .55), kind="linear"))
-    p.path("M19,52 L81,52 L80,60 L58,94 L42,94 L20,60 Z", p.paint(p.p.get("liquid") or _c(p, "liquid"), kind="linear"))
+    """A microcentrifuge tube. Drawn large: the hinged lid on its strap, the rim, graduations, the meniscus of the
+    liquid and a light streak down the wall. pose "colors": {"cap", "glass", "liquid"}."""
+    glass = _lab_glass(p, .55)
+    cap = p.part("cap", p.color)
+    liq = _lab_liquid(p)
+    if not _o_rich(p):
+        p.rect(10, 4, 80, 10, 2, p.paint(cap, kind="linear"))
+        p.path("M14,14 L86,14 L80,60 L58,96 L42,96 L20,60 Z", p.paint(glass, kind="linear"))
+        p.path("M19,52 L81,52 L80,60 L58,94 L42,94 L20,60 Z", p.paint(liq, kind="linear"))
+        return
+    p.space(40, 100)
+    p.stroke("M5,6 C-1,8 -1,18 6,20", _o_edge(p, cap), w=max(.8, p.sx(2.6)))        # the lid's strap
+    p.stroke("M5,6 C-1,8 -1,18 6,20", cap if p.st.fill != "none" else p.st.bg, w=max(.5, p.sx(1.6)))
+    body = "M6,18 L34,18 L32,60 L23,95 C22,98 18,98 17,95 L8,60 Z"
+    p.path(body, p.solid(glass, kind="linear"))
+    _level_fill(p, body, 52, p.solid(liq, kind="linear"))
+    _lab_surface(p, 7.6, 32.4, 51, 2.4, liq)
+    _o_lit(p, "M10,20 L13.5,20 L12.8,58 L18.5,90 L17,90 L10.2,60 Z", glass, .06)
+    _outline(p, body, glass)
+    _lab_ticks(p, 32.6, (28, 34, 40, 46), glass)
+    p.rect(3, 13, 34, 6, 2, p.solid(cap, kind="linear"))                              # the rim
+    p.path("M7,11 L33,11 L33,14 L7,14 Z", p.solid(S.tone(cap, -.05)))               # the plug
+    p.rect(4, 2, 32, 10, 3, p.solid(cap, kind="linear"))                             # the lid
+    _o_lit(p, "M7,4 L33,4 L33,6 L7,6 Z", cap, .06)
 
 
 @glyph("culture_tube", "lab", "Round-bottom tube", 12, 34, "equipment", aliases=("test tube", "round-bottom tube",
@@ -4828,21 +5642,45 @@ def _culture_tube(p):
 
 @glyph("falcon", "lab", "Conical tube", 14, 40, "equipment", aliases=("falcon tube", "15 ml tube", "50 ml tube"))
 def _falcon(p):
-    p.rect(14, 2, 72, 10, 2, p.paint(_c(p, "accent_2")))
-    p.path("M18,12 L82,12 L82,78 L56,98 L44,98 L18,78 Z", p.paint(S.mix(p.color, p.st.bg, .6), kind="linear"))
-    p.path("M19,46 L81,46 L81,78 L56,96 L44,96 L19,78 Z", p.paint(p.p.get("liquid") or _c(p, "liquid"), kind="linear"))
+    """A conical tube. Drawn large: the ribbed screw cap, graduations, a frosted writing panel, the meniscus and
+    the conical foot. pose "colors": {"cap", "glass", "liquid"}."""
+    cap = p.part("cap", _c(p, "accent_2"))
+    glass = _lab_glass(p)
+    liq = _lab_liquid(p)
+    if not _o_rich(p):
+        p.rect(14, 2, 72, 10, 2, p.paint(cap))
+        p.path("M18,12 L82,12 L82,78 L56,98 L44,98 L18,78 Z", p.paint(glass, kind="linear"))
+        p.path("M19,46 L81,46 L81,78 L56,96 L44,96 L19,78 Z", p.paint(liq, kind="linear"))
+        return
+    p.space(35, 100)
+    body = "M5,13 L30,13 L30,78 L20,97 C19.2,98.5 15.8,98.5 15,97 L5,78 Z"
+    p.path(body, p.solid(glass, kind="linear"))
+    _level_fill(p, body, 46, p.solid(liq, kind="linear"))
+    _lab_surface(p, 5.6, 29.4, 45, 1.8, liq)
+    _o_lit(p, "M7.5,15 L10,15 L10,77 L16,90 L15,90 L7.5,78 Z", glass, .06)
+    p.path("M13,22 L28,22 L28,40 L13,40 Z", p.solid(S.mix(glass, p.st.bg, .6)))      # the writing panel
+    _o_line(p, "M15,27 L26,27 M15,31 L24,31 M15,35 L25,35", glass, .35)
+    _outline(p, body, glass)
+    _lab_ticks(p, 30, tuple(range(44, 78, 5)), glass, long=5)
+    p.rect(3, 1, 29, 12, 2, p.solid(cap, kind="linear"))                              # the cap and its ribs
+    _o_line(p, " ".join(f"M{x},3 L{x},11" for x in range(7, 30, 3)), cap, .4)
+    _o_lit(p, "M5,2.6 L30,2.6 L30,4.2 L5,4.2 Z", cap, .06)
 
 
 @glyph("flask", "lab", "Culture flask", 40, 24, "equipment", aliases=("t75", "t25", "cell culture flask"))
 def _flask(p):
-    # pose: "cap" a colour (true: orange), "medium" the liquid's colour, "tilt" true: leaning, the medium level
+    """A cell culture flask lying flat. pose: "cap" a colour (true: orange), "medium" the liquid's colour, "tilt"
+    true: leaning, the medium level. Drawn large: the vented cap and its ribs, the canted neck, the frosted
+    writing panel, the medium's surface and the ribs on the flask's top. pose "colors": {"cap", "glass",
+    "medium"}."""
     body = "M4,20 L64,20 L80,36 L96,36 L96,64 L80,64 L64,80 L4,80 Z"
     cap = _pose_col(p, "cap", _c(p, "accent_2"), true=_CAP)
     liq = _pose_col(p, "medium", p.p.get("liquid") or _c(p, "liquid"))
+    glass = _lab_glass(p)
     if _on(p.p.get("tilt")):
         tr = _turned(p, -13, .93)
         p.out.append(f'<g transform="{tr}">')
-        p.path(body, p.solid(S.mix(p.color, p.st.bg, .6), kind="linear"))
+        p.path(body, p.solid(glass, kind="linear"))
         p.out.append("</g>")
         _level_fill(p, body, 60, p.solid(liq, kind="linear"), tr)
         p.out.append(f'<g transform="{tr}">')
@@ -4850,29 +5688,90 @@ def _flask(p):
         p.rect(90, 32, 10, 36, 1, p.solid(cap))
         p.out.append("</g>")
         return
-    p.path(body, p.paint(S.mix(p.color, p.st.bg, .6), kind="linear"))
-    p.path("M5,56 L70,56 L64,79 L5,79 Z", p.paint(liq, kind="linear"))
-    p.rect(90, 32, 10, 36, 1, p.paint(cap))
+    if not _o_rich(p):
+        p.path(body, p.paint(glass, kind="linear"))
+        p.path("M5,56 L70,56 L64,79 L5,79 Z", p.paint(liq, kind="linear"))
+        p.rect(90, 32, 10, 36, 1, p.paint(cap))
+        return
+    p.space(100, 60)
+    body = "M3,8 L62,8 L78,22 L88,22 L88,38 L78,38 L62,52 L3,52 C2,52 1,51 1,50 L1,10 C1,9 2,8 3,8 Z"
+    p.path(body, p.solid(glass, kind="linear"))
+    _level_fill(p, body, 36, p.solid(liq, kind="linear"))
+    _lab_surface(p, 1.6, 66, 35.2, 0, liq)
+    _o_lit(p, "M5,11 L60,11 L61,13 L5,13 Z", glass, .06)
+    _o_line(p, " ".join(f"M{x},8.5 L{x},19" for x in range(10, 58, 8)), glass, .35)   # the ribs on its top
+    p.path("M8,40 L34,40 L34,49 L8,49 Z", p.solid(S.mix(glass, p.st.bg, .6)))          # the writing panel
+    _o_line(p, "M11,43.5 L30,43.5 M11,46.5 L26,46.5", glass, .35)
+    _outline(p, body, glass)
+    p.rect(87, 20, 12, 20, 1.5, p.solid(cap, kind="linear"))                            # the vented cap
+    _o_line(p, " ".join(f"M{x},21.5 L{x},38.5" for x in (89.5, 92, 94.5, 97)), cap, .4)
+    p.rect(98, 24, 2, 12, .5, p.solid(S.mix(cap, p.st.bg, .55)))                       # its filter
 
 
 @glyph("erlenmeyer", "lab", "Erlenmeyer flask", 24, 30, "equipment", aliases=("conical flask", "culture"))
 def _erlen(p):
-    p.path("M38,4 L62,4 L62,34 L94,92 C96,96 94,98 90,98 L10,98 C6,98 4,96 6,92 L38,34 Z",
-           p.paint(S.mix(p.color, p.st.bg, .6), kind="linear"))
-    p.path("M24,66 L76,66 L93,94 L7,94 Z", p.paint(p.p.get("liquid") or _c(p, "liquid"), kind="linear"))
+    """A conical flask. Drawn large: the rolled rim of the neck, graduations, the liquid's surface seen a little
+    from above and a light streak down the glass. pose "colors": {"glass", "liquid"}."""
+    glass = _lab_glass(p)
+    liq = _lab_liquid(p)
+    if not _o_rich(p):
+        p.path("M38,4 L62,4 L62,34 L94,92 C96,96 94,98 90,98 L10,98 C6,98 4,96 6,92 L38,34 Z", p.paint(glass, kind="linear"))
+        p.path("M24,66 L76,66 L93,94 L7,94 Z", p.paint(liq, kind="linear"))
+        return
+    p.space(80, 100)
+    body = "M30,6 L50,6 L50,34 L76,90 C78,95 76,98 71,98 L9,98 C4,98 2,95 4,90 L30,34 Z"
+    p.path(body, p.solid(glass, kind="linear"))
+    _level_fill(p, body, 64, p.solid(liq, kind="linear"))
+    p.ell(40, 64, 17.2, 3, p.fill_only(S.tone(liq, .07, chroma=.9)))                 # the surface
+    _o_lit(p, "M32,8 L35,8 L35,36 L12,88 L9,88 L32,35 Z", glass, .06)
+    _outline(p, body, glass)
+    _lab_ticks(p, 60, (50, 58, 66, 74, 82), glass, side=-1)
+    p.rect(27, 2, 26, 6, 2.5, p.solid(glass, kind="linear"))                         # the rim
 
 
 @glyph("beaker", "lab", "Beaker", 24, 28, "equipment", aliases=("buffer", "solution", "medium"))
 def _beaker(p):
-    p.path("M10,6 L90,6 L86,96 L14,96 Z", p.paint(S.mix(p.color, p.st.bg, .6), kind="linear"))
-    p.path("M12,44 L88,44 L86,94 L14,94 Z", p.paint(p.p.get("liquid") or _c(p, "liquid"), kind="linear"))
+    """A beaker. Drawn large: the spout, the rim, graduations, the liquid's surface and a light streak down the
+    glass. pose "colors": {"glass", "liquid"}."""
+    glass = _lab_glass(p)
+    liq = _lab_liquid(p)
+    if not _o_rich(p):
+        p.path("M10,6 L90,6 L86,96 L14,96 Z", p.paint(glass, kind="linear"))
+        p.path("M12,44 L88,44 L86,94 L14,94 Z", p.paint(liq, kind="linear"))
+        return
+    p.space(86, 100)
+    body = "M4,6 C2,4 2,2 6,2 L80,2 L80,8 L78,94 C78,97 76,98 73,98 L13,98 C10,98 8,97 8,94 L7,10 Z"
+    p.path(body, p.solid(glass, kind="linear"))
+    _level_fill(p, body, 42, p.solid(liq, kind="linear"))
+    p.ell(43, 42, 35.4, 2.8, p.fill_only(S.tone(liq, .07, chroma=.9)))
+    _o_lit(p, "M12,10 L17,10 L17,94 L13,94 Z", glass, .06)
+    _outline(p, body, glass)
+    _lab_ticks(p, 78, tuple(range(20, 90, 7)), glass, long=9)
+    p.stroke("M3,4 C4,6 6,6 8,8", _o_edge(p, glass) if p.st.fill != "none" else p.st.ink, w=_thin(p, .5))
 
 
 @glyph("dish", "lab", "Petri dish", 36, 16, "equipment", aliases=("petri dish", "culture dish", "plate culture"))
 def _dish(p):
-    p.ell(50, 60, 48, 36, p.paint(S.mix(p.color, p.st.bg, .6)))
-    p.ell(50, 52, 46, 32, p.paint(p.p.get("liquid") or _c(p, "liquid")))
-    p.ell(50, 44, 48, 34, f'fill="none" stroke="{S.darker(p.color, .3)}" stroke-width="{f(max(.4, p.st.stroke))}"')
+    """A Petri dish seen a little from above. Drawn large: its wall, the medium inside with its bright rim, and
+    the lid resting a little askew over it. pose "colors": {"glass", "liquid", "lid"}."""
+    glass = _lab_glass(p)
+    liq = _lab_liquid(p)
+    if not _o_rich(p):
+        p.ell(50, 60, 48, 36, p.paint(glass))
+        p.ell(50, 52, 46, 32, p.paint(liq))
+        p.ell(50, 44, 48, 34, f'fill="none" stroke="{S.darker(p.color, .3)}" stroke-width="{f(max(.4, p.st.stroke))}"')
+        return
+    lid = p.part("lid", glass)
+    p.space(180, 80)
+    p.path("M4,40 L4,52 C4,68 46,78 90,78 C134,78 176,68 176,52 L176,40 Z", p.solid(glass, kind="linear"))
+    p.ell(90, 40, 86, 24, p.solid(S.tone(glass, .03)))                                # the dish's floor and wall
+    p.ell(90, 42, 80, 20, p.solid(liq))                                               # the medium
+    _o_lit(p, "M14,44 C20,32 60,24 100,24 C60,28 28,34 18,46 Z", liq, .07)
+    _o_lit(p, "M10,50 C12,60 40,70 70,73 C40,72 14,64 10,54 Z", glass, .06)
+    p.path("M8,30 L8,36 C8,52 48,60 92,60 C136,60 176,52 176,36 L176,30 C176,46 136,54 92,54 C48,54 8,46 8,30 Z",
+           p.doc.paint(lid, fill_alpha=.5))                                           # the lid, askew
+    p.ell(92, 30, 84, 22, p.doc.paint(lid, fill_alpha=.28))
+    _o_lit(p, "M30,20 C50,12 90,10 120,12 C90,13 56,16 36,22 Z", lid, .06)
 
 
 @glyph("well_plate", "lab", "96-well plate", 44, 30, "equipment", aliases=("96 well plate", "microplate", "plate", "384"))
@@ -4896,9 +5795,39 @@ def _plate(p):
 
 @glyph("pipette", "lab", "Pipette", 8, 40, "equipment", aliases=("micropipette", "pipetting", "add"))
 def _pipette(p):
-    p.rect(26, 2, 48, 8, 2, p.paint(_c(p, "accent_2")))
-    p.rect(14, 10, 72, 50, 20)
-    p.path("M30,60 L70,60 L56,98 L44,98 Z", p.paint(S.mix(p.color, p.st.bg, .6), kind="linear"))
+    """A hand pipette. Drawn large: the plunger button, the volume window, the finger rest, the tip ejector, the
+    shaft and a clear tip holding a little liquid. pose "colors": {"cap", "body", "screen", "tip", "liquid"}."""
+    cap = p.part("cap", _c(p, "accent_2"))
+    body = p.part("body", p.color)
+    tip = p.part("tip", S.mix(p.color, p.st.bg, .6))
+    if not _o_rich(p):
+        p.rect(26, 2, 48, 8, 2, p.paint(cap))
+        p.rect(14, 10, 72, 50, 20, p.paint(body))
+        p.path("M30,60 L70,60 L56,98 L44,98 Z", p.paint(tip, kind="linear"))
+        return
+    p.space(22, 100)
+    liq = _lab_liquid(p)
+    screen = p.part("screen", S.mix(p.st.color("accent_2"), p.st.bg, .4))
+    deep = S.tone(body, -.07)
+    p.rect(9.4, 4.5, 3.2, 6, .6, p.solid(S.tone(body, -.1)))                          # the plunger rod
+    p.rect(6.5, 1, 9, 4.4, 1.6, p.solid(cap))                                          # the plunger button
+    _o_lit(p, "M8,1.9 L14,1.9 L14,2.7 L8,2.7 Z", cap, .07)
+    p.path("M15.5,15 C20,15 21.6,18 21.6,20.5 C21.6,22 20.6,22.6 19.6,22 C18.6,19.6 17.4,19 15.5,19.5 Z",
+           p.solid(deep))                                                              # the finger rest
+    grip = ("M5,10 C5,8.6 6,8 7.4,8 L14.6,8 C16,8 17,8.6 17,10 L17,50 C17,55 14.6,57 14,60 L14,68 L8,68 "
+            "L8,60 C7.4,57 5,55 5,50 Z")
+    p.path(grip, p.solid(body))
+    _o_lit(p, "M6.6,11 L8.4,11 L8.4,50 C8.4,53 9.4,55.6 10,58 L9,58 C7.6,55 6.6,53 6.6,50 Z", body, .07)
+    _o_lit(p, "M15.2,12 L16,12 L16,50 C16,53.6 14.8,55.6 14,57.6 L13.6,57 C14.4,55 15.2,53 15.2,50 Z", body, -.06)
+    p.rect(8, 20, 6, 13, 1.2, p.solid(screen))                                          # the volume window
+    _o_line(p, "M9.6,23.6 L12.4,23.6 M9.6,26.6 L12.4,26.6 M9.6,29.6 L12.4,29.6", screen, .4)
+    p.path("M3.6,52 L5.6,52 L5.6,68 L8,71 L8,72.6 L3.6,69 Z", p.solid(deep))             # the tip ejector
+    p.path("M8.6,68 L13.4,68 L12.6,77 L9.4,77 Z", p.solid(S.tone(body, -.03)))            # the shaft
+    tp = "M9.2,76 L12.8,76 L11.4,98.6 C11.3,99.4 10.7,99.4 10.6,98.6 Z"
+    p.path(tp, p.solid(tip))
+    _level_fill(p, tp, 91, p.solid(liq))
+    _outline(p, tp, tip)
+    _o_lit(p, "M9.9,77.4 L10.6,77.4 L10.6,90 L10.3,90 Z", tip, .06)
 
 
 @glyph("syringe", "lab", "Syringe", 44, 12, "equipment", aliases=("injection", "inject", "i.p.", "i.v.", "needle"))
@@ -4917,11 +5846,53 @@ def _syringe(p):
 
 @glyph("microscope", "lab", "Microscope", 30, 36, "equipment", aliases=("imaging", "confocal", "fluorescence microscopy"))
 def _microscope(p):
-    p.rect(14, 88, 72, 10, 3)
-    p.path("M60,88 C78,80 82,50 66,36 L60,42 C70,52 68,74 52,82 Z")
-    p.path("M36,8 L52,4 L64,46 L48,50 Z", p.paint(p.tone(.15)))
-    p.rect(26, 62, 40, 6, 1)
-    p.rect(44, 50, 8, 12, 1, p.paint(p.tone(-.15)))
+    """An upright microscope, seen from the side. Drawn large: the eyepiece on its inclined tube, the head, the
+    turret with its objectives, the stage with a slide and its clips, the condenser, the focus knobs on the arm and
+    the lamp in the base. pose "colors": {"body", "base", "stage", "objective", "eyepiece", "light"}."""
+    body = p.part("body", p.color)
+    base = p.part("base", body)
+    if not _o_rich(p):
+        p.rect(14, 88, 72, 10, 3, p.paint(base))
+        p.path("M60,88 C78,80 82,50 66,36 L60,42 C70,52 68,74 52,82 Z", p.paint(body))
+        p.path("M36,8 L52,4 L64,46 L48,50 Z", p.paint(p.part("eyepiece", p.tone(.15))))
+        p.rect(26, 62, 40, 6, 1, p.paint(p.part("stage", body)))
+        p.rect(44, 50, 8, 12, 1, p.paint(p.part("objective", p.tone(-.15))))
+        return
+    p.space(100, 120)
+    eyep = p.part("eyepiece", S.tone(body, -.1))
+    stage = p.part("stage", S.tone(body, -.16))
+    obj = p.part("objective", p.nat("#C9CED4") if p.natural else S.lighter(body, .35))
+    light = p.part("light", p.nat("#F2DE9A"))
+    glass = S.mix(p.color, p.st.bg, .7)
+    p.path("M68,108 C86,98 90,70 82,48 L72,44 C78,64 76,90 60,104 Z", p.solid(body))        # the arm
+    _o_lit(p, "M80,52 C86,72 84,96 70,106 L66,106 C80,94 82,72 76,52 Z", body, -.06)
+    p.rect(8, 104, 84, 12, 4, p.solid(base))                                                 # the base
+    _o_lit(p, "M12,106 L88,106 L88,108 L12,108 Z", base, .06)
+    p.rect(16, 116, 10, 3, 1, p.solid(S.tone(base, -.1)))
+    p.rect(74, 116, 10, 3, 1, p.solid(S.tone(base, -.1)))
+    p.ell(40, 104, 11, 3.2, p.solid(light))                                                  # the lamp's window
+    p.rect(35, 86, 10, 10, 1.5, p.solid(S.tone(body, -.05)))                                 # the condenser
+    p.path("M37,96 L43,96 L42,104 L38,104 Z", p.solid(S.tone(body, -.1)))
+    p.path("M14,76 L78,76 L78,84 L14,84 Z", p.solid(stage))                                   # the stage
+    _o_lit(p, "M16,77.2 L76,77.2 L76,78.6 L16,78.6 Z", stage, .07)
+    p.path("M70,84 L80,84 L78,92 L70,92 Z", p.solid(S.tone(stage, -.06)))
+    p.rect(22, 72.6, 36, 3.4, .5, p.solid(glass))                                             # the slide
+    p.rect(28, 73, 10, 2.6, .3, p.solid(p.nat("#E3A3B6") if p.natural else _c(p, "tissue")))
+    p.stroke("M18,74 L30,72.4 M62,74 L50,72.4", S.tone(stage, -.18) if p.st.fill != "none" else p.st.ink,
+             w=_thin(p, .9))                                                                # the clips
+    p.path("M30,40 L62,40 C66,40 68,42 68,46 L68,54 L26,54 L26,44 C26,42 28,40 30,40 Z",
+           p.solid(body))                                                                    # the head
+    _o_lit(p, "M30,42 L64,42 L64,44 L28,44 Z", body, .07)
+    p.path("M32,54 L54,54 L50,60 L36,60 Z", p.solid(S.tone(body, -.08)))                    # the turret
+    for x, y0, y1, k in ((30.5, 60, 68, .9), (46.5, 60, 68, .9), (38, 60, 72, 1.0)):       # the objectives
+        w = 6 * k
+        p.path(f"M{x},{y0} L{x + w},{y0} L{x + w - .8},{y1} L{x + .8},{y1} Z", p.solid(obj))
+        p.rect(x + .2, y0 + 3, w - .4, 1.6, 0, p.solid(_c(p, "accent")))
+    p.path("M38,40 L26,12 L36,8 L48,40 Z", p.solid(eyep))                                    # the inclined tube
+    _o_lit(p, "M40,40 L29,13 L31,12.2 L43,40 Z", eyep, .07)
+    p.path("M24.4,13.6 L20.6,4.6 L31.4,0.4 L35.2,9.4 Z", p.solid(S.tone(eyep, -.1)))          # the eyepiece
+    p.circ(80, 80, 7, p.solid(S.tone(body, -.1)))                                             # the focus knobs
+    p.circ(80, 80, 3.6, p.solid(S.tone(body, .04)))
 
 
 @glyph("flow_cytometer", "lab", "Flow cytometer", 40, 30, "equipment", aliases=("facs", "flow cytometry", "cytometer", "sorter"))
@@ -4946,17 +5917,94 @@ def _seq(p):
 
 @glyph("centrifuge", "lab", "Centrifuge", 36, 28, "equipment", aliases=("spin", "pellet"))
 def _centrifuge(p):
-    p.path("M6,40 C6,24 94,24 94,40 L94,90 C94,96 6,96 6,90 Z")
-    p.ell(50, 36, 40, 12, p.paint(p.tone(-.15)))
-    p.rect(70, 66, 16, 8, 2, p.paint(_c(p, "accent")))
+    """A bench centrifuge. Drawn large: the domed lid with a window onto the rotor and its tubes, the latch, the
+    control panel with a display and buttons, the feet. pose "colors": {"body", "lid", "screen", "accent"}."""
+    body = p.part("body", p.color)
+    lid = p.part("lid", S.tone(body, -.1))
+    acc = _c(p, "accent")
+    if not _o_rich(p):
+        p.path("M6,40 C6,24 94,24 94,40 L94,90 C94,96 6,96 6,90 Z", p.paint(body))
+        p.ell(50, 36, 40, 12, p.paint(lid))
+        p.rect(70, 66, 16, 8, 2, p.paint(acc))
+        return
+    p.space(100, 78)
+    screen = p.part("screen", S.mix(p.st.color("accent_2"), p.st.bg, .4))
+    for x in (14, 78):
+        p.rect(x, 72, 8, 4, 1, p.solid(S.tone(body, -.16)))                                 # the feet
+    p.path("M4,34 L96,34 L96,68 C96,71 94,73 91,73 L9,73 C6,73 4,71 4,68 Z", p.solid(body))
+    _o_lit(p, "M90,36 L94,36 L94,68 C94,70 93,71 91,71 L90,71 Z", body, -.06)
+    p.path("M8,34 C10,18 30,9 50,9 C70,9 90,18 92,34 Z", p.solid(lid))                      # the lid
+    _o_lit(p, "M16,26 C24,17 36,12.6 50,12.6 C64,12.6 76,17 84,26 C74,19 62,16 50,16 C38,16 26,19 16,26 Z",
+           lid, .07)
+    win = S.mix(p.color, p.st.bg, .72)
+    p.ell(50, 24, 22, 7.5, p.solid(win))                                                     # the window, the rotor
+    p.ell(50, 24.5, 15, 4.6, p.solid(S.tone(body, -.2)))
+    for k in range(6):
+        a = k * math.pi / 3 + .3
+        p.ell(50 + 12 * math.cos(a), 24.5 + 3.7 * math.sin(a), 2.6, 1.4,
+              p.fill_only(S.mix(_lab_liquid(p), p.st.bg, .2)))
+    p.circ(50, 24.5, 1.6, p.fill_only(S.tone(body, .05)))
+    p.rect(44, 31, 12, 3, 1, p.solid(S.tone(lid, -.08)))                                    # the latch
+    p.rect(12, 42, 76, 24, 3, p.solid(S.tone(body, -.05)))                                  # the panel
+    p.rect(17, 47, 34, 14, 1.5, p.solid(screen))
+    _o_line(p, "M21,51 L33,51 M21,54.5 L29,54.5 M37,51 L47,51 M37,54.5 L44,54.5", screen, .45)
+    p.circ(61, 54, 4.2, p.solid(S.tone(body, .06)))
+    p.circ(72, 54, 4.2, p.solid(S.tone(body, .06)))
+    p.circ(82.5, 54, 4.2, p.solid(acc))
 
 
 @glyph("incubator", "lab", "Incubator", 30, 34, "equipment", aliases=("37 c", "co2 incubator"))
 def _incub(p):
-    p.rect(4, 4, 92, 92, 5)
-    p.rect(12, 12, 76, 70, 3, f'fill="{S.mix(p.color, p.st.bg, .6)}"')
-    p.stroke("M14,40 L86,40 M14,62 L86,62", S.darker(p.color, .3), w=max(.4, p.st.stroke))
-    p.rect(78, 40, 4, 20, 1, p.paint(p.tone(-.3)))
+    """A CO2 incubator with its outer door open. Drawn large: the control panel and display, the glass inner door
+    with a light streak, shelves holding flasks and stacked dishes, the water pan and the door's handle.
+    pose "colors": {"body", "glass", "shelves", "screen"}."""
+    body = p.part("body", p.color)
+    glass = _lab_glass(p)
+    shelf = p.part("shelves", S.darker(p.color, .3) if p.st.fill != "none" else p.st.ink)
+    if not _o_rich(p):
+        p.rect(4, 4, 92, 92, 5, p.paint(body))
+        p.rect(12, 12, 76, 70, 3, f'fill="{glass}"')
+        p.stroke("M14,40 L86,40 M14,62 L86,62", shelf, w=max(.4, p.st.stroke))
+        p.rect(78, 40, 4, 20, 1, p.paint(p.tone(-.3)))
+        return
+    p.space(100, 113)
+    screen = p.part("screen", S.mix(p.st.color("accent_2"), p.st.bg, .4))
+    liq = _lab_liquid(p)
+    cap = _c(p, "accent_2")
+    for x in (10, 80):
+        p.rect(x, 108, 10, 4, 1, p.solid(S.tone(body, -.16)))
+    p.rect(3, 3, 94, 106, 5, p.solid(body))
+    _o_lit(p, "M91,8 L95,8 L95,104 C95,106 94,107 92,107 L91,107 Z", body, -.06)
+    p.rect(8, 8, 84, 14, 2.5, p.solid(S.tone(body, -.05)))                                  # the control panel
+    p.rect(12, 10.5, 28, 9, 1.5, p.solid(screen))
+    _o_line(p, "M15,13.6 L26,13.6 M15,16.6 L22,16.6 M29,13.6 L37,13.6 M29,16.6 L34,16.6", screen, .45)
+    for x, c in ((68, S.tone(body, .06)), (76, S.tone(body, .06)), (84, _c(p, "accent"))):
+        p.circ(x, 15, 2.6, p.solid(c))
+    p.rect(10, 26, 80, 78, 3, p.solid(glass))                                               # the glass door
+    p.rect(13, 95.5, 74, 6.5, 1, p.solid(S.tone(glass, -.05)))                              # the water pan
+    p.rect(14.5, 97.5, 71, 3.6, .5, p.fill_only(S.mix(liq, glass, .35)))
+    for y in (52, 76):                                                                      # the shelves
+        p.rect(12, y, 76, 2.2, .6, p.solid(shelf))
+    flask = S.mix(p.color, p.st.bg, .82)
+    for x0 in (16, 48):                                                                     # flasks lying flat
+        d = (f"M{x0},{40} L{x0 + 18},{40} L{x0 + 22},{44} L{x0 + 26},{44} L{x0 + 26},{49} L{x0 + 22},{49} "
+             f"L{x0 + 18},{52} L{x0},{52} Z")
+        p.path(d, p.solid(flask))
+        p.path(f"M{x0 + .6},{48} L{x0 + 19.6},{48} L{x0 + 18},{51.4} L{x0 + .6},{51.4} Z", p.fill_only(liq))
+        p.rect(x0 + 26, 43.4, 3, 6.2, .6, p.solid(cap))
+    p.rect(80, 44, 6, 8, 1, p.solid(flask))
+    for i in range(4):                                                                      # a stack of dishes
+        y = 72.6 - i * 3.6
+        p.rect(18, y, 24, 3.2, .8, p.solid(flask))
+        p.rect(19, y + 1.6, 22, 1.3, .3, p.fill_only(S.mix(liq, p.st.bg, .3)))
+    for i in range(3):
+        y = 72.6 - i * 3.6
+        p.rect(50, y, 24, 3.2, .8, p.solid(flask))
+        p.rect(51, y + 1.6, 22, 1.3, .3, p.fill_only(S.mix(liq, p.st.bg, .3)))
+    _o_lit(p, "M64,28 L70,28 L46,80 L40,80 Z M74,28 L76.5,28 L52,80 L49.5,80 Z", glass, .04)    # light streaks
+    _outline(p, "M10,29 C10,27.3 11.3,26 13,26 L87,26 C88.7,26 90,27.3 90,29 L90,101 C90,102.7 88.7,104 87,104 "
+                "L13,104 C11.3,104 10,102.7 10,101 Z", glass)
+    p.rect(82, 52, 3.4, 22, 1.2, p.solid(S.tone(body, -.2)))                                 # the handle
 
 
 @glyph("cage", "lab", "Mouse cage", 46, 28, "equipment", aliases=("housing", "cage card", "home cage", "animal cage"))
@@ -4986,13 +6034,34 @@ def _cage(p):
 @glyph("slide", "lab", "Slide", 38, 14, "equipment", aliases=("tissue section", "histology", "section", "ihc",
                                                             "spatial slide"))
 def _slide(p):
+    """A microscope slide with a tissue section. Drawn large: the frosted label with writing, the stained section
+    with its nuclei and spaces, and the coverslip over it. pose "liquid" (or "colors" "tissue") the stain; "colors":
+    {"glass", "label", "tissue", "coverslip"}."""
     p.space(190, 70)
-    p.path("M4,8 L186,8 L186,62 L4,62 Z", p.solid(S.mix(p.color, p.st.bg, .72), kind="linear"))
-    p.path("M4,8 L42,8 L42,62 L4,62 Z", p.solid(S.mix(p.color, p.st.bg, .3), kind="linear"))
-    p.path("M78,24 C92,12 124,14 142,22 C160,30 162,46 146,52 C128,60 96,58 82,50 C70,42 68,32 78,24 Z",
-           p.solid(p.p.get("liquid") or _c(p, "tissue")))
-    p.stroke("M12,24 L34,24 M12,34 L34,34 M12,44 L26,44", S.darker(p.color, .3) if p.st.fill != "none" else p.st.ink,
-             w=_thin(p, .6))
+    glass = _lab_glass(p, .72)
+    label = p.part("label", S.mix(p.color, p.st.bg, .3))
+    tissue = p.p.get("liquid") or _c(p, "tissue")
+    ink = S.darker(p.color, .3) if p.st.fill != "none" else p.st.ink
+    sec = "M78,24 C92,12 124,14 142,22 C160,30 162,46 146,52 C128,60 96,58 82,50 C70,42 68,32 78,24 Z"
+    p.path("M4,8 L186,8 L186,62 L4,62 Z", p.solid(glass, kind="linear"))
+    p.path("M4,8 L42,8 L42,62 L4,62 Z", p.solid(label, kind="linear"))
+    p.path(sec, p.solid(tissue))
+    p.stroke("M12,24 L34,24 M12,34 L34,34 M12,44 L26,44", ink, w=_thin(p, .6))
+    if not _o_rich(p):
+        return
+    _o_lit(p, "M92,26 C104,20 124,21 136,27 C146,32 148,42 138,46 C124,51 102,50 92,44 C84,40 84,31 92,26 Z",
+           tissue, .06)                                                     # a paler inner zone of the section
+    if p.st.fill != "none":
+        for x, y, rx, ry in ((104, 34, 5, 3), (124, 40, 4, 2.6), (136, 30, 3.4, 2.2), (94, 44, 3, 2)):
+            p.ell(x, y, rx, ry, p.fill_only(S.mix(tissue, p.st.bg, .7)))       # vessels and spaces in the tissue
+        nuc = S.tone(tissue, -.2, chroma=1.05)
+        for i in range(46):
+            a, r = i * 2.39996, math.sqrt((i + .5) / 46)
+            x, y = 116 + 40 * r * math.cos(a), 37 + 17 * r * math.sin(a)
+            p.dot(x, y, .9 + .35 * (i % 3), nuc)                            # the nuclei
+    p.path("M56,12 L178,12 L178,58 L56,58 Z", p.doc.paint(S.mix(glass, p.st.bg, .3), fill_alpha=.35))   # coverslip
+    _o_lit(p, "M160,14 L168,14 L150,56 L142,56 Z", glass, .04)
+    _o_line(p, "M4,52 L42,52", label, .5)
 
 
 @glyph("cryovial", "lab", "Cryovial", 11, 26, "equipment", aliases=("vial", "frozen stock", "aliquot", "biobank"))
@@ -5041,15 +6110,37 @@ def _chip(p):
 @glyph("em_grid", "lab", "EM grid", 22, 22, "equipment", aliases=("cryo-em", "grid", "electron microscopy",
                                                                "cryo-em grid"))
 def _em_grid(p):
+    """A grid for electron microscopy: a metal rim around a square mesh. Drawn large: the mesh's bars, the ice in
+    each square (thicker, darker ice in some; a few broken squares), the centre mark and the rim's flat edge.
+    pose "colors": {"rim", "mesh", "ice"}."""
     p.space(110, 110)
-    line = S.darker(p.color, .35) if p.st.fill != "none" else p.st.ink
-    p.circ(55, 55, 51, p.solid(S.mix(p.color, "#C9A25A", .45) if p.natural else p.color))
-    p.circ(55, 55, 42, p.solid(S.mix(p.color, p.st.bg, .7)))
-    d = ""
-    for k in (27, 41, 55, 69, 83):
-        h = math.sqrt(max(0, 42 * 42 - (k - 55) ** 2))
-        d += f"M{k},{55 - h:.1f} L{k},{55 + h:.1f} M{55 - h:.1f},{k} L{55 + h:.1f},{k} "
-    p.stroke(d, line, w=_thin(p, .7))
+    rim = p.part("rim", S.mix(p.color, "#C9A25A", .45) if p.natural else p.color)
+    ice = p.part("ice", S.mix(p.color, p.st.bg, .7))
+    if not _o_rich(p):
+        mesh = p.part("mesh", S.darker(p.color, .35) if p.st.fill != "none" else p.st.ink)
+        p.circ(55, 55, 51, p.solid(rim))
+        p.circ(55, 55, 42, p.solid(ice))
+        d = ""
+        for k in (27, 41, 55, 69, 83):
+            h = math.sqrt(max(0, 42 * 42 - (k - 55) ** 2))
+            d += f"M{k},{55 - h:.1f} L{k},{55 + h:.1f} M{55 - h:.1f},{k} L{55 + h:.1f},{k} "
+        p.stroke(d, mesh, w=_thin(p, .7))
+        return
+    bar = p.part("mesh", rim)
+    p.circ(55, 55, 52, p.solid(rim))
+    _o_lit(p, _band(55, 55, 46.5, 50.5, -2.6, -.5), rim, .07)
+    p.circ(55, 55, 44, p.solid(bar))                                          # the mesh's bars, between squares
+    step, half = 11.0, 4.3
+    thick = S.tone(ice, -.06)
+    for i in range(-4, 5):
+        for j in range(-4, 5):
+            cx, cy = 55 + i * step, 55 + j * step
+            if math.hypot(abs(cx - 55) + half, abs(cy - 55) + half) > 44.5:
+                continue
+            k = (i * 7 + j * 13) % 9
+            c = p.st.bg if k == 0 and (i, j) != (0, 0) else (thick if k in (3, 5) else ice)
+            p.rect(cx - half, cy - half, 2 * half, 2 * half, .6, p.solid(c))
+    p.path("M52,52 L58,52 L58,55 L55,58 L52,58 Z", p.solid(rim))             # the centre mark
 
 
 @glyph("colonies", "lab", "Plate with colonies", 28, 28, "equipment", aliases=("agar plate", "colony", "petri dish "
@@ -5138,18 +6229,52 @@ def _column(p):
 @glyph("infusion_bag", "lab", "Infusion bag", 16, 34, "equipment", aliases=("iv bag", "infusion", "transfusion",
                                                                           "cell product", "blood bag"))
 def _infusion(p):
-    # pose: "style": "flat" (a plain flat bag with a hanger, marks, a port and a drip chamber), "liquid": a colour
+    """A bag for infusion on its hanger. Drawn large: the sealed top with its hanging hole, the printed label, the
+    graduations, the liquid's level, the ports, the drip chamber with a falling drop, the roller clamp on the line.
+    pose: "style": "flat" (a plain flat bag with a hanger, marks, a port and a drip chamber), "liquid" a colour;
+    "colors": {"bag", "ligand" (what it holds), "label", "tubing"}."""
     if _lab_is(p, "style", "flat", "plain"):
         _lab_infusion_flat(p)
         return
     p.space(80, 170)
-    line = S.darker(p.color, .32) if p.st.fill != "none" else p.st.ink
-    p.stroke("M40,4 C30,4 30,18 40,18 C50,18 50,4 40,4 M40,18 L40,28", line, w=max(.5, p.st.line))
-    p.path("M14,28 L66,28 C72,28 74,32 74,38 L74,108 C74,118 66,122 58,122 L22,122 C14,122 6,118 6,108 L6,38 "
-           "C6,32 8,28 14,28 Z", p.solid(S.mix(p.color, p.st.bg, .7), kind="linear"))
-    p.path("M8,62 L72,62 L72,108 C72,116 66,120 58,120 L22,120 C14,120 8,116 8,108 Z",
-           p.fill_only(p.p.get("liquid") or S.mix(_c(p, "ligand"), p.st.bg, .3)))
-    p.stroke("M40,122 L40,150 M34,150 L46,150 M40,150 L40,168", line, w=max(.5, p.st.line))
+    line = p.part("tubing", S.darker(p.color, .32) if p.st.fill != "none" else p.st.ink)
+    bag = p.part("bag", S.mix(p.color, p.st.bg, .7))
+    liq = p.p.get("liquid") or S.mix(_c(p, "ligand"), p.st.bg, .3)
+    shape = ("M14,28 L66,28 C72,28 74,32 74,38 L74,108 C74,118 66,122 58,122 L22,122 C14,122 6,118 6,108 L6,38 "
+             "C6,32 8,28 14,28 Z")
+    if not _o_rich(p):
+        p.stroke("M40,4 C30,4 30,18 40,18 C50,18 50,4 40,4 M40,18 L40,28", line, w=max(.5, p.st.line))
+        p.path(shape, p.solid(bag, kind="linear"))
+        p.path("M8,62 L72,62 L72,108 C72,116 66,120 58,120 L22,120 C14,120 8,116 8,108 Z", p.fill_only(liq))
+        p.stroke("M40,122 L40,150 M34,150 L46,150 M40,150 L40,168", line, w=max(.5, p.st.line))
+        return
+    label = p.part("label", S.mix(p.color, p.st.bg, .88))
+    w = _thin(p, 1.2)
+    p.stroke("M40,4 C31,4 31,17 40,17 C49,17 49,4 40,4", line, w=w)               # the hanger
+    p.stroke("M40,17 L40,24", line, w=w)
+    p.path(shape, p.solid(bag))
+    _level_fill(p, shape, 56, p.solid(liq))
+    _o_lit(p, "M7,56 L73,56 L73,58.4 L7,58.4 Z", liq, .07)
+    p.path("M8,28.6 L72,28.6 L72,38 L8,38 Z", p.fill_only(S.tone(bag, -.04)))     # the sealed top
+    p.circ(40, 33, 3, p.fill_only(p.st.bg))
+    _o_lit(p, "M11,42 L15,42 L15,110 C15,113 16,115 18,117 L14,117 C12,115 11,112 11,108 Z", bag, .05)
+    p.rect(22, 66, 36, 34, 2, p.solid(label))                                      # the label
+    p.rect(22, 66, 36, 7, 2, p.solid(S.mix(_c(p, "accent_2"), p.st.bg, .25)))
+    _o_line(p, "M26,79 L52,79 M26,84 L48,84 M26,89 L54,89 M26,94 L44,94", label, .45)
+    _lab_ticks(p, 72.4, tuple(range(44, 116, 8)), bag, long=5)
+    _outline(p, shape, bag)
+    p.rect(30, 121, 7, 9, 1, p.solid(S.tone(bag, -.08)))                           # the ports
+    p.rect(44, 121, 7, 7, 1, p.solid(S.tone(bag, -.08)))
+    p.rect(43, 127, 9, 5, 1.2, p.solid(_c(p, "accent")))
+    p.stroke("M33.5,130 L33.5,137", line, w=w)
+    ch = "M28,137 L39,137 L39,154 C39,157 37,158 33.5,158 C30,158 28,157 28,154 Z"  # the drip chamber
+    p.path(ch, p.solid(S.mix(bag, p.st.bg, .3)))
+    _level_fill(p, ch, 151, p.solid(liq))
+    _outline(p, ch, bag)
+    p.path("M33.5,141 C34.6,142.6 35,143.6 35,144.4 C35,145.4 34.3,146 33.5,146 C32.7,146 32,145.4 32,144.4 "
+           "C32,143.6 32.4,142.6 33.5,141 Z", p.fill_only(liq))                      # a falling drop
+    p.stroke("M33.5,158 L33.5,169", line, w=w)
+    p.rect(29.5, 162, 8, 5, 1.4, p.solid(S.tone(bag, -.14)))                        # the roller clamp
 
 
 @glyph("sorter", "lab", "Cell sorter", 34, 30, "equipment", aliases=("facs sorting", "cell sorting", "sorting",
@@ -5273,18 +6398,86 @@ def _pills(p):
 
 @glyph("transwell", "lab", "Transwell insert", 30, 30, "equipment", aliases=("insert", "boyden chamber", "migration assay"))
 def _transwell(p):
-    p.path("M6,30 L94,30 L94,96 L6,96 Z", p.paint(S.mix(p.color, p.st.bg, .6), kind="linear"))
-    p.path("M7,56 L93,56 L93,95 L7,95 Z", p.paint(_c(p, "liquid"), kind="linear"))
-    p.path("M20,6 L80,6 L80,66 L20,66 Z", p.paint(S.mix(p.color, p.st.bg, .4), kind="linear"))
-    p.stroke("M20,66 L80,66", S.darker(p.color, .4), w=p.st.line * 1.4, dash="1.5 1.5")
+    """An insert hanging in a well, cut through. Drawn large: the insert's flanges on the well's rim, the porous
+    membrane with cells on top and a few that have crossed to its underside, the medium in both chambers with its
+    meniscus. pose "colors": {"well", "insert", "membrane", "cells", "liquid"}."""
+    well = p.part("well", S.mix(p.color, p.st.bg, .6))
+    insert = p.part("insert", S.mix(p.color, p.st.bg, .4))
+    liq = _lab_liquid(p)
+    memb = p.part("membrane", S.darker(p.color, .4) if p.st.fill != "none" else p.st.ink)
+    if not _o_rich(p):
+        p.path("M6,30 L94,30 L94,96 L6,96 Z", p.paint(well, kind="linear"))
+        p.path("M7,56 L93,56 L93,95 L7,95 Z", p.paint(liq, kind="linear"))
+        p.path("M20,6 L80,6 L80,66 L20,66 Z", p.paint(insert, kind="linear"))
+        p.stroke("M20,66 L80,66", memb, w=p.st.line * 1.4, dash="1.5 1.5")
+        return
+    cells = _c(p, "cell")
+    wl = "M6,28 L94,28 L94,92 C94,95 92,97 89,97 L11,97 C8,97 6,95 6,92 Z"
+    p.path(wl, p.solid(well))
+    _level_fill(p, wl, 52, p.solid(liq))
+    _lab_surface(p, 6.6, 93.4, 51, -1.6, liq)
+    _o_lit(p, "M9,30 L12,30 L12,92 C12,93 12.6,94 13.4,94.6 L10.6,94.6 C9.6,94 9,93 9,92 Z", well, .06)
+    _outline(p, wl, well)
+    p.path("M2,26 L98,26 L98,30 L2,30 Z", p.solid(S.tone(well, -.05)))           # the well's rim
+    ins = "M22,14 L78,14 L78,70 L22,70 Z"
+    p.path(ins, p.solid(S.mix(insert, p.st.bg, .35)))
+    _level_fill(p, ins, 38, p.solid(S.tone(liq, .02)))
+    _lab_surface(p, 22.6, 77.4, 37, -1.4, liq)
+    _outline(p, ins, insert)
+    p.path("M12,10 L30,10 L30,16 L22,16 L22,70 L20,70 L20,16 L12,16 Z", p.solid(insert))   # the insert's walls
+    p.path("M88,10 L70,10 L70,16 L78,16 L78,70 L80,70 L80,16 L88,16 Z", p.solid(insert))   # and flanges
+    p.rect(20, 69, 60, 3, .4, p.solid(memb))                                         # the membrane
+    if p.st.fill != "none":
+        p.stroke(" ".join(f"M{x},69.4 L{x},71.6" for x in range(23, 79, 4)), S.mix(memb, p.st.bg, .6),
+                 w=_thin(p, .6))                                                     # its pores
+    for x in range(26, 78, 7):                                                       # cells on the membrane
+        p.ell(x, 66.2, 3.4, 2.8, p.solid(cells))
+        p.dot(x, 66.2, 1.1, S.tone(cells, -.2))
+    for x in (33, 54, 68):                                                           # and some that crossed
+        p.ell(x, 74.6, 3, 2.4, p.solid(cells))
+        p.dot(x, 74.6, 1, S.tone(cells, -.2))
 
 
 @glyph("mass_spec", "lab", "Mass spectrometer", 44, 28, "equipment", aliases=("mass spectrometry", "ms", "lc-ms", "proteomics"))
 def _ms(p):
-    p.rect(2, 30, 96, 66, 6)
-    p.rect(8, 8, 26, 26, 3, p.paint(p.tone(.15)))
-    p.stroke("M40,56 C52,40 66,40 78,56", _c(p, "accent"), w=p.st.line * 1.4)
-    p.circ(82, 60, 4, p.paint(_c(p, "accent")))
+    """A mass spectrometer. Drawn large: the ion source at its front with the spray needle and the line feeding it,
+    a display showing a spectrum, the status lights and the vents. pose "colors": {"body", "source", "screen",
+    "accent"}."""
+    body = p.part("body", p.color)
+    acc = _c(p, "accent")
+    if not _o_rich(p):
+        p.rect(2, 30, 96, 66, 6, p.paint(body))
+        p.rect(8, 8, 26, 26, 3, p.paint(p.part("source", p.tone(.15))))
+        p.stroke("M40,56 C52,40 66,40 78,56", acc, w=p.st.line * 1.4)
+        p.circ(82, 60, 4, p.paint(acc))
+        return
+    p.space(157, 100)
+    src = p.part("source", S.tone(body, .06))
+    screen = p.part("screen", S.mix(p.st.color("accent_2"), p.st.bg, .4))
+    ink = S.darker(p.color, .35) if p.st.fill != "none" else p.st.ink
+    for x in (40, 136):
+        p.rect(x, 94, 12, 4, 1, p.solid(S.tone(body, -.16)))
+    p.rect(30, 22, 124, 73, 6, p.solid(body))                                         # the main body
+    _o_lit(p, "M34,25 L150,25 L150,28 L34,28 Z", body, .06)
+    _o_lit(p, "M148,30 L151,30 L151,90 C151,91.6 150,92 148.6,92 L148,92 Z", body, -.06)
+    p.stroke("M2,6 C14,6 16,20 20,36", ink, w=_thin(p, 1))                              # the line to the source
+    p.rect(8, 34, 28, 40, 4, p.solid(src))                                              # the ion source
+    p.rect(12, 40, 16, 12, 2, p.solid(S.mix(p.color, p.st.bg, .75)))                    # its window, the needle
+    p.stroke("M20,36 L20,47", ink, w=_thin(p, .8))
+    p.path("M20,47 L26,45 L26,49 Z", p.fill_only(S.mix(_lab_liquid(p), p.st.bg, .2)))
+    p.rect(12, 58, 16, 4, 1, p.solid(S.tone(src, -.1)))
+    p.rect(12, 65, 16, 4, 1, p.solid(S.tone(src, -.1)))
+    p.rect(46, 30, 62, 38, 3, p.solid(screen))                                          # the display
+    base = 62
+    d = ""
+    for x, h in ((52, 6), (57, 14), (61, 4), (66, 24), (71, 9), (76, 18), (80, 5), (85, 28), (90, 11), (95, 7),
+                 (100, 16)):
+        d += f"M{x},{base} L{x},{base - h} "
+    p.stroke(d, acc, w=_thin(p, 1.4))
+    _o_line(p, f"M50,{base} L104,{base}", screen, .5)
+    for i, c in enumerate((acc, S.tone(body, .08), S.tone(body, .08))):                 # the status lights
+        p.circ(122 + i * 9, 38, 2.6, p.solid(c))
+    _o_line(p, " ".join(f"M116,{y} L146,{y}" for y in range(56, 86, 5)), body, .6)      # the vents
 
 
 @glyph("computer", "lab", "Computer", 34, 28, "equipment", aliases=("analysis", "software", "laptop", "model", "ai"))
@@ -5295,23 +6488,132 @@ def _computer(p):
     p.rect(24, 86, 52, 8, 3)
 
 
+def _arc_pts(cx, cy, r, a0, a1, n=18):
+    """Points along a circle's arc from angle a0 to a1 (radians, y down) as "x,y" strings: paths here are scaled
+    point by point, so arcs are drawn as short straight steps."""
+    return [f"{cx + r * math.cos(a0 + (a1 - a0) * k / n):.1f},{cy + r * math.sin(a0 + (a1 - a0) * k / n):.1f}"
+            for k in range(n + 1)]
+
+
+def _band(cx, cy, r0, r1, a0, a1, n=18):
+    """A closed band between radii r0 < r1 from angle a0 to a1."""
+    return "M" + " L".join(_arc_pts(cx, cy, r1, a0, a1, n) + _arc_pts(cx, cy, r0, a1, a0, n)) + " Z"
+
+
+def _steel_blade(p, pts, w0, w1, paint):
+    """A tapering steel shape from pts[0] (w0 wide) to pts[-1] (w1 wide), along a polyline."""
+    n = len(pts) - 1
+    left, right = [], []
+    for i, (x, y) in enumerate(pts):
+        xa, ya = pts[max(i - 1, 0)]
+        xb, yb = pts[min(i + 1, n)]
+        dx, dy = xb - xa, yb - ya
+        d = math.hypot(dx, dy) or 1
+        hw = (w0 + (w1 - w0) * i / n) / 2
+        left.append((x - dy / d * hw, y + dx / d * hw))
+        right.append((x + dy / d * hw, y - dx / d * hw))
+    p.path("M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in left + right[::-1]) + " Z", paint)
+
+
+def _annulus(cx, cy, r, t):
+    """A ring (an annulus) as one path, drawn even-odd."""
+    full = 2 * math.pi
+    return ("M" + " L".join(_arc_pts(cx, cy, r, 0, full, 36)) + " Z M" +
+            " L".join(_arc_pts(cx, cy, r - t, full, 0, 36)) + " Z")
+
+
 @glyph("scissors", "lab", "Scissors", 24, 20, "equipment", aliases=("dissection", "harvest", "cut"))
 def _scissors(p):
-    p.stroke("M30,70 L92,14 M30,30 L92,86", S.darker(p.color, .4), w=p.st.line * 1.8)
-    p.circ(18, 76, 14, f'fill="none" stroke="{S.darker(p.color, .3)}" stroke-width="{f(p.st.line * 1.6)}"')
-    p.circ(18, 24, 14, f'fill="none" stroke="{S.darker(p.color, .3)}" stroke-width="{f(p.st.line * 1.6)}"')
+    """Fine dissecting scissors, a little open. Drawn large: the bevel along each blade, the pivot screw with its
+    slot and the light on the finger rings. pose "colors": {"blades", "handles"}."""
+    p.space(120, 100)
+    steel = p.part("blades", p.nat("#C3CAD2") if p.natural else S.mix(p.color, p.st.bg, .3))
+    hand = p.part("handles", S.tone(steel, -.08))
+    rich = _o_rich(p)
+    eo = ' fill-rule="evenodd"'
+    for cy, tip, sgn in ((76, (118, 40), -1), (24, (118, 60), 1)):
+        p.path(_annulus(18, cy, 15, 5.5), p.solid(hand) + eo)
+        if rich:
+            a0 = -2.4 if sgn < 0 else .8
+            _o_lit(p, _band(18, cy, 10.6, 13.2, a0, a0 + 1.3, 8),
+                   hand, .08)
+        _steel_blade(p, [(29, cy + sgn * 8), (44, 50 - sgn * 9), (62, 50)], 5, 7, p.solid(hand))
+        _steel_blade(p, [(56, 50 - sgn * 3), (62, 50), tip], 8, 1.2, p.solid(steel))
+        if rich:
+            mx, my = 62, 50
+            p.stroke(f"M{mx + 4},{my - sgn * 1.2} L{tip[0] - 4},{tip[1] - sgn * .3}",
+                     S.tone(steel, .08) if p.st.fill != "none" else p.st.bg, w=_thin(p, 1.2))
+    p.circ(62, 50, 4.6 if rich else 3.6, p.solid(S.tone(steel, -.12)))
+    if rich:
+        _o_line(p, "M59.4,52.6 L64.6,47.4", steel, .7)
 
 
 @glyph("clock", "lab", "Timer", 18, 18, "equipment", aliases=("time", "timepoint", "wait", "incubation"))
 def _clock(p):
-    p.circ(50, 50, 46, p.paint(S.mix(p.color, p.st.bg, .7)))
-    p.stroke("M50,22 L50,50 L70,60", S.darker(p.color, .5), w=p.st.line * 1.4)
+    """A stopwatch. Drawn large: the case with its crown and side button, the minute marks, the hands with a thin
+    second hand and the small dial. pose "colors": {"body", "face", "hands", "ticks"}."""
+    body = p.part("body", p.color)
+    face = p.part("face", S.mix(p.color, p.st.bg, .78))
+    hands = p.part("hands", S.darker(p.color, .5) if p.st.fill != "none" else p.st.ink)
+    ticks = p.part("ticks", S.darker(p.color, .3) if p.st.fill != "none" else p.st.ink)
+    p.space(100, 100)
+    rich = _o_rich(p)
+    p.rect(44, 2, 12, 8, 2, p.solid(S.tone(body, -.08)))                                  # the crown
+    p.rect(47, 9, 6, 6, 1, p.solid(S.tone(body, -.12)))
+    if rich:
+        p.path("M77,19 L83,13 L89,19 L83,25 Z", p.solid(S.tone(body, -.08)))             # the side button
+    p.circ(50, 56, 42, p.solid(body))
+    p.circ(50, 56, 35, p.solid(face))
+    if rich:
+        _o_lit(p, _band(50, 56, 37.5, 40.5, -2.5, -.6), body, .07)
+        d = ""
+        for k in range(60):
+            a = k * math.pi / 30
+            r0 = 29 if k % 5 == 0 else 31.6
+            d += (f"M{50 + r0 * math.sin(a):.1f},{56 - r0 * math.cos(a):.1f} "
+                  f"L{50 + 33.4 * math.sin(a):.1f},{56 - 33.4 * math.cos(a):.1f} ")
+        p.stroke(d, ticks, w=_thin(p, .5))
+        p.stroke(" ".join(f"M{50 + 28.4 * math.sin(k * math.pi / 6):.1f},{56 - 28.4 * math.cos(k * math.pi / 6):.1f} "
+                          f"L{50 + 33.4 * math.sin(k * math.pi / 6):.1f},{56 - 33.4 * math.cos(k * math.pi / 6):.1f}"
+                          for k in range(12)), ticks, w=_thin(p, 1.2))
+        p.circ(50, 70, 7, p.solid(S.tone(face, -.04)))                                   # the small dial
+        _o_line(p, "M50,70 L53.6,65.6", face, .6)
+    else:
+        p.stroke("M50,25 L50,30 M81,56 L76,56 M50,87 L50,82 M19,56 L24,56", ticks, w=_thin(p, 1))
+    p.stroke("M50,56 L50,31 M50,56 L68,64", hands, w=max(.6, p.sx(3.2)) if rich else _thin(p, 1.6))
+    if rich:
+        p.stroke("M50,62 L34,31", _c(p, "accent"), w=_thin(p, .7))                         # the second hand
+    p.circ(50, 56, 3.2, p.solid(hands))
 
 
 @glyph("electrode", "lab", "Electrode", 12, 36, "equipment", aliases=("patch clamp", "recording", "electrophysiology"))
 def _electrode(p):
-    p.path("M30,2 L70,2 L70,50 L52,98 L48,98 L30,50 Z", p.paint(S.mix(p.color, p.st.bg, .55), kind="linear"))
-    p.stroke("M50,10 L50,94", _c(p, "accent"), w=max(.4, p.st.line * .8))
+    """A glass recording electrode. Drawn large: the holder with its port and cable, the glass drawn out to a fine
+    tip, the solution filling it and the silver wire down its middle. pose "colors": {"glass", "wire", "liquid",
+    "holder"}."""
+    glass = _lab_glass(p, .55)
+    wire = p.part("wire", _c(p, "accent"))
+    if not _o_rich(p):
+        p.path("M30,2 L70,2 L70,50 L52,98 L48,98 L30,50 Z", p.paint(glass, kind="linear"))
+        p.stroke("M50,10 L50,94", wire, w=max(.4, p.st.line * .8))
+        return
+    p.space(34, 100)
+    holder = p.part("holder", p.color)
+    liq = _lab_liquid(p)
+    ink = S.darker(p.color, .35) if p.st.fill != "none" else p.st.ink
+    p.stroke("M17,2 C17,6 12,6 12,10", ink, w=_thin(p, 1.1))                              # the cable
+    p.rect(8, 9, 18, 24, 2.4, p.solid(holder))                                             # the holder
+    _o_lit(p, "M10,11 L13,11 L13,31 L10,31 Z", holder, .07)
+    p.rect(24, 16, 7, 4, 1, p.solid(S.tone(holder, -.1)))                                  # its suction port
+    p.rect(7, 28, 20, 5, 1.2, p.solid(S.tone(holder, -.08)))                               # the cap that grips
+    gl = "M11,33 L23,33 L23,52 L17.6,97.6 C17.4,98.6 16.6,98.6 16.4,97.6 L11,52 Z"
+    p.path(gl, p.solid(glass))
+    _level_fill(p, gl, 44, p.solid(S.mix(liq, glass, .3)))
+    _lab_surface(p, 11.4, 22.6, 43.4, 1, liq)
+    _o_lit(p, "M12.8,34 L14.4,34 L14.4,52 L16.6,86 L16,86 L12.8,52 Z", glass, .06)
+    p.stroke("M17,26 L17,70", S.mix(wire, p.st.bg, .2) if p.st.fill != "none" else p.st.ink, w=_thin(p, .9))
+    p.stroke("M17,62 L17,70", S.tone(wire, -.15) if p.st.fill != "none" else p.st.ink, w=_thin(p, 1.2))
+    _outline(p, gl, glass)
 
 
 @glyph("light", "lab", "Light stimulus", 18, 24, "highlight", aliases=("optogenetics", "laser", "illumination", "uv"))
@@ -5448,7 +6750,9 @@ def _tube_beads(p):
        aliases=("single well", "culture well", "microwell", "static culture", "well with medium", "one well"))
 def _well(p):
     # one well cut through, with medium; its colour, if it is given one, is the medium's. pose: "shape" "flat"
-    # (default), "round" or "v" (a microwell that gathers the cells); "medium" a colour; "cells" true or a colour
+    # (default), "round" or "v" (a microwell that gathers the cells); "medium" a colour; "cells" true or a colour.
+    # Drawn large: the plate's plastic cut through on either side, the medium's meniscus climbing the walls and a
+    # light streak down the wall.
     p.space(130, 100)
     shape = str(p.p.get("shape") or "flat").lower()
     if shape.startswith("v") or shape in ("cone", "conical", "pyramid"):
@@ -5462,12 +6766,23 @@ def _well(p):
     glass = S.mix(_c(p, "equipment"), p.st.bg, .78)
     line = S.darker(_c(p, "equipment"), .34) if p.st.fill != "none" else p.st.ink
     med = _pose_col(p, "medium", p.color if not p.natural else _c(p, "liquid"))
+    rich = _o_rich(p)
+    if rich:                                                  # the plate's plastic either side of the well
+        plastic = S.mix(_c(p, "equipment"), p.st.bg, .55)
+        p.path("M2,14 L14,14 L14,98 L2,98 Z M116,14 L128,14 L128,98 L116,98 Z", p.solid(plastic))
     p.path(body, p.solid(glass, kind="linear"))
     _level_fill(p, body, 36, p.solid(med, kind="linear"))
+    if rich:
+        p.path("M14.6,36 L14.6,27 C16,31 19,35 24,36 Z M115.4,36 L115.4,27 C114,31 111,35 106,36 Z",
+               p.fill_only(med))                              # the meniscus up the walls
+        _lab_surface(p, 24, 106, 35.6, 0, med)
+        _o_lit(p, "M20,16 L24,16 L24,30 L20,28 Z M20,40 L24,40 L24,80 L20,80 Z", glass, .06)
     if _on(p.p.get("cells")):
         cc = _pose_col(p, "cells", _c(p, "cell"))
         for x, y in spots:
             p.circ(x, y, 5.4, p.solid(cc))
+            if rich:
+                p.dot(x, y, 1.8, S.tone(cc, -.2))
     _outline(p, body, glass)
     p.stroke("M2,14 L14,14 M116,14 L128,14", line, w=max(.6, p.st.line * 1.2))
 
@@ -6376,10 +7691,41 @@ def _lineplot(p):
 
 @glyph("heatmap", "readouts", "Heat map", 26, 22, "accent", aliases=("expression heatmap", "clustering"))
 def _heat(p):
-    vals = [.1, .5, .9, .3, .7, .2, .8, .4, .6, .95, .15, .55, .35, .75, .25, .65]
-    for i, v in enumerate(vals):
-        r, c = divmod(i, 4)
-        p.rect(6 + c * 22, 6 + r * 22, 21, 21, 0, f'fill="{S.mix(_c(p, "accent_2"), p.color, v)}"')
+    """A heat map on a fixed ramp from one colour to another (7 steps as an icon, so it stays a few clean
+    fills). Drawn large: more rows and columns in two clusters, the tree joining the columns above, a colour bar
+    marking the row clusters at the side."""
+    lo, hi = _c(p, "accent_2"), p.color
+
+    def cell(x, y, w, h, v, steps):
+        q = round(v * (steps - 1)) / (steps - 1)
+        p.rect(x, y, w, h, 0, f'fill="{S.mix(lo, hi, q)}"')
+    if not _o_rich(p):
+        vals = [.1, .5, .9, .3, .7, .2, .8, .4, .6, .95, .15, .55, .35, .75, .25, .65]
+        for i, v in enumerate(vals):
+            r, c = divmod(i, 4)
+            cell(6 + c * 22, 6 + r * 22, 21, 21, v, 7)
+        return
+    p.space(120, 100)
+    rows, cols = 7, 8
+    x0, y0, cw, ch = 16, 22, 12.6, 10.8
+    for r in range(rows):
+        for c in range(cols):
+            up = (r < 4) == (c < 4)                                  # two blocks: genes up in two sample groups
+            v = (.74 if up else .24) + .2 * math.sin(r * 2.3 + c * 1.7) * math.cos(c * .9 - r * .4)
+            cell(x0 + c * cw, y0 + r * ch, cw - .6, ch - .6, max(0, min(1, v)), 9)
+    ink = p.st.muted if p.st.fill != "none" else p.st.ink
+    d = ""                                                           # the tree joining the columns
+    xs = [x0 + c * cw + cw / 2 - .3 for c in range(cols)]
+    for a_, b_ in ((0, 1), (2, 3), (4, 5), (6, 7)):
+        d += f"M{xs[a_]:.1f},20 L{xs[a_]:.1f},16 L{xs[b_]:.1f},16 L{xs[b_]:.1f},20 "
+    for a_, b_ in ((0, 2), (4, 6)):
+        m0, m1 = (xs[a_] + xs[a_ + 1]) / 2, (xs[b_] + xs[b_ + 1]) / 2
+        d += f"M{m0:.1f},16 L{m0:.1f},10 L{m1:.1f},10 L{m1:.1f},16 "
+    q0, q1 = (xs[0] + xs[3]) / 2, (xs[4] + xs[7]) / 2
+    d += f"M{q0:.1f},10 L{q0:.1f},4 L{q1:.1f},4 L{q1:.1f},10"
+    p.stroke(d, ink, w=_thin(p, .6))
+    for r0, r1, c in ((0, 4, _c(p, "accent_2")), (4, 7, p.color)):      # the row clusters
+        p.rect(8, y0 + r0 * ch, 5, (r1 - r0) * ch - .6, 0, p.fill_only(S.mix(c, p.st.bg, .35)))
 
 
 @glyph("umap", "readouts", "UMAP / clusters", 28, 24, "accent_2", aliases=("tsne", "embedding", "single cell", "scrna-seq"))
@@ -6553,8 +7899,8 @@ def _micro_tile(p, x0, y0, side, cols, dens, label="", bar=True, skip=0):
     line = p.st.fill == "none"
     ground = p.st.bg if line else "#0B0B0D"
     edge = p.st.ink if line else (p.st.rule if S.luminance(p.st.bg) < .4 else ground)
-    p.out.append(f'<rect x="{f(x0)}" y="{f(y0)}" width="{f(side)}" height="{f(side)}" fill="{ground}" '
-                 f'stroke="{edge}" stroke-width="{f(max(.4, p.st.stroke))}"/>')
+    rim = (f'stroke="{edge}" stroke-width="{f(max(.4, p.st.stroke))}"' if edge != ground else 'stroke="none"')
+    p.out.append(f'<rect x="{f(x0)}" y="{f(y0)}" width="{f(side)}" height="{f(side)}" fill="{ground}" {rim}/>')
     n = int(10 + 110 * dens)
     k = side / 100
     for i in range(1 + skip, (n // 2 if line else n) + 1 + skip):
@@ -8198,9 +9544,9 @@ def _a7_flower(p, x, y, r, petal, eye, edge):
 
 def _a7_plant_colors(p, green, stalk):
     line = p.st.fill == "none"
-    g = p.nat(green)
-    return g, (p.st.ink if line else p.nat(stalk) if p.natural else S.darker(p.color, .35)), \
-        (p.st.ink if line else S.darker(g, .3))
+    g = p.part("leaves", p.nat(green))
+    return g, (p.st.ink if line else p.part("stalks", p.nat(stalk) if p.natural else S.darker(p.color, .35))), \
+        (p.st.ink if line else p.part("stem", S.darker(g, .3)))
 
 
 def _a7_plant_juvenile(p):
@@ -9057,7 +10403,7 @@ def _a8_rodent_hunched(p):
     q.space(200, 150)                   # drawn on 200 x 150 and set lower: a long low arch, not a dome
     line = q.st.fill == "none"
     light = S.luminance(q.st.bg) > .4
-    body = q.color
+    body = q.part("body", q.color)
     back = _liv_back(q) if "back" in q.p else (S.mix(q.color, "#1C1C1C", .78) if light else S.lighter(q.color, .5))
     if "back" in q.p and not _on(q.p.get("back")):
         back = None
@@ -9847,9 +11193,49 @@ def _ill_single(p, layers, uw, base=0.0, accent=None):
 
 @glyph("tree", "organisms", "Tree", 20, 30, "enzyme", aliases=("trees", "woodland", "forest"))
 def _tree_el(p):
-    # pose: "shape" "tall" | "round" | "bare" | "pine"
+    """A tree in flat tones of its colour. pose "shape": "tall" | "round" | "bare" | "pine". Drawn large (tall or
+    round): the crown in lit and shaded lobes, branches showing through, bark on the trunk and a shadow on the
+    ground. pose "colors": {"crown", "trunk"}."""
     shape = p.p.get("shape") or p.p.get("kind") or "tall"
-    _ill_single(p, _ill_tree(shape), 68, base=.1)
+    kind = {"round": "round", "bush": "round", "lobed": "round"}.get(str(shape).lower(),
+                                                                       "tall" if str(shape).lower() not in
+                                                                       ("bare", "winter", "pine", "conifer", "fir")
+                                                                       else "")
+    if not kind:
+        _ill_single(p, _ill_tree(shape), 68, base=.1)
+        return
+    p.space(100, 150)
+    crown = p.part("crown", p.color)
+    trunk = p.part("trunk", p.nat("#8A6B52") if p.natural else S.tone(crown, -.16, chroma=.5))
+    rich = _o_rich(p)
+    if rich:
+        p.ell(50, 146, 30, 3.5, p.fill_only(S.mix(crown, p.st.bg, .7)))            # the shadow on the ground
+    p.path("M45,146 L47,92 L53,92 L55,146 Z", p.solid(trunk))
+    if kind == "tall":
+        outline = ("M50,4 C74,4 88,40 88,66 C88,92 72,106 50,106 C28,106 12,92 12,66 C12,40 26,4 50,4 Z")
+        lobes = ((50, 30, 22), (34, 56, 20), (66, 56, 20), (38, 84, 19), (62, 84, 19), (50, 66, 18))
+    else:
+        outline = ("M50,14 C66,14 74,24 76,32 C92,34 98,52 92,64 C100,78 90,98 72,98 C64,108 40,108 30,98 "
+                   "C12,98 2,80 10,66 C2,52 12,34 26,34 C28,22 38,14 50,14 Z")
+        lobes = ((50, 34, 20), (28, 54, 18), (72, 54, 18), (30, 82, 17), (70, 82, 17), (50, 72, 20))
+    if not rich:
+        p.path(outline, p.solid(crown))
+        p.stroke("M50,110 L50,62 M50,80 L62,66 M50,72 L40,60", trunk, w=max(.6, p.sx(3.2)))
+        return
+    p.path(outline, p.solid(crown))
+    for i, (x, y, r) in enumerate(lobes):                                          # the crown in lobes
+        p.path(_blob_path(x, y, r, k=i, n=7, amp=.5), p.fill_only(S.tone(crown, (-.025, .02, -.01)[i % 3])))
+    _o_lit(p, "M50,8 C66,8 78,26 82,44 C72,26 60,18 44,18 C38,18 32,20 28,24 C34,14 42,8 50,8 Z"
+           if kind == "tall" else "M50,18 C62,18 70,26 72,34 C62,28 50,26 40,30 C34,32 30,34 28,36 C32,24 40,18 50,18 Z",
+           crown, .06)
+    _o_lit(p, "M16,78 C20,96 34,104 50,104 C66,104 80,96 86,80 C80,98 66,108 50,108 C32,108 18,98 16,78 Z",
+           crown, -.05)
+    for d, w in (("M50,110 L50,64", 3.2), ("M50,84 L64,68", 2), ("M50,76 L38,62", 1.8), ("M50,94 L34,82", 1.6),
+                 ("M50,92 L68,84", 1.5)):                                          # branches showing through
+        p.stroke(d, trunk, w=max(.5, p.sx(w)))
+    for x, y in ((40, 48), (60, 40), (72, 70), (28, 70), (54, 92)):                # leaf clusters over them
+        p.path(_blob_path(x, y, 7, k=int(x), n=6, amp=.6), p.fill_only(S.tone(crown, .02)))
+    _o_line(p, "M49,112 L48.5,140 M52,118 L52.5,144", trunk, .4)                     # bark
 
 
 @glyph("skyline", "lab", "City skyline", 44, 26, "neutral", aliases=("city skyline", "town", "urban"))
