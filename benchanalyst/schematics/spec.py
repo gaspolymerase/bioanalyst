@@ -4632,6 +4632,8 @@ def _glyph_list(cats=None):
     for g in G.GLYPHS.values():
         if (cats and g.category not in cats) or g.extra.get("tier") == "extra":
             continue                               # clip-art stays drawable but is not offered (tiers.py)
+        if g.extra.get("guide") is False:
+            continue                               # found by name, alias and the catalogue, not listed here
         by.setdefault(g.category, []).append(g.name)
     return "\n".join(f"  {G.CATEGORIES.get(c, c)}: {', '.join(v)}" for c, v in by.items())
 

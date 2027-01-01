@@ -10174,4 +10174,5 @@ from . import cellart  # noqa: E402,F401  (cells with processes, as one silhouet
 from . import molart  # noqa: E402,F401  (proteins redrawn flat)
 from . import organart  # noqa: E402,F401  (organs and organelles redrawn flat)
 from . import toonart  # noqa: E402,F401  (structures and a 3D mouse, toon-rendered)
+from . import toonzoo  # noqa: E402,F401  (a zebrafish larva, a fly, a worm, an organoid and a cell cut open, in 3D)
 from . import tiers  # noqa: E402,F401  (which elements are offered first)
