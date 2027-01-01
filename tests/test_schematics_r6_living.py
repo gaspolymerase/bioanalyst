@@ -75,7 +75,10 @@ def test_a_rod_and_a_plain_nucleus_are_one_shape_each():
     assert rod.count("<path") == 1 and "<circle" not in rod
     plain = _drawn("nucleus", plain=True)
     assert plain.count("<ellipse") == 1
-    assert _drawn("nucleus").count("<ellipse") == 3
+    # the full nucleus (redrawn with its envelope band, chromatin, pores and nucleolus) is many shapes, the plain
+    # one still one
+    full = _drawn("nucleus")
+    assert full.count("<path") >= 2 and full.count("<ellipse") > 3
     assert _drawn("aster", curved=True).count(" Q") >= 6           # its rays bend
 
 

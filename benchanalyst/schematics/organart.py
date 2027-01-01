@@ -109,10 +109,10 @@ def _gut(p):
 # ---------------------------------------------------------------- endoplasmic reticulum
 def _er(p):
     """Rough ER: stacked cisternae folded into one ribbon, a paler lumen down its middle and ribosomes along its
-    outer edges. pose {"smooth": true}: no ribosomes; "colors": {"ribosome"}."""
+    outer edges. pose {"smooth": true}: no ribosomes; "colors": {"membrane", "lumen", "ribosome"}."""
     p.space(100, 60)
     q = p.p or {}
-    col = p.color
+    col = p.part("membrane", p.color)
     ys = (10, 24, 38, 52)
     pts = [(10, ys[0])]
     for i, y in enumerate(ys):
@@ -129,14 +129,15 @@ def _er(p):
     sil.branch(pts, 8.5, 8.5, n=8)
     sil.draw()
     if p.st.fill != "none":
-        lumen = Silhouette(p, S.tone(col, .07, chroma=.8))
+        lumen = Silhouette(p, p.part("lumen", S.tone(col, .07, chroma=.8)))
         lumen.branch(pts, 3, 3, n=8)
         for d, w in lumen.segs:
             p.out.append(f'<path d="{p.d(d)}" fill="none" stroke="{lumen.color}" stroke-width="{w * lumen.k:.2f}" '
                          f'stroke-linecap="round"/>')
     if G._on(q.get("smooth", False)):
         return
-    rib = p.part("ribosome", S.tone(G._c(p, "rna"), -.05) if p.st.fill != "none" else p.st.ink)
+    rib = p.part("ribosome", p.part("rna", None) or (S.tone(p.st.color("rna"), -.05) if p.st.fill != "none"
+                                                     else p.st.ink))
     wave = G._bez(pts[:7], 24)                      # the first fold's wave: every fold follows it
     for off in (-7.0, 7.0, 21.0, 35.0, 49.0):        # above the top fold, in each gap, below the bottom one
         for x in range(15, 86, 6):
@@ -211,13 +212,21 @@ def _person(p, female=False):
 
 # ---------------------------------------------------------------- red blood cell
 def _rbc(p):
-    """A red blood cell: a disc with its paler, dished centre."""
-    col = p.color
+    """A red blood cell: a disc (part "membrane") with its paler, dished centre (part "cytoplasm"); drawn large,
+    the biconcave shape in flat tones: the lit upper rim, the shadow inside the dish."""
+    col = p.part("membrane", p.color)
     p.ell(50, 50, 48, 44, p.solid(col))
     if p.st.fill == "none":
         p.ell(50, 52, 24, 19, p.solid(p.st.bg))
         return
-    p.out.append(f'<path d="{p.d(_ep(50, 51, 27, 21))}" fill="{S.tone(col, .09, chroma=.85)}"/>')
+    dish = p.part("cytoplasm", S.tone(col, .09, chroma=.85))
+    if p.rich:
+        rim = p.d("M12,44 C14,22 36,10 58,11 C78,12 92,26 90,40 C84,26 68,18 50,18 C32,18 16,28 12,44 Z")
+        p.out.append(f'<path d="{rim}" fill="{S.tone(col, .045, chroma=.95)}"/>')
+    p.out.append(f'<path d="{p.d(_ep(50, 51, 27, 21))}" fill="{dish}"/>')
+    if p.rich:
+        shadow = p.d("M25,48 C27,36 38,30 50,30 C64,30 74,38 75,48 C70,40 60,36 50,36 C38,36 29,41 25,48 Z")
+        p.out.append(f'<path d="{shadow}" fill="{S.tone(dish, -.05, chroma=1.05)}"/>')
     p.stroke("M30,60 C38,72 62,72 72,60", _edge(p, col), w=G._thin(p, .6))
 
 

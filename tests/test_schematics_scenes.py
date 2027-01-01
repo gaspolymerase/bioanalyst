@@ -866,11 +866,13 @@ def test_every_element_drawn_from_life_is_valid_in_every_style_and_each_pose_key
 def test_an_element_with_no_pose_is_drawn_as_it_always_was():
     import hashlib
     # the geometry of the plain drawing (colours and line weights taken out), as it was before poses were added
-    # the mouse and the rat were redrawn flat, in views (fauna.py); its new plain drawing is fixed here from then on
+    # the mouse and the rat were redrawn flat, in views (fauna.py); its new plain drawing is fixed here from then on.
+    # The lymphocytes and the pre-implantation embryos were redrawn with the cell kit (a membrane band round the
+    # cytoplasm, organelles and nucleoli when drawn large); their new plain drawings are fixed here from then on.
     was = {"gpcr": "a48909f3dc35", "mouse": "ce784d019264", "rat": "5ace385941c5", "disc": "b8527dd6a694",
-           "t_cell": "d3042ea063de", "b_cell": "8e5b77c03b9d", "coronavirus": "ba60866cb5ea",
-           "eight_cell": "605521884976", "morula": "56ce1a2a83fa", "early_blastocyst": "3e1c264035c0",
-           "late_blastocyst": "0c88bbdcd89f", "blastocyst": "64f299498f7a", "te_excised": "68dde6a5ec58",
+           "t_cell": "d8ec5fc3229f", "b_cell": "10c2c345ea30", "coronavirus": "ba60866cb5ea",
+           "eight_cell": "728cb9635b83", "morula": "11f14233ebd4", "early_blastocyst": "d5a3567281a2",
+           "late_blastocyst": "98644b9f0470", "blastocyst": "77a8c9230131", "te_excised": "68dde6a5ec58",
            "plant": "c118dd12ee9d"}
     from benchanalyst.schematics import glyphs as G
     from benchanalyst.schematics import styles as S
