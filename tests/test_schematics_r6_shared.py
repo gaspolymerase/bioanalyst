@@ -1,6 +1,7 @@
 """What every kind shares: a pose may carry small records, and a call-out finds a part the pose adds."""
 from benchanalyst.schematics import glyphs as G
 from benchanalyst.schematics import spec as P
+from benchanalyst.schematics import styles as S
 from benchanalyst.schematics.render import render
 
 
@@ -55,7 +56,8 @@ def test_a_soft_virion_can_be_an_open_ring_and_a_micrograph_a_speckled_field():
                 "panels": [{"title": "Particle", "items": [{"glyph": "coronavirus", "label": "", "pose": pose}]}]}
     ball = render(fig({"shaded": True, "detail": True}))["svg"]
     ring = render(fig({"shaded": True, "detail": True, "open": True}))["svg"]
-    assert "g-virion-" in ball and "g-virion-" not in ring
+    pale = f'fill="{_pale_ball("science")}"'                  # the ball's one pale tone (was a gradient)
+    assert pale in ball and pale not in ring
 
     def tiles(style):
         return {"kind": "experiment", "style": "science",
@@ -67,3 +69,10 @@ def test_a_soft_virion_can_be_an_open_ring_and_a_micrograph_a_speckled_field():
     assert not field["problems"]
     assert field["svg"].count("<circle") > 2 * lawn["svg"].count("<circle")
     assert render(field["spec"])["spec"] == field["spec"]
+
+
+def _pale_ball(style):
+    """The flat pale fill of a soft virion's ball (it was a radial gradient, g-virion-; the pool draws no
+    gradients of its own, so the ball is one pale tone, or the style's cel band)."""
+    st = S.get(style)
+    return S.mix(S.mix(st.ink, st.bg, .62), st.bg, .9)

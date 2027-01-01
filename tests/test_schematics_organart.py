@@ -52,7 +52,8 @@ def test_person_rbc_plasmid_redrawn():
         for st in S.STYLES:
             assert re.search(r"<(path|circle|ellipse)", _svg(n, st)), (n, st)
     assert "#aa3366" in _svg("human_female", pose={"colors": {"hair": "#AA3366"}}).lower()
-    plain, more = _svg("plasmid"), _svg("plasmid", pose={"parts": True})
+    # (drawn large a plain plasmid carries a vector's usual parts of itself, so the count is made on the icon)
+    plain, more = _svg("plasmid", pose={"detail": "simple"}), _svg("plasmid", pose={"parts": True, "detail": "simple"})
     assert more.count("<path") >= plain.count("<path") + 2          # each further part is one more arc
     own = Doc("flat", 200, 160)
     assert "#c96a2b" in G.draw(own, "plasmid", 100, 80, 120, 120, color="#C96A2B").lower()

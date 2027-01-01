@@ -1058,17 +1058,20 @@ def test_each_pose_key_of_a_lab_element_changes_its_drawing():
 def test_elements_that_took_poses_are_drawn_as_before_without_one():
     import hashlib
 
-    def geometry(name, style):
+    def geometry(name, style, params=None):
         from benchanalyst.schematics.svg import Doc
         d = Doc(style, 200, 200)
         g = G.find(name)
-        geo = re.findall(r' (?:d|cx|cy|r|rx|ry|x|y|width|height)="[^"]*"', G.draw(d, name, 100, 100, g.w * 2, g.h * 2))
+        geo = re.findall(r' (?:d|cx|cy|r|rx|ry|x|y|width|height)="[^"]*"',
+                         G.draw(d, name, 100, 100, g.w * 2, g.h * 2, params=params))
         return hashlib.sha1("".join(geo).encode()).hexdigest()[:12]
-    # plasmid: redrawn on purpose (organart.py, a thick ring with its parts as arcs); the same in every style still
+    # plasmid: redrawn on purpose (organart.py, a thick ring with its parts as arcs); the same in every style still.
+    # Drawn large (Pen.rich, as here at 52 pt) it also carries a vector's promoter, resistance gene and origin, so
+    # its plain ring is held with "detail": "simple"
     was = {"flask": "a4a21facbb5c", "plasmid": "0db40e858ba7", "rna_fold": "ed48952bdd39", "column": "fc05a0312524"}
     for name, h in was.items():
         for style in ("nature", "cell", "line"):
-            assert geometry(name, style) == h, (name, style)
+            assert geometry(name, style, {"detail": "simple"} if name == "plasmid" else None) == h, (name, style)
 
 
 def test_lab_elements_in_figures_and_a_saved_spec_with_poses():

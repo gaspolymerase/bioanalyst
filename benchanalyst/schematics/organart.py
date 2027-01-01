@@ -224,13 +224,16 @@ def _rbc(p):
 # ---------------------------------------------------------------- plasmid
 def _plasmid(p):
     """A plasmid: a thick ring carrying its parts as coloured arcs, the gene with an arrowhead along the ring.
-    pose "arc": a colour for the gene arc; "arc_span": its degrees; "arrow": false: no head; "parts": [colours]
-    for further arcs (a promoter, an origin, a resistance gene)."""
+    Drawn large it carries a vector's usual parts as well: the promoter before the insert, a resistance gene
+    running the other way and the origin. pose "arc": a colour for the gene arc; "arc_span": its degrees;
+    "arrow": false: no head; "parts": [colours] for further arcs (a promoter, an origin, a resistance gene);
+    "colors": {"backbone", "insert", "promoter", "resistance", "ori"}."""
     k = min(p.w, p.h) / 100
     cx, cy, r = p.X(50), p.Y(50), 36 * k
     band = 9 * k
     line = p.st.fill == "none"
-    ring = p.st.bg if line else (p.st.color("neutral") if p.st.outline == "ink" else S.tone(p.color, .1, chroma=.6))
+    ring = p.st.bg if line else p.part("backbone", p.st.color("neutral") if p.st.outline == "ink" else
+                                       S.tone(p.color, .1, chroma=.6))
     edge = _edge(p, ring if not line else p.st.ink)
     sw = max(p.st.stroke, .35)
     p.out.append(f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r:.2f}" fill="none" stroke="{edge}" '
@@ -238,26 +241,28 @@ def _plasmid(p):
     p.out.append(f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r:.2f}" fill="none" stroke="{ring}" '
                  f'stroke-width="{band:.2f}"/>')
     own = p.color if not p.natural else p.st.color("accent")   # an element given a colour draws its gene in it
-    gene = G._pose_col(p, "arc", own) if p.p.get("arc") else own
+    gene = G._pose_col(p, "arc", own) if p.p.get("arc") else p.part("insert", own)
     if line:
         gene = p.st.ink
     span = p.p.get("arc_span")
     span = max(20, min(300, span)) if isinstance(span, (int, float)) and not isinstance(span, bool) else 110
 
-    def arc(a0, a1, col, head=False):
+    def arc(a0, a1, col, head=False, back=False):
+        """An arc from a0 to a1 degrees; head: an arrowhead at its end (at its start when back)."""
         a0r, a1r = math.radians(a0), math.radians(a1)
-        x0, y0 = cx + r * math.cos(a0r), cy + r * math.sin(a0r)
-        end = a1 - (13 if head else 0)
-        er = math.radians(end)
-        x1, y1 = cx + r * math.cos(er), cy + r * math.sin(er)
-        big = 1 if end - a0 > 180 else 0
+        s0 = a0 + (13 if head and back else 0)
+        s1 = a1 - (13 if head and not back else 0)
+        x0, y0 = cx + r * math.cos(math.radians(s0)), cy + r * math.sin(math.radians(s0))
+        x1, y1 = cx + r * math.cos(math.radians(s1)), cy + r * math.sin(math.radians(s1))
+        big = 1 if s1 - s0 > 180 else 0
         p.out.append(f'<path d="M{x0:.2f},{y0:.2f} A{r:.2f},{r:.2f} 0 {big} 1 {x1:.2f},{y1:.2f}" fill="none" '
                      f'stroke="{col}" stroke-width="{band:.2f}"/>')
         if head:                                       # an arrowhead the band's own width, along the ring
+            at, tip_a = (math.radians(s0), a0r) if back else (math.radians(s1), a1r)
             ro, ri = r + band * .95, r - band * .95
-            tip = (cx + r * math.cos(a1r), cy + r * math.sin(a1r))
-            p.out.append(f'<path d="M{cx + ro * math.cos(er):.2f},{cy + ro * math.sin(er):.2f} L{tip[0]:.2f},'
-                         f'{tip[1]:.2f} L{cx + ri * math.cos(er):.2f},{cy + ri * math.sin(er):.2f} Z" fill="{col}"/>')
+            tip = (cx + r * math.cos(tip_a), cy + r * math.sin(tip_a))
+            p.out.append(f'<path d="M{cx + ro * math.cos(at):.2f},{cy + ro * math.sin(at):.2f} L{tip[0]:.2f},'
+                         f'{tip[1]:.2f} L{cx + ri * math.cos(at):.2f},{cy + ri * math.sin(at):.2f} Z" fill="{col}"/>')
 
     a0 = -110
     arc(a0, a0 + span, gene, head=G._on(p.p.get("arrow", True)))
@@ -267,6 +272,19 @@ def _plasmid(p):
     for c in cols[:4]:
         arc(at, at + 34, c)
         at += 52
+    if p.rich and not parts and not line and span <= 150:
+        pro = p.part("promoter", G._tn(p, gene, -.16))
+        arc(a0 - 16, a0 - 3, pro)
+        res = p.part("resistance", S.tone(p.st.color("accent_2"), .04, chroma=.85))
+        arc(a0 + span + 40, a0 + span + 120, res, head=True, back=True)
+        ori = p.part("ori", S.tone(p.st.color("highlight"), -.02, chroma=.9))
+        arc(a0 + span + 140, a0 + span + 172, ori)
+        tick = _edge(p, ring)
+        for t in (a0 - 16, a0 - 3, a0 + span + 40, a0 + span + 120, a0 + span + 140, a0 + span + 172):
+            tr = math.radians(t)
+            p.out.append(f'<path d="M{cx + (r - band * .5) * math.cos(tr):.2f},{cy + (r - band * .5) * math.sin(tr):.2f}'
+                         f' L{cx + (r + band * .5) * math.cos(tr):.2f},{cy + (r + band * .5) * math.sin(tr):.2f}" '
+                         f'fill="none" stroke="{tick}" stroke-width="{max(.3, sw * .6):.2f}"/>')
 
 
 _replace("human", _person)

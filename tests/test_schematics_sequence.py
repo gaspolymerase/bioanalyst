@@ -480,8 +480,8 @@ def test_the_enveloped_virus_draws_its_proteins_apart_when_its_pose_asks():
         assert full.count("<circle") == 2 + 6 and sm.count("<circle") == 2             # membrane, then the N beads
         assert full.count("<path") == 6 + 6 + 3 + 1 and vlp.count("<path") == 15 and sm.count("<path") == 13
         if style != "line":
-            for c in ("D9B36C", "B49AD6", "F2D43D", "6FA85A"):
-                assert c.lower() in full.lower()
+            for c in G._VIRION_COLORS.values():       # the four proteins' colours (the soft rule keeps E's yellow
+                assert c.lower().lstrip("#") in full.lower()  # soft: it was a pure #F2D43D)
             red = G.draw(Doc(style, 100, 100), "coronavirus", 50, 50, 60, 60,
                          params={"detail": True, "colors": {"S": "#C0504D"}})
             assert "c0504d" in red.lower() and "d9b36c" not in red.lower()

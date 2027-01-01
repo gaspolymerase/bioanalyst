@@ -43,41 +43,76 @@ def _replace(name, fn, parts=None):
 
 
 def _kinase(p):
-    """A kinase: a smaller N-lobe over a larger C-lobe, joined at the hinge, the cleft open to the right. pose:
-    "atp": true puts ATP in the cleft; "colors": {"n-lobe", "c-lobe", "atp"}."""
+    """A kinase: a smaller N-lobe over a larger C-lobe, joined at the hinge, the cleft open to the right. Drawn
+    large: the cleft in shade, the activation loop on the C-lobe, rims of light. pose: "atp": true puts ATP in
+    the cleft; "colors": {"n-lobe", "c-lobe", "atp", "activation loop"}."""
     p.space(100, 92)
     c_lobe = p.part("c-lobe", p.color)
     n_lobe = p.part("n-lobe", S.tone(p.color, .08, chroma=.85))
-    p.path("M14,64 C12,46 28,40 46,44 C56,46 62,50 70,50 C82,50 92,56 90,70 C88,86 66,92 46,90 C26,88 16,80 14,64 Z",
-           p.solid(c_lobe))
-    p.path("M18,40 C14,22 30,8 50,8 C68,8 82,18 80,30 C78,38 70,40 60,38 C48,36 40,42 34,48 C28,50 20,48 18,40 Z",
-           p.solid(n_lobe))
+    c_d = "M14,64 C12,46 28,40 46,44 C56,46 62,50 70,50 C82,50 92,56 90,70 C88,86 66,92 46,90 C26,88 16,80 14,64 Z"
+    n_d = "M18,40 C14,22 30,8 50,8 C68,8 82,18 80,30 C78,38 70,40 60,38 C48,36 40,42 34,48 C28,50 20,48 18,40 Z"
+    p.path(c_d, p.solid(c_lobe))
+    if p.rich and p.st.fill != "none":
+        G._fl(p, "M46,44 C56,46 62,50 70,50 C78,50 84,53 86,58 C76,56 64,58 54,54 C48,52 44,48 46,44 Z",
+              G._tn(p, c_lobe, -.12))                                     # the cleft, in shade under the N-lobe
+        loop = p.part("activation loop", G._tn(p, c_lobe, -.16))
+        p.stroke("M52,80 C54,70 62,66 68,70 C72,73 74,78 78,78", loop, w=G._thin(p, 1.4))
+        G._glint(p, 52, 68, 36, 20, c_lobe, 175, 215, 2.2)
+        G._rim(p, c_d, c_lobe)
+    p.path(n_d, p.solid(n_lobe))
+    if p.rich:
+        G._glint(p, 48, 28, 28, 18, n_lobe, 190, 250, 2.2)
     if G._truthy(p.p.get("atp")):
         p.path(_ep(70, 44, 6, 4.5), p.solid(p.part("atp", p.st.color("highlight"))))
 
 
 def _tf(p):
-    """A transcription factor: a saddle with two feet, sitting astride the DNA below it. pose: "dimer": true
-    draws it as two halves; "colors": {"left", "right"} for the halves of a dimer."""
+    """A transcription factor: a saddle with two feet, sitting astride the DNA below it. Drawn large: the
+    DNA-binding feet in a second tone, the seam of the dimer, a rim of light. pose: "dimer": true draws it as two
+    halves; "colors": {"body", "foot"}, {"left", "right"} for the halves of a dimer."""
     p.space(110, 85)
     body = "M10,58 C8,28 30,6 55,6 C80,6 102,28 100,58 C100,70 96,78 88,78 C80,78 78,70 76,62 C72,54 64,50 55,50 " \
            "C46,50 38,54 34,62 C32,70 30,78 22,78 C14,78 10,70 10,58 Z"
     if G._truthy(p.p.get("dimer")):
         left = p.part("left", p.color)
-        right = p.part("right", S.tone(p.color, -.06))
+        right = p.part("right", G._tn(p, p.color, -.06))
         p.path("M55,6 C30,6 8,28 10,58 C10,70 14,78 22,78 C30,78 32,70 34,62 C38,54 46,50 55,50 Z", p.solid(left))
         p.path("M55,6 C80,6 102,28 100,58 C100,70 96,78 88,78 C80,78 78,70 76,62 C72,54 64,50 55,50 Z",
                p.solid(right))
+        if p.rich:
+            G._glint(p, 55, 44, 38, 32, left, 200, 250, 2.4)
         return
-    p.path(body, p.solid())
+    col = p.part("body", p.color)
+    p.path(body, p.solid(col))
+    if not p.rich:
+        return
+    if p.st.fill != "none":
+        foot = p.part("foot", G._tn(p, col, -.1))
+        G._fl(p, "M10,58 C10,52 14,50 20,52 C28,54 34,58 34,62 C32,70 30,78 22,78 C14,78 10,70 10,58 Z", foot)
+        G._fl(p, "M100,58 C100,52 96,50 90,52 C82,54 76,58 76,62 C78,70 80,78 88,78 C96,78 100,70 100,58 Z", foot)
+    G._groove(p, "M55,8 C52,20 58,34 55,48", col)
+    G._glint(p, 55, 44, 38, 32, col, 200, 250, 2.4)
+    G._rim(p, body, col)
 
 
 def _enzyme(p):
-    """An enzyme: a soft body with a rounded pocket (the active site) on its right. pose: "substrate": true sets
-    a small molecule in the pocket; "colors": {"substrate"}."""
+    """An enzyme: a soft body with a rounded pocket (the active site) on its right. Drawn large: a second domain
+    below the pocket, the pocket's floor in shade, a rim of light. pose: "substrate": true sets a small molecule
+    in the pocket; "colors": {"body", "domain", "substrate"}."""
     p.space(100, 92)
-    p.path("M86,30 C78,14 60,6 44,8 C20,12 6,32 8,54 C10,78 32,92 56,90 C72,88 84,80 90,66 C92,60 86,56 78,58 "
-           "C68,60 60,56 60,48 C60,40 68,36 76,38 C84,40 90,36 86,30 Z", p.solid())
+    col = p.part("body", p.color)
+    d = ("M86,30 C78,14 60,6 44,8 C20,12 6,32 8,54 C10,78 32,92 56,90 C72,88 84,80 90,66 C92,60 86,56 78,58 "
+         "C68,60 60,56 60,48 C60,40 68,36 76,38 C84,40 90,36 86,30 Z")
+    p.path(d, p.solid(col))
+    if p.rich:
+        if p.st.fill != "none":
+            dom = p.part("domain", G._tn(p, col, -.07))
+            G._fl(p, "M8,54 C10,78 32,92 56,90 C72,88 84,80 90,66 C92,60 86,56 78,58 C68,60 60,56 60,48 "
+                     "C48,56 30,60 8,54 Z", dom)
+            G._fl(p, "M60,48 C60,40 68,36 76,38 C70,42 66,48 68,56 C64,54 60,52 60,48 Z", G._tn(p, col, -.15))
+        G._groove(p, "M8,54 C30,60 48,56 60,48", col)
+        G._glint(p, 46, 48, 34, 36, col, 195, 250, 2.6)
+        G._rim(p, d, col)
     if G._truthy(p.p.get("substrate")):
         p.path("M70,42 L80,44 L82,52 L74,56 L66,50 Z", p.solid(p.part("substrate", p.st.color("small_molecule"))))
 
@@ -115,10 +150,10 @@ def _antibody(p):
 
 
 _replace("kinase", _kinase, {"n-lobe": (.5, .25), "c-lobe": (.52, .75), "cleft": (.78, .48), "atp": (.7, .48),
-                             "hinge": (.22, .5)})
+                             "hinge": (.22, .5), "activation loop": (.69, .78)})
 _replace("tf", _tf, {"foot": (.2, .9), "dna": (.5, .9), "body": (.5, .3), "left": (.3, .4), "right": (.7, .4)})
 _replace("enzyme", _enzyme, {"active site": (.72, .52), "pocket": (.72, .52), "substrate": (.74, .52),
-                             "body": (.35, .5)})
+                             "body": (.35, .5), "domain": (.35, .82)})
 _replace("receptor_y", _receptor_y)
 _replace("antibody", _antibody, {"fab": (.2, .25), "fc": (.5, .8), "hinge": (.5, .5), "light chain": (.12, .3),
                                  "heavy chain": (.45, .7), "antigen-binding site": (.12, .12)})
