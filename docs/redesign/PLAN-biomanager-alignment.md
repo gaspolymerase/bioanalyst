@@ -26,11 +26,11 @@
 | F2 云盘"仅在线"文件：分析前指出，不让它中途卡住 | 完成 | `da55fbf` |
 | P4.5 用 OAuth 连接 BioManager（保留贴 token） | 完成 | `21f23d8` |
 | P1 设计变量、合并样式表（34 个变 12 个）、`tests/test_design.py` | 完成 | `f82a8c9` |
-| P2.6 拆分 `app.js`（现 2743 行，目标每个模块 800 行以下） | 未做 | |
+| P2.6 拆分 `app.js`：2743 行拆成外壳 `app.js`（769 行）加 9 个模块（`runpage`、`runstages`、`runcomposer`、`runhistory`、`checkpoints`、`gates`、`inspector`、`projectpages`、`backend`），每个都在 400 行以下；行为不变（页面监听器按原来的顺序装上；37 个页面截图 34 个逐像素相同，其余 3 个只差电影缩略图的帧） | 完成 | 见下一个提交 |
 | P1.4 `#/design`、P2.3 运行收进实验页、P2.5 统一页面工具栏、P3.2 调整统一进 bench | 未做 | |
 | P4.1 `biofamily-ai` 共用包：放在 BioManager 的 `packages/biofamily-ai/`，BioAnalyst 用 git submodule（`vendor/biomanager`）引用，不复制 | 完成 | BioManager `b084156`；这里 `c39f4c1` |
 | P4.2 Claude Code / Codex 改走 MCP（BioAnalyst 起本地 MCP 服务，工具原生调用，不再用 JSON 信封） | 完成；真 `claude` CLI 冒烟测试通过；完整评测要在你的机器上重跑（`PROTOCOL.md` 已加修订说明） | `c39f4c1` |
-| P4.4 悬浮窗装共用 ui 模块：复核节点是提案卡片（`ai-proposal.js`），agent 的回复按段落、列表、表格画（`ai-text.js`）；Lab chat 页并进首页的悬浮窗；设置页只设默认模型 | 完成 | BioManager `0d87e28`；这里见下一个提交 |
+| P4.4 悬浮窗装共用 ui 模块：复核节点是提案卡片（`ai-proposal.js`），agent 的回复按段落、列表、表格画（`ai-text.js`）；Lab chat 页并进首页的悬浮窗；设置页只设默认模型 | 完成 | BioManager `0d87e28`；这里 `53aae6a` |
 | P4.6 agent 通过 BioManager 的 MCP 读记录 | 未做（可选） | |
 
 ---
