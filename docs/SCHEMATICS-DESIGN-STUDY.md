@@ -581,6 +581,7 @@ size, bars drawn on a log axis, and one condition changing colour from panel to 
 
 ### What the chart system takes from this
 
+- **The default palette** (`journal`) follows them: a mid grey for the control (the first group), then brick red, blue, ochre, violet, teal and wine at the chroma the kept schematics use, with lightness steps chosen so that any two stay apart for colour-blind readers. It replaced Okabe-Ito as the default, whose black first colour drew the control as a heavy black block; Okabe-Ito stays one click away.
 - **Palettes "As the journals draw it"** (`j_grey_red`, `j_black_magenta`, `j_grey_green`, `j_blue_red`): a
   grey or black control and one accent, each checked for colour-blind safety like every categorical palette.
 - **Palettes "Schematic themes"** (`theme_<key>`): each schematic colour theme (`schematics/themes.py`) as a

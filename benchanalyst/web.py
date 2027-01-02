@@ -1211,7 +1211,7 @@ def create_app(home, cfg: agent_mod.AgentConfig | None = None, client_factory=No
         page = fig_mod.editor_page(out, m)
         ed = figedits.load(out)
         cols = figspec.sample_colors(out)
-        base = fig_mod.PALETTES.get(m["style"].get("palette"), fig_mod.PALETTES["colorblind"])
+        base = fig_mod.PALETTES.get(m["style"].get("palette"), fig_mod.PALETTES["journal"])
         series = [{"name": g, "color": cols["series"][g], "default": base[i % len(base)], "edited": g in ed["colors"]}
                   for i, g in enumerate(cols["order"])]
         check = editor_check(m, page, series, ed)
@@ -2210,7 +2210,7 @@ def _phase2_routes(app, *, home, cfg, jobs, library, pindex, run_dir, job_or_404
         try:                                         # the colours in use, with the Figures editor's changes
             pc = figedits.palette_check(figspec.sample_colors(rd, spec.get("style") or None)["series"])
         except Exception:  # noqa: BLE001 - an older run without series: judge the palette by name
-            pc = {"ok": st.get("palette") == "colorblind", "text": "Palette is not the colour-blind safe default"}
+            pc = {"ok": st.get("palette") in ("journal", "colorblind"), "text": "Palette is not a colour-blind safe default"}
         out = [{"ok": pc["ok"], "text": "Colour-blind safe colours" if pc["ok"] else pc["text"]},
                {"ok": bool(st.get("show_points", True)), "text": "Every data point shown" if st.get("show_points", True)
                 else "Individual points are hidden"}]

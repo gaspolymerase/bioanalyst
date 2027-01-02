@@ -249,7 +249,9 @@ def test_every_categorical_palette_passes_the_validator_or_carries_its_label():
             assert PL.LABEL_WORDS["cvd"] in info[k]["labels"] and info[k]["cvd_safe"] is False, k
         assert info[k]["check_text"]
     assert info["npg"]["cvd_safe"] is False and "not colour-blind safe" in info["npg"]["labels"]
-    assert info["colorblind"]["cvd_safe"] and info["colorblind"]["default"]
+    assert info["colorblind"]["cvd_safe"] and not info["colorblind"].get("default")
+    assert info["journal"]["cvd_safe"] and info["journal"]["default"]             # the default: grey control first
+    assert PL.oklch(FS.PALETTES["journal"]["colors"][0])[1] < 0.01
 
 
 def test_built_palettes_are_harmonious_and_pass_every_hard_check():

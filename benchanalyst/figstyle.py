@@ -211,7 +211,7 @@ PALETTES = {
     # the published sets
     "colorblind": {"name": "Okabe–Ito", "colors": ["#000000", "#E69F00", "#56B4E9", "#009E73", "#0072B2", "#D55E00",
                                                   "#CC79A7", "#F0E442"],
-                   "kind": "categorical", "group": "categorical", "default": True, "harmony": "published set (Wong 2011)",
+                   "kind": "categorical", "group": "categorical", "harmony": "published set (Wong 2011)",
                    "intended": ["chroma", "band"],
                    "note": "Nature's accessible palette (Wong 2011). Black first; yellow last: weak on white."},
     "tol_bright": {"name": "Tol bright", "colors": ["#4477AA", "#EE6677", "#228833", "#CCBB44", "#66CCEE", "#AA3377"],
@@ -262,6 +262,15 @@ PALETTES = {
     # from the chart study of Cell, Nature and Science figures (docs/SCHEMATICS-DESIGN-STUDY.md, "Statistical
     # charts"): the best-drawn charts set a grey or black control against one accent, and tie the accent to the
     # biology (a reporter's green, a drug's red). OKLCH lightness 0.45-0.75 for the accents.
+    "journal": {"name": "Grey control, soft accents", "colors": ["#8C8C8C", "#B54C3D", "#5596DC", "#D6AE52",
+                                                                 "#7C58A3", "#5AC0AB", "#813450"],
+                "kind": "categorical", "group": "journal", "journal_study": True, "default": True,
+                "intended": ["chroma", "band"], "harmony": "OKLCH: a mid grey, then brick red 30°, blue 252°, ochre "
+                                                           "86°, violet 305°, teal 178°, wine 0°",
+                "note": "The default, as the best journal charts draw data: the control (the first group) in a mid "
+                        "grey, the condition that matters in a brick red, the next in blue, then ochre, violet, teal "
+                        "and wine, at lightness steps that keep any two apart for colour-blind readers. No "
+                        "black block and no neon: the reds and blues sit at the chroma the kept schematics use."},
     "j_grey_red": {"name": "Grey control, red accent", "colors": ["#8C8C8C", "#C4302B", "#3D6DB0", "#4A4A4A"],
                    "kind": "categorical", "group": "journal", "journal_study": True, "intended": ["chroma", "band"],
                    "note": "The commonest manner of the best journal charts: the control in grey, the condition "
@@ -326,7 +335,7 @@ def _theme_palettes():
 PALETTES.update(_theme_palettes())
 CATEGORICAL = ["navy_saffron", "grey_accent", "tol_high_contrast", "blue_steps", "paired_blue_orange", "triad",
                "split_blue", "colorblind", "tol_bright", "tol_vibrant", "muted", "grayscale", "npg",
-               "j_grey_red", "j_black_magenta", "j_grey_green", "j_blue_red",
+               "journal", "j_grey_red", "j_black_magenta", "j_grey_green", "j_blue_red",
                "ex_grey_blue", "ex_greens_violin", "ex_greens_bar", "ex_hist"] + \
     [k for k in PALETTES if k.startswith("theme_")]
 CONTINUOUS = ["viridis", "cividis", "white_red"]
@@ -343,7 +352,7 @@ def palette_key(name, kind="categorical"):
     k = LEGACY.get(name, name)
     if k in PALETTES and PALETTES[k]["kind"] == kind:
         return k
-    return {"categorical": "colorblind", "diverging": "rdbu"}.get(kind, "viridis")
+    return {"categorical": "journal", "diverging": "rdbu"}.get(kind, "viridis")
 
 
 def palette_colors(name):

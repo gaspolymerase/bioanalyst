@@ -35,11 +35,11 @@ from . import figstyle as FS
 from . import palettes as PL
 from .artifacts import ArtifactStore, clean_id_part
 
-# categorical palettes (figstyle.PALETTES): Okabe-Ito ("colorblind", the default), Tol bright / vibrant / muted ("muted"
+# categorical palettes (figstyle.PALETTES): grey control and soft accents ("journal", the default), Okabe-Ito ("colorblind"), Tol bright / vibrant / muted ("muted"
 # is now Tol muted, not seaborn's) / high-contrast, grey + one accent, greyscale, and NPG (flagged: not CVD-safe)
 PALETTES = {k: list(v["colors"]) for k, v in FS.PALETTES.items() if v["kind"] == "categorical"}
 PALETTES["default"] = list(FS.PALETTES["colorblind"]["colors"])     # a key earlier versions saved
-DEFAULT_STYLE = {"palette": "colorblind", "group_order": [], "labels": {}, "exclude_panels": [], "error": "sd",
+DEFAULT_STYLE = {"palette": "journal", "group_order": [], "labels": {}, "exclude_panels": [], "error": "sd",
                  "show_points": True, "width_mm": 85, "font_size": None, "group_field": None, "journal": "single",
                  "brackets": "all", "p_format": "p", "composite_cols": 2, "preset": None, "show_ns": False}
 # journal column widths (mm): a panel is drawn at its final printed size, so fonts print at the size chosen

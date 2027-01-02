@@ -225,7 +225,7 @@ def render_panel(panel, run_dir, out_dir, style=None, colors=None):
     st = fig.load_style(run_dir)
     st.update(style or {})
     colors = colors or sample_colors(run_dir, st)["colors"]
-    pal = fig.PALETTES.get(st.get("palette"), fig.PALETTES["colorblind"])
+    pal = fig.PALETTES.get(st.get("palette"), fig.PALETTES["journal"])
     samples = panel_samples(panel, store, excluded)
     labels = [se["label"] for se in panel["series"]]
     chart = panel["chart"]

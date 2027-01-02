@@ -109,7 +109,7 @@ def test_colour_edit_reaches_results_cards_and_keeps_one_colour_per_group(tmp_pa
     F.build(d)
     _save(d, {"colors": {"KO": "#CC79A7"}})
     cols = figspec.sample_colors(d)
-    assert cols["series"] == {"WT": "#000000", "KO": "#CC79A7"}       # Okabe-Ito in its published order: black first
+    assert cols["series"] == {"WT": "#8C8C8C", "KO": "#CC79A7"}       # the default palette: the control in grey first
     assert {cols["colors"][s] for s in ("KO0", "KO1", "KO2")} == {"#CC79A7"}
 
 
@@ -341,4 +341,4 @@ def test_decorative_colours_keep_the_palette(tmp_path):
     d = _run(tmp_path)
     F.build(d)
     st = {**F.load_style(d), "palette_colors": ["#D55E00"] + F.PALETTES["colorblind"][1:]}
-    assert F.palette_of(st)[0] == "#D55E00" and F.base_palette(st)[0] == "#000000"
+    assert F.palette_of(st)[0] == "#D55E00" and F.base_palette(st)[0] == "#8C8C8C"

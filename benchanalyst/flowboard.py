@@ -299,7 +299,7 @@ def _colors(run_dir, samples):
         return c["colors"], c.get("groups") or {}, c.get("series") or {}, c.get("order") or []
     except Exception:  # noqa: BLE001 - colours are not worth failing the board
         from .figures import PALETTES
-        pal = PALETTES["colorblind"]
+        pal = PALETTES["journal"]
         return {s: pal[i % len(pal)] for i, s in enumerate(samples)}, {}, {}, []
 
 

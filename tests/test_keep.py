@@ -125,7 +125,7 @@ def test_new_figure_settings_are_placed_and_read_by_new_figures(tmp_path):
     before = _stored(d)
     m = F.build(d)
     p = next(x for x in m["panels"] if x["id"] == "flow_pct_cd4_of_live")
-    assert m["style"]["palette"] == "colorblind" and "SD" in p["legend"] and p["meta"]["form"] == "dots"
+    assert m["style"]["palette"] == "journal" and "SD" in p["legend"] and p["meta"]["form"] == "dots"
     sett.save(home / "settings.json", {"figures.palette": "muted", "figures.error": "sem", "figures.show_as": "box"})
     m = F.build(d)
     p = next(x for x in m["panels"] if x["id"] == "flow_pct_cd4_of_live")

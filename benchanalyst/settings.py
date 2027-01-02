@@ -43,6 +43,7 @@ def _choice_words(*rows):
 
 def _palette_words():
     alt = {"colorblind": "okabe ito|okabe-ito|okabe|colour-blind|color-blind|colourblind|colorblind|wong",
+           "journal": "journal|grey control|gray control|soft accents|journal default",
            "tol_bright": "tol bright|bright", "tol_vibrant": "tol vibrant|vibrant", "muted": "tol muted|muted",
            "tol_high_contrast": "tol high-contrast|tol high contrast|high-contrast|high contrast",
            "grey_accent": "grey + one accent|grey accent|gray accent|one accent|accent",
@@ -328,7 +329,7 @@ SCHEMA = (
                 ("sciadv", "Myriad sans", "myriad sans|myriad|science advances|sciadv"),
                 ("plos", "Large type", "large type|plos"), ("poster", "Poster", "poster"))),
     Setting("figures.palette", "figures", "Palette",
-            "The colours new figures start in (Okabe–Ito when not set); each figure can still change it in the "
+            "The colours new figures start in (grey control and soft accents when not set); each figure can still change it in the "
             "Figures editor.", "choice", None, choices=tuple(_fs.CATEGORICAL),
             words=("palette", "colours", "colors", "colour scheme", "color scheme"), choice_words=_palette_words()),
     Setting("figures.show_as", "figures", "Show data as",
