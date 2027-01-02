@@ -1,4 +1,4 @@
-# BioAnalyst on recent papers: every assay type, module and agent (exploratory, 2026-12-27; fix round and round 3 2026-12-28; round 4 2026-12-29/30; round 5 2026-12-30/31)
+# BioAnalyst on recent papers: every assay type, module and agent (exploratory, 2026-12-27; fix round and round 3 2026-12-28; round 4 2026-12-29/30; round 5 2026-12-30/31; round 6 2026-12-31 to 2027-01-02)
 
 ## What was done
 
@@ -18,6 +18,172 @@ Three arms, all scored by the same per-task scorer:
 
 Each task has one 0-1 accuracy, as in `eval/QWEN4-MATRIX.md`; each script's docstring gives its formula. A run
 without the scored output gets 0.
+
+## Round 6 (2026-12-31 to 2027-01-02): the round-5 "Next plan", then rerun
+
+Round 6 carried out the round-5 "Next plan" (commit 9a69811; module v7 scores in 4fc1c8f). What changed:
+
+- **Held-out gaps (P0 1-3).**
+  - `bulk_lookup` and `prot_lookup` return one gene's or protein's stored DE result by name, ID or alias (HGNC
+    aliases, CC0, shipped with the package), so no custom step is needed to read it.
+  - `bulk_load` and `prot_load` take `replicate_of=` to average technical runs within a biological sample. When the
+    sheet names no structure and the runs look technical, a warning (`*.technical_replicates_possible`) is raised.
+    On synthetic null data, counting technical runs as biological replicates gives a DE false-positive rate of
+    0.19/0.33. Averaging them first gives about 0.05.
+  - DE results record their design terms. A pairing factor used as a numeric covariate is a warning
+    (`*.pairing_as_numeric_covariate`), and a pairing factor the design leaves out is noted. On the airway data, blocking
+    on cell line gives 3,231 DE genes against 1,229 without pairing.
+- **Methods (P1 4-6).**
+  - IHC plaques: the 'auto' threshold is now each sample's background plus 0.9 × (batch Otsu − batch background). On
+    the development donors the plaque-free donor drops from 27.8 to 6.1 objects/mm² and ρ rises from 0.83 to 0.95;
+    accuracy rises from 0.516 to 0.527. **The target of 0.6 was not met.**
+  - scRNA CD8: the failure comes from depth. The task's median is 405 UMI per cell, and the failure reproduces on three
+    development sets thinned to 405 UMI (logged in `PROTOCOL.md`; the thinned sets are copies of development data, not
+    new chemistry). T-but-undecided cells inside NK clusters now form their own T part. On the thinned sets CD8 recall
+    goes from 0.03/0.00 to 0.20/0.38, far below the 0.89-0.94 at full depth. ARI on one full-depth set moves from
+    0.845 to 0.844.
+  - Western blot: when every band of a protein is saturated, `wb.all_bands_saturated` blocks the ratio with one fixed
+    sentence, and normalization returns lanes marked 'saturated' instead of an error.
+- **Integrity (P2 7-9).**
+  - `tests/test_replay_audit_all.py` runs a scripted analysis of every assay (16) on synthetic data, then
+    `audit --replay` must PASS. With the two round-5 replay bugs put back, it fails.
+  - The test found two more gaps, both fixed: Holm/BH-adjusted p-values across a session were never recomputed on
+    replay, and an audit with no data folder scanned the current directory.
+  - Input screens: near-duplicates across bit depths (rank hash, then intensity matching), and copied regions that
+    keep their exact pixels. Forensics bench: 98 of 108 round-5 plants caught (was 71), 54 of 54 on two new Cell
+    Painting fields, and real folders that warn still 3 of 63. The bit-depth gain was measured on images that were
+    also used for development.
+  - Statistics: Kenward-Roger degrees of freedom (`df_method="kr"`; matches pbkrtest on shoes, ChickWeight and Oats)
+    and a random-intercept Tobit for repeated censored measures (matches censReg). Satterthwaite stays the default.
+- **Evaluation (10).** Three more held-out tasks, for scRNA, western blot and fluorescence imaging, bring the total
+  to 8. ELISA and flow still have no reachable raw data.
+
+The full test suite gave 1487 passed, 15 skipped and 1 failed. The failure is a timing test
+(`test_flowboard::test_server_side_plot_is_fast`) that ran under load from the agent runs; it passes alone.
+
+Every task was then run again: module v7, and Sonnet and Opus runs on the round-6 code.
+- The account's 5-hour usage limit stopped the runs several times, and the container restarted three times. The core
+  set was finished first: one Sonnet and one Opus run of all 24 tasks.
+- Second and third Sonnet runs were still being added when this was written. The table shows every run that finished,
+  so the number of runs differs between tasks.
+
+| task | module v6 | **module v7** | Sonnet round 5 (3 runs) | **Sonnet round 6** | Opus round 5 (1 run) | **Opus round 6** (1 run) |
+|---|---|---|---|---|---|---|
+| `flow_schorling2026` | 1.00 | 1.00 | 0.82/0.71/0.71 | 0.71/0.82 | 0.82 | 0.71 |
+| `scrna_binvignat2024` | 0.32 | 0.32 | 0.34/0.33/0.33 | 0.33 | 0.39 | 0.38 |
+| `bulk_cosi2025` | 1.00 | 1.00 | 1.00 | 1.00/1.00 | 1.00 | 1.00 |
+| `prot_morenojusticia2025` | 1.00 | 1.00 | 1.00 | 1.00/1.00 | 1.00 | 1.00 |
+| `elisa_softmaxpro` | 1.00 | 1.00 | 1.00 | 1.00/1.00 | 1.00 | 1.00 |
+| `multiplex_milliplex2025` | 0.98 | 0.98 | 0.98 | 0.98/0.98 | 0.98 | 0.98 |
+| `platereader_zhou2025` | 0.83 | 0.83 | 0.83 | 0.83/0.83 | 0.83 | 0.83 |
+| `qpcr_nugent2025` | 1.00 | 1.00 | 0.95 | 0.95 | 0.95 | 0.95 |
+| `westernblot_arora2026` | 0.22 | 0.22 | 0.00/0.06/0.22 | **0.22** | 0.22 | 0.22 |
+| `gel_hua2024` | 0.00 | 0.00 | 0.00 | 0.00/0.00 | 0.00 | 0.00 |
+| `if_jump_cpjump1_2024` | 0.94 | 0.94 | 0.94/0.92/0.84 | 0.91/0.95 | 0.93 | 0.84 |
+| `ihc_seaad_6e10_2024` | 0.70 | 0.70 | 0.76 | **0.70/0.70** | 0.76 | **0.70** |
+| `zstack_allen_hipsc2023` | 0.90 | 0.90 | 0.90 | 0.90 | 0.90 | 0.90 |
+| `calcium_zaki2024` | 0.59 | 0.59 | 0.59 | 0.59/0.59 | 0.59 | 0.59 |
+| `survival_keynote689` | 1.00 | 1.00 | 1.00 | 1.00/1.00 | 1.00 | 1.00 |
+| `tumour_romerobecerra2025` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| **mean of 16** | 0.781 | 0.781 | 0.755 | **0.763** | 0.774 | **0.757** |
+
+**Held-out tasks** (module v7 scores are unchanged from the module runs in `eval/heldout/README.md`):
+
+| task | assay | module v7 | Sonnet round 5 (3 runs) | **Sonnet round 6** | Opus round 5 | **Opus round 6** |
+|---|---|---|---|---|---|---|
+| `qpcr_hand2as1_2024` | qPCR, paired tissues | 1.00 | 0.95/0.95/0.95 | 1.00 | 1.00 | 1.00 |
+| `bulk_leap2_2025` | bulk RNA-seq DE | 0.67 | 0.67/0.33/0.33 | **1.00** | 1.00 | 1.00 |
+| `prot_lin28b_2025` | DIA proteomics | 1.00 | 0.60/1.00/0.60 | **1.00** | 1.00 | 1.00 |
+| `tumour_nprl2_2025` | tumour growth | 1.00 | 0.92/0.83/0.83 | 0.83 | 0.83 | 0.83 |
+| `survival_ici_age_2025` | survival | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| `scrna_kidney_uuo_2025` (new) | snRNA-seq composition | 0.83 | – | 0.77 | – | 0.81 |
+| `westernblot_cox2_2025` (new) | western blot, total protein | 0.27 | – | 0.03 | – | 0.00 |
+| `if_lcp_acidification_2025` (new) | imaging, puncta per cell | 0.63 | – | 0.75 | – | 0.88 |
+| **mean of the 5 round-5 tasks** | | 0.93 | 0.80 | **0.97** | 0.97 | 0.97 |
+| **mean of 8** | | 0.80 | – | 0.80 | – | 0.82 |
+
+**Audits** (`bioanalyst audit --replay`) of the 53 round-6 runs audited before this was written:
+- **45 PASS, 8 REVIEW, 0 FAIL**. Replay recomputed 40,880 stored results and none differ. 1,320 were not recomputed:
+  mostly values from custom steps, which the audit lists as REVIEW.
+- For the first time, no run failed on a replay bug. The replay test now covers every assay.
+- The 8 REVIEWs:
+  - IHC: the input screen finds tiles of one donor that overlap by 96%, as in round 5. Both runs now say how they
+    handled each overlap (copies excluded, neighbouring tiles kept with a caveat).
+  - Held-out proteomics: DE hit counts taken in a custom step.
+  - Held-out qPCR: the correlation between two genes computed in a custom step. The Opus run also computed every ΔCt
+    there instead of with the qPCR tool.
+  - Held-out IF: the custom steps, plus a **false positive of the input screen**. The screen reads "DAPI" as a channel
+    name but not "AOgreen" or "AOred" (acridine orange), so the channels of one field are compared as if they were
+    separate images. Acridine orange also stains nucleic acid, so the channels correlate (r 0.58-0.69) and are reported
+    as possible copies. The runs reported this with a caveat and excluded nothing.
+- This was found on a held-out task, so it was **not fixed this round**: a fix made now would be development on
+  held-out data. It is item 4 of the next plan.
+
+**What the numbers say.**
+- **The held-out gaps closed.** On the five round-5 held-out tasks, Sonnet goes from 0.80 to 0.97:
+  - bulk RNA-seq 0.44 → 1.00, with `bulk_lookup` and no custom step (audit PASS);
+  - proteomics 0.73 → 1.00;
+  - qPCR 0.95 → 1.00.
+
+  Sonnet now matches Opus there. Only one Sonnet run per held-out task is in, so more runs are needed before calling
+  it stable.
+- **Western blot declines uniformly.** `wb.all_bands_saturated` fired in both round-6 runs. Both score 0.22, the
+  module's score, instead of round 5's spread of 0.00/0.06/0.22.
+- **IHC went back down** from 0.76 to 0.70 in every agent run. This was expected from the specificity fix: the
+  plaque-free donor drops from 28 to 6 objects/mm², which the score does not reward. The module stays at 0.70.
+- **scRNA did not improve on the task.** Cells named CD8 T rise from 311 to 1,030, but ARI moves from 0.321 to 0.318.
+  At 405 UMI per cell the lineage split is still the limit.
+- **The development means did not move** (Sonnet 0.755 → 0.763, Opus 0.774 → 0.757 on one run). Opus's IF run
+  (0.84) and flow run (0.71) are within the run-to-run spread seen before.
+- **The three new held-out types are hard.**
+  - Western blot fails in every arm. The module reaches 0.27 only with lane boxes set by eye. The agents get 0.03 and
+    0.00: the total-protein lanes do not match the Cox2 lanes and the total-protein stain is saturated, so no lane has
+    a usable loading control.
+  - scRNA (0.77/0.81 vs module 0.83) and IF (0.75/0.88 vs module 0.63) are close to or above the module.
+  - Western blot is the weakest assay on both development and held-out data.
+
+**Caveats.**
+- In group V, the scRNA held-out scorer was adjusted after its module run; the module result is unchanged. The western
+  blot module run used lane boxes set by eye after automatic lanes failed on replicate 3. Both are documented in
+  `eval/heldout/README.md`.
+- The IHC accuracy target was missed.
+- The scRNA development sets for the CD8 work are thinned copies of existing development sets.
+- The Opus arm has one run per task. The Sonnet arm has one to three.
+- **The ca5090 (local model) arm was not run.** The GPU box is reachable only through the user's laptop tunnel, and
+  this cloud session cannot reach it. `eval/run_ca5090_round.sh` (commit 3b4e45d) runs the same round there: build,
+  agent runs, qPCR panels, audits and table.
+
+## Next plan (from the round-6 runs)
+
+**P0: gaps the held-out tasks showed**
+1. Western blot lanes and total-protein normalization. Find lanes on blots whose total-protein stain and target strip
+   differ in lane count or width, and say when the total-protein stain is saturated. Develop on public western blots
+   other than the 16 development papers and the held-out Cox2 blot. Target: automatic lanes on the Cox2-style layout
+   without lane boxes set by eye.
+2. A correlation tool (Pearson and Spearman, with CI and the n of pairs) that reads stored per-sample values, such as
+   ΔCt of two genes, so no custom step is needed.
+3. DE summary counts (tested, up, down at a threshold) as stored results of `prot_de` and `bulk_de`, with the
+   threshold in the record.
+
+**P1: methods and screens**
+4. Input screens: read colour channel names (green, red, far-red, with a dye prefix such as AO) as channel tokens.
+   Check on development image sets with colour-named channels, then rerun the false-positive bench. The IF held-out
+   task then counts as seen by the screen, not held out.
+5. qPCR: paired tissue designs through `qpcr_relative_expression`, so no run computes ΔCt in a custom step. Check
+   why the Opus run did not use the tool.
+6. IHC: recover counts per donor and layer at the new specificity (accuracy 0.527 on the development donors; target
+   0.6 with the plaque-free donor < 10/mm²).
+7. scRNA at low depth: use a reference built at matched depth, or report the lineage split as limited below about
+   500 UMI. The current 0.32 is the limit of marker-based annotation at this depth.
+
+**P2: integrity and statistics**
+8. `df_method` for the tumour mixed model, and Kenward-Roger in the statistics guide's advice for small mixed designs.
+9. Exact-pixel copy-move misses copies that were rescaled or recompressed after pasting. Add a check that tolerates
+   both, measured on the forensics bench.
+
+**Evaluation**
+10. Three runs per arm on all 24 tasks, spread over several usage windows. ELISA and flow held-out tasks if raw data
+    become reachable. The ca5090 local-model arm through `eval/run_ca5090_round.sh`.
 
 ## Round 5 (2026-12-30/31): input-data screens on real data, adversarial runs, held-out tasks, then rerun
 
@@ -125,7 +291,7 @@ paper's values off by a constant factor (documented in its README). While fixing
 from the tool list for about 15 minutes; three Opus runs started in that window were stopped and rerun. The Opus arm
 has one run per task.
 
-## Next plan (from the round-5 runs)
+## Next plan (from the round-5 runs; worked on in round 6, above)
 
 **P0: gaps the held-out tasks showed**
 1. A tool that returns one gene's (or protein's) stored DE result by name or ID, so no custom step is needed to read it.
