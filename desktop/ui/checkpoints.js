@@ -15,7 +15,7 @@ import { packageCard } from './package_card.js';
 function renderReview(d) {
   const el = $('#run-review');
   const r = d.review;
-  if (!r) { if (!['save-workflow', 'gate-editor', 'adjust', 'revise'].includes(el.dataset.rid)) { el.innerHTML = ''; el.dataset.rid = ''; } return; }
+  if (!r) { if (!['save-workflow', 'revise'].includes(el.dataset.rid)) { el.innerHTML = ''; el.dataset.rid = ''; } return; }
   if (['labels_sheet', 'plan'].includes(r.kind)) {   // the two checkpoints live in their own stage (Labeling, Analysis)
     const where = r.kind === 'labels_sheet' ? ['label', 'Labeling', 'confirm the sample labels'] : ['analysis', 'Analysis', 'confirm the analysis plan'];
     el.dataset.rid = '';

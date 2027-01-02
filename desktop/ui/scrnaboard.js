@@ -1,4 +1,5 @@
-// The scRNA-seq working board: the Analysis stage of a finished scRNA analysis. Plain ES module.
+// The scRNA-seq cluster board: a second view of the analysis bench for a finished scRNA analysis (P3.2), at
+// #/run/<id>/analysis/clusters; the bench's "Cluster board" opens it and its "Steps" goes back. Plain ES module.
 //
 // Left: what the cells are coloured by (cell type, cluster, sample, a sample field such as condition, a QC metric or
 // a gene), its legend, and the genes the scientist chose. Centre: the UMAP, large, and a dot plot of the chosen
@@ -13,7 +14,6 @@
 import { icon } from './icons.js';
 import { withEnvConfirm } from './environment.js';   // a replay in a changed environment asks first
 
-const VIEW_KEY = 'ba.scrna.view';
 const PAL = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#F0E442', '#7A5BA6', '#6C757D',
   '#88CCEE', '#882255', '#44AA99', '#999933', '#AA4499', '#332288', '#DDCC77', '#117733', '#CC6677', '#4477AA', '#EE7733',
   '#BBBBBB', '#66CCEE', '#AA3377', '#228833'];
@@ -22,14 +22,14 @@ import { esc } from './lib/dom.js';
 const sig = (v, d = 3) => (v == null || Number.isNaN(v) ? '' : String(Number(Number(v).toPrecision(d))));
 const n0 = (v) => (v == null ? '–' : Number(v).toLocaleString());
 
-export function wantsScrnaBoard(d) {
-  if (!d || d.status !== 'finished' || !(d.files || []).includes('recipe.json')) return false;
-  if (!(d.steps || []).some((x) => x.tool === 'scrna_process')) return false;
-  try { return JSON.parse(localStorage.getItem(VIEW_KEY) || '"board"') !== 'steps'; } catch { return true; }
+// a finished scRNA analysis has the board (the bench decides the rest)
+export function hasScrnaBoard(d) {
+  return !!(d && d.status === 'finished' && (d.files || []).includes('recipe.json') && (d.steps || []).some((x) => x.tool === 'scrna_process'));
 }
+// the bench and the board are two views of the one Analysis stage: the address says which (nothing kept elsewhere)
 function setView(v) {
-  try { localStorage.setItem(VIEW_KEY, JSON.stringify(v)); } catch { /* private mode */ }
-  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  const m = location.hash.match(/^#\/run\/([^/]+)/);
+  if (m) location.hash = `#/run/${m[1]}/analysis${v === 'board' ? '/clusters' : ''}`;
 }
 document.addEventListener('click', (e) => {
   if (e.target.closest && e.target.closest('[data-act="scrna-board"]')) { e.stopPropagation(); setView('board'); }
@@ -82,7 +82,7 @@ export async function mountScrnaBoard(body, ctx) {
   } catch (e) {
     const el = body.querySelector('#scrnaboard');
     if (el) el.innerHTML = `<div class="error-box">The working board could not be built: ${esc(e.message)}</div>
-      <div class="stage-actions"><button type="button" class="btn" data-sb="steps">Show the steps instead</button></div>`;
+      <div class="stage-actions"><button type="button" class="btn" data-sb="steps">Back to the steps</button></div>`;
     return;
   }
   const p = B.data.params;

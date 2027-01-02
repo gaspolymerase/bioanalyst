@@ -11,10 +11,9 @@ import { icon } from './icons.js';
 import { loadHistory, sendTurn, startEditPolling } from './runcomposer.js';
 import { mountBench, wantsBench } from './bench.js';
 import { mountEnvCard } from './envcard.js';
-import { mountFlowBoard, wantsBoard } from './flowboard.js';
 import { mountLabeling } from './labeling.js';
 import { mountRawData } from './rawdata.js';
-import { mountScrnaBoard, wantsScrnaBoard } from './scrnaboard.js';
+import { hasScrnaBoard, mountScrnaBoard } from './scrnaboard.js';
 import { openCite } from './inspector.js';
 import { reproductionCard } from './public.js';
 import { setContext } from './composer.js';
@@ -155,21 +154,18 @@ async function stageAnalysis(body, d) {
       <summary>${icon('chevron-right', 15)}${n ? `${n} step${n === 1 ? '' : 's'} so far, with their results` : 'No steps yet'}</summary>${tabSteps(d)}</details>`;
     return;
   }
-  // a finished analysis: the bench (bench.js): Steps | Result | Adjust, flow's working board inside it; the scRNA
-  // cluster board when the scientist opened it from the bench
+  // a finished analysis: the bench (bench.js), the one place to adjust it (P3.2): Steps | Result | Adjust, flow's
+  // working board inside it (bench_flow.js), and for single-cell data its cluster board as a second view of the bench
+  // (#/run/<id>/analysis/clusters; the bench's "Cluster board" and the board's "Steps" move between them)
   if (wantsBench(d)) {
-    if (wantsScrnaBoard(d) && prefs.get('scrna.view', null) === 'board') return mountScrnaBoard(body, { api, toast, fileUrl, run: d, akey: akey(), sendTurn, go, loadRuns });
+    if (state.route.sub === 'clusters' && hasScrnaBoard(d)) return mountScrnaBoard(body, { api, toast, fileUrl, run: d, akey: akey(), sendTurn, go, loadRuns });
     return mountBench(body, { api, toast, fileUrl, run: d, akey: akey(), sendTurn, go, loadRuns });
   }
-  if (wantsBoard(d)) return mountFlowBoard(body, { api, toast, fileUrl, run: d, akey: akey(), sendTurn, go, loadRuns });
+  // stopped, failed, or finished before the bench recorded steps: the steps as they ran, to read (nothing to adjust:
+  // a stopped or failed one continues by hand from its status message; a finished one is revised in words)
   body.closest('.acol')?.classList.remove('wide', 'fb-wide');
   const done = d.files.includes('recipe.json') && d.status === 'finished';
-  const flow = d.steps.some((x) => x.tool === 'flow_gate' || x.tool === 'flow_gate_2d');
-  const other = d.steps.some((x) => /^(plate_|qpcr_|ihc_|wb_|gel_|survival_|tumour_|calcium_|multiplex_|bulk_|prot_)/.test(x.tool)) || (d.meta && d.meta.mode === 'regate' && !flow);
-  const scrna = d.steps.some((x) => x.tool === 'scrna_process');
-  const acts = done ? `<div class="stage-actions">${flow ? '<button class="btn" data-act="flow-board">Working board</button><button class="btn" data-act="adjust-gates">Adjust gates…</button>' : ''}${scrna ? '<button class="btn" data-act="scrna-board">Working board</button>' : ''}${other ? '<button class="btn" data-act="adjust-any">Adjust…</button>' : ''}
-      <button class="btn" data-act="revise">Revise…</button><button class="btn" data-act="save-workflow">Save as workflow…</button>
-      <span class="grow"></span><label class="switch"><input type="checkbox" id="adv-toggle" ${state.advanced ? 'checked' : ''}> Advanced</label></div>` : '';
+  const acts = done ? `<div class="stage-actions"><button class="btn" data-act="revise">Revise…</button><button class="btn" data-act="save-workflow">Save as workflow…</button></div>` : '';
   const plots = d.figures.length ? `<details class="methods-block"><summary>${icon('chevron-right', 15)}Diagnostic plots (${d.figures.length})</summary>${tabFigures(d)}</details>` : '';
   if (!body.querySelector('#step-cards') || body.dataset.run !== d.id) {
     body.dataset.run = d.id; body.dataset.rid = '';
@@ -201,35 +197,17 @@ function drawStepCards(d) {
   if (!el) return;
   const ed = state.edit && state.edit.current;
   const target = ed && ed.target && ed.target.stage === 'analysis' ? ed.target.step : null;
-  const adv = state.advanced;
   el.innerHTML = sd.steps.length ? sd.steps.map((s, i) => {
-    const e = s.edit || {};
-    const editable = e.kind === 'threshold' && e.value != null;
     const changing = target && s.title === target;
     return `<div class="step-card ${changing ? 'being-changed' : ''} ${s.thumb || s.summary ? '' : 'no-thumb'}" data-step="${i}"${s.custom ? ` data-custom="${esc(s.custom.name)}" tabindex="0" role="button" aria-label="Custom step ${esc(s.custom.name)}: show its code"` : ''}>${changing ? '<span class="edit-label">Re-running…</span>' : ''}${s.custom ? customBadge() : ''}
       ${stepThumb(d, s)}
       <div class="sc-n">Step ${s.n}${s.subtitle ? `, ${esc(s.subtitle)}` : ''}</div><div class="sc-title">${esc(s.title)}</div>
-      ${editable ? `<button type="button" class="sc-param editable" data-edit-step="${i}" title="Edit in place: a new version, without the model">${esc(s.param)} ${icon('pencil', 13)}</button>`
-        : e.kind === 'polygon' ? `<button type="button" class="sc-param editable" data-act="adjust-gates">${esc(s.param)} ${icon('pencil', 13)}</button>`
-          : e.kind === 'adjust' ? `<button type="button" class="sc-param editable" data-act="adjust-any">${esc(s.param || 'Adjust')} ${icon('pencil', 13)}</button>`
-            : e.kind === 'threshold' ? `<button type="button" class="sc-param editable" data-act="adjust-gates">${esc(s.param)} ${icon('pencil', 13)}</button>`
-              : `<div class="sc-param">${esc(s.param)}</div>`}
-      ${adv ? `<div class="sc-adv"><button type="button" class="icon-btn small" data-adv="up" data-i="${i}" aria-label="Move step ${s.n} up">${icon('chevron-up', 14)}</button>
-        <button type="button" class="icon-btn small" data-adv="down" data-i="${i}" aria-label="Move step ${s.n} down">${icon('chevron-down', 14)}</button>
-        <button type="button" class="icon-btn small" data-adv="remove" data-i="${i}" aria-label="Remove step ${s.n}">${icon('trash-2', 14)}</button></div>` : ''}</div>`;
-  }).join('') + (adv ? `<form class="step-card add" id="add-step-form"><div class="sc-n">New step</div><input name="title" placeholder="What to do, e.g. Gate B cells on CD19" required aria-label="New step">
-      <input name="param" placeholder="Key parameter, e.g. CD19 > 500" aria-label="Key parameter"><button class="btn small">Add</button></form>` : '')
-    : '<p class="empty">No recorded steps.</p>';
-  if (adv && sd.steps.length) el.insertAdjacentHTML('afterend', '');
+      <div class="sc-param">${esc(s.param)}</div></div>`;
+  }).join('') : '<p class="empty">No recorded steps.</p>';
   const sb = $('#stats-block');
   if (sb) {
     const st = sd.statistics || {};
-    sb.innerHTML = `<div class="stats-choice"><div class="slabel">Statistics</div>
-      <p>${esc(st.sentence || '')}</p>
-      ${st.design !== undefined ? `<div class="row"><label for="design-sel">Test</label><select id="design-sel"><option value="">Chosen from the labels${st.test ? ` (${esc(st.test)})` : ''}</option>
-        ${Object.entries(DESIGNS).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>
-        <button type="button" class="btn" data-act="run-test" ${st.design || true ? '' : 'disabled'}>Run this test</button></div>` : ''}</div>
-      ${adv ? `<div class="stage-actions"><button type="button" class="btn primary" data-act="redo-steps">Redo with these steps</button><span class="hint">Added, removed or reordered steps are redone by the agent, as a new version.</span></div>` : ''}`;
+    sb.innerHTML = st.sentence ? `<div class="stats-choice"><div class="slabel">Statistics</div><p>${esc(st.sentence)}</p></div>` : '';
   }
 }
 
@@ -306,46 +284,13 @@ function installRunstages() {
     if (e.target.id === 'adv-toggle') { state.advanced = e.target.checked; if (state.run) { if (state.plan) state.plan.advanced = state.advanced; const b = $('#run-body'); if ($('#plan-root')) drawPlan(state.run); else drawStepCards(state.run); void b; } }
   });
   document.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-edit-step],[data-adv],[data-act="run-test"],[data-act="redo-steps"],[data-act^="labels-"],[data-act="paint-add"],[data-paint],[data-plan],[data-act^="plan-"]');
+    const t = e.target.closest('[data-act^="labels-"],[data-act="paint-add"],[data-paint],[data-plan],[data-act^="plan-"]');
     if (!t) return;
     e.stopPropagation();
     try {
       if (t.dataset.paint !== undefined) { state.labels.paint = t.dataset.paint; return drawLabels(state.run); }
       if (t.dataset.act && (t.dataset.act.startsWith('labels-') || t.dataset.act === 'paint-add')) return await labelsAct(t.dataset.act);
       if (t.dataset.plan !== undefined || (t.dataset.act || '').startsWith('plan-')) return await planAct(t);
-      if (t.dataset.editStep !== undefined) {
-        const s = state.stepData.steps[+t.dataset.editStep];
-        const inp = document.createElement('span'); inp.className = 'sc-param editing';
-        inp.innerHTML = `${esc(s.edit.channel)} ${esc(s.edit.op)} <input type="number" step="any" value="${s.edit.value}" aria-label="New cut for ${esc(s.title)}">`;
-        t.replaceWith(inp);
-        const i = inp.querySelector('input'); i.focus(); i.select();
-        i.addEventListener('keydown', async (k) => {
-          if (k.key === 'Escape') return drawStepCards(state.run);
-          if (k.key !== 'Enter') return;
-          const v = Number(i.value);
-          if (!Number.isFinite(v) || v === s.edit.value) return drawStepCards(state.run);
-          await sendTurn(`Set the ${s.edit.gate} cut to ${v}`, 'analysis', 'change');
-        });
-        i.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== i && $('.sc-param.editing')) drawStepCards(state.run); }, 150));
-        return;
-      }
-      if (t.dataset.adv) {
-        const st = state.stepData.steps, i = +t.dataset.i;
-        if (t.dataset.adv === 'remove') st.splice(i, 1);
-        if (t.dataset.adv === 'up' && i > 0) [st[i - 1], st[i]] = [st[i], st[i - 1]];
-        if (t.dataset.adv === 'down' && i < st.length - 1) [st[i + 1], st[i]] = [st[i], st[i + 1]];
-        st.forEach((s, k) => { s.n = k + 1; }); state.stepsEdited = true;
-        return drawStepCards(state.run);
-      }
-      if (t.dataset.act === 'run-test') {
-        const design = $('#design-sel').value || null;
-        await api(aurl(akey(), '/statistics'), { method: 'POST', json: { design } });
-        toast('Running the test as a new version (no model)…'); return startEditPolling();
-      }
-      if (t.dataset.act === 'redo-steps') {
-        await api(aurl(akey(), '/plan'), { method: 'POST', json: { steps: state.stepData.steps.map((s) => ({ title: s.title, param: s.param, tool: s.tool })) } });
-        toast('The agent redoes the analysis with these steps, as a new version.'); return startEditPolling();
-      }
     } catch (err) { toast(String(err.message || err), true); }
   }, true);
   document.addEventListener('submit', (e) => {
@@ -353,8 +298,6 @@ function installRunstages() {
       e.preventDefault(); e.stopPropagation();
       const f = e.target;
       if (state.plan && $('#plan-root')) { state.plan.steps.push({ id: `n${Date.now()}`, tool: 'agent_step', args: {}, title: f.title.value.trim(), param: f.param.value.trim() }); return drawPlan(state.run); }
-      const st = state.stepData.steps; st.push({ n: st.length + 1, title: f.title.value.trim(), param: f.param.value.trim(), icon: 'plus', edit: null, tool: 'new' });
-      state.stepsEdited = true; drawStepCards(state.run);
     }
   }, true);
   document.addEventListener('input', (e) => {

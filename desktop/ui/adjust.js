@@ -4,7 +4,6 @@
 // the board's events at once, then exact from a dry run of the regate on the server, no version written), and the
 // downstream metrics and group test. Apply makes the new version exactly as "Adjust gates" does (POST .../regate).
 import { icon } from './icons.js';
-import { collectCard } from './review_cards.js';
 import { withEnvConfirm } from './environment.js';   // a replay in a changed environment asks first
 import { board as FB, popDesc, chan, stat, sampleColor, loadEvents, mask, scaleOf, fwd, ticks, axisName, range, tokens,
   setupCanvas, drawPlot } from './flowboard.js';
@@ -705,64 +704,6 @@ document.addEventListener('click', async (e) => {
 });
 function byHand() { return !!(window.BAManual && window.BAManual.isManual(FB.run)); }   // an analysis built by hand
 window.addEventListener('resize', () => { if (A && document.querySelector('#adj-cv')) { clearTimeout(A.rt); A.rt = setTimeout(() => { if (!A) return; if (!A.embedded) fitSheet(); drawAdj(); }, 120); } });
-
-// ------------------------------------------------------------------ "Adjust…" on the other assays: the live effect
-// The review cards of a finished plate-reader, qPCR, IF/IHC or blot analysis (app.js showAdjust) get the same effect
-// panel: each change is run as a dry run of the new version (POST .../adjust/preview) and the numbers the report cites,
-// and the tests, are shown before and after. Apply stays the cards' own "Make a new version" button.
-// TODO: the full plot-and-panel layout (a draggable cut on one large plot) for plate cut-offs and positivity thresholds;
-// for now their cards keep their own plots and get this effect panel beside them.
-let E = null;
-export function mountAdjustEffect(root, { cards, run, api }) {
-  if (!root || !cards || !cards.length) return;
-  const sections = [...root.querySelectorAll('.adjust-card')];
-  if (!sections.length) return;
-  const grid = document.createElement('div');
-  grid.className = 'adj-any';
-  const left = document.createElement('div');
-  sections[0].before(grid);
-  grid.append(left);
-  sections.forEach((s) => left.append(s));
-  grid.insertAdjacentHTML('beforeend', `<aside class="adj-any-effect" id="adj-any-effect" aria-live="polite"><div class="fb-label adj-eff-h">Effect <span class="adj-status" id="adj-any-status"></span></div>
-    <div id="adj-any-rows"><p class="hint">Change a cut-off, a threshold or an excluded well: the numbers the report cites are recomputed here before you make the new version (a dry run; nothing is saved).</p></div></aside>`);
-  E = { root, cards, run, api, seq: 0, timer: null };
-}
-function collectAll() {
-  return E.cards.map((r) => ({ kind: r.kind, decision: 'adjust', ...collectCard(r, E.root) })).filter((x) => Object.keys(x).length > 2);
-}
-function fmtAny(v, unit) {
-  if (v == null) return 'n/a';
-  if (typeof v !== 'number') return String(v);
-  // counts exactly (3 significant digits showed 2977 cells as 2980); other values to 4 significant digits
-  const s = unit === '%' ? v.toFixed(1) : Number.isInteger(v) ? v.toLocaleString() : Math.abs(v) < 0.001 && v !== 0 ? v.toExponential(2) : String(Number(v.toPrecision(4)));
-  return s + (unit === '%' ? '%' : '');
-}
-function scheduleAny() {
-  if (!E || !document.body.contains(E.root)) { E = null; return; }
-  clearTimeout(E.timer);
-  const seq = ++E.seq;
-  E.timer = setTimeout(async () => {
-    let responses;
-    try { responses = collectAll(); } catch { return; }
-    const st = document.querySelector('#adj-any-status'), rows = document.querySelector('#adj-any-rows');
-    if (!st || !rows) return;
-    if (!responses.length) { st.textContent = ''; return; }
-    st.textContent = 'dry run…';
-    try {
-      const r = await E.api(`/api/runs/${encodeURIComponent(E.run)}/adjust/preview`, { method: 'POST', json: { responses } });
-      if (!E || seq !== E.seq) return;
-      st.textContent = `dry run, ${r.elapsed_s} s, nothing saved`;
-      rows.innerHTML = r.rows.length ? r.rows.map((x) => `<div class="adj-row ${x.changed ? '' : 'same'}"><span>${esc(x.label || x.id)}</span>
-        <span class="num">${esc(fmtAny(x.before, x.unit))} → <b>${esc(fmtAny(x.after, x.unit))}</b></span></div>`).join('')
-        + `<p class="hint">${r.changed} stored number${r.changed === 1 ? '' : 's'} change${r.changed === 1 ? 's' : ''} in all${r.more ? `; ${r.more} more cited` : ''}.</p>`
-        + ((r.errors || []).length ? `<p class="hint err">${esc(r.errors.join('; '))}</p>` : '')
-        : '<p class="hint">No number the report cites changes.</p>';
-    } catch (e) { if (E && seq === E.seq) { st.textContent = ''; rows.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; } }
-  }, 450);
-}
-for (const ev of ['input', 'change', 'pointerup', 'click']) {
-  document.addEventListener(ev, (e) => { if (E && e.target.closest && e.target.closest('#adjust-editor') && !e.target.closest('#adj-any-effect')) scheduleAny(); });
-}
 
 // ------------------------------------------------------------------ the bench (bench_flow.js): the plot pane redrawn
 // The Result pane is redrawn (a new sample, Before / After): the open gate goes on drawing into its new plot host.

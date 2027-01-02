@@ -1,33 +1,22 @@
 // BenchAnalyst desktop interface. Plain ES module, no build step, no remote resources.
-import { CARD_KINDS, bindCards, collectCard, renderCard } from './review_cards.js';
 import { icon } from './icons.js';
 import { mountFigureEditor } from './figeditor.js';
-import { mountLabeling } from './labeling.js';
-import { bindStartSheet, focusHtml, openStartSheet } from './start.js';
-import { mountFlowBoard, wantsBoard } from './flowboard.js';
-import { mountScrnaBoard, wantsScrnaBoard } from './scrnaboard.js';
-import { mountBench, wantsBench } from './bench.js';   // the Analysis stage of a finished analysis (the bench)
+import { bindStartSheet, openStartSheet } from './start.js';
 import './manual.js';                                  // building an analysis by hand in the bench (its hooks)
-import { decideCard, takeOverBar } from './whodecides.js';   // who decides: the decide card, taking over an AI run
-import { renderPublic, renderReproduce, reproductionCard } from './public.js';
-import { renderBioManager, biomanagerCard, connection as biomanagerConnection, markDot as biomanagerDot, openLink } from './biomanager.js';
-import { mountAdjustEffect } from './adjust.js';
-import { offerWorkflowSteps, renderWorkflowEditor, renderWorkflowList, runMenuButton, showSaveWorkflow } from './workflows.js';
-import { approveCustomCode, bindCustomStep, customBadge, customProvenanceHtml, customReviewCard, customWorkflowHint, isApprovalError } from './customstep.js';
-import { bindPackageCard, packageCard } from './package_card.js';   // an extra Python package to approve (tools_packages.py)
-import { mountImportedBanner, renderImportPreview } from './gallery.js';
-import { loadRunEnvironment, withEnvConfirm } from './environment.js';
-import { addPaths, attachmentContext, bindComposer, canAttachHere, focusComposer, hasStageHandler, renderComposer as mountComposer, setContext } from './composer.js';
-import { renderStrand } from './stagestrand.js';
-import { mountRawData } from './rawdata.js';
-import { bindAsk, followRun, routeMessage, syncStrip } from './ask.js';   // questions on every stage, the thinking strip
-import { groupBadge, paintRunLight, statusChip, statusKey, statusLight } from './status.js';   // the status lights
+import { renderPublic, renderReproduce } from './public.js';
+import { renderBioManager } from './biomanager.js';
+import { renderWorkflowEditor, renderWorkflowList, showSaveWorkflow } from './workflows.js';
+import { approveCustomCode, bindCustomStep, customWorkflowHint, isApprovalError } from './customstep.js';
+import { bindPackageCard } from './package_card.js';   // an extra Python package to approve (tools_packages.py)
+import { renderImportPreview } from './gallery.js';
+import { withEnvConfirm } from './environment.js';
+import { addPaths, canAttachHere, focusComposer, renderComposer as mountComposer } from './composer.js';
+import { followRun } from './ask.js';   // questions on every stage, the thinking strip
+import { groupBadge, statusChip, statusKey, statusLight } from './status.js';   // the status lights
 import { initAttention, observeTree } from './attention.js';   // alerts when an analysis you are not viewing needs you
-import { outputListHtml } from './outputs.js';                 // an analysis's files in four groups
 import { bindTreeFolders, folderAddButton, groupInner, rowMenuButton } from './treefolders.js';   // folders in the sidebar tree
 import { mountExperiment } from './experiment.js';   // the experiment page (header, at a glance, start, files)
-import { mountEnvCard } from './envcard.js';          // the analysis environment card (experiment page, Raw data)
-import { renderHome, needsCount } from './home.js';    // Home: what needs you, what runs, what finished
+import { renderHome } from './home.js';    // Home: what needs you, what runs, what finished
 import { initDropzone } from './lib/dropzone.js';     // files dropped anywhere on the window
 import { openOrganize } from './organize.js';           // and put where they belong, with Undo
 import { mountButton, toServer } from './connections.js';   // Mount on an offline project folder (desktop: storage.rs)
@@ -71,7 +60,6 @@ const state = {
 // ------------------------------------------------------------------ utilities
 const $ = (s, el = document) => el.querySelector(s);
 import { esc } from './lib/dom.js';
-import { ask as askText } from './lib/dialog.js';
 import { toast as showToast, removeLater } from './lib/toast.js';
 // the shell's parts in their own modules (P2.6): they import what they share from here
 import { closeRunDetails, installRunpage2, loadRun, mountFileGroups, renderRun, stageOf } from './runpage.js';
@@ -146,7 +134,7 @@ function fmtValue(v, unit) {
 // ------------------------------------------------------------------ routing
 function parseRoute() {
   const p = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
-  if (p[0] === 'run' && p[1]) return { view: 'run', id: p[1], tab: p[2] || '' };
+  if (p[0] === 'run' && p[1]) return { view: 'run', id: p[1], tab: p[2] || '', sub: p[3] || '' };   // sub: a stage's second view (analysis/clusters)
   if (p[0] === 'exp' && p[1]) return { view: 'exp', id: p[1], tab: p[2] || '' };
   if (p[0] === 'workflows' && p[1]) return { view: 'workflow', id: p[1] };
   if (p[0] === 'import' && p[1]) return { view: 'import', id: p[1] };          // a workflow package's preview (gallery.js)

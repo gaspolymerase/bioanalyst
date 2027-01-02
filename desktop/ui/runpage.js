@@ -1,6 +1,6 @@
 // The analysis page: the five stages in three panes, per-analysis data, the figure panel, the run details drawer.
 // Split out of app.js (the shell): it shares the shell's state and helpers through app.js's exports.
-import { $, DESKTOP, api, duration, fullWhen, main, prefs, route, state, statusMark, statusOf, tabFinal } from './app.js';
+import { $, DESKTOP, api, duration, fullWhen, main, prefs, state, statusMark, statusOf, tabFinal } from './app.js';
 import { STAGE_NAMES, loadHistory, loadProviders, renderComposer, startEditPolling } from './runcomposer.js';
 import { esc } from './lib/dom.js';
 import { focusHtml } from './start.js';
@@ -14,8 +14,6 @@ import { renderReview } from './checkpoints.js';
 import { renderStrand } from './stagestrand.js';
 import { stageAnalysis, stageLabel, stageRaw, stageResults } from './runstages.js';
 import { wantsBench } from './bench.js';
-import { wantsBoard } from './flowboard.js';
-import { wantsScrnaBoard } from './scrnaboard.js';
 
 // ------------------------------------------------------------------ analysis page: five stages, three panes (§2.2-2.4)
 const STAGES = [['raw', 'Raw data', 'file'], ['label', 'Labels', 'tag'], ['analysis', 'Analysis', 'route'],
@@ -96,7 +94,7 @@ function figPanelOpen(d, stage) {
   const key = (state.analysis && state.analysis.key) || d.id;
   const manual = prefs.get(`figpanel.${key}`, null);
   if (manual !== null) return manual;
-  if (stage === 'analysis' && (wantsBench(d) || wantsBoard(d) || wantsScrnaBoard(d))) return false;   // the bench takes the width
+  if (stage === 'analysis' && wantsBench(d)) return false;   // the bench (and its cluster board) takes the width
   if (stage === 'results') {      // the headline card carries the figure; the panel opens when an edit changes the figure
     const ed = state.edit && state.edit.current, nm = state.newMarks[akey()];
     return !!((ed && ed.target && ed.target.stage === 'figures' && ['running', 'waiting'].includes(ed.status)) || (nm && !nm.seen && nm.stages.includes('figures')));

@@ -1,41 +1,21 @@
-// The flow working board: the Analysis stage of a finished flow analysis (FlowJo-like). Plain ES module.
-//
-// Left: samples and the gating hierarchy (% of parent for the selected sample). Top: the gating strategy, one small
-// plot per gate from all events to the selected population. Centre: the selected population's parent plot, large,
-// as dot, pseudocolor, contour, density, zebra or histogram, any channels and scale, another sample overlaid, or a
-// population backgated onto it. Right: the population across samples. (Its hints, once an "Assistant" box, are the
-// analysis bench's suggestions: flowHints below, shown in the bench's Adjust pane.)
+// The flow working board's engine: its state, the events and the plots, for the analysis bench's flow view
+// (bench_flow.js: the gating hierarchy as steps, the plot in the Result pane, the gate in Adjust), the gate editor
+// (adjust.js) and the review cards' gate drawing (gatedraw.js). The board was a page of its own once; since P3.2 the
+// bench is the one place to adjust an analysis and the board lives inside it.
 //
 // Rendering: every plot is drawn here on a canvas from a downsampled event array per sample (GET .../board/events,
 // fetched once per sample and kept), so switching type, channels, scale, overlay or backgating and dragging a gate
 // redraw at once. The numbers shown as results (% of parent, % of total, counts) are the stored ones from the
 // server (GET .../board); paper panels are drawn server-side (flowboard.py) from the same events and gates.
-import { icon } from './icons.js';
-import { openAdjust } from './adjust.js';
 
 export const PLOT_TYPES = [['dot', 'Dot'], ['pseudocolor', 'Pseudocolor'], ['contour', 'Contour'], ['density', 'Density'],
   ['zebra', 'Zebra'], ['histogram', 'Histogram']];
 export const SCALES = [['gating', 'As gated'], ['linear', 'Linear'], ['asinh', 'Asinh'], ['logicle', 'Biexponential (logicle)']];
 export const RAMP = ['#0072B2', '#56B4E9', '#009E73', '#F0E442', '#E69F00', '#D55E00'];
 const OVERLAY = '#E69F00', HILITE = '#D55E00';
-const VIEW_KEY = 'ba.flow.view';
 
-import { esc } from './lib/dom.js';
 const pct = (v) => (v == null || Number.isNaN(v) ? 'n/a' : `${Number(v).toFixed(1)}`);
 
-// the board shows instead of the step list for a finished flow analysis, unless the scientist chose the steps
-export function wantsBoard(d) {
-  if (!d || d.status !== 'finished' || !(d.files || []).includes('recipe.json')) return false;
-  if (!(d.steps || []).some((x) => x.tool === 'flow_gate' || x.tool === 'flow_gate_2d')) return false;
-  try { return JSON.parse(localStorage.getItem(VIEW_KEY) || '"board"') !== 'steps'; } catch { return true; }
-}
-function setView(v) {
-  try { localStorage.setItem(VIEW_KEY, JSON.stringify(v)); } catch { /* private mode */ }
-  window.dispatchEvent(new HashChangeEvent('hashchange'));
-}
-document.addEventListener('click', (e) => {
-  if (e.target.closest('[data-act="flow-board"]')) { e.stopPropagation(); setView('board'); }
-}, true);
 
 // ------------------------------------------------------------------ board state (one board on screen at a time)
 const FB = {
@@ -470,83 +450,7 @@ function drawHist(g, o, parent, sx, xr, px, py, T) {
 }
 
 // ------------------------------------------------------------------ mounting and layout
-export async function mountFlowBoard(body, ctx) {
-  const d = ctx.run;
-  const acol = body.closest('.acol');
-  if (acol) acol.classList.add('wide', 'fb-wide');
-  const same = FB.run === d.id && body.querySelector('#flowboard');
-  FB.ctx = ctx;
-  if (same) return;
-  const carry = FB.key && FB.key === ctx.akey && FB.data ? viewOf() : recall(ctx.akey);
-  Object.assign(FB, { run: d.id, key: ctx.akey, data: null, error: null, events: {}, loading: {}, answer: null, note: '',
-    sample: null, pop: null, type: 'pseudocolor', x: null, y: null, scale: 'gating', overlay: '', backgate: '', compare: '',
-    restored: null });
-  body.dataset.run = d.id; body.dataset.rid = '';
-  body.innerHTML = `<section class="fb" id="flowboard" aria-label="Flow working board"><p class="empty">Rebuilding the gates on the files…</p></section>`;
-  try { FB.data = await ctx.api(`/api/runs/${encodeURIComponent(d.id)}/board`); } catch (e) {
-    FB.error = e.message;
-    const el = body.querySelector('#flowboard');
-    if (el) el.innerHTML = `<div class="error-box">The working board could not be built: ${esc(e.message)}</div>
-      <div class="stage-actions"><button type="button" class="btn" data-fb="steps">Show the steps instead</button></div>`;
-    return;
-  }
-  if (FB.run !== d.id) return;
-  const samples = usable();
-  const gated = FB.data.populations.filter((p) => p.name !== 'root');
-  const lastGate = [...gated].reverse().find((p) => p.kind === 'threshold' || p.kind === '2d') || gated[gated.length - 1];
-  FB.sample = samples[0] || FB.data.samples[0].name;
-  // the population the analysis reports (the first metric's numerator), else the last gate drawn
-  const reported = ((FB.data.metrics || [])[0] || {}).numerator;
-  FB.pop = popDesc(reported) ? reported : (lastGate || {}).name;
-  if (carry) restoreView(carry);
-  drawBoard();
-  await ensureEvents();
-  redraw();
-}
-// ------------------------------------------------------------------ the view remembered per analysis
-// The plot type, X/Y channels, scale, overlay, population and sample are kept in this browser per analysis key, so
-// the board opens as it was left, also in a new version of the analysis; what that version no longer has (a channel,
-// a population, a sample) falls back to the default and the board says so. Private windows keep nothing.
-const MEM_PREFIX = 'ba.flow.board.';
-function viewOf() {
-  return { type: FB.type, x: FB.x, y: FB.y, scale: FB.scale, overlay: FB.overlay, pop: FB.pop, sample: FB.sample };
-}
-function recall(key) {
-  if (!key) return null;
-  try { const v = JSON.parse(localStorage.getItem(MEM_PREFIX + key) || 'null'); return v && typeof v === 'object' ? v : null; } catch { return null; }
-}
-function remember() {
-  if (!FB.key || !FB.data) return;
-  try { localStorage.setItem(MEM_PREFIX + FB.key, JSON.stringify(viewOf())); } catch { /* private window: not kept */ }
-}
-function forget() {
-  try { localStorage.removeItem(MEM_PREFIX + FB.key); } catch { /* nothing kept */ }
-}
-function restoreView(v) {
-  const gone = [];
-  const has = (s) => FB.data.samples.some((x) => x.name === s);
-  if (v.sample && has(v.sample)) FB.sample = v.sample; else if (v.sample) gone.push(`sample ${v.sample}`);
-  if (v.pop && popDesc(v.pop)) FB.pop = v.pop; else if (v.pop) gone.push(`population ${v.pop}`);
-  if (PLOT_TYPES.some(([k]) => k === v.type)) FB.type = v.type;
-  if (SCALES.some(([k]) => k === v.scale)) FB.scale = v.scale;
-  for (const k of ['x', 'y']) {
-    if (v[k] && chan(v[k])) FB[k] = v[k]; else if (v[k]) gone.push(`channel ${v[k]}`);
-  }
-  const ov = v.overlay || '';
-  if (ov === 'all' || (ov === 'groups' && (FB.data.groups || []).length)) FB.overlay = FB.type === 'histogram' ? ov : '';
-  else if (ov && has(ov) && ov !== FB.sample) FB.overlay = ov;
-  else if (ov) gone.push(`overlay ${ov}`);
-  FB.restored = { gone };
-}
-function resetView() {
-  forget();
-  const samples = usable();
-  const reported = ((FB.data.metrics || [])[0] || {}).numerator;
-  const gated = FB.data.populations.filter((p) => p.name !== 'root');
-  const lastGate = [...gated].reverse().find((p) => p.kind === 'threshold' || p.kind === '2d') || gated[gated.length - 1];
-  Object.assign(FB, { sample: samples[0] || FB.data.samples[0].name, pop: popDesc(reported) ? reported : (lastGate || {}).name,
-    type: 'pseudocolor', x: null, y: null, scale: 'gating', overlay: '', backgate: '', compare: '', restored: null });
-}
+// ------------------------------------------------------------------ the plots' axes and events
 function axesFor(pop) {
   const d = popDesc(pop) || {};
   return { x: FB.x || d.x || FB.data.channels[0].pnn, y: FB.y || d.y || (FB.data.channels[1] || FB.data.channels[0]).pnn };
@@ -558,139 +462,6 @@ export async function ensureEvents() {
   if (FB.compare) need.add(FB.compare);
   try { await Promise.all([...need].map(loadEvents)); } catch (e) { FB.ctx.toast(`Could not read the events: ${e.message}`, true); }
 }
-function drawBoard() {
-  const el = document.querySelector('#flowboard');
-  if (!el) return;
-  const D = FB.data;
-  const nGates = D.populations.filter((p) => p.kind === 'threshold' || p.kind === '2d').length;
-  el.innerHTML = `<div class="fb-head">
-      <div class="fb-head-l"><span class="fb-kicker">Working board</span><span class="fb-sub">${D.samples.length} samples · ${nGates} gates${D.samples.some((s) => s.compensated) ? ' · compensated' : ''}</span></div>
-      <div class="fb-head-r">
-        <button type="button" class="btn small" data-fb="adjust">${icon('sliders-horizontal', 14)}Adjust gate</button>
-        <span class="fb-menu-anchor"><button type="button" class="btn small" data-fb="fig-menu" aria-haspopup="menu">${icon('image', 14)}Add to figures ${icon('chevron-down', 13)}</button></span>
-        <div class="seg small" role="group" aria-label="Board or step list"><button type="button" class="on" aria-pressed="true">Board</button><button type="button" data-fb="steps" aria-pressed="false">Steps</button></div>
-      </div></div>
-    <div class="fb-grid">
-      <aside class="fb-left" aria-label="Samples and gating hierarchy">
-        <div class="fb-label">Samples</div><ul class="fb-samples" id="fb-samples"></ul>
-        <div class="fb-label">Gating hierarchy</div><ul class="fb-tree" id="fb-tree" role="tree"></ul>
-        <p class="fb-tip">Click a population to see where it came from; double-click to adjust its gate.</p>
-      </aside>
-      <div class="fb-center">
-        <div class="fb-strip-wrap"><div class="fb-label" id="fb-strip-label">Gating strategy</div><div class="fb-strip" id="fb-strip"></div></div>
-        <div class="fb-main">
-          <div class="fb-plotcol">
-            <div class="seg small fb-types" role="group" aria-label="Plot type">${PLOT_TYPES.map(([k, l]) => `<button type="button" data-type="${k}">${l}</button>`).join('')}</div>
-            <div class="fb-plots" id="fb-plots"></div>
-            <div class="fb-controls" id="fb-controls"></div>
-          </div>
-          <aside class="fb-right" aria-label="Population across samples">
-            <div class="fb-label" id="fb-stats-label"></div><div id="fb-stats"></div>
-          </aside>
-        </div>
-      </div>
-    </div>`;
-}
-function redraw() {
-  if (!document.querySelector('#flowboard .fb-grid')) return;
-  drawSamples(); drawTree(); drawStrip(); drawCentre(); drawStats();
-  remember();
-}
-function drawSamples() {
-  const el = document.querySelector('#fb-samples');
-  el.innerHTML = FB.data.samples.map((s) => `<li><button type="button" class="fb-sample ${s.name === FB.sample ? 'on' : ''} ${s.excluded ? 'excl' : ''}" data-sample="${esc(s.name)}" ${s.excluded ? `title="Excluded: ${esc(s.excluded)}"` : ''}>
-      <span class="fb-sname">${esc(s.name)}${s.group ? ` · ${esc(s.group)}` : ''}</span>${s.excluded ? '<span class="fb-tag">excluded</span>' : ''}<span class="sdot" data-bg="${esc(s.color || '#8E8E93')}" aria-hidden="true"></span></button></li>`).join('');
-}
-function drawTree() {
-  const el = document.querySelector('#fb-tree');
-  const rows = [];
-  const walk = (p, depth) => {
-    const d = popDesc(p); if (!d) return;
-    const st = stat(p, FB.sample);
-    const on = p === FB.pop;
-    rows.push(`<li role="treeitem" aria-selected="${on}"><button type="button" class="fb-node ${on ? 'on' : ''}" data-pop="${esc(p)}" data-depth="${depth}" title="${esc(d.words || '')}">
-      <span class="fb-indent fb-d${Math.min(depth, 8)}"></span>${depth ? '<span class="fb-branch">└</span>' : ''}<span class="fb-pname">${esc(p === 'root' ? 'All events' : p)}</span>
-      ${d.words && p !== 'root' ? `<span class="fb-words">${esc(d.words)}</span>` : ''}<span class="fb-pct">${st ? `${pct(st.pct_parent)}%` : '–'}</span></button></li>`);
-    for (const c of d.children || []) walk(c, depth + 1);
-  };
-  walk('root', 0);
-  el.innerHTML = rows.join('');
-}
-function drawStrip() {
-  const el = document.querySelector('#fb-strip');
-  document.querySelector('#fb-strip-label').textContent = `Gating strategy · ${FB.sample}`;
-  const path = pathOf(FB.pop).filter((p) => (popDesc(p) || {}).x);
-  if (!path.length) { el.innerHTML = '<p class="hint">This population has no gate of its own to draw.</p>'; return; }
-  el.innerHTML = path.map((p, i) => `${i ? `<span class="fb-arrow" aria-hidden="true">${icon('arrow-right', 14)}</span>` : ''}
-    <button type="button" class="fb-tile ${p === FB.pop ? 'on' : ''}" data-pop="${esc(p)}" title="${esc(p)}: double-click to adjust">
-      <canvas class="fb-tile-cv" data-tile="${esc(p)}" aria-label="${esc(p)} gate"></canvas><span class="fb-tile-name">${esc(p)}</span></button>`).join('');
-  for (const cv of el.querySelectorAll('canvas[data-tile]')) {
-    const p = cv.dataset.tile, d = popDesc(p);
-    drawPlot(cv, 108, 82, { sample: FB.sample, pop: p, x: d.x, y: d.y, type: FB.type === 'histogram' ? 'pseudocolor' : FB.type === 'dot' ? 'dot' : 'pseudocolor', scale: 'gating', small: true });
-  }
-}
-function drawCentre() {
-  const types = document.querySelectorAll('#flowboard .fb-types button');
-  types.forEach((b) => { b.classList.toggle('on', b.dataset.type === FB.type); b.setAttribute('aria-pressed', String(b.dataset.type === FB.type)); });
-  const host = document.querySelector('#fb-plots');
-  const { x, y } = axesFor(FB.backgate || FB.pop);
-  const pairs = [[FB.sample, FB.sample]];
-  if (FB.compare && FB.compare !== FB.sample) pairs.push([FB.compare, FB.compare]);
-  // the plot fits the space under the strip and above the composer (it never shrinks below 300 px)
-  const sc = host.closest('.ascroll'), top = host.getBoundingClientRect().top;
-  const bottom = sc ? sc.getBoundingClientRect().bottom : window.innerHeight;
-  const room = Math.max(300, Math.min(460, bottom - top - 64));
-  const width = Math.max(300, Math.min(room * 1.3, 560, (host.clientWidth || 520) / pairs.length - (pairs.length > 1 ? 10 : 0)));
-  const hgt = Math.round(Math.min(width * 0.84, room));
-  host.classList.toggle('two', pairs.length > 1);
-  host.innerHTML = pairs.map(([s]) => `<figure class="fb-fig">${pairs.length > 1 ? `<figcaption><span class="sdot" data-bg="${esc(sampleColor(s))}"></span>${esc(s)}</figcaption>` : ''}
-    <canvas class="fb-cv" data-sample="${esc(s)}" role="img" aria-label="${esc(FB.backgate ? `${FB.pop} backgated onto ${FB.backgate}` : `${FB.pop} gate`)} in ${esc(s)}"></canvas></figure>`).join('');
-  let shared = null;
-  for (const cv of host.querySelectorAll('canvas.fb-cv')) {
-    const o = { sample: cv.dataset.sample, pop: FB.backgate || FB.pop, x, y, type: FB.type, scale: FB.scale,
-      overlay: pairs.length > 1 ? '' : FB.overlay, highlight: FB.backgate ? FB.pop : null };
-    if (shared) { o.xr = shared.xr; o.yr = FB.type === 'histogram' ? null : shared.yr; }
-    const got = drawPlot(cv, width, hgt, o);
-    if (got && !shared) shared = got;
-    cv._plot = got; cv._opts = o;
-  }
-  drawControls(x, y);
-}
-function drawControls(x, y) {
-  const el = document.querySelector('#fb-controls');
-  const chans = FB.data.channels.filter((c) => !c.time);
-  const opt = (v, l, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`;
-  const others = FB.data.samples.filter((s) => s.name !== FB.sample);
-  const ancestors = pathOf(FB.pop).slice(0, -1).filter((p) => (popDesc(p) || {}).x);
-  el.innerHTML = `<label>X <select data-ctl="x">${chans.map((c) => opt(c.pnn, c.label === c.pnn ? c.pnn : `${c.short} · ${c.pnn}`, x)).join('')}</select></label>
-    <label ${FB.type === 'histogram' ? 'class="off"' : ''}>Y <select data-ctl="y" ${FB.type === 'histogram' ? 'disabled' : ''}>${chans.map((c) => opt(c.pnn, c.label === c.pnn ? c.pnn : `${c.short} · ${c.pnn}`, y)).join('')}</select></label>
-    <label>Scale <select data-ctl="scale">${SCALES.map(([k, l]) => opt(k, k === 'gating' ? `${l} (${scaleWords(x)})` : l, FB.scale)).join('')}</select></label>
-    <label>Overlay <select data-ctl="overlay">${opt('', 'none', FB.overlay)}${others.map((s) => opt(s.name, `${s.name}${s.group ? ` (${s.group})` : ''}`, FB.overlay)).join('')}
-      ${FB.type === 'histogram' ? `${opt('all', 'all samples', FB.overlay)}${(FB.data.groups || []).length ? opt('groups', 'groups pooled', FB.overlay) : ''}` : ''}</select></label>
-    ${ancestors.length ? `<label>Backgate onto <select data-ctl="backgate">${opt('', 'off', FB.backgate)}${ancestors.map((p) => opt(p, `${p} plot`, FB.backgate)).join('')}</select></label>` : ''}
-    ${FB.x || FB.y ? '<button type="button" class="linkish" data-fb="reset-axes">Gate axes</button>' : ''}
-    ${FB.compare ? `<button type="button" class="linkish" data-fb="uncompare">Close ${esc(FB.compare)}</button>` : ''}
-    ${FB.restored ? `<span class="fb-restored hint">Your last view${FB.restored.gone.length ? `; not in this version: ${esc(FB.restored.gone.join(', '))}` : ''}</span>` : ''}
-    <button type="button" class="linkish" data-fb="reset-view" title="Back to the default view of this analysis">Reset view</button>`;
-}
-function scaleWords(pnn) { const g = scaleOf(pnn, 'gating'); return g.kind === 'asinh' ? `asinh ${g.cofactor}` : g.kind; }
-function drawStats() {
-  const p = FB.pop, d = popDesc(p) || {};
-  document.querySelector('#fb-stats-label').textContent = `${p} · all samples`;
-  const { x } = axesFor(p);
-  const xc = chan(x) || {};
-  const rows = FB.data.samples.map((s) => {
-    const st = stat(p, s.name), m = ((FB.data.mfi || {})[p] || {})[s.name] || {};
-    if (!st) return '';
-    return `<tr class="${s.name === FB.sample ? 'on' : ''} ${s.excluded ? 'excl' : ''}" data-sample="${esc(s.name)}"><td><span class="sdot" data-bg="${esc(s.color || '#8E8E93')}"></span>${esc(s.name)}${s.group ? ` <span class="hint">${esc(s.group)}</span>` : ''}</td>
-      <td class="num">${pct(st.pct_parent)}</td><td class="num">${pct(st.pct_total)}</td><td class="num">${Number(st.count).toLocaleString()}</td>
-      <td class="num">${m[x] != null ? fmtMfi(m[x]) : '–'}</td></tr>`;
-  }).join('');
-  document.querySelector('#fb-stats').innerHTML = `<table class="fb-table"><thead><tr><th>Sample</th><th class="num" title="% of ${esc(d.parent === 'root' ? 'all events' : d.parent || '')}">% parent</th><th class="num">% total</th><th class="num">Count</th>
-    <th class="num" title="Median of ${esc(xc.label || x)} in ${esc(p)} (stored scale)">MFI ${esc(xc.short || x)}</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="hint">% parent, % total and counts are the analysis's stored numbers${d.parent ? ` (parent: ${esc(d.parent === 'root' ? 'all events' : d.parent)})` : ''}.</p>`;
-}
-function fmtMfi(v) { return Math.abs(v) >= 1000 ? Math.round(v).toLocaleString() : Number(v.toPrecision(3)).toString(); }
 
 // ------------------------------------------------------------------ hints (the analysis bench's suggestions)
 // What the data says about a population, and what to look at next: shown by the bench (bench_flow.js) as suggestions
@@ -756,79 +527,3 @@ export async function addFigure(kind) {
   } catch (e) { FB.ctx.toast(`Could not add the panel: ${e.message}`, true); }
 }
 function closeMenu() { document.querySelector('#fb-fig-menu')?.remove(); }
-function figMenu(btn) {
-  if (document.querySelector('#fb-fig-menu')) return closeMenu();
-  btn.parentElement.insertAdjacentHTML('beforeend', `<div class="fb-menu" id="fb-fig-menu" role="menu">
-    <button type="button" role="menuitem" data-figure="flow_plot">${icon('chart-scatter', 15)}This plot (${esc(PLOT_TYPES.find(([k]) => k === FB.type)[1].toLowerCase())}, with gates and %)</button>
-    <button type="button" role="menuitem" data-figure="flow_strategy">${icon('route', 15)}Gating strategy row for ${esc(FB.pop)}</button></div>`);
-}
-function startAdjust(pop) {
-  const d = popDesc(pop);
-  if (!d || !(d.kind === 'threshold' || d.kind === '2d')) {
-    const like = d && d.like;
-    if (like) return startAdjust(like);
-    return FB.ctx.toast(`${pop} has no gate of its own to adjust (it is ${d ? d.words : 'derived'}).`, true);
-  }
-  openAdjust({ ctx: FB.ctx, pop, sample: FB.sample, host: document.querySelector('#flowboard') });
-}
-// a gate on the centre plot under the pointer
-function gateAt(cv, e) {
-  const p = cv._plot; if (!p) return null;
-  const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
-  const inPoly = (pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-9) + xi) c = !c; } return c; };
-  const hits = p.gates.filter((gt) => (gt.kind === 'poly' ? inPoly(gt.pts) : x >= gt.x0 && x <= gt.x1 && y >= gt.y0 && y <= gt.y1));
-  return hits.length ? hits.sort((a, b) => (a.pop === FB.pop ? -1 : b.pop === FB.pop ? 1 : 0))[0].pop : null;
-}
-
-document.addEventListener('click', async (e) => {
-  if (!e.target.closest || !e.target.closest('#flowboard')) { if (!e.target.closest?.('#fb-fig-menu')) closeMenu(); return; }
-  const t = e.target.closest('[data-fb],[data-type],[data-sample],[data-pop],[data-fbsug],[data-figure]');
-  if (!t || t.closest('.adj-sheet')) return;
-  const fb = t.dataset.fb;
-  if (fb === 'steps') return setView('steps');
-  if (fb === 'adjust') return startAdjust(FB.pop);
-  if (fb === 'fig-menu') return figMenu(t);
-  if (fb === 'reset-axes') { FB.x = null; FB.y = null; return redraw(); }
-  if (fb === 'reset-view') { resetView(); await ensureEvents(); return redraw(); }
-  if (fb === 'uncompare') { FB.compare = ''; return redraw(); }
-  if (t.dataset.figure) return addFigure(t.dataset.figure);
-  if (t.dataset.type) { FB.type = t.dataset.type; if (FB.type !== 'histogram' && ['all', 'groups'].includes(FB.overlay)) FB.overlay = ''; await ensureEvents(); return redraw(); }
-  if (t.dataset.pop !== undefined && !t.closest('canvas')) {
-    // the second click of a double-click adjusts the gate (the first may have redrawn the strip under the pointer)
-    if (e.detail >= 2) return startAdjust(t.dataset.pop === 'root' ? FB.pop : t.dataset.pop);
-    let p = t.dataset.pop;
-    if (p === 'root') p = (popDesc('root').children || [])[0] || FB.pop;
-    if (p === FB.pop) return;
-    FB.pop = p; FB.x = null; FB.y = null; FB.backgate = '';
-    return redraw();
-  }
-  if (t.dataset.sample !== undefined && !t.matches('canvas')) {
-    FB.sample = t.dataset.sample; if (FB.compare === FB.sample) FB.compare = '';
-    await ensureEvents(); return redraw();
-  }
-});
-document.addEventListener('dblclick', (e) => {
-  if (!e.target.closest || !e.target.closest('#flowboard') || e.target.closest('.adj-sheet')) return;
-  const cv = e.target.closest('canvas.fb-cv');
-  if (cv) { const p = gateAt(cv, e); if (p) { e.preventDefault(); startAdjust(p); } }
-});
-// a single click on a gate of the centre plot selects that population (as in FlowJo)
-document.addEventListener('click', (e) => {
-  const cv = e.target.closest && e.target.closest('#flowboard canvas.fb-cv');
-  if (!cv || e.detail > 1) return;
-  const p = gateAt(cv, e);
-  if (p && p !== FB.pop && !FB.backgate) { FB.pop = p; FB.x = null; FB.y = null; redraw(); }
-});
-document.addEventListener('change', async (e) => {
-  const c = e.target.closest && e.target.closest('#flowboard [data-ctl]');
-  if (!c) return;
-  const k = c.dataset.ctl, v = c.value;
-  if (k === 'x' || k === 'y') FB[k] = v;
-  if (k === 'scale') FB.scale = v;
-  if (k === 'overlay') { FB.overlay = v; FB.compare = ''; }
-  if (k === 'backgate') FB.backgate = v;
-  await ensureEvents();
-  redraw();
-});
-window.addEventListener('resize', () => { if (FB.data && document.querySelector('#flowboard .fb-grid') && !document.querySelector('.adj-sheet')) { clearTimeout(FB.rt); FB.rt = setTimeout(redraw, 120); } });
-matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (FB.data && document.querySelector('#flowboard .fb-grid')) redraw(); });

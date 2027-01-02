@@ -327,7 +327,6 @@ pre.log { font: var(--fs-11)/1.45 var(--mono); background: var(--paper); border:
 .insp-body .kv { grid-template-columns: 90px minmax(0, 1fr); font-size: var(--fs-12); }
 .insp-body img { max-width: 100%; border: 1px solid var(--rule); border-radius: var(--radius-control); background: var(--color-figure); }
 
-
 @media (max-width: 900px) {
   .inspector { position: fixed; right: 0; top: 0; bottom: 0; width: min(360px, 90vw); }
 }
@@ -481,7 +480,6 @@ tr.missing td { color: var(--faint); }
 .rc-band-r { fill: transparent; pointer-events: all; stroke: var(--oi-green); stroke-width: 1.5; cursor: move; }
 .rc-band.sat .rc-band-r { stroke: var(--plot-bad); }
 .rc-band-h { fill: var(--oi-green); cursor: nwse-resize; }
-.adjust-card { border-top: 1px solid var(--rule); padding-top: 8px; margin-top: 10px; }
 .rc-pool { fill: var(--plot-pool); fill-opacity: .45; stroke: var(--plot-pool-edge); stroke-width: 1; }
 
 /* ============================================================ controls (DESIGN-SYSTEM-2): one control radius, hairlines */

@@ -1,11 +1,7 @@
 // Interactive gates: drag the cut on a 1-D plot, or a polygon's vertices on a 2-D scatter.
 // Split out of app.js (the shell): it shares the shell's state and helpers through app.js's exports.
-import { $, $h, api, fileUrl, go, loadRuns, state, toast } from './app.js';
-import { CARD_KINDS, bindCards, collectCard, renderCard } from './review_cards.js';
-import { collectReview } from './checkpoints.js';
+import { $, api, go, loadRuns, state, toast } from './app.js';
 import { esc } from './lib/dom.js';
-import { mountAdjustEffect } from './adjust.js';
-import { withEnvConfirm } from './environment.js';
 
 // ------------------------------------------------------------------ interactive gates (drag the cut on the plot)
 const PLOT_W = 560, PLOT_H = 150, PAD_L = 10, PAD_R = 10, PAD_T = 14, PAD_B = 22;
@@ -184,50 +180,6 @@ function polygonChanges() {
 }
 let vdrag = null;
 
-// adjust gates on a finished analysis -> a new version (no model)
-async function showGateEditor() {
-  const d = state.run, el = $('#run-review');
-  el.dataset.rid = 'gate-editor';
-  el.innerHTML = '<div class="question" id="gate-editor"><p class="empty">Rebuilding the gates on the files…</p></div>';
-  try {
-    const { gates } = await api(`/api/runs/${encodeURIComponent(d.id)}/gates`);
-    state.gateData = gates; initPolys(gates);
-    const blocks = gates.filter((g) => (g.rules || []).length || g.kind === '2d').map((g) => {
-      if (g.kind === '2d') return gate2dBlock(g, false);
-      const samples = Object.keys(g.samples);
-      const head = g.rules.map((ru) => `<th>${esc(ru.channel)} ${esc(ru.op)}</th>`).join('');
-      const rows = samples.map((s) => `<tr><td>${esc(s)}</td>${g.rules.map((ru) => { const v = (g.samples[s].thresholds || {})[ru.channel];
-        return `<td><input type="number" step="any" class="thr" data-gate="${esc(g.name)}" data-channel="${esc(ru.channel)}" data-sample="${esc(s)}" data-orig="${v ?? ''}" value="${v ?? ''}"></td>`; }).join('')}
-        <td class="pct" data-gate="${esc(g.name)}" data-sample="${esc(s)}">${g.samples[s].pct_of_parent ?? 'n/a'}%</td></tr>`).join('');
-      return `<div class="review-gate"><b>${esc(g.name)}</b> <span class="hint">inside ${esc(g.parent === 'root' ? 'all events' : g.parent)}</span>
-        ${gatePlots(g)}<table class="review-table"><thead><tr><th>Sample</th>${head}<th>% of parent</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-    }).join('');
-    $h('#gate-editor').innerHTML = `<div class="who">Adjust the gates of this analysis</div>
-      <p class="hint">Move any cut or polygon corner. A new version is made from the agent's own recorded steps with your gates, without the model: every output, metric and cited number is recomputed; this version is kept.</p>
-      ${blocks}<div class="row review-actions"><button class="btn primary" data-act="make-regate">Make a new version with these gates</button>
-      <button class="btn" data-act="close-editor">Cancel</button></div>`;
-  } catch (e) { $h('#gate-editor').innerHTML = `<div class="error-box">${esc(e.message)}</div>`; }
-}
-// adjust any assay on a finished analysis: its review cards rebuilt without the model -> a new version
-async function showAdjust() {
-  const d = state.run, el = $('#run-review');
-  el.dataset.rid = 'adjust';
-  el.innerHTML = '<div class="question" id="adjust-editor"><p class="empty">Rebuilding the analysis on its files (no model)…</p></div>';
-  try {
-    const got = await api(`/api/runs/${encodeURIComponent(d.id)}/adjust`);
-    const cards = got.reviews.filter((r) => CARD_KINDS.includes(r.kind));
-    if (!cards.length) throw new Error('nothing here can be adjusted without the model; use Revise');
-    const fu = (p) => fileUrl(d.id, got.files_prefix + p);
-    bindCards(cards, fu);
-    state.adjustCards = cards;
-    $h('#adjust-editor').innerHTML = `<div class="who">Adjust this analysis</div>
-      <p class="hint">The same checks the agent offers during a run. Change anything below; a new version is made from the agent's own recorded steps with your changes, without the model: every output, metric and cited number is recomputed. This version is kept.</p>
-      ${cards.map((r) => `<section class="adjust-card"><h2>${esc(r.title || r.kind)}</h2>${renderCard(r, fu)}</section>`).join('')}
-      <div class="row review-actions"><button class="btn primary" data-act="make-adjust">Make a new version with these changes</button>
-      <button class="btn" data-act="close-editor">Cancel</button></div>`;
-    mountAdjustEffect($('#adjust-editor'), { cards, run: d.id, api });   // the live effect beside the cards (adjust.js)
-  } catch (e) { $h('#adjust-editor').innerHTML = `<div class="error-box">${esc(e.message)}</div><button class="btn" data-act="close-editor">Close</button>`; }
-}
 function showRevise() {
   const el = $('#run-review');
   el.dataset.rid = 'revise';
@@ -312,32 +264,12 @@ function installGates() {
     redrawPoly(e.target.dataset.gate, true);
   });
   document.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-act="adjust-gates"],[data-act="adjust-any"],[data-act="make-adjust"],[data-act="revise"],[data-act="make-regate"],[data-act="close-editor"]');
+    const t = e.target.closest('[data-act="revise"],[data-act="close-editor"]');
     if (!t) return;
     e.stopPropagation();
-    const d = state.run;
     try {
-      if (t.dataset.act === 'adjust-gates') return showGateEditor();
-      if (t.dataset.act === 'adjust-any') return showAdjust();
-      if (t.dataset.act === 'make-adjust') {
-        const root = $('#adjust-editor');
-        const responses = (state.adjustCards || []).map((r) => ({ kind: r.kind, decision: 'adjust', ...collectCard(r, root) }))
-          .filter((x) => Object.keys(x).length > 2);
-        if (!responses.length) return toast('Change something first.', true);
-        // the environment changed since the analysis ran: the differences are shown and confirmed first (environment.js)
-        const r = await withEnvConfirm((allow) => api(`/api/runs/${encodeURIComponent(d.id)}/adjust`, { method: 'POST', json: { responses, allow_env_change: allow } }));
-        window.BAKeep?.offerAdjust({ kind: 'adjust', run: r.id, base: d.id, changes: r.changes });   // "Use this next time?"
-        await loadRuns(); return go(`#/run/${encodeURIComponent(r.id)}/report`);
-      }
       if (t.dataset.act === 'revise') return showRevise();
       if (t.dataset.act === 'close-editor') { $('#run-review').innerHTML = ''; $('#run-review').dataset.rid = ''; return; }
-      if (t.dataset.act === 'make-regate') {
-        const { changes } = collectReview('gates', '#gate-editor');
-        if (!changes.length) return toast('Move at least one cut first.', true);
-        const r = await withEnvConfirm((allow) => api(`/api/runs/${encodeURIComponent(d.id)}/regate`, { method: 'POST', json: { changes, allow_env_change: allow } }));
-        window.BAKeep?.offerAdjust({ kind: 'gates', run: r.id, base: d.id, changes });              // "Use this next time?"
-        await loadRuns(); return go(`#/run/${encodeURIComponent(r.id)}/report`);
-      }
     } catch (err) { toast(String(err.message || err), true); }
   }, true);
   document.addEventListener('submit', async (e) => {
