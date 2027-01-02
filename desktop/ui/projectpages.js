@@ -2,6 +2,7 @@
 // Split out of app.js (the shell): it shares the shell's state and helpers through app.js's exports.
 import { $, DESKTOP, KIND, api, drawComposite, fileUrl, fullWhen, go, invoke, loadRuns, main, serverFolder, state, statusMark, statusOf, toast } from './app.js';
 import { esc } from './lib/dom.js';
+import { pageHead } from './lib/toolbar.js';   // the page toolbar: title, line, actions, one primary (P2.5)
 
 // ------------------------------------------------------------------ projects
 // A project is a folder the scientist gives BenchAnalyst: it is scanned, each experiment folder is identified from its
@@ -9,10 +10,10 @@ import { esc } from './lib/dom.js';
 const ASSAY_LABELS = { flow: 'Flow cytometry', scrna: 'Single-cell RNA-seq', ihc: 'IHC (brightfield)', if: 'Immunofluorescence',
   westernblot: 'Western blot', gel: 'DNA gel', elisa: 'ELISA', qpcr: 'qPCR', platereader: 'Plate reader' };
 async function renderProjects() {
-  main().innerHTML = `<div class="page"><div class="page-head"><h1>Projects</h1></div>
-    <div class="page-meta">Give BioAnalyst the folder a project lives in: on this computer, a mounted server or NAS share, or a cloud-sync folder.
+  main().innerHTML = `<div class="page">${pageHead({ title: 'Projects',
+      sub: `Give BioAnalyst the folder a project lives in: on this computer, a mounted server or NAS share, or a cloud-sync folder.
       It scans every subfolder, recognizes each experiment from its files (FCS, count matrices, qPCR exports, plate grids and maps, blot scans, IHC and fluorescence images),
-      and keeps the analyses next to the data. Nothing is copied or moved.</div>
+      and keeps the analyses next to the data. Nothing is copied or moved.` })}
     <div id="proj-body"><p class="empty">Loading…</p></div></div>`;
   try {
     const d = await api('/api/projects');
@@ -56,11 +57,11 @@ async function renderProject(id) {
   const needSheet = d.experiments.filter((e) => !e.sheet).length;
   const act = d.activity.slice(0, 25).map((ev) => `<li><span class="when">${esc(ev.time.slice(5, 16))}</span> <a href="#/exp/${encodeURIComponent(ev.experiment_id)}">${esc(ev.experiment)}</a>
     <span class="what">${esc(ev.kind.replace('_', ' '))}</span> ${esc(ev.text || ev.title || ev.decision || ev.reason || ev.question || '')}</li>`).join('');
-  main().innerHTML = `<div class="page" id="project-root"><div class="page-head"><h1>${esc(p.label)}</h1>
-      <div class="actions"><button class="btn" data-act="proj-scan">Scan again</button>
-      <button class="btn primary" data-act="proj-analyze" ${todo ? '' : 'disabled'}>Analyze all new (${todo})</button></div></div>
-    <div class="page-meta"><span class="mono">${esc(p.path)}</span><span class="tag">${esc(KIND[p.kind] || p.kind)}</span>${p.description ? `<span>${esc(p.description)}</span>` : ''}
-      ${p.scanned ? `<span>Scanned ${esc(fullWhen(p.scanned))}</span>` : ''}</div>
+  main().innerHTML = `<div class="page" id="project-root">${pageHead({ title: p.label, back: { href: '#/projects', label: 'Projects' },
+      actions: [{ label: 'Scan again', icon: 'refresh-cw', act: 'proj-scan' }],
+      primary: { label: `Analyze all new (${todo})`, act: 'proj-analyze', disabled: !todo },
+      sub: `<span class="mono">${esc(p.path)}</span><span class="tag">${esc(KIND[p.kind] || p.kind)}</span>${p.description ? `<span>${esc(p.description)}</span>` : ''}
+      ${p.scanned ? `<span>Scanned ${esc(fullWhen(p.scanned))}</span>` : ''}` })}
     <div class="proj-summary">${Object.entries(p.by_assay).map(([a, n]) => `<span class="chip"><b>${n}</b> ${esc(ASSAY_LABELS[a] || a)}</span>`).join('')}
       <span class="chip"><b>${p.analyzed}</b> analyzed</span>${p.running ? `<span class="chip"><b>${p.running}</b> running</span>` : ''}
       ${p.attention ? `<span class="chip warn"><b>${p.attention}</b> need you</span>` : ''}${needSheet ? `<span class="chip warn"><b>${needSheet}</b> need a sheet</span>` : ''}</div>

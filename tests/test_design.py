@@ -208,3 +208,20 @@ def test_no_script_adds_a_stylesheet():
     found = [p.name for p in UI.glob("*.js")
              if re.search(r"createElement\(\s*['\"](link|style)['\"]|\.rel\s*=\s*['\"]stylesheet", p.read_text(encoding="utf-8"))]
     assert found == []
+
+
+def test_the_page_toolbar_has_one_primary_at_most():
+    """P2.5: the list and tool pages draw their top with lib/toolbar.js (title, line, actions, one primary), as
+    BioManager's pages do; no page writes its own <h1> header any more, except the workspace headers (the analysis
+    page, the experiment page, the workflow editor's editable name)."""
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    root = Path(__file__).resolve().parents[1]
+    if node:
+        out = subprocess.run([node, "--test", str(root / "tests" / "js" / "toolbar.test.mjs")],
+                             capture_output=True, text=True, timeout=120, cwd=root)
+        assert out.returncode == 0, out.stdout[-4000:] + out.stderr[-2000:]
+    ui = root / "desktop" / "ui"
+    own = {p.name for p in ui.glob("*.js") if "<h1" in p.read_text(encoding="utf-8")}
+    assert own <= {"experiment.js", "runpage.js"}, f"a page header of its own: use pageHead() from lib/toolbar.js: {sorted(own)}"

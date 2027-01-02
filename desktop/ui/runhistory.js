@@ -6,6 +6,7 @@ import { aurl, loadRun } from './runpage.js';
 import { esc } from './lib/dom.js';
 import { icon } from './icons.js';
 import { outputListHtml } from './outputs.js';
+import { pageHead } from './lib/toolbar.js';   // the page toolbar: title, line, actions, one primary (P2.5)
 
 // ---- full-page History (§4.4)
 async function renderHistoryPage(key) {
@@ -18,9 +19,8 @@ async function renderHistoryPage(key) {
   const turns = H.turns.filter((t) => t.kind !== 'working').filter((t) => !f.changes || t.kind === 'change' || t.kind === 'undo' || t.kind === 'restore')
     .filter((t) => !f.stage || (t.changes || []).some((c) => c.stage === f.stage) || t.stage === f.stage);
   const back = V.run ? `#/run/${encodeURIComponent(V.run)}/results` : '#/';
-  main().innerHTML = `<div class="page history-page"><div class="page-head"><a class="btn small" href="${back}">Back to the analysis</a></div>
-    <h1>History of ${esc(V.name || 'the analysis')}</h1>
-    <p class="page-meta">Every question and change, and every version. Undo moves the current version back; nothing is ever deleted, and any version can be restored.</p>
+  main().innerHTML = `<div class="page history-page">${pageHead({ title: `History of ${V.name || 'the analysis'}`, back: { href: back, label: 'Back to the analysis' },
+      sub: 'Every question and change, and every version. Undo moves the current version back; nothing is ever deleted, and any version can be restored.' })}
     <div class="row hist-filters"><label for="hf-stage">Stage</label><select id="hf-stage"><option value="">All stages</option>${Object.entries(STAGE_NAMES).map(([k, l]) => `<option value="${k}" ${f.stage === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <label class="switch"><input type="checkbox" id="hf-changes" ${f.changes ? 'checked' : ''}> Changes only</label></div>
     <div class="hist-grid"><section><div class="slabel">Turns</div><ol class="hs-list full">${turns.slice().reverse().map((t, i) => turnRow(t, i === 0, cur, true)).join('') || '<li class="hint">Nothing here.</li>'}</ol></section>

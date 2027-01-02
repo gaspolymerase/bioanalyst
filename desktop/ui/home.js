@@ -8,6 +8,7 @@
 // here asks the backend for more, so Home draws at once.
 import { esc } from './lib/dom.js';
 import { icon } from './icons.js';
+import { pageHead } from './lib/toolbar.js';   // the page toolbar: title, line, actions, one primary (P2.5)
 
 function greeting(d = new Date()) {
   const h = d.getHours();
@@ -85,13 +86,11 @@ export function renderHome(ctx) {
 
   // the page scrolls under the floating AI window (the shell mounts it in #composer-wrap: questions across the lab)
   ctx.main().innerHTML = `<div class="xpage" id="home-shell"><div class="xscroll"><div class="page home">
-    <header class="hm-hero">
-      <div><div class="hm-date">${esc(date)}</div><h1>${esc(greeting(now))}</h1>
-        <p class="hm-lede">${needs ? `${needs} analys${needs === 1 ? 'is needs' : 'es need'} you` : 'Nothing needs you'}${S.running.length ? `, ${S.running.length} running` : ''}.
-          Drop data files anywhere in the window to start an analysis.</p></div>
-      <div class="hm-actions"><button type="button" class="btn" data-home="ask">${icon('message-square', 15)}Ask across the lab</button>
-        <a class="btn primary" href="#/new">${icon('plus', 15)}New analysis</a></div>
-    </header>
+    ${pageHead({ kicker: date, title: greeting(now),
+      sub: `${needs ? `${needs} analys${needs === 1 ? 'is needs' : 'es need'} you` : 'Nothing needs you'}${S.running.length ? `, ${S.running.length} running` : ''}.
+          Drop data files anywhere in the window to start an analysis.`,
+      actions: [{ label: 'Ask across the lab', icon: 'message-square', attrs: 'data-home="ask"' }],
+      primary: { label: 'New analysis', icon: 'plus', href: '#/new' } })}
     ${conflicts ? `<a class="hm-banner" href="#/conflicts">${icon('git-compare-arrows', 16)}<span><b>${conflicts} result${conflicts === 1 ? '' : 's'} disagree</b> across experiments in the lab's knowledge base.</span><span class="hm-go">Look</span></a>` : ''}
     <div class="hm-grid">
       ${card({ title: 'Needs you', count: needs || null, body: waitingBody, cls: 'wide needs' })}

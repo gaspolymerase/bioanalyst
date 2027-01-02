@@ -12,6 +12,7 @@ import { icon } from './icons.js';
 
 const BA = () => window.BA;
 import { esc } from './lib/dom.js';
+import { pageHead } from './lib/toolbar.js';   // the page toolbar: title, line, actions, one primary (P2.5)
 const enc = encodeURIComponent;
 const STATUSES = [['active', 'Active'], ['planned', 'Planned'], ['done', 'Done'], ['all', 'All']];
 const SCOPE = { read: 'Read only', propose: 'Read and propose', write: 'Read and change' };
@@ -64,8 +65,8 @@ export async function renderBioManager(route) {
   markDot(conn);
   if (route && route.id) return renderExperiment(route.id);
   el.innerHTML = `<div class="page bm">
-    <header class="bm-head">${icon('biomanager', 22)}<div><h1>BioManager</h1>
-      <p class="hint">Your lab's experiments, as BioManager keeps them. Analyse one here: its readings, animals and groups come with it. When the report is ready, send it back for its owner to approve.</p></div></header>
+    ${pageHead({ title: 'BioManager', icon: 'biomanager',
+      sub: 'Your lab’s experiments, as BioManager keeps them. Analyse one here: its readings, animals and groups come with it. When the report is ready, send it back for its owner to approve.' })}
     <section class="bm-card">${connectionHtml(conn)}</section>
     ${conn.connected ? `<section class="bm-card bm-list-card">
       <div class="bm-tools"><div class="seg small" role="group" aria-label="Which experiments">${STATUSES.map(([k, l]) => `<button type="button" data-bm-status="${k}" class="${S.status === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
@@ -153,8 +154,8 @@ async function renderExperiment(id) {
     ...(e.planned_test ? [['Planned test', esc(e.planned_test)]] : []),
   ];
   el.innerHTML = `<div class="page bm">
-    <p class="bm-crumb"><a href="#/biomanager">${icon('biomanager', 14)} BioManager</a></p>
-    <header class="page-head"><h1>${esc(e.name)}</h1><span class="bm-status s-${esc(e.status)}">${esc(e.status)}</span></header>
+    ${pageHead({ title: e.name, back: { href: '#/biomanager', label: 'BioManager' },
+      tools: `<span class="bm-status s-${esc(e.status)}">${esc(e.status)}</span>` })}
     ${e.description ? `<p class="bm-desc">${esc(e.description)}</p>` : ''}
     <div class="bm-grid">
       <section class="bm-card"><dl class="bm-facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>

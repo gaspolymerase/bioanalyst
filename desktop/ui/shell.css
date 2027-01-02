@@ -1288,3 +1288,17 @@ li:hover > .an-row .atime, li:focus-within > .an-row .atime, li:has(> .an-menu[a
 .og-files td { padding-left: 12px; }
 .og-section { margin-top: 22px; }
 @media (prefers-reduced-motion: reduce) { .og-group > summary .ic:last-child { transition: none; } }
+
+/* ------------------------------------------------------------ the page toolbar (lib/toolbar.js, P2.5): as BioManager's
+   pages have it, the title and the line under it on the left, the page's actions on the right, one primary at most */
+.ptb { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; margin: 4px 0 14px; }
+.ptb-text { flex: 1 1 360px; min-width: 0; }
+.ptb h1 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.ptb h1 .ic { color: var(--brand-600); flex: none; }
+.ptb-kicker { font-size: var(--fs-12); font-weight: 600; color: var(--ink-2); margin-bottom: 2px; }
+.ptb-back { display: inline-flex; align-items: center; gap: 2px; font-size: var(--fs-13); color: var(--ink-2); text-decoration: none; margin-bottom: 6px; }
+.ptb-back:hover { color: var(--ink); }
+.ptb-sub { margin: 4px 0 0; }
+.ptb-sub .hint, .ptb-sub p { margin: 0; }
+.ptb-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ptb-acts .btn .ic { flex: none; }

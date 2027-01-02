@@ -167,12 +167,7 @@ dialog.env-dialog::backdrop { background: rgba(10, 14, 12, .45); }
 /* Public data and paper reproduction (public.js). Monochrome chrome through the app's tokens; no colour but status. */
 .pub { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
 .pub .back { color: var(--color-ink-soft); text-decoration: none; font-size: var(--fs-13); }
-.pub-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-.pub-head h1 { margin: 2px 0 6px; font-size: var(--fs-22); letter-spacing: -.01em; line-height: 1.25; }
-.pub-head .hint { margin: 0; line-height: 1.5; }
-.pub-head a { color: var(--color-ink); }
-.pub-head .hint svg, .pub-hit svg, .pub .btn svg { display: inline-block; vertical-align: -2px; margin-right: 2px; }
-.pub-kicker { font-size: var(--fs-13); font-weight: 600; color: var(--color-ink); }
+.pub .ptb-sub svg, .pub-hit svg, .pub .btn svg { display: inline-block; vertical-align: -2px; margin-right: 2px; }
 .pub-switch { white-space: nowrap; margin-top: 6px; }
 .pub-card { background: var(--color-surface); border: 1px solid var(--color-hairline); border-radius: var(--radius-card);
   padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
@@ -220,7 +215,7 @@ details.pub-card > summary { cursor: pointer; }
 .repro-num small { color: var(--color-muted); font-size: var(--fs-12); max-width: 220px; line-height: 1.35; }
 .repro-card td.chg { font-weight: 600; }
 .repro-card q { quotes: "\201C" "\201D"; }
-@media (max-width: 720px) { .pub-head { flex-direction: column; } .pub-hit { grid-template-columns: minmax(0, 1fr); } .pub-hit-go { grid-column: 1; grid-row: auto; } }
+@media (max-width: 720px) { .pub-hit { grid-template-columns: minmax(0, 1fr); } .pub-hit-go { grid-column: 1; grid-row: auto; } }
 
 /* Workflows (workflows.js): the list, and the workflow page as an editor in the grouped rows of the Settings page.
    Monochrome like the rest of the chrome, the tokens in tokens.css; a changed row is marked with a bar, never a
@@ -471,8 +466,6 @@ details.pub-card > summary { cursor: pointer; }
 .gal-imp-head { display: flex; gap: 16px 20px; align-items: flex-start; margin: 4px 0 18px; flex-wrap: wrap; }
 .gal-imp-thumb { width: 200px; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--radius-pane); border: 1px solid var(--color-sand-200); background: var(--color-recess); flex: none; }
 .gal-imp-titles { flex: 1 1 320px; min-width: 0; display: grid; gap: 6px; }
-.gal-imp-titles h1 { margin: 0; font-size: var(--fs-22); font-weight: 600; letter-spacing: -.02em; line-height: 1.25; overflow-wrap: anywhere; }
-.gal-imp-desc { margin: 0; color: var(--color-ink-soft); font-size: var(--fs-13); line-height: 1.5; }
 .gal-imp-titles .wfe-meta { margin-top: 2px; }
 .gal-imp-titles .wfe-meta .chip { display: inline-flex; align-items: center; gap: 5px; }
 .gal-imp-titles .wfe-meta .mono { font-size: var(--fs-12); overflow-wrap: anywhere; }
@@ -564,7 +557,6 @@ details.pub-card > summary { cursor: pointer; }
   .gal-cards { grid-template-columns: minmax(0, 1fr); }
   .gal-src-head .btn { margin-left: 0; }
   .gal-imp-thumb { width: 100%; max-width: 240px; }
-  .gal-imp-titles h1 { font-size: var(--fs-22); }
   .gal-form, .gal-sr { grid-template-columns: minmax(0, 1fr); }
   .gal-page { padding-bottom: 40px; }
   .gal-imp-bar { position: static; box-shadow: var(--shadow-xs); margin-top: 18px; }   /* a phone keeps the page in view */
@@ -577,10 +569,6 @@ details.pub-card > summary { cursor: pointer; }
 /* The BioManager page (biomanager.js): the connection, the lab's experiments, one experiment, and the Results card of an
    analysis made from one. Cards of thick glass over the wallpaper, rows as BioManager's lists draw them. */
 .bm { max-width: 980px; }
-.bm-head { display: flex; align-items: flex-start; gap: 12px; margin: 4px 0 14px; }
-.bm-head > .ic { color: var(--brand-600); margin-top: 4px; }
-.bm-head h1 { margin: 0 0 4px; font-size: var(--fs-22); font-weight: 700; letter-spacing: -.02em; }
-.bm-head .hint { margin: 0; max-width: 70ch; line-height: 1.5; }
 
 .bm-card { border-radius: var(--radius-pane); background: var(--glass-thick); padding: 16px 18px; margin: 0 0 14px;
   box-shadow: var(--glass-edge), var(--glass-lift); }

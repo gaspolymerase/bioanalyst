@@ -4,6 +4,7 @@ import { $, api, fileUrl, fmtValue, loadRuns, main, showHome, state, when } from
 import { customProvenanceHtml } from './customstep.js';
 import { esc } from './lib/dom.js';
 import { needsCount } from './home.js';
+import { pageHead } from './lib/toolbar.js';   // the page toolbar: title, line, actions, one primary (P2.5)
 
 // ------------------------------------------------------------------ inspector (citations)
 function closeInspector() {
@@ -77,8 +78,8 @@ function kbInspector(r) {
 
 // ------------------------------------------------------------------ conflicts
 async function renderConflicts() {
-  main().innerHTML = `<div class="page"><div class="page-head"><h1>Conflicts across experiments</h1></div>
-    <div class="page-meta">The same contrast going opposite ways, or the same subject measured very differently, in two experiments.</div>
+  main().innerHTML = `<div class="page">${pageHead({ title: 'Conflicts across experiments',
+      sub: 'The same contrast going opposite ways, or the same subject measured very differently, in two experiments.' })}
     <div id="conf-body"><p class="empty">Loading…</p></div></div>`;
   try {
     const [c] = await Promise.all([api('/api/conflicts'), loadRuns()]);

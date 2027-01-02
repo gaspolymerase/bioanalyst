@@ -15,6 +15,7 @@ import { importEnvironmentHtml } from './environment.js';   // the package's env
 
 const BA = () => window.BA;
 import { esc } from './lib/dom.js';
+import { pageHead } from './lib/toolbar.js';   // the page toolbar: title, line, actions, one primary (P2.5)
 const enc = encodeURIComponent;
 const ASSAY = { flow: ['Flow cytometry', 'chart-scatter'], elisa: ['ELISA', 'test-tube'], platereader: ['Plate reader', 'grid-3x3'],
   qpcr: ['qPCR', 'dna'], scrna: ['Single-cell RNA-seq', 'blend'], westernblot: ['Western blot', 'scan-line'], ihc: ['Images', 'microscope'],
@@ -238,9 +239,10 @@ export async function renderImportPreview(token) {
   const params = p.parameters.map((x) => ({ label: x.label, value: x.words, help: x.kind === 'setting' ? `pins ${x.key}` : 'a gate threshold the run starts from' }));
   const pins = p.settings.map((x) => ({ label: x.label, value: x.words, help: x.key }));
   main().innerHTML = `<div class="page wfe-page gal-page" id="gal-import" data-token="${esc(token)}">
-    <div class="crumbs"><a href="#/workflows">Workflows</a> / Import a workflow</div>
+    ${pageHead({ back: { href: '#/workflows', label: 'Workflows' }, kicker: 'Import a workflow', title: p.name,
+      sub: p.description ? `<span>${esc(p.description)}</span>` : '' })}
     <div class="gal-imp-head">${p.thumbnail ? `<img class="gal-imp-thumb" src="${p.thumbnail}" alt="The package's thumbnail: its figure page layout">` : ''}
-      <div class="gal-imp-titles"><h1>${esc(p.name)}</h1>${p.description ? `<p class="gal-imp-desc">${esc(p.description)}</p>` : ''}
+      <div class="gal-imp-titles">
         <div class="wfe-meta">${chipsOf(p)}</div><div class="gal-imp-val">${validationHtml(p.validation, { compact: true })}</div></div></div>
     ${p.importable ? '' : `<div class="error-box gal-refused" role="alert"><b>This package cannot be imported.</b><ul>${p.refusals.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`}
     ${warnHtml(p)}

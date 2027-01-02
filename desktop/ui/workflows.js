@@ -16,6 +16,7 @@ import { importedInfo, openExportDialog, renderCommunity } from './gallery.js';
 
 const BA = () => window.BA;
 import { esc } from './lib/dom.js';
+import { pageHead } from './lib/toolbar.js';   // the page toolbar: title, line, actions, one primary (P2.5)
 const enc = encodeURIComponent;
 const ASSAY = { flow: ['Flow cytometry', 'chart-scatter'], elisa: ['ELISA', 'test-tube'], platereader: ['Plate reader', 'grid-3x3'],
   qpcr: ['qPCR', 'dna'], scrna: ['Single-cell RNA-seq', 'blend'], westernblot: ['Western blot', 'scan-line'], ihc: ['Images', 'microscope'],
@@ -91,8 +92,8 @@ function dialog({ title, body = '', ok = 'OK', danger = false, okDisabled = fals
 export async function renderWorkflowList() {
   const { main, api } = BA();
   saveDraftOnLeave();
-  main().innerHTML = `<div class="page wfe-page" id="wfl-root"><div class="page-head"><h1>Workflows</h1></div>
-    <div class="page-meta">Analyses the lab runs again on new data. Save one from any finished analysis (⋯ › Save as workflow…) or from the start sheet of a new analysis; open one to edit its steps, defaults and question.</div>
+  main().innerHTML = `<div class="page wfe-page" id="wfl-root">${pageHead({ title: 'Workflows',
+      sub: 'Analyses the lab runs again on new data. Save one from any finished analysis (⋯ › Save as workflow…) or from the start sheet of a new analysis; open one to edit its steps, defaults and question.' })}
     <div id="wfl-body"><p class="empty">Loading…</p></div><div id="gal-slot"></div></div>`;
   renderCommunity(document.querySelector('#gal-slot'));          // gallery.js: packages of the lab's gallery sources
   let list;

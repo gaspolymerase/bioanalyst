@@ -11,6 +11,7 @@ import { icon } from './icons.js';
 
 const BA = () => window.BA;
 import { esc } from './lib/dom.js';
+import { pageHead } from './lib/toolbar.js';   // the page toolbar: title, line, actions, one primary (P2.5)
 const enc = encodeURIComponent;
 const mb = (n) => (n == null ? '?' : n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : n >= 1e3 ? `${Math.round(n / 1e3)} kB` : `${n} B`);
 const GROUPS = [['all', 'All'], ['papers', 'Papers'], ['scrna', 'Single-cell'], ['files', 'Files (flow, plates, blots, images)'], ['images', 'Image archives']];
@@ -40,9 +41,9 @@ export async function renderPublic(route) {
   try { await databases(); } catch (e) { el.innerHTML = `<div class="page pub"><div class="error-box">${esc(e.message)}</div></div>`; return; }
   if (route && route.db && route.acc) return renderRecord(route.db, route.acc);
   el.innerHTML = `<div class="page pub">
-    <header class="pub-head"><div><h1>Public data</h1>
-      <p class="hint">Find papers and public datasets, bring a dataset into your library with where it came from, or reproduce a paper's analysis on its own data. ${esc(P.sends || '')}.</p></div>
-      <label class="switch pub-switch"><input type="checkbox" id="pub-enabled" ${P.enabled ? 'checked' : ''}> Public databases</label></header>
+    ${pageHead({ title: 'Public data',
+      sub: `Find papers and public datasets, bring a dataset into your library with where it came from, or reproduce a paper’s analysis on its own data. ${esc(P.sends || '')}.`,
+      tools: `<label class="switch pub-switch"><input type="checkbox" id="pub-enabled" ${P.enabled ? 'checked' : ''}> Public databases</label>` })}
     ${P.enabled ? '' : '<div class="callout"><span class="bang">!</span><span class="grow">Public databases are switched off on this computer: nothing is searched or fetched.</span></div>'}
     <section class="pub-card pub-repro"><div class="pub-card-h">${icon('file-text', 18)}<b>Reproduce a paper</b></div>
       <p class="hint">Give a DOI, PubMed ID, PMC ID or a link. BioAnalyst reads the open-access methods for the analysis parameters (each with the sentence it comes from, for you to check), finds the data the paper points to, runs the analysis with those parameters and compares the result with the paper's.</p>
@@ -76,10 +77,9 @@ async function renderRecord(db, acc) {
   try { r = await api(`/api/public/record?db=${enc(db)}&acc=${enc(acc)}`); } catch (e) { el.innerHTML = `<div class="page pub"><a href="#/public" class="back">Back to Public data</a><div class="error-box">${esc(e.message)}</div></div>`; return; }
   P.record = r;
   const total = (r.files || []).reduce((a, f) => a + (f.size || 0), 0);
-  el.innerHTML = `<div class="page pub"><a href="#/public" class="back">Back to Public data</a>
-    <header class="pub-head"><div><div class="pub-kicker">${esc(label(db))}, ${esc(r.accession)}</div><h1>${esc(r.title || r.accession)}</h1>
-      <p class="hint">${[r.journal, r.date, r.authors, r.license ? `licence ${r.license}` : null, r.organism].filter(Boolean).map(esc).join(', ')}
-        ${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${icon('external-link', 13)} open in ${esc(label(db))}</a>` : ''}</p></div></header>
+  el.innerHTML = `<div class="page pub">${pageHead({ back: { href: '#/public', label: 'Public data' }, kicker: `${label(db)}, ${r.accession}`, title: r.title || r.accession,
+      sub: `<span>${[r.journal, r.date, r.authors, r.license ? `licence ${r.license}` : null, r.organism].filter(Boolean).map(esc).join(', ')}
+        ${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${icon('external-link', 13)} open in ${esc(label(db))}</a>` : ''}</span>` })}
     ${r.description ? `<p class="pub-desc">${esc(r.description)}</p>` : ''}
     ${r.doi ? `<p><a class="btn small" href="#/reproduce/${enc(r.doi)}">${icon('file-text', 14)}Reproduce the paper (doi:${esc(r.doi)})</a></p>` : ''}
     ${r.access !== 'open' ? `<div class="callout"><span class="bang">!</span><span class="grow">${esc(r.access)} access: BioAnalyst cannot fetch these files; request them from the database.</span></div>` : ''}
@@ -117,10 +117,9 @@ function drawReproduce(id) {
   if (ds && !ch.files && h5.length) { const small = [...h5].sort((a, b) => (a.size || 9e12) - (b.size || 9e12)); ch.files = [small[0].dataset_id || small[0].name]; }
   const chosen = h5.filter((f) => (ch.files || []).includes(f.dataset_id || f.name));
   const bytes = chosen.reduce((a, f) => a + (f.size || 0), 0);
-  el.innerHTML = `<div class="page pub repro"><a href="#/public" class="back">Back to Public data</a>
-    <header class="pub-head"><div><div class="pub-kicker">Reproduce a paper</div><h1>${esc(p.title)}</h1>
-      <p class="hint">${[p.authors, p.journal, String(p.date || '').slice(0, 10)].filter(Boolean).map(esc).join(', ')}${p.doi ? `, doi:${esc(p.doi)}` : ''},
-        ${D.full_text ? `${icon('check', 13)} open-access full text read` : 'abstract only (not open access)'}${p.url ? `, <a href="${esc(p.url)}" target="_blank" rel="noopener">${icon('external-link', 13)} Europe PMC</a>` : ''}</p></div></header>
+  el.innerHTML = `<div class="page pub repro">${pageHead({ back: { href: '#/public', label: 'Public data' }, kicker: 'Reproduce a paper', title: p.title,
+      sub: `<span>${[p.authors, p.journal, String(p.date || '').slice(0, 10)].filter(Boolean).map(esc).join(', ')}${p.doi ? `, doi:${esc(p.doi)}` : ''},
+        ${D.full_text ? `${icon('check', 13)} open-access full text read` : 'abstract only (not open access)'}${p.url ? `, <a href="${esc(p.url)}" target="_blank" rel="noopener">${icon('external-link', 13)} Europe PMC</a>` : ''}</span>` })}
     ${(D.notes || []).map((n) => `<div class="callout"><span class="bang">!</span><span class="grow">${esc(n)}</span></div>`).join('')}
     ${D.assay && D.assay !== 'scrna' ? `<div class="callout"><span class="bang">!</span><span class="grow">This looks like a ${esc(D.assay)} study: reading its methods is implemented for single-cell RNA-seq. Its data are listed below to fetch and analyze by hand.</span></div>` : ''}
     <section class="pub-card"><div class="pub-card-h">${icon('sliders-horizontal', 18)}<b>Parameters from the methods</b> <span class="hint">check each against its sentence; edit or remove a value before running</span></div>

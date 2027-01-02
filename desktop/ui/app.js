@@ -83,6 +83,7 @@ import { PROVIDER_ICON, effortButton, installRuncomposer, loadProviders, modelBu
 import { sendReview, tabMethods } from './checkpoints.js';
 import { installRunstages, stepThumb } from './runstages.js';
 import { installGates } from './gates.js';
+import { pageHead } from './lib/toolbar.js';   // the page toolbar: title, line, actions, one primary (P2.5)
 const main = () => $('#main');
 // a write into an element that a re-render or navigation removed goes into a throwaway element instead of throwing
 const $h = (s) => $(s) || document.createElement('div');
@@ -341,9 +342,9 @@ with columns \`subject,pct_t_of_live\`.
 async function renderNew() {
   if (!state.config) { try { state.config = await api('/api/config'); } catch { /* shown below */ } }
   const dr = state.draft || (state.draft = { title: '', sheet: '' });
-  main().innerHTML = `<div class="page"><div class="page-head"><h1>New analysis</h1></div>
-    <div class="page-meta">Choose the files or the folder, or drop them anywhere in the window: ${esc(APP_NAME)} recognises the assay and asks only what the files leave out.
-      The model that runs it is chosen in <a href="#/settings/model">Settings › Model</a>.</div>
+  main().innerHTML = `<div class="page">${pageHead({ title: 'New analysis',
+      sub: `Choose the files or the folder, or drop them anywhere in the window: ${esc(APP_NAME)} recognises the assay and asks only what the files leave out.
+      The model that runs it is chosen in <a href="#/settings/model">Settings › Model</a>.` })}
     <form class="form" id="new-form">
       <div class="field"><span class="label">Data</span>
         ${DESKTOP ? `<div class="row"><button type="button" class="btn" data-act="pick-files">Choose files…</button>
@@ -443,9 +444,8 @@ function readSettingsForm(f) {
 // ------------------------------------------------------------------ data library
 const KIND = { local: 'This computer', server: 'Server / NAS share', cloud: 'Cloud-sync folder', removable: 'External disk' };
 async function renderLibrary() {
-  main().innerHTML = `<div class="page"><div class="page-head"><h1>Data library</h1>
-    <div class="actions"><button class="btn" data-act="scan-all">Scan again</button></div></div>
-    <div class="page-meta">Experiments where your lab already keeps them: folders on this computer, a mounted server or NAS share, or a Dropbox, OneDrive, Google Drive or Box folder. Nothing is copied or moved; each experiment's analyses, log and methods are saved in a <code>BioAnalyst</code> folder next to its data.</div>
+  main().innerHTML = `<div class="page">${pageHead({ title: 'Data library', actions: [{ label: 'Scan again', icon: 'refresh-cw', act: 'scan-all' }],
+      sub: 'Experiments where your lab already keeps them: folders on this computer, a mounted server or NAS share, or a Dropbox, OneDrive, Google Drive or Box folder. Nothing is copied or moved; each experiment’s analyses, log and methods are saved in a <code>BioAnalyst</code> folder next to its data.' })}
     <div id="lib-body"><p class="empty">Loading…</p></div></div>`;
   try {
     const lib = await api('/api/library');

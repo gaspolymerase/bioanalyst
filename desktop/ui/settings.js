@@ -13,6 +13,7 @@ import { decideGroups } from './whodecides.js';  // Analysis › Who decides: pe
 import { notifyGroups } from './attention.js';   // Notifications: alerts when an analysis needs you, bring to front
 import { groupTabsHtml, stripGridHtml } from './palettestrip.js';   // Figures › Palette as strips
 import { connectionGroups, loadConnections } from './connections.js';   // Storage and servers: NAS shares, SSH compute servers
+import { pageHead } from './lib/toolbar.js';   // the page toolbar: title, line, actions, one primary (P2.5)
 
 const BA = () => window.BA;
 const CATS = [['model', 'Model', 'monitor'], ['analysis', 'Analysis', 'sliders-horizontal'], ['figures', 'Figures', 'image'],
@@ -304,7 +305,7 @@ async function render() {
   if (OLD_TABS[state.route.tab]) S.open[OLD_TABS[state.route.tab]] = true;
   const first = !document.querySelector('#st-page');
   if (first) {
-    BA().main().innerHTML = `<div class="page st-page" id="st-page"><div class="page-head"><h1>Settings</h1></div>
+    BA().main().innerHTML = `<div class="page st-page" id="st-page">${pageHead({ title: 'Settings' })}
       <div class="st-shell"><nav class="st-nav" id="st-nav" aria-label="Settings categories">
         <div class="st-search">${icon('search', 15)}<input type="search" id="st-search" placeholder="Search settings" aria-label="Search settings" value="${esc(S.q)}"></div>
         ${CATS.map(([k, l, ic]) => `<a href="#/settings/${k}" data-cat="${k}">${icon(ic, 16)}<span>${l}</span></a>`).join('')}</nav>
