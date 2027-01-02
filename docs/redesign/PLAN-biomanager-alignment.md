@@ -27,7 +27,7 @@
 | P4.5 用 OAuth 连接 BioManager（保留贴 token） | 完成 | `21f23d8` |
 | P1 设计变量、合并样式表（34 个变 12 个）、`tests/test_design.py` | 完成 | `f82a8c9` |
 | P2.6 拆分 `app.js`：2743 行拆成外壳 `app.js`（769 行）加 9 个模块（`runpage`、`runstages`、`runcomposer`、`runhistory`、`checkpoints`、`gates`、`inspector`、`projectpages`、`backend`），每个都在 400 行以下；行为不变（页面监听器按原来的顺序装上；37 个页面截图 34 个逐像素相同，其余 3 个只差电影缩略图的帧） | 完成 | `0ffb852` |
-| P2.5 统一页面工具栏：`lib/toolbar.js` 的 `pageHead()`（标题 · 副标题 · 次要操作 · 最多一个主按钮），14 个列表和工具页都用它；运行页、实验页、工作流编辑器保留自己的工作区标题（里面没有主按钮）。`tests/test_design.py` 检查没有页面再自己写 `<h1>` 标题 | 完成 | 见下一个提交 |
+| P2.5 统一页面工具栏：`lib/toolbar.js` 的 `pageHead()`（标题 · 副标题 · 次要操作 · 最多一个主按钮），14 个列表和工具页都用它；运行页、实验页、工作流编辑器保留自己的工作区标题（里面没有主按钮）。`tests/test_design.py` 检查没有页面再自己写 `<h1>` 标题 | 完成 | `e2d0a13` |
 | P1.4 `#/design`、P2.3 运行收进实验页、P3.2 调整统一进 bench | 未做 | |
 | P4.1 `biofamily-ai` 共用包：放在 BioManager 的 `packages/biofamily-ai/`，BioAnalyst 用 git submodule（`vendor/biomanager`）引用，不复制 | 完成 | BioManager `b084156`；这里 `c39f4c1` |
 | P4.2 Claude Code / Codex 改走 MCP（BioAnalyst 起本地 MCP 服务，工具原生调用，不再用 JSON 信封） | 完成；真 `claude` CLI 冒烟测试通过；完整评测要在你的机器上重跑（`PROTOCOL.md` 已加修订说明） | `c39f4c1` |
