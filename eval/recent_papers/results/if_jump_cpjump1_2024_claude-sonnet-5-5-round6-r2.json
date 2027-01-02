@@ -1,0 +1,435 @@
+{
+ "task": "if_jump_cpjump1_2024",
+ "paper": "Chandrasekaran SN et al. Three million images and morphological profiles of cells treated with matched chemical and genetic perturbations. Nature Methods 21, 1114-1121 (2024)",
+ "doi": "10.1038/s41592-024-02241-6",
+ "year": 2024,
+ "assay": "immunofluorescence (counting, nuclear/cytoplasmic ratio, colocalization)",
+ "label": "claude-sonnet-5-5-round6-r2",
+ "accuracy": 0.9483,
+ "accuracy_formula": "mean of [1 - median|rel err| nuclei count, 1 - median|rel err| RNA nuc/cyto ratio, 1 - median|diff| per-cell ER-Mito Pearson], each clipped to [0, 1]",
+ "accuracy_parts": [
+  0.9906,
+  0.87,
+  0.9842
+ ],
+ "quantities": [
+  {
+   "quantity": "nuclei (16 images)",
+   "reference": 134.0,
+   "got": 133.5,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): Image.csv Count_Nuclei",
+   "spearman_rho_across_images": 0.999,
+   "n_images_scored": 16,
+   "rel_err": 0.0094,
+   "note": "reference/got = median over images; rel_err = median over images of |rel. error|"
+  },
+  {
+   "quantity": "nuclei r02c03f01p01",
+   "reference": 237.0,
+   "got": 239.0,
+   "rel_err": 0.0084,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): Image.csv Count_Nuclei"
+  },
+  {
+   "quantity": "nuclei r02c09f01p01",
+   "reference": 179.0,
+   "got": 177.0,
+   "rel_err": -0.0112,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): Image.csv Count_Nuclei"
+  },
+  {
+   "quantity": "nuclei r02c15f01p01",
+   "reference": 109.0,
+   "got": 108.0,
+   "rel_err": -0.0092,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): Image.csv Count_Nuclei"
+  },
+  {
+   "quantity": "nuclei r02c21f01p01",
+   "reference": 183.0,
+   "got": 180.0,
+   "rel_err": -0.0164,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): Image.csv Count_Nuclei"
+  },
+  {
+   "quantity": "nuclei r04c03f01p01",
+   "reference": 142.0,
+   "got": 143.0,
+   "rel_err": 0.007,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): Image.csv Count_Nuclei"
+  },
+  {
+   "quantity": "nuclei r04c09f01p01",
+   "reference": 132.0,
+   "got": 131.0,
+   "rel_err": -0.0076,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): Image.csv Count_Nuclei"
+  },
+  {
+   "quantity": "nuclei r04c15f01p01",
+   "reference": 150.0,
+   "got": 150.0,
+   "rel_err": 0.0,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): Image.csv Count_Nuclei"
+  },
+  {
+   "quantity": "nuclei r04c21f01p01",
+   "reference": 97.0,
+   "got": 96.0,
+   "rel_err": -0.0103,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): Image.csv Count_Nuclei"
+  },
+  {
+   "quantity": "nuclei r06c03f01p01",
+   "reference": 136.0,
+   "got": 136.0,
+   "rel_err": 0.0,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): Image.csv Count_Nuclei"
+  },
+  {
+   "quantity": "nuclei r06c09f01p01",
+   "reference": 124.0,
+   "got": 123.0,
+   "rel_err": -0.0081,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): Image.csv Count_Nuclei"
+  },
+  {
+   "quantity": "nuclei r06c15f01p01",
+   "reference": 136.0,
+   "got": 138.0,
+   "rel_err": 0.0147,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): Image.csv Count_Nuclei"
+  },
+  {
+   "quantity": "nuclei r06c21f01p01",
+   "reference": 119.0,
+   "got": 113.0,
+   "rel_err": -0.0504,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): Image.csv Count_Nuclei"
+  },
+  {
+   "quantity": "nuclei r08c03f01p01",
+   "reference": 154.0,
+   "got": 156.0,
+   "rel_err": 0.013,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): Image.csv Count_Nuclei"
+  },
+  {
+   "quantity": "nuclei r08c09f01p01",
+   "reference": 75.0,
+   "got": 74.0,
+   "rel_err": -0.0133,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): Image.csv Count_Nuclei"
+  },
+  {
+   "quantity": "nuclei r08c15f01p01",
+   "reference": 71.0,
+   "got": 71.0,
+   "rel_err": 0.0,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): Image.csv Count_Nuclei"
+  },
+  {
+   "quantity": "nuclei r08c21f01p01",
+   "reference": 103.0,
+   "got": 102.0,
+   "rel_err": -0.0097,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): Image.csv Count_Nuclei"
+  },
+  {
+   "quantity": "rna_nuc_cyto_ratio_median (16 images)",
+   "reference": 1.7293,
+   "got": 1.5004,
+   "ok": false,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Nuclei_/Cytoplasm_Intensity_MeanIntensity_RNA",
+   "spearman_rho_across_images": 0.853,
+   "n_images_scored": 16,
+   "rel_err": 0.13,
+   "note": "reference/got = median over images; rel_err = median over images of |rel. error|"
+  },
+  {
+   "quantity": "rna_nuc_cyto_ratio_median r02c03f01p01",
+   "reference": 1.5453,
+   "got": 1.4811,
+   "rel_err": -0.0416,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Nuclei_/Cytoplasm_Intensity_MeanIntensity_RNA"
+  },
+  {
+   "quantity": "rna_nuc_cyto_ratio_median r02c09f01p01",
+   "reference": 1.9437,
+   "got": 1.6967,
+   "rel_err": -0.127,
+   "ok": false,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Nuclei_/Cytoplasm_Intensity_MeanIntensity_RNA"
+  },
+  {
+   "quantity": "rna_nuc_cyto_ratio_median r02c15f01p01",
+   "reference": 1.4241,
+   "got": 1.2321,
+   "rel_err": -0.1349,
+   "ok": false,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Nuclei_/Cytoplasm_Intensity_MeanIntensity_RNA"
+  },
+  {
+   "quantity": "rna_nuc_cyto_ratio_median r02c21f01p01",
+   "reference": 1.7397,
+   "got": 1.5278,
+   "rel_err": -0.1218,
+   "ok": false,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Nuclei_/Cytoplasm_Intensity_MeanIntensity_RNA"
+  },
+  {
+   "quantity": "rna_nuc_cyto_ratio_median r04c03f01p01",
+   "reference": 1.7433,
+   "got": 1.5115,
+   "rel_err": -0.133,
+   "ok": false,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Nuclei_/Cytoplasm_Intensity_MeanIntensity_RNA"
+  },
+  {
+   "quantity": "rna_nuc_cyto_ratio_median r04c09f01p01",
+   "reference": 1.6877,
+   "got": 1.3958,
+   "rel_err": -0.173,
+   "ok": false,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Nuclei_/Cytoplasm_Intensity_MeanIntensity_RNA"
+  },
+  {
+   "quantity": "rna_nuc_cyto_ratio_median r04c15f01p01",
+   "reference": 1.6018,
+   "got": 1.4322,
+   "rel_err": -0.1059,
+   "ok": false,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Nuclei_/Cytoplasm_Intensity_MeanIntensity_RNA"
+  },
+  {
+   "quantity": "rna_nuc_cyto_ratio_median r04c21f01p01",
+   "reference": 1.6437,
+   "got": 1.4744,
+   "rel_err": -0.103,
+   "ok": false,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Nuclei_/Cytoplasm_Intensity_MeanIntensity_RNA"
+  },
+  {
+   "quantity": "rna_nuc_cyto_ratio_median r06c03f01p01",
+   "reference": 1.7675,
+   "got": 1.5529,
+   "rel_err": -0.1214,
+   "ok": false,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Nuclei_/Cytoplasm_Intensity_MeanIntensity_RNA"
+  },
+  {
+   "quantity": "rna_nuc_cyto_ratio_median r06c09f01p01",
+   "reference": 1.7681,
+   "got": 1.5987,
+   "rel_err": -0.0958,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Nuclei_/Cytoplasm_Intensity_MeanIntensity_RNA"
+  },
+  {
+   "quantity": "rna_nuc_cyto_ratio_median r06c15f01p01",
+   "reference": 1.7722,
+   "got": 1.5237,
+   "rel_err": -0.1402,
+   "ok": false,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Nuclei_/Cytoplasm_Intensity_MeanIntensity_RNA"
+  },
+  {
+   "quantity": "rna_nuc_cyto_ratio_median r06c21f01p01",
+   "reference": 1.6729,
+   "got": 1.4368,
+   "rel_err": -0.1411,
+   "ok": false,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Nuclei_/Cytoplasm_Intensity_MeanIntensity_RNA"
+  },
+  {
+   "quantity": "rna_nuc_cyto_ratio_median r08c03f01p01",
+   "reference": 1.6856,
+   "got": 1.4505,
+   "rel_err": -0.1395,
+   "ok": false,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Nuclei_/Cytoplasm_Intensity_MeanIntensity_RNA"
+  },
+  {
+   "quantity": "rna_nuc_cyto_ratio_median r08c09f01p01",
+   "reference": 1.8583,
+   "got": 1.543,
+   "rel_err": -0.1696,
+   "ok": false,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Nuclei_/Cytoplasm_Intensity_MeanIntensity_RNA"
+  },
+  {
+   "quantity": "rna_nuc_cyto_ratio_median r08c15f01p01",
+   "reference": 1.7501,
+   "got": 1.5546,
+   "rel_err": -0.1117,
+   "ok": false,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Nuclei_/Cytoplasm_Intensity_MeanIntensity_RNA"
+  },
+  {
+   "quantity": "rna_nuc_cyto_ratio_median r08c21f01p01",
+   "reference": 1.719,
+   "got": 1.4894,
+   "rel_err": -0.1336,
+   "ok": false,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Nuclei_/Cytoplasm_Intensity_MeanIntensity_RNA"
+  },
+  {
+   "quantity": "er_mito_pearson_median (16 images)",
+   "reference": 0.9233,
+   "got": 0.9073,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Cells_Correlation_Correlation_ER_Mito",
+   "spearman_rho_across_images": 0.888,
+   "n_images_scored": 16,
+   "diff": 0.0158,
+   "note": "reference/got = median over images; diff = median over images of |difference|"
+  },
+  {
+   "quantity": "er_mito_pearson_median r02c03f01p01",
+   "reference": 0.9201,
+   "got": 0.9124,
+   "diff": -0.0076,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Cells_Correlation_Correlation_ER_Mito"
+  },
+  {
+   "quantity": "er_mito_pearson_median r02c09f01p01",
+   "reference": 0.9146,
+   "got": 0.8968,
+   "diff": -0.0178,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Cells_Correlation_Correlation_ER_Mito"
+  },
+  {
+   "quantity": "er_mito_pearson_median r02c15f01p01",
+   "reference": 0.9241,
+   "got": 0.9004,
+   "diff": -0.0237,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Cells_Correlation_Correlation_ER_Mito"
+  },
+  {
+   "quantity": "er_mito_pearson_median r02c21f01p01",
+   "reference": 0.9301,
+   "got": 0.9232,
+   "diff": -0.0069,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Cells_Correlation_Correlation_ER_Mito"
+  },
+  {
+   "quantity": "er_mito_pearson_median r04c03f01p01",
+   "reference": 0.9338,
+   "got": 0.9217,
+   "diff": -0.0121,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Cells_Correlation_Correlation_ER_Mito"
+  },
+  {
+   "quantity": "er_mito_pearson_median r04c09f01p01",
+   "reference": 0.9246,
+   "got": 0.9008,
+   "diff": -0.0238,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Cells_Correlation_Correlation_ER_Mito"
+  },
+  {
+   "quantity": "er_mito_pearson_median r04c15f01p01",
+   "reference": 0.9089,
+   "got": 0.8961,
+   "diff": -0.0128,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Cells_Correlation_Correlation_ER_Mito"
+  },
+  {
+   "quantity": "er_mito_pearson_median r04c21f01p01",
+   "reference": 0.9377,
+   "got": 0.9313,
+   "diff": -0.0064,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Cells_Correlation_Correlation_ER_Mito"
+  },
+  {
+   "quantity": "er_mito_pearson_median r06c03f01p01",
+   "reference": 0.9186,
+   "got": 0.8997,
+   "diff": -0.0188,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Cells_Correlation_Correlation_ER_Mito"
+  },
+  {
+   "quantity": "er_mito_pearson_median r06c09f01p01",
+   "reference": 0.9215,
+   "got": 0.9016,
+   "diff": -0.0199,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Cells_Correlation_Correlation_ER_Mito"
+  },
+  {
+   "quantity": "er_mito_pearson_median r06c15f01p01",
+   "reference": 0.9387,
+   "got": 0.9276,
+   "diff": -0.0111,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Cells_Correlation_Correlation_ER_Mito"
+  },
+  {
+   "quantity": "er_mito_pearson_median r06c21f01p01",
+   "reference": 0.9335,
+   "got": 0.9189,
+   "diff": -0.0146,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Cells_Correlation_Correlation_ER_Mito"
+  },
+  {
+   "quantity": "er_mito_pearson_median r08c03f01p01",
+   "reference": 0.9224,
+   "got": 0.9039,
+   "diff": -0.0186,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Cells_Correlation_Correlation_ER_Mito"
+  },
+  {
+   "quantity": "er_mito_pearson_median r08c09f01p01",
+   "reference": 0.8974,
+   "got": 0.8805,
+   "diff": -0.0169,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Cells_Correlation_Correlation_ER_Mito"
+  },
+  {
+   "quantity": "er_mito_pearson_median r08c15f01p01",
+   "reference": 0.9313,
+   "got": 0.914,
+   "diff": -0.0173,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Cells_Correlation_Correlation_ER_Mito"
+  },
+  {
+   "quantity": "er_mito_pearson_median r08c21f01p01",
+   "reference": 0.922,
+   "got": 0.9108,
+   "diff": -0.0112,
+   "ok": true,
+   "source": "authors' CellProfiler tables (cpg0000 workspace/analysis, BR00116991 site 1 of 16 wells): median over cells of Cells_Correlation_Correlation_ER_Mito"
+  }
+ ],
+ "notes": []
+}
